@@ -78,6 +78,13 @@ class CodexRuntime(
      */
     private val sessionsWithTurnInFlight = ConcurrentHashMap<String, String>()
 
+    private val historyBackfill =
+        CodexHistoryBackfill(
+            messageStore = messageStore,
+            isTurnInFlight = sessionsWithTurnInFlight::containsKey,
+            fetchPage = { params -> call(THREAD_ITEMS_LIST_METHOD, params) },
+        )
+
     private class ServerProcess(
         val process: Process,
         val client: CodexJsonRpcClient,
@@ -373,12 +380,13 @@ class CodexRuntime(
         )
     }
 
-    fun listMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyBackfill.listMessages(sessionId)
 
     suspend fun deleteSession(sessionId: String): Boolean =
         runCatching {
             call("thread/delete", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
             messageStore.remove(sessionId)
+            historyBackfill.forget(sessionId)
             true
         }.getOrDefault(false)
 
