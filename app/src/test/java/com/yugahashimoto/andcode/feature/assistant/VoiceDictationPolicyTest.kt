@@ -93,4 +93,30 @@ class VoiceDictationPolicyTest {
             VoiceDictationPolicy.outcomeFor(code = null, hasTranscript = false, consecutiveFailures = 1),
         )
     }
+
+    @Test
+    fun `chat dictation keeps listening through a pause after speech`() {
+        assertEquals(
+            VoiceDictationOutcome.RESTART,
+            VoiceDictationPolicy.outcomeFor(
+                code = SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                hasTranscript = true,
+                consecutiveFailures = 1,
+                keepListeningThroughPauses = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `chat dictation ends quietly after a very long pause`() {
+        assertEquals(
+            VoiceDictationOutcome.FINISH,
+            VoiceDictationPolicy.outcomeFor(
+                code = SpeechRecognizer.ERROR_NO_MATCH,
+                hasTranscript = true,
+                consecutiveFailures = VoiceDictationPolicy.MAX_PAUSE_SEGMENTS,
+                keepListeningThroughPauses = true,
+            ),
+        )
+    }
 }

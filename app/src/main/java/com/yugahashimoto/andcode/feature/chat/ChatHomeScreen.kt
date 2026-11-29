@@ -159,6 +159,7 @@ import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.core.diagnostics.explain
 import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
+import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
@@ -408,9 +409,17 @@ fun ChatHomeScreen(
         if (totalItems > 0 && isAtBottom.value) listState.animateScrollToItem(totalItems - 1)
     }
 
+    // Dictation adds to what is already in the box (typed, or dictated before the microphone was
+    // stopped and started again) instead of replacing it.
+    val dictating = state.isListening || state.isSpeechProcessing
+    var textBeforeDictation by remember { mutableStateOf("") }
+    LaunchedEffect(dictating) {
+        if (dictating) textBeforeDictation = inputValue.text
+    }
     LaunchedEffect(state.partialText) {
-        if ((state.isListening || state.isSpeechProcessing) && state.partialText.isNotBlank()) {
-            inputValue = TextFieldValue(state.partialText, TextRange(state.partialText.length))
+        if (dictating && state.partialText.isNotBlank()) {
+            val text = SpeechTranscriptAccumulator.joinSpeech(textBeforeDictation, state.partialText)
+            inputValue = TextFieldValue(text, TextRange(text.length))
         }
     }
 

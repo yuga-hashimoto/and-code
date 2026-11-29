@@ -518,11 +518,13 @@ fun AndCodeApp(
                                 }
                                 is SpeechResult.Error -> {
                                     silentSegments += 1
+                                    transcript.endSegment()
                                     outcome =
                                         VoiceDictationPolicy.outcomeFor(
                                             code = result.code,
                                             hasTranscript = transcript.text.isNotBlank(),
                                             consecutiveFailures = silentSegments,
+                                            keepListeningThroughPauses = true,
                                         )
                                     if (outcome == VoiceDictationOutcome.REPORT) {
                                         chatViewModel.reportSpeechError(result.message)
@@ -530,6 +532,7 @@ fun AndCodeApp(
                                 }
                             }
                         }
+                        transcript.endSegment()
                         if (outcome != VoiceDictationOutcome.RESTART) break
                         delay(VOICE_RESTART_DELAY_MS)
                         chatViewModel.startListening()
