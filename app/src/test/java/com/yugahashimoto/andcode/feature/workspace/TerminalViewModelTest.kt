@@ -59,6 +59,15 @@ class TerminalViewModelTest {
             if (!closed) written += text
         }
 
+        val resizes = mutableListOf<Pair<Int, Int>>()
+
+        override fun resize(
+            columns: Int,
+            rows: Int,
+        ) {
+            resizes += columns to rows
+        }
+
         override fun close() {
             closed = true
             finish(143)
@@ -798,5 +807,24 @@ class TerminalViewModelTest {
             assertEquals(TerminalStatus.RUNNING, viewModel.state.value.status)
             assertTrue(viewModel.state.value.servers.isEmpty())
             viewModel.close()
+        }
+
+    @Test
+    fun `a new size while the shell runs resizes it once the screen settles`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 30)
+            runCurrent()
+
+            viewModel.open(60, 20)
+            viewModel.open(60, 14)
+            runCurrent()
+            assertTrue("not before the size settles", factory.sessions.single().resizes.isEmpty())
+            advanceTimeBy(TerminalViewModel.RESIZE_SETTLE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(listOf(60 to 14), factory.sessions.single().resizes)
+            assertEquals(1, factory.requests.size)
         }
 }

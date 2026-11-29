@@ -117,4 +117,28 @@ class LocalTerminalLauncherTest {
         assertEquals("C.UTF-8", environment["LANG"])
         assertTrue(environment.containsKey("PROOT_TMP_DIR"))
     }
+
+    @Test
+    fun `starts a resize helper on the given pipe before the shell`() {
+        val script =
+            LocalTerminalLauncher.shellScript(
+                startDirectory = null,
+                columns = 80,
+                rows = 24,
+                resizePipe = "/workspace/.andcode/terminal/abc.size",
+            )
+
+        val helper = script.indexOf("mkfifo '/workspace/.andcode/terminal/abc.size'")
+        assertTrue(helper > script.indexOf("stty rows 24 cols 80"))
+        assertTrue(helper < script.indexOf("exec bash -l"))
+        assertTrue(script.contains("stty -F"))
+        assertTrue("the helper leaves with the shell", script.contains("while kill -0"))
+    }
+
+    @Test
+    fun `no resize helper without a pipe`() {
+        val script = LocalTerminalLauncher.shellScript(startDirectory = null, columns = 80, rows = 24)
+
+        assertFalse(script.contains("mkfifo"))
+    }
 }

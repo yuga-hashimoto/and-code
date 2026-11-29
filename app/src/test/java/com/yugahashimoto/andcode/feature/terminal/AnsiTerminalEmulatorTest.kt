@@ -397,4 +397,25 @@ class AnsiTerminalEmulatorTest {
         // Past the bound a style degrades to the default instead of growing the table.
         assertTrue(lines.last().spans.isEmpty())
     }
+
+    @Test
+    fun `wraps new output at the width it was resized to`() {
+        val terminal = AnsiTerminalEmulator(columns = 10, rows = 5)
+        terminal.feed("0123456789AB\r\n")
+
+        terminal.resize(columns = 4, rows = 5)
+        terminal.feed("abcdef")
+
+        assertEquals(listOf("0123456789", "AB", "abcd", "ef"), terminal.texts())
+    }
+
+    @Test
+    fun `resizing narrower keeps the cursor on screen`() {
+        val terminal = AnsiTerminalEmulator(columns = 20, rows = 5)
+        terminal.feed("0123456789012345")
+
+        terminal.resize(columns = 8, rows = 5)
+
+        assertTrue(terminal.snapshot().cursorColumn <= 7)
+    }
 }

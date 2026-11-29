@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -8,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
@@ -24,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ProcessTerminalSession(
     private val process: Process,
     private val killTree: (Process) -> Unit = ::killProcessTree,
+    private val resizePipe: File? = null,
+    private val writeResize: (File, String) -> Unit = ::writeToPipe,
 ) : TerminalSession {
     private val mutableExitCode = MutableStateFlow<Int?>(null)
     override val exitCode: StateFlow<Int?> = mutableExitCode.asStateFlow()
@@ -97,6 +102,27 @@ class ProcessTerminalSession(
         }
     }
 
+    override fun resize(
+        columns: Int,
+        rows: Int,
+    ) {
+        val pipe = resizePipe ?: return
+        if (closed.get()) return
+        try {
+            input.execute {
+                try {
+                    writeResize(pipe, "$rows $columns\n")
+                } catch (e: Exception) {
+                    // No helper is listening (it could not start, or the shell has gone); the
+                    // screen keeps working at the size the shell already has.
+                    Log.w(TAG, "Could not resize the terminal", e)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Raced with the shell exiting.
+        }
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         input.shutdownNow()
@@ -112,6 +138,7 @@ class ProcessTerminalSession(
                 } finally {
                     // Whatever the tree walk managed, the root must not outlive the session.
                     process.destroyForcibly()
+                    resizePipe?.delete()
                 }
             },
             "terminal-close",
@@ -126,5 +153,22 @@ class ProcessTerminalSession(
         const val READ_CHUNK = 4_096
         const val MAX_BATCH = 64 * 1024
         const val EXIT_UNKNOWN = -1
+    }
+}
+
+/**
+ * Writes [line] to the named pipe at [pipe] without waiting for a reader: opening a pipe for
+ * writing would otherwise block until one appears, which it never does once the helper is gone.
+ */
+private fun writeToPipe(
+    pipe: File,
+    line: String,
+) {
+    val fd = Os.open(pipe.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)
+    try {
+        val bytes = line.toByteArray(Charsets.UTF_8)
+        Os.write(fd, bytes, 0, bytes.size)
+    } finally {
+        Os.close(fd)
     }
 }

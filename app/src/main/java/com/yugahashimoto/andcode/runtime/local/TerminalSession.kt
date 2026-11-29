@@ -24,6 +24,15 @@ interface TerminalSession {
     /** Sends [text] to the shell as typed input. Never blocks, and is dropped once the session is closed. */
     fun write(text: String)
 
+    /**
+     * Tells the shell, and whatever runs in the foreground, that the screen is now [columns] by
+     * [rows]. Never blocks; a session that cannot be resized ignores it.
+     */
+    fun resize(
+        columns: Int,
+        rows: Int,
+    ) = Unit
+
     /** Ends the session and everything running inside it. Safe to call more than once. */
     fun close()
 }

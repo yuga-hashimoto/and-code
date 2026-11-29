@@ -17,12 +17,16 @@ object LocalTerminalLauncher {
     const val MIN_ROWS = 5
     const val MAX_ROWS = 100
 
+    /** Where a session's resize pipe lives inside the sandbox; the workspace is shared with the app. */
+    const val RESIZE_PIPE_DIRECTORY = ".andcode/terminal"
+
     fun command(
         runtime: LocalRuntimeInstaller.InstalledRuntime,
         workspaceHostDir: File,
         startDirectory: String?,
         columns: Int,
         rows: Int,
+        resizePipeName: String? = null,
     ): List<String> =
         prootCommandPrefix(runtime.commandSuite, runtime.rootfs, workspaceHostDir) +
             listOf(
@@ -31,7 +35,12 @@ object LocalTerminalLauncher {
                 "/root",
                 "/usr/bin/script",
                 "-qefc",
-                shellScript(startDirectory, columns, rows),
+                shellScript(
+                    startDirectory,
+                    columns,
+                    rows,
+                    resizePipeName?.let { "/workspace/$RESIZE_PIPE_DIRECTORY/$it" },
+                ),
                 "/dev/null",
             )
 
@@ -44,6 +53,7 @@ object LocalTerminalLauncher {
         startDirectory: String?,
         columns: Int,
         rows: Int,
+        resizePipe: String? = null,
     ): String {
         val size = "stty rows ${rows.coerceIn(MIN_ROWS, MAX_ROWS)} cols ${columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)} 2>/dev/null"
         // Only an absolute path: anything else could be read by `cd` as an option or resolve against
@@ -54,7 +64,25 @@ object LocalTerminalLauncher {
                 ?.let { "cd ${AntigravitySandboxLauncher.shellQuote(it)} 2>/dev/null || cd /root" }
                 ?: "cd /root"
         val shell = "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi"
-        return "$size; $directory; $shell"
+        val resizer = resizePipe?.let { "${resizeHelper(it)}; " }.orEmpty()
+        return "$size; $resizer$directory; $shell"
+    }
+
+    /**
+     * The pty can only be resized from inside the sandbox, so a helper there reads "rows columns"
+     * lines from a named pipe the app writes to and applies them with `stty -F`. Changing the size
+     * makes the kernel send SIGWINCH to the foreground program, which redraws for the new screen.
+     * The helper polls once a second whether the shell is still running and leaves with it, so it
+     * never keeps the sandbox alive after the shell exits.
+     */
+    internal fun resizeHelper(pipe: String): String {
+        val quoted = AntigravitySandboxLauncher.shellQuote(pipe)
+        val directory = AntigravitySandboxLauncher.shellQuote(pipe.substringBeforeLast('/'))
+        val loop =
+            "trap '' HUP; exec 3<>$quoted; while kill -0 \"\$p\" 2>/dev/null; do " +
+                "if read -t 1 r c <&3; then stty -F \"\$t\" rows \"\$r\" cols \"\$c\" 2>/dev/null; fi; done; rm -f $quoted"
+        return "if mkdir -p $directory 2>/dev/null && rm -f $quoted && mkfifo $quoted 2>/dev/null; then " +
+            "t=\$(tty); p=\$\$; ($loop) </dev/null >/dev/null 2>&1 & fi"
     }
 
     fun environment(
@@ -86,6 +114,8 @@ class LocalTerminalSessionFactory(
             val runtime = installedRuntimeProvider() ?: throw TerminalUnavailableException()
             val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
             val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
+            val pipeName = "${java.util.UUID.randomUUID().toString().replace("-", "")}.size"
+            val pipe = File(workspace, "${LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY}/$pipeName")
             val process =
                 ProcessBuilder(
                     LocalTerminalLauncher.command(
@@ -94,6 +124,7 @@ class LocalTerminalSessionFactory(
                         startDirectory = request.startDirectory,
                         columns = request.columns,
                         rows = request.rows,
+                        resizePipeName = pipeName,
                     ),
                 )
                     .redirectErrorStream(true)
@@ -102,6 +133,6 @@ class LocalTerminalSessionFactory(
                         environment().putAll(LocalTerminalLauncher.environment(runtime, prootTmp))
                     }
                     .start()
-            ProcessTerminalSession(process)
+            ProcessTerminalSession(process, resizePipe = pipe)
         }
 }
