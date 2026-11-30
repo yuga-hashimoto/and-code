@@ -34,8 +34,10 @@ Do not submit the experimental Play flavor.
    configuration is implemented, but no production key has been selected. Implement explicit export/import and ensure no unintentional cross-store upgrades.
 8. Resolve the 32-bit native loader alignment findings. The PR gate treats them as failures and
    accepts unaligned x86_64 guest ELF only with verified QEMU packaging and successful 16 KB device
-   tests; this does not prove every guest or downloaded binary works. Run regression and device tests in
-   TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
+   tests; this does not prove every guest or downloaded binary works. A research-only 32-bit x86
+   loader candidate passed a tiny 4 KB probe as the app UID through PRoot (see TEST_REPORT), but
+   ARM32, 16 KB 32-bit execution and production readiness remain unverified. Run regression and
+   device tests in TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
    on source-built F-Droid reproducibility still needs verification.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.

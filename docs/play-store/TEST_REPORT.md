@@ -242,3 +242,12 @@ device operation. No Play submission or signing-key operation performed.
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the
   30-second PRoot/QEMU check, including an initial connect-and-close probe, with no process left.
+- On GitHub Actions [run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973)
+  at commit [`bd787adb`](https://github.com/yuga-hashimoto/and-code/commit/bd787adb), the
+  `research-loader32-x86-4k` job passed on an Android 9 (API 28) x86_64 emulator with 4 KB pages.
+  Running as the Play app UID through PRoot, it executed a tiny 32-bit x86 probe twice: once with
+  the APK's original loader and once with the candidate built from the pinned Termux PRoot source
+  with 16 KB ELF alignment. Both runs printed `andcode-loader32-ok`. The candidate remains research
+  only and is not included in the Play APK/AAB. This does not verify ARM32, 16 KB Android 32-bit
+  execution, all workloads or production readiness, and the strict native ELF CI still fails for
+  the shipped 32-bit loaders.

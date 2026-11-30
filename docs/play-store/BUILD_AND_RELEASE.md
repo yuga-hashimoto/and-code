@@ -43,7 +43,15 @@ bundled 32-bit native loaders still fail the native gate; emulation does not wai
 verifies the pinned Termux PRoot source archive and builds with NDK 28.2.13676358. Its output is
 not packaged into Play. The `research-loader32-x86-4k` CI job compares the existing and rebuilt
 loaders with a 32-bit x86 guest on a disposable Android 28 emulator; this checks behavior on a 4 KB
-kernel and does not prove that a device with both 16 KB pages and a 32-bit ABI can execute it.
+kernel and does not prove that a device with both 16 KB pages and a 32-bit ABI can execute it. In
+[run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973) at commit
+[`bd787adb`](https://github.com/yuga-hashimoto/and-code/commit/bd787adb), the job passed on an
+Android 9 (API 28) x86_64 4 KB-page emulator: as the Play app UID through PRoot, the original
+packaged loader and the candidate built with 16 KB ELF alignment each executed a tiny 32-bit x86
+probe, and both printed `andcode-loader32-ok`. The candidate remains research only and is not
+included in the Play APK/AAB. This does not establish ARM32, 16 KB Android 32-bit execution,
+all workloads or production readiness; the strict native ELF CI still fails for the shipped 32-bit
+loaders.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.
