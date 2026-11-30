@@ -380,9 +380,11 @@ class ClaudeCodeTarget(
                 if (summary != null && records[sessionId] != null) renameSession(sessionId, summary)
             }
         }
-        val model = request.modelId ?: record.model
-        val effort = request.variant ?: record.effort
-        // Remembered so reopening the chat keeps what the user last picked.
+        val forwarded = request.forwardedModel(ClaudeModels.PROVIDER_ID, record.model, record.effort)
+        val model = forwarded.modelId ?: record.model
+        val effort = forwarded.variant
+        // Remembered so reopening the chat keeps what the user last picked. A request that names
+        // another agent's provider forwards the remembered values, so it never overwrites them.
         if (model != record.model || effort != record.effort) {
             records[sessionId] = record.copy(model = model, effort = effort)
             persist()

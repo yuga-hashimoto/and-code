@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.Base64
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
@@ -141,10 +142,14 @@ class AntigravityRuntime(
             val runtime = installedRuntimeProvider() ?: return@runCatching emptyList()
             val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
             AntigravityProcessGate.exclusive {
+                val stderrLog = File(runtimeDirectory, "logs/agy-stderr.log").also { it.parentFile?.mkdirs() }
                 val result =
                     with(AntigravityProcessGate) {
                         ProcessBuilder(AntigravitySandboxLauncher.command(runtime, workspace.absolutePath, listOf("models"), false))
-                            .redirectErrorStream(true)
+                            // `agy models` prints its progress to stderr. Merging it into stdout put
+                            // "Fetching available models..." through the model parser as a model;
+                            // the CLI's diagnostics go to the same log a send uses instead.
+                            .redirectError(ProcessBuilder.Redirect.appendTo(stderrLog))
                             .withoutStdin()
                             .apply {
                                 environment().putAll(
@@ -262,6 +267,10 @@ class AntigravityRuntime(
                             prompt,
                             attachments,
                         )
+                    // Linux caps one argv value at 128 KiB. A long prompt is written to the workspace
+                    // and the CLI receives a pointer, so the process can still start.
+                    val promptArgument =
+                        materializeAntigravityPrompt(runtimeDirectory, sessionId, promptWithAttachments)
                     // PRoot/Android needs a short gap between agy launches while its shared guest state
                     // initializes. The old implementation held this gate until the whole response ended,
                     // which serialized unrelated sessions for minutes. Only the vulnerable startup window
@@ -277,7 +286,7 @@ class AntigravityRuntime(
                             addAll(AntigravityModels.cliArgs(model, variant))
                             addAll(permissionMode.cliArgs)
                             add("--print")
-                            add(promptWithAttachments)
+                            add(promptArgument)
                         }
                     val stderrLog = File(runtimeDirectory, "logs/agy-stderr.log").also { it.parentFile?.mkdirs() }
                     val process =
@@ -477,8 +486,9 @@ class AntigravityRuntime(
         abort(sessionId)
         val removed = records.remove(sessionId) != null
         messageStore.remove(sessionId)
-        val safeSession = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val safeSession = antigravitySessionDirectoryName(sessionId)
         File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession").deleteRecursively()
+        File(runtimeDirectory, "workspace/$ANTIGRAVITY_PROMPTS_DIRECTORY/$safeSession").deleteRecursively()
         persistRecords()
         persistMessages()
         return removed
@@ -683,8 +693,12 @@ private fun writeAtomically(
 }
 
 /**
- * Materializes inline attachments in the shared workspace and references them through agy's native
- * `@path` context syntax. This is the non-interactive equivalent of attaching a file in its TUI.
+ * Materializes inline attachments in the shared workspace.
+ *
+ * Images and PDFs use agy's native `@path` context syntax, the non-interactive equivalent of
+ * attaching a file in its TUI. Every other MIME type is written to the same directory and named by
+ * a plain guest path in a sentence asking the agent to read it: `@` mentions are only understood for
+ * types agy can ingest as model file parts, while its own file tools can read anything.
  */
 internal fun prepareAntigravityPrompt(
     runtimeDirectory: File,
@@ -694,16 +708,13 @@ internal fun prepareAntigravityPrompt(
     attachments: List<PromptAttachment>,
 ): String {
     if (attachments.isEmpty()) return prompt
-    val safeSession = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val safeSession = antigravitySessionDirectoryName(sessionId)
     val attachmentDir =
         File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession/$turn").apply {
             check(mkdirs() || isDirectory) { "Cannot create Antigravity attachment directory" }
         }
     val references =
         attachments.mapIndexed { index, attachment ->
-            require(attachment.mime.startsWith("image/") || attachment.mime == "application/pdf") {
-                "Antigravity cannot attach ${attachment.mime}"
-            }
             val marker = ";base64,"
             val encoded = attachment.url.substringAfter(marker, missingDelimiterValue = "")
             require(attachment.url.startsWith("data:") && encoded.isNotEmpty()) {
@@ -713,9 +724,53 @@ internal fun prepareAntigravityPrompt(
             val safeName = attachment.filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment-$index" }
             val file = File(attachmentDir, "$index-$safeName")
             file.writeBytes(Base64.getDecoder().decode(encoded))
-            "@/workspace/$ATTACHMENT_DIRECTORY/$safeSession/$turn/${file.name}"
+            val guestPath = "/workspace/$ATTACHMENT_DIRECTORY/$safeSession/$turn/${file.name}"
+            if (attachment.mime.startsWith("image/") || attachment.mime == "application/pdf") {
+                "@$guestPath"
+            } else {
+                "Read the attached file at $guestPath and use it as context for the message below."
+            }
         }
     return (references + prompt).joinToString("\n")
 }
 
 private const val MAX_ANTIGRAVITY_ATTACHMENT_BASE64_CHARS = 34_952_536
+
+/** Linux's per-argument limit is 128 KiB; leave headroom for the rest of the argv. */
+internal const val MAX_ANTIGRAVITY_PROMPT_BYTES = 100_000
+
+private const val ANTIGRAVITY_PROMPTS_DIRECTORY = ".andcode-prompts"
+
+/**
+ * A single path segment for a session id that cannot escape the directory it is joined onto.
+ *
+ * Ids can carry `/` or be exactly `..`; both are replaced rather than trusted as a path.
+ */
+internal fun antigravitySessionDirectoryName(sessionId: String): String {
+    val sanitized = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    return sanitized.takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "_"
+}
+
+/**
+ * Writes an over-limit prompt into the workspace and returns a short instruction naming it.
+ *
+ * The guest path is what agy can open; the host file lives under the mounted workspace so the agent
+ * reads the same bytes the app would have passed as an argument. Chat history is unaffected: the
+ * runtime persists the user's original prompt, not this pointer.
+ */
+internal fun materializeAntigravityPrompt(
+    runtimeDirectory: File,
+    sessionId: String,
+    prompt: String,
+): String {
+    if (prompt.toByteArray(Charsets.UTF_8).size <= MAX_ANTIGRAVITY_PROMPT_BYTES) return prompt
+    val safeSession = antigravitySessionDirectoryName(sessionId)
+    val directory =
+        File(runtimeDirectory, "workspace/$ANTIGRAVITY_PROMPTS_DIRECTORY/$safeSession").apply {
+            check(mkdirs() || isDirectory) { "Cannot create Antigravity prompt directory" }
+        }
+    val file = File(directory, "${UUID.randomUUID()}.md")
+    file.writeText(prompt, Charsets.UTF_8)
+    val guestPath = "/workspace/$ANTIGRAVITY_PROMPTS_DIRECTORY/$safeSession/${file.name}"
+    return "Read the entire file at $guestPath and treat its contents as the user's message."
+}

@@ -193,6 +193,17 @@ class OpenCodeV2EventTranslatorTest {
     }
 
     @Test
+    fun `an interrupted fibers failure is treated as an abort`() {
+        val events =
+            translator.translate(
+                """{"id":"e1","type":"session.execution.failed","data":{"sessionID":"$session","error":{"type":"unknown","message":"Error: All fibers interrupted without error"}}}""",
+            )
+        val error = events.filterIsInstance<OpenCodeEvent.SessionError>().single()
+        assertTrue(error.isAbort)
+        assertEquals(OpenCodeEvent.SessionIdle(session), events.last())
+    }
+
+    @Test
     fun `interrupted without an error still reports an abort so it is not a completion`() {
         val events =
             translator.translate(

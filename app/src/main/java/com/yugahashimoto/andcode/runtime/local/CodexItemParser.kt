@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PermissionRequest
+import com.yugahashimoto.andcode.core.api.RunRetry
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -94,14 +95,33 @@ class CodexItemParser {
         val error = body["error"]?.jsonObject
         val message = error?.string("message") ?: "Codex reported an error"
         val willRetry = (body["willRetry"] as? JsonPrimitive)?.content == "true"
-        // A retryable transport hiccup ("Reconnecting... 2/5") is not the end of the turn - only
-        // report it, and let a later `turn/completed` (success) or a non-retrying `error` (failure)
-        // decide whether the chat goes idle. Ending the turn here on every reconnect attempt would
-        // flip a still-running turn back to idle mid-retry.
-        if (willRetry) return Parsed(events = listOf(OpenCodeEvent.SessionError(sessionId, message)))
+        // A retryable transport hiccup ("Reconnecting... 2/5") is not the end of the turn. It is a
+        // retry status, not a session error: every consumer treats SessionError as terminal, which
+        // stopped the chat, failed scheduled runs and filed a crash report for an automatic retry.
+        // A later `turn/completed` (success) or a non-retrying `error` (failure) settles the run.
+        if (willRetry) {
+            return Parsed(
+                events =
+                    listOf(
+                        OpenCodeEvent.SessionStatusChanged(
+                            sessionId = sessionId,
+                            status = "retry",
+                            retry = RunRetry(attempt = retryAttempt(message), message = message),
+                        ),
+                    ),
+            )
+        }
         body.string("turnId")?.let(::forgetTurn)
         return Parsed(events = listOf(OpenCodeEvent.SessionError(sessionId, message), OpenCodeEvent.SessionIdle(sessionId)))
     }
+
+    /**
+     * The attempt number in Codex's own retry text, e.g. `Reconnecting... 2/5`.
+     *
+     * Messages without an `N/M` pair ("Reconnecting... waiting for network") are the first attempt,
+     * which is also what the UI falls back to.
+     */
+    private fun retryAttempt(message: String): Int = RETRY_ATTEMPT.find(message)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
 
     private fun handleItem(
         sessionId: String,
@@ -449,3 +469,6 @@ class CodexItemParser {
         internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     }
 }
+
+/** `2/5` in Codex's `Reconnecting... 2/5`; other retry messages carry no attempt. */
+private val RETRY_ATTEMPT = Regex("(\\d+)\\s*/\\s*\\d+")

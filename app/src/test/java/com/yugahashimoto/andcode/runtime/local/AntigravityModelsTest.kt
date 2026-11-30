@@ -144,6 +144,50 @@ class AntigravityModelsTest {
     }
 
     @Test
+    fun `ignores progress lines, errors, headings and title case labels`() {
+        val lines =
+            """
+            Fetching available models...
+            Error: could not reach the model service
+            Available models:
+            Gemini 4 Neon (XHigh)
+            gemini-4-neon-xhigh	Gemini 4 Neon (XHigh)
+            """.trimIndent()
+
+        assertEquals(
+            listOf(AntigravityModels.Entry("gemini-4-neon", "xhigh", "Gemini 4 Neon (XHigh)")),
+            AntigravityModels.parse(lines),
+        )
+    }
+
+    @Test
+    fun `xhigh is split into its own effort flag`() {
+        assertEquals(
+            listOf("--model", "gemini-4-neon", "--effort", "xhigh"),
+            AntigravityModels.cliArgs("gemini-4-neon-xhigh", null),
+        )
+    }
+
+    /** No listed model uses `-max` as an effort, and a model's own name may end that way. */
+    @Test
+    fun `a name ending in max is sent whole`() {
+        assertEquals(listOf("--model", "qwen-max"), AntigravityModels.cliArgs("qwen-max", null))
+    }
+
+    @Test
+    fun `custom model names with separators or capitals are still models`() {
+        val entries = AntigravityModels.parse("openai/gpt-4o\nqwen2.5:7b\nmy-Model\n")
+
+        assertEquals(listOf("openai/gpt-4o", "qwen2.5:7b", "my-Model"), entries.map { it.slug })
+    }
+
+    @Test
+    fun `a stored id that is not a slug sends no model flags`() {
+        assertEquals(emptyList<String>(), AntigravityModels.cliArgs("Fetching", null))
+        assertEquals(emptyList<String>(), AntigravityModels.cliArgs("Fetching available models...", null))
+    }
+
+    @Test
     fun `no model selected omits every flag`() {
         assertEquals(emptyList<String>(), AntigravityModels.cliArgs(null, null))
         assertEquals(emptyList<String>(), AntigravityModels.cliArgs("default", null))

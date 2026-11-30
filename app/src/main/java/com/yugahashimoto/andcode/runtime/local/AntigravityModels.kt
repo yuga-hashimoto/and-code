@@ -8,11 +8,12 @@ import com.yugahashimoto.andcode.core.api.ProviderCatalog
  * Models offered for Antigravity, read from `agy models`.
  *
  * Unlike Claude Code, the official CLI does enumerate what the signed-in account can actually use.
- * Since 1.1.17 each line is two whitespace-separated columns - the lowercase hyphenated slug the
- * CLI accepts on `--model`, then a human label: `gemini-3.7-flash-low Gemini 3.7 Flash (Low)`. The
- * 1.1.x releases before that printed the bare slug only (`gemini-3.1-pro-high`), and 1.1.1 printed
- * `Title Case (Variant)` labels with no slug at all; [parse] handles all three by treating
- * everything after the first token as the label.
+ * Since 1.1.17 each line is two whitespace-separated columns - the lowercase slug the CLI accepts on
+ * `--model`, then a human label: `gemini-3.7-flash-low Gemini 3.7 Flash (Low)`. The 1.1.x releases
+ * before that printed the bare slug only (`gemini-3.1-pro-high`). Only lines whose first token is a
+ * slug are models: the CLI writes progress such as `Fetching available models...` and its errors to
+ * stderr, and an older 1.1.1 release printed `Title Case (Variant)` headings. Treating any first
+ * token as a slug made `Fetching` the default model, which the CLI then rejected on every send.
  */
 object AntigravityModels {
     const val PROVIDER_ID = "antigravity"
@@ -23,12 +24,21 @@ object AntigravityModels {
     /**
      * The reasoning-effort suffixes, and the only ones that split off a base slug.
      *
-     * Measured against the CLI: `--model gemini-3.6-flash` alone is rejected with "requires --effort
-     * (available: low, medium, high)", so a `-high` suffix belongs in `--effort`, not in the model
-     * name. `-thinking` is not one of those values - `--model claude-opus-4-6-thinking` is accepted
-     * as-is and adding `--effort` would conflict - so it stays part of the model slug.
+     * Measured against the CLI: `--model gemini-3.6-flash` alone was rejected with "requires
+     * --effort (available: low, medium, high)", so an effort suffix belongs in `--effort`, not in
+     * the model name; newer models add `xhigh`. The CLI's `--effort` flag also takes `max`, but no
+     * listed model uses it as a suffix, and splitting it would break a model whose name merely ends
+     * that way (`qwen-max`). `-thinking` is not an effort - `--model claude-opus-4-6-thinking` is
+     * accepted as-is and adding `--effort` would conflict - so it stays part of the model slug.
      */
-    private val EFFORT_SUFFIXES = setOf("high", "medium", "low")
+    private val EFFORT_SUFFIXES = setOf("low", "medium", "high", "xhigh")
+
+    /**
+     * A first token the CLI can accept on `--model`: it starts lowercase or with a digit, and its
+     * separators (`-`, `.`, `_`, `:`, `/`, `@`, `+`, as custom models use) sit between letters or
+     * digits. Progress lines, errors, headings and Title Case labels fail this and are not models.
+     */
+    private val SLUG = Regex("^[a-z0-9][A-Za-z0-9]*(?:[-._:/@+][A-Za-z0-9]+)*$")
 
     /** Splits a `models` line into its leading slug token and the display label after it. */
     private val WHITESPACE = Regex("\\s+")
@@ -56,9 +66,10 @@ object AntigravityModels {
         output.lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
-            .map { line ->
+            .mapNotNull { line ->
                 val firstBreak = WHITESPACE.find(line)?.range?.first ?: line.length
                 val slug = line.take(firstBreak)
+                if (!SLUG.matches(slug)) return@mapNotNull null
                 val label = line.drop(firstBreak).trim().takeIf(String::isNotEmpty)
                 val segments = slug.split('-')
                 val last = segments.last()
@@ -132,7 +143,7 @@ object AntigravityModels {
         // recorded while 1.1.17's two-column output was parsed whole carry a trailing display label
         // in the id; [parse] reads only the first token as the slug, so the label never reaches
         // `--model`.
-        val entry = parse(selected).single()
+        val entry = parse(selected).singleOrNull() ?: return emptyList()
         val effort = entry.variant ?: variant?.trim()?.lowercase()?.takeIf { it in EFFORT_SUFFIXES }
         return listOf("--model", entry.base) + (effort?.let { listOf("--effort", it) } ?: emptyList())
     }

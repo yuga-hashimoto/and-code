@@ -95,13 +95,14 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
             val setupConfigured =
                 hasUsableRuntimeSetup(localRuntimeStatus, hasRemoteConnection) ||
                     // Only asked when OpenCode and the remotes did not already answer, and only of
-                    // the metadata file (a read lock): this runs on the main thread at every launch.
+                    // the metadata file: this runs on the main thread at every launch, so it must
+                    // not wait on the runtime access lock an install can hold for minutes.
                     hasUsableRuntimeSetup(
                         localRuntimeStatus,
                         hasRemoteConnection,
                         hasOtherLocalAgent =
                             runCatching {
-                                app.localRuntimeInstaller.installedMetadata()?.let { metadata ->
+                                app.localRuntimeInstaller.installedMetadataSnapshot()?.let { metadata ->
                                     listOf(LocalAgent.CLAUDE_CODE, LocalAgent.ANTIGRAVITY, LocalAgent.CODEX).any(metadata::has)
                                 } == true
                             }.getOrDefault(false),

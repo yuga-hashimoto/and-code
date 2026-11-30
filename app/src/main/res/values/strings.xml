@@ -870,6 +870,7 @@
     <string name="chat_error_zen_free_tier_action">Open providers</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_code_copied">Code copied</string>
+    <string name="chat_text_shortened_for_display">Text shortened for display</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -894,6 +895,7 @@
     <string name="attach_gallery">Gallery</string>
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="attachment_binary_not_readable">The model cannot read these binary files, so they were not attached: %1$s</string>
     <string name="chat_workspace_attachment_note" translatable="false">[Attached file available in the workspace: %1$s]</string>
     <string name="status_queued">Queued</string>
 
@@ -1087,6 +1089,7 @@
     <string name="claude_error_submit_code">Could not submit the code</string>
     <string name="claude_error_install_failed">Claude Code installation failed</string>
     <string name="claude_error_update_failed">Claude Code update failed</string>
+    <string name="claude_error_not_signed_in">Claude Code is signed out. Sign in from Settings, in the Claude Code section.</string>
     <string name="claude_error_process_exited">Claude Code stopped before finishing the turn (%1$s)</string>
     <string name="codex_error_not_installed">Codex is not installed</string>
     <string name="codex_error_install_failed">Codex installation failed</string>

@@ -187,8 +187,11 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
                 withContext(kotlinx.coroutines.Dispatchers.IO) { runtime.setSessionTitle(sessionId, title) }
             }
         }
-        val model = request.modelId ?: record.model
-        val variant = request.variant ?: record.variant
+        val forwarded = request.forwardedModel(AntigravityModels.PROVIDER_ID, record.model, record.variant)
+        val model = forwarded.modelId
+        val variant = forwarded.variant
+        // A request from another agent's provider forwards the remembered values, so it never
+        // overwrites the model this Antigravity chat had chosen before.
         if (model != record.model || variant != record.variant) {
             withContext(kotlinx.coroutines.Dispatchers.IO) { runtime.setSessionModel(sessionId, model, variant) }
         }
