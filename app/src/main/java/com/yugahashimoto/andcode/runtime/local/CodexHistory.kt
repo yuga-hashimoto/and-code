@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +21,7 @@ internal const val THREAD_ITEMS_LIST_METHOD = "thread/items/list"
 private const val DEFAULT_PAGE_SIZE = 100
 private const val DEFAULT_MAX_PAGES = 50
 private const val METHOD_NOT_FOUND = -32601L
+private const val SEND_WAIT_TIMEOUT_MILLIS = 20_000L
 private const val TAG = "CodexHistory"
 
 /**
@@ -60,15 +62,12 @@ internal fun codexHistoryMessages(
     if (entries.isEmpty()) return emptyList()
     val parser = CodexItemParser()
     val messagesById = linkedMapOf<String, OpenCodeMessage>()
-    var currentTurnId: String? = null
 
+    // No turn is forgotten along the way: the parser is thrown away with this call, and keeping its
+    // turns means items of one turn still merge if another turn's items come between them.
     for (entry in entries) {
         val turnId = entry.string("turnId") ?: continue
         val item = entry["item"] as? JsonObject ?: continue
-        if (currentTurnId != null && currentTurnId != turnId) {
-            parser.forgetTurn(currentTurnId)
-        }
-        currentTurnId = turnId
 
         val body =
             buildJsonObject {
@@ -86,7 +85,6 @@ internal fun codexHistoryMessages(
             messagesById[message.info.id] = message.copy(info = message.info.copy(time = mergedTime))
         }
     }
-    currentTurnId?.let(parser::forgetTurn)
     return settleRunningTools(messagesById.values.toList())
 }
 
@@ -163,6 +161,18 @@ internal class CodexHistoryBackfill(
 
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         locks.getOrPut(sessionId) { Mutex() }.withLock { listMessagesLocked(sessionId) }
+
+    /**
+     * [listMessages] ahead of a send: gives up after [timeoutMillis], because the app-server client
+     * has no timeout of its own and an unanswered history read must not hold the prompt back.
+     */
+    suspend fun awaitBeforeSend(
+        sessionId: String,
+        timeoutMillis: Long = SEND_WAIT_TIMEOUT_MILLIS,
+    ) {
+        withTimeoutOrNull(timeoutMillis) { listMessages(sessionId) }
+            ?: Log.w(TAG, "Sending without Codex history for $sessionId: the read took too long")
+    }
 
     /** Marks [sessionId] as having no server-side history, e.g. a thread this process just created. */
     fun markEmpty(sessionId: String) {

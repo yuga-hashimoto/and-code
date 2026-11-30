@@ -448,12 +448,13 @@ class CodexRuntime(
 
     /**
      * Fetches this thread's older history before [send] starts a turn, if it was not fetched when the
-     * chat opened. Failures are swallowed (and logged by [CodexHistoryBackfill]) so a broken history
-     * read can never stop the prompt itself; cancellation is not a failure and is rethrown.
+     * chat opened. Failures are swallowed (and logged), and the wait is bounded, so a broken or
+     * unanswered history read does not stop the prompt itself; cancellation is not a failure and is
+     * rethrown.
      */
     private suspend fun awaitHistoryBackfill(sessionId: String) {
         try {
-            historyBackfill.listMessages(sessionId)
+            historyBackfill.awaitBeforeSend(sessionId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {

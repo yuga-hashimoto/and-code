@@ -3,7 +3,9 @@ package com.yugahashimoto.andcode.runtime.local
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -634,6 +636,35 @@ class CodexHistoryTest {
             assertEquals(listOf("Hello"), first.await().map { it.text })
             assertEquals(listOf("Hello"), second.await().map { it.text })
             assertEquals(1, calls)
+        }
+
+    @Test
+    fun `a turn whose items are split by another turn keeps all of them`() {
+        fun reply(
+            turn: String,
+            id: String,
+        ) = parseObject("""{"turnId": "$turn", "item": {"type": "agentMessage", "id": "$id", "text": "$id"}}""")
+
+        val messages =
+            codexHistoryMessages(
+                "thr-1",
+                listOf(reply("turn-1", "first"), reply("turn-2", "other"), reply("turn-1", "second")),
+            )
+
+        assertEquals(listOf(listOf("first", "second"), listOf("other")), messages.map { m -> m.parts.map { it.text } })
+    }
+
+    @Test
+    fun `a send stops waiting for a history read that never answers`() =
+        runBlocking {
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = newStore(),
+                    isTurnInFlight = { false },
+                    fetchPage = { awaitCancellation() },
+                )
+
+            withTimeout(5_000) { backfill.awaitBeforeSend("thr-hung", timeoutMillis = 50) }
         }
 
     @Test
