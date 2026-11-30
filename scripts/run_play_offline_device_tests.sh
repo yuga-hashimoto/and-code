@@ -11,6 +11,8 @@ collect_logcat() {
 }
 trap collect_logcat EXIT
 adb shell getconf PAGE_SIZE | tr -d '\r' | grep -Fx 16384
+# Record whether this image can exercise the separately packaged 32-bit PRoot loader.
+adb shell 'printf "32-bit ABI list: %s\n" "$(getprop ro.product.cpu.abilist32)"' | tr -d '\r'
 adb install -r app/build/outputs/apk/play/debug/app-play-debug.apk
 adb install -r app/build/outputs/apk/androidTest/play/debug/app-play-debug-androidTest.apk
 adb logcat -c

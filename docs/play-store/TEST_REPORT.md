@@ -225,9 +225,14 @@ device operation. No Play submission or signing-key operation performed.
   session test three times; the TCP-only control timed out. An initial implementation also passed
   all 11 ARM64 tests and all 11 tests on each x86_64 API 35 and 36 image, but an independent review
   found that sending credentials to a port before verifying its owner could leak them. The replacement
-  sends no credentials and waits for complete HTTP 401 headers. It passed all 11 ARM64 tests;
-  x86_64 verification is required again. Other flavors retain the TCP probe. An HTTP response alone
-  cannot authenticate the process that owns the port.
+  sends no credentials and waits for complete HTTP 401 headers. The corrected implementation passed
+  all 11 offline tests on ARM64 16 KB and on both API 35 and API 36 x86_64 16 KB CI emulators,
+  including authenticated OkHttp health checks and session create/read/delete. Other flavors retain
+  the TCP probe. An HTTP response alone cannot authenticate the process that owns the port.
+- [OpenCode issue #46437](https://github.com/anomalyco/opencode/issues/46437) reports a similar
+  first-request dispatch stall between TCP bind and HTTP handler readiness on OpenCode 1.x/Bun.
+  Its reported environment and versions differ, so it is supporting evidence rather than proof
+  of the cause on Android or with this pinned OpenCode build.
 - The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the

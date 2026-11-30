@@ -24,9 +24,10 @@ Do not submit the experimental Play flavor.
 4. Audit and implement permission minimization, especially `MANAGE_EXTERNAL_STORAGE` and SAF;
    verify foreground, microphone, boot, exact-alarm and denial behavior on API 36.
 5. The prior x86_64 16 KB app build failed during Alpine startup with SIGBUS. A Play-only QEMU
-   fallback is implemented and its app-UID prototype passed on ARM64, but the integrated x86_64
-   app still needs the full offline end-to-end CI test, stability and agent-feature verification. Verify each ELF and APK/AAB alignment, including PRoot, talloc, shmem,
-   Vosk and JNA; test both ABIs and downloaded Linux binaries on 16 KB devices.
+   fallback and credential-free HTTP startup probe now pass the 11-test offline suite on x86_64
+   API 35 and 36 and ARM64, but longer stability and other agent-feature verification remain.
+   Verify each ELF and APK/AAB alignment, including PRoot, talloc, shmem, Vosk and JNA; test
+   downloaded Linux binaries on 16 KB devices.
 6. Validate runtime, auth, provider terms and trademarks; verify Antigravity provenance for each delivered version/ABI (both official 1.5.18 arm64 and x86_64
    archives matched their GitHub digests), redistribution rights and authentication terms. Audit browser automation, secrets and all data transfers.
 7. Verify GitHub/F-Droid signing certificates and choose final Play ID and upload-key custody. The separate upload-key
@@ -42,5 +43,10 @@ Do not submit the experimental Play flavor.
     `detektPlaySources` against application code; the unrelated root task still reports `NO-SOURCE`.
 12. Verify runtime identity across start and reconnection. `LocalRuntimeManager` can still treat a
     listening port as ready; neither that check nor the credential-free HTTP startup probe proves
-    that the expected process owns the port. Investigate an Android-compatible identity mechanism
-    and test port occupation without disrupting an existing live runtime.
+    that the expected process owns the port. A malicious local listener could be marked ready and
+    receive the Basic authentication secret in subsequent API requests. Investigate an
+    Android-compatible identity mechanism and test port occupation without disrupting an existing
+    live runtime. On the tested Android 16 KB emulator, app-UID reads of `/proc/net/tcp` and
+    `/proc/net/tcp6` were denied, so those files cannot be assumed available for this check. Android's
+    [`getConnectionOwnerUid`](https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress))
+    is restricted to the active VPN service; it is not a general-purpose replacement for this app.
