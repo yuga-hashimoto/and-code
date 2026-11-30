@@ -120,24 +120,19 @@ jobs:
         run: |
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$build_tools/zipalign" -c -P 16 -v 4 app/build/outputs/apk/play/debug/app-play-debug.apk
-      - name: Check ELF LOAD alignment
+      - name: Audit native and bundled guest ELF alignment
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_check_android_elf_alignment.py'
+          status=0
           for artifact in app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/bundle/playRelease/app-play-release.aab; do
-            status=0
-            python3 scripts/check_android_elf_alignment.py --warn-elf32 "$artifact" > "$RUNNER_TEMP/$(basename "$artifact").elf.txt" || status=$?
+            python3 scripts/check_android_elf_alignment.py "$artifact" > "$RUNNER_TEMP/$(basename "$artifact").elf.txt" || status=1
             cat "$RUNNER_TEMP/$(basename "$artifact").elf.txt"
-            if grep -q '^WARN ' "$RUNNER_TEMP/$(basename "$artifact").elf.txt"; then
-              echo "::warning::$artifact has 32-bit ELF segments below 16 KB; investigate 32-bit execution before release"
-            fi
-            if [ "$status" -ne 0 ]; then exit "$status"; fi
           done
-      - name: Audit bundled Linux guest ELF alignment
-        run: |
           python3 scripts/check_play_guest_elf_alignment.py \
             --runtime build/generated/play-runtime-assets \
             --cache build/generated/play-apk-cache-assets \
-            --output "$RUNNER_TEMP/play-guest-elf-alignment.json"
+            --output "$RUNNER_TEMP/play-guest-elf-alignment.json" || status=1
+          exit "$status"
       - name: Save experimental artifacts and reports
         if: always()
         uses: actions/upload-artifact@v4

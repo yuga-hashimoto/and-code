@@ -106,19 +106,19 @@ Android's app compatibility loader must not be assumed to repair Linux guest ELF
 PRoot. Investigate 16 KB-compatible Alpine/musl/OpenCode builds or a verified compatible guest
 execution method, then rerun the unchanged end-to-end offline test. Do not waive the failing gate.
 
-An experimental QEMU-user path on the ARM64 16 KB emulator ran the x86_64 Alpine package install
-and Git through PRoot. The pinned OpenCode x86_64 binary returned its version only with Bun's JIT
-explicitly disabled, but its HTTP server crashed with SIGSEGV shortly after starting. This was a
-cross-ABI experiment on an ARM host, not a result from the x86_64 CI host; it is not suitable as a
-production fallback without further debugging, licensing review, app-UID execution, performance and
-end-to-end verification. The source build scripts and package output are not included in the app.
+Early cross-ABI QEMU-user experiments on an ARM64 16 KB emulator installed x86_64 Alpine packages
+but encountered an OpenCode server crash. Later debugging produced a Play-only QEMU fallback whose
+24 repackaged native ELF files **are included in the Play APK and AAB** for x86_64. The current
+fallback and credential-free startup check passed all 11 integrated offline tests on x86_64 API 35
+and 36 16 KB emulators, and the ARM64 variant passed the same suite. These tests cover the bundled
+OpenCode server and required tools, not every agent or arbitrary downloaded binary. The static guest
+ELF alignment gate remains failing, and the bundled 32-bit PRoot loaders, QEMU source and license
+obligations, performance, long-running stability and runtime identity still require work.
 
-The failing x86_64 CI job also prepares an optional, hash-pinned Termux QEMU research payload and,
-only after the original offline test fails, attempts a separate shell-UID experiment inside the
-disposable emulator. It keeps the original job failed even if the experiment works and captures
-version/server diagnostics. These research binaries are never included in the application or AAB.
-A successful shell experiment alone would not establish app-UID executability, security, performance,
-license compliance or compatibility of all agents.
+If the integrated x86_64 test fails, CI also runs a separate shell-UID diagnostic from a hash-pinned
+Termux QEMU payload. It retains the original failure even when that experiment works. This diagnostic
+payload is separate from the repackaged QEMU files shipped in the Play artifact; a successful shell
+experiment alone does not establish app-UID behavior, security or license compliance.
 
 ### Play bundle size (checked 2026-11-30)
 

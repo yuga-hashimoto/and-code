@@ -32,7 +32,9 @@ untracked Gradle properties; do not commit credentials. Use a dedicated upload k
 Play App Signing and keep the app-signing key and upload key distinct. Verify the actual signer.
 
 
-The experimental workflow runs on pull requests and fails on 64-bit ELF alignment errors and reports 32-bit ELF alignment as warnings; independently run the strict checker before any release decision.
+The experimental workflow runs on pull requests and fails on both 32-bit and 64-bit native ELF
+alignment errors. It also records and enforces a separate guest ELF audit; both audits run even if
+one finds a problem. The currently bundled 32-bit loaders and x86_64 guest assets fail these gates.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.

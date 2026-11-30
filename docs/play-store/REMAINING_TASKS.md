@@ -32,8 +32,9 @@ Do not submit the experimental Play flavor.
    archives matched their GitHub digests), redistribution rights and authentication terms. Audit browser automation, secrets and all data transfers.
 7. Verify GitHub/F-Droid signing certificates and choose final Play ID and upload-key custody. The separate upload-key
    configuration is implemented, but no production key has been selected. Implement explicit export/import and ensure no unintentional cross-store upgrades.
-8. Resolve the 32-bit loader alignment findings and make the ELF investigation a strict PR gate once the loader findings are resolved; run regression and
-   end-to-end device tests in TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
+8. Resolve the 32-bit loader alignment findings and the guest ELF audit; the PR gate now fails on
+   both rather than treating the loaders as warnings. Run regression and end-to-end device tests in
+   TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
    on source-built F-Droid reproducibility still needs verification.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.

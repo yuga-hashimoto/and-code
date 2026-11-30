@@ -145,8 +145,8 @@ device operation. No Play submission or signing-key operation performed.
   315 ELF files per ABI: 17 in the base, 297 in packages and one OpenCode executable. All 315 arm64
   files passed the 16 KB LOAD-alignment and offset/address congruence checks; all 315 x86_64 files
   had 4 KB LOAD alignment. `scripts/check_play_guest_elf_alignment.py` reproduces this audit and
-  returns a failure while the x86_64 guest binaries remain incompatible. Passing this static check
-  alone would not establish runtime compatibility.
+  returns a failure on those x86_64 files. Later tests exercised the guest binaries via QEMU; the
+  alignment finding alone does not establish whether that emulated path works.
 - On the x86_64 16 KB CI emulator, the regular offline install still terminated with signal 7. The first shell-UID QEMU diagnostic stopped before package installation; it therefore did not establish whether QEMU works on that host. The next diagnostic forces PRoot to route same-architecture ELFs through QEMU and collects a native PRoot trace.
 - `detektPlaySources` scans shared and Play Kotlin sources against a baseline rooted in the existing
   main branch. A synthetic file with excessive returns caused the task to fail as expected; this verifies
@@ -171,12 +171,13 @@ device operation. No Play submission or signing-key operation performed.
   installed with the debug app. On the ARM64 16 KB emulator the app UID ran PRoot/QEMU, installed
   all 134 x86_64 Alpine packages offline and served 12 consecutive OpenCode health checks over 60
   seconds. This cross-ABI prototype is not the Play implementation or a substitute for testing the
-  actual x86_64 app. The unmodified x86_64 app still fails its offline installation.
+  actual x86_64 app. At that stage, the unmodified x86_64 app failed its offline installation.
 - The integrated Play fallback selects QEMU only for x86_64 Android with pages larger than 4 KB.
   An ARM64 16 KB device test with the updated app passed 11 offline tests, including a real OpenCode
   server launched through `LocalRuntimeProcessLauncher` and repeated authenticated health checks.
   The 24 QEMU ELF files in the debug APK passed 16 KB alignment; the existing 32-bit PRoot loaders
-  still require separate investigation. The integrated x86_64 fallback requires CI device testing.
+  still require separate investigation. At that stage, the integrated x86_64 fallback still
+  required CI device testing; later results are recorded below.
 - The first x86_64 integrated-app CI attempt did not reach an app test: the emulator ran low on
   memory, Android `system_server` crashed, and `adb install` failed with a broken pipe. This is an
   infrastructure failure, not evidence that the fallback passed or failed. The retry stops Gradle
