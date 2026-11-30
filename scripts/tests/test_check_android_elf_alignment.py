@@ -44,6 +44,20 @@ class AlignmentTest(unittest.TestCase):
     def test_checks_32_bit_loader(self):
         self.assertEqual(checker.load_alignments(elf32(4096)), [4096])
 
+    def test_rejects_incongruent_offsets_even_when_alignment_is_16k(self):
+        for fixture, offset_field, offset_format in ((elf32, 56, '<I'), (elf64, 72, '<Q')):
+            with self.subTest(bits=offset_format):
+                data = bytearray(fixture(16384))
+                struct.pack_into(offset_format, data, offset_field, 4096)
+                self.assertFalse(checker.load_segments_congruent(bytes(data)))
+                with tempfile.TemporaryDirectory() as tmp:
+                    apk = Path(tmp) / 'test.apk'
+                    with zipfile.ZipFile(apk, 'w') as archive:
+                        archive.writestr('lib/x86_64/libbad.so', data)
+                    result = subprocess.run([sys.executable, str(Path(spec.origin)), str(apk)], capture_output=True, text=True)
+                    self.assertEqual(1, result.returncode)
+                    self.assertIn('FAIL', result.stdout)
+
     def test_rejects_non_elf_and_truncated_program_table(self):
         with self.assertRaises(ValueError):
             checker.load_alignments(b"not ELF")

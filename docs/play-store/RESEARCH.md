@@ -103,8 +103,8 @@ instruction and exact cause are not yet isolated. Google explains that the [x86_
 emulates the larger userspace page size](https://android-developers.googleblog.com/2024/08/adding-16-kb-page-size-to-android.html)
 and documents [16 KB ELF requirements and compatibility](https://developer.android.com/guide/practices/page-sizes).
 Android's app compatibility loader must not be assumed to repair Linux guest ELF binaries loaded by
-PRoot. Investigate 16 KB-compatible Alpine/musl/OpenCode builds or a verified compatible guest
-execution method, then rerun the unchanged end-to-end offline test. Do not waive the failing gate.
+PRoot. Any emulated guest execution path must be checked against its packaged emulator and on
+16 KB devices; the native ELF alignment gate remains strict.
 
 Early cross-ABI QEMU-user experiments on an ARM64 16 KB emulator installed x86_64 Alpine packages
 but encountered an OpenCode server crash. Later debugging produced a Play-only QEMU fallback whose
@@ -112,8 +112,9 @@ but encountered an OpenCode server crash. Later debugging produced a Play-only Q
 fallback and credential-free startup check passed all 11 integrated offline tests on x86_64 API 35
 and 36 16 KB emulators, and the ARM64 variant passed the same suite. These tests cover the bundled
 OpenCode server and required tools, not every agent or arbitrary downloaded binary. The static guest
-ELF alignment gate remains failing, and the bundled 32-bit PRoot loaders, QEMU source and license
-obligations, performance, long-running stability and runtime identity still require work.
+ELF alignment gate now distinguishes verified x86_64 emulation from native ARM64 execution. The
+bundled 32-bit PRoot loaders, QEMU source and license obligations, performance, long-running stability
+and runtime identity still require work.
 
 If the integrated x86_64 test fails, CI also runs a separate shell-UID diagnostic from a hash-pinned
 Termux QEMU payload. It retains the original failure even when that experiment works. This diagnostic

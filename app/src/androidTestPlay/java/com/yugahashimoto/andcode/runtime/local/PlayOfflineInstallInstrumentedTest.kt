@@ -3,6 +3,8 @@ package com.yugahashimoto.andcode.runtime.local
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
+import android.system.Os
+import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
@@ -33,6 +35,7 @@ class PlayOfflineInstallInstrumentedTest {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             assertEquals("This test requires no active network", null, connectivity.activeNetwork)
+            assertEquals("App process must use 16 KB pages", 16384L, Os.sysconf(OsConstants._SC_PAGESIZE))
             val abi = Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
             val directory = File(context.cacheDir, "play-offline-install-test")
             val failureLog = File(context.cacheDir, "play-offline-opencode-failure.log")
@@ -48,6 +51,12 @@ class PlayOfflineInstallInstrumentedTest {
                 assertTrue(File(directory, "cache/play-apk-$abi").isDirectory)
                 assertFalse(File(directory, "cache/apk").exists())
                 val suite = runtime.commandSuite
+                if (abi == "x86_64") {
+                    assertNotNull("16 KB x86_64 must use the packaged QEMU", suite.qemu)
+                    assertEquals("libandqemu.so", suite.qemu!!.name)
+                    assertTrue(suite.qemu!!.isFile && suite.qemu!!.canExecute())
+                    assertEquals("1", suite.environment()["PROOT_FORCE_FOREIGN_BINARY"])
+                }
                 val process =
                     ProcessBuilder(
                         suite.launcherArguments() +
@@ -65,7 +74,10 @@ class PlayOfflineInstallInstrumentedTest {
                                 "/root",
                                 "/bin/sh",
                                 "-c",
-                                "/usr/bin/git --version && /usr/local/bin/opencode --version",
+                                "/usr/bin/git --version && /usr/local/bin/opencode --version && " +
+                                    "/usr/bin/python3 -c 'import json,zlib,subprocess; " +
+                                    "assert json.loads(zlib.decompress(zlib.compress(b\"{\\\"ok\\\":true}\")))[\"ok\"]; " +
+                                    "subprocess.run([\"/usr/bin/git\",\"--version\"],check=True); print(\"python-child-exec-ok\")'",
                             ),
                     ).redirectErrorStream(true).apply {
                         environment().putAll(suite.environment())
@@ -76,6 +88,7 @@ class PlayOfflineInstallInstrumentedTest {
                 assertEquals(output, 0, process.exitValue())
                 assertTrue(output, output.contains("git version"))
                 assertTrue(output, output.contains("1.19.6"))
+                assertTrue(output, output.contains("python-child-exec-ok"))
                 val port = ServerSocket(0).use { it.localPort }
                 val isolatedRuntime = runtime.copy(metadata = runtime.metadata.copy(port = port))
                 val password = LocalServerAuth.password(directory)

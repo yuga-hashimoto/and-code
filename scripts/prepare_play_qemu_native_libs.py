@@ -12,8 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from check_android_elf_alignment import load_alignments, PAGE_SIZE
-from check_play_guest_elf_alignment import load_segments_congruent
+from check_android_elf_alignment import load_alignments, load_segments_congruent, PAGE_SIZE
 
 SYSTEM = {'libc.so', 'libm.so', 'libdl.so', 'liblog.so', 'libandroid.so', 'libz.so', 'libstdc++.so'}
 

@@ -25,9 +25,16 @@ jobs:
       - run: npm run test:integration
 
   validate:
+    needs: [offline-runtime-x86-16k]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      - name: Require both x86_64 16 KB device tests
+        if: needs.offline-runtime-x86-16k.result != 'success'
+        run: |
+          echo 'Both x86_64 16 KB device tests must pass before emulated guest ELF can be accepted.' >&2
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -131,7 +138,10 @@ jobs:
           python3 scripts/check_play_guest_elf_alignment.py \
             --runtime build/generated/play-runtime-assets \
             --cache build/generated/play-apk-cache-assets \
-            --output "$RUNNER_TEMP/play-guest-elf-alignment.json" || status=1
+            --output "$RUNNER_TEMP/play-guest-elf-alignment.json" \
+            --emulated-x86-qemu-jni build/generated/play-qemu-jni/x86_64 \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --aab app/build/outputs/bundle/playRelease/app-play-release.aab || status=1
           exit "$status"
       - name: Save experimental artifacts and reports
         if: always()

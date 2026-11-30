@@ -33,8 +33,11 @@ Play App Signing and keep the app-signing key and upload key distinct. Verify th
 
 
 The experimental workflow runs on pull requests and fails on both 32-bit and 64-bit native ELF
-alignment errors. It also records and enforces a separate guest ELF audit; both audits run even if
-one finds a problem. The currently bundled 32-bit loaders and x86_64 guest assets fail these gates.
+alignment errors. The guest audit independently requires 16 KB alignment for ARM64, and checks
+that x86_64 guests are the supported 64-bit architecture and that the hash-verified QEMU dependency
+closure is present, aligned and identical in the APK and AAB. The x86_64 16 KB device matrix must
+pass before validation runs. Both audits report their findings even if one fails. The currently
+bundled 32-bit native loaders still fail the native gate; emulation does not waive that failure.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.

@@ -32,6 +32,24 @@ def load_alignments(data: bytes) -> list[int]:
         raise ValueError("truncated ELF header") from exc
 
 
+def load_segments_congruent(data: bytes) -> bool:
+    # Validate the header and program table before reading offsets from either ELF class.
+    load_alignments(data)
+    endian = "<" if data[5] == 1 else ">"
+    is_64 = data[4] == 2
+    phoff = struct.unpack_from(endian + ("Q" if is_64 else "I"), data, 32 if is_64 else 28)[0]
+    entsize, count = struct.unpack_from(endian + "HH", data, 54 if is_64 else 42)
+    for index in range(count):
+        offset = phoff + index * entsize
+        if struct.unpack_from(endian + "I", data, offset)[0] != 1:
+            continue
+        file_offset = struct.unpack_from(endian + ("Q" if is_64 else "I"), data, offset + (8 if is_64 else 4))[0]
+        address = struct.unpack_from(endian + ("Q" if is_64 else "I"), data, offset + (16 if is_64 else 8))[0]
+        if (file_offset - address) % PAGE_SIZE:
+            return False
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--warn-elf32", action="store_true", help="report ELF32 alignment failures as warnings")
@@ -47,10 +65,12 @@ def main() -> int:
                 try:
                     data = archive.read(name)
                     alignments = load_alignments(data)
-                    ok = all(align >= PAGE_SIZE and align & (align - 1) == 0 for align in alignments)
+                    congruent = load_segments_congruent(data)
+                    ok = all(align >= PAGE_SIZE and align & (align - 1) == 0 for align in alignments) and congruent
                     warning = not ok and args.warn_elf32 and data[4] == 1
                     status = "PASS" if ok else "WARN" if warning else "FAIL"
-                    print(f"{status} {name}: " + ", ".join(hex(align) for align in alignments))
+                    print(f"{status} {name}: " + ", ".join(hex(align) for align in alignments) +
+                          ("" if congruent else "; file offset and address differ modulo 16 KB"))
                     failed |= not ok and not warning
                 except ValueError as exc:
                     print(f"FAIL {name}: {exc}")
