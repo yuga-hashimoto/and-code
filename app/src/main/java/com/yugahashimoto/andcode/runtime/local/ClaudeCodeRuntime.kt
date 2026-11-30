@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.util.Log
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,15 +158,54 @@ class ClaudeCodeRuntime(
      */
     private val resolvedModelsFile = File(runtimeDirectory, "claude-resolved-models.json")
     private val resolvedModels = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val modelCatalogCache = ClaudeModelCatalogCache(File(runtimeDirectory, "claude-models.json"), json)
+    private val mutableAvailableModels = MutableStateFlow(modelCatalogCache.models())
+    private var modelCatalogRefreshJob: Job? = null
+    private var lastModelFetchFailureAtMillis: Long = 0L
     private val mutableRateLimits = MutableStateFlow<SubscriptionRateLimit?>(null)
     val rateLimits: StateFlow<SubscriptionRateLimit?> = mutableRateLimits.asStateFlow()
 
-    val auth = ClaudeAuthCoordinator(runtimeDirectory, installedRuntimeProvider, accessCoordinator, messages, githubToken)
+    val auth =
+        ClaudeAuthCoordinator(
+            runtimeDirectory = runtimeDirectory,
+            installedRuntimeProvider = installedRuntimeProvider,
+            accessCoordinator = accessCoordinator,
+            messages = messages,
+            githubToken = githubToken,
+            onSignedIn = { refreshModelCatalog(force = true) },
+        )
 
     fun events(): Flow<OpenCodeEvent> = events
 
     /** Alias to resolved model id, learned from run output. */
     fun resolvedModels(): StateFlow<Map<String, String>> = resolvedModels.asStateFlow()
+
+    /** Cached model list from Claude Code's stream-json `initialize` control response. */
+    fun availableModels(): StateFlow<List<ClaudeModelInfo>> = mutableAvailableModels.asStateFlow()
+
+    /** Refreshes the cached model list in the background when it is missing or stale. */
+    fun refreshModelCatalogIfStale() = refreshModelCatalog(force = false)
+
+    /**
+     * Queries Claude Code for the account's available models in the background and caches the
+     * result on disk. Never blocks the caller; failures keep the existing cache or alias fallback.
+     */
+    @Synchronized
+    fun refreshModelCatalog(force: Boolean = false) {
+        if (!force && modelCatalogCache.isFresh()) return
+        if (!force && System.currentTimeMillis() - lastModelFetchFailureAtMillis < MODEL_FETCH_FAILURE_COOLDOWN_MILLIS) return
+        if (modelCatalogRefreshJob?.isActive == true) return
+        modelCatalogRefreshJob =
+            scope.launch {
+                val fetched = fetchModelCatalog()
+                if (fetched != null) {
+                    modelCatalogCache.save(fetched)
+                    mutableAvailableModels.value = fetched
+                } else {
+                    lastModelFetchFailureAtMillis = System.currentTimeMillis()
+                }
+            }
+    }
 
     fun isInstalled(): Boolean = installedRuntimeProvider()?.rootfs?.let(ClaudeCodeInstaller::isInstalledIn) == true
 
@@ -199,6 +240,7 @@ class ClaudeCodeRuntime(
         accessCoordinator.write {
             ClaudeCodeInstaller.installInto(runtime.rootfs, runtime.commandSuite, runtimeDirectory, onStep)
         }
+        refreshModelCatalog(force = true)
     }
 
     /**
@@ -322,6 +364,7 @@ class ClaudeCodeRuntime(
         accessCoordinator.write {
             ClaudeCodeInstaller.updateIn(runtime.rootfs, runtime.commandSuite, runtimeDirectory)
         }
+        refreshModelCatalog(force = true)
     }
 
     @Synchronized
@@ -801,6 +844,92 @@ class ClaudeCodeRuntime(
         }
     }
 
+    /**
+     * Queries Claude Code's stream-json `initialize` control request for the models the signed-in
+     * account can use.
+     *
+     * Runs with `--no-session-persistence` and closes stdin as soon as the matching
+     * `control_response` arrives so no turn or session file is created. Never logs raw response
+     * lines because the same payload carries the account block.
+     */
+    private fun fetchModelCatalog(): List<ClaudeModelInfo>? {
+        val runtime = installedRuntimeProvider() ?: return null
+        if (!ClaudeCodeInstaller.isInstalledIn(runtime.rootfs)) return null
+        ClaudeCodeInstaller.ensureDnsPreload(runtime.rootfs)
+        val stderrLog = File(runtimeDirectory, "logs/claude-stderr.log").also { it.parentFile?.mkdirs() }
+        val process =
+            runCatching {
+                ProcessBuilder(
+                    ClaudeSandboxLauncher.command(
+                        runtime = runtime,
+                        workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() },
+                        workingDirectory = "/workspace",
+                        arguments = ClaudeModels.INITIALIZE_CLI_ARGS,
+                        pty = false,
+                    ),
+                ).directory(runtimeDirectory)
+                    .redirectError(ProcessBuilder.Redirect.appendTo(stderrLog))
+                    .apply {
+                        environment().clear()
+                        environment().putAll(
+                            ClaudeSandboxLauncher.environment(
+                                runtime,
+                                File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
+                                githubToken(),
+                            ),
+                        )
+                    }
+                    .start()
+            }.onFailure { error ->
+                Log.w(TAG, "Could not start Claude Code to list models", error)
+            }.getOrNull() ?: return null
+
+        var timedOut = false
+        val watchdog =
+            scope.launch {
+                delay(MODEL_LIST_TIMEOUT_MILLIS)
+                if (process.isAlive) {
+                    timedOut = true
+                    process.destroyForcibly()
+                }
+            }
+        return try {
+            runCatching {
+                process.outputStream.apply {
+                    write((ClaudeModels.INITIALIZE_REQUEST_JSON + "\n").toByteArray())
+                    flush()
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "Could not send initialize request to Claude Code", error)
+                return null
+            }
+            val reader = process.inputStream.bufferedReader()
+            while (true) {
+                val line = runCatching { reader.readLine() }.getOrNull() ?: break
+                when (val result = ClaudeModels.parseInitializeResponseLine(line, json = json)) {
+                    is ClaudeModels.InitializeLineResult.Ignored -> continue
+                    is ClaudeModels.InitializeLineResult.Models -> return result.models
+                    is ClaudeModels.InitializeLineResult.Failed -> {
+                        Log.w(TAG, "Claude Code model list failed: ${result.reason}")
+                        return null
+                    }
+                }
+            }
+            if (timedOut) {
+                Log.w(TAG, "Timed out waiting for Claude Code model list after ${MODEL_LIST_TIMEOUT_MILLIS}ms")
+            } else {
+                Log.w(TAG, "Claude Code exited before answering initialize for model list")
+            }
+            null
+        } finally {
+            watchdog.cancel()
+            runCatching { process.outputStream.close() }
+            if (process.isAlive && !process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+            }
+        }
+    }
+
     private fun runCommand(
         command: String,
         timeoutSeconds: Long = 30,
@@ -813,6 +942,7 @@ class ClaudeCodeRuntime(
         ).runShell(command, timeoutSeconds)
 
     private companion object {
+        const val TAG = "ClaudeCodeRuntime"
         val VERSION = Regex("\\d+\\.\\d+\\.\\d+")
 
         /** The active sandbox's root, relative to the runtime directory (see LocalRuntimeInstaller). */
@@ -824,6 +954,8 @@ class ClaudeCodeRuntime(
         const val TITLE_MAX_LENGTH = 60
         const val TITLE_TIMEOUT_SECONDS = 45L
         const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
+        const val MODEL_LIST_TIMEOUT_MILLIS = 25_000L
+        const val MODEL_FETCH_FAILURE_COOLDOWN_MILLIS = 60_000L
         const val INTERRUPTED_TOOL_ERROR = "Claude Code session ended before the tool result was received"
 
         /** How often a live session's parked permission requests are looked for. */

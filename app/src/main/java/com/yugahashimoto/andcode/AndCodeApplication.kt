@@ -100,6 +100,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -548,6 +549,15 @@ class AndCodeApplication : Application() {
                 agentCache = AgentCatalogCache(catalogCacheDir, catalogCacheJson),
                 messages = AndroidRuntimeCatalogMessages(this),
             )
+        // Publish a newly fetched Claude Code model list as soon as the background exchange
+        // finishes, so an already-open picker updates without waiting for the next tap.
+        applicationScope.launch {
+            claudeCodeRuntime.availableModels().drop(1).collect { models ->
+                if (models.isNotEmpty() && runtimeRegistry.selected.value?.id == claudeCodeTarget.id) {
+                    catalogRepository.refreshProvidersOnly()
+                }
+            }
+        }
         // Learns each recent chat's pull requests from its transcript, so the drawer can badge a
         // chat the user has never opened. Built after the registry it reads targets from.
         sessionPullRequestDiscovery =

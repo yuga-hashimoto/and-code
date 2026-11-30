@@ -1,0 +1,261 @@
+package com.yugahashimoto.andcode.runtime.local
+
+import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
+import com.yugahashimoto.andcode.core.api.OpenCodeTime
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class ClaudeModelsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            encodeDefaults = true
+        }
+
+    private val expectedEfforts = listOf("low", "medium", "high", "xhigh", "max")
+
+    private val initializeResponseLine =
+        """
+        {"type":"control_response","response":{"subtype":"success","request_id":"init-1","response":{"models":[
+          {"value":"default","displayName":"Default (recommended)","description":"Opus 5.5 · Best for everyday, complex tasks"},
+          {"value":"opus","displayName":"Opus 5.5","description":"Best for everyday, complex tasks"},
+          {"value":"sonnet","displayName":"Sonnet 5.5","description":"Efficient for routine tasks"},
+          {"value":"fable","displayName":"Fable 5.2","description":"Most capable for your hardest and longest-running tasks"},
+          {"value":"haiku","displayName":"Haiku 5.5","description":"Fastest for quick answers"},
+          {"value":"claude-fable-5-1","displayName":"Fable 5.1","description":"Previous Fable release"},
+          {"value":"claude-haiku-4-5-20251001","displayName":"Haiku 4.5","description":"Previous Haiku release"},
+          {"value":"claude-sonnet-5","displayName":"Sonnet 5","description":"Previous Sonnet release"},
+          {"value":"claude-opus-5","displayName":"Opus 5","description":"Previous Opus release"},
+          {"value":"claude-fable-5","displayName":"Fable 5","description":"Previous Fable release"},
+          {"value":"claude-opus-4-8","displayName":"Opus 4.8","description":"Older Opus release"},
+          {"value":"claude-opus-4-7","displayName":"Opus 4.7","description":"Older Opus release"},
+          {"value":"claude-opus-4-6","displayName":"Opus 4.6","description":"Older Opus release"},
+          {"value":"claude-sonnet-4-6","displayName":"Sonnet 4.6","description":"Older Sonnet release"}
+        ],"commands":["/help"]}}}
+        """.trimIndent().replace("\n", "")
+
+    @Test
+    fun `parses the initialize control response model list`() {
+        val result = ClaudeModels.parseInitializeResponseLine(initializeResponseLine, json = json)
+        val parsed = result as ClaudeModels.InitializeLineResult.Models
+
+        assertEquals(14, parsed.models.size)
+        assertEquals(
+            ClaudeModelInfo(
+                value = "default",
+                displayName = "Default (recommended)",
+                description = "Opus 5.5 · Best for everyday, complex tasks",
+            ),
+            parsed.models.first(),
+        )
+        assertEquals(
+            ClaudeModelInfo(
+                value = "claude-sonnet-4-6",
+                displayName = "Sonnet 4.6",
+                description = "Older Sonnet release",
+            ),
+            parsed.models.last(),
+        )
+    }
+
+    @Test
+    fun `ignores hook lines and responses for other request ids`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseInitializeResponseLine("""{"type":"system","subtype":"hook_started"}""", json = json),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseInitializeResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"other","response":{"models":[]}}}""",
+                json = json,
+            ),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseInitializeResponseLine("not json at all", json = json),
+        )
+    }
+
+    @Test
+    fun `fails soft on error or empty initialize responses`() {
+        val errorResult =
+            ClaudeModels.parseInitializeResponseLine(
+                """{"type":"control_response","response":{"subtype":"error","request_id":"init-1","error":"not signed in"}}""",
+                json = json,
+            )
+        assertTrue(errorResult is ClaudeModels.InitializeLineResult.Failed)
+
+        val emptyResult =
+            ClaudeModels.parseInitializeResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"init-1","response":{"models":[]}}}""",
+                json = json,
+            )
+        assertTrue(emptyResult is ClaudeModels.InitializeLineResult.Failed)
+    }
+
+    @Test
+    fun `builds catalog from fetched models with aliases first and effort variants kept`() {
+        val fetched =
+            listOf(
+                ClaudeModelInfo("claude-sonnet-4-6", "Sonnet 4.6"),
+                ClaudeModelInfo("claude-opus-4-8", "Opus 4.8"),
+                ClaudeModelInfo("default", "Default (recommended)", "Opus 5.5 · Best for everyday, complex tasks"),
+                ClaudeModelInfo("opus", "Opus 5.5"),
+                ClaudeModelInfo("sonnet", "Sonnet 5.5"),
+                ClaudeModelInfo("fable", "Fable 5.2"),
+                ClaudeModelInfo("haiku", "Haiku 5.5"),
+            )
+
+        val catalog = ClaudeModels.catalog(fetched = fetched)
+        val provider = catalog.all.single()
+
+        assertEquals(ClaudeModels.PROVIDER_ID, provider.id)
+        assertEquals(
+            listOf("default", "opus", "sonnet", "fable", "haiku", "claude-sonnet-4-6", "claude-opus-4-8"),
+            provider.models.keys.toList(),
+        )
+        assertEquals("Default (recommended)", provider.models.getValue("default").name)
+        assertEquals("Opus 4.8", provider.models.getValue("claude-opus-4-8").name)
+        assertEquals(ClaudeModels.DEFAULT_MODEL, catalog.default[ClaudeModels.PROVIDER_ID])
+        provider.models.values.forEach { model ->
+            assertEquals(expectedEfforts, model.variants.keys.toList())
+        }
+    }
+
+    @Test
+    fun `falls back to alias list and resolved names when nothing is cached`() {
+        val catalog =
+            ClaudeModels.catalog(
+                resolved = mapOf("haiku" to "claude-haiku-5-5"),
+                fetched = emptyList(),
+            )
+        val models = catalog.all.single().models
+
+        assertEquals(listOf("fable", "opus", "sonnet", "haiku"), models.keys.toList())
+        assertEquals("Fable", models.getValue("fable").name)
+        assertEquals("Sonnet", models.getValue("sonnet").name)
+        assertEquals("claude-haiku-5-5", models.getValue("haiku").name)
+        models.values.forEach { model ->
+            assertEquals(expectedEfforts, model.variants.keys.toList())
+        }
+    }
+
+    @Test
+    fun `keeps a remembered model id missing from the fetched list selectable and runnable`() {
+        val fetched =
+            listOf(
+                ClaudeModelInfo("opus", "Opus 5.5"),
+                ClaudeModelInfo("sonnet", "Sonnet 5.5"),
+            )
+        val retiredId = "claude-sonnet-4-5-20250929"
+
+        val catalog =
+            ClaudeModels.catalog(
+                fetched = fetched,
+                rememberedIds = listOf(retiredId, "sonnet"),
+            )
+        val models = catalog.all.single().models
+
+        assertEquals(listOf("opus", "sonnet", retiredId), models.keys.toList())
+        assertEquals(retiredId, models.getValue(retiredId).name)
+        assertEquals(expectedEfforts, models.getValue(retiredId).variants.keys.toList())
+        assertEquals(retiredId, ClaudeModels.cliModel(retiredId))
+    }
+
+    @Test
+    fun `target preserves a remembered model id across listProviders and listMessages`() =
+        runBlocking {
+            val retiredId = "claude-sonnet-4-5-20250929"
+            File(folder.root, "claude-models.json").writeText(
+                json.encodeToString(
+                    ClaudeModelCatalogSnapshot.serializer(),
+                    ClaudeModelCatalogSnapshot(
+                        fetchedAtMillis = System.currentTimeMillis(),
+                        models = listOf(ClaudeModelInfo("sonnet", "Sonnet 5.5")),
+                    ),
+                ),
+            )
+            File(folder.root, "claude-sessions.json").writeText(
+                """
+                [{"session":{"id":"s1","directory":"/workspace","title":"Old chat","time":{"created":1,"updated":1}},
+                  "model":"$retiredId"}]
+                """.trimIndent(),
+            )
+            val messageStore = ClaudeMessageStore(File(folder.root, "claude-messages.json"), json)
+            messageStore.upsert(
+                "s1",
+                OpenCodeMessage(
+                    info =
+                        OpenCodeMessageInfo(
+                            id = "m1",
+                            sessionId = "s1",
+                            role = "assistant",
+                            time = OpenCodeTime(1, 1),
+                        ),
+                ),
+            )
+            messageStore.flush()
+
+            val target = ClaudeCodeTarget(ClaudeCodeRuntime(folder.root, { null }))
+
+            val providers = target.listProviders()
+            assertTrue(retiredId in providers.all.single().models)
+
+            val messages = target.listMessages("s1")
+            assertEquals(
+                OpenCodeModelReference(ClaudeModels.PROVIDER_ID, retiredId),
+                messages.single().info.model,
+            )
+        }
+
+    @Test
+    fun `cache tracks freshness by ttl and reloads from disk`() {
+        var now = 1_000_000L
+        val ttl = 4L * 60L * 60L * 1000L
+        val file = File(folder.root, "claude-models.json")
+        val cache = ClaudeModelCatalogCache(file, json, ttlMillis = ttl, clock = { now })
+
+        assertFalse(cache.isFresh())
+        assertTrue(cache.models().isEmpty())
+
+        val fetched = listOf(ClaudeModelInfo("opus", "Opus 5.5", "Best for everyday, complex tasks"))
+        cache.save(fetched)
+        assertTrue(cache.isFresh())
+        assertEquals(fetched, cache.models())
+
+        // Fresh across a fresh instance reading the same file within TTL.
+        now += ttl - 1L
+        val reloaded = ClaudeModelCatalogCache(file, json, ttlMillis = ttl, clock = { now })
+        assertTrue(reloaded.isFresh())
+        assertEquals(fetched, reloaded.models())
+
+        // Stale once TTL elapses, while still keeping the cached models available until refresh.
+        now += 1L
+        assertFalse(reloaded.isFresh())
+        assertEquals(fetched, reloaded.models())
+    }
+
+    @Test
+    fun `cache fails soft on corrupt disk contents`() {
+        val file = File(folder.root, "claude-models.json")
+        file.writeText("{not valid json")
+
+        val cache = ClaudeModelCatalogCache(file, json)
+
+        assertFalse(cache.isFresh())
+        assertTrue(cache.models().isEmpty())
+    }
+}

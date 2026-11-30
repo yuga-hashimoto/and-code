@@ -24,6 +24,7 @@ class ClaudeAuthCoordinator(
     private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
     private val messages: ClaudeMessages = ClaudeMessages,
     private val githubToken: () -> String? = { null },
+    private val onSignedIn: () -> Unit = {},
 ) {
     sealed interface State {
         data object Idle : State
@@ -176,6 +177,7 @@ class ClaudeAuthCoordinator(
                 exitCode == 0 -> State.Failed(messages.signInIncomplete, clean.takeLast(VISIBLE_TRANSCRIPT))
                 else -> State.Failed(messages.signInExited(exitCode), clean.takeLast(VISIBLE_TRANSCRIPT))
             }
+        if (account != null) onSignedIn()
     }
 
     private fun runCommand(

@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.BackendKind
@@ -360,7 +361,18 @@ class ClaudeCodeTarget(
         }
     }
 
-    override suspend fun listProviders() = ClaudeModels.catalog(runtime.resolvedModels().value)
+    override suspend fun listProviders(): ProviderCatalog {
+        runtime.refreshModelCatalogIfStale()
+        val remembered =
+            records.values
+                .filterNot(ClaudeSessionRecord::archived)
+                .map(ClaudeSessionRecord::model)
+        return ClaudeModels.catalog(
+            resolved = runtime.resolvedModels().value,
+            fetched = runtime.availableModels().value,
+            rememberedIds = remembered,
+        )
+    }
 
     override suspend fun listAgents() = listOf(OpenCodeAgent("claude", "Claude Code", "primary", true))
 
