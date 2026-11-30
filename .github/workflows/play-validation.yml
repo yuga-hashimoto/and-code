@@ -43,7 +43,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
           python3 -m unittest discover -s scripts/tests -p 'test_run_play_proot_loader32_research.py'
-          sdkmanager --install 'ndk;28.2.13676358'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
           python3 scripts/prepare_play_proot_loader32.py \
             --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
           "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang" \
