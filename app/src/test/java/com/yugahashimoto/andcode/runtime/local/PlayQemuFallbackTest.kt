@@ -23,7 +23,7 @@ class PlayQemuFallbackTest {
         val qemu = File(dir, "libandqemu.so")
         val suite = EmbeddedCommandSuite.Paths(dir, dir, dir, File(dir, "proot"), dir, dir, qemu)
         val command = prootCommandPrefix(suite, File(dir, "rootfs"))
-        assertEquals(listOf(File(dir, "proot").absolutePath, "-q", qemu.absolutePath), command.take(3))
+        assertEquals(listOf(File(dir, "proot").absolutePath, "-q", qemu.absolutePath, "-b", "/apex"), command.take(5))
         assertEquals("1", suite.environment()["PROOT_FORCE_FOREIGN_BINARY"])
         assertEquals("false", suite.environment()["BUN_JSC_useJIT"])
         assertEquals("0", suite.environment()["MIMALLOC_PURGE_HOLES"])
@@ -51,7 +51,7 @@ class PlayQemuFallbackTest {
                     rootfs = root,
                     openCode = null,
                 )
-            val expected = listOf(suite.proot.absolutePath, "-q", suite.qemu!!.absolutePath)
+            val expected = listOf(suite.proot.absolutePath, "-q", suite.qemu!!.absolutePath, "-b", "/apex")
             val commands =
                 listOf(
                     prootCommandPrefix(suite, root),
@@ -59,7 +59,7 @@ class PlayQemuFallbackTest {
                     AntigravitySandboxLauncher.command(runtime, root.absolutePath, emptyList(), false),
                     ClaudeSandboxLauncher.command(runtime, File(root, "workspace"), "/root", emptyList(), false),
                 )
-            commands.forEach { assertEquals(expected, it.take(3)) }
+            commands.forEach { assertEquals(expected, it.take(5)) }
         } finally {
             root.deleteRecursively()
         }

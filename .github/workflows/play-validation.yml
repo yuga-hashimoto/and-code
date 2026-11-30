@@ -199,6 +199,7 @@ jobs:
           path: |
             ${{ runner.temp }}/play-offline-logcat.txt
             ${{ runner.temp }}/play-offline-instrumentation.txt
+            ${{ runner.temp }}/play-offline-opencode.log
             ${{ runner.temp }}/qemu-experiment-version.txt
             ${{ runner.temp }}/qemu-experiment-install.txt
             ${{ runner.temp }}/qemu-experiment-native-probe.txt

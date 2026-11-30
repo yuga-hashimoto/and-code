@@ -5,7 +5,10 @@ serial="$(adb get-serialno)"
 case "$serial" in emulator-*) ;; *) echo 'A disposable Android emulator is required' >&2; exit 1 ;; esac
 result_dir="${RUNNER_TEMP:-build}"
 mkdir -p "$result_dir"
-collect_logcat() { adb logcat -d > "$result_dir/play-offline-logcat.txt" 2>&1 || true; }
+collect_logcat() {
+  adb logcat -d > "$result_dir/play-offline-logcat.txt" 2>&1 || true
+  adb exec-out run-as com.yugahashimoto.andcode.play cat cache/play-offline-opencode-failure.log > "$result_dir/play-offline-opencode.log" 2>/dev/null || true
+}
 trap collect_logcat EXIT
 adb shell getconf PAGE_SIZE | tr -d '\r' | grep -Fx 16384
 adb install -r app/build/outputs/apk/play/debug/app-play-debug.apk

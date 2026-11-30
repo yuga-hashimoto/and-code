@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,7 +33,10 @@ class PlayOfflineInstallInstrumentedTest {
             assertEquals("This test requires no active network", null, connectivity.activeNetwork)
             val abi = Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
             val directory = File(context.cacheDir, "play-offline-install-test")
+            val failureLog = File(context.cacheDir, "play-offline-opencode-failure.log")
             directory.deleteRecursively()
+            failureLog.delete()
+            var succeeded = false
             try {
                 val runtime = LocalRuntimeInstaller(context, directory, abi).install(setOf(LocalAgent.OPEN_CODE))
                 assertNotNull(runtime.openCode)
@@ -83,22 +87,55 @@ class PlayOfflineInstallInstrumentedTest {
                     repeat(6) {
                         val connection = URL("http://127.0.0.1:$port/global/health").openConnection() as HttpURLConnection
                         connection.connectTimeout = 5000
-                        connection.readTimeout = 5000
+                        connection.readTimeout = 15000
+                        connection.setRequestProperty("Connection", "close")
                         connection.setRequestProperty("Authorization", "Basic $authorization")
                         try {
                             assertEquals(200, connection.responseCode)
-                            assertTrue(connection.inputStream.bufferedReader().readText().contains("\"healthy\":true"))
+                            assertTrue(connection.inputStream.bufferedReader().use { it.readText() }.contains("\"healthy\":true"))
                         } finally {
                             connection.disconnect()
                         }
                         assertTrue("OpenCode server exited during health checks", server.isAlive)
                         Thread.sleep(5000)
                     }
+
+                    fun request(
+                        method: String,
+                        path: String,
+                        body: String? = null,
+                    ): String {
+                        val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+                        connection.requestMethod = method
+                        connection.connectTimeout = 15000
+                        connection.readTimeout = 30000
+                        connection.setRequestProperty("Authorization", "Basic $authorization")
+                        if (body != null) {
+                            connection.doOutput = true
+                            connection.setRequestProperty("Content-Type", "application/json")
+                            connection.outputStream.use { it.write(body.toByteArray()) }
+                        }
+                        return try {
+                            assertEquals("$method $path", 200, connection.responseCode)
+                            connection.inputStream.bufferedReader().use { it.readText() }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                    val created = JSONObject(request("POST", "/session", "{\"title\":\"Offline test\"}"))
+                    val sessionId = created.getString("id")
+                    assertEquals(sessionId, JSONObject(request("GET", "/session/$sessionId")).getString("id"))
+                    assertEquals("true", request("DELETE", "/session/$sessionId").trim())
                 } finally {
                     launcher.stop()
                 }
                 assertEquals("Network must remain disconnected", null, connectivity.activeNetwork)
+                succeeded = true
             } finally {
+                if (!succeeded) {
+                    val log = File(directory, "logs/opencode-local.log")
+                    if (log.isFile) log.copyTo(failureLog, overwrite = true)
+                }
                 directory.deleteRecursively()
             }
         }

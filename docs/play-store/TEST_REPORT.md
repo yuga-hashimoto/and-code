@@ -192,3 +192,9 @@ device operation. No Play submission or signing-key operation performed.
   release APK/AAB assembly, Play lint and bundletool validation passed. Native ELF checks passed
   for the 64-bit libraries; both pre-existing 32-bit PRoot loaders remain 4 KB-aligned warnings.
   GitHub and F-Droid each passed 1,895 unit tests and debug APK builds; neither APK contains QEMU.
+- A later x86_64 16 KB app test reached the fallback but QEMU's Android linker could not find
+  `libc.so`. An ARM64 app-UID reproduction isolated this to combining the existing `/system` bind
+  with QEMU; adding an `/apex` bind only for QEMU allowed offline package installation and OpenCode
+  startup. The fix needs verification in the integrated x86_64 CI test.
+- The ARM64 offline device test also created, read and deleted a synthetic OpenCode session after
+  authenticated health checks, with network connectivity disabled.

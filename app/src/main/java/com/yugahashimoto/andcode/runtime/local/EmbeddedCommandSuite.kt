@@ -21,7 +21,12 @@ class EmbeddedCommandSuite(
         val loader32: File,
         val qemu: File? = null,
     ) {
-        fun launcherArguments(): List<String> = listOf(proot.absolutePath) + (qemu?.let { listOf("-q", it.absolutePath) } ?: emptyList())
+        fun launcherArguments(): List<String> =
+            listOf(proot.absolutePath) + (
+                qemu?.let {
+                    listOf("-q", it.absolutePath, "-b", "/apex")
+                } ?: emptyList()
+            )
 
         fun environment(): Map<String, String> =
             mapOf(
