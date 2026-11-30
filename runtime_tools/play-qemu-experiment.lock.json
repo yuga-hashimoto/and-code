@@ -146,12 +146,6 @@
       "sha256": "169e3ce2e2adf1cbb51c39fc7e7e2532f519b3e5362fef24e895d6c98e82a8f5"
     },
     {
-      "name": "libsqlite",
-      "version": "3.54.1-1",
-      "filename": "pool/main/libs/libsqlite/libsqlite_3.54.1-1_x86_64.deb",
-      "sha256": "497471806378934fec8a6f3b5db70cf52a3652828786a241e2e37eebc19112b0"
-    },
-    {
       "name": "libtasn1",
       "version": "4.21.0",
       "filename": "pool/main/libt/libtasn1/libtasn1_4.21.0_x86_64.deb",

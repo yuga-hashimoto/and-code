@@ -15,3 +15,9 @@ The Play variant currently inherits the common manifest, not a completed minimiz
 | RECEIVE_BOOT_COMPLETED, WAKE_LOCK | Restore schedules/runtime and prevent sleep during user-requested work; test policy and lifetime. |
 
 Source: `app/src/main/AndroidManifest.xml`. These descriptions do not imply approval.
+
+A SAF folder can be copied into an app-private workspace without granting all-files access. The copy
+is independent: subsequent edits do not automatically synchronize back to the selected folder. An
+import with a colliding name now creates a separate workspace; invalid provider names are rejected
+and failed imports remove their incomplete copy. The current UI still inherits the all-files request
+and does not yet provide a complete replacement or permission-minimization strategy.

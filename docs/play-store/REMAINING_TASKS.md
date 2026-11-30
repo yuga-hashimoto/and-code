@@ -17,12 +17,13 @@ Do not submit the experimental Play flavor.
    a complete corresponding-source offer nor hosted for recipients. The pinned OpenCode binary
    identifies Bun 1.4.4, whose upstream license documents statically linked LGPL JavaScriptCore;
    investigate exact build provenance, notices, source availability and user relinking of the
-   distributed executable.
+   distributed executable. Complete QEMU 11.1.3 and its native dependencies' license notices,
+   exact Termux build provenance, corresponding sources and any relinking obligations as well.
 4. Audit and implement permission minimization, especially `MANAGE_EXTERNAL_STORAGE` and SAF;
    verify foreground, microphone, boot, exact-alarm and denial behavior on API 36.
-5. The x86_64 16 KB emulator currently fails during Alpine startup with SIGBUS. Investigate the
-   4 KB-aligned guest ELF mappings, produce and verify a compatible solution, and pass the same
-   offline end-to-end test. Verify each ELF and APK/AAB alignment, including PRoot, talloc, shmem,
+5. The prior x86_64 16 KB app build failed during Alpine startup with SIGBUS. A Play-only QEMU
+   fallback is implemented and its app-UID prototype passed on ARM64, but the integrated x86_64
+   app still needs the full offline end-to-end CI test, stability and agent-feature verification. Verify each ELF and APK/AAB alignment, including PRoot, talloc, shmem,
    Vosk and JNA; test both ABIs and downloaded Linux binaries on 16 KB devices.
 6. Validate runtime, auth, provider terms and trademarks; verify Antigravity provenance for each delivered version/ABI (both official 1.5.18 arm64 and x86_64
    archives matched their GitHub digests), redistribution rights and authentication terms. Audit browser automation, secrets and all data transfers.

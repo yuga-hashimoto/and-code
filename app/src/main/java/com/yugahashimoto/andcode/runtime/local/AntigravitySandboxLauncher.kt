@@ -21,7 +21,7 @@ object AntigravitySandboxLauncher {
     ): List<String> =
         buildList {
             val rootfs = runtime.antigravityRootfs ?: runtime.rootfs
-            add(runtime.commandSuite.proot.absolutePath)
+            addAll(runtime.commandSuite.launcherArguments())
             add("--kill-on-exit")
             add("--link2symlink")
             add("-0")

@@ -27,5 +27,5 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 if [ "$stable" -lt 10 ]; then echo 'No stable offline state' >&2; exit 1; fi
-adb shell am instrument -w -e class com.yugahashimoto.andcode.runtime.local.PlayOfflineInstallInstrumentedTest,com.yugahashimoto.andcode.runtime.local.PlayBundledAssetsInstrumentedTest com.yugahashimoto.andcode.play.test/androidx.test.runner.AndroidJUnitRunner | tee "$result_dir/play-offline-instrumentation.txt"
-grep -Eq '^OK \(2 tests\)' "$result_dir/play-offline-instrumentation.txt"
+adb shell am instrument -w -e class com.yugahashimoto.andcode.runtime.local.PlayOfflineInstallInstrumentedTest,com.yugahashimoto.andcode.runtime.local.PlayBundledAssetsInstrumentedTest,com.yugahashimoto.andcode.runtime.local.SafWorkspaceImporterInstrumentedTest,com.yugahashimoto.andcode.feature.report.AiContentReportDialogInstrumentedTest com.yugahashimoto.andcode.play.test/androidx.test.runner.AndroidJUnitRunner | tee "$result_dir/play-offline-instrumentation.txt"
+grep -Eq '^OK \(11 tests\)' "$result_dir/play-offline-instrumentation.txt"

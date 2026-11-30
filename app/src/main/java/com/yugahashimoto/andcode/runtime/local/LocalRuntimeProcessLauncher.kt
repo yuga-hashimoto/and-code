@@ -91,7 +91,7 @@ class LocalRuntimeProcessLauncher(
         val startedPid = processId(started)
         val startedAt = startedAtMillis!!
         return try {
-            waitUntilReady(started, port, logFile)
+            waitUntilReady(started, port, logFile, if (suite.qemu != null) 120 else 30)
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
@@ -200,8 +200,9 @@ class LocalRuntimeProcessLauncher(
         process: Process,
         port: Int,
         logFile: File,
+        timeoutSeconds: Long,
     ) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
         while (System.nanoTime() < deadline) {
             if (!process.isAlive) {
                 error("Local OpenCode exited during startup: ${tail(logFile)}")

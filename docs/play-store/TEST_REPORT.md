@@ -153,3 +153,27 @@ device operation. No Play submission or signing-key operation performed.
   the task detects new findings, not that baseline findings are resolved.
 - After extracting report form components, `detektPlaySources`, `spotlessCheck` and all 1,891 Play
   unit tests passed. The report dialog's three instrumented tests passed on the ARM64 16 KB emulator.
+- On the API 35 x86_64 16 KB CI emulator, forcing PRoot to use the diagnostic QEMU installed all
+  134 required APK packages offline and `opencode --version` returned 1.19.6. A native PRoot BusyBox
+  probe still terminated with SIGBUS. The QEMU OpenCode server printed its listening address but
+  crashed with SIGSEGV before a successful health response. This shell-UID experiment is not an app
+  implementation or a passing end-to-end test.
+- The SAF importer was tested against an instrumented synthetic document provider: an existing
+  same-named workspace remains intact, parent-traversal names are rejected, and a read failure
+  removes only the incomplete new copy. Three SAF tests and three AI-report dialog tests passed on
+  the ARM64 16 KB emulator.
+- The expanded offline device runner passed all eight tests on the ARM64 16 KB emulator, including
+  the actual offline runtime install, bundled assets, SAF safety and report dialog tests. The x86_64
+  runtime failure remains unresolved.
+- After propagating provider listing failures and rejecting unknown document types, the expanded
+  offline runner passed 11 tests on the ARM64 16 KB emulator, including cursor and metadata errors.
+- As a research-only APK experiment, 24 patched Android-native QEMU/dependency ELF files were
+  installed with the debug app. On the ARM64 16 KB emulator the app UID ran PRoot/QEMU, installed
+  all 134 x86_64 Alpine packages offline and served 12 consecutive OpenCode health checks over 60
+  seconds. This cross-ABI prototype is not the Play implementation or a substitute for testing the
+  actual x86_64 app. The unmodified x86_64 app still fails its offline installation.
+- The integrated Play fallback selects QEMU only for x86_64 Android with pages larger than 4 KB.
+  An ARM64 16 KB device test with the updated app passed 11 offline tests, including a real OpenCode
+  server launched through `LocalRuntimeProcessLauncher` and repeated authenticated health checks.
+  The 24 QEMU ELF files in the debug APK passed 16 KB alignment; the existing 32-bit PRoot loaders
+  still require separate investigation. The integrated x86_64 fallback requires CI device testing.

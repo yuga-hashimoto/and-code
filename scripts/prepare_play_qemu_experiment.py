@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a disposable QEMU research payload, never included in a Play artifact."""
+"""Prepare the pinned QEMU package payload for Play packaging and diagnostics."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -114,7 +114,7 @@ def prepare(lock, output):
         if not (staging / 'qemu-x86_64').is_file():
             raise ValueError('QEMU executable missing')
         os.rename(staging, output)
-    print(f'Prepared research-only QEMU payload at {output}')
+    print(f'Prepared pinned QEMU package payload at {output}')
 
 
 def main():

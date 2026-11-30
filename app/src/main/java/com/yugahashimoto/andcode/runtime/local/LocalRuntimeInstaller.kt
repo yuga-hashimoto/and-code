@@ -487,31 +487,33 @@ class LocalRuntimeInstaller(
             }
         File(rootfs, "var/cache/apk").mkdirs()
         val command =
-            listOf(
-                suite.proot.absolutePath,
-                "--kill-on-exit",
-                "--link2symlink",
-                "-0",
-                "-r",
-                rootfs.absolutePath,
-                "-b",
-                "/dev",
-                "-b",
-                "/proc",
-                "-b",
-                "/sys",
-                "-b",
-                "/system",
-                "-b",
-                "${apkCache.absolutePath}:/var/cache/apk",
-                "-w",
-                "/root",
-                "/bin/sh",
-                "-lc",
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
-                    "/sbin/apk ${if (bundled) "--no-network " else ""}--cache-dir /var/cache/apk add ${packages.joinToString(" ")} && " +
-                    "/usr/sbin/update-ca-certificates",
-            )
+            suite.launcherArguments() +
+                listOf(
+                    "--kill-on-exit",
+                    "--link2symlink",
+                    "-0",
+                    "-r",
+                    rootfs.absolutePath,
+                    "-b",
+                    "/dev",
+                    "-b",
+                    "/proc",
+                    "-b",
+                    "/sys",
+                    "-b",
+                    "/system",
+                    "-b",
+                    "${apkCache.absolutePath}:/var/cache/apk",
+                    "-w",
+                    "/root",
+                    "/bin/sh",
+                    "-lc",
+                    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
+                        "/sbin/apk ${if (bundled) "--no-network " else ""}--cache-dir /var/cache/apk add ${packages.joinToString(
+                            " ",
+                        )} && " +
+                        "/usr/sbin/update-ca-certificates",
+                )
         val installLog =
             File(runtimeDirectory, "logs/tool-install.log").apply {
                 parentFile?.mkdirs()

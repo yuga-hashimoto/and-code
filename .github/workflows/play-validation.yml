@@ -40,6 +40,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_apk_cache.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_alpine_sources.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_qemu_experiment.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_qemu_native_libs.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_patchelf.py'
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_guest_elf_alignment.py'
           python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_tests.py'
           python3 -m unittest discover -s scripts/tests -p 'test_generate_play_apk_inventory.py'

@@ -14,6 +14,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /** Run only after the test device's Wi-Fi and mobile data have both been disabled. */
@@ -39,21 +44,23 @@ class PlayOfflineInstallInstrumentedTest {
                 val suite = runtime.commandSuite
                 val process =
                     ProcessBuilder(
-                        suite.proot.absolutePath,
-                        "--kill-on-exit",
-                        "--link2symlink",
-                        "-0",
-                        "-r",
-                        runtime.rootfs.absolutePath,
-                        "-b",
-                        "/dev",
-                        "-b",
-                        "/proc",
-                        "-w",
-                        "/root",
-                        "/bin/sh",
-                        "-c",
-                        "/usr/bin/git --version && /usr/local/bin/opencode --version",
+                        suite.launcherArguments() +
+                            listOf(
+                                "--kill-on-exit",
+                                "--link2symlink",
+                                "-0",
+                                "-r",
+                                runtime.rootfs.absolutePath,
+                                "-b",
+                                "/dev",
+                                "-b",
+                                "/proc",
+                                "-w",
+                                "/root",
+                                "/bin/sh",
+                                "-c",
+                                "/usr/bin/git --version && /usr/local/bin/opencode --version",
+                            ),
                     ).redirectErrorStream(true).apply {
                         environment().putAll(suite.environment())
                         environment()["PROOT_TMP_DIR"] = File(directory, "proot-tmp").absolutePath
@@ -63,6 +70,33 @@ class PlayOfflineInstallInstrumentedTest {
                 assertEquals(output, 0, process.exitValue())
                 assertTrue(output, output.contains("git version"))
                 assertTrue(output, output.contains("1.19.6"))
+                val port = ServerSocket(0).use { it.localPort }
+                val isolatedRuntime = runtime.copy(metadata = runtime.metadata.copy(port = port))
+                val launcher =
+                    LocalRuntimeProcessLauncher(directory, portProbe = { candidate ->
+                        runCatching { Socket("127.0.0.1", candidate).use { } }.isSuccess
+                    })
+                try {
+                    val server = launcher.start(isolatedRuntime)
+                    val password = LocalServerAuth.password(directory)
+                    val authorization = Base64.getEncoder().encodeToString("opencode:$password".toByteArray())
+                    repeat(6) {
+                        val connection = URL("http://127.0.0.1:$port/global/health").openConnection() as HttpURLConnection
+                        connection.connectTimeout = 5000
+                        connection.readTimeout = 5000
+                        connection.setRequestProperty("Authorization", "Basic $authorization")
+                        try {
+                            assertEquals(200, connection.responseCode)
+                            assertTrue(connection.inputStream.bufferedReader().readText().contains("\"healthy\":true"))
+                        } finally {
+                            connection.disconnect()
+                        }
+                        assertTrue("OpenCode server exited during health checks", server.isAlive)
+                        Thread.sleep(5000)
+                    }
+                } finally {
+                    launcher.stop()
+                }
                 assertEquals("Network must remain disconnected", null, connectivity.activeNetwork)
             } finally {
                 directory.deleteRecursively()

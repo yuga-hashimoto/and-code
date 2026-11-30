@@ -31,16 +31,16 @@ esac
                        FAKE_REPORT=report, FAKE_SERIAL=serial, FAKE_NETWORK=network)
             return subprocess.run(['bash', str(SCRIPT)], cwd=ROOT, env=env, text=True, capture_output=True)
 
-    def test_succeeds_only_when_two_instrumented_tests_pass(self):
-        self.assertEqual(0, self.run_with_result('OK (2 tests)').returncode)
+    def test_succeeds_only_when_all_eleven_instrumented_tests_pass(self):
+        self.assertEqual(0, self.run_with_result('OK (11 tests)').returncode)
         self.assertNotEqual(0, self.run_with_result('FAILURES!!!').returncode)
         self.assertNotEqual(0, self.run_with_result('OK (1 test)').returncode)
 
     def test_refuses_non_emulator_devices(self):
-        self.assertNotEqual(0, self.run_with_result('OK (2 tests)', serial='physical-device').returncode)
+        self.assertNotEqual(0, self.run_with_result('OK (11 tests)', serial='physical-device').returncode)
 
     def test_fails_when_network_never_disconnects(self):
-        result = self.run_with_result('OK (2 tests)', network='100')
+        result = self.run_with_result('OK (11 tests)', network='100')
         self.assertNotEqual(0, result.returncode)
         self.assertIn('No stable offline state', result.stderr)
 

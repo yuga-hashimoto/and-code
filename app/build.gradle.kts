@@ -43,6 +43,9 @@ val githubClientId =
 val generatedRuntimeAssets = rootProject.layout.buildDirectory.dir("generated/runtime-assets")
 val generatedRuntimeJni = rootProject.layout.buildDirectory.dir("generated/runtime-jni")
 val generatedPlayRuntimeAssets = rootProject.layout.buildDirectory.dir("generated/play-runtime-assets")
+val generatedPlayQemuPayload = rootProject.layout.buildDirectory.dir("generated/play-qemu-payload")
+val generatedPlayQemuJni = rootProject.layout.buildDirectory.dir("generated/play-qemu-jni")
+val generatedPlayPatchelf = rootProject.layout.buildDirectory.file("generated/play-tools/patchelf")
 val generatedPlayApkCacheAssets = rootProject.layout.buildDirectory.dir("generated/play-apk-cache-assets")
 val playReportEndpoint =
     (
@@ -98,6 +101,52 @@ val preparePlayApkCache =
             generatedPlayApkCacheAssets.get().asFile.absolutePath,
             "--cache-dir",
             rootProject.layout.buildDirectory.dir("play-apk-downloads").get().asFile.absolutePath,
+        )
+    }
+
+// Play's x86_64 16 KB fallback uses a pinned, isolated QEMU user-mode runtime.
+val preparePlayPatchelf =
+    tasks.register<Exec>("preparePlayPatchelf") {
+        inputs.file(repoRoot.resolve("scripts/prepare_play_patchelf.py"))
+        outputs.file(generatedPlayPatchelf)
+        doFirst { generatedPlayPatchelf.get().asFile.delete() }
+        commandLine("python3", repoRoot.resolve("scripts/prepare_play_patchelf.py"), "--output", generatedPlayPatchelf.get().asFile)
+    }
+
+val preparePlayQemuPayload =
+    tasks.register<Exec>("preparePlayQemuPayload") {
+        inputs.file(repoRoot.resolve("scripts/prepare_play_qemu_experiment.py"))
+        inputs.file(repoRoot.resolve("runtime_tools/termux_assets.py"))
+        inputs.file(repoRoot.resolve("runtime_tools/play-qemu-experiment.lock.json"))
+        outputs.dir(generatedPlayQemuPayload)
+        doFirst { generatedPlayQemuPayload.get().asFile.deleteRecursively() }
+        commandLine(
+            "python3",
+            repoRoot.resolve("scripts/prepare_play_qemu_experiment.py"),
+            "--output",
+            generatedPlayQemuPayload.get().asFile,
+        )
+    }
+
+val preparePlayQemuJni =
+    tasks.register<Exec>("preparePlayQemuJni") {
+        dependsOn(preparePlayPatchelf, preparePlayQemuPayload)
+        inputs.dir(generatedPlayQemuPayload)
+        inputs.file(generatedPlayPatchelf)
+        inputs.file(repoRoot.resolve("scripts/prepare_play_qemu_native_libs.py"))
+        inputs.file(repoRoot.resolve("scripts/check_android_elf_alignment.py"))
+        inputs.file(repoRoot.resolve("scripts/check_play_guest_elf_alignment.py"))
+        outputs.dir(generatedPlayQemuJni)
+        doFirst { generatedPlayQemuJni.get().asFile.deleteRecursively() }
+        commandLine(
+            "python3",
+            repoRoot.resolve("scripts/prepare_play_qemu_native_libs.py"),
+            "--payload",
+            generatedPlayQemuPayload.get().asFile,
+            "--output",
+            generatedPlayQemuJni.get().dir("x86_64").asFile,
+            "--patchelf",
+            generatedPlayPatchelf.get().asFile,
         )
     }
 
@@ -330,6 +379,7 @@ android {
     }
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
+        getByName("play").jniLibs.srcDir(files(generatedPlayQemuJni).builtBy(preparePlayQemuJni))
         // Reuse the no-op diagnostics implementations; Play does not include Firebase.
         getByName("play").java.srcDir("src/fdroid/java")
         getByName("play").assets.srcDir(files(generatedPlayRuntimeAssets).builtBy(preparePlayRuntimeAssets))
@@ -372,6 +422,9 @@ tasks.configureEach {
 
 tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
+}
+tasks.matching { it.name.startsWith("prePlay") && it.name.endsWith("Build") }.configureEach {
+    dependsOn(preparePlayQemuJni)
 }
 
 dependencies {
