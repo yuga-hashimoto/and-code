@@ -88,6 +88,7 @@ import com.yugahashimoto.andcode.feature.assistant.SpeechResult
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.assistant.VoiceDictationOutcome
 import com.yugahashimoto.andcode.feature.assistant.VoiceDictationPolicy
+import com.yugahashimoto.andcode.feature.assistant.VoiceDictationSilenceTracker
 import com.yugahashimoto.andcode.feature.browser.BrowserCommand
 import com.yugahashimoto.andcode.feature.browser.BrowserHandoff
 import com.yugahashimoto.andcode.feature.browser.GuestBrowserCommandWatcher
@@ -483,24 +484,30 @@ fun AndCodeApp(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
 
+    fun stopVoiceInput() {
+        voiceJob?.cancel()
+        voiceJob = null
+        chatViewModel.stopListening()
+    }
+
     fun startOrStopVoiceInput() {
         if (voiceJob?.isActive == true) {
-            voiceJob?.cancel()
-            chatViewModel.stopListening()
+            stopVoiceInput()
             return
         }
         chatViewModel.startListening()
         voiceJob =
             voiceScope.launch {
                 val transcript = SpeechTranscriptAccumulator()
+                val silence = VoiceDictationSilenceTracker()
                 // Wake-word detection records straight from the microphone, while this dictation
                 // records through SpeechRecognizer in another process. Left running, detection wins
                 // the platform's arbitration and the recogniser is handed silence.
                 val micToken = UUID.randomUUID().toString()
                 WakeWordService.holdMicrophone(micToken)
                 try {
-                    var silentSegments = 0
                     while (true) {
+                        silence.startSegment()
                         var outcome = VoiceDictationOutcome.RESTART
                         speechManager.startListening(speechLocaleTag(context)).collect { result ->
                             when (result) {
@@ -509,20 +516,22 @@ fun AndCodeApp(
                                 -> Unit
                                 SpeechResult.Processing -> chatViewModel.showSpeechProcessing()
                                 is SpeechResult.PartialResult -> {
+                                    silence.onPartial(result.text)
                                     chatViewModel.updateSpeechPartial(transcript.preview(result.text))
                                 }
                                 is SpeechResult.Result -> {
-                                    silentSegments = 0
+                                    silence.onResult(result.text)
                                     transcript.append(result.text)
                                     chatViewModel.updateSpeechPartial(transcript.text)
                                 }
                                 is SpeechResult.Error -> {
-                                    silentSegments += 1
+                                    transcript.endSegment()
                                     outcome =
                                         VoiceDictationPolicy.outcomeFor(
                                             code = result.code,
                                             hasTranscript = transcript.text.isNotBlank(),
-                                            consecutiveFailures = silentSegments,
+                                            consecutiveFailures = silence.endSegment(),
+                                            keepListeningThroughPauses = true,
                                         )
                                     if (outcome == VoiceDictationOutcome.REPORT) {
                                         chatViewModel.reportSpeechError(result.message)
@@ -530,6 +539,8 @@ fun AndCodeApp(
                                 }
                             }
                         }
+                        transcript.endSegment()
+                        silence.endSegment()
                         if (outcome != VoiceDictationOutcome.RESTART) break
                         delay(VOICE_RESTART_DELAY_MS)
                         chatViewModel.startListening()
@@ -542,6 +553,14 @@ fun AndCodeApp(
                     chatViewModel.stopListening()
                 }
             }
+    }
+
+    // Showing another chat replaces the composer's transcript, so a dictation captured for the
+    // previous chat must not keep writing into it. A send does not change the generation, and
+    // merely navigating away from the screen and back does not either. Each runtime has its own
+    // view model counting generations from zero, so switching runtime is keyed on the model too.
+    LaunchedEffect(chatViewModel, chatState.chatGeneration) {
+        if (voiceJob?.isActive == true) stopVoiceInput()
     }
 
     val microphonePermissionLauncher =
@@ -1450,9 +1469,17 @@ fun AndCodeApp(
                                 forcesQueue = selectedRuntime?.capabilities?.forcesQueue == true,
                                 enterToSend = preferences.enterToSend,
                                 autoExpandReasoning = preferences.autoExpandReasoning,
-                                onSendMessage = chatViewModel::sendMessage,
+                                onSendMessage = { text ->
+                                    stopVoiceInput()
+                                    chatViewModel.sendMessage(text)
+                                },
                                 canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
-                                onEditLastMessage = chatViewModel::editLastUserMessage,
+                                onEditLastMessage = {
+                                    // The edit hands the old prompt to the composer, which a running
+                                    // dictation would overwrite.
+                                    stopVoiceInput()
+                                    chatViewModel.editLastUserMessage()
+                                },
                                 onEditDraftConsumed = chatViewModel::consumeEditDraft,
                                 onPermission = chatViewModel::respondToPermission,
                                 onAbort = chatViewModel::abort,

@@ -112,6 +112,31 @@ class ChatViewModelTest {
             assertNull(viewModel.uiState.value.draftSystemPrompt)
         }
 
+    /**
+     * Dictation is ended by showing another chat, not by sending: a send keeps the same chat and
+     * the same transcript, while [ChatUiState.chatGeneration] is what distinguishes chats.
+     */
+    @Test
+    fun `sending keeps the chat generation while showing another chat changes it`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.sessionsById = mapOf("s2" to OpenCodeSession(id = "s2", title = "Other chat"))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            val generation = viewModel.uiState.value.chatGeneration
+
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+            assertEquals(generation, viewModel.uiState.value.chatGeneration)
+
+            viewModel.openSession("s2")
+            advanceUntilIdle()
+            assertEquals(generation + 1, viewModel.uiState.value.chatGeneration)
+
+            viewModel.newSession()
+            assertEquals(generation + 2, viewModel.uiState.value.chatGeneration)
+        }
+
     /** Unsent composer text is kept per session, so reopening a chat brings its draft back (#355). */
     @Test
     fun `a saved draft is loaded back for its own session only`() =
