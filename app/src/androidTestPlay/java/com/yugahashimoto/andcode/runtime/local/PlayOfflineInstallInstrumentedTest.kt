@@ -93,6 +93,25 @@ class PlayOfflineInstallInstrumentedTest {
                         try {
                             assertEquals(200, connection.responseCode)
                             assertTrue(connection.inputStream.bufferedReader().use { it.readText() }.contains("\"healthy\":true"))
+                        } catch (error: java.io.IOException) {
+                            // Distinguish Android's HTTP client from a raw request made under the
+                            // same app UID. Never include the server password in diagnostics.
+                            val rawResult =
+                                runCatching {
+                                    Socket("127.0.0.1", port).use { socket ->
+                                        socket.soTimeout = 5000
+                                        socket.getOutputStream().write(
+                                            (
+                                                "GET /global/health HTTP/1.0\r\n" +
+                                                    "Host: 127.0.0.1\r\n" +
+                                                    "Authorization: Basic $authorization\r\n\r\n"
+                                            ).toByteArray(),
+                                        )
+                                        socket.getInputStream().bufferedReader().readLine() ?: "empty response"
+                                    }
+                                }.getOrElse { it.javaClass.simpleName }
+                            error.addSuppressed(IllegalStateException("Raw loopback probe: $rawResult; server alive: ${server.isAlive}"))
+                            throw error
                         } finally {
                             connection.disconnect()
                         }

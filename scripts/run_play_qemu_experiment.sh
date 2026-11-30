@@ -11,6 +11,9 @@ mkdir -p "$result_dir"
 server_pid=''
 cleanup() {
   adb logcat -d > "$result_dir/qemu-experiment-logcat.txt" 2>&1 || true
+  # adb disconnects do not reliably kill PRoot's child. Match only this run's
+  # unique directory; the bracket keeps pkill from matching its own command.
+  adb shell "pkill -9 -f '${base}[/]qemu-x86_64' || true" 2>/dev/null || true
   if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
   remote_pid="$(adb shell cat "$base/server.pid" 2>/dev/null | tr -d '\r' || true)"
   case "$remote_pid" in ''|*[!0-9]*) ;; *) adb shell kill "$remote_pid" 2>/dev/null || true ;; esac
@@ -23,6 +26,12 @@ adb push build/generated/play-runtime-assets/play-runtime/x86_64/alpine.tgz "$ba
 adb push build/generated/play-runtime-assets/play-runtime/x86_64/opencode.tgz "$base/opencode.tgz" > /dev/null
 adb push build/generated/play-apk-cache-assets/play-runtime/x86_64/apk-cache.tgz "$base/apk-cache.tgz" > /dev/null
 adb shell "chmod 755 '$base/qemu-x86_64'; tar -xzf '$base/alpine.tgz' -C '$base/rootfs'; tar -xzf '$base/opencode.tgz' -C '$base/rootfs'; chmod 755 '$base/rootfs/opencode'; mkdir -p '$base/rootfs/var/cache/apk' '$base/tmp'; tar -xzf '$base/apk-cache.tgz' -C '$base/rootfs/var/cache/apk'"
+for probe_port in 41996 41997; do
+  if adb shell "nc -z -w 1 127.0.0.1 '$probe_port'" >/dev/null 2>&1; then
+    echo "Diagnostic port $probe_port is already occupied" >&2
+    exit 1
+  fi
+done
 cat > "$result_dir/qemu-experiment-install.sh" <<'DEVICE_SCRIPT'
 #!/system/bin/sh
 set -eu
@@ -97,6 +106,9 @@ adb shell "echo \$\$ > '$base/server.pid'; exec sh '$base/proot-server.sh' '$bas
 server_pid=$!
 response=''
 for attempt in $(seq 1 90); do
+  # LocalRuntimeProcessLauncher opens and immediately closes a TCP connection before
+  # making the first HTTP request. Exercise that sequence in the shell probe too.
+  adb shell 'nc -z -w 1 127.0.0.1 41996' >/dev/null 2>&1 || true
   response="$(adb shell "printf 'GET /global/health HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nAuthorization: Basic b3BlbmNvZGU6c3ludGhldGljLXRlc3Qtb25seQ==\\r\\n\\r\\n' | timeout 3 nc 127.0.0.1 41996" 2>/dev/null || true)"
   if printf '%s' "$response" | grep -q '200 OK'; then break; fi
   if ! kill -0 "$server_pid" 2>/dev/null; then break; fi

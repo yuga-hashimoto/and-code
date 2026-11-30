@@ -207,3 +207,12 @@ device operation. No Play submission or signing-key operation performed.
 - A rerun on the API 35 x86_64 16 KB emulator was aborted when Android `system_server` threw an
   exception under memory pressure, before the app's runtime result was available. CI now also runs
   the same test on the official API 36 16 KB x86_64 image; API 35 remains in the test matrix.
+- The API 35 and 36 matrix both completed 11 app tests with one failure each: the first OpenCode
+  HTTP health request timed out. After each failure, shell-UID QEMU answered health checks for
+  60 seconds and shell-UID PRoot plus QEMU answered for 30 seconds. These results do not prove
+  that the app-UID runtime works. The failure path now records the result of a raw HTTP request
+  from the same app process to help distinguish the HTTP client from the server execution path.
+- The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
+  processes. A previous local diagnostic was invalidated by a process left from an earlier run;
+  after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the
+  30-second PRoot/QEMU check, including an initial connect-and-close probe, with no process left.
