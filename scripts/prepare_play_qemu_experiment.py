@@ -79,26 +79,43 @@ class Redirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def prepare(lock, output):
+def download_package(entry, cache=None):
+    name, digest = entry['filename'], entry['sha256']
+    if not re.fullmatch(r'pool/main/[A-Za-z0-9_./+:-]+\.deb', name) or '..' in name.split('/'):
+        raise ValueError('Unsafe package path')
+    if not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Invalid package hash')
+    cached = cache / (digest + '.deb') if cache is not None else None
+    if cached and cached.is_file() and cached.stat().st_size <= 128 * 1024 * 1024:
+        data = cached.read_bytes()
+        if len(data) <= 128 * 1024 * 1024 and hashlib.sha256(data).hexdigest() == digest:
+            return data
+    with build_opener(Redirects()).open(BASE + name, timeout=60) as response:
+        data = response.read(128 * 1024 * 1024 + 1)
+    if len(data) > 128 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('Package integrity failure')
+    if cached:
+        cache.mkdir(parents=True, exist_ok=True)
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=cache, delete=False) as file:
+                temp = Path(file.name)
+                file.write(data)
+            os.replace(temp, cached)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+    return data
+
+
+def prepare(lock, output, cache=None):
     if lock.get('architecture') != 'x86_64':
         raise ValueError('This experiment is limited to x86_64')
     packages = lock['packages']
     if len({p['name'] for p in packages}) != len(packages):
         raise ValueError('Duplicate package')
-    opener = build_opener(Redirects()).open
-    def download(entry):
-        name, digest = entry['filename'], entry['sha256']
-        if not re.fullmatch(r'pool/main/[A-Za-z0-9_./+:-]+\.deb', name) or '..' in name.split('/'):
-            raise ValueError('Unsafe package path')
-        if not re.fullmatch(r'[0-9a-f]{64}', digest):
-            raise ValueError('Invalid package hash')
-        with opener(BASE + name, timeout=60) as response:
-            data = response.read(128 * 1024 * 1024 + 1)
-        if len(data) > 128 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError('Package integrity failure')
-        return data
     with ThreadPoolExecutor(max_workers=6) as pool:
-        payloads = list(pool.map(download, packages))
+        payloads = list(pool.map(lambda entry: download_package(entry, cache), packages))
     if output.exists():
         raise ValueError('Research output already exists; choose a new directory')
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -121,8 +138,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--lock', type=Path, default=ROOT / 'runtime_tools/play-qemu-experiment.lock.json')
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--cache-dir', type=Path)
     args = parser.parse_args()
-    prepare(json.loads(args.lock.read_text()), args.output)
+    prepare(json.loads(args.lock.read_text()), args.output, args.cache_dir)
 
 
 if __name__ == '__main__':

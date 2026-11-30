@@ -34,6 +34,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified QEMU build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-qemu-downloads
+          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
       - name: Test bundled runtime asset verification
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_runtime_assets.py'
@@ -157,11 +162,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified QEMU build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-qemu-downloads
+          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
       - name: Build Play APKs before disabling device networking
         run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest
-      - name: Prepare optional QEMU diagnostic, not shipped in the app
+      - name: Prepare separate QEMU diagnostic payload
         continue-on-error: true
-        run: python3 scripts/prepare_play_qemu_experiment.py --output build/play-qemu-experiment-x86
+        run: python3 scripts/prepare_play_qemu_experiment.py --output build/play-qemu-experiment-x86 --cache-dir build/play-qemu-downloads
       - name: Enable KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -8,28 +8,10 @@
       "sha256": "7e6521f6bcb2bb76ab3db95c883fc70db536765a3f0d38fcbca3695a6d2ac60e"
     },
     {
-      "name": "gdbm",
-      "version": "1.26-1",
-      "filename": "pool/main/g/gdbm/gdbm_1.26-1_x86_64.deb",
-      "sha256": "af6c89b403d42a98898c665fc2c48da59a7d20e6e26f651a654790661844001f"
-    },
-    {
       "name": "glib",
       "version": "2.90.2",
       "filename": "pool/main/g/glib/glib_2.90.2_x86_64.deb",
       "sha256": "9e9b3523dcec6d532f6c9bb012a9fe1ddd5cf93cd4db5d50a5fa814c4cd281aa"
-    },
-    {
-      "name": "json-c",
-      "version": "0.19",
-      "filename": "pool/main/j/json-c/json-c_0.19_x86_64.deb",
-      "sha256": "3817e1da4df01e43bf471ece32a8ae36327a3e56e293ec140a722de9aeb3d672"
-    },
-    {
-      "name": "libandroid-posix-semaphore",
-      "version": "0.1-4",
-      "filename": "pool/main/liba/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_x86_64.deb",
-      "sha256": "4bde3f8bc00fa59761544593f0606a05e4b449801f1c79038c42ce66988d0eb0"
     },
     {
       "name": "libandroid-shmem",
@@ -50,18 +32,6 @@
       "sha256": "f6f81d38a40c1626202da1e87727e5a3e6de296b1c0eb252af8948646b164ca0"
     },
     {
-      "name": "libc++",
-      "version": "30",
-      "filename": "pool/main/libc/libc++/libc++_30_x86_64.deb",
-      "sha256": "c9bcd9a8067a19c9c0e4893a72d314a2e37d6b67ce8dd05c67b9bbacad044b4f"
-    },
-    {
-      "name": "libcrypt",
-      "version": "0.2-6",
-      "filename": "pool/main/libc/libcrypt/libcrypt_0.2-6_x86_64.deb",
-      "sha256": "c424f96ce977cf2e8aa44925a852fd4c6c63564490a100cc44f63b71afd943e2"
-    },
-    {
       "name": "libdw",
       "version": "0.197",
       "filename": "pool/main/libd/libdw/libdw_0.197_x86_64.deb",
@@ -72,18 +42,6 @@
       "version": "0.197",
       "filename": "pool/main/libe/libelf/libelf_0.197_x86_64.deb",
       "sha256": "22446e45c0d033c3c020b02151bff4f72e21cfa49bf9b827b4242836ff0b25f1"
-    },
-    {
-      "name": "libevent",
-      "version": "2.1.13",
-      "filename": "pool/main/libe/libevent/libevent_2.1.13_x86_64.deb",
-      "sha256": "5d0a0913d0280d5c1a499b119c4867499e893056d1dec4bac29a7723545217ec"
-    },
-    {
-      "name": "libexpat",
-      "version": "2.11.0",
-      "filename": "pool/main/libe/libexpat/libexpat_2.11.0_x86_64.deb",
-      "sha256": "0e703576d59ac8bd4d3592786ac7932338fea8bdce032d052bf0edbc6dce8675"
     },
     {
       "name": "libffi",
@@ -128,18 +86,6 @@
       "sha256": "e754086e59615e260bdb24b8000732a3eaedefa40c8c11e30a30a9c22877e815"
     },
     {
-      "name": "libnghttp2",
-      "version": "1.71.0",
-      "filename": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_x86_64.deb",
-      "sha256": "9bc1791438de6380038835cbd10c9cede716212cc32e37eb54407cd24f6605d6"
-    },
-    {
-      "name": "libngtcp2",
-      "version": "1.26.0",
-      "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_x86_64.deb",
-      "sha256": "9a4ba347834cf4593cd80df9c9ad4caaf0486946ac0e1a812d10f0d712b5eae2"
-    },
-    {
       "name": "libpixman",
       "version": "0.46.4-1",
       "filename": "pool/main/libp/libpixman/libpixman_0.46.4-1_x86_64.deb",
@@ -152,34 +98,10 @@
       "sha256": "1680378db0b5350d563783eb29ffe7c2397e204c8ab031047cfc3316e61b879b"
     },
     {
-      "name": "libunbound",
-      "version": "1.26.2",
-      "filename": "pool/main/libu/libunbound/libunbound_1.26.2_x86_64.deb",
-      "sha256": "7b1f9155b69184e051d73ad68d82ae146a643fda5be084641b3edb17aedbffa7"
-    },
-    {
       "name": "libunistring",
       "version": "1.5",
       "filename": "pool/main/libu/libunistring/libunistring_1.5_x86_64.deb",
       "sha256": "261efedb55f20f18ea943a78f35d89791a4805e80684bdab39dc15a8f9a93af8"
-    },
-    {
-      "name": "ncurses",
-      "version": "6.6.20260307+really6.5.20250830",
-      "filename": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_x86_64.deb",
-      "sha256": "3f30f53c6a41c8450d146d4d42611a44be6ba0a8de1e8bb4dc903109a5fc3ff1"
-    },
-    {
-      "name": "ncurses-ui-libs",
-      "version": "6.6.20260307+really6.5.20250830",
-      "filename": "pool/main/n/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_x86_64.deb",
-      "sha256": "1193618e18f579eb86064e00648d80648eaec5da70c0a5b944ac1315d209d16e"
-    },
-    {
-      "name": "openssl",
-      "version": "1:3.6.5",
-      "filename": "pool/main/o/openssl/openssl_1:3.6.5_x86_64.deb",
-      "sha256": "540f144592d23d35672976e175ede1b5d8cf464f153f646df5d4e6dcd8491a15"
     },
     {
       "name": "p11-kit",
@@ -198,12 +120,6 @@
       "version": "1:11.1.3",
       "filename": "pool/main/q/qemu-user-x86-64/qemu-user-x86-64_1:11.1.3_x86_64.deb",
       "sha256": "7f72dcec852bb19fe273897127dfada565980f874119d5c53885396ee4c6c076"
-    },
-    {
-      "name": "readline",
-      "version": "8.3.6",
-      "filename": "pool/main/r/readline/readline_8.3.6_x86_64.deb",
-      "sha256": "e9684798d13ede05f785315f68d3ff739563db2abef0e73db4dc9b8e17ded368"
     },
     {
       "name": "zlib",

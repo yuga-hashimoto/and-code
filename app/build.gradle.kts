@@ -125,6 +125,8 @@ val preparePlayQemuPayload =
             repoRoot.resolve("scripts/prepare_play_qemu_experiment.py"),
             "--output",
             generatedPlayQemuPayload.get().asFile,
+            "--cache-dir",
+            rootProject.layout.buildDirectory.dir("play-qemu-downloads").get().asFile,
         )
     }
 

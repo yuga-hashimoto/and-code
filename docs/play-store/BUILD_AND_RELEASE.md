@@ -37,6 +37,16 @@ Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.
 
+### Play x86_64 QEMU toolchain
+
+The Play build obtains hash-pinned Termux packages, compiles a hash-verified patchelf 0.18.0 host
+utility using `c++`, and produces isolated 16 KB-aligned x86_64 native libraries. A local cache in
+`build/play-qemu-downloads` reuses packages only after rechecking their SHA-256 hashes; CI caches this
+directory by lockfile digest. Termux removes old package versions from its rolling mirror, and CI
+caches can expire, so long-term source and binary availability and reproducible rebuilds still need
+a durable solution before distribution. QEMU and its dependencies also require completed license
+and corresponding-source review.
+
 ### Play static analysis baseline
 
 `detektPlaySources` scans the shared application and Play-specific Kotlin source sets. Its baseline

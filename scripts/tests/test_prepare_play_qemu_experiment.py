@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import io
 from pathlib import Path
 import tarfile
@@ -13,6 +14,19 @@ spec.loader.exec_module(experiment)
 
 
 class QemuExperimentExtractionTest(unittest.TestCase):
+    def test_cached_package_is_hash_verified_before_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = b'authenticated package bytes'
+            digest = hashlib.sha256(payload).hexdigest()
+            cache = Path(tmp)
+            (cache / (digest + '.deb')).write_bytes(b'corrupted cache')
+            entry = {'filename': 'pool/main/s/sample/sample.deb', 'sha256': digest}
+            with patch.object(experiment, 'build_opener') as builder:
+                builder.return_value.open.return_value = io.BytesIO(payload)
+                result = experiment.download_package(entry, cache)
+            self.assertEqual(payload, result)
+            self.assertEqual(payload, (cache / (digest + '.deb')).read_bytes())
+
     def test_rejects_mismatched_package_before_creating_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'payload'
