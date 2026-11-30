@@ -85,21 +85,23 @@ object AttachmentSupport {
      */
     internal fun remoteAttachment(attachment: PromptAttachment): RemoteAttachmentDecision {
         val mime = attachment.mime.substringBefore(';').trim()
-        if (isModelSendable(mime)) return RemoteAttachmentDecision.SendAsIs(attachment)
-        if (isTextLikeMime(mime)) return RemoteAttachmentDecision.SendAsText(attachment.asPlainText())
-        if (mime.equals(OCTET_STREAM_MIME, ignoreCase = true)) {
-            val bytes = decodeBase64DataUrl(attachment.url)
-            return if (bytes != null && isUtf8TextWithoutNul(bytes)) {
-                RemoteAttachmentDecision.SendAsText(attachment.asPlainText())
-            } else {
-                RemoteAttachmentDecision.Drop(attachment.filename, RemoteAttachmentDropReason.BINARY_NOT_READABLE)
-            }
+        return when {
+            isModelSendable(mime) -> RemoteAttachmentDecision.SendAsIs(attachment)
+            isTextLikeMime(mime) -> RemoteAttachmentDecision.SendAsText(attachment.asPlainText())
+            // An unknown type is text when its bytes say so.
+            mime.equals(OCTET_STREAM_MIME, ignoreCase = true) ->
+                if (decodeBase64DataUrl(attachment.url)?.let(::isUtf8TextWithoutNul) == true) {
+                    RemoteAttachmentDecision.SendAsText(attachment.asPlainText())
+                } else {
+                    unreadable(attachment)
+                }
+            isUnreadableBinaryMime(mime) -> unreadable(attachment)
+            else -> RemoteAttachmentDecision.SendAsIs(attachment)
         }
-        if (isUnreadableBinaryMime(mime)) {
-            return RemoteAttachmentDecision.Drop(attachment.filename, RemoteAttachmentDropReason.BINARY_NOT_READABLE)
-        }
-        return RemoteAttachmentDecision.SendAsIs(attachment)
     }
+
+    private fun unreadable(attachment: PromptAttachment): RemoteAttachmentDecision =
+        RemoteAttachmentDecision.Drop(attachment.filename, RemoteAttachmentDropReason.BINARY_NOT_READABLE)
 
     /**
      * Guest path for a host file inside the local runtime workspace, or null when the file is not

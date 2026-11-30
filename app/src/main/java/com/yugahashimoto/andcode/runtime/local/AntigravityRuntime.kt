@@ -259,18 +259,14 @@ class AntigravityRuntime(
                     // Also under the lock: attachment paths are keyed by lastStep, which only advances
                     // when the previous turn finishes. Preparing them before the wait would write this
                     // turn's files over the still-running turn's.
-                    val promptWithAttachments =
-                        prepareAntigravityPrompt(
+                    val promptArgument =
+                        antigravityPromptArgument(
                             runtimeDirectory,
                             sessionId,
                             records[sessionId]?.lastStep ?: 0,
                             prompt,
                             attachments,
                         )
-                    // Linux caps one argv value at 128 KiB. A long prompt is written to the workspace
-                    // and the CLI receives a pointer, so the process can still start.
-                    val promptArgument =
-                        materializeAntigravityPrompt(runtimeDirectory, sessionId, promptWithAttachments)
                     // PRoot/Android needs a short gap between agy launches while its shared guest state
                     // initializes. The old implementation held this gate until the whole response ended,
                     // which serialized unrelated sessions for minutes. Only the vulnerable startup window
@@ -735,6 +731,27 @@ internal fun prepareAntigravityPrompt(
 }
 
 private const val MAX_ANTIGRAVITY_ATTACHMENT_BASE64_CHARS = 34_952_536
+
+/**
+ * The value handed to `--print`: the prompt after its attachment references.
+ *
+ * An over-long prompt moves to a file first, so the `@path` references stay on the command line
+ * where agy expands them and only the user's own text is read through the file.
+ */
+internal fun antigravityPromptArgument(
+    runtimeDirectory: File,
+    sessionId: String,
+    turn: Long,
+    prompt: String,
+    attachments: List<PromptAttachment>,
+): String =
+    prepareAntigravityPrompt(
+        runtimeDirectory,
+        sessionId,
+        turn,
+        materializeAntigravityPrompt(runtimeDirectory, sessionId, prompt),
+        attachments,
+    )
 
 /** Linux's per-argument limit is 128 KiB; leave headroom for the rest of the argv. */
 internal const val MAX_ANTIGRAVITY_PROMPT_BYTES = 100_000

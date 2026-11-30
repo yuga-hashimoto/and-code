@@ -10,6 +10,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
  * `fable` used to reach Codex and fail as an unsupported model. When the request names another
  * provider the target ignores that model, its variant and its service tier, and behaves as if no
  * model had been chosen: the chat keeps what it already uses, or the agent's own default.
+ * [providerAliases] are other ids that name the target's own models.
  */
 internal data class ForwardedModel(
     val modelId: String?,
@@ -21,8 +22,9 @@ internal fun PromptRequest.forwardedModel(
     targetProviderId: String,
     rememberedModel: String? = null,
     rememberedVariant: String? = null,
+    providerAliases: Set<String> = emptySet(),
 ): ForwardedModel {
-    if (providerId != null && providerId != targetProviderId) {
+    if (providerId != null && providerId != targetProviderId && providerId !in providerAliases) {
         return ForwardedModel(modelId = rememberedModel, variant = rememberedVariant, serviceTier = null)
     }
     return ForwardedModel(

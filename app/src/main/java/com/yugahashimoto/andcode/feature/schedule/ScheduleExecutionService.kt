@@ -55,7 +55,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ScheduleExecutionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var app: AndCodeApplication
-    private var inForeground = false
 
     /** The text a later start reuses so it does not replace a running schedule's notification. */
     @Volatile private var foregroundText: String? = null
@@ -70,7 +69,7 @@ class ScheduleExecutionService : Service() {
         // Android 14+ can still reject the foreground promotion here even though the start itself
         // was accepted. Bailing out is the only safe answer: a service that cannot enter the
         // foreground is killed with a crash by the system anyway.
-        inForeground = enterForeground(app.getString(R.string.schedule_notification_starting))
+        enterForeground(app.getString(R.string.schedule_notification_starting))
     }
 
     override fun onStartCommand(
@@ -90,7 +89,6 @@ class ScheduleExecutionService : Service() {
                 getString(R.string.schedule_notification_starting)
             }
         if (!enterForeground(notificationText)) {
-            inForeground = false
             // The start was accepted but the promotion was not, which used to end here in silence
             // - no run, no history, no notice. Report it like any other refused start.
             if (scheduleId != null) {
@@ -108,18 +106,13 @@ class ScheduleExecutionService : Service() {
                 }
             }
             // Never take the service down while another schedule's run is still using it.
-            executionCoordinator.startIdToStopWhenIdle()?.let { latestStartId ->
-                if (stopSelfResult(latestStartId)) stopForeground(STOP_FOREGROUND_REMOVE)
-            }
+            stopIfIdle()
             return START_NOT_STICKY
         }
-        inForeground = true
         if (scheduleId == null) {
             // A start without a schedule must not take the service down from under other runs
-            // sharing this instance. When nothing is active, finish the empty start on main.
-            executionCoordinator.startIdToStopWhenIdle()?.let { latestStartId ->
-                if (stopSelfResult(latestStartId)) stopForeground(STOP_FOREGROUND_REMOVE)
-            }
+            // sharing this instance. When nothing is active, finish the empty start.
+            stopIfIdle()
             return START_NOT_STICKY
         }
         val failedAttempts = intent.getIntExtra(EXTRA_ATTEMPT, 0) + 1
@@ -141,15 +134,11 @@ class ScheduleExecutionService : Service() {
             try {
                 execute(scheduleId, failedAttempts, automatic)
             } finally {
-                // stopSelfResult and stopForeground are Service calls and belong on main. Only
-                // remove the notification when the newest start really is the one being stopped;
-                // a false answer means a newer start arrived and still needs the foreground.
-                executionCoordinator.finish(scheduleId)?.let { latestStartId ->
-                    withContext(Dispatchers.Main.immediate) {
-                        if (stopSelfResult(latestStartId)) {
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                        }
-                    }
+                // stopSelfResult and stopForeground are Service calls and belong on main, and so
+                // does the decision to stop: a start being handled there has noted its id before
+                // registering its run, so an id read on this thread could stop that new run.
+                if (executionCoordinator.finish(scheduleId) != null) {
+                    withContext(Dispatchers.Main.immediate) { stopIfIdle() }
                 }
             }
         }
@@ -597,10 +586,21 @@ class ScheduleExecutionService : Service() {
     }
 
     /**
+     * Stops the service when no run needs it. Main thread only: by the time this runs there, every
+     * start being handled has registered its run. The notification is removed only when the
+     * newest start really is the one being stopped; otherwise a newer one still needs it.
+     */
+    private fun stopIfIdle() {
+        executionCoordinator.startIdToStopWhenIdle()?.let { latestStartId ->
+            if (stopSelfResult(latestStartId)) stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    /**
      * Answers a startForegroundService() call.
      *
-     * Repeating startForeground only refreshes the same notification. A failure leaves
-     * [inForeground] false so the start is reported rather than silently ignored.
+     * Repeating startForeground only refreshes the same notification. A false return means the
+     * platform refused the promotion, which the caller reports.
      */
     private fun enterForeground(text: String): Boolean =
         runCatching { startForeground(NOTIFICATION_ID, notification(text)) }

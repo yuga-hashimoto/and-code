@@ -330,6 +330,10 @@ private fun InlineText(
         remember(inlines, linkColor, codeBackground) {
             renderInline(inlines, codeBackground, linkColor)
         }
+    // A reply outside a code fence can be one enormous paragraph. Lay out a bounded slice of it,
+    // keeping the spans.
+    val bounded = remember(annotated) { boundTextForDisplay(annotated.text) }
+    val shown = if (bounded.shortened) annotated.subSequence(0, bounded.text.length) else annotated
     // Agent-authored Markdown can contain file:// links: the default UriHandler would
     // forward those to another app and crash with FileUriExposedException (issue #300).
     ProvideSafeUriHandler {
@@ -337,7 +341,12 @@ private fun InlineText(
             // Resolve paragraph direction from the content (first-strong heuristic) instead of
             // the app layout direction, so mixed Arabic/English text (issue #341) is not laid out
             // with a forced base direction that visually reverses line starts and ends.
-            Text(text = annotated, style = style.copy(textDirection = TextDirection.Content))
+            Column {
+                Text(text = shown, style = style.copy(textDirection = TextDirection.Content))
+                if (bounded.shortened) {
+                    ChatDisplayShortenedNote()
+                }
+            }
         }
     }
 }

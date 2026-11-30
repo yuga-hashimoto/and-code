@@ -18,6 +18,7 @@ class ModelSelectionValidationTest {
                     OpenCodeProvider("open", models = mapOf("good" to OpenCodeModel("good"))),
                     OpenCodeProvider("empty", models = emptyMap()),
                 ),
+            connected = listOf("open", "empty"),
         )
 
     @Test
@@ -77,6 +78,27 @@ class ModelSelectionValidationTest {
                         isRefreshing = false,
                         preferredProviderId = "open",
                         preferredModelId = "also-gone",
+                    ),
+            )
+
+        assertEquals(ModelSelection(null, null), corrected)
+    }
+
+    /** The picker only offers connected providers, so the fallback must not pick another. */
+    @Test
+    fun `a saved preference on a disconnected provider is not used`() {
+        val corrected =
+            selectionAfterCatalogueValidation(
+                selection = ModelSelection("open", "gone"),
+                runtimeId = "runtime-1",
+                isOpenCodeRuntime = true,
+                catalogue =
+                    RuntimeModelCatalogue(
+                        runtimeId = "runtime-1",
+                        providers = catalogue.copy(connected = emptyList()),
+                        isRefreshing = false,
+                        preferredProviderId = "open",
+                        preferredModelId = "good",
                     ),
             )
 

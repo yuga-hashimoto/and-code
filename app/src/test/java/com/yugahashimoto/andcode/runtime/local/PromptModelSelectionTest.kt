@@ -77,4 +77,15 @@ class PromptModelSelectionTest {
             ),
         )
     }
+
+    /** A schedule written by an agent may name Claude's models by their maker. */
+    @Test
+    fun `an alias of the target's provider is forwarded`() {
+        val request = PromptRequest(text = "hello", providerId = "anthropic", modelId = "opus")
+
+        assertEquals(
+            ForwardedModel("opus", null, null),
+            request.forwardedModel(ClaudeModels.PROVIDER_ID, providerAliases = setOf("anthropic")),
+        )
+    }
 }

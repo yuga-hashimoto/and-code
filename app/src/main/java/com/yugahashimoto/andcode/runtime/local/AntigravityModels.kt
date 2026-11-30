@@ -34,11 +34,18 @@ object AntigravityModels {
     private val EFFORT_SUFFIXES = setOf("low", "medium", "high", "xhigh")
 
     /**
-     * A first token the CLI can accept on `--model`: it starts lowercase or with a digit, and its
+     * What a model looks like on a line without a tab: it starts lowercase or with a digit, and its
      * separators (`-`, `.`, `_`, `:`, `/`, `@`, `+`, as custom models use) sit between letters or
-     * digits. Progress lines, errors, headings and Title Case labels fail this and are not models.
+     * digits. Progress lines, errors, headings and Title Case labels fail this. Lines in the
+     * tab-separated listing are models whatever their first column looks like.
      */
     private val SLUG = Regex("^[a-z0-9][A-Za-z0-9]*(?:[-._:/@+][A-Za-z0-9]+)*$")
+
+    /**
+     * The first word of `Fetching available models...`, which earlier builds listed as a model and
+     * which chats started then still carry.
+     */
+    private const val PROGRESS_LINE_ID = "Fetching"
 
     /** Splits a `models` line into its leading slug token and the display label after it. */
     private val WHITESPACE = Regex("\\s+")
@@ -69,17 +76,23 @@ object AntigravityModels {
             .mapNotNull { line ->
                 val firstBreak = WHITESPACE.find(line)?.range?.first ?: line.length
                 val slug = line.take(firstBreak)
-                if (!SLUG.matches(slug)) return@mapNotNull null
-                val label = line.drop(firstBreak).trim().takeIf(String::isNotEmpty)
-                val segments = slug.split('-')
-                val last = segments.last()
-                if (segments.size > 1 && last in EFFORT_SUFFIXES) {
-                    Entry(segments.dropLast(1).joinToString("-"), last, label)
-                } else {
-                    Entry(slug, null, label)
-                }
+                if ('\t' !in line && !SLUG.matches(slug)) return@mapNotNull null
+                entry(slug, line.drop(firstBreak).trim().takeIf(String::isNotEmpty))
             }
             .toList()
+
+    private fun entry(
+        slug: String,
+        label: String?,
+    ): Entry {
+        val segments = slug.split('-')
+        val last = segments.last()
+        return if (segments.size > 1 && last in EFFORT_SUFFIXES) {
+            Entry(segments.dropLast(1).joinToString("-"), last, label)
+        } else {
+            Entry(slug, null, label)
+        }
+    }
 
     /**
      * Groups parsed entries by base model name, in the order `agy models` printed them.
@@ -135,15 +148,16 @@ object AntigravityModels {
         model: String?,
         variant: String?,
     ): List<String> {
-        val selected = model?.takeIf(String::isNotBlank) ?: return emptyList()
-        if (selected == FALLBACK_MODEL) return emptyList()
+        val selected = model?.trim()?.takeIf(String::isNotEmpty) ?: return emptyList()
+        // A stored id may carry its display label; only the first word is the slug.
+        val slug = selected.split(WHITESPACE).first()
+        if (selected == FALLBACK_MODEL || slug == PROGRESS_LINE_ID) return emptyList()
         // The picker's id is a whole CLI slug, so the effort is split back out of it here rather
         // than taken from [variant] - which is the chat's separate effort control and can legally be
         // unset. Reading it from the id means the pair sent to the CLI is always complete. Sessions
         // recorded while 1.1.17's two-column output was parsed whole carry a trailing display label
-        // in the id; [parse] reads only the first token as the slug, so the label never reaches
-        // `--model`.
-        val entry = parse(selected).singleOrNull() ?: return emptyList()
+        // in the id, which never reaches `--model`.
+        val entry = entry(slug, null)
         val effort = entry.variant ?: variant?.trim()?.lowercase()?.takeIf { it in EFFORT_SUFFIXES }
         return listOf("--model", entry.base) + (effort?.let { listOf("--effort", it) } ?: emptyList())
     }

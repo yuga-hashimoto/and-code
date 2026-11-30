@@ -1160,6 +1160,7 @@ class ChatViewModelTest {
                                         models = mapOf("current-model" to OpenCodeModel("current-model")),
                                     ),
                                 ),
+                            connected = listOf("provider-from-history"),
                         ),
                     isRefreshing = false,
                     preferredProviderId = "provider-from-history",
@@ -1192,6 +1193,7 @@ class ChatViewModelTest {
                                         models = mapOf("current-model" to OpenCodeModel("current-model")),
                                     ),
                                 ),
+                            connected = listOf("provider-from-history"),
                         ),
                     isRefreshing = false,
                     preferredProviderId = "provider-from-history",
@@ -1224,6 +1226,7 @@ class ChatViewModelTest {
                                         models = mapOf("current-model" to OpenCodeModel("current-model")),
                                     ),
                                 ),
+                            connected = listOf("provider-from-history"),
                         ),
                     isRefreshing = false,
                 )
@@ -1266,6 +1269,7 @@ class ChatViewModelTest {
                                         models = mapOf("current-model" to OpenCodeModel("current-model")),
                                     ),
                                 ),
+                            connected = listOf("provider-from-history"),
                         ),
                     isRefreshing = false,
                     preferredProviderId = "provider-from-history",
@@ -1274,6 +1278,41 @@ class ChatViewModelTest {
             viewModel.revalidateModelSelection()
 
             assertEquals("current-model", viewModel.uiState.value.selectedModelId)
+        }
+
+    /** A reasoning variant belongs to the model that offered it. */
+    @Test
+    fun `replacing a missing model drops its reasoning variant`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var catalogue: RuntimeModelCatalogue? = null
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+            viewModel.selectConfiguration("provider-from-history", "model-from-history", null)
+            viewModel.selectVariant("high")
+
+            catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                    preferredProviderId = "provider-from-history",
+                    preferredModelId = "current-model",
+                )
+            viewModel.revalidateModelSelection()
+
+            assertEquals("current-model", viewModel.uiState.value.selectedModelId)
+            assertNull(viewModel.uiState.value.selectedVariant)
         }
 
     private fun historyWithModel(

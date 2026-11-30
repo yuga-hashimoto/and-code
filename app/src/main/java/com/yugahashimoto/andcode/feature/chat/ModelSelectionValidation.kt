@@ -72,7 +72,8 @@ internal fun isModelMissingFromCatalogue(
  * positively missing from it, or null when the selection must be left alone.
  *
  * The replacement mirrors the composer's saved-preference effect: use the saved provider/model only
- * when the catalogue lists that pair, otherwise clear both and let the runtime choose its default.
+ * when that provider is connected and lists the model, otherwise clear both and let the runtime
+ * choose its default.
  */
 internal fun selectionAfterCatalogueValidation(
     selection: ModelSelection,
@@ -90,7 +91,10 @@ private fun savedPreferenceSelection(catalogue: RuntimeModelCatalogue): ModelSel
     val preferredProviderId = catalogue.preferredProviderId
     val preferredModelId = catalogue.preferredModelId
     if (preferredProviderId == null || preferredModelId == null) return ModelSelection(null, null)
-    val provider = catalogue.providers.all.firstOrNull { it.id == preferredProviderId }
+    val provider =
+        catalogue.providers.all.firstOrNull {
+            it.id == preferredProviderId && it.id in catalogue.providers.connected
+        }
     return if (provider?.models?.containsKey(preferredModelId) == true) {
         ModelSelection(preferredProviderId, preferredModelId)
     } else {

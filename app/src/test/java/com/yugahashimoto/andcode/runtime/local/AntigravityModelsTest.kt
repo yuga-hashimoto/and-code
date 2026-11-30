@@ -174,6 +174,15 @@ class AntigravityModelsTest {
         assertEquals(listOf("--model", "qwen-max"), AntigravityModels.cliArgs("qwen-max", null))
     }
 
+    /** The tab-separated listing is models whatever the first column looks like. */
+    @Test
+    fun `a capitalised custom model in the tab listing is kept and sent`() {
+        val entry = AntigravityModels.parse("MyModel\tMy Model\n").single()
+
+        assertEquals(AntigravityModels.Entry("MyModel", null, "My Model"), entry)
+        assertEquals(listOf("--model", "MyModel"), AntigravityModels.cliArgs("MyModel", null))
+    }
+
     @Test
     fun `custom model names with separators or capitals are still models`() {
         val entries = AntigravityModels.parse("openai/gpt-4o\nqwen2.5:7b\nmy-Model\n")
@@ -182,7 +191,7 @@ class AntigravityModelsTest {
     }
 
     @Test
-    fun `a stored id that is not a slug sends no model flags`() {
+    fun `a stored progress line sends no model flags`() {
         assertEquals(emptyList<String>(), AntigravityModels.cliArgs("Fetching", null))
         assertEquals(emptyList<String>(), AntigravityModels.cliArgs("Fetching available models...", null))
     }

@@ -61,6 +61,23 @@ class ScheduleForegroundDecisionTest {
         assertEquals(6, coordinator.startIdToStopWhenIdle())
     }
 
+    /**
+     * A start is handled on main while the last run finishes on a worker. The worker sees no active
+     * run and the new start's id, so the stop has to be decided again on main, after the new run
+     * has registered.
+     */
+    @Test
+    fun `a run registered after the previous one finished keeps the service`() {
+        val coordinator = ScheduleExecutionCoordinator()
+        assertTrue(coordinator.tryStart("first", 1))
+
+        coordinator.noteStart(2)
+        assertEquals(2, coordinator.finish("first"))
+        assertTrue(coordinator.tryStart("second", 2))
+
+        assertEquals(null, coordinator.startIdToStopWhenIdle())
+    }
+
     @Test
     fun `only the newest start id is returned once the last run finishes`() {
         val coordinator = ScheduleExecutionCoordinator()

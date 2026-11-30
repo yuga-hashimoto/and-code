@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.api.PromptAttachment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,6 +55,19 @@ class AntigravityPromptFileTest {
         assertTrue(file.isFile)
         val promptRoot = folder.root.resolve("workspace/.andcode-prompts").canonicalFile
         assertTrue(file.canonicalFile.startsWith(promptRoot))
+    }
+
+    /** agy expands `@path` from the command line, so only the user's own text moves to the file. */
+    @Test
+    fun `attachment references stay on the command line when the prompt is moved to a file`() {
+        val prompt = "x".repeat(MAX_ANTIGRAVITY_PROMPT_BYTES + 1)
+        val image = PromptAttachment("shot.png", "image/png", "data:image/png;base64,AQ==")
+
+        val argument = antigravityPromptArgument(folder.root, "session-1", 2, prompt, listOf(image))
+
+        val lines = argument.lines()
+        assertEquals("@/workspace/.andcode-attachments/session-1/2/0-shot.png", lines.first())
+        assertEquals(prompt, promptFileIn(lines.last()).readText())
     }
 
     private fun promptFileIn(argument: String): java.io.File {
