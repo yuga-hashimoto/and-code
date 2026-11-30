@@ -18,18 +18,53 @@ from urllib.request import HTTPRedirectHandler, build_opener
 
 MAX_ITEM_BYTES = 128 * 1024 * 1024
 SAFE_NAME = re.compile(r'^[A-Za-z0-9_+@.-]+$')
+PRIMARY_HOST = 'dl-cdn.alpinelinux.org'
+FALLBACK_HOST = 'mirrors.edge.kernel.org'
+FALLBACK_PATH_PREFIX = '/alpine/'
+PRIMARY_ATTEMPTS = 3
+FALLBACK_ATTEMPTS = 2
 
 
-class AlpineRedirectsOnly(HTTPRedirectHandler):
+def validate_https_destination(url, allowed_hosts, description):
+    parsed = urlsplit(url)
+    if (parsed.scheme != 'https' or parsed.hostname not in allowed_hosts or
+            parsed.username or parsed.password):
+        raise ValueError(f'{description} must use HTTPS on an allowed Alpine host')
+    return parsed
+
+
+class HttpsRedirectsOnly(HTTPRedirectHandler):
+    def __init__(self, allowed_hosts):
+        super().__init__()
+        self.allowed_hosts = frozenset(allowed_hosts)
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        validate_url(newurl)
+        validate_https_destination(newurl, self.allowed_hosts, 'Redirect target')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class AlpineRedirectsOnly(HttpsRedirectsOnly):
+    def __init__(self):
+        super().__init__({PRIMARY_HOST})
 
 
 def validate_url(url):
     parsed = urlsplit(url)
-    if parsed.scheme != 'https' or parsed.hostname != 'dl-cdn.alpinelinux.org' or parsed.username or parsed.password:
+    if parsed.scheme != 'https' or parsed.hostname != PRIMARY_HOST or parsed.username or parsed.password:
         raise ValueError('Package URL must use the official Alpine HTTPS CDN')
+    return parsed
+
+
+def fallback_url(primary_url):
+    """Return the pinned Linux Kernel Archives mirror URL for a validated CDN path."""
+    parsed = validate_url(primary_url)
+    path = parsed.path
+    if (not path.startswith(FALLBACK_PATH_PREFIX) or parsed.query or parsed.fragment or
+            '..' in path.split('/') or '\\' in path or '//' in path):
+        return None
+    mirror = f'https://{FALLBACK_HOST}{path}'
+    validate_https_destination(mirror, {FALLBACK_HOST}, 'Mirror package URL')
+    return mirror
 
 
 def validate_name(name):
@@ -85,45 +120,64 @@ def verify_package_inventory(lock, index_dir, arch, branch):
             raise ValueError(f'Package metadata differs from signed index: {key}')
 
 
-def download_package(entry, directory, opener):
+def retryable_download_error(error):
+    return not isinstance(error, HTTPError) or error.code in (404, 429) or error.code >= 500
+
+
+def download_attempt(url, name, digest, target, opener):
+    temp = None
+    try:
+        with opener(url) as source, tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
+            temp = Path(output.name)
+            sha = hashlib.sha256()
+            size = 0
+            while True:
+                chunk = source.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_ITEM_BYTES:
+                    raise ValueError('Alpine package exceeds size limit')
+                sha.update(chunk)
+                output.write(chunk)
+            if sha.hexdigest() != digest:
+                raise ValueError(f'SHA-256 mismatch for {name}')
+        os.replace(temp, target)
+        return target
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def download_package(entry, directory, opener, fallback_opener=None):
     url, name, digest = entry['url'], entry['cacheName'], entry['sha256']
     validate_url(url)
     target = directory / name
     if verified_file(target, digest):
         return target
-    for attempt in range(3):
-        temp = None
-        try:
-            with opener(url) as source, tempfile.NamedTemporaryFile(dir=directory, delete=False) as output:
-                temp = Path(output.name)
-                sha = hashlib.sha256()
-                size = 0
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    size += len(chunk)
-                    if size > MAX_ITEM_BYTES:
-                        raise ValueError('Alpine package exceeds size limit')
-                    sha.update(chunk)
-                    output.write(chunk)
-                if sha.hexdigest() != digest:
-                    raise ValueError(f'SHA-256 mismatch for {name}')
-            os.replace(temp, target)
-            return target
-        except (HTTPError, URLError, TimeoutError) as error:
-            retryable = not isinstance(error, HTTPError) or error.code in (404, 429) or error.code >= 500
-            if isinstance(error, HTTPError):
-                error.close()
-            if not retryable or attempt == 2:
-                raise RuntimeError(f'Failed to download Alpine package {name}: {error}') from error
-            time.sleep(0.5 * (2 ** attempt))
-        finally:
-            if temp is not None:
-                temp.unlink(missing_ok=True)
+    fallback_opener = fallback_opener or opener
+    sources = [(url, opener, PRIMARY_ATTEMPTS)]
+    mirror = fallback_url(url)
+    if mirror is not None:
+        sources.append((mirror, fallback_opener, FALLBACK_ATTEMPTS))
+    last_error = None
+    for source, source_opener, attempts in sources:
+        for attempt in range(attempts):
+            try:
+                return download_attempt(source, name, digest, target, source_opener)
+            except (HTTPError, URLError, TimeoutError) as error:
+                last_error = error
+                if isinstance(error, HTTPError):
+                    error.close()
+                if not retryable_download_error(error):
+                    raise RuntimeError(f'Failed to download Alpine package {name}: {error}') from error
+                if attempt == attempts - 1:
+                    break
+                time.sleep(0.5 * (2 ** attempt))
+    raise RuntimeError(f'Failed to download Alpine package {name}: {last_error}') from last_error
 
 
-def build_cache(lock, index_dir, download_dir, output, opener=None):
+def build_cache(lock, index_dir, download_dir, output, opener=None, fallback_opener=None):
     indexes, packages = lock['indexes'], lock['packages']
     items = indexes + packages
     names = [entry['cacheName'] for entry in items]
@@ -145,8 +199,13 @@ def build_cache(lock, index_dir, download_dir, output, opener=None):
     if opener is None:
         network = build_opener(AlpineRedirectsOnly())
         opener = lambda url: network.open(url, timeout=30)
+        if fallback_opener is None:
+            mirror_network = build_opener(HttpsRedirectsOnly({FALLBACK_HOST}))
+            fallback_opener = lambda url: mirror_network.open(url, timeout=30)
+    elif fallback_opener is None:
+        fallback_opener = opener
     with ThreadPoolExecutor(max_workers=8) as pool:
-        paths = list(pool.map(lambda entry: download_package(entry, download_dir, opener), packages))
+        paths = list(pool.map(lambda entry: download_package(entry, download_dir, opener, fallback_opener), packages))
     files.update((entry['cacheName'], path) for entry, path in zip(packages, paths))
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = None

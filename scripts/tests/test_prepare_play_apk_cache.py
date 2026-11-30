@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.request import Request
 
 path = Path(__file__).resolve().parents[1] / 'prepare_play_apk_cache.py'
 spec = importlib.util.spec_from_file_location('prepare_play_apk_cache', path)
@@ -18,9 +19,17 @@ try:
 except FileNotFoundError:
     cache = None
 
+PRIMARY_URL = 'https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libffi-3.8.1-r0.apk'
+MIRROR_URL = 'https://mirrors.edge.kernel.org/alpine/v3.24/main/x86_64/libffi-3.8.1-r0.apk'
+CACHE_NAME = 'libffi-3.8.1-r0.c69b6272.apk'
+
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def package_entry(payload, url=PRIMARY_URL):
+    return {'url': url, 'cacheName': CACHE_NAME, 'sha256': sha(payload)}
 
 
 class PreparePlayApkCacheTest(unittest.TestCase):
@@ -53,19 +62,108 @@ class PreparePlayApkCacheTest(unittest.TestCase):
                 cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
                                   root / 'cache.tgz', opener=opener)
 
-    def test_forbidden_response_fails_without_retry(self):
+    def test_forbidden_response_fails_without_retry_or_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             attempts = []
-            entry = {'url': 'https://dl-cdn.alpinelinux.org/p.apk',
-                     'cacheName': 'p-1.12345678.apk', 'sha256': sha(b'package')}
+            entry = package_entry(b'package')
             def opener(url):
                 attempts.append(url)
                 raise HTTPError(url, 403, 'Forbidden', {}, None)
-            with patch('time.sleep'), self.assertRaisesRegex(RuntimeError, 'p-1.12345678.apk'):
+            with patch('time.sleep'), self.assertRaisesRegex(RuntimeError, CACHE_NAME):
                 cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
                                   root / 'cache.tgz', opener=opener)
-            self.assertEqual(1, len(attempts))
+            self.assertEqual([PRIMARY_URL], attempts)
+
+    def test_falls_back_to_official_kernel_mirror_after_cdn_unavailable(self):
+        self.assertIsNotNone(cache, 'offline APK cache builder is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            package = b'from the official mirror'
+            entry = package_entry(package)
+            def opener(url):
+                attempts.append(url)
+                if url == PRIMARY_URL:
+                    raise HTTPError(url, 404, 'Not Found', {}, None)
+                if url == MIRROR_URL:
+                    return io.BytesIO(package)
+                raise AssertionError(f'unexpected package URL: {url}')
+            with patch('time.sleep'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            self.assertEqual([PRIMARY_URL] * cache.PRIMARY_ATTEMPTS + [MIRROR_URL], attempts)
+            self.assertEqual(MIRROR_URL, cache.fallback_url(PRIMARY_URL))
+            with tarfile.open(root / 'cache.tgz', 'r:gz') as archive:
+                self.assertEqual(package, archive.extractfile(CACHE_NAME).read())
+
+    def test_fallback_hash_mismatch_is_rejected_immediately(self):
+        self.assertIsNotNone(cache, 'offline APK cache builder is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            entry = package_entry(b'expected package')
+            def opener(url):
+                attempts.append(url)
+                if url == PRIMARY_URL:
+                    raise HTTPError(url, 404, 'Not Found', {}, None)
+                return io.BytesIO(b'corrupted package')
+            with patch('time.sleep'), self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            self.assertEqual([PRIMARY_URL] * cache.PRIMARY_ATTEMPTS + [MIRROR_URL], attempts)
+            self.assertFalse((root / 'downloads' / CACHE_NAME).exists())
+            self.assertFalse((root / 'cache.tgz').exists())
+
+    def test_cdn_hash_mismatch_does_not_trigger_fallback(self):
+        self.assertIsNotNone(cache, 'offline APK cache builder is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            entry = package_entry(b'expected package')
+            def opener(url):
+                attempts.append(url)
+                return io.BytesIO(b'corrupted package')
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            self.assertEqual([PRIMARY_URL], attempts)
+
+    def test_mirror_retries_and_total_network_attempts_are_bounded(self):
+        self.assertIsNotNone(cache, 'offline APK cache builder is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            entry = package_entry(b'package')
+            def opener(url):
+                attempts.append(url)
+                raise HTTPError(url, 404, 'Not Found', {}, None)
+            with patch('time.sleep'), self.assertRaisesRegex(RuntimeError, CACHE_NAME):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            self.assertEqual([PRIMARY_URL] * cache.PRIMARY_ATTEMPTS +
+                             [MIRROR_URL] * cache.FALLBACK_ATTEMPTS, attempts)
+
+    def test_rejects_disallowed_lock_urls_and_redirect_hosts(self):
+        self.assertIsNotNone(cache, 'offline APK cache builder is required')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = b'package'
+            for url in (MIRROR_URL, PRIMARY_URL.replace('https://', 'http://', 1)):
+                entry = package_entry(payload, url=url)
+                with self.subTest(url=url), self.assertRaises(ValueError):
+                    cache.download_package(entry, root, lambda _: io.BytesIO(payload))
+            primary = Request(PRIMARY_URL)
+            primary_redirects = cache.HttpsRedirectsOnly({cache.PRIMARY_HOST})
+            for target in ('https://evil.example/alpine/x.apk',
+                           PRIMARY_URL.replace('https://', 'http://', 1), MIRROR_URL):
+                with self.subTest(target=target), self.assertRaises(ValueError):
+                    primary_redirects.redirect_request(primary, None, 302, 'Found', {}, target)
+            mirror_redirects = cache.HttpsRedirectsOnly({cache.FALLBACK_HOST})
+            with self.assertRaises(ValueError):
+                mirror_redirects.redirect_request(primary, None, 302, 'Found', {}, PRIMARY_URL)
+            self.assertIsNone(cache.fallback_url(
+                'https://dl-cdn.alpinelinux.org/alpine/../outside.apk'))
 
     def test_package_metadata_must_match_the_pinned_repository_index(self):
         self.assertIsNotNone(cache, 'offline APK cache builder is required')
