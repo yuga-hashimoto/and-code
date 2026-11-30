@@ -60,3 +60,42 @@ internal object VoiceDictationPolicy {
             code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
             code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
 }
+
+/**
+ * Counts consecutive recognition segments that heard nothing.
+ *
+ * A segment that produced a non-blank partial or a final result was not silent, even when it
+ * ended in "no match": resetting only on a final result made eight segments of ordinary speech
+ * look like a long pause. Finishing the same segment twice (an error followed by the end of the
+ * recogniser's collection) does not count it twice.
+ */
+internal class VoiceDictationSilenceTracker {
+    private var silentSegments = 0
+    private var heardInSegment = false
+    private var segmentOpen = false
+
+    /** Starts a recognition segment; its partials and result belong to a fresh silence count. */
+    fun startSegment() {
+        heardInSegment = false
+        segmentOpen = true
+    }
+
+    fun onPartial(text: String) {
+        if (text.isNotBlank()) heardInSegment = true
+    }
+
+    fun onResult() {
+        silentSegments = 0
+        heardInSegment = true
+    }
+
+    /** Ends the segment in progress and returns how many segments in a row heard nothing. */
+    fun endSegment(): Int {
+        if (segmentOpen) {
+            silentSegments = if (heardInSegment) 0 else silentSegments + 1
+            heardInSegment = false
+            segmentOpen = false
+        }
+        return silentSegments
+    }
+}

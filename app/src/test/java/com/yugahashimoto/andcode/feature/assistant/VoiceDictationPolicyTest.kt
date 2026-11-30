@@ -119,4 +119,66 @@ class VoiceDictationPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `segments that heard a partial do not count towards the pause limit`() {
+        val tracker = VoiceDictationSilenceTracker()
+
+        repeat(VoiceDictationPolicy.MAX_PAUSE_SEGMENTS + 2) { index ->
+            tracker.startSegment()
+            tracker.onPartial("still talking $index")
+            val failures = tracker.endSegment()
+
+            assertEquals("segment $index", 0, failures)
+            assertEquals(
+                "segment $index",
+                VoiceDictationOutcome.RESTART,
+                VoiceDictationPolicy.outcomeFor(
+                    code = SpeechRecognizer.ERROR_NO_MATCH,
+                    hasTranscript = true,
+                    consecutiveFailures = failures,
+                    keepListeningThroughPauses = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `only consecutive segments with nothing heard are counted`() {
+        val tracker = VoiceDictationSilenceTracker()
+
+        tracker.startSegment()
+        tracker.onPartial("hello")
+        assertEquals(0, tracker.endSegment())
+
+        repeat(VoiceDictationPolicy.MAX_PAUSE_SEGMENTS) { index ->
+            tracker.startSegment()
+            assertEquals(index + 1, tracker.endSegment())
+        }
+    }
+
+    @Test
+    fun `a result resets the silent run`() {
+        val tracker = VoiceDictationSilenceTracker()
+
+        repeat(2) {
+            tracker.startSegment()
+            tracker.endSegment()
+        }
+        tracker.startSegment()
+        tracker.onResult()
+        assertEquals(0, tracker.endSegment())
+
+        tracker.startSegment()
+        assertEquals(1, tracker.endSegment())
+    }
+
+    @Test
+    fun `a blank partial is silence`() {
+        val tracker = VoiceDictationSilenceTracker()
+
+        tracker.startSegment()
+        tracker.onPartial("   ")
+        assertEquals(1, tracker.endSegment())
+    }
 }

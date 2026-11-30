@@ -126,6 +126,52 @@ class SpeechTranscriptAccumulatorTest {
     }
 
     @Test
+    fun `a final result that repeats the segment with different punctuation is not added twice`() {
+        val accumulator = SpeechTranscriptAccumulator()
+
+        accumulator.preview("hello there friend")
+        accumulator.preview("")
+        accumulator.preview("and more")
+        accumulator.append("Hello there, friend. And more.")
+
+        assertEquals("Hello there, friend. And more.", accumulator.text)
+    }
+
+    @Test
+    fun `a Japanese final result that repeats the segment with punctuation is not added twice`() {
+        val accumulator = SpeechTranscriptAccumulator()
+
+        accumulator.preview("こんにちは")
+        accumulator.preview("")
+        accumulator.preview("元気です")
+        accumulator.append("こんにちは、元気です。")
+
+        assertEquals("こんにちは、元気です。", accumulator.text)
+    }
+
+    @Test
+    fun `text kept before the final has to contain letters or digits to be a repeat`() {
+        val accumulator = SpeechTranscriptAccumulator()
+
+        accumulator.preview("...")
+        accumulator.preview("")
+        accumulator.append("... hello")
+
+        assertEquals("...... hello", accumulator.text)
+    }
+
+    @Test
+    fun `words that differ only in a vowel sign are not a repeat`() {
+        val accumulator = SpeechTranscriptAccumulator()
+
+        accumulator.preview("का")
+        accumulator.preview("")
+        accumulator.append("की बात")
+
+        assertEquals("का की बात", accumulator.text)
+    }
+
+    @Test
     fun `a pause before a revision of the same words is not a new utterance`() {
         val clock = FakeClock()
         val accumulator = SpeechTranscriptAccumulator { clock.now }

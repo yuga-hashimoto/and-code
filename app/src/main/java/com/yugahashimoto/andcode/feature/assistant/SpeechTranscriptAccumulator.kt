@@ -31,8 +31,9 @@ internal class SpeechTranscriptAccumulator(
      */
     fun append(segment: String) {
         val next = segment.trim()
+        val kept = lettersAndDigits(keptFromSegment)
         value =
-            if (keptFromSegment.isNotEmpty() && normalized(next).startsWith(normalized(keptFromSegment))) {
+            if (kept.isNotEmpty() && lettersAndDigits(next).startsWith(kept)) {
                 combine(segmentStart, next)
             } else {
                 combine(value, next)
@@ -109,6 +110,13 @@ internal class SpeechTranscriptAccumulator(
 
     private fun normalized(text: String): String = text.lowercase().split(Regex("\\s+")).filter(String::isNotEmpty).joinToString(" ")
 
+    /**
+     * The part of [text] a repeat check can compare: recognisers often punctuate and space the
+     * same words differently, which is not a second utterance. Combining marks stay, because in
+     * scripts such as Devanagari or Thai they are what tells two words apart.
+     */
+    private fun lettersAndDigits(text: String): String = text.filter { it.isLetterOrDigit() || it.category in COMBINING_MARKS }.lowercase()
+
     private fun combine(
         prefix: String,
         segment: String,
@@ -120,6 +128,9 @@ internal class SpeechTranscriptAccumulator(
         /** Partials stop while the speaker is silent; a gap this long between two is a pause. */
         private const val PAUSE_MILLIS = 1_200L
         private const val OPENING_CHARS = 4
+
+        private val COMBINING_MARKS =
+            setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK)
 
         private val NO_SPACE_BEFORE_PUNCTUATION =
             setOf('、', '。', '，', '．', ',', '.', '!', '?', '！', '？', ':', ';', '：', '；')
