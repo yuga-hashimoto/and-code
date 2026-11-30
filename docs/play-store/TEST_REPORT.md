@@ -212,6 +212,11 @@ device operation. No Play submission or signing-key operation performed.
   60 seconds and shell-UID PRoot plus QEMU answered for 30 seconds. These results do not prove
   that the app-UID runtime works. The failure path now records the result of a raw HTTP request
   from the same app process to help distinguish the HTTP client from the server execution path.
+- On API 36, the added diagnostic received `HTTP/1.1 200 OK` from a raw authenticated request
+  in the app process after `HttpURLConnection` timed out; the server process was still alive.
+  A later ARM64 run also timed out once; its immediate `HttpURLConnection` retry and the app's
+  OkHttp client both returned `200`. The offline test now uses the same OkHttp configuration as
+  the app for six health checks and session operations. The x86_64 result must still be verified.
 - The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the

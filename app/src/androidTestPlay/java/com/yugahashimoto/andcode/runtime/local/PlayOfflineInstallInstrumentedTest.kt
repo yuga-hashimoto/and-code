@@ -5,8 +5,12 @@ import android.net.ConnectivityManager
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,10 +19,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URL
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
@@ -84,63 +86,31 @@ class PlayOfflineInstallInstrumentedTest {
                     val server = launcher.start(isolatedRuntime)
                     val password = LocalServerAuth.password(directory)
                     val authorization = Base64.getEncoder().encodeToString("opencode:$password".toByteArray())
-                    repeat(6) {
-                        val connection = URL("http://127.0.0.1:$port/global/health").openConnection() as HttpURLConnection
-                        connection.connectTimeout = 5000
-                        connection.readTimeout = 15000
-                        connection.setRequestProperty("Connection", "close")
-                        connection.setRequestProperty("Authorization", "Basic $authorization")
-                        try {
-                            assertEquals(200, connection.responseCode)
-                            assertTrue(connection.inputStream.bufferedReader().use { it.readText() }.contains("\"healthy\":true"))
-                        } catch (error: java.io.IOException) {
-                            // Distinguish Android's HTTP client from a raw request made under the
-                            // same app UID. Never include the server password in diagnostics.
-                            val rawResult =
-                                runCatching {
-                                    Socket("127.0.0.1", port).use { socket ->
-                                        socket.soTimeout = 5000
-                                        socket.getOutputStream().write(
-                                            (
-                                                "GET /global/health HTTP/1.0\r\n" +
-                                                    "Host: 127.0.0.1\r\n" +
-                                                    "Authorization: Basic $authorization\r\n\r\n"
-                                            ).toByteArray(),
-                                        )
-                                        socket.getInputStream().bufferedReader().readLine() ?: "empty response"
-                                    }
-                                }.getOrElse { it.javaClass.simpleName }
-                            error.addSuppressed(IllegalStateException("Raw loopback probe: $rawResult; server alive: ${server.isAlive}"))
-                            throw error
-                        } finally {
-                            connection.disconnect()
-                        }
-                        assertTrue("OpenCode server exited during health checks", server.isAlive)
-                        Thread.sleep(5000)
-                    }
+                    // Use the same OkHttp settings as the app. A socket accepting connections
+                    // alone does not prove that OpenCode can answer application requests.
+                    val client = OpenCodeApiClient.defaultHttpClient()
 
                     fun request(
                         method: String,
                         path: String,
                         body: String? = null,
                     ): String {
-                        val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
-                        connection.requestMethod = method
-                        connection.connectTimeout = 15000
-                        connection.readTimeout = 30000
-                        connection.setRequestProperty("Authorization", "Basic $authorization")
-                        if (body != null) {
-                            connection.doOutput = true
-                            connection.setRequestProperty("Content-Type", "application/json")
-                            connection.outputStream.use { it.write(body.toByteArray()) }
-                        }
-                        return try {
-                            assertEquals("$method $path", 200, connection.responseCode)
-                            connection.inputStream.bufferedReader().use { it.readText() }
-                        } finally {
-                            connection.disconnect()
+                        val requestBody = body?.toRequestBody("application/json".toMediaType())
+                        val request =
+                            Request.Builder().url("http://127.0.0.1:$port$path")
+                                .header("Authorization", "Basic $authorization")
+                                .method(method, requestBody).build()
+                        return client.newCall(request).execute().use { response ->
+                            assertEquals("$method $path", 200, response.code)
+                            response.body?.string().orEmpty()
                         }
                     }
+                    repeat(6) {
+                        assertTrue(request("GET", "/global/health").contains("\"healthy\":true"))
+                        assertTrue("OpenCode server exited during health checks", server.isAlive)
+                        Thread.sleep(5000)
+                    }
+
                     val created = JSONObject(request("POST", "/session", "{\"title\":\"Offline test\"}"))
                     val sessionId = created.getString("id")
                     assertEquals(sessionId, JSONObject(request("GET", "/session/$sessionId")).getString("id"))
