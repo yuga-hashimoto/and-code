@@ -13,7 +13,7 @@ import kotlin.math.min
  * `vim` or `htop` will not render. Sequences it does not know are consumed and ignored rather than
  * printed, so they never corrupt the text.
  *
- * Not thread-safe; callers serialise [feed], [clear] and [snapshot].
+ * Not thread-safe; callers serialise [feed], [resize], [clear] and [snapshot].
  *
  * @param columns the width the program was told about; text wraps there like on a real terminal
  * @param rows the height the program was told about; only absolute cursor addressing uses it
@@ -73,11 +73,17 @@ class AnsiTerminalEmulator(
         require(columns > 0) { "columns must be positive" }
         require(rows > 0) { "rows must be positive" }
         if (columns == this.columns && rows == this.rows) return
+        // A wrap that is pending means the last column is filled. On a wider screen the line has
+        // room again, so the next character goes after it; otherwise the wrap still has to happen,
+        // or that character would overwrite the last one.
+        if (wrapPending && columns > this.columns) {
+            cursorColumn++
+            wrapPending = false
+        }
         this.columns = columns
         this.rows = rows
         cursorColumn = cursorColumn.coerceAtMost(columns - 1)
         savedColumn = savedColumn.coerceAtMost(columns - 1)
-        wrapPending = false
         revision++
     }
 

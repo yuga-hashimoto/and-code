@@ -80,7 +80,8 @@ object LocalTerminalLauncher {
         val quoted = AntigravitySandboxLauncher.shellQuote(pipe)
         val directory = AntigravitySandboxLauncher.shellQuote(pipe.substringBeforeLast('/'))
         val loop =
-            "trap '' HUP; exec 3<>$quoted; while kill -0 \"\$p\" 2>/dev/null; do " +
+            // Without the pipe open `read` would fail at once, every time, so the helper leaves instead.
+            "trap '' HUP; exec 3<>$quoted || exit; while kill -0 \"\$p\" 2>/dev/null; do " +
                 "if read -t 1 r c <&3; then stty -F \"\$t\" rows \"\$r\" cols \"\$c\" 2>/dev/null; fi; done; rm -f $quoted"
         return "if mkdir -p $directory 2>/dev/null && rm -f $quoted && mkfifo $quoted 2>/dev/null; then " +
             "t=\$(tty); p=\$\$; ($loop) </dev/null >/dev/null 2>&1 & fi"
@@ -108,6 +109,8 @@ object LocalTerminalLauncher {
         keep: Set<File> = emptySet(),
     ): Int {
         val directory = File(workspaceHostDir, RESIZE_PIPE_DIRECTORY)
+        // The sandbox can replace the directory with a link; nothing outside the workspace is deleted.
+        if (!directory.canonicalFile.startsWith(workspaceHostDir.canonicalFile)) return 0
         val keptPaths = keep.mapTo(mutableSetOf()) { it.absolutePath }
         return directory.listFiles()?.count {
             it.name.endsWith(RESIZE_PIPE_SUFFIX) && !it.isDirectory && it.absolutePath !in keptPaths && it.delete()

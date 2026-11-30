@@ -133,6 +133,7 @@ class LocalTerminalLauncherTest {
         assertTrue(helper < script.indexOf("exec bash -l"))
         assertTrue(script.contains("stty -F"))
         assertTrue("the helper leaves with the shell", script.contains("while kill -0"))
+        assertTrue("it does not spin without its pipe", script.contains("abc.size' || exit"))
     }
 
     @Test
@@ -158,6 +159,19 @@ class LocalTerminalLauncherTest {
         assertFalse(stale.exists())
         assertTrue(foreign.isFile)
         assertTrue(directoryNamedLikeAPipe.isDirectory)
+    }
+
+    @Test
+    fun `stale pipe cleanup does not follow a terminal directory linked out of the workspace`() {
+        val workspace = temporaryFolder.newFolder("linked-workspace")
+        val outside = temporaryFolder.newFolder("outside")
+        val victim = File(outside, "keep.size").apply { createNewFile() }
+        val directory = File(workspace, LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY)
+        directory.parentFile?.mkdirs()
+        java.nio.file.Files.createSymbolicLink(directory.toPath(), outside.toPath())
+
+        assertEquals(0, LocalTerminalLauncher.removeStaleResizePipes(workspace))
+        assertTrue(victim.isFile)
     }
 
     @Test

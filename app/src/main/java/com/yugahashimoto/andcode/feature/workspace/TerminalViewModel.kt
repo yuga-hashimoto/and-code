@@ -134,9 +134,12 @@ class TerminalViewModel(
         val newColumns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
         val newRows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
         if (newColumns == this.columns && newRows == this.rows) return
-        this.columns = newColumns
-        this.rows = newRows
-        publish { resize(newColumns, newRows) }
+        // Changed under the emulator's lock: the output thread reads the width while it scans lines.
+        publish {
+            this@TerminalViewModel.columns = newColumns
+            this@TerminalViewModel.rows = newRows
+            resize(newColumns, newRows)
+        }
         // The keyboard animates the screen through many sizes; the shell only needs the last one.
         resizeJob?.cancel()
         resizeJob =

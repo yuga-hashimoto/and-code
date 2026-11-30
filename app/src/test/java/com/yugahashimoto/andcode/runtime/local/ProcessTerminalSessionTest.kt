@@ -18,6 +18,7 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * These drive a real `sh` over pipes. A pipe is not a pty, so what is tested is the session's own
@@ -373,6 +374,36 @@ class ProcessTerminalSessionTest {
                 delay(300)
 
                 assertEquals(attemptsAfterGivingUp, attempts.size)
+            } finally {
+                session.close()
+            }
+        }
+
+    @Test
+    fun `a newer size gets the whole retry window`() =
+        runBlocking(Dispatchers.IO) {
+            val delivered = CopyOnWriteArrayList<String>()
+            val listening = AtomicBoolean(false)
+            val session =
+                open(
+                    "exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, line ->
+                        if (!listening.get()) throw IOException("helper not listening yet")
+                        delivered += line
+                    },
+                    resizeRetryTimeoutMillis = 2_000,
+                )
+            try {
+                session.resize(80, 24)
+                delay(1_500)
+                session.resize(100, 30)
+                // Past the first size's deadline, well inside the second's.
+                delay(1_000)
+                listening.set(true)
+
+                waitUntil(3_000) { delivered.isNotEmpty() }
+                assertEquals(listOf("30 100\n"), delivered.toList())
             } finally {
                 session.close()
             }

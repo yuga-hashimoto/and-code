@@ -418,4 +418,37 @@ class AnsiTerminalEmulatorTest {
 
         assertTrue(terminal.snapshot().cursorColumn <= 7)
     }
+
+    @Test
+    fun `a pending wrap survives a change of height`() {
+        val terminal = AnsiTerminalEmulator(columns = 4, rows = 5)
+        terminal.feed("abcd")
+
+        terminal.resize(columns = 4, rows = 3)
+        terminal.feed("e")
+
+        assertEquals(listOf("abcd", "e"), terminal.texts())
+    }
+
+    @Test
+    fun `widening after the last column continues the line`() {
+        val terminal = AnsiTerminalEmulator(columns = 4, rows = 5)
+        terminal.feed("abcd")
+
+        terminal.resize(columns = 8, rows = 5)
+        terminal.feed("e")
+
+        assertEquals(listOf("abcde"), terminal.texts())
+    }
+
+    @Test
+    fun `narrowing after the last column still wraps`() {
+        val terminal = AnsiTerminalEmulator(columns = 8, rows = 5)
+        terminal.feed("abcdefgh")
+
+        terminal.resize(columns = 4, rows = 5)
+        terminal.feed("i")
+
+        assertEquals(listOf("abcdefgh", "i"), terminal.texts())
+    }
 }

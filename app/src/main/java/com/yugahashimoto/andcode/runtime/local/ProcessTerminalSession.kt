@@ -134,10 +134,11 @@ class ProcessTerminalSession(
         synchronized(resizeLock) {
             if (closed.get()) return
             pendingResize = "$rows $columns\n"
+            // Every new size gets the whole retry window to arrive in.
+            resizeDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(resizeRetryTimeoutMillis)
             // A retry that is already waiting reads the newest size when it runs.
             if (resizeTask != null) return
             resizeFailure = null
-            resizeDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(resizeRetryTimeoutMillis)
             scheduleResize(pipe, delayMillis = 0)
         }
     }
@@ -260,13 +261,17 @@ class ProcessTerminalSession(
 /**
  * Writes [line] to the named pipe at [pipe] without waiting for a reader: opening a pipe for
  * writing would otherwise block until one appears, which it never does once the helper is gone.
+ *
+ * The workspace is writable from inside the sandbox, so the path may have been replaced: a link is
+ * not followed, and nothing but a pipe is written to.
  */
 private fun writeToPipe(
     pipe: File,
     line: String,
 ) {
-    val fd = Os.open(pipe.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)
+    val fd = Os.open(pipe.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK or OsConstants.O_NOFOLLOW, 0)
     try {
+        if (!OsConstants.S_ISFIFO(Os.fstat(fd).st_mode)) throw IOException("${pipe.name} is not a pipe")
         val bytes = line.toByteArray(Charsets.UTF_8)
         Os.write(fd, bytes, 0, bytes.size)
     } finally {
