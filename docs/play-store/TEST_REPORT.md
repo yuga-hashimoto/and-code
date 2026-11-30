@@ -198,3 +198,9 @@ device operation. No Play submission or signing-key operation performed.
   startup. The fix needs verification in the integrated x86_64 CI test.
 - The ARM64 offline device test also created, read and deleted a synthetic OpenCode session after
   authenticated health checks, with network connectivity disabled.
+- On the x86_64 16 KB emulator, the integrated app installed the offline packages and launched
+  OpenCode after the `/apex` fix, but an authenticated health request timed out. The process log
+  showed the server listening; the emulator also reported memory pressure and an Android ART crash.
+  The same run's shell-UID diagnostic answered health checks, so it does not establish the cause.
+  A new diagnostic tests PRoot and QEMU together as well as QEMU alone. On the ARM64 16 KB emulator,
+  that diagnostic answered repeated health checks for 30 seconds with both layers enabled.
