@@ -97,6 +97,10 @@ object LocalTerminalLauncher {
                 "COLORTERM" to "truecolor",
                 // musl ships only the C locales; this one is UTF-8, which is what the screen decodes.
                 "LANG" to "C.UTF-8",
+                // Claude Code's full-screen renderer draws on the alternate screen, which the terminal
+                // screen does not emulate, so its input box and replies land in the wrong places. The
+                // classic renderer writes inline, like any other program.
+                "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" to "1",
             )
 
     /**
@@ -120,6 +124,51 @@ object LocalTerminalLauncher {
         }.getOrDefault(0)
 
     private const val RESIZE_PIPE_SUFFIX = ".size"
+
+    /** Where [SHELL_PROFILE] goes in the rootfs; Alpine's `/etc/profile` sources every file there. */
+    const val SHELL_PROFILE_PATH = "etc/profile.d/andcode-terminal.sh"
+
+    /**
+     * Makes `codex` typed in the terminal work there. By default its TUI talks to a background app
+     * server that it starts and tracks by process start time, which fails inside PRoot ("failed to
+     * read start time for pid-managed app server", and before that "this CLI has no complete local
+     * package"), and it draws on the alternate screen, which the terminal screen does not emulate.
+     * `--no-daemon` runs the app server in-process and `--no-alt-screen` draws inline, keeping the
+     * output in the scrollback. Both are global flags; neither is added when the user already chose,
+     * and `queue` and `--remote`, which need the shared server, are left alone. Only interactive
+     * shells define the function, so scripts and agents calling `codex` get it unchanged.
+     */
+    internal val SHELL_PROFILE =
+        """
+        |# Written by AndCode for its terminal; changes here are replaced the next time it opens.
+        |case ${'$'}- in
+        |*i*)
+        |    codex() {
+        |        local daemon=--no-daemon screen=--no-alt-screen argument
+        |        for argument in "${'$'}@"; do
+        |            case ${'$'}argument in
+        |            --no-daemon | --remote | --remote=*) daemon= ;;
+        |            --no-alt-screen) screen= ;;
+        |            esac
+        |        done
+        |        if [ "${'$'}1" = queue ]; then daemon= screen=; fi
+        |        command codex ${'$'}daemon ${'$'}screen "${'$'}@"
+        |    }
+        |    ;;
+        |esac
+        |
+        """.trimMargin()
+
+    /** Writes [SHELL_PROFILE] into [rootfs] unless it is already there. */
+    fun installShellProfile(rootfs: File) {
+        val profile = File(rootfs, SHELL_PROFILE_PATH)
+        if (profile.isFile && profile.readText() == SHELL_PROFILE) return
+        val directory = profile.parentFile ?: return
+        directory.mkdirs()
+        val partial = File(directory, ".${profile.name}.partial")
+        partial.writeText(SHELL_PROFILE)
+        if (!partial.renameTo(profile)) partial.delete()
+    }
 }
 
 /** Starts the terminal's shell in the installed runtime. */
@@ -147,6 +196,8 @@ class LocalTerminalSessionFactory(
                 LocalTerminalLauncher.removeStaleResizePipes(workspace, livePipes)
                 livePipes += pipe
             }
+            // Best effort: without it the shell still starts, only `codex` needs its flags typed.
+            runCatching { LocalTerminalLauncher.installShellProfile(runtime.rootfs) }
             val process =
                 try {
                     ProcessBuilder(

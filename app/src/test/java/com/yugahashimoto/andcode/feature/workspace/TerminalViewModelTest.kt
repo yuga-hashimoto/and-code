@@ -199,6 +199,20 @@ class TerminalViewModelTest {
         }
 
     @Test
+    fun `answers a program asking where the cursor is`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 24)
+            runCurrent()
+
+            factory.sessions.single().emit("ab\u001b[6n")
+            runCurrent()
+
+            assertEquals(listOf("\u001b[1;3R"), factory.sessions.single().written)
+        }
+
+    @Test
     fun `submitting sends the typed line with enter and clears the field`() =
         runTest(dispatcher) {
             val factory = FakeFactory()

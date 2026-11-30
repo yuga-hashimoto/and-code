@@ -8,12 +8,14 @@ import kotlin.math.min
  *
  * It is deliberately line oriented: there is one growing list of lines (the scrollback) and a
  * cursor inside it. That is enough for everything a shell session does - prompts, line editing,
- * colours, progress bars that rewrite a line, `clear` - without a fixed-size screen. What it does
- * not do is full-screen programs: there is no alternate screen, scroll region or mouse support, so
- * `vim` or `htop` will not render. Sequences it does not know are consumed and ignored rather than
- * printed, so they never corrupt the text.
+ * colours, progress bars that rewrite a line, `clear` - without a fixed-size screen. The last [rows]
+ * lines are "the screen" that absolute positions and scroll regions address, which is also enough
+ * for TUIs that draw inline below the shell (Codex and Claude Code in their inline modes): they ask
+ * where the cursor is, and insert history above themselves with a scroll region. What it does not
+ * do is the alternate screen or mouse input, so `vim` or `htop` will not render. Sequences it does
+ * not know are consumed and ignored rather than printed, so they never corrupt the text.
  *
- * Not thread-safe; callers serialise [feed], [resize], [clear] and [snapshot].
+ * Not thread-safe; callers serialise [feed], [resize], [clear], [snapshot] and [takeReplies].
  *
  * @param columns the width the program was told about; text wraps there like on a real terminal
  * @param rows the height the program was told about; only absolute cursor addressing uses it
@@ -50,6 +52,13 @@ class AnsiTerminalEmulator(
     private var savedRow = 0
     private var savedColumn = 0
 
+    /** The scroll region as screen rows; a null bottom means the last row. */
+    private var marginTop = 0
+    private var marginBottom: Int? = null
+
+    /** Answers to the program's queries, waiting for [takeReplies]. */
+    private val replies = StringBuilder()
+
     private var style = TerminalStyle()
     private var styleId = DEFAULT_STYLE
 
@@ -84,7 +93,20 @@ class AnsiTerminalEmulator(
         this.rows = rows
         cursorColumn = cursorColumn.coerceAtMost(columns - 1)
         savedColumn = savedColumn.coerceAtMost(columns - 1)
+        // As on xterm, a new size resets the scroll region.
+        marginTop = 0
+        marginBottom = null
         revision++
+    }
+
+    /**
+     * What the program asked the terminal (where the cursor is, what kind of terminal this is), to be
+     * written back to its input. Programs that ask wait for the answer, and without it guess wrong:
+     * Codex draws its inline screen at the top, over earlier output. Empty when nothing was asked.
+     */
+    fun takeReplies(): String {
+        if (replies.isEmpty()) return ""
+        return replies.toString().also { replies.setLength(0) }
     }
 
     /** Empties the scrollback and homes the cursor; the current text style is kept. */
@@ -95,6 +117,8 @@ class AnsiTerminalEmulator(
         cursorColumn = 0
         savedRow = 0
         savedColumn = 0
+        marginTop = 0
+        marginBottom = null
         wrapPending = false
         revision++
     }
@@ -148,7 +172,7 @@ class AnsiTerminalEmulator(
                 carriageReturn()
                 lineFeed()
             }
-            'M' -> moveRow(cursorRow - 1)
+            'M' -> reverseIndex()
             'c' -> reset()
             ESC -> mode = Mode.ESCAPE
             else -> Unit
@@ -224,6 +248,12 @@ class AnsiTerminalEmulator(
             'm' -> sgr(params)
             's' -> saveCursor()
             'u' -> restoreCursor()
+            'r' -> setScrollRegion(params.getOrNull(0), params.getOrNull(1))
+            'S' -> scrollUp(count)
+            // With more parameters this is an old mouse-tracking request, not a scroll.
+            'T' -> if (params.size <= 1) scrollDown(count)
+            'n' -> reportStatus(first)
+            'c' -> if (first == null || first == 0) replies.append(DEVICE_ATTRIBUTES)
             else -> Unit
         }
     }
@@ -248,6 +278,10 @@ class AnsiTerminalEmulator(
 
     private fun lineFeed() {
         wrapPending = false
+        if (hasScrollRegion() && screenRow() == bottomMargin()) {
+            scrollUp(1)
+            return
+        }
         if (cursorRow >= lines.size - 1) {
             lines.addLast(Row())
             cursorRow = lines.size - 1
@@ -262,6 +296,88 @@ class AnsiTerminalEmulator(
             lines.removeFirst()
             cursorRow = max(0, cursorRow - 1)
             savedRow = max(0, savedRow - 1)
+        }
+    }
+
+    /** Up one line, or at the top of the scroll region, scrolls the region down to make room. */
+    private fun reverseIndex() {
+        wrapPending = false
+        if (screenRow() == marginTop) scrollDown(1) else moveRow(cursorRow - 1)
+    }
+
+    private fun screenTop(): Int = max(0, lines.size - rows)
+
+    /** The cursor's row on the screen; 0 when it was moved up into the scrollback. */
+    private fun screenRow(): Int = max(0, cursorRow - screenTop())
+
+    private fun bottomMargin(): Int = min(marginBottom ?: (rows - 1), rows - 1)
+
+    private fun hasScrollRegion(): Boolean = marginTop > 0 || bottomMargin() < rows - 1
+
+    /** Sets the scroll region (1-based, inclusive) and homes the cursor; anything invalid resets it. */
+    private fun setScrollRegion(
+        top: Int?,
+        bottom: Int?,
+    ) {
+        val first = max(1, top ?: 1) - 1
+        val last = min(bottom?.takeIf { it > 0 } ?: rows, rows) - 1
+        if (first < last) {
+            marginTop = first
+            marginBottom = last.takeIf { it < rows - 1 }
+        } else {
+            marginTop = 0
+            marginBottom = null
+        }
+        position(row = 1, column = 1)
+    }
+
+    /** Gives every screen row a line, so rows below the output can scroll like the rest. */
+    private fun fillScreen() {
+        while (lines.size < rows) lines.addLast(Row())
+    }
+
+    /**
+     * Moves the scroll region's lines up by [count], blank lines entering at its bottom. When the
+     * region starts at the top of the screen the lines leaving it go to the scrollback, as on xterm:
+     * a line is added below the region, which moves the screen down by one in the list.
+     */
+    private fun scrollUp(count: Int) {
+        fillScreen()
+        val top = marginTop
+        val bottom = bottomMargin()
+        val cursorOnScreen = cursorRow - screenTop()
+        val savedOnScreen = savedRow - screenTop()
+        repeat(min(count, bottom - top + 1)) {
+            val screen = screenTop()
+            if (top == 0) {
+                lines.add(screen + bottom + 1, Row())
+            } else {
+                lines.removeAt(screen + top)
+                lines.add(screen + bottom, Row())
+            }
+        }
+        cursorRow = (screenTop() + cursorOnScreen).coerceIn(0, lines.size - 1)
+        savedRow = (screenTop() + savedOnScreen).coerceIn(0, lines.size - 1)
+        trimScrollback()
+    }
+
+    /** Moves the scroll region's lines down by [count]; the bottom ones are lost, blank ones enter at the top. */
+    private fun scrollDown(count: Int) {
+        fillScreen()
+        val top = marginTop
+        val bottom = bottomMargin()
+        repeat(min(count, bottom - top + 1)) {
+            val screen = screenTop()
+            lines.removeAt(screen + bottom)
+            lines.add(screen + top, Row())
+        }
+        trimScrollback()
+    }
+
+    private fun reportStatus(request: Int?) {
+        when (request) {
+            5 -> replies.append("$ESC[0n")
+            6 -> replies.append("$ESC[${screenRow() + 1};${cursorColumn + 1}R")
         }
     }
 
@@ -301,7 +417,10 @@ class AnsiTerminalEmulator(
         when (mode) {
             0 -> {
                 current().truncate(cursorColumn)
-                while (lines.size > cursorRow + 1) lines.removeLast()
+                for (index in cursorRow + 1 until lines.size) lines[index].truncate(0)
+                // Lines below can go only while that does not move the screen: once the screen is
+                // full, dropping one would shift every row a program addresses afterwards.
+                while (lines.size > cursorRow + 1 && lines.size <= rows) lines.removeLast()
             }
             1 -> {
                 val windowTop = max(0, lines.size - rows)
@@ -533,6 +652,9 @@ class AnsiTerminalEmulator(
         private const val MAX_CSI_LENGTH = 128
         private const val MAX_PARAMETER = 9_999
         private const val MAX_STYLES = 4_096
+
+        /** A VT220 with ANSI colour, the usual answer; programs only need some answer to stop waiting. */
+        private const val DEVICE_ATTRIBUTES = "\u001b[?62;22c"
         private const val DEFAULT_STYLE = 0
         private const val EXTENDED_INDEXED = 5
         private const val EXTENDED_RGB = 2
