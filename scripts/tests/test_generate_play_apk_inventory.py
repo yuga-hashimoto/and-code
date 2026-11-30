@@ -17,6 +17,8 @@ class PlayApkInventoryTest(unittest.TestCase):
         self.assertIn('jsc upstream text', text)
         self.assertIn('lgpl21 upstream text', text)
         self.assertIn('JavaScriptCore', text)
+        self.assertIn('QEMU user-mode 11.1.3', text)
+        self.assertIn('5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22', text)
 
     def test_includes_base_and_cached_packages_with_exact_recipe_revisions(self):
         self.assertIsNotNone(inventory, 'Play Alpine inventory generator is required')

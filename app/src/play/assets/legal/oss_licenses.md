@@ -67,19 +67,6 @@ the cost of physically performing the distribution, a complete machine-readable 
 corresponding source it is able to identify or reconstruct for the pinned `proot`, `libandroid-shmem`,
 and `libtalloc` binaries in that release.**
 
-## Play x86_64 compatibility runtime
-
-The experimental Play build includes QEMU user-mode 11.1.3 for x86_64 Android devices using pages
-larger than 4 KB, along with its dynamically linked dependencies from pinned Termux packages. Termux
-identifies QEMU as GPL-2.0; the full license text is bundled with the existing GPL notices. The
-upstream source archive is `https://download.qemu.org/qemu-11.1.3.tar.xz`, SHA-256
-`5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22`. Termux's packaging recipe and
-patches are available at commit `7251e3f37e348a6b9bb30951d7649b83f84d4c14` under
-`packages/qemu-system-x86-64-headless`. AndCode adjusts dynamic-library names and search paths in
-those compiled ELF files when packaging them. Package names, versions and hashes are recorded in
-`runtime_tools/play-qemu-experiment.lock.json`. The full corresponding-source and individual
-license-notice review for QEMU and its dependencies is incomplete; do not distribute this build.
-
 ## Coding agent binaries downloaded and run on-device
 
 Not bundled in the APK — downloaded from the official distribution channel at first setup/update
@@ -223,6 +210,19 @@ The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, and OFL-1.1 license texts ref
 `assets/legal/licenses/*.txt` inside the same APK (extractable with e.g. `unzip -p app.apk
 assets/legal/licenses/GPL-2.0.txt`), and at [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this
 source repository.
+
+# Play x86_64 compatibility runtime
+
+The experimental Play build includes QEMU user-mode 11.1.3 for x86_64 Android devices with
+pages larger than 4 KB, and dynamically linked dependencies from pinned Termux packages.
+Termux identifies QEMU as GPL-2.0; the full license text is bundled with the GPL notices.
+Upstream source: https://download.qemu.org/qemu-11.1.3.tar.xz ; SHA-256
+5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Termux packaging
+recipe and patches are at commit 7251e3f37e348a6b9bb30951d7649b83f84d4c14 under
+packages/qemu-system-x86-64-headless. AndCode adjusts ELF library names and search paths.
+Package versions and hashes are in runtime_tools/play-qemu-experiment.lock.json.
+The corresponding-source and individual license-notice review for QEMU and its
+dependencies is incomplete; do not distribute this build.
 
 # Play Alpine package inventory
 

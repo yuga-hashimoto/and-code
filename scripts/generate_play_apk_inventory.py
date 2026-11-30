@@ -53,7 +53,17 @@ def render(lock):
 
 
 def compose_play_notice(base, alpine, bun, jsc, lgpl21):
-    return (base.rstrip() + '\n\n' + alpine.rstrip() +
+    return (base.rstrip() + '\n\n# Play x86_64 compatibility runtime\n\n'
+            'The experimental Play build includes QEMU user-mode 11.1.3 for x86_64 Android devices with\n'
+            'pages larger than 4 KB, and dynamically linked dependencies from pinned Termux packages.\n'
+            'Termux identifies QEMU as GPL-2.0; the full license text is bundled with the GPL notices.\n'
+            'Upstream source: https://download.qemu.org/qemu-11.1.3.tar.xz ; SHA-256\n'
+            '5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Termux packaging\n'
+            'recipe and patches are at commit 7251e3f37e348a6b9bb30951d7649b83f84d4c14 under\n'
+            'packages/qemu-system-x86-64-headless. AndCode adjusts ELF library names and search paths.\n'
+            'Package versions and hashes are in runtime_tools/play-qemu-experiment.lock.json.\n'
+            'The corresponding-source and individual license-notice review for QEMU and its\n'
+            'dependencies is incomplete; do not distribute this build.\n\n' + alpine.rstrip() +
             '\n\n# Bun 1.4.4 and JavaScriptCore\n\n'
             'The Play-bundled OpenCode binary identifies Bun 1.4.4. Bun documents a statically linked\n'
             'JavaScriptCore component; the notices below reproduce its upstream license information.\n'
