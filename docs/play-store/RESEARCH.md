@@ -119,3 +119,15 @@ disposable emulator. It keeps the original job failed even if the experiment wor
 version/server diagnostics. These research binaries are never included in the application or AAB.
 A successful shell experiment alone would not establish app-UID executability, security, performance,
 license compliance or compatibility of all agents.
+
+### Play bundle size (checked 2026-11-30)
+
+[Play Console size guidance](https://support.google.com/googleplay/android-developer/answer/9859372)
+currently lists a 500 MB compressed base-module limit and a non-blocking mobile-data warning above
+200 MB. The [Android app-size guidance](https://developer.android.com/topic/performance/reduce-apk-size)
+still mentions a 200 MB limit, while the [App Bundle FAQ](https://developer.android.com/guide/app-bundle/faq)
+lists 500 MB. Treat these published descriptions as inconsistent and confirm the actual account and
+artifact in Play Console during the separately authorized release phase. No upload was performed here.
+Bundletool 1.18.2 estimates 263,964,557 bytes for an English ARM64 API 36 device and 270,349,565 bytes
+for an English x86_64 API 35 device for the locally built experimental release. These are estimates,
+not Play Console measurements, and imply a substantial download even if accepted.

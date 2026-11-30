@@ -181,3 +181,14 @@ device operation. No Play submission or signing-key operation performed.
   memory, Android `system_server` crashed, and `adb install` failed with a broken pipe. This is an
   infrastructure failure, not evidence that the fallback passed or failed. The retry stops Gradle
   daemons before launch and allocates 4 GB of guest RAM.
+
+- Bundletool 1.18.2 `get-size total` estimated 263,964,557 compressed bytes on an ARM64 API 36
+  English device configuration and 270,349,565 bytes on x86_64 API 35. The local split APKs were
+  signed with the standard debug key solely for this measurement; no Play Console upload occurred.
+- A research build of both 32-bit PRoot loaders using NDK 28.2 and 16 KB LOAD alignment succeeded.
+  The local ARM64 emulator reports no 32-bit ABI and refused to execute the ARM32 loader, so these
+  prototypes are not shipped and do not establish 32-bit guest compatibility.
+- With the QEMU packaging changes, local `detektPlaySources`, Spotless, all 1,895 Play unit tests,
+  release APK/AAB assembly, Play lint and bundletool validation passed. Native ELF checks passed
+  for the 64-bit libraries; both pre-existing 32-bit PRoot loaders remain 4 KB-aligned warnings.
+  GitHub and F-Droid each passed 1,895 unit tests and debug APK builds; neither APK contains QEMU.
