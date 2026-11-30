@@ -81,7 +81,7 @@ class FakeOpenCodeServer(
             when {
                 directory == PROJECT_WORKTREE && scope == "project" -> V1_PROJECT_SESSIONS
                 directory == PROJECT_WORKTREE && scope == null -> V1_ROOT_SESSION
-                directory == null && scope == null -> V1_GLOBAL_SESSION
+                directory == null && scope == null -> V1_UNSCOPED_SESSIONS
                 else -> return notFound()
             }
         return json(body)
@@ -127,15 +127,19 @@ class FakeOpenCodeServer(
             """[{"id":"global","worktree":"/","name":"Global"},""" +
                 """{"id":"repo","worktree":"/repo","name":"Repo"}]"""
 
-        val V1_GLOBAL_SESSION = jsonArray(v1Session("ses_global", "/", "Global chat", created = 1000))
+        val V1_ROOT_CHAT = v1Session("ses_root", "/repo", "Root chat", created = 3000)
 
-        val V1_ROOT_SESSION = jsonArray(v1Session("ses_root", "/repo", "Root chat", created = 3000))
+        // The root chat is repeated here so that the unscoped and project listings overlap.
+        val V1_UNSCOPED_SESSIONS =
+            jsonArray(V1_ROOT_CHAT, v1Session("ses_global", "/", "Global chat", created = 1000))
+
+        val V1_ROOT_SESSION = jsonArray(V1_ROOT_CHAT)
 
         val V1_PROJECT_SESSIONS =
             jsonArray(
                 v1Session("ses_archived_sub", "/repo/sub", "Archived subfolder chat", created = 9000, archived = 9000),
                 v1Session("ses_sub", "/repo/sub", "Subfolder chat", created = 4000),
-                v1Session("ses_root", "/repo", "Root chat", created = 3000),
+                V1_ROOT_CHAT,
             )
 
         val V2_PROJECTS =

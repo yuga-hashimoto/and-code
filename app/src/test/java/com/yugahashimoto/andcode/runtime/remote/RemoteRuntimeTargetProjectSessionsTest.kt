@@ -70,6 +70,16 @@ class RemoteRuntimeTargetProjectSessionsTest {
         }
 
     @Test
+    fun `the target lists a v1 project with its subfolder chats`() =
+        runBlocking {
+            val fake = start(FakeOpenCodeProtocol.V1)
+
+            val sessions = target(fake).listProjectSessions("/repo")
+
+            assertEquals(listOf("ses_sub", "ses_root"), sessions.map { it.id })
+        }
+
+    @Test
     fun `v2 project sessions include subfolder chats and never send a scope`() =
         runBlocking {
             val fake = start(FakeOpenCodeProtocol.V2)

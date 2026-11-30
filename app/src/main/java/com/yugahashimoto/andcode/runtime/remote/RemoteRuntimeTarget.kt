@@ -123,6 +123,8 @@ class RemoteRuntimeTarget(
         return mergeSessionLists(sessionLists)
     }
 
+    override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = backend.listProjectSessions(directory)
+
     override suspend fun createSession(
         title: String?,
         directory: String?,

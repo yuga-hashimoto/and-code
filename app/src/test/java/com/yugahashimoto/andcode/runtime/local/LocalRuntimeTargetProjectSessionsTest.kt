@@ -29,17 +29,24 @@ class LocalRuntimeTargetProjectSessionsTest {
     @Test
     fun `the local v1 target includes chats started in a project subfolder`() =
         runBlocking {
-            val fake = start(FakeOpenCodeProtocol.V1)
-            val target =
-                LocalRuntimeTarget(
-                    LocalRuntimeManager(runtimeDirectory = temporaryFolder.newFolder(), abi = "arm64-v8a"),
-                    backend = LocalOpenCodeBackend(portProvider = { fake.port }),
-                ).also(targets::add)
-
-            val sessions = target.listSessions()
+            val sessions = target(start(FakeOpenCodeProtocol.V1)).listSessions()
 
             assertEquals(listOf("ses_sub", "ses_root", "ses_global"), sessions.map { it.id })
         }
+
+    @Test
+    fun `the local target lists a v1 project with its subfolder chats`() =
+        runBlocking {
+            val sessions = target(start(FakeOpenCodeProtocol.V1)).listProjectSessions("/repo")
+
+            assertEquals(listOf("ses_sub", "ses_root"), sessions.map { it.id })
+        }
+
+    private fun target(fake: FakeOpenCodeServer): LocalRuntimeTarget =
+        LocalRuntimeTarget(
+            LocalRuntimeManager(runtimeDirectory = temporaryFolder.newFolder(), abi = "arm64-v8a"),
+            backend = LocalOpenCodeBackend(portProvider = { fake.port }),
+        ).also(targets::add)
 
     private fun start(protocol: FakeOpenCodeProtocol): FakeOpenCodeServer = FakeOpenCodeServer(protocol).also { server = it }
 }
