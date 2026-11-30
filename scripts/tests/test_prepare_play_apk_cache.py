@@ -7,6 +7,8 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 path = Path(__file__).resolve().parents[1] / 'prepare_play_apk_cache.py'
 spec = importlib.util.spec_from_file_location('prepare_play_apk_cache', path)
@@ -22,6 +24,49 @@ def sha(data):
 
 
 class PreparePlayApkCacheTest(unittest.TestCase):
+    def test_transient_not_found_is_retried_before_building_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            def opener(url):
+                attempts.append(url)
+                if len(attempts) == 1:
+                    raise HTTPError(url, 404, 'Not Found', {}, None)
+                return io.BytesIO(b'package')
+            entry = {'url': 'https://dl-cdn.alpinelinux.org/p.apk',
+                     'cacheName': 'p-1.12345678.apk', 'sha256': sha(b'package')}
+            with patch('time.sleep'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            with tarfile.open(root / 'cache.tgz', 'r:gz') as archive:
+                self.assertEqual(b'package', archive.extractfile(entry['cacheName']).read())
+            self.assertEqual(2, len(attempts))
+
+    def test_persistent_not_found_identifies_the_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = {'url': 'https://dl-cdn.alpinelinux.org/p.apk',
+                     'cacheName': 'p-1.12345678.apk', 'sha256': sha(b'package')}
+            def opener(url):
+                raise HTTPError(url, 404, 'Not Found', {}, None)
+            with patch('time.sleep'), self.assertRaisesRegex(Exception, 'p-1.12345678.apk'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+
+    def test_forbidden_response_fails_without_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            attempts = []
+            entry = {'url': 'https://dl-cdn.alpinelinux.org/p.apk',
+                     'cacheName': 'p-1.12345678.apk', 'sha256': sha(b'package')}
+            def opener(url):
+                attempts.append(url)
+                raise HTTPError(url, 403, 'Forbidden', {}, None)
+            with patch('time.sleep'), self.assertRaisesRegex(RuntimeError, 'p-1.12345678.apk'):
+                cache.build_cache({'indexes': [], 'packages': [entry]}, root, root / 'downloads',
+                                  root / 'cache.tgz', opener=opener)
+            self.assertEqual(1, len(attempts))
+
     def test_package_metadata_must_match_the_pinned_repository_index(self):
         self.assertIsNotNone(cache, 'offline APK cache builder is required')
         with tempfile.TemporaryDirectory() as tmp:

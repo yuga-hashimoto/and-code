@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import tarfile
 import tempfile
+import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -89,28 +91,36 @@ def download_package(entry, directory, opener):
     target = directory / name
     if verified_file(target, digest):
         return target
-    temp = None
-    try:
-        with opener(url) as source, tempfile.NamedTemporaryFile(dir=directory, delete=False) as output:
-            temp = Path(output.name)
-            sha = hashlib.sha256()
-            size = 0
-            while True:
-                chunk = source.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > MAX_ITEM_BYTES:
-                    raise ValueError('Alpine package exceeds size limit')
-                sha.update(chunk)
-                output.write(chunk)
-            if sha.hexdigest() != digest:
-                raise ValueError(f'SHA-256 mismatch for {name}')
-        os.replace(temp, target)
-        return target
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+    for attempt in range(3):
+        temp = None
+        try:
+            with opener(url) as source, tempfile.NamedTemporaryFile(dir=directory, delete=False) as output:
+                temp = Path(output.name)
+                sha = hashlib.sha256()
+                size = 0
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_ITEM_BYTES:
+                        raise ValueError('Alpine package exceeds size limit')
+                    sha.update(chunk)
+                    output.write(chunk)
+                if sha.hexdigest() != digest:
+                    raise ValueError(f'SHA-256 mismatch for {name}')
+            os.replace(temp, target)
+            return target
+        except (HTTPError, URLError, TimeoutError) as error:
+            retryable = not isinstance(error, HTTPError) or error.code in (404, 429) or error.code >= 500
+            if isinstance(error, HTTPError):
+                error.close()
+            if not retryable or attempt == 2:
+                raise RuntimeError(f'Failed to download Alpine package {name}: {error}') from error
+            time.sleep(0.5 * (2 ** attempt))
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
 
 
 def build_cache(lock, index_dir, download_dir, output, opener=None):
@@ -132,7 +142,9 @@ def build_cache(lock, index_dir, download_dir, output, opener=None):
             raise ValueError(f'Signed Alpine index hash mismatch: {entry["file"]}')
         files[entry['cacheName']] = path
     download_dir.mkdir(parents=True, exist_ok=True)
-    opener = opener or build_opener(AlpineRedirectsOnly()).open
+    if opener is None:
+        network = build_opener(AlpineRedirectsOnly())
+        opener = lambda url: network.open(url, timeout=30)
     with ThreadPoolExecutor(max_workers=8) as pool:
         paths = list(pool.map(lambda entry: download_package(entry, download_dir, opener), packages))
     files.update((entry['cacheName'], path) for entry, path in zip(packages, paths))
