@@ -417,7 +417,8 @@ class CodexRuntime(
      *
      * Any history backfill for this thread is awaited first: the live turn's own notifications start
      * arriving as soon as `turn/start` is accepted, so the older transcript must already be in the
-     * store or it would never be shown. A failed backfill is logged and does not block the send.
+     * store or it would never be shown. A failed backfill is logged and does not block the send, and
+     * one that takes too long is left behind: that turn starts without the older transcript.
      */
     suspend fun send(
         sessionId: String,

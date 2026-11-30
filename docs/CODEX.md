@@ -264,7 +264,7 @@ This was a schema check only: no signed-in turn was run against 0.170.0. The liv
 
 ## Chat history and resuming threads
 
-A thread stored by an earlier app-server process must be loaded with `thread/resume` before `turn/start`. A thread with no messages in the app's store (for example one started in the terminal) is filled by `CodexHistoryBackfill`, when it is opened and again before a send, from `thread/items/list`, newest page first.
+A thread stored by an earlier app-server process must be loaded with `thread/resume` before `turn/start`. A thread with no messages in the app's store (for example one started in the terminal) is filled by `CodexHistoryBackfill` from `thread/items/list`, newest page first, whenever its transcript is read and again before a send.
 
 Checked on 2026-11-30 against a real `codex-cli 0.170.0` app-server with a mock model provider, not a signed-in account:
 

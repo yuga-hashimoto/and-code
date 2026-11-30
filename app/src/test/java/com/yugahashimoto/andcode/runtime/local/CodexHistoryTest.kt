@@ -668,6 +668,28 @@ class CodexHistoryTest {
         }
 
     @Test
+    fun `an unanswered history read gives up and lets later reads through`() =
+        runBlocking {
+            var calls = 0
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = newStore(),
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        calls++
+                        awaitCancellation()
+                    },
+                    fetchTimeoutMillis = 50,
+                )
+
+            withTimeout(5_000) {
+                assertTrue(backfill.listMessages("thr-hung").isEmpty())
+                assertTrue(backfill.listMessages("thr-hung").isEmpty())
+            }
+            assertEquals(2, calls)
+        }
+
+    @Test
     fun `a session marked as having no history never fetches`() =
         runBlocking {
             var calls = 0

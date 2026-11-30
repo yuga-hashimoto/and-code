@@ -22,6 +22,7 @@ private const val DEFAULT_PAGE_SIZE = 100
 private const val DEFAULT_MAX_PAGES = 50
 private const val METHOD_NOT_FOUND = -32601L
 private const val SEND_WAIT_TIMEOUT_MILLIS = 20_000L
+private const val FETCH_TIMEOUT_MILLIS = 60_000L
 private const val TAG = "CodexHistory"
 
 /**
@@ -155,6 +156,7 @@ internal class CodexHistoryBackfill(
     private val readThread: suspend (JsonObject) -> JsonObject = { error("thread/read is not configured") },
     private val pageSize: Int = DEFAULT_PAGE_SIZE,
     private val maxPages: Int = DEFAULT_MAX_PAGES,
+    private val fetchTimeoutMillis: Long = FETCH_TIMEOUT_MILLIS,
 ) {
     private val emptySessions = ConcurrentHashMap.newKeySet<String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -186,13 +188,19 @@ internal class CodexHistoryBackfill(
         }
         val entries =
             try {
-                fetchEntries(sessionId)
+                // Bounded while the lock is held: an unanswered read would otherwise block every
+                // later read of this transcript.
+                withTimeoutOrNull(fetchTimeoutMillis) { fetchEntries(sessionId) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
                 Log.w(TAG, "Could not backfill Codex history for $sessionId", error)
                 return messageStore.list(sessionId)
             }
+        if (entries == null) {
+            Log.w(TAG, "Gave up reading Codex history for $sessionId")
+            return messageStore.list(sessionId)
+        }
         // Re-check after suspending: a live turn may have started or populated the store while the
         // RPC was in flight, in which case the live stream owns the transcript.
         val current = messageStore.list(sessionId)
