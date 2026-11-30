@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.BuildConfig
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -14,6 +15,8 @@ class LocalRuntimeProcessLauncher(
     private val githubToken: () -> String? = { null },
     private val beforeStart: (LocalRuntimeInstaller.InstalledRuntime) -> Unit = {},
     private val maxLogBytes: Long = 1_048_576L,
+    private val startupHealthProbe: ((Int, String) -> Boolean)? =
+        if (BuildConfig.FLAVOR == "play") { port, password -> probeLocalRuntimeHealth(port, password) } else null,
 ) {
     @Volatile
     private var process: Process? = null
@@ -67,6 +70,7 @@ class LocalRuntimeProcessLauncher(
                     port.toString(),
                 )
 
+        val serverPassword = LocalServerAuth.password(runtimeDirectory)
         val builder =
             ProcessBuilder(command)
                 .directory(runtimeDirectory)
@@ -79,7 +83,7 @@ class LocalRuntimeProcessLauncher(
                     suiteEnvironment = suite.environment(),
                     prootTmp = prootTmp,
                     githubToken = githubToken(),
-                    serverPassword = LocalServerAuth.password(runtimeDirectory),
+                    serverPassword = serverPassword,
                 ),
             )
         }
@@ -91,7 +95,7 @@ class LocalRuntimeProcessLauncher(
         val startedPid = processId(started)
         val startedAt = startedAtMillis!!
         return try {
-            waitUntilReady(started, port, logFile, if (suite.qemu != null) 120 else 30)
+            waitUntilReady(started, port, serverPassword, logFile, if (suite.qemu != null) 120 else 30)
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
@@ -199,6 +203,7 @@ class LocalRuntimeProcessLauncher(
     private fun waitUntilReady(
         process: Process,
         port: Int,
+        password: String,
         logFile: File,
         timeoutSeconds: Long,
     ) {
@@ -207,7 +212,7 @@ class LocalRuntimeProcessLauncher(
             if (!process.isAlive) {
                 error("Local OpenCode exited during startup: ${tail(logFile)}")
             }
-            if (portProbe(port)) return
+            if (startupHealthProbe?.invoke(port, password) ?: portProbe(port)) return
             Thread.sleep(250)
         }
         process.destroyForcibly()

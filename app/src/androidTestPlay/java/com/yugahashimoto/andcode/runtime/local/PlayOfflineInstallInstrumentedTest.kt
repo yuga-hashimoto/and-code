@@ -78,17 +78,31 @@ class PlayOfflineInstallInstrumentedTest {
                 assertTrue(output, output.contains("1.19.6"))
                 val port = ServerSocket(0).use { it.localPort }
                 val isolatedRuntime = runtime.copy(metadata = runtime.metadata.copy(port = port))
+                val password = LocalServerAuth.password(directory)
+                val authorization = Base64.getEncoder().encodeToString("opencode:$password".toByteArray())
+                val useTcpReadiness = InstrumentationRegistry.getArguments().getString("playReadiness") == "tcp"
+                val portProbe: (Int) -> Boolean = { candidate ->
+                    runCatching { Socket("127.0.0.1", candidate).use { } }.isSuccess
+                }
                 val launcher =
-                    LocalRuntimeProcessLauncher(directory, portProbe = { candidate ->
-                        runCatching { Socket("127.0.0.1", candidate).use { } }.isSuccess
-                    })
+                    if (useTcpReadiness) {
+                        LocalRuntimeProcessLauncher(directory, portProbe = portProbe, startupHealthProbe = null)
+                    } else {
+                        LocalRuntimeProcessLauncher(directory, portProbe = portProbe)
+                    }
                 try {
                     val server = launcher.start(isolatedRuntime)
-                    val password = LocalServerAuth.password(directory)
-                    val authorization = Base64.getEncoder().encodeToString("opencode:$password".toByteArray())
                     // Use the same OkHttp settings as the app. A socket accepting connections
                     // alone does not prove that OpenCode can answer application requests.
-                    val client = OpenCodeApiClient.defaultHttpClient()
+                    var safeRequestHeaders = "not sent"
+                    val client =
+                        OpenCodeApiClient.defaultHttpClient().newBuilder().addNetworkInterceptor { chain ->
+                            val headers = chain.request().headers
+                            safeRequestHeaders =
+                                listOf("Host", "Connection", "Accept-Encoding", "User-Agent")
+                                    .joinToString { key -> "$key=${headers[key]}" }
+                            chain.proceed(chain.request())
+                        }.build()
 
                     fun request(
                         method: String,
@@ -105,7 +119,7 @@ class PlayOfflineInstallInstrumentedTest {
                             response.body?.string().orEmpty()
                         }
                     }
-                    repeat(6) {
+                    repeat(6) { iteration ->
                         val health =
                             try {
                                 request("GET", "/global/health")
@@ -130,8 +144,20 @@ class PlayOfflineInstallInstrumentedTest {
                                             }.getOrElse { it.javaClass.simpleName }
                                         "$variant=$result"
                                     }
+                                val retry =
+                                    runCatching {
+                                        val retryClient =
+                                            OpenCodeApiClient.defaultHttpClient().newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+                                        val retryRequest =
+                                            Request.Builder().url("http://127.0.0.1:$port/global/health")
+                                                .header("Authorization", "Basic $authorization").build()
+                                        retryClient.newCall(retryRequest).execute().use { it.code.toString() }
+                                    }.getOrElse { it.javaClass.simpleName }
                                 error.addSuppressed(
-                                    IllegalStateException("Raw health probes: ${probes.joinToString()}; server alive: ${server.isAlive}"),
+                                    IllegalStateException(
+                                        "Health #${iteration + 1}; raw probes: ${probes.joinToString()}; " +
+                                            "fresh OkHttp: $retry; headers: $safeRequestHeaders; server alive: ${server.isAlive}",
+                                    ),
                                 )
                                 throw error
                             }

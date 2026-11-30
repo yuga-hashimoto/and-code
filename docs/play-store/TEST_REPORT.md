@@ -219,6 +219,13 @@ device operation. No Play submission or signing-key operation performed.
   the app for six health checks and session operations. The OkHttp-based test passed once on
   ARM64, but later timed out on ARM64 and on both x86_64 images. An HTTP-version comparison has
   been added to the failure diagnostics; the root cause and sustained reliability remain open.
+- On ARM64, the first OkHttp request timed out while fresh authenticated raw HTTP/1.0, HTTP/1.1,
+  gzip and a new OkHttp request all succeeded. In a controlled comparison, replacing the initial
+  TCP-only startup probe with an authenticated HTTP health probe passed the offline runtime and
+  session test three times; the TCP-only control timed out. Play startup now waits for an
+  authenticated HTTP 200 response, while other flavors retain the TCP probe. The integrated
+  Play implementation passed all 11 offline tests on ARM64; x86_64 and long-term stability
+  remain to be verified.
 - The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the
