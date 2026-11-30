@@ -38,6 +38,12 @@ that x86_64 guests are the supported 64-bit architecture and that the hash-verif
 closure is present, aligned and identical in the APK and AAB. The x86_64 16 KB device matrix must
 pass before validation runs. Both audits report their findings even if one fails. The currently
 bundled 32-bit native loaders still fail the native gate; emulation does not waive that failure.
+
+`scripts/prepare_play_proot_loader32.py` is a research-only builder for both 32-bit loaders. It
+verifies the pinned Termux PRoot source archive and builds with NDK 28.2.13676358. Its output is
+not packaged into Play. The `research-loader32-x86-4k` CI job compares the existing and rebuilt
+loaders with a 32-bit x86 guest on a disposable Android 28 emulator; this checks behavior on a 4 KB
+kernel and does not prove that a device with both 16 KB pages and a 32-bit ABI can execute it.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.

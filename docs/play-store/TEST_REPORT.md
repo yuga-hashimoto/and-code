@@ -230,9 +230,10 @@ device operation. No Play submission or signing-key operation performed.
   all 11 offline tests on ARM64 16 KB and on both API 35 and API 36 x86_64 16 KB CI emulators,
   including authenticated OkHttp health checks and session create/read/delete. Other flavors retain
   the TCP probe. An HTTP response alone cannot authenticate the process that owns the port.
-- The expanded ARM64 offline test also ran Python with `json` and `zlib` and spawned Git from
-  Python; all 11 tests passed. The x86_64 matrix must pass this expanded test before CI accepts
-  emulated x86_64 guests.
+- The expanded offline test also ran Python with `json` and `zlib` and spawned Git from Python.
+  It passed all 11 tests on ARM64 and on both API 35 and 36 x86_64 16 KB emulators, with the
+  x86_64 test explicitly asserting that the packaged QEMU was selected. The CI requires both
+  x86_64 jobs before it accepts emulated guest ELF.
 - [OpenCode issue #46437](https://github.com/anomalyco/opencode/issues/46437) reports a similar
   first-request dispatch stall between TCP bind and HTTP handler readiness on OpenCode 1.x/Bun.
   Its reported environment and versions differ, so it is supporting evidence rather than proof
