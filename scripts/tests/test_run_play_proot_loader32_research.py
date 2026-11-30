@@ -41,8 +41,9 @@ case "$*" in
   *ro.product.cpu.abilist32*) echo x86 ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*) echo /data/user/0/com.yugahashimoto.andcode.play ;;
   *"mktemp -d"*) echo cache/loader32-proof.A1b2C3 ;;
-  *"pm path"*) echo package:/data/app/test/base.apk ;;
-  *"--kill-on-exit"*) echo andcode-loader32-ok ;;
+  *"pm path"*) echo package:/data/app/test==/base.apk ;;
+  *"--kill-on-exit"*)
+    case "$*" in *"/system/bin/sh"*) echo andcode-loader32-ok ;; *) exit 127 ;; esac ;;
 esac
 ''')
             adb.chmod(0o755)
@@ -56,7 +57,7 @@ esac
             self.assertEqual(0, result.returncode, result.stderr)
             commands = calls.read_text()
             self.assertEqual(2, commands.count('--kill-on-exit'))
-            self.assertIn('PROOT_LOADER_32=/data/app/test/lib/x86_64/libopencode_android_proot_loader32.so', commands)
+            self.assertIn('PROOT_LOADER_32=/data/app/test==/lib/x86_64/libopencode_android_proot_loader32.so', commands)
             self.assertIn('PROOT_LOADER_32=/data/user/0/com.yugahashimoto.andcode.play/cache/loader32-proof.A1b2C3/loader32', commands)
             self.assertIn('rm -r /data/user/0/com.yugahashimoto.andcode.play/cache/loader32-proof.A1b2C3', commands)
 

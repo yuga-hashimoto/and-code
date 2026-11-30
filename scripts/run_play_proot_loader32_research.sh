@@ -22,6 +22,7 @@ trap cleanup EXIT
 adb shell run-as "$package" mkdir -p "$base/root" "$base/tmp"
 adb shell "run-as '$package' sh -c 'cat > \"$base/loader32\"'" < "$candidate"
 adb shell "run-as '$package' sh -c 'cat > \"$base/root/probe32\"'" < "$guest"
+printf '%s\n' 'exec "$@"' | adb shell "run-as '$package' sh -c 'cat > \"$base/exec.sh\"'"
 adb shell run-as "$package" chmod 700 "$base/loader32" "$base/root/probe32"
 apk_path="$(adb shell pm path "$package" | tr -d '\r')"
 case "$apk_path" in package:*/base.apk) ;; *) echo 'Unexpected installed APK path' >&2; exit 1 ;; esac
@@ -32,7 +33,7 @@ for loader in "$native_dir/libopencode_android_proot_loader32.so" "$base/loader3
     "LD_LIBRARY_PATH=$native_dir" \
     "PROOT_LOADER=$native_dir/libopencode_android_proot_loader.so" \
     "PROOT_LOADER_32=$loader" "PROOT_TMP_DIR=$base/tmp" \
-    "$native_dir/libopencode_android_proot.so" --kill-on-exit --link2symlink -0 \
+    /system/bin/sh "$base/exec.sh" "$native_dir/libopencode_android_proot.so" --kill-on-exit --link2symlink -0 \
     -r "$base/root" -b /dev -b /proc -w / /probe32 | tr -d '\r')"
   printf '%s\n' "$output"
   printf '%s\n' "$output" | grep -Fx 'andcode-loader32-ok'
