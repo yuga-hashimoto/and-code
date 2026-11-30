@@ -107,15 +107,17 @@ object LocalTerminalLauncher {
     internal fun removeStaleResizePipes(
         workspaceHostDir: File,
         keep: Set<File> = emptySet(),
-    ): Int {
-        val directory = File(workspaceHostDir, RESIZE_PIPE_DIRECTORY)
-        // The sandbox can replace the directory with a link; nothing outside the workspace is deleted.
-        if (!directory.canonicalFile.startsWith(workspaceHostDir.canonicalFile)) return 0
-        val keptPaths = keep.mapTo(mutableSetOf()) { it.absolutePath }
-        return directory.listFiles()?.count {
-            it.name.endsWith(RESIZE_PIPE_SUFFIX) && !it.isDirectory && it.absolutePath !in keptPaths && it.delete()
-        } ?: 0
-    }
+    ): Int =
+        // Housekeeping on a path the sandbox can break: it must never stop the terminal opening.
+        runCatching {
+            val directory = File(workspaceHostDir, RESIZE_PIPE_DIRECTORY)
+            // The sandbox can replace the directory with a link; nothing outside the workspace is deleted.
+            if (!directory.canonicalFile.startsWith(workspaceHostDir.canonicalFile)) return 0
+            val keptPaths = keep.mapTo(mutableSetOf()) { it.absolutePath }
+            directory.listFiles()?.count {
+                it.name.endsWith(RESIZE_PIPE_SUFFIX) && !it.isDirectory && it.absolutePath !in keptPaths && it.delete()
+            } ?: 0
+        }.getOrDefault(0)
 
     private const val RESIZE_PIPE_SUFFIX = ".size"
 }
