@@ -553,7 +553,7 @@ class AndCodeApplication : Application() {
         sessionPullRequestDiscovery =
             SessionPullRequestDiscovery(
                 scope = applicationScope,
-                loadMessages = { ref -> runtimeRegistry.target(ref.runtimeId)?.listMessages(ref.session.id) },
+                loadMessages = { ref -> runtimeRegistry.target(ref.runtimeId)?.listMessagesForScan(ref.session.id) },
                 onDiscovered = pullRequestStatusRepository::trackSession,
             )
         activityRepository =
