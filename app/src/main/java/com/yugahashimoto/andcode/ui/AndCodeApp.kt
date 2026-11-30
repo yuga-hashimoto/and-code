@@ -520,7 +520,7 @@ fun AndCodeApp(
                                     chatViewModel.updateSpeechPartial(transcript.preview(result.text))
                                 }
                                 is SpeechResult.Result -> {
-                                    silence.onResult()
+                                    silence.onResult(result.text)
                                     transcript.append(result.text)
                                     chatViewModel.updateSpeechPartial(transcript.text)
                                 }
@@ -557,8 +557,9 @@ fun AndCodeApp(
 
     // Showing another chat replaces the composer's transcript, so a dictation captured for the
     // previous chat must not keep writing into it. A send does not change the generation, and
-    // merely navigating away from the screen and back does not either.
-    LaunchedEffect(chatState.chatGeneration) {
+    // merely navigating away from the screen and back does not either. Each runtime has its own
+    // view model counting generations from zero, so switching runtime is keyed on the model too.
+    LaunchedEffect(chatViewModel, chatState.chatGeneration) {
         if (voiceJob?.isActive == true) stopVoiceInput()
     }
 
@@ -1473,7 +1474,12 @@ fun AndCodeApp(
                                     chatViewModel.sendMessage(text)
                                 },
                                 canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
-                                onEditLastMessage = chatViewModel::editLastUserMessage,
+                                onEditLastMessage = {
+                                    // The edit hands the old prompt to the composer, which a running
+                                    // dictation would overwrite.
+                                    stopVoiceInput()
+                                    chatViewModel.editLastUserMessage()
+                                },
                                 onEditDraftConsumed = chatViewModel::consumeEditDraft,
                                 onPermission = chatViewModel::respondToPermission,
                                 onAbort = chatViewModel::abort,

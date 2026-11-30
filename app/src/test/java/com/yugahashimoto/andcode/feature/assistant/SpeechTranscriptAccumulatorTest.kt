@@ -161,6 +161,16 @@ class SpeechTranscriptAccumulatorTest {
     }
 
     @Test
+    fun `an empty final result keeps what the partials said`() {
+        val accumulator = SpeechTranscriptAccumulator()
+
+        accumulator.preview("hello")
+        accumulator.append("")
+
+        assertEquals("hello", accumulator.text)
+    }
+
+    @Test
     fun `words that differ only in a vowel sign are not a repeat`() {
         val accumulator = SpeechTranscriptAccumulator()
 

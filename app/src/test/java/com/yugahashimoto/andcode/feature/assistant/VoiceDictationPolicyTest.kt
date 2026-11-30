@@ -166,11 +166,22 @@ class VoiceDictationPolicyTest {
             tracker.endSegment()
         }
         tracker.startSegment()
-        tracker.onResult()
+        tracker.onResult("said something")
         assertEquals(0, tracker.endSegment())
 
         tracker.startSegment()
         assertEquals(1, tracker.endSegment())
+    }
+
+    @Test
+    fun `an empty result is silence`() {
+        val tracker = VoiceDictationSilenceTracker()
+
+        tracker.startSegment()
+        tracker.endSegment()
+        tracker.startSegment()
+        tracker.onResult("  ")
+        assertEquals(2, tracker.endSegment())
     }
 
     @Test

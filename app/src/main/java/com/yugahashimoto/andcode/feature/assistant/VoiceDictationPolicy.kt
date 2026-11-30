@@ -84,7 +84,8 @@ internal class VoiceDictationSilenceTracker {
         if (text.isNotBlank()) heardInSegment = true
     }
 
-    fun onResult() {
+    fun onResult(text: String) {
+        if (text.isBlank()) return
         silentSegments = 0
         heardInSegment = true
     }

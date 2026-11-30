@@ -31,6 +31,11 @@ internal class SpeechTranscriptAccumulator(
      */
     fun append(segment: String) {
         val next = segment.trim()
+        // Nothing final to add: what was said is in the partials, which must not be dropped.
+        if (next.isEmpty()) {
+            endSegment()
+            return
+        }
         val kept = lettersAndDigits(keptFromSegment)
         value =
             if (kept.isNotEmpty() && lettersAndDigits(next).startsWith(kept)) {
