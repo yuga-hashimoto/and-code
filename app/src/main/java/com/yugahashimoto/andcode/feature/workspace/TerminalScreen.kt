@@ -266,8 +266,8 @@ private fun TerminalOutput(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val horizontalPaddingPx = with(density) { OutputPadding.toPx() } * 2
-        // The shell is told this size once, when it starts, so what it wraps lines to matches the
-        // number of characters that fit across the screen.
+        // The shell is told this size when it starts and whenever it changes, so what it wraps lines
+        // to matches the number of characters that fit across the screen.
         val columns = ((constraints.maxWidth - horizontalPaddingPx) / cell.width).toInt()
         val rows = constraints.maxHeight / cell.height
         LaunchedEffect(columns, rows) {
