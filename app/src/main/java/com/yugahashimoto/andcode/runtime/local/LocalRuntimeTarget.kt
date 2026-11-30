@@ -151,7 +151,13 @@ class LocalRuntimeTarget(
             }.distinct()
         val sessionLists =
             directories.map { scopedDirectory ->
-                runCatching { backend.listSessions(scopedDirectory) }.getOrDefault(emptyList())
+                runCatching {
+                    if (scopedDirectory == null) {
+                        backend.listSessions()
+                    } else {
+                        backend.listProjectSessions(scopedDirectory)
+                    }
+                }.getOrDefault(emptyList())
             }
         return mergeSessionLists(sessionLists)
     }

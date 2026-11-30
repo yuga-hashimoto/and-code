@@ -17,6 +17,14 @@ interface OpenCodeApi {
 
     suspend fun sessions(directory: String? = null): List<OpenCodeSession>
 
+    /**
+     * The sessions of the project rooted at [directory], including chats started in its subfolders.
+     * [sessions] matches [directory] exactly (issue #458); this is the project-wide listing. The
+     * default keeps the exact listing, which is enough for V2 because its unscoped [sessions]
+     * already returns every project.
+     */
+    suspend fun projectSessions(directory: String): List<OpenCodeSession> = sessions(directory)
+
     suspend fun session(sessionId: String): OpenCodeSession
 
     suspend fun createSession(
