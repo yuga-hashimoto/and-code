@@ -106,7 +106,36 @@ class PlayOfflineInstallInstrumentedTest {
                         }
                     }
                     repeat(6) {
-                        assertTrue(request("GET", "/global/health").contains("\"healthy\":true"))
+                        val health =
+                            try {
+                                request("GET", "/global/health")
+                            } catch (error: java.io.IOException) {
+                                // Report only status lines and exception types; never log auth data.
+                                val probes =
+                                    listOf("HTTP/1.0", "HTTP/1.1", "HTTP/1.1+gzip").map { variant ->
+                                        val result =
+                                            runCatching {
+                                                Socket("127.0.0.1", port).use { socket ->
+                                                    socket.soTimeout = 5000
+                                                    val version = variant.substringBefore('+')
+                                                    val gzip = if (variant.endsWith("+gzip")) "Accept-Encoding: gzip\r\n" else ""
+                                                    val headers =
+                                                        "GET /global/health $version\r\n" +
+                                                            "Host: 127.0.0.1:$port\r\n" +
+                                                            "Authorization: Basic $authorization\r\n" +
+                                                            "Connection: close\r\n" + gzip + "\r\n"
+                                                    socket.getOutputStream().write(headers.toByteArray())
+                                                    socket.getInputStream().bufferedReader().readLine() ?: "empty response"
+                                                }
+                                            }.getOrElse { it.javaClass.simpleName }
+                                        "$variant=$result"
+                                    }
+                                error.addSuppressed(
+                                    IllegalStateException("Raw health probes: ${probes.joinToString()}; server alive: ${server.isAlive}"),
+                                )
+                                throw error
+                            }
+                        assertTrue(health.contains("\"healthy\":true"))
                         assertTrue("OpenCode server exited during health checks", server.isAlive)
                         Thread.sleep(5000)
                     }

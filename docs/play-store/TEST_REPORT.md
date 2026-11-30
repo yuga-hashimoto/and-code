@@ -216,7 +216,9 @@ device operation. No Play submission or signing-key operation performed.
   in the app process after `HttpURLConnection` timed out; the server process was still alive.
   A later ARM64 run also timed out once; its immediate `HttpURLConnection` retry and the app's
   OkHttp client both returned `200`. The offline test now uses the same OkHttp configuration as
-  the app for six health checks and session operations. The x86_64 result must still be verified.
+  the app for six health checks and session operations. The OkHttp-based test passed once on
+  ARM64, but later timed out on ARM64 and on both x86_64 images. An HTTP-version comparison has
+  been added to the failure diagnostics; the root cause and sustained reliability remain open.
 - The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the
