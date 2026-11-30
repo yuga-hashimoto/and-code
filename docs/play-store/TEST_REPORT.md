@@ -177,3 +177,7 @@ device operation. No Play submission or signing-key operation performed.
   server launched through `LocalRuntimeProcessLauncher` and repeated authenticated health checks.
   The 24 QEMU ELF files in the debug APK passed 16 KB alignment; the existing 32-bit PRoot loaders
   still require separate investigation. The integrated x86_64 fallback requires CI device testing.
+- The first x86_64 integrated-app CI attempt did not reach an app test: the emulator ran low on
+  memory, Android `system_server` crashed, and `adb install` failed with a broken pipe. This is an
+  infrastructure failure, not evidence that the fallback passed or failed. The retry stops Gradle
+  daemons before launch and allocates 4 GB of guest RAM.
