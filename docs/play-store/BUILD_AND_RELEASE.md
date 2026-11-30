@@ -53,6 +53,9 @@ and corresponding-source review.
 `config/detekt/play-baseline.xml` was generated from `origin/main` at
 `6ae7b5ba214d486ceab0db54e7606b24a5ec27e3`; six existing large-function findings whose signatures
 or complexity changed on this branch were retained as baseline debt. New findings still fail the task.
+After merging `main` at `ebec5ccdf9b0fc6c20ed29f59a7a010f172e21e5`, the baseline was refreshed for
+the ten findings in the unchanged upstream `CodexHistory.kt` and `SpeechTranscriptAccumulator.kt`;
+five obsolete signatures were removed.
 The baseline does not mean its existing findings were fixed. The pre-existing root `detekt` task is
 unchanged for other workflows and currently has no application source configured.
 
