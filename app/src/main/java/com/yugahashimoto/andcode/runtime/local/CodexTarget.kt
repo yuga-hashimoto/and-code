@@ -132,6 +132,11 @@ class CodexTarget(
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) { runtime.listMessages(sessionId) }
 
+    // listMessages backfills a chat's whole history into the message store, which keeps every chat
+    // in memory: reading it for each listed chat is not something a background scan may cause.
+    override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =
+        withContext(Dispatchers.IO) { runtime.storedMessages(sessionId).ifEmpty { null } }
+
     /** Each model's defaults from the last catalogue this target built, so a turn can state them. */
     @Volatile private var knownModels: Map<String, OpenCodeModel> = emptyMap()
 

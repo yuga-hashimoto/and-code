@@ -391,6 +391,9 @@ class CodexRuntime(
 
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyBackfill.listMessages(sessionId)
 
+    /** What the app already holds for [sessionId], without asking the app-server for older history. */
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+
     suspend fun deleteSession(sessionId: String): Boolean =
         runCatching {
             call("thread/delete", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })

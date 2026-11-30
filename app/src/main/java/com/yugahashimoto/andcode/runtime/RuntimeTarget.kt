@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime
 
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
+import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeProject
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +121,13 @@ interface RuntimeTarget : OpenCodeBackend {
     fun disconnect()
 
     suspend fun listWorkspaces(): List<WorkspaceRef>
+
+    /**
+     * [listMessages] for a background scan over chats the user has not opened. A target whose
+     * [listMessages] fetches and stores history overrides this to read only what it already holds.
+     * Null when it holds nothing for the chat yet, so the caller can look again later.
+     */
+    suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? = listMessages(sessionId)
 }
 
 private val emptyRateLimits: StateFlow<SubscriptionRateLimit?> = MutableStateFlow<SubscriptionRateLimit?>(null).asStateFlow()
