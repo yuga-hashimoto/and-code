@@ -233,6 +233,9 @@ fun ReasoningCard(
     autoExpand: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(autoExpand) }
+    // Reasoning streams token by token, so its newest end is what the user is reading. Bound the
+    // layout work without touching the recorded part, which actions elsewhere still read in full.
+    val boundedText = remember(part.text) { boundTextForDisplay(part.text, keepTail = true) }
     Card(
         modifier =
             Modifier
@@ -267,7 +270,7 @@ fun ReasoningCard(
             if (expanded) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = part.text.ifBlank { stringResource(R.string.reasoning_empty) },
+                    text = boundedText.text.ifBlank { stringResource(R.string.reasoning_empty) },
                     style =
                         MaterialTheme.typography.bodySmall.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
@@ -275,6 +278,9 @@ fun ReasoningCard(
                             textDirection = TextDirection.Content,
                         ),
                 )
+                if (boundedText.shortened) {
+                    ChatDisplayShortenedNote()
+                }
             }
         }
     }
@@ -325,6 +331,7 @@ fun ToolCard(part: ChatPart.Tool) {
             }
             if (expanded) {
                 part.input?.let { input ->
+                    val boundedInput = remember(input) { boundTextForDisplay(input) }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.tool_input_label),
@@ -332,7 +339,7 @@ fun ToolCard(part: ChatPart.Tool) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = input,
+                        text = boundedInput.text,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -342,6 +349,9 @@ fun ToolCard(part: ChatPart.Tool) {
                         // Tool input is a command: always LTR (issue #341).
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                     )
+                    if (boundedInput.shortened) {
+                        ChatDisplayShortenedNote()
+                    }
                 }
                 part.output?.let { output ->
                     Spacer(Modifier.height(6.dp))
@@ -372,13 +382,17 @@ fun ToolCard(part: ChatPart.Tool) {
                     }
                 }
                 part.error?.let { error ->
+                    val boundedError = remember(error) { boundTextForDisplay(error) }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = error,
+                        text = boundedError.text,
                         color = MaterialTheme.colorScheme.error,
                         fontFamily = CodeFontFamily,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    if (boundedError.shortened) {
+                        ChatDisplayShortenedNote()
+                    }
                 }
             }
         }

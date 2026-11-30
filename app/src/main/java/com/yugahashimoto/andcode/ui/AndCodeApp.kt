@@ -79,6 +79,7 @@ import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
+import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.data.settings.DraftRepository
@@ -104,6 +105,7 @@ import com.yugahashimoto.andcode.feature.chat.SubagentInfo
 import com.yugahashimoto.andcode.feature.chat.buildHandoffPrompt
 import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
+import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.onboarding.AndroidSetupScreen
 import com.yugahashimoto.andcode.feature.onboarding.OnboardingChoiceScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleEditorScreen
@@ -121,9 +123,12 @@ import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.local.AttachmentImporter
+import com.yugahashimoto.andcode.runtime.local.AttachmentSupport
 import com.yugahashimoto.andcode.runtime.local.GitCloneResult
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
 import com.yugahashimoto.andcode.runtime.local.LoopbackDevServerProbe
+import com.yugahashimoto.andcode.runtime.local.RemoteAttachmentDecision
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
@@ -351,6 +356,16 @@ fun AndCodeApp(
                         onCodexFastModeChanged = app.preferences::setCodexFastMode,
                         initialCodexFastMode = app.settings.codexFastMode,
                         initialSendBehavior = preferences.sendBehavior,
+                        // Read live: a history load can finish before the runtime's catalogue has
+                        // settled, and null then means "cannot confirm ownership, leave it alone".
+                        // Keep in step with di/ViewModelModule.kt.
+                        runtimeCatalogue = {
+                            runtimeModelCatalogue(
+                                catalog = app.catalogRepository.state.value,
+                                selectedRuntimeId = app.runtimeRegistry.selected.value?.id,
+                                preferences = app.preferences.state.value,
+                            )
+                        },
                         // A chat opened while its run is still in flight must look running, or the
                         // next send is treated as idle and interrupts (kills) that run.
                         isSessionRunning = { id -> id in app.activityRepository.state.value.activeSessionIds },
@@ -392,6 +407,7 @@ fun AndCodeApp(
                 },
         )
     val chatState by chatViewModel.uiState.collectAsState()
+    val runtimeCatalogState by app.catalogRepository.state.collectAsState()
     val sendBehavior by chatViewModel.sendBehavior.collectAsState()
     // The setting is read once as the ViewModel starts, so a change made in Settings while the chat
     // is alive has to be pushed in rather than waiting for the ViewModel to be recreated.
@@ -644,71 +660,106 @@ fun AndCodeApp(
             voiceScope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        val importer = com.yugahashimoto.andcode.runtime.local.AttachmentImporter(context)
+                        val importer = AttachmentImporter(context)
                         val runtimeWorkspaceRoot = java.io.File(context.filesDir, "runtime/workspace")
+                        val isLocalRuntime = selectedRuntime?.kind == BackendKind.LOCAL
                         // Only the on-device runtime mounts /workspace onto a local directory. A
                         // remote runtime may also spell its workspace /workspace, but there is no
-                        // local mount to copy into, so its attachments are always sent as-is.
-                        val workspaceDir =
-                            if (selectedRuntime?.kind == com.yugahashimoto.andcode.runtime.BackendKind.LOCAL) {
-                                com.yugahashimoto.andcode.runtime.local.AttachmentSupport.hostWorkspace(
+                        // local mount to copy into, so its attachments are sent inline or dropped.
+                        // A local runtime with no usable session directory still has /workspace:
+                        // copy there instead of sending an unsupported file part.
+                        val localWorkspaceDir =
+                            if (isLocalRuntime) {
+                                AttachmentSupport.localAttachmentDirectory(
                                     chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
                                     runtimeWorkspaceRoot,
                                 )
                             } else {
                                 null
                             }
-                        importer.importAll(uri).map { attachment ->
-                            // A MIME the provider rejects as a file part (zip, binaries, ...): drop a
-                            // copy into the workspace and let the agent read it from disk. If the
-                            // copy fails, fall back to sending the attachment as before.
-                            val workspacePath =
-                                workspaceDir
-                                    ?.takeIf {
-                                        !com.yugahashimoto.andcode.runtime.local.AttachmentSupport.isModelSendable(
-                                            attachment.mime,
-                                        )
-                                    }?.let { directory ->
-                                        runCatching { importer.writeToWorkspace(attachment, directory) }
-                                            .getOrNull()
-                                            ?.let {
-                                                com.yugahashimoto.andcode.runtime.local.AttachmentSupport
-                                                    .guestWorkspacePath(it, runtimeWorkspaceRoot)
-                                            }
-                                    }
-                            if (workspacePath != null) {
-                                attachment.copy(url = "", workspacePath = workspacePath) to null
+
+                        fun previewFor(attachment: PromptAttachment): android.graphics.Bitmap? =
+                            if (com.yugahashimoto.andcode.runtime.local.VideoAttachmentHelper.isImageMime(
+                                    attachment.mime,
+                                )
+                            ) {
+                                runCatching {
+                                    val base64 =
+                                        attachment.url.substringAfter("base64,", missingDelimiterValue = "")
+                                    if (base64.isEmpty()) return@runCatching null
+                                    val bytes =
+                                        android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                                    com.yugahashimoto.andcode.feature.chat.decodeSampledBitmap(
+                                        bytes,
+                                        com.yugahashimoto.andcode.feature.chat.COMPOSER_PREVIEW_MAX_DIMENSION,
+                                    )
+                                }.getOrNull()
                             } else {
-                                val preview =
-                                    if (com.yugahashimoto.andcode.runtime.local.VideoAttachmentHelper.isImageMime(
-                                            attachment.mime,
-                                        )
-                                    ) {
-                                        runCatching {
-                                            val base64 =
-                                                attachment.url.substringAfter("base64,", missingDelimiterValue = "")
-                                            if (base64.isEmpty()) return@runCatching null
-                                            val bytes =
-                                                android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
-                                            com.yugahashimoto.andcode.feature.chat.decodeSampledBitmap(
-                                                bytes,
-                                                com.yugahashimoto.andcode.feature.chat.COMPOSER_PREVIEW_MAX_DIMENSION,
+                                null
+                            }
+
+                        val ready = mutableListOf<PreparedAttachment>()
+                        val dropped = mutableListOf<String>()
+                        importer.importAll(uri).forEach { attachment ->
+                            if (isLocalRuntime) {
+                                // A MIME the provider rejects as a file part (zip, binaries, ...):
+                                // drop a copy into the workspace and let the agent read it from
+                                // disk. If the copy fails, fall back to sending it as before.
+                                val workspacePath =
+                                    localWorkspaceDir
+                                        ?.takeIf {
+                                            !AttachmentSupport.isModelSendable(
+                                                attachment.mime,
+                                                selectedRuntime?.agent,
                                             )
-                                        }.getOrNull()
-                                    } else {
-                                        null
-                                    }
-                                attachment to preview
+                                        }?.let { directory ->
+                                            runCatching { importer.writeToWorkspace(attachment, directory) }
+                                                .getOrNull()
+                                                ?.let {
+                                                    AttachmentSupport.guestWorkspacePath(it, runtimeWorkspaceRoot)
+                                                }
+                                        }
+                                if (workspacePath != null) {
+                                    ready +=
+                                        PreparedAttachment(
+                                            attachment.copy(url = "", workspacePath = workspacePath),
+                                            preview = null,
+                                        )
+                                } else {
+                                    ready += PreparedAttachment(attachment, previewFor(attachment))
+                                }
+                            } else {
+                                // A remote runtime has no local workspace, so rewrite what a model
+                                // can read as text and drop binary types it cannot (rather than
+                                // failing the whole prompt with "media type ... not supported").
+                                when (val decision = AttachmentSupport.remoteAttachment(attachment)) {
+                                    is RemoteAttachmentDecision.SendAsIs ->
+                                        ready += PreparedAttachment(decision.attachment, previewFor(decision.attachment))
+                                    is RemoteAttachmentDecision.SendAsText ->
+                                        ready += PreparedAttachment(decision.attachment, preview = null)
+                                    is RemoteAttachmentDecision.Drop -> dropped += decision.filename
+                                }
                             }
                         }
+                        AttachmentImportOutcome(ready, dropped)
                     }
-                }.onSuccess { attachments ->
-                    attachments.forEach { (attachment, preview) ->
-                        if (preview != null) {
-                            chatViewModel.addImageAttachment(attachment, preview)
+                }.onSuccess { outcome ->
+                    outcome.ready.forEach { prepared ->
+                        if (prepared.preview != null) {
+                            chatViewModel.addImageAttachment(prepared.attachment, prepared.preview)
                         } else {
-                            chatViewModel.addAttachment(attachment)
+                            chatViewModel.addAttachment(prepared.attachment)
                         }
+                    }
+                    if (outcome.droppedFilenames.isNotEmpty()) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(
+                                R.string.attachment_binary_not_readable,
+                                outcome.droppedFilenames.joinToString(", "),
+                            ),
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
                     }
                 }.onFailure { error ->
                     android.util.Log.w("AndCodeApp", "Failed to attach file", error)
@@ -789,6 +840,19 @@ fun AndCodeApp(
             fastByDefault = model?.codexFastByDefault == true,
             fastDescription = model?.codexFastDescription,
         )
+    }
+
+    // The transcript's model can be older than the runtime's catalogue (the provider removed it).
+    // Re-check whenever either side changes: a history load may finish before the catalogue does,
+    // and the chat then needs the same fallback the saved-preference effect above uses.
+    LaunchedEffect(
+        runtimeCatalogState.runtime?.id,
+        runtimeCatalogState.isRefreshing,
+        runtimeCatalogState.providers,
+        chatState.selectedProviderId,
+        chatState.selectedModelId,
+    ) {
+        chatViewModel.revalidateModelSelection()
     }
 
     // What the composer falls back to before the chat has a selection of its own.
@@ -2102,3 +2166,15 @@ private fun RepoRow(
         }
     }
 }
+
+/** One imported attachment plus the preview bitmap shown in the composer, when it has one. */
+private data class PreparedAttachment(
+    val attachment: PromptAttachment,
+    val preview: android.graphics.Bitmap?,
+)
+
+/** Attachments ready to add and the filenames a remote runtime refused as unreadable. */
+private data class AttachmentImportOutcome(
+    val ready: List<PreparedAttachment>,
+    val droppedFilenames: List<String>,
+)

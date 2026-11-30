@@ -32,6 +32,7 @@ import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -676,6 +677,12 @@ class ChatViewModel(
     /** The user's saved send behavior ("interrupt" or "queue"), read when the ViewModel starts. */
     private val initialSendBehavior: String = "interrupt",
     /**
+     * The active runtime's model catalogue, or null when it cannot be tied to this chat's runtime.
+     * Read at the moment a transcript is restored because a model that a newer runtime no longer
+     * offers would otherwise be sent on the next prompt and fail with `ProviderModelNotFoundError`.
+     */
+    private val runtimeCatalogue: () -> RuntimeModelCatalogue? = { null },
+    /**
      * Whether a session already has a run in flight, learned from the app's activity store.
      *
      * Opening such a chat used to leave [ChatUiState.isRunning] false, so a send there was treated
@@ -1169,6 +1176,18 @@ class ChatViewModel(
                     val selectedModel =
                         messages.asReversed()
                             .firstNotNullOfOrNull { it.info.model }
+                    // A transcript can name a model its provider no longer offers. Only a catalogue
+                    // that positively belongs to this runtime proves that, so a stale or refreshing
+                    // snapshot leaves the restoration alone and the UI revalidates when it settles.
+                    val correctedSelection =
+                        selectedModel?.let {
+                            selectionAfterCatalogueValidation(
+                                selection = ModelSelection(it.providerId, it.modelId),
+                                runtimeId = currentBackend.id,
+                                isOpenCodeRuntime = supportsCatalogueModelValidation(),
+                                catalogue = runtimeCatalogue(),
+                            )
+                        }
                     _uiState.update {
                         it.copy(
                             isLoadingHistory = false,
@@ -1178,8 +1197,18 @@ class ChatViewModel(
                                     it.messages,
                                     retainUserTexts = pendingQueuedTexts(),
                                 ),
-                            selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
-                            selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
+                            selectedProviderId =
+                                if (correctedSelection != null) {
+                                    correctedSelection.providerId
+                                } else {
+                                    selectedModel?.providerId ?: it.selectedProviderId
+                                },
+                            selectedModelId =
+                                if (correctedSelection != null) {
+                                    correctedSelection.modelId
+                                } else {
+                                    selectedModel?.modelId ?: it.selectedModelId
+                                },
                         )
                     }
                     refreshContextUsage(sessionId)
@@ -1190,6 +1219,37 @@ class ChatViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * Re-runs the history model check once the runtime catalogue has finished loading. The history
+     * load itself may race the catalogue, so the UI calls this when the catalogue confirms ownership
+     * (same runtime, not refreshing); a selection the catalogue lists is left untouched.
+     */
+    fun revalidateModelSelection() {
+        _uiState.update { state ->
+            val corrected =
+                selectionAfterCatalogueValidation(
+                    selection = ModelSelection(state.selectedProviderId, state.selectedModelId),
+                    runtimeId = backend?.id,
+                    isOpenCodeRuntime = supportsCatalogueModelValidation(),
+                    catalogue = runtimeCatalogue(),
+                ) ?: return@update state
+            state.copy(
+                selectedProviderId = corrected.providerId,
+                selectedModelId = corrected.modelId,
+            )
+        }
+    }
+
+    /**
+     * OpenCode is the runtime whose catalogue lists every model it accepts. Claude Code, Codex and
+     * Antigravity have their own fixed selections, and a plain test/remote backend has no target to
+     * ask, so it counts as remote OpenCode.
+     */
+    private fun supportsCatalogueModelValidation(): Boolean {
+        val target = backend as? RuntimeTarget ?: return true
+        return target.agent == null || target.agent == LocalAgent.OPEN_CODE
     }
 
     /** Opens a subagent session started by the open chat, remembering the session to return to. */
