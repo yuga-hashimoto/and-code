@@ -10,6 +10,7 @@ port=41997
 mkdir -p "$result_dir"
 server_pid=''
 cleanup() {
+  adb logcat -d > "$result_dir/qemu-experiment-logcat.txt" 2>&1 || true
   if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
   remote_pid="$(adb shell cat "$base/server.pid" 2>/dev/null | tr -d '\r' || true)"
   case "$remote_pid" in ''|*[!0-9]*) ;; *) adb shell kill "$remote_pid" 2>/dev/null || true ;; esac

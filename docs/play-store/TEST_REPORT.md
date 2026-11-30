@@ -204,3 +204,6 @@ device operation. No Play submission or signing-key operation performed.
   The same run's shell-UID diagnostic answered health checks, so it does not establish the cause.
   A new diagnostic tests PRoot and QEMU together as well as QEMU alone. On the ARM64 16 KB emulator,
   that diagnostic answered repeated health checks for 30 seconds with both layers enabled.
+- A rerun on the API 35 x86_64 16 KB emulator was aborted when Android `system_server` threw an
+  exception under memory pressure, before the app's runtime result was available. CI now also runs
+  the same test on the official API 36 16 KB x86_64 image; API 35 remains in the test matrix.
