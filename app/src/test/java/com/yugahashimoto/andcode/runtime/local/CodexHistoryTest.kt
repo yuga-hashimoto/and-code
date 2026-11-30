@@ -1,5 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -159,12 +162,12 @@ class CodexHistoryTest {
                                 {
                                   "turnId": "turn-1",
                                   "item": {
-                                    "type": "userMessage",
-                                    "id": "um-1",
-                                    "content": [{"type": "text", "text": "Hello", "text_elements": []}]
+                                    "type": "agentMessage",
+                                    "id": "am-1",
+                                    "text": "Hi there"
                                   },
-                                  "startedAtMs": 1000,
-                                  "completedAtMs": 1005
+                                  "startedAtMs": 2000,
+                                  "completedAtMs": 2500
                                 }
                               ],
                               "nextCursor": "cursor-page-2"
@@ -179,12 +182,12 @@ class CodexHistoryTest {
                                 {
                                   "turnId": "turn-1",
                                   "item": {
-                                    "type": "agentMessage",
-                                    "id": "am-1",
-                                    "text": "Hi there"
+                                    "type": "userMessage",
+                                    "id": "um-1",
+                                    "content": [{"type": "text", "text": "Hello", "text_elements": []}]
                                   },
-                                  "startedAtMs": 2000,
-                                  "completedAtMs": 2500
+                                  "startedAtMs": 1000,
+                                  "completedAtMs": 1005
                                 }
                               ],
                               "nextCursor": null
@@ -207,10 +210,12 @@ class CodexHistoryTest {
 
             assertEquals(2, seenParams.size)
             assertEquals("thr-1", seenParams[0]["threadId"]?.jsonPrimitive?.content)
-            assertEquals("asc", seenParams[0]["sortDirection"]?.jsonPrimitive?.content)
+            assertEquals("desc", seenParams[0]["sortDirection"]?.jsonPrimitive?.content)
             assertNull(seenParams[0]["cursor"])
             assertEquals("cursor-page-2", seenParams[1]["cursor"]?.jsonPrimitive?.content)
 
+            // Pages arrive newest-first; the transcript is restored to chronological order and the
+            // page-1 reply therefore follows the page-2 prompt.
             assertEquals(listOf("Hello", "Hi there"), messages.map { it.text })
 
             // Subsequent call serves straight from the store without hitting the app-server again.
@@ -348,28 +353,32 @@ class CodexHistoryTest {
         }
 
     @Test
-    fun `paging stops at maxPages even if the server keeps returning cursors`() =
+    fun `paging stops at maxPages and keeps the newest entries in chronological order`() =
         runBlocking {
             val store = newStore()
             var calls = 0
+            val seenParams = mutableListOf<JsonObject>()
             val backfill =
                 CodexHistoryBackfill(
                     messageStore = store,
                     isTurnInFlight = { false },
-                    fetchPage = {
+                    fetchPage = { params ->
                         calls++
+                        seenParams += params
+                        // The newest page comes first: page 1 carries Msg 3, page 3 carries Msg 1.
+                        val index = 4 - calls
                         parseObject(
                             """
                             {
                               "data": [
                                 {
-                                  "turnId": "turn-$calls",
+                                  "turnId": "turn-$index",
                                   "item": {
                                     "type": "userMessage",
-                                    "id": "um-$calls",
-                                    "content": [{"type": "text", "text": "Msg $calls", "text_elements": []}]
+                                    "id": "um-$index",
+                                    "content": [{"type": "text", "text": "Msg $index", "text_elements": []}]
                                   },
-                                  "startedAtMs": ${calls * 1000L}
+                                  "startedAtMs": ${index * 1000L}
                                 }
                               ],
                               "nextCursor": "cursor-${calls + 1}"
@@ -382,6 +391,268 @@ class CodexHistoryTest {
 
             val messages = backfill.listMessages("thr-capped")
             assertEquals(3, calls)
+            assertTrue(seenParams.all { it["sortDirection"]?.jsonPrimitive?.content == "desc" })
+            // The three newest entries survive the cap and are listed oldest to newest.
             assertEquals(listOf("Msg 1", "Msg 2", "Msg 3"), messages.map { it.text })
+        }
+
+    @Test
+    fun `history marks a declined or unfinished tool part as an error`() {
+        val entries =
+            listOf(
+                parseObject(
+                    """
+                    {
+                      "turnId": "turn-1",
+                      "item": {"type": "commandExecution", "id": "cmd-done", "command": "ls", "status": "completed"},
+                      "startedAtMs": 1000
+                    }
+                    """.trimIndent(),
+                ),
+                parseObject(
+                    """
+                    {
+                      "turnId": "turn-1",
+                      "item": {"type": "commandExecution", "id": "cmd-running", "command": "sleep 1", "status": "inProgress"},
+                      "startedAtMs": 2000
+                    }
+                    """.trimIndent(),
+                ),
+                parseObject(
+                    """
+                    {
+                      "turnId": "turn-1",
+                      "item": {"type": "fileChange", "id": "patch-declined", "status": "declined", "changes": []},
+                      "startedAtMs": 3000
+                    }
+                    """.trimIndent(),
+                ),
+            )
+
+        val parts = codexHistoryMessages("thr-1", entries).single().parts
+        assertEquals("completed", parts[0].state?.get("status")?.jsonPrimitive?.content)
+        assertEquals("error", parts[1].state?.get("status")?.jsonPrimitive?.content)
+        assertEquals("error", parts[2].state?.get("status")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `legacy thread falls back to thread read only for method-not-found and keeps turn order`() =
+        runBlocking {
+            val store = newStore()
+            var readCalls = 0
+            var readParams: JsonObject? = null
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        throw CodexJsonRpcClient.RpcError(-32601L, "thread/items/list is not supported yet")
+                    },
+                    readThread = { params ->
+                        readCalls++
+                        readParams = params
+                        parseObject(
+                            """
+                            {
+                              "thread": {
+                                "id": "thr-legacy",
+                                "turns": [
+                                  {
+                                    "id": "turn-1",
+                                    "status": "completed",
+                                    "startedAt": 1700000000,
+                                    "completedAt": 1700000002,
+                                    "items": [
+                                      {"type": "userMessage", "id": "um-1",
+                                       "content": [{"type": "text", "text": "Old question", "text_elements": []}]},
+                                      {"type": "agentMessage", "id": "am-1", "text": "Old answer"}
+                                    ]
+                                  }
+                                ]
+                              }
+                            }
+                            """.trimIndent(),
+                        )
+                    },
+                )
+
+            val messages = backfill.listMessages("thr-legacy")
+
+            assertEquals(1, readCalls)
+            assertEquals("thr-legacy", readParams?.get("threadId")?.jsonPrimitive?.content)
+            assertEquals("true", readParams?.get("includeTurns")?.jsonPrimitive?.content)
+            // The prompt still precedes its reply even though both share the turn's timestamps:
+            // thread/read items carry no timestamps of their own.
+            assertEquals(listOf("Old question", "Old answer"), messages.map { it.text })
+            assertEquals(1700000000000L, messages[0].info.time.created)
+            assertEquals(1700000002000L, messages[0].info.time.completed)
+            assertEquals(1700000000000L, messages[1].info.time.created)
+            assertEquals(1700000002000L, messages[1].info.time.completed)
+        }
+
+    @Test
+    fun `a legacy thread read keeps only the newest entries under the total cap`() =
+        runBlocking {
+            val store = newStore()
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = { throw CodexJsonRpcClient.RpcError(-32601L, "unsupported") },
+                    readThread = {
+                        parseObject(
+                            """
+                            {
+                              "thread": {
+                                "turns": [
+                                  {"id": "turn-1", "startedAt": 1000, "items": [
+                                    {"type": "userMessage", "id": "um-1",
+                                     "content": [{"type": "text", "text": "Msg 1", "text_elements": []}]}]},
+                                  {"id": "turn-2", "startedAt": 2000, "items": [
+                                    {"type": "userMessage", "id": "um-2",
+                                     "content": [{"type": "text", "text": "Msg 2", "text_elements": []}]}]},
+                                  {"id": "turn-3", "startedAt": 3000, "items": [
+                                    {"type": "userMessage", "id": "um-3",
+                                     "content": [{"type": "text", "text": "Msg 3", "text_elements": []}]}]}
+                                ]
+                              }
+                            }
+                            """.trimIndent(),
+                        )
+                    },
+                    pageSize = 1,
+                    maxPages = 2,
+                )
+
+            val messages = backfill.listMessages("thr-legacy-capped")
+
+            assertEquals(listOf("Msg 2", "Msg 3"), messages.map { it.text })
+        }
+
+    @Test
+    fun `a failed legacy fallback returns the store and retries on a later open`() =
+        runBlocking {
+            val store = newStore()
+            var readCalls = 0
+            var readWorks = false
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = { throw CodexJsonRpcClient.RpcError(-32601L, "unsupported") },
+                    readThread = {
+                        readCalls++
+                        if (!readWorks) throw CodexJsonRpcClient.RpcError(-32601L, "still unsupported")
+                        parseObject(
+                            """
+                            {
+                              "thread": {
+                                "turns": [
+                                  {"id": "turn-1", "startedAt": 1000, "items": [
+                                    {"type": "userMessage", "id": "um-1",
+                                     "content": [{"type": "text", "text": "Recovered", "text_elements": []}]}]}
+                                ]
+                              }
+                            }
+                            """.trimIndent(),
+                        )
+                    },
+                )
+
+            assertTrue(backfill.listMessages("thr-legacy").isEmpty())
+            assertEquals(1, readCalls)
+
+            readWorks = true
+            val recovered = backfill.listMessages("thr-legacy")
+            assertEquals(2, readCalls)
+            assertEquals(listOf("Recovered"), recovered.map { it.text })
+        }
+
+    @Test
+    fun `rpc errors other than method-not-found do not fall back to thread read`() =
+        runBlocking {
+            val store = newStore()
+            var readCalls = 0
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = { throw CodexJsonRpcClient.RpcError(-32602L, "invalid params") },
+                    readThread = {
+                        readCalls++
+                        parseObject("""{"thread": {"turns": []}}""")
+                    },
+                )
+
+            assertTrue(backfill.listMessages("thr-1").isEmpty())
+            assertEquals(0, readCalls)
+        }
+
+    @Test
+    fun `concurrent callers fetch once and the waiter sees the stored result`() =
+        runBlocking {
+            val store = newStore()
+            var calls = 0
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        calls++
+                        started.complete(Unit)
+                        release.await()
+                        parseObject(
+                            """
+                            {
+                              "data": [
+                                {
+                                  "turnId": "turn-1",
+                                  "item": {
+                                    "type": "userMessage",
+                                    "id": "um-1",
+                                    "content": [{"type": "text", "text": "Hello", "text_elements": []}]
+                                  },
+                                  "startedAtMs": 1000
+                                }
+                              ],
+                              "nextCursor": null
+                            }
+                            """.trimIndent(),
+                        )
+                    },
+                )
+
+            val first = async { backfill.listMessages("thr-1") }
+            started.await()
+            // UNDISPATCHED runs the waiter up to its first suspension: the per-session lock, or the
+            // fetch itself before the fix.
+            val second = async(start = CoroutineStart.UNDISPATCHED) { backfill.listMessages("thr-1") }
+            release.complete(Unit)
+
+            assertEquals(listOf("Hello"), first.await().map { it.text })
+            assertEquals(listOf("Hello"), second.await().map { it.text })
+            assertEquals(1, calls)
+        }
+
+    @Test
+    fun `a session marked as having no history never fetches`() =
+        runBlocking {
+            var calls = 0
+            val backfill =
+                CodexHistoryBackfill(
+                    messageStore = newStore(),
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        calls++
+                        parseObject("""{"data": [], "nextCursor": null}""")
+                    },
+                )
+
+            backfill.markEmpty("thr-new")
+
+            assertTrue(backfill.listMessages("thr-new").isEmpty())
+            assertEquals(0, calls)
         }
 }

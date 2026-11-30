@@ -211,6 +211,25 @@ class CodexItemParserTest {
         assertEquals("completed", part.state?.get("status")?.jsonPrimitive?.content)
     }
 
+    @Test
+    fun `a declined commandExecution maps to error rather than running forever`() {
+        val parsed =
+            parse(
+                "t1",
+                "item/completed",
+                """
+                {"item":{"type":"commandExecution","id":"cmd-2","command":"rm -rf build","status":"declined",
+                 "aggregatedOutput":null,"exitCode":null,"durationMs":null,"cwd":null,"source":null,
+                 "commandActions":null,"pluginId":null,"processId":null,"scriptPath":null},
+                 "threadId":"t1","turnId":"turn-2","completedAtMs":1}
+                """.trimIndent(),
+            )
+
+        val part = parsed.messages.single().parts.single()
+        assertEquals("tool", part.type)
+        assertEquals("error", part.state?.get("status")?.jsonPrimitive?.content)
+    }
+
     // Shape from a real image_gen run on a device (codex-cli 0.155.1): the v2 `imageGeneration`
     // item with the PNG base64 in `result` (shortened here) and the file Codex saved in `savedPath`.
     private fun imageGenerationItem(

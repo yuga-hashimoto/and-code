@@ -4,11 +4,14 @@ import android.util.Log
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,13 +19,16 @@ internal const val THREAD_ITEMS_LIST_METHOD = "thread/items/list"
 
 private const val DEFAULT_PAGE_SIZE = 100
 private const val DEFAULT_MAX_PAGES = 50
+private const val METHOD_NOT_FOUND = -32601L
 private const val TAG = "CodexHistory"
 
 /**
- * The `thread/items/list` params for one ascending page of [threadId]'s item history.
+ * The `thread/items/list` params for one newest-first page of [threadId]'s item history.
  *
- * Full-history hydration via `thread/resume`/`thread/read` with `includeTurns` is deprecated for
- * paginated threads on Codex 0.172+, which directs callers to page through `thread/items/list`.
+ * Paging from the newest end is what keeps the newest items when [CodexHistoryBackfill] hits its
+ * page cap; the fetched pages are reversed back into chronological order before conversion. Full
+ * history hydration via `thread/read` with `includeTurns` is deprecated for paginated threads on
+ * Codex 0.172+, but remains the only way to read a `legacy` history-mode thread.
  */
 internal fun codexThreadItemsListParams(
     threadId: String,
@@ -33,7 +39,7 @@ internal fun codexThreadItemsListParams(
         put("threadId", JsonPrimitive(threadId))
         cursor?.takeIf(String::isNotBlank)?.let { put("cursor", JsonPrimitive(it)) }
         put("limit", JsonPrimitive(limit))
-        put("sortDirection", JsonPrimitive("asc"))
+        put("sortDirection", JsonPrimitive("desc"))
     }
 
 /**
@@ -43,6 +49,9 @@ internal fun codexThreadItemsListParams(
  * turns it is assembling) is untouched. Live UI events are discarded; only the assembled messages
  * are kept, carrying the historical `startedAtMs`/`completedAtMs` timestamps from each entry or
  * item rather than the parser's wall-clock `now()`.
+ *
+ * Tool parts still in flight at the end are settled to "error": a history snapshot has no live
+ * notification stream left to complete them, so leaving them "running" would spin forever.
  */
 internal fun codexHistoryMessages(
     sessionId: String,
@@ -78,8 +87,28 @@ internal fun codexHistoryMessages(
         }
     }
     currentTurnId?.let(parser::forgetTurn)
-    return messagesById.values.toList()
+    return settleRunningTools(messagesById.values.toList())
 }
+
+/**
+ * Rewrites tool parts left "running"/"pending" by the snapshot to "error", the same settled state
+ * [ClaudeMessageStore.settleRunningTools] records when a process disappears. No error text is added:
+ * this is a historical status, not a failure worth showing a new string for.
+ */
+private fun settleRunningTools(messages: List<OpenCodeMessage>): List<OpenCodeMessage> =
+    messages.map { message ->
+        message.copy(
+            parts =
+                message.parts.map { part ->
+                    val status = part.state?.get("status")?.jsonPrimitive?.contentOrNull
+                    if (part.type == "tool" && status in setOf("running", "pending")) {
+                        part.copy(state = part.state.orEmpty() + ("status" to JsonPrimitive("error")))
+                    } else {
+                        part
+                    }
+                },
+        )
+    }
 
 private fun mergeHistoryTime(
     previous: OpenCodeTime?,
@@ -113,24 +142,41 @@ private fun mergeHistoryTime(
  * them. Threads that Codex confirms have no items are remembered per process so opening an empty
  * thread does not re-query the app-server on every reload; RPC failures are logged and fall back
  * to whatever the store already holds without throwing into the chat screen.
+ *
+ * Calls are serialised per session so two callers (opening a chat and sending its first prompt)
+ * cannot fetch the same history twice: the waiter sees the store the first caller just filled.
+ *
+ * `legacy` history-mode threads predate `thread/items/list` and answer it with JSON-RPC
+ * `-32601`; for those only, the whole thread is read with `thread/read` and converted into the
+ * same entry shape. Any other failure is left to the normal retry-on-next-open path.
  */
 internal class CodexHistoryBackfill(
     private val messageStore: ClaudeMessageStore,
     private val isTurnInFlight: (String) -> Boolean,
     private val fetchPage: suspend (JsonObject) -> JsonObject,
+    private val readThread: suspend (JsonObject) -> JsonObject = { error("thread/read is not configured") },
     private val pageSize: Int = DEFAULT_PAGE_SIZE,
     private val maxPages: Int = DEFAULT_MAX_PAGES,
 ) {
     private val emptySessions = ConcurrentHashMap.newKeySet<String>()
+    private val locks = ConcurrentHashMap<String, Mutex>()
 
-    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
+        locks.getOrPut(sessionId) { Mutex() }.withLock { listMessagesLocked(sessionId) }
+
+    /** Marks [sessionId] as having no server-side history, e.g. a thread this process just created. */
+    fun markEmpty(sessionId: String) {
+        emptySessions += sessionId
+    }
+
+    private suspend fun listMessagesLocked(sessionId: String): List<OpenCodeMessage> {
         val stored = messageStore.list(sessionId)
         if (stored.isNotEmpty() || isTurnInFlight(sessionId) || sessionId in emptySessions) {
             return stored
         }
         val entries =
             try {
-                fetchAllEntries(sessionId)
+                fetchEntries(sessionId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -157,19 +203,67 @@ internal class CodexHistoryBackfill(
         emptySessions -= sessionId
     }
 
+    private suspend fun fetchEntries(sessionId: String): List<JsonObject> =
+        try {
+            fetchAllEntries(sessionId)
+        } catch (error: CodexJsonRpcClient.RpcError) {
+            if (error.code != METHOD_NOT_FOUND) throw error
+            readLegacyEntries(sessionId)
+        }
+
     private suspend fun fetchAllEntries(sessionId: String): List<JsonObject> {
-        val entries = mutableListOf<JsonObject>()
+        val newestFirst = mutableListOf<JsonObject>()
         var cursor: String? = null
         repeat(maxPages) {
             val response = fetchPage(codexThreadItemsListParams(sessionId, cursor = cursor, limit = pageSize))
-            val data = response["data"] as? JsonArray
-            data?.mapNotNullTo(entries) { it as? JsonObject }
+            (response["data"] as? JsonArray)?.mapNotNullTo(newestFirst) { it as? JsonObject }
             val nextCursor = response.string("nextCursor")?.takeIf(String::isNotBlank)
-            if (nextCursor == null || nextCursor == cursor) return entries
+            if (nextCursor == null || nextCursor == cursor) return newestFirst.chronological()
             cursor = nextCursor
         }
-        return entries
+        return newestFirst.chronological()
     }
+
+    /**
+     * Reads a `legacy` thread whole: `thread/read` returns its turns chronologically, each with
+     * `startedAt`/`completedAt` in Unix seconds and items that carry no timestamps of their own.
+     * The item order inside a turn is preserved so a prompt still precedes the reply that shares
+     * the turn's timestamps. Only the newest [maxEntries] survive, like the paged path.
+     */
+    private suspend fun readLegacyEntries(sessionId: String): List<JsonObject> {
+        val response =
+            readThread(
+                buildJsonObject {
+                    put("threadId", JsonPrimitive(sessionId))
+                    put("includeTurns", JsonPrimitive(true))
+                },
+            )
+        val turns = (response["thread"] as? JsonObject)?.get("turns") as? JsonArray ?: return emptyList()
+        val entries = mutableListOf<JsonObject>()
+        for (turnElement in turns) {
+            val turn = turnElement as? JsonObject ?: continue
+            val turnId = turn.string("id") ?: continue
+            val items = turn["items"] as? JsonArray ?: continue
+            val startedAtMs = turn.longOrNull("startedAt")?.times(1000)
+            val completedAtMs = turn.longOrNull("completedAt")?.times(1000)
+            for (itemElement in items) {
+                val item = itemElement as? JsonObject ?: continue
+                entries +=
+                    buildJsonObject {
+                        put("turnId", JsonPrimitive(turnId))
+                        put("item", item)
+                        startedAtMs?.let { put("startedAtMs", JsonPrimitive(it)) }
+                        completedAtMs?.let { put("completedAtMs", JsonPrimitive(it)) }
+                    }
+            }
+        }
+        return entries.takeLast(maxEntries())
+    }
+
+    /** Newest-first pages reversed into chronological order, keeping only the newest [maxEntries]. */
+    private fun List<JsonObject>.chronological(): List<JsonObject> = take(maxEntries()).asReversed()
+
+    private fun maxEntries(): Int = maxPages * pageSize
 }
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.util.Log
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
@@ -10,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -83,6 +85,7 @@ class CodexRuntime(
             messageStore = messageStore,
             isTurnInFlight = sessionsWithTurnInFlight::containsKey,
             fetchPage = { params -> call(THREAD_ITEMS_LIST_METHOD, params) },
+            readThread = { params -> call("thread/read", params) },
         )
 
     private class ServerProcess(
@@ -360,6 +363,9 @@ class CodexRuntime(
         val thread = result["thread"]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
         server?.loadedThreads?.markLoaded(session.id)
+        // Its history lives only in the turns this process is about to stream: the first send must
+        // not make a thread/items/list round trip looking for history that cannot exist yet.
+        historyBackfill.markEmpty(session.id)
         val requestedTitle = title?.takeIf(String::isNotBlank)
         if (requestedTitle == null) return session
         // Applied to the returned object directly rather than re-fetching the thread: the rename
@@ -408,6 +414,10 @@ class CodexRuntime(
      * Claude Code's stream, Codex's own `item/started`/`item/completed` echo the prompt straight
      * back as a `userMessage` item (see [CodexItemParser.handleUserMessage] and the fixture in
      * `CodexItemParserTest`), so recording it here too showed the user's own message twice.
+     *
+     * Any history backfill for this thread is awaited first: the live turn's own notifications start
+     * arriving as soon as `turn/start` is accepted, so the older transcript must already be in the
+     * store or it would never be shown. A failed backfill is logged and does not block the send.
      */
     suspend fun send(
         sessionId: String,
@@ -418,6 +428,7 @@ class CodexRuntime(
         attachments: List<PromptAttachment> = emptyList(),
     ) {
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
+        awaitHistoryBackfill(sessionId)
         runCatching {
             ensureThreadLoaded(sessionId)
             call("turn/start", params)
@@ -433,6 +444,21 @@ class CodexRuntime(
                 events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
                 events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
             }
+    }
+
+    /**
+     * Fetches this thread's older history before [send] starts a turn, if it was not fetched when the
+     * chat opened. Failures are swallowed (and logged by [CodexHistoryBackfill]) so a broken history
+     * read can never stop the prompt itself; cancellation is not a failure and is rethrown.
+     */
+    private suspend fun awaitHistoryBackfill(sessionId: String) {
+        try {
+            historyBackfill.listMessages(sessionId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.w(TAG, "Could not backfill Codex history before sending for $sessionId", error)
+        }
     }
 
     suspend fun abort(sessionId: String): Boolean =
@@ -700,6 +726,7 @@ class CodexRuntime(
         ).runShell(command, timeoutSeconds)
 
     private companion object {
+        const val TAG = "CodexRuntime"
         const val DEFAULT_TITLE = "Codex"
         const val LOGIN_COMPLETED_METHOD = "account/login/completed"
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
