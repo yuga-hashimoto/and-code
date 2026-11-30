@@ -40,3 +40,7 @@ Do not submit the experimental Play flavor.
    review submission and release are explicitly outside this task.
 11. Reduce and eventually remove the existing static-analysis baseline. Play CI now runs
     `detektPlaySources` against application code; the unrelated root task still reports `NO-SOURCE`.
+12. Verify runtime identity across start and reconnection. `LocalRuntimeManager` can still treat a
+    listening port as ready; neither that check nor the credential-free HTTP startup probe proves
+    that the expected process owns the port. Investigate an Android-compatible identity mechanism
+    and test port occupation without disrupting an existing live runtime.

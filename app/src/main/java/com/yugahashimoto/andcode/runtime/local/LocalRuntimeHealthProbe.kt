@@ -3,28 +3,24 @@ package com.yugahashimoto.andcode.runtime.local
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 
-/** Checks the authenticated HTTP endpoint without reusing the app's connection pool. */
+/** Waits for an HTTP authentication challenge without sending a credential to the port owner. */
 internal fun probeLocalRuntimeHealth(
     port: Int,
-    password: String,
     timeoutMillis: Int = 2000,
 ): Boolean {
-    if (port !in 1..65535 || password.isEmpty() || timeoutMillis <= 0) return false
+    if (port !in 1..65535 || timeoutMillis <= 0) return false
     return runCatching {
         Socket().use { socket ->
             socket.connect(InetSocketAddress("127.0.0.1", port), timeoutMillis)
-            val token = Base64.getEncoder().encodeToString("${LocalServerAuth.USERNAME}:$password".toByteArray())
             val request =
                 "GET /global/health HTTP/1.0\r\n" +
                     "Host: 127.0.0.1\r\n" +
-                    "Authorization: Basic $token\r\n" +
                     "Connection: close\r\n\r\n"
             socket.getOutputStream().write(request.toByteArray(StandardCharsets.US_ASCII))
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis.toLong())
-            val bytes = ByteArray(128)
+            val bytes = ByteArray(4096)
             var length = 0
             var complete = false
             var reading = true
@@ -34,15 +30,24 @@ internal fun probeLocalRuntimeHealth(
                     reading = false
                 } else {
                     socket.soTimeout = remaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
-                    when (val value = socket.getInputStream().read()) {
-                        -1 -> reading = false
-                        '\n'.code -> complete = true
-                        else -> bytes[length++] = value.toByte()
+                    val value = socket.getInputStream().read()
+                    if (value < 0) {
+                        reading = false
+                    } else {
+                        bytes[length++] = value.toByte()
+                        complete =
+                            length >= 4 && isCrlf(bytes, length - 4) && isCrlf(bytes, length - 2)
                     }
                 }
             }
-            val status = String(bytes, 0, length, StandardCharsets.US_ASCII).trimEnd('\r')
-            complete && Regex("HTTP/1\\.[01] 200(?: .*)?").matches(status)
+            val response = String(bytes, 0, length, StandardCharsets.US_ASCII)
+            val status = response.substringBefore("\r\n")
+            complete && Regex("HTTP/1\\.[01] 401(?: .*)?").matches(status)
         }
     }.getOrDefault(false)
 }
+
+private fun isCrlf(
+    bytes: ByteArray,
+    offset: Int,
+): Boolean = bytes[offset] == '\r'.code.toByte() && bytes[offset + 1] == '\n'.code.toByte()

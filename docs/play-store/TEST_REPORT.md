@@ -222,10 +222,12 @@ device operation. No Play submission or signing-key operation performed.
 - On ARM64, the first OkHttp request timed out while fresh authenticated raw HTTP/1.0, HTTP/1.1,
   gzip and a new OkHttp request all succeeded. In a controlled comparison, replacing the initial
   TCP-only startup probe with an authenticated HTTP health probe passed the offline runtime and
-  session test three times; the TCP-only control timed out. Play startup now waits for an
-  authenticated HTTP 200 response, while other flavors retain the TCP probe. The integrated
-  Play implementation passed all 11 offline tests on ARM64; x86_64 and long-term stability
-  remain to be verified.
+  session test three times; the TCP-only control timed out. An initial implementation also passed
+  all 11 ARM64 tests and all 11 tests on each x86_64 API 35 and 36 image, but an independent review
+  found that sending credentials to a port before verifying its owner could leak them. The replacement
+  sends no credentials and waits for complete HTTP 401 headers. It passed all 11 ARM64 tests;
+  x86_64 verification is required again. Other flavors retain the TCP probe. An HTTP response alone
+  cannot authenticate the process that owns the port.
 - The shell diagnostic now detects occupied test ports and terminates its own QEMU and PRoot
   processes. A previous local diagnostic was invalidated by a process left from an earlier run;
   after cleanup, the ARM64 16 KB emulator passed the 60-second direct QEMU check and the
