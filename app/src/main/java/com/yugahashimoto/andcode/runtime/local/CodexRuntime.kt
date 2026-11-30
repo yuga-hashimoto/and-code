@@ -82,7 +82,9 @@ class CodexRuntime(
         val process: Process,
         val client: CodexJsonRpcClient,
         val readerJob: Job,
-    )
+    ) {
+        val loadedThreads = CodexLoadedThreads()
+    }
 
     @Volatile private var server: ServerProcess? = null
 
@@ -350,6 +352,7 @@ class CodexRuntime(
         val result = call("thread/start", params)
         val thread = result["thread"]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
+        server?.loadedThreads?.markLoaded(session.id)
         val requestedTitle = title?.takeIf(String::isNotBlank)
         if (requestedTitle == null) return session
         // Applied to the returned object directly rather than re-fetching the thread: the rename
@@ -407,7 +410,10 @@ class CodexRuntime(
         attachments: List<PromptAttachment> = emptyList(),
     ) {
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
-        runCatching { call("turn/start", params) }
+        runCatching {
+            ensureThreadLoaded(sessionId)
+            call("turn/start", params)
+        }
             .onSuccess { result ->
                 // Recorded by turn id, not just session id, so onServerEnded can evict exactly this
                 // turn's in-progress assistant message from CodexItemParser if the process dies
@@ -471,6 +477,19 @@ class CodexRuntime(
             settleServerGone(messages.stopped)
         }
         server = null
+    }
+
+    /**
+     * A new app-server process (after the app restarts, or after the previous one died) only knows
+     * a thread from its rollout on disk and answers `turn/start` on it with "thread not found"
+     * until the thread is loaded with `thread/resume`.
+     */
+    private suspend fun ensureThreadLoaded(threadId: String) {
+        ensureServer()
+        val current = server ?: return
+        if (!current.loadedThreads.needsResume(threadId)) return
+        current.client.call("thread/resume", codexThreadResumeParams(threadId))
+        current.loadedThreads.markLoaded(threadId)
     }
 
     private suspend fun call(
@@ -741,6 +760,30 @@ internal fun resolveCodexTurnSettings(
 
 /** The app-server's explicit "standard speed" tier, which turns off a fast tier left on earlier. */
 internal const val DEFAULT_SERVICE_TIER = "default"
+
+/**
+ * The threads one app-server process has loaded, by `thread/start` or `thread/resume`. Each process
+ * gets its own instance, so a restarted app-server starts with none.
+ */
+internal class CodexLoadedThreads {
+    private val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun needsResume(threadId: String): Boolean = threadId !in ids
+
+    fun markLoaded(threadId: String) {
+        ids += threadId
+    }
+}
+
+/**
+ * The `thread/resume` params that load [threadId] into the running app-server. Its past turns are
+ * left out of the response: the chat already renders them from its own message store.
+ */
+internal fun codexThreadResumeParams(threadId: String): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(threadId))
+        put("excludeTurns", JsonPrimitive(true))
+    }
 
 /**
  * The `turn/start` params for one prompt. [effort] and [serviceTier] are sent only when non-blank:
