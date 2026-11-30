@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.util.Collections
 
 /**
  * Builds the PRoot invocation for the interactive terminal.
@@ -96,6 +97,24 @@ object LocalTerminalLauncher {
                 // musl ships only the C locales; this one is UTF-8, which is what the screen decodes.
                 "LANG" to "C.UTF-8",
             )
+
+    /**
+     * Removes resize pipes left in [workspaceHostDir] by a killed app process. [keep] names the pipes
+     * of sessions this process still has open, so their helper is left alone. Only this feature's
+     * `*.size` entries are deleted; anything else in the directory belongs to someone else.
+     */
+    internal fun removeStaleResizePipes(
+        workspaceHostDir: File,
+        keep: Set<File> = emptySet(),
+    ): Int {
+        val directory = File(workspaceHostDir, RESIZE_PIPE_DIRECTORY)
+        val keptPaths = keep.mapTo(mutableSetOf()) { it.absolutePath }
+        return directory.listFiles()?.count {
+            it.name.endsWith(RESIZE_PIPE_SUFFIX) && !it.isDirectory && it.absolutePath !in keptPaths && it.delete()
+        } ?: 0
+    }
+
+    private const val RESIZE_PIPE_SUFFIX = ".size"
 }
 
 /** Starts the terminal's shell in the installed runtime. */
@@ -104,6 +123,9 @@ class LocalTerminalSessionFactory(
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
     private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
 ) : TerminalSessionFactory {
+    /** Pipes of sessions this process still has open; stale-pipe cleanup must leave them alone. */
+    private val livePipes = Collections.synchronizedSet(mutableSetOf<File>())
+
     /**
      * Holds the runtime's read lock only while the process is spawned. A shell may stay open for
      * hours, and the lock is fair: keeping it would make the next runtime update, and every command
@@ -116,23 +138,32 @@ class LocalTerminalSessionFactory(
             val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
             val pipeName = "${java.util.UUID.randomUUID().toString().replace("-", "")}.size"
             val pipe = File(workspace, "${LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY}/$pipeName")
+            synchronized(livePipes) {
+                LocalTerminalLauncher.removeStaleResizePipes(workspace, livePipes)
+                livePipes += pipe
+            }
             val process =
-                ProcessBuilder(
-                    LocalTerminalLauncher.command(
-                        runtime = runtime,
-                        workspaceHostDir = workspace,
-                        startDirectory = request.startDirectory,
-                        columns = request.columns,
-                        rows = request.rows,
-                        resizePipeName = pipeName,
-                    ),
-                )
-                    .redirectErrorStream(true)
-                    .apply {
-                        environment().clear()
-                        environment().putAll(LocalTerminalLauncher.environment(runtime, prootTmp))
-                    }
-                    .start()
-            ProcessTerminalSession(process, resizePipe = pipe)
+                try {
+                    ProcessBuilder(
+                        LocalTerminalLauncher.command(
+                            runtime = runtime,
+                            workspaceHostDir = workspace,
+                            startDirectory = request.startDirectory,
+                            columns = request.columns,
+                            rows = request.rows,
+                            resizePipeName = pipeName,
+                        ),
+                    )
+                        .redirectErrorStream(true)
+                        .apply {
+                            environment().clear()
+                            environment().putAll(LocalTerminalLauncher.environment(runtime, prootTmp))
+                        }
+                        .start()
+                } catch (e: Exception) {
+                    livePipes -= pipe
+                    throw e
+                }
+            ProcessTerminalSession(process, resizePipe = pipe, onClose = { livePipes -= pipe })
         }
 }

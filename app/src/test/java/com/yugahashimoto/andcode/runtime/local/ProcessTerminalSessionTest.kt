@@ -14,7 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * These drive a real `sh` over pipes. A pipe is not a pty, so what is tested is the session's own
@@ -29,9 +32,20 @@ class ProcessTerminalSessionTest {
     private fun open(
         script: String,
         killTree: (Process) -> Unit = {},
+        resizePipe: File? = null,
+        writeResize: (File, String) -> Unit = { _, _ -> },
+        resizeRetryIntervalMillis: Long = 20,
+        resizeRetryTimeoutMillis: Long = 2_000,
     ): ProcessTerminalSession {
         assumeTrue("needs a POSIX shell", shell.canExecute())
-        return ProcessTerminalSession(ProcessBuilder(shell.path, "-c", script).redirectErrorStream(true).start(), killTree)
+        return ProcessTerminalSession(
+            ProcessBuilder(shell.path, "-c", script).redirectErrorStream(true).start(),
+            killTree,
+            resizePipe,
+            writeResize,
+            resizeRetryIntervalMillis,
+            resizeRetryTimeoutMillis,
+        )
     }
 
     private fun CoroutineScope.collect(
@@ -39,8 +53,11 @@ class ProcessTerminalSessionTest {
         sink: MutableList<String>,
     ) = launch { session.output.collect { sink += it } }
 
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(10_000) {
+    private suspend fun waitUntil(
+        timeoutMillis: Long = 10_000,
+        condition: () -> Boolean,
+    ) {
+        withTimeout(timeoutMillis) {
             while (!condition()) delay(10)
         }
     }
@@ -244,5 +261,151 @@ class ProcessTerminalSessionTest {
                 release.countDown()
             }
             assertNotNull(withTimeout(10_000) { session.exitCode.first { it != null } })
+        }
+
+    @Test
+    fun `resends a resize until the helper is listening`() =
+        runBlocking(Dispatchers.IO) {
+            val attempts = CopyOnWriteArrayList<String>()
+            val session =
+                open(
+                    "exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, line ->
+                        attempts += line
+                        if (attempts.size < 3) throw IOException("helper not listening yet")
+                    },
+                )
+            try {
+                session.resize(80, 24)
+
+                waitUntil(3_000) { attempts.size >= 3 }
+                delay(500)
+                assertEquals(listOf("24 80\n", "24 80\n", "24 80\n"), attempts.toList())
+            } finally {
+                session.close()
+            }
+        }
+
+    @Test
+    fun `a newer size supersedes a pending retry`() =
+        runBlocking(Dispatchers.IO) {
+            val attempts = CopyOnWriteArrayList<String>()
+            val firstWriteStarted = CountDownLatch(1)
+            val releaseFirstWrite = CountDownLatch(1)
+            val session =
+                open(
+                    "exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, line ->
+                        attempts += line
+                        if (attempts.size == 1) {
+                            firstWriteStarted.countDown()
+                            releaseFirstWrite.await(5, TimeUnit.SECONDS)
+                            throw IOException("helper not listening yet")
+                        }
+                        if (attempts.size == 2) throw IOException("helper not listening yet")
+                    },
+                )
+            try {
+                session.resize(80, 24)
+                assertTrue("the first write should start", firstWriteStarted.await(5, TimeUnit.SECONDS))
+                session.resize(100, 30)
+                releaseFirstWrite.countDown()
+
+                waitUntil(3_000) { attempts.size >= 3 }
+                delay(500)
+                assertEquals(listOf("24 80\n", "30 100\n", "30 100\n"), attempts.toList())
+            } finally {
+                releaseFirstWrite.countDown()
+                session.close()
+            }
+        }
+
+    @Test
+    fun `close stops resize retries`() =
+        runBlocking(Dispatchers.IO) {
+            val attempts = CopyOnWriteArrayList<String>()
+            val session =
+                open(
+                    "exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, line ->
+                        attempts += line
+                        throw IOException("helper not listening yet")
+                    },
+                )
+            try {
+                session.resize(80, 24)
+                waitUntil(3_000) { attempts.size >= 2 }
+
+                session.close()
+                delay(100)
+                val attemptsAtClose = attempts.size
+                delay(700)
+
+                assertEquals(attemptsAtClose, attempts.size)
+            } finally {
+                session.close()
+            }
+        }
+
+    @Test
+    fun `gives up retrying after the bound`() =
+        runBlocking(Dispatchers.IO) {
+            val attempts = CopyOnWriteArrayList<String>()
+            val session =
+                open(
+                    "exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, line ->
+                        attempts += line
+                        throw IOException("helper not listening yet")
+                    },
+                    resizeRetryTimeoutMillis = 150,
+                )
+            try {
+                session.resize(80, 24)
+                waitUntil(2_000) { attempts.size >= 2 }
+
+                delay(1_000)
+                val attemptsAfterGivingUp = attempts.size
+                delay(300)
+
+                assertEquals(attemptsAfterGivingUp, attempts.size)
+            } finally {
+                session.close()
+            }
+        }
+
+    @Test
+    fun `input is written while a resize retry is pending`() =
+        runBlocking(Dispatchers.IO) {
+            val resizeStarted = CountDownLatch(1)
+            val releaseResize = CountDownLatch(1)
+            val session =
+                open(
+                    "read line; echo got \$line; exec sleep 30",
+                    resizePipe = File("unused-pipe"),
+                    writeResize = { _, _ ->
+                        resizeStarted.countDown()
+                        releaseResize.await(5, TimeUnit.SECONDS)
+                    },
+                )
+            try {
+                val chunks = CopyOnWriteArrayList<String>()
+                collect(session, chunks)
+                session.resize(80, 24)
+                assertTrue("the resize write should start", resizeStarted.await(5, TimeUnit.SECONDS))
+
+                session.write("ping\n")
+
+                withTimeout(2_000) {
+                    while (!chunks.joinToString("").contains("got ping")) delay(10)
+                }
+            } finally {
+                releaseResize.countDown()
+                session.close()
+            }
         }
 }

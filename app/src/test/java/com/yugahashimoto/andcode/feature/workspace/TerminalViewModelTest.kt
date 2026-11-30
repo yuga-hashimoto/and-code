@@ -827,4 +827,19 @@ class TerminalViewModelTest {
             assertEquals(listOf(60 to 14), factory.sessions.single().resizes)
             assertEquals(1, factory.requests.size)
         }
+
+    @Test
+    fun `a size change while the shell is starting reaches the opened session`() =
+        runTest(dispatcher) {
+            lateinit var viewModel: TerminalViewModel
+            val factory = FakeFactory(whileOpening = { viewModel.open(60, 20) })
+            viewModel = viewModel(factory)
+
+            viewModel.open(60, 30)
+            runCurrent()
+
+            val session = factory.sessions.single()
+            assertEquals(TerminalStatus.RUNNING, viewModel.state.value.status)
+            assertEquals(listOf(60 to 20), session.resizes)
+        }
 }

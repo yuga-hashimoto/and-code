@@ -141,4 +141,29 @@ class LocalTerminalLauncherTest {
 
         assertFalse(script.contains("mkfifo"))
     }
+
+    @Test
+    fun `removes stale resize pipes but keeps live pipes and other files`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val directory = File(workspace, LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY).apply { mkdirs() }
+        val live = File(directory, "open.size").apply { createNewFile() }
+        val stale = File(directory, "stale.size").apply { createNewFile() }
+        val foreign = File(directory, "notes.txt").apply { createNewFile() }
+        val directoryNamedLikeAPipe = File(directory, "nested.size").apply { mkdirs() }
+
+        val removed = LocalTerminalLauncher.removeStaleResizePipes(workspace, keep = setOf(live))
+
+        assertEquals(1, removed)
+        assertTrue(live.isFile)
+        assertFalse(stale.exists())
+        assertTrue(foreign.isFile)
+        assertTrue(directoryNamedLikeAPipe.isDirectory)
+    }
+
+    @Test
+    fun `stale pipe cleanup tolerates a workspace without a terminal directory`() {
+        val workspace = temporaryFolder.newFolder("empty-workspace")
+
+        assertEquals(0, LocalTerminalLauncher.removeStaleResizePipes(workspace))
+    }
 }
