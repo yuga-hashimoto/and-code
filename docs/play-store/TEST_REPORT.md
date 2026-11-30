@@ -251,3 +251,31 @@ device operation. No Play submission or signing-key operation performed.
   only and is not included in the Play APK/AAB. This does not verify ARM32, 16 KB Android 32-bit
   execution, all workloads or production readiness, and the strict native ELF CI still fails for
   the shipped 32-bit loaders.
+
+## ARM32 static-ELF probe (2026-11-30)
+
+Two shell-UID experiments on `emulator-5560` (arm64-v8a, `uname -m` aarch64, `getconf PAGE_SIZE`
+16384) tested whether an aligned static 32-bit ARM executable can run on this 16 KB host. The
+evidence is in the local, git-ignored build artifacts `build/play-research/arm32-probe/run.log`
+and `run-kernel-exec.log`.
+
+- The probe was built with NDK 28.2.13676358 `armv7a-linux-androideabi21-clang` as a static,
+  non-PIE ELF32 ARM executable using `-Wl,-z,max-page-size=16384` and
+  `-Wl,-z,common-page-size=16384`. `llvm-readelf` reported two `PT_LOAD` segments, both with
+  `p_align` `0x4000`; each segment's file offset and virtual address are congruent modulo 16 KB.
+  The probe has no `PT_INTERP` and no dynamic section.
+- After `adb push` into a unique shell-owned directory under `/data/local/tmp` and `chmod`, the
+  remote SHA-256 `428c8d4a3d66a93d9683f73c64d30645866a39a837979c1b318fe8af50973279` matched the
+  local artifact.
+- Running `./probe` as shell UID 2000 failed with
+  `/system/bin/sh: ./probe: not executable: 32-bit ELF file` and exit status 1.
+- To bypass the Android shell's own check, a statically linked AArch64 launcher called `execve`
+  directly on the probe. It returned errno 8 (`ENOEXEC`); the same launcher's control
+  `execve("/system/bin/true")` returned 0.
+- Both unique temporary directories were removed after the runs, and their absence was verified.
+
+This establishes only that this emulator and shell UID rejected the aligned static ARM32 ELF both
+through Android shell and through a direct kernel `execve`. It does not test the candidate 32-bit
+PRoot loader, the app UID, other ARM hardware, or all 16 KB Android devices, and it does not
+establish the kernel or policy mechanism or any root cause. ARM32 runtime verification and the
+shipped 32-bit loader alignment findings remain open blockers.
