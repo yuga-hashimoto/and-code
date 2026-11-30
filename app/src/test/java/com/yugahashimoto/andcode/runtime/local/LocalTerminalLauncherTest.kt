@@ -117,4 +117,67 @@ class LocalTerminalLauncherTest {
         assertEquals("C.UTF-8", environment["LANG"])
         assertTrue(environment.containsKey("PROOT_TMP_DIR"))
     }
+
+    @Test
+    fun `starts a resize helper on the given pipe before the shell`() {
+        val script =
+            LocalTerminalLauncher.shellScript(
+                startDirectory = null,
+                columns = 80,
+                rows = 24,
+                resizePipe = "/workspace/.andcode/terminal/abc.size",
+            )
+
+        val helper = script.indexOf("mkfifo '/workspace/.andcode/terminal/abc.size'")
+        assertTrue(helper > script.indexOf("stty rows 24 cols 80"))
+        assertTrue(helper < script.indexOf("exec bash -l"))
+        assertTrue(script.contains("stty -F"))
+        assertTrue("the helper leaves with the shell", script.contains("while kill -0"))
+        assertTrue("it does not spin without its pipe", script.contains("abc.size' || exit"))
+    }
+
+    @Test
+    fun `no resize helper without a pipe`() {
+        val script = LocalTerminalLauncher.shellScript(startDirectory = null, columns = 80, rows = 24)
+
+        assertFalse(script.contains("mkfifo"))
+    }
+
+    @Test
+    fun `removes stale resize pipes but keeps live pipes and other files`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val directory = File(workspace, LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY).apply { mkdirs() }
+        val live = File(directory, "open.size").apply { createNewFile() }
+        val stale = File(directory, "stale.size").apply { createNewFile() }
+        val foreign = File(directory, "notes.txt").apply { createNewFile() }
+        val directoryNamedLikeAPipe = File(directory, "nested.size").apply { mkdirs() }
+
+        val removed = LocalTerminalLauncher.removeStaleResizePipes(workspace, keep = setOf(live))
+
+        assertEquals(1, removed)
+        assertTrue(live.isFile)
+        assertFalse(stale.exists())
+        assertTrue(foreign.isFile)
+        assertTrue(directoryNamedLikeAPipe.isDirectory)
+    }
+
+    @Test
+    fun `stale pipe cleanup does not follow a terminal directory linked out of the workspace`() {
+        val workspace = temporaryFolder.newFolder("linked-workspace")
+        val outside = temporaryFolder.newFolder("outside")
+        val victim = File(outside, "keep.size").apply { createNewFile() }
+        val directory = File(workspace, LocalTerminalLauncher.RESIZE_PIPE_DIRECTORY)
+        directory.parentFile?.mkdirs()
+        java.nio.file.Files.createSymbolicLink(directory.toPath(), outside.toPath())
+
+        assertEquals(0, LocalTerminalLauncher.removeStaleResizePipes(workspace))
+        assertTrue(victim.isFile)
+    }
+
+    @Test
+    fun `stale pipe cleanup tolerates a workspace without a terminal directory`() {
+        val workspace = temporaryFolder.newFolder("empty-workspace")
+
+        assertEquals(0, LocalTerminalLauncher.removeStaleResizePipes(workspace))
+    }
 }

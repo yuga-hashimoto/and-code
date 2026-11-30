@@ -159,6 +159,7 @@ import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.core.diagnostics.explain
 import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
+import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.report.AiContentReportDialog
@@ -416,9 +417,22 @@ fun ChatHomeScreen(
         if (totalItems > 0 && isAtBottom.value) listState.animateScrollToItem(totalItems - 1)
     }
 
-    LaunchedEffect(state.partialText) {
-        if ((state.isListening || state.isSpeechProcessing) && state.partialText.isNotBlank()) {
-            inputValue = TextFieldValue(state.partialText, TextRange(state.partialText.length))
+    // Dictation adds to what is already in the box (typed, or dictated before the microphone was
+    // stopped and started again) instead of replacing it. The base is saveable and captured only
+    // when dictation starts: leaving the screen and coming back must not take the transcript it
+    // already wrote into the field as the base and append the same speech again.
+    val dictating = state.isListening || state.isSpeechProcessing
+    var textBeforeDictation by rememberSaveable { mutableStateOf("") }
+    var dictationCaptured by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(dictating, state.partialText) {
+        val capture =
+            DictationComposerState(textBeforeDictation, dictationCaptured)
+                .afterDictationChanged(dictating, inputValue.text)
+        textBeforeDictation = capture.textBeforeDictation
+        dictationCaptured = capture.captured
+        if (dictating && state.partialText.isNotBlank()) {
+            val text = SpeechTranscriptAccumulator.joinSpeech(capture.textBeforeDictation, state.partialText)
+            inputValue = TextFieldValue(text, TextRange(text.length))
         }
     }
 
@@ -1013,6 +1027,34 @@ fun ChatHomeScreen(
             },
         )
     }
+}
+
+/**
+ * The composer text dictation is adding to, and whether that base was captured for the dictation
+ * in progress.
+ *
+ * The screen can leave composition while dictation continues (the microphone is stopped from the
+ * composer and the view model keeps listening across navigation). The capture is saveable so it is
+ * restored on return; recapturing there would take the transcript already written into the field
+ * as the base and add the same speech again.
+ */
+internal data class DictationComposerState(
+    val textBeforeDictation: String = "",
+    val captured: Boolean = false,
+) {
+    /**
+     * Captures the composer once when dictation starts, keeps the capture while the screen is
+     * away, and clears it when dictation ends so the next one starts from the field's text then.
+     */
+    fun afterDictationChanged(
+        dictating: Boolean,
+        composerText: String,
+    ): DictationComposerState =
+        when {
+            !dictating -> DictationComposerState()
+            captured -> this
+            else -> DictationComposerState(textBeforeDictation = composerText, captured = true)
+        }
 }
 
 /**

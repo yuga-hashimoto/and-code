@@ -106,17 +106,47 @@ class TerminalViewModel(
     private var columns = 0
     private var rows = 0
 
-    /** The screen measured itself; start the shell at that size. Later calls are ignored. */
+    /**
+     * The screen measured itself: the first call starts the shell at that size, and later calls
+     * resize it, for example when the keyboard opens or the device rotates.
+     */
     fun open(
         columns: Int,
         rows: Int,
     ) {
-        if (_state.value.status != TerminalStatus.IDLE) return
+        if (_state.value.status != TerminalStatus.IDLE) {
+            resize(columns, rows)
+            return
+        }
         // The same bounds the pty is sized with, so what the shell wraps to is what is drawn.
         this.columns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
         this.rows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
         synchronized(lock) { emulator = AnsiTerminalEmulator(columns = this.columns, rows = this.rows) }
         start()
+    }
+
+    private var resizeJob: Job? = null
+
+    private fun resize(
+        columns: Int,
+        rows: Int,
+    ) {
+        val newColumns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
+        val newRows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
+        if (newColumns == this.columns && newRows == this.rows) return
+        // Changed under the emulator's lock: the output thread reads the width while it scans lines.
+        publish {
+            this@TerminalViewModel.columns = newColumns
+            this@TerminalViewModel.rows = newRows
+            resize(newColumns, newRows)
+        }
+        // The keyboard animates the screen through many sizes; the shell only needs the last one.
+        resizeJob?.cancel()
+        resizeJob =
+            viewModelScope.launch {
+                delay(RESIZE_SETTLE_MILLIS)
+                synchronized(lock) { session }?.resize(newColumns, newRows)
+            }
     }
 
     /** Starts a fresh shell after the previous one ended or failed to start. History stays on screen. */
@@ -149,10 +179,12 @@ class TerminalViewModel(
     }
 
     private suspend fun run() {
+        val startColumns = columns
+        val startRows = rows
         val opened =
             try {
                 withContext(ioDispatcher) {
-                    sessions.open(TerminalOpenRequest(startDirectory, columns, rows)).also(::adopt)
+                    sessions.open(TerminalOpenRequest(startDirectory, startColumns, startRows)).also(::adopt)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -165,6 +197,8 @@ class TerminalViewModel(
                 return
             }
         _state.update { it.copy(status = TerminalStatus.RUNNING) }
+        // The screen may have changed size while the shell was starting.
+        if (columns != startColumns || rows != startRows) opened.resize(columns, rows)
         try {
             withContext(ioDispatcher) { opened.output.collect(::receive) }
             // Output ends before the exit code is published by a hair; waiting for it here keeps the
@@ -366,6 +400,9 @@ class TerminalViewModel(
     companion object {
         /** How often the servers the shell announced are asked whether they still answer. */
         internal const val SERVER_PROBE_INTERVAL_MILLIS = 2_000L
+
+        /** How long the screen size must stay put before the shell is told about it. */
+        const val RESIZE_SETTLE_MILLIS = 150L
 
         /** How many of the newest screen lines are searched for server addresses after each burst of output. */
         private const val SCAN_TAIL_LINES = 200

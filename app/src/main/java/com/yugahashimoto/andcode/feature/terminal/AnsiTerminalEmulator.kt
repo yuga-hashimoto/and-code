@@ -13,17 +13,20 @@ import kotlin.math.min
  * `vim` or `htop` will not render. Sequences it does not know are consumed and ignored rather than
  * printed, so they never corrupt the text.
  *
- * Not thread-safe; callers serialise [feed], [clear] and [snapshot].
+ * Not thread-safe; callers serialise [feed], [resize], [clear] and [snapshot].
  *
  * @param columns the width the program was told about; text wraps there like on a real terminal
  * @param rows the height the program was told about; only absolute cursor addressing uses it
  * @param maxLines how many lines of scrollback to keep; the oldest are dropped first
  */
 class AnsiTerminalEmulator(
-    private val columns: Int = DEFAULT_COLUMNS,
-    private val rows: Int = DEFAULT_ROWS,
+    columns: Int = DEFAULT_COLUMNS,
+    rows: Int = DEFAULT_ROWS,
     private val maxLines: Int = DEFAULT_MAX_LINES,
 ) {
+    private var columns = columns
+    private var rows = rows
+
     init {
         require(columns > 0) { "columns must be positive" }
         require(rows > 0) { "rows must be positive" }
@@ -56,6 +59,31 @@ class AnsiTerminalEmulator(
     fun feed(chunk: String) {
         if (chunk.isEmpty()) return
         chunk.forEach(::process)
+        revision++
+    }
+
+    /**
+     * Follows a change of screen size. Text already on screen stays as it was wrapped; new output
+     * wraps at the new width, and absolute cursor addressing uses the new height.
+     */
+    fun resize(
+        columns: Int,
+        rows: Int,
+    ) {
+        require(columns > 0) { "columns must be positive" }
+        require(rows > 0) { "rows must be positive" }
+        if (columns == this.columns && rows == this.rows) return
+        // A wrap that is pending means the last column is filled. On a wider screen the line has
+        // room again, so the next character goes after it; otherwise the wrap still has to happen,
+        // or that character would overwrite the last one.
+        if (wrapPending && columns > this.columns) {
+            cursorColumn++
+            wrapPending = false
+        }
+        this.columns = columns
+        this.rows = rows
+        cursorColumn = cursorColumn.coerceAtMost(columns - 1)
+        savedColumn = savedColumn.coerceAtMost(columns - 1)
         revision++
     }
 

@@ -407,7 +407,7 @@ class CodexItemParser {
     private fun mapCommandStatus(status: String?): String =
         when (status) {
             "completed" -> "completed"
-            "failed", "error" -> "error"
+            "failed", "error", "declined" -> "error"
             else -> "running"
         }
 

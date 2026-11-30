@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.util.Log
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
@@ -10,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,11 +80,21 @@ class CodexRuntime(
      */
     private val sessionsWithTurnInFlight = ConcurrentHashMap<String, String>()
 
+    private val historyBackfill =
+        CodexHistoryBackfill(
+            messageStore = messageStore,
+            isTurnInFlight = sessionsWithTurnInFlight::containsKey,
+            fetchPage = { params -> call(THREAD_ITEMS_LIST_METHOD, params) },
+            readThread = { params -> call("thread/read", params) },
+        )
+
     private class ServerProcess(
         val process: Process,
         val client: CodexJsonRpcClient,
         val readerJob: Job,
-    )
+    ) {
+        val loadedThreads = CodexLoadedThreads()
+    }
 
     @Volatile private var server: ServerProcess? = null
 
@@ -350,6 +362,10 @@ class CodexRuntime(
         val result = call("thread/start", params)
         val thread = result["thread"]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
+        server?.loadedThreads?.markLoaded(session.id)
+        // Its history lives only in the turns this process is about to stream: the first send must
+        // not make a thread/items/list round trip looking for history that cannot exist yet.
+        historyBackfill.markEmpty(session.id)
         val requestedTitle = title?.takeIf(String::isNotBlank)
         if (requestedTitle == null) return session
         // Applied to the returned object directly rather than re-fetching the thread: the rename
@@ -373,12 +389,13 @@ class CodexRuntime(
         )
     }
 
-    fun listMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyBackfill.listMessages(sessionId)
 
     suspend fun deleteSession(sessionId: String): Boolean =
         runCatching {
             call("thread/delete", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
             messageStore.remove(sessionId)
+            historyBackfill.forget(sessionId)
             true
         }.getOrDefault(false)
 
@@ -397,6 +414,11 @@ class CodexRuntime(
      * Claude Code's stream, Codex's own `item/started`/`item/completed` echo the prompt straight
      * back as a `userMessage` item (see [CodexItemParser.handleUserMessage] and the fixture in
      * `CodexItemParserTest`), so recording it here too showed the user's own message twice.
+     *
+     * Any history backfill for this thread is awaited first: the live turn's own notifications start
+     * arriving as soon as `turn/start` is accepted, so the older transcript must already be in the
+     * store or it would never be shown. A failed backfill is logged and does not block the send, and
+     * one that takes too long is left behind: that turn starts without the older transcript.
      */
     suspend fun send(
         sessionId: String,
@@ -407,7 +429,11 @@ class CodexRuntime(
         attachments: List<PromptAttachment> = emptyList(),
     ) {
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
-        runCatching { call("turn/start", params) }
+        awaitHistoryBackfill(sessionId)
+        runCatching {
+            ensureThreadLoaded(sessionId)
+            call("turn/start", params)
+        }
             .onSuccess { result ->
                 // Recorded by turn id, not just session id, so onServerEnded can evict exactly this
                 // turn's in-progress assistant message from CodexItemParser if the process dies
@@ -419,6 +445,22 @@ class CodexRuntime(
                 events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
                 events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
             }
+    }
+
+    /**
+     * Fetches this thread's older history before [send] starts a turn, if it was not fetched when the
+     * chat opened. Failures are swallowed (and logged), and the wait is bounded, so a broken or
+     * unanswered history read does not stop the prompt itself; cancellation is not a failure and is
+     * rethrown.
+     */
+    private suspend fun awaitHistoryBackfill(sessionId: String) {
+        try {
+            historyBackfill.awaitBeforeSend(sessionId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.w(TAG, "Could not backfill Codex history before sending for $sessionId", error)
+        }
     }
 
     suspend fun abort(sessionId: String): Boolean =
@@ -471,6 +513,19 @@ class CodexRuntime(
             settleServerGone(messages.stopped)
         }
         server = null
+    }
+
+    /**
+     * A new app-server process (after the app restarts, or after the previous one died) only knows
+     * a thread from its rollout on disk and answers `turn/start` on it with "thread not found"
+     * until the thread is loaded with `thread/resume`.
+     */
+    private suspend fun ensureThreadLoaded(threadId: String) {
+        ensureServer()
+        val current = server ?: return
+        if (!current.loadedThreads.needsResume(threadId)) return
+        current.client.call("thread/resume", codexThreadResumeParams(threadId))
+        current.loadedThreads.markLoaded(threadId)
     }
 
     private suspend fun call(
@@ -673,6 +728,7 @@ class CodexRuntime(
         ).runShell(command, timeoutSeconds)
 
     private companion object {
+        const val TAG = "CodexRuntime"
         const val DEFAULT_TITLE = "Codex"
         const val LOGIN_COMPLETED_METHOD = "account/login/completed"
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
@@ -741,6 +797,30 @@ internal fun resolveCodexTurnSettings(
 
 /** The app-server's explicit "standard speed" tier, which turns off a fast tier left on earlier. */
 internal const val DEFAULT_SERVICE_TIER = "default"
+
+/**
+ * The threads one app-server process has loaded, by `thread/start` or `thread/resume`. Each process
+ * gets its own instance, so a restarted app-server starts with none.
+ */
+internal class CodexLoadedThreads {
+    private val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun needsResume(threadId: String): Boolean = threadId !in ids
+
+    fun markLoaded(threadId: String) {
+        ids += threadId
+    }
+}
+
+/**
+ * The `thread/resume` params that load [threadId] into the running app-server. Its past turns are
+ * left out of the response: the chat already renders them from its own message store.
+ */
+internal fun codexThreadResumeParams(threadId: String): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(threadId))
+        put("excludeTurns", JsonPrimitive(true))
+    }
 
 /**
  * The `turn/start` params for one prompt. [effort] and [serviceTier] are sent only when non-blank:
