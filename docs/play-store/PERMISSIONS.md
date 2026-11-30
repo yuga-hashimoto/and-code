@@ -6,7 +6,7 @@ The Play variant currently inherits the common manifest, not a completed minimiz
 |---|---|
 | MANAGE_EXTERNAL_STORAGE | Direct paths to user-selected workspace files for Linux processes. Requires declaration and Play approval; SAF/copied workspace alternative must be evaluated. |
 | READ/WRITE_EXTERNAL_STORAGE | Legacy Android access (max SDK 32/29); verify denial path. |
-| INTERNET, network/Wi-Fi and multicast | Provider, remote host and discovery; audit precise use and necessity. |
+| INTERNET, network/Wi-Fi and multicast | Providers, remote hosts, and NSD discovery. `LanDiscovery` and wireless ADB discovery use `NsdManager`; neither currently acquires a Wi-Fi multicast lock. [Android's NSD documentation](https://developer.android.com/reference/android/net/nsd/NsdManager) says apps need a `WifiManager.MulticastLock` for mDNS on Wi-Fi before T extensions 7, including Android 12 and older. Do not remove `CHANGE_WIFI_MULTICAST_STATE` based only on the lack of current calls: first implement and test a discovery-scoped lock that is reliably released when discovery stops, including cancellation and errors. Test on older devices. The current discovery behavior on those devices is not verified. |
 | FOREGROUND_SERVICE, SPECIAL_USE | Local runtime, Codex and schedules; verify visibility, lifetime, declared subtypes and exceptions. |
 | RECORD_AUDIO, FOREGROUND_SERVICE_MICROPHONE | Explicit voice/wake word; while-in-use and boot restrictions apply. Check denial and revocation. |
 | CAMERA | QR scanning; check denial. |

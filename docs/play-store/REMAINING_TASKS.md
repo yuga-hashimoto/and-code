@@ -52,3 +52,6 @@ Do not submit the experimental Play flavor.
     `/proc/net/tcp6` were denied, so those files cannot be assumed available for this check. Android's
     [`getConnectionOwnerUid`](https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress))
     is restricted to the active VPN service; it is not a general-purpose replacement for this app.
+    Direct TCP diagnostic netlink sockets are not a portable bypass: [AOSP's Android 16 SELinux
+    app policy](https://android.googlesource.com/platform/system/sepolicy/+/android16-release/prebuilts/api/202404/public/app.te)
+    explicitly forbids `netlink_tcpdiag_socket` for app domains other than the network stack.
