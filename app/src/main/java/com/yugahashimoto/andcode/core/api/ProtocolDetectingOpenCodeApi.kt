@@ -71,6 +71,8 @@ class ProtocolDetectingOpenCodeApi(
 
     override suspend fun sessions(directory: String?): List<OpenCodeSession> = current().sessions(directory)
 
+    override suspend fun projectSessions(directory: String): List<OpenCodeSession> = current().projectSessions(directory)
+
     override suspend fun session(sessionId: String): OpenCodeSession = current().session(sessionId)
 
     override suspend fun createSession(

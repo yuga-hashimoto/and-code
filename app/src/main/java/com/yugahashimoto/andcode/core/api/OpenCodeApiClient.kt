@@ -59,12 +59,27 @@ class OpenCodeApiClient(
     override suspend fun health(): OpenCodeHealth = get("global/health")
 
     /**
-     * Active (non-archived) sessions. The server keeps archived sessions in `GET /session`
-     * forever — its only archive marker is `time.archived` on each entry — so the filter lives
-     * here; every chat list the app shows is fed from this one method.
+     * Active (non-archived) sessions matching [directory] exactly. The server keeps archived
+     * sessions in `GET /session` forever — its only archive marker is `time.archived` on each
+     * entry — so [activeSessions] filters them out for every chat list.
      */
     override suspend fun sessions(directory: String?): List<OpenCodeSession> =
-        getList<OpenCodeSession>("session", query("directory" to directory)).filter { it.time.archived == null }
+        activeSessions(getList<OpenCodeSession>("session", query("directory" to directory)))
+
+    /** Active sessions of the project rooted at [directory], including chats in its subfolders (issue #458). */
+    override suspend fun projectSessions(directory: String): List<OpenCodeSession> =
+        activeSessions(
+            getList<OpenCodeSession>(
+                "session",
+                query(
+                    "directory" to directory,
+                    "scope" to "project",
+                    "limit" to PROJECT_SESSION_LIMIT,
+                ),
+            ),
+        )
+
+    private fun activeSessions(sessions: List<OpenCodeSession>): List<OpenCodeSession> = sessions.filter { it.time.archived == null }
 
     override suspend fun session(sessionId: String): OpenCodeSession = get("session/${encodePath(sessionId)}")
 
@@ -766,6 +781,13 @@ class OpenCodeApiClient(
         private const val PROVIDER_AUTH_TIMEOUT_MINUTES = 6L
         private const val GLOBAL_EVENT_PATH = "global/event"
         private const val INSTANCE_EVENT_PATH = "event"
+
+        /**
+         * The server returns only the newest 100 sessions by default. A project-wide request spends
+         * that budget across every folder, subagent and archived session of the project, so chats
+         * at the root would be pushed out; ask for ten times as many.
+         */
+        private const val PROJECT_SESSION_LIMIT = "1000"
         private val GLOBAL_EVENT_UNSUPPORTED_CODES = setOf(400, 404, 405, 501)
 
         val defaultJson: Json =

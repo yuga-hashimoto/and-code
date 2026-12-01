@@ -867,6 +867,7 @@
     <string name="chat_error_zen_free_tier_action">打开提供方</string>
     <string name="chat_copy_code">复制代码</string>
     <string name="chat_code_copied">代码已复制</string>
+    <string name="chat_text_shortened_for_display">文本已缩短以供显示</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -891,6 +892,7 @@
     <string name="attach_gallery">Gallery</string>
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="attachment_binary_not_readable">模型无法读取这些二进制文件，因此未附加：%1$s</string>
     <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
@@ -1048,6 +1050,7 @@
     <string name="claude_error_submit_code">无法提交代码</string>
     <string name="claude_error_install_failed">Claude Code 安装失败</string>
     <string name="claude_error_update_failed">Claude Code 更新失败</string>
+    <string name="claude_error_not_signed_in">Claude Code 已退出登录。请在设置的 Claude Code 部分登录。</string>
     <string name="claude_error_process_exited">Claude Code 在完成本轮前退出（%1$s）</string>
     <string name="codex_error_not_installed">Codex 未安装</string>
     <string name="codex_error_install_failed">Codex 安装失败</string>

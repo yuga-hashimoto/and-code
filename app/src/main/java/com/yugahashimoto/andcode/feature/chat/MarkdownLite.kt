@@ -159,19 +159,23 @@ object MarkdownLite {
     internal fun parseInline(text: String): List<MarkdownInline> {
         val result = mutableListOf<MarkdownInline>()
         var lastIndex = 0
-        for (match in inlineRegex.findAll(text)) {
-            if (match.range.first > lastIndex) {
-                result += MarkdownInline.Plain(text.substring(lastIndex, match.range.first))
+        // One Matcher for the whole string rather than Regex.findAll, which allocates a new Matcher
+        // for every match. On Android each Matcher construction copies the input into ICU, so a
+        // long message with many inline spans became O(length x matches) on the main thread.
+        val matcher = inlineRegex.toPattern().matcher(text)
+        while (matcher.find()) {
+            if (matcher.start() > lastIndex) {
+                result += MarkdownInline.Plain(text.substring(lastIndex, matcher.start()))
             }
-            val code = match.groups[1]?.value
-            val bold = match.groups[2]?.value
-            val strike = match.groups[3]?.value
-            val imageAlt = match.groups[4]?.value
-            val imageUrl = match.groups[5]?.value
-            val linkText = match.groups[6]?.value
-            val linkUrl = match.groups[7]?.value
-            val italic = match.groups[8]?.value
-            val bareUrl = match.groups[9]?.value
+            val code = matcher.group(1)
+            val bold = matcher.group(2)
+            val strike = matcher.group(3)
+            val imageAlt = matcher.group(4)
+            val imageUrl = matcher.group(5)
+            val linkText = matcher.group(6)
+            val linkUrl = matcher.group(7)
+            val italic = matcher.group(8)
+            val bareUrl = matcher.group(9)
             when {
                 code != null -> result += MarkdownInline.Code(code)
                 bold != null -> result += MarkdownInline.Bold(parseInline(bold))
@@ -187,7 +191,7 @@ object MarkdownLite {
                     }
                 }
             }
-            lastIndex = match.range.last + 1
+            lastIndex = matcher.end()
         }
         if (lastIndex < text.length) {
             result += MarkdownInline.Plain(text.substring(lastIndex))

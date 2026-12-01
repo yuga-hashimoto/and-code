@@ -55,6 +55,8 @@ class RemoteOpenCodeBackend(
 
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> = client.sessions(directory)
 
+    override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = client.projectSessions(directory)
+
     override suspend fun session(sessionId: String): OpenCodeSession = client.session(sessionId)
 
     override suspend fun createSession(

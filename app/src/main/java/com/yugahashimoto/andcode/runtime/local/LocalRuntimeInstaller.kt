@@ -290,12 +290,24 @@ class LocalRuntimeInstaller(
         }
 
     /** Metadata of the active install, without requiring the command suite to be extractable. */
-    fun installedMetadata(): LocalRuntimeMetadata? =
-        accessCoordinator.read {
-            val metadataFile = File(runtimeDirectory, METADATA_FILE)
-            if (!metadataFile.isFile) return@read null
-            runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull()
-        }
+    fun installedMetadata(): LocalRuntimeMetadata? = accessCoordinator.read { readInstalledMetadataUnlocked() }
+
+    /**
+     * The same metadata read without the runtime access lock.
+     *
+     * Startup's onboarding check runs synchronously on main and only asks which agents exist, so it
+     * must not park behind a thread holding the coordinator's write lock. A read that lands in the
+     * middle of a rewrite or swap of the file parses as null, the same answer as no install, which
+     * is acceptable for that hint only. Anything that needs a consistent view of the active
+     * environment must use [installedMetadata].
+     */
+    fun installedMetadataSnapshot(): LocalRuntimeMetadata? = readInstalledMetadataUnlocked()
+
+    private fun readInstalledMetadataUnlocked(): LocalRuntimeMetadata? {
+        val metadataFile = File(runtimeDirectory, METADATA_FILE)
+        if (!metadataFile.isFile) return null
+        return runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull()
+    }
 
     /** Records [agent] as provisioned, so a later reinstall keeps it. */
     fun recordAgent(agent: LocalAgent) {

@@ -32,6 +32,7 @@ import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -676,6 +677,12 @@ class ChatViewModel(
     /** The user's saved send behavior ("interrupt" or "queue"), read when the ViewModel starts. */
     private val initialSendBehavior: String = "interrupt",
     /**
+     * The active runtime's model catalogue, or null when it cannot be tied to this chat's runtime.
+     * Read at the moment a transcript is restored because a model that a newer runtime no longer
+     * offers would otherwise be sent on the next prompt and fail with `ProviderModelNotFoundError`.
+     */
+    private val runtimeCatalogue: () -> RuntimeModelCatalogue? = { null },
+    /**
      * Whether a session already has a run in flight, learned from the app's activity store.
      *
      * Opening such a chat used to leave [ChatUiState.isRunning] false, so a send there was treated
@@ -1182,6 +1189,8 @@ class ChatViewModel(
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
                         )
                     }
+                    // A transcript can name a model its provider no longer offers.
+                    revalidateModelSelection()
                     refreshContextUsage(sessionId)
                 }
                 .onFailure { error ->
@@ -1190,6 +1199,45 @@ class ChatViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * Replaces a selection the runtime's catalogue no longer lists. A history load can race the
+     * catalogue, so this runs after the load and again from the UI when the catalogue settles. Only
+     * a catalogue that belongs to this runtime and is not refreshing proves a model is gone.
+     */
+    fun revalidateModelSelection() {
+        val state = _uiState.value
+        val catalogue = runtimeCatalogue() ?: return
+        val corrected =
+            selectionAfterCatalogueValidation(
+                selection = ModelSelection(state.selectedProviderId, state.selectedModelId),
+                runtimeId = backend?.id,
+                isOpenCodeRuntime = supportsCatalogueModelValidation(),
+                catalogue = catalogue,
+            ) ?: return
+        val model =
+            catalogue.providers.all
+                .firstOrNull { it.id == corrected.providerId }
+                ?.models
+                ?.get(corrected.modelId)
+        // Through selectConfiguration so the old model's reasoning variant and context limit go too.
+        selectConfiguration(
+            corrected.providerId,
+            corrected.modelId,
+            state.selectedAgentId,
+            contextLimit = model?.limit?.context ?: 0L,
+        )
+    }
+
+    /**
+     * OpenCode is the runtime whose catalogue lists every model it accepts. Claude Code, Codex and
+     * Antigravity have their own fixed selections, and a plain test/remote backend has no target to
+     * ask, so it counts as remote OpenCode.
+     */
+    private fun supportsCatalogueModelValidation(): Boolean {
+        val target = backend as? RuntimeTarget ?: return true
+        return target.agent == null || target.agent == LocalAgent.OPEN_CODE
     }
 
     /** Opens a subagent session started by the open chat, remembering the session to return to. */
