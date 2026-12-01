@@ -154,7 +154,10 @@ class TerminalViewModel(
         val status = _state.value.status
         if (status != TerminalStatus.EXITED && status != TerminalStatus.FAILED) return
         // The old shell may have stopped mid-line; the new prompt starts on a line of its own.
-        receive("\r\n")
+        publish {
+            resetScrollRegion()
+            feed("\r\n")
+        }
         start()
     }
 
@@ -241,6 +244,8 @@ class TerminalViewModel(
      * bring the cleared text back).
      */
     private fun publish(change: AnsiTerminalEmulator.() -> Unit) {
+        var replies = ""
+        var replyTo: TerminalSession? = null
         val probeToStart =
             synchronized(lock) {
                 val terminal = emulator ?: return
@@ -253,11 +258,15 @@ class TerminalViewModel(
                         Log.w(TAG, "Terminal output could not be interpreted", e)
                         return
                     }
+                replies = terminal.takeReplies()
+                replyTo = session
                 _state.update {
                     it.copy(lines = snapshot.lines, cursorRow = snapshot.cursorRow, cursorColumn = snapshot.cursorColumn)
                 }
                 watchForServers(snapshot.lines)
             }
+        // Answers to the program's queries go back as its input, like a real terminal's.
+        if (replies.isNotEmpty()) replyTo?.write(replies)
         // Started outside the lock. It was created, and recorded in [probeJob], inside it, so a close or
         // an exit that comes in between cancels it before it ever runs.
         probeToStart?.start()
