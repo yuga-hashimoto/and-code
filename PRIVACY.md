@@ -31,11 +31,13 @@ you and the AI provider you configure.
   Codex (under `/root/.codex`) keep their own credential stores the same way they would on a desktop
   Linux machine. AndCode does not parse these files, copy their contents into Android app
   preferences, or send them anywhere on its own. It does handle the files in the shared Alpine rootfs
-  in two cases: when it rebuilds the Linux environment (**Settings → Local runtime → Repair and set
-  up again**, or an install such as adding Antigravity) it copies that rootfs's whole `/root`
+  as files. When it rebuilds the Linux environment (**Settings → Local runtime → Repair and set up
+  again**, or an install such as adding Antigravity), it copies that rootfs's whole `/root`
   directory, including the Claude Code and Codex credential files, into the new one and deletes the
-  old one; and the in-app file browser and search can open and show them if you open a workspace under
-  `/root`. Antigravity's Debian rootfs is not copied, so a rebuild signs you out of Antigravity. See
+  old one. The in-app file browser can open and show them from any workspace (move up to `/`, then
+  into `/root`), and file search and editing can reach them when the selected workspace folder
+  contains them. AndCode also checks whether Claude Code's sign-in file exists and when it changed.
+  Antigravity's Debian rootfs is not copied, so a rebuild signs you out of Antigravity. See
   [docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md) for the full flow.
 
 ## 2. API keys, connection passwords, and GitHub tokens
@@ -75,10 +77,13 @@ Each provider's own privacy policy and terms of service apply to that traffic �
 - **Built-in MCP servers.** AndCode automatically registers three Model Context Protocol (MCP)
   servers of its own — `and-code-browser`, `and-code-schedule`, and `and-code-settings` — in the
   OpenCode, Claude Code, and Antigravity configurations inside the on-device runtime (not Codex's),
-  when it sets up the runtime and when the local runtime starts. They are programs that run inside
-  the sandbox and talk to the AndCode app on your device: through them an agent can drive the in-app
-  browser, manage schedules, change app settings, and register or remove MCP servers. A page the
-  agent opens in the browser is loaded from its website.
+  when it sets up the runtime and when the local runtime starts (Antigravity gets `and-code-settings`
+  only at such a start). They are programs that run inside the sandbox and talk to the AndCode app on
+  your device: through them an agent can open web pages in the in-app browser, manage schedules,
+  change app settings, and register or remove MCP servers. A page opened in the browser is loaded
+  from its website. The browser server can also operate pages — navigate, click, type, take
+  screenshots, and attach files from your device storage to them — but only if you turn on **Let the
+  agent control the Guest Browser** (off by default; the settings server cannot change it).
 - **Other MCP servers.** If you add an MCP server (local command or remote URL) in **Settings →
   Agents → (agent) → MCP servers**, the agent CLI or OpenCode server it is added to starts or
   contacts it. An agent can also register a server through the built-in settings server, and a CLI

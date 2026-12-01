@@ -56,8 +56,8 @@ that implement each flow, not from how the feature is expected to behave.
 - **What AndCode does not read:** the contents of an already-existing `auth.json` beyond what it
   needs to merge in the managed provider keys from path 1 above (it also
   [copies the file, or shows it to you](#credential-files-rebuilds-and-file-browsing), without
-  parsing it); for a remote server, AndCode never reads that server's on-disk credential files at
-  all.
+  parsing it); for a remote server, AndCode does not open that server's on-disk credential files on
+  its own, though if you browse to one in the file browser it shows what the server returns.
 - **Prompt/response data flow:** typed directly between the Android app and the OpenCode server
   (local loopback or your remote host) over HTTP/SSE; from there, OpenCode talks to whatever model
   provider you configured. No AndCode-operated server is in this path.
@@ -261,10 +261,13 @@ credential files as files:
 - **Antigravity is not carried over.** The Debian rootfs's `/root` is not copied. The new Debian
   rootfs starts without the sign-in token and the old one is deleted, so you have to sign in to
   Antigravity again after a rebuild.
-- **Browsing files.** For Claude Code, Codex and Antigravity, the app's file browser and file search
-  read the Alpine rootfs directly (`ClaudeWorkspaceFiles`). If you open a workspace under `/root`,
-  they list, open and search whatever is there, credential files included. For OpenCode the same
-  screens ask the OpenCode server.
+- **Browsing files.** The app's file browser is not limited to the workspace: from any workspace you
+  can move up to `/` and into `/root`, and open whatever is there, credential files included. File
+  search and editing work only inside the selected workspace folder, so they can reach these files
+  when that folder contains them (for example `/root`). For Claude Code, Codex and Antigravity these
+  screens read the Alpine rootfs directly (`ClaudeWorkspaceFiles`), so Antigravity's token in the
+  Debian rootfs does not appear there. For OpenCode, listing, opening and search ask the OpenCode
+  server, while editing a file of the local runtime reads and writes it directly on the device.
 
 ## Release and update lookups
 
