@@ -9,6 +9,7 @@ import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.followUpPrompt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +66,7 @@ class InboxViewModel(
                         sessions = sessions,
                         activity = events,
                         selectedRuntimeId = selected?.id,
+                        parentOf = activity::parentOf,
                         hidden = hiddenIds,
                     ),
             )
@@ -95,8 +97,16 @@ class InboxViewModel(
         // The screen opens such a chat instead; see InboxChat.canReply.
         if (message.isEmpty() || !chat.canReply) return
         act(chat.sessionId, InboxFailure.REPLY, chat.runtimeId) { backend ->
-            backend.sendMessage(chat.sessionId, followUpPrompt(backend, chat.sessionId, message))
+            // Running before the send, as the chat itself does: a short turn can finish before the
+            // send returns, and marking it afterwards would put a finished chat back to running.
             activity.markSessionRunning(chat.sessionId)
+            try {
+                backend.sendMessage(chat.sessionId, followUpPrompt(backend, chat.sessionId, message))
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                activity.markSessionFinished(chat.sessionId, unread = true)
+                throw error
+            }
         }
     }
 

@@ -7,8 +7,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 const val FOLLOW_UP_LOOKUP_TIMEOUT_MS = 3_000L
 
 /**
- * A prompt that continues [sessionId] from outside the chat screen - a reply from the notification
- * shade or the inbox - with the agent and model the chat's last prompt used.
+ * A prompt that continues [sessionId] from outside the chat screen - a reply from the inbox - with
+ * the agent and model the chat's last prompt used.
  *
  * Without them OpenCode falls back to its default agent, so answering a chat that runs the
  * read-only `plan` agent would run this one turn with a writing agent. Global settings are no

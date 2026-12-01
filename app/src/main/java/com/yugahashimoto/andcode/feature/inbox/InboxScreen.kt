@@ -40,7 +40,7 @@ import com.yugahashimoto.andcode.ui.theme.Spacing
 /**
  * One place for every chat that wants something, across all agents - in the manner of the task
  * inboxes of desktop agent apps. Approvals come first with their buttons right on the card, then
- * runs in progress with what each is doing and a Stop, then chats that finished unread with a
+ * runs in progress with a Stop, then chats that finished unread with a
  * reply box, so most answers never need the chat itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)

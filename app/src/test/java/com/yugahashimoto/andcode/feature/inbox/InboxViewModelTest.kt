@@ -4,6 +4,8 @@ import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptRequest
@@ -126,6 +128,79 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `a subagent seen only on the event stream is filed under its parent, not listed as its own chat`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.activity.markSessionRunning("s1")
+            f.target.events.emit(OpenCodeEvent.SessionCreated(OpenCodeSession(id = "child", parentId = "s1")))
+            f.target.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest("p1", "child", "bash")))
+            advanceUntilIdle()
+
+            val content = f.viewModel.state.value.content
+            assertEquals(listOf("s1"), content.approvals.map { it.chat.sessionId })
+            assertTrue("the parent waits on the approval, so it is not also running", content.running.isEmpty())
+            assertEquals(1, content.needsYou)
+        }
+
+    @Test
+    fun `a reply carries the agent and model of the chat's last prompt, and still goes out without them`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.messages =
+                listOf(
+                    OpenCodeMessage(
+                        OpenCodeMessageInfo(
+                            id = "m1",
+                            sessionId = "s1",
+                            role = "user",
+                            agent = "plan",
+                            model = OpenCodeModelReference("anthropic", "claude-sonnet"),
+                        ),
+                    ),
+                    OpenCodeMessage(OpenCodeMessageInfo(id = "m2", sessionId = "s1", role = "assistant", agent = "build")),
+                )
+
+            f.viewModel.reply(chat, "go on")
+            advanceUntilIdle()
+            val sent = f.target.prompts.single().second
+            assertEquals("plan", sent.agent)
+            assertEquals("anthropic", sent.providerId)
+            assertEquals("claude-sonnet", sent.modelId)
+
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            f.target.messagesFail = true
+            f.viewModel.reply(f.viewModel.state.value.content.finished.single(), "and again")
+            advanceUntilIdle()
+            val fallback = f.target.prompts.last().second
+            assertEquals("and again", fallback.text)
+            assertEquals(null, fallback.agent)
+        }
+
+    @Test
+    fun `a reply that fails to go out puts the chat back under finished`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.sendFails = true
+
+            f.viewModel.reply(chat, "hello")
+            advanceUntilIdle()
+
+            assertEquals(InboxFailure.REPLY, f.viewModel.state.value.failure)
+            assertTrue(f.viewModel.state.value.content.running.isEmpty())
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.finished.map { it.sessionId })
+        }
+
+    @Test
     fun `stop ends the run at once and asks the runtime to abort`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
@@ -181,6 +256,9 @@ class InboxViewModelTest {
         val prompts = mutableListOf<Pair<String, PromptRequest>>()
         val aborted = mutableListOf<String>()
         var acceptAnswers = true
+        var messages: List<OpenCodeMessage> = emptyList()
+        var messagesFail = false
+        var sendFails = false
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "1.0"))
 
@@ -196,7 +274,10 @@ class InboxViewModelTest {
             directory: String?,
         ): OpenCodeSession = error("unused")
 
-        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = emptyList()
+        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+            check(!messagesFail) { "transcript unreadable" }
+            return messages
+        }
 
         override suspend fun listProviders(): ProviderCatalog = ProviderCatalog()
 
@@ -208,6 +289,7 @@ class InboxViewModelTest {
             sessionId: String,
             request: PromptRequest,
         ) {
+            check(!sendFails) { "send refused" }
             prompts += sessionId to request
         }
 
