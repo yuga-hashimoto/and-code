@@ -61,6 +61,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.SyntaxTheme
 import com.yugahashimoto.andcode.ui.theme.syntaxThemeFor
@@ -136,6 +138,9 @@ fun CodeViewerScreen(
     }
 
     LaunchedEffect(searchQuery) { currentMatch = -1 }
+    val haptics = rememberHaptics()
+    LaunchedEffect(state.savedCount) { if (state.savedCount > 0) haptics.perform(HapticEvent.CONFIRM) }
+    LaunchedEffect(state.editError) { if (state.editError != null) haptics.perform(HapticEvent.REJECT) }
 
     // Leaving with edits that were never saved would lose them without a word, so both the system
     // back gesture and the toolbar's back arrow stop for a confirmation first. While the save is in

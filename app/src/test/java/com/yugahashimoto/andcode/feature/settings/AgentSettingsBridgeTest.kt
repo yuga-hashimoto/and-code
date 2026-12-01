@@ -104,6 +104,14 @@ class AgentSettingsBridgeTest {
     }
 
     @Test
+    fun `an agent can turn haptic feedback off`() {
+        val store = FakeStore()
+        val response = call(bridge(store), "set", JSONObject().put("key", "hapticsEnabled").put("value", false))
+        assertTrue(response.toString(), response.getBoolean("ok"))
+        assertEquals(listOf("hapticsEnabled" to false), store.writes)
+    }
+
+    @Test
     fun `set rejects invalid values and unknown keys without writing`() {
         val store = FakeStore()
         val bridge = bridge(store)

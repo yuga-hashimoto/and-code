@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.HorizontalDivider
@@ -121,6 +122,8 @@ fun SettingsScreenV2(
     onCodeFontSizeChange: (Int) -> Unit = {},
     syntaxTheme: String = "one-dark",
     onSyntaxThemeChange: (String) -> Unit = {},
+    hapticsEnabled: Boolean = true,
+    onHapticsEnabledChange: (Boolean) -> Unit = {},
     isTablet: Boolean = false,
     toolCallDetailLevel: String = "detailed",
     onToolCallDetailLevelChange: (String) -> Unit = {},
@@ -237,6 +240,14 @@ fun SettingsScreenV2(
                     title = stringResource(R.string.syntax_theme_row),
                     value = syntaxTheme,
                     onClick = { showSyntaxThemeDialog = true },
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    icon = Icons.Default.Vibration,
+                    title = stringResource(R.string.haptics_row),
+                    subtitle = stringResource(R.string.haptics_row_description),
+                    checked = hapticsEnabled,
+                    onCheckedChange = onHapticsEnabledChange,
                 )
             }
 

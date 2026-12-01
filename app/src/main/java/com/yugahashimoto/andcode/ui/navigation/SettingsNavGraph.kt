@@ -106,6 +106,8 @@ fun NavGraphBuilder.settingsNavGraph(
             codeFontSize = preferences().codeFontSize,
             onCodeFontSizeChange = { appPreferences.setCodeFontSize(it) },
             syntaxTheme = preferences().syntaxTheme,
+            hapticsEnabled = preferences().hapticsEnabled,
+            onHapticsEnabledChange = appPreferences::setHapticsEnabled,
             onSyntaxThemeChange = { appPreferences.setSyntaxTheme(it) },
             toolCallDetailLevel = preferences().toolCallDetailLevel,
             onToolCallDetailLevelChange = { appPreferences.setToolCallDetailLevel(it) },
