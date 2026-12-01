@@ -34,7 +34,14 @@ tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
 tasks.register<io.gitlab.arturbosch.detekt.Detekt>("detektPlaySources") {
     setSource(files("app/src/main/java", "app/src/play/java", "app/src/play/kotlin"))
     include("**/*.kt", "**/*.kts")
-    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    // detekt merges config files in order, so the Play-only overlay wins for the naming rule
+    // without changing the shared config used by the GitHub and F-Droid tasks.
+    config.setFrom(
+        files(
+            "$rootDir/config/detekt/detekt.yml",
+            "$rootDir/config/detekt/play-detekt.yml",
+        ),
+    )
     baseline.set(file("$rootDir/config/detekt/play-baseline.xml"))
     buildUponDefaultConfig = true
 }

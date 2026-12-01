@@ -1,0 +1,11 @@
+# Play-only overlay for the shared detekt config.
+#
+# The shared config permits PascalCase top-level constants, while ktlint (and Kotlin's own
+# convention) requires UPPER_SNAKE_CASE for `const val`. Play needs both forms to be valid, so
+# accept either here without relaxing the naming rule for the GitHub and F-Droid builds.
+naming:
+  TopLevelPropertyNaming:
+    # [A-Z][A-Za-z0-9]* keeps the shared PascalCase names working;
+    # [A-Z][A-Z0-9_]* allows the conventional UPPER_SNAKE_CASE constant names.
+    # A mixed-case name containing an underscore matches neither branch.
+    constantPattern: "(?:[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9_]*)"
