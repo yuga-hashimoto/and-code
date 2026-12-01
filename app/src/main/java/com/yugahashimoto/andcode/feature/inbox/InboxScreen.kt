@@ -113,7 +113,7 @@ fun InboxScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
                         ChatLine(approval.chat, onOpen = { onOpen(approval.chat) })
-                        val busy = approval.request.id in state.busyIds
+                        val busy = approval.request.id in state.answeringIds
                         val sendingLabel = stringResource(R.string.inbox_sending)
                         Box(
                             modifier =
@@ -140,7 +140,7 @@ fun InboxScreen(
                 items(content.running, key = { "r-${it.chat.sessionId}" }) { run ->
                     RunningRow(
                         run = run,
-                        stopping = run.chat.sessionId in state.busyIds,
+                        stopping = run.chat.sessionId in state.stoppingIds,
                         onOpen = { onOpen(run.chat) },
                         onStop = { onStop(run.chat) },
                         modifier = Modifier.animateItem(),
@@ -159,7 +159,7 @@ fun InboxScreen(
                     FinishedRow(
                         chat = chat,
                         relativeTime = relativeTime,
-                        sending = chat.sessionId in state.busyIds,
+                        sending = chat.sessionId in state.sendingIds,
                         replyFailed = state.failure == InboxFailure.REPLY,
                         onOpen = { onOpen(chat) },
                         onReply = { text -> onReply(chat, text) },

@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -89,7 +90,7 @@ class InboxViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("p2"), f.viewModel.state.value.content.approvals.map { it.request.id })
             assertEquals(InboxFailure.APPROVAL, f.viewModel.state.value.failure)
-            assertTrue(f.viewModel.state.value.busyIds.isEmpty())
+            assertTrue(f.viewModel.state.value.answeringIds.isEmpty())
         }
 
     @Test
@@ -201,6 +202,31 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `a chat can be stopped while its reply is still going out`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            val gate = CompletableDeferred<Unit>()
+            f.target.sendGate = gate
+
+            f.viewModel.reply(chat, "hello")
+            advanceUntilIdle()
+            assertEquals(setOf("s1"), f.viewModel.state.value.sendingIds)
+            assertTrue(f.viewModel.state.value.stoppingIds.isEmpty())
+
+            f.viewModel.stop(f.viewModel.state.value.content.running.single().chat)
+            advanceUntilIdle()
+            assertEquals(listOf("s1"), f.target.aborted)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(f.viewModel.state.value.sendingIds.isEmpty())
+        }
+
+    @Test
     fun `stop ends the run at once and asks the runtime to abort`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
@@ -259,6 +285,7 @@ class InboxViewModelTest {
         var messages: List<OpenCodeMessage> = emptyList()
         var messagesFail = false
         var sendFails = false
+        var sendGate: CompletableDeferred<Unit>? = null
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "1.0"))
 
@@ -290,6 +317,7 @@ class InboxViewModelTest {
             request: PromptRequest,
         ) {
             check(!sendFails) { "send refused" }
+            sendGate?.await()
             prompts += sessionId to request
         }
 

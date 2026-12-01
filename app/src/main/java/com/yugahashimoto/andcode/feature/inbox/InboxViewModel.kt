@@ -23,8 +23,12 @@ enum class InboxFailure { APPROVAL, STOP, REPLY }
 
 data class InboxUiState(
     val content: InboxContent = InboxContent(),
-    /** Approvals and chats with an answer, a stop or a reply in flight, so their buttons wait. */
-    val busyIds: Set<String> = emptySet(),
+    /** Approvals with an answer in flight, so their buttons wait. */
+    val answeringIds: Set<String> = emptySet(),
+    /** Chats with a stop in flight. */
+    val stoppingIds: Set<String> = emptySet(),
+    /** Chats with a reply in flight. Kept apart from [stoppingIds] so a chat can be stopped while it sends. */
+    val sendingIds: Set<String> = emptySet(),
     val failure: InboxFailure? = null,
 )
 
@@ -122,8 +126,8 @@ class InboxViewModel(
         runtimeId: String?,
         block: suspend (OpenCodeBackend) -> Unit,
     ) {
-        if (id in actions.value.busyIds) return
-        actions.update { it.copy(busyIds = it.busyIds + id, failure = null) }
+        if (id in actions.value.busyFor(failure)) return
+        actions.update { it.withBusy(failure, it.busyFor(failure) + id).copy(failure = null) }
         viewModelScope.launch {
             val result =
                 runCatching {
@@ -137,11 +141,27 @@ class InboxViewModel(
                     block(backend)
                 }
             actions.update { current ->
-                current.copy(
-                    busyIds = current.busyIds - id,
-                    failure = if (result.isFailure) failure else current.failure,
-                )
+                current
+                    .withBusy(failure, current.busyFor(failure) - id)
+                    .copy(failure = if (result.isFailure) failure else current.failure)
             }
         }
     }
 }
+
+private fun InboxUiState.busyFor(action: InboxFailure): Set<String> =
+    when (action) {
+        InboxFailure.APPROVAL -> answeringIds
+        InboxFailure.STOP -> stoppingIds
+        InboxFailure.REPLY -> sendingIds
+    }
+
+private fun InboxUiState.withBusy(
+    action: InboxFailure,
+    ids: Set<String>,
+): InboxUiState =
+    when (action) {
+        InboxFailure.APPROVAL -> copy(answeringIds = ids)
+        InboxFailure.STOP -> copy(stoppingIds = ids)
+        InboxFailure.REPLY -> copy(sendingIds = ids)
+    }
