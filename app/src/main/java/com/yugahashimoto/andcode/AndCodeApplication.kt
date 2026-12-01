@@ -551,7 +551,8 @@ class AndCodeApplication : Application() {
             )
         // Publish a newly fetched Claude Code model list as soon as the background exchange
         // finishes, so an already-open picker updates without waiting for the next tap. An empty
-        // list matters too: signing out clears the cache so the picker can fall back to the aliases.
+        // list matters too: signing out clears the cache, and the refreshed picker drops the old
+        // account's models (showing the aliases until the signed-out list has been fetched).
         applicationScope.launch {
             claudeCodeRuntime.availableModels().drop(1).collect {
                 if (runtimeRegistry.selected.value?.id == claudeCodeTarget.id) {

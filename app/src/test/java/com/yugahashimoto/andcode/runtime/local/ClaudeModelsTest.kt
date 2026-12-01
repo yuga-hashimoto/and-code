@@ -169,6 +169,17 @@ class ClaudeModelsTest {
     }
 
     @Test
+    fun `names a versionless model by the id learned from runs when the list gives none`() {
+        val catalog =
+            ClaudeModels.catalog(
+                resolved = mapOf("sonnet" to "claude-sonnet-5-5"),
+                fetched = listOf(ClaudeModelInfo("sonnet", "Sonnet")),
+            )
+
+        assertEquals("claude-sonnet-5-5", catalog.all.single().models.getValue("sonnet").name)
+    }
+
+    @Test
     fun `falls back to alias list and resolved names when nothing is cached`() {
         val catalog =
             ClaudeModels.catalog(

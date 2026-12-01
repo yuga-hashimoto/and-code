@@ -156,7 +156,7 @@ object ClaudeModels {
                     OpenCodeModel(
                         id = entry.value,
                         providerId = PROVIDER_ID,
-                        name = modelName(entry),
+                        name = modelName(entry, resolved),
                         variants = variants,
                     ),
                 )
@@ -211,12 +211,16 @@ object ClaudeModels {
      * The picker name for a fetched entry.
      *
      * A versionless display name such as "Opus" says nothing a user can tell apart from another
-     * Opus, so the CLI's own full id is more useful when it provides one. Entries that already name
-     * a version keep that friendlier name, and `default` is a deliberate label rather than a model.
+     * Opus, so the CLI's own full id is more useful when it provides one, or the id learned from
+     * runs when it does not. Entries that already name a version keep that friendlier name, and
+     * `default` is a deliberate label rather than a model.
      */
-    private fun modelName(entry: ClaudeModelInfo): String =
+    private fun modelName(
+        entry: ClaudeModelInfo,
+        resolved: Map<String, String>,
+    ): String =
         if (entry.value != DEFAULT_ALIAS && entry.displayName.none { it.isDigit() }) {
-            entry.resolvedModel ?: entry.displayName
+            entry.resolvedModel ?: resolved[entry.value] ?: entry.displayName
         } else {
             entry.displayName
         }

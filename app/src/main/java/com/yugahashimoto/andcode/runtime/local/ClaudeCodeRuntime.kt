@@ -954,7 +954,9 @@ class ClaudeCodeRuntime(
         const val TITLE_MAX_LENGTH = 60
         const val TITLE_TIMEOUT_SECONDS = 45L
         const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
-        const val MODEL_LIST_TIMEOUT_MILLIS = 25_000L
+
+        /** As long as `auth status` is given: a slow phone starts PRoot and the CLI in its own time. */
+        const val MODEL_LIST_TIMEOUT_MILLIS = 60_000L
         const val INTERRUPTED_TOOL_ERROR = "Claude Code session ended before the tool result was received"
 
         /** How often a live session's parked permission requests are looked for. */
