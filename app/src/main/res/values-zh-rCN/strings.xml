@@ -719,7 +719,7 @@
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">语法高亮主题</string>
     <string name="haptics_row">触感反馈</string>
-    <string name="haptics_row_description">在发送、批准和长按时轻微震动</string>
+    <string name="haptics_row_description">发送、批准、保存、置顶和长按时轻微振动</string>
     <string name="syntax_theme_dialog_title">选择语法主题</string>
     <string name="usage_row">用量</string>
     <string name="font_size_dialog_title">字体大小</string>

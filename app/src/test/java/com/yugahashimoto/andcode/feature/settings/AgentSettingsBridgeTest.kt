@@ -34,6 +34,7 @@ class AgentSettingsBridgeTest {
                 when (key) {
                     "theme" -> prefs.copy(theme = value as String)
                     "uiFontSize" -> prefs.copy(uiFontSize = value as Int)
+                    "hapticsEnabled" -> prefs.copy(hapticsEnabled = value as Boolean)
                     "favoriteModelKeys" -> prefs.copy(favoriteModelKeys = (value as List<*>).map { it.toString() }.toSet())
                     "ttsOpenAiApiKey" -> prefs.copy(ttsOpenAiApiKey = value as String)
                     else -> prefs

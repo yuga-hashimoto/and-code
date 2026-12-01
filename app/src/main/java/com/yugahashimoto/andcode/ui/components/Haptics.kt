@@ -8,7 +8,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 
-/** Whether the user left haptic feedback on in Settings → Appearance. Provided by AndCodeApp. */
+/** Whether the user left haptic feedback on in Settings → Appearance. Provided by MainActivity. */
 val LocalHapticsEnabled = compositionLocalOf { true }
 
 enum class HapticEvent {

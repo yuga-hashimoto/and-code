@@ -637,7 +637,7 @@
     <string name="code_font_size_row">Code font size</string>
     <string name="syntax_theme_row">Syntax theme</string>
     <string name="haptics_row">Haptic feedback</string>
-    <string name="haptics_row_description">Vibrate gently on send, approvals and long-presses</string>
+    <string name="haptics_row_description">Vibrate gently on send, approvals, saves, pins and long-presses</string>
     <string name="syntax_theme_dialog_title">Select syntax theme</string>
     <string name="usage_row">Usage</string>
     <string name="font_size_dialog_title">Font size</string>

@@ -322,11 +322,20 @@ class CodeViewerViewModelTest {
             viewModel.save()
             advanceUntilIdle()
             assertTrue(viewModel.state.value.editError != null)
+            assertEquals(1, viewModel.state.value.editFailureCount)
 
             viewModel.updateDraft("A=3\n")
 
             assertNull(viewModel.state.value.editError)
             assertEquals("A=3\n", viewModel.state.value.draft)
+
+            viewModel.save()
+            advanceUntilIdle()
+            assertEquals(
+                "the same refusal again is a new failure, even with the same message",
+                2,
+                viewModel.state.value.editFailureCount,
+            )
         }
 
     @Test

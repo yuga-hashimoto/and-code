@@ -725,7 +725,7 @@
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Thème de syntaxe</string>
     <string name="haptics_row">Retour haptique</string>
-    <string name="haptics_row_description">Vibrer légèrement à l’envoi, aux validations et aux appuis longs</string>
+    <string name="haptics_row_description">Vibre légèrement à l’envoi, aux approbations, aux enregistrements, aux épinglages et aux appuis longs</string>
     <string name="syntax_theme_dialog_title">Choisir le thème de syntaxe</string>
     <string name="usage_row">Utilisation</string>
     <string name="font_size_dialog_title">Taille de police</string>

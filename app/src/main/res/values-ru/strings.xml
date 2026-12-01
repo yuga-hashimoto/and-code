@@ -728,7 +728,7 @@
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Тема синтаксиса</string>
     <string name="haptics_row">Тактильная отдача</string>
-    <string name="haptics_row_description">Лёгкая вибрация при отправке, подтверждениях и долгих нажатиях</string>
+    <string name="haptics_row_description">Лёгкая вибрация при отправке, подтверждении, сохранении, закреплении и долгом нажатии</string>
     <string name="syntax_theme_dialog_title">Выбрать тему синтаксиса</string>
     <string name="usage_row">Использование</string>
     <string name="font_size_dialog_title">Размер шрифта</string>
