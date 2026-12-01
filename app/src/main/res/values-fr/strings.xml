@@ -1292,4 +1292,16 @@
     <string name="rate_limit_resets_at">Réinitialisation %1$s</string>
     <string name="rate_limit_empty_refreshable">Aucune donnée d\'utilisation pour le moment. Appuyez sur actualiser.</string>
     <string name="rate_limit_empty_passive">L\'utilisation se met à jour automatiquement après l\'envoi d\'un message.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Discussions parcourues : %1$d sur %2$d</item>
+        <item quantity="many">Discussions parcourues : %1$d sur %2$d</item>
+        <item quantity="other">Discussions parcourues : %1$d sur %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Rechercher « %1$s » dans les messages</string>
+    <string name="message_search_empty_body">Recherche des mots dans ce que vous et les agents avez écrit, dans les discussions de tous les agents, pas seulement dans leurs titres.</string>
+    <string name="message_search_empty_title">Rechercher dans toutes les discussions</string>
+    <string name="message_search_hint">Rechercher dans toutes les discussions</string>
+    <string name="message_search_match_count">Résultats : %1$d</string>
+    <string name="message_search_no_results_body">Aucune discussion ne contient ce texte. Essayez moins de mots ou incluez les discussions archivées.</string>
+    <string name="message_search_no_results_title">Aucun résultat</string>
 </resources>

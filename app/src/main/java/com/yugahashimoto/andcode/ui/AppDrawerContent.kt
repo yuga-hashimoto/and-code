@@ -58,6 +58,8 @@ fun AppDrawerContent(
     onSetPinned: (Set<String>, Boolean) -> Unit = { _, _ -> },
     collapsedSections: Set<String> = emptySet(),
     onToggleSection: (String) -> Unit = {},
+    /** Opens the search across every chat's messages with what was typed in the drawer's search. */
+    onSearchMessages: (String) -> Unit = {},
     drawerOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -204,6 +206,10 @@ fun AppDrawerContent(
                                     }
                                 },
                         )
+                    }
+                    if (searchQuery.isNotBlank() && !selectionMode) {
+                        // Titles are matched below; the full message text is one tap away.
+                        DrawerSearchMessagesRow(query = searchQuery.trim(), onClick = { onSearchMessages(searchQuery.trim()) })
                     }
                     DrawerChatList(
                         recentSessions = recentSessions,

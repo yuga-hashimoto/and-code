@@ -1295,4 +1295,17 @@
     <string name="rate_limit_resets_at">Сброс: %1$s</string>
     <string name="rate_limit_empty_refreshable">Данных пока нет. Нажмите «Обновить», чтобы проверить.</string>
     <string name="rate_limit_empty_passive">Данные обновляются автоматически после отправки сообщения.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Просмотрено чатов: %1$d из %2$d</item>
+        <item quantity="few">Просмотрено чатов: %1$d из %2$d</item>
+        <item quantity="many">Просмотрено чатов: %1$d из %2$d</item>
+        <item quantity="other">Просмотрено чатов: %1$d из %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Искать «%1$s» в сообщениях</string>
+    <string name="message_search_empty_body">Находит слова в том, что написали вы и агенты, во всех чатах всех агентов, а не только в заголовках.</string>
+    <string name="message_search_empty_title">Поиск по всем чатам</string>
+    <string name="message_search_hint">Поиск по всем чатам</string>
+    <string name="message_search_match_count">Совпадений: %1$d</string>
+    <string name="message_search_no_results_body">Ни один чат не содержит этот текст. Попробуйте меньше слов или включите архивные чаты.</string>
+    <string name="message_search_no_results_title">Нет совпадений</string>
 </resources>
