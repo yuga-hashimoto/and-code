@@ -89,6 +89,7 @@ class AnsiTerminalEmulator(
             cursorColumn++
             wrapPending = false
         }
+        if (rows < this.rows) dropBlankLinesBelowCursor(screenRows = rows, most = this.rows - rows)
         this.columns = columns
         this.rows = rows
         cursorColumn = cursorColumn.coerceAtMost(columns - 1)
@@ -97,6 +98,22 @@ class AnsiTerminalEmulator(
         marginTop = 0
         marginBottom = null
         revision++
+    }
+
+    /**
+     * As on xterm, a shorter screen first gives up the blank lines below the cursor, at most as many
+     * as it lost. Pushing them into view instead would leave a cursor near the top of a cleared screen
+     * above it, with nothing but blank rows left to show.
+     */
+    private fun dropBlankLinesBelowCursor(
+        screenRows: Int,
+        most: Int,
+    ) {
+        var remaining = most
+        while (remaining > 0 && lines.size > screenRows && lines.size > cursorRow + 1 && lines.last().isBlank) {
+            lines.removeLast()
+            remaining--
+        }
     }
 
     /**
@@ -534,6 +551,8 @@ class AnsiTerminalEmulator(
         private var styles = IntArray(INITIAL_CAPACITY)
         private var length = 0
         private var cached: StyledLine? = null
+
+        val isBlank: Boolean get() = length == 0
 
         fun write(
             column: Int,

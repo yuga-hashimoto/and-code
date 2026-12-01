@@ -516,4 +516,43 @@ class AnsiTerminalEmulatorTest {
 
         assertEquals(listOf("abcdefgh", "i"), terminal.texts())
     }
+
+    /** A history longer than the screen, then what busybox `clear` sends and a new prompt. */
+    private fun clearedScreen(): AnsiTerminalEmulator {
+        val terminal = emulator(columns = 20, rows = 8)
+        repeat(20) { terminal.feed("line $it\r\n") }
+        terminal.feed("\u001b[H\u001b[J$ ")
+        return terminal
+    }
+
+    @Test
+    fun `a shorter screen keeps the cursor in view after the screen was cleared`() {
+        val terminal = clearedScreen()
+
+        terminal.resize(columns = 20, rows = 4)
+
+        val snapshot = terminal.snapshot()
+        assertTrue(snapshot.cursorRow >= snapshot.lines.size - 4)
+        assertEquals("$ ", snapshot.lines[snapshot.cursorRow].text)
+    }
+
+    @Test
+    fun `a shorter screen gives up only as many blank lines as it lost`() {
+        val terminal = clearedScreen()
+        val before = terminal.texts()
+
+        terminal.resize(columns = 20, rows = 6)
+
+        assertEquals(before.dropLast(2), terminal.texts())
+    }
+
+    @Test
+    fun `a shorter screen never drops text below the cursor`() {
+        val terminal = emulator(columns = 20, rows = 5)
+        terminal.feed("one\r\ntwo\r\nthree\u001b[H")
+
+        terminal.resize(columns = 20, rows = 2)
+
+        assertEquals(listOf("one", "two", "three"), terminal.texts())
+    }
 }

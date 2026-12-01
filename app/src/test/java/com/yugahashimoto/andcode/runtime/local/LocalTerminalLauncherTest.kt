@@ -206,6 +206,40 @@ class LocalTerminalLauncherTest {
         assertEquals(listOf(profile.name), profile.parentFile!!.list()!!.toList())
     }
 
+    @Test
+    fun `does not write the shell profile through a profile directory linked out of the rootfs`() {
+        val rootfs = temporaryFolder.newFolder("linked-rootfs")
+        val outside = temporaryFolder.newFolder("outside-profile")
+        val directory = File(rootfs, LocalTerminalLauncher.SHELL_PROFILE_PATH).parentFile!!
+        directory.parentFile?.mkdirs()
+        java.nio.file.Files.createSymbolicLink(directory.toPath(), outside.toPath())
+
+        LocalTerminalLauncher.installShellProfile(rootfs)
+
+        assertEquals(emptyList<String>(), outside.list()!!.toList())
+    }
+
+    @Test
+    fun `installing the shell profile writes through no link left in its directory`() {
+        val rootfs = temporaryFolder.newFolder("link-files-rootfs")
+        val outside = temporaryFolder.newFolder("outside-files")
+        val profile = File(rootfs, LocalTerminalLauncher.SHELL_PROFILE_PATH)
+        profile.parentFile!!.mkdirs()
+        val victims =
+            listOf(profile, File(profile.parentFile, ".${profile.name}.partial")).map { link ->
+                File(outside, link.name).apply {
+                    writeText("keep")
+                    java.nio.file.Files.createSymbolicLink(link.toPath(), toPath())
+                }
+            }
+
+        LocalTerminalLauncher.installShellProfile(rootfs)
+
+        assertEquals(listOf("keep", "keep"), victims.map { it.readText() })
+        assertFalse(java.nio.file.Files.isSymbolicLink(profile.toPath()))
+        assertEquals(LocalTerminalLauncher.SHELL_PROFILE, profile.readText())
+    }
+
     /** Runs `codex <arguments>` through the profile in a shell, against a stub that prints its arguments. */
     private fun codexThroughProfile(
         arguments: String,

@@ -1,6 +1,9 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.util.Collections
 
 /**
@@ -159,14 +162,20 @@ object LocalTerminalLauncher {
         |
         """.trimMargin()
 
-    /** Writes [SHELL_PROFILE] into [rootfs] unless it is already there. */
+    /**
+     * Writes [SHELL_PROFILE] into [rootfs] unless it is already there. The rootfs is writable from
+     * inside the sandbox, so no link there is followed to write somewhere else.
+     */
     fun installShellProfile(rootfs: File) {
         val profile = File(rootfs, SHELL_PROFILE_PATH)
-        if (profile.isFile && profile.readText() == SHELL_PROFILE) return
         val directory = profile.parentFile ?: return
+        if (!directory.canonicalFile.startsWith(rootfs.canonicalFile)) return
+        if (Files.isRegularFile(profile.toPath(), LinkOption.NOFOLLOW_LINKS) && profile.readText() == SHELL_PROFILE) return
         directory.mkdirs()
         val partial = File(directory, ".${profile.name}.partial")
-        partial.writeText(SHELL_PROFILE)
+        // Whatever sits at the temporary name goes, a link included, and CREATE_NEW refuses a new one.
+        Files.deleteIfExists(partial.toPath())
+        Files.write(partial.toPath(), SHELL_PROFILE.toByteArray(), StandardOpenOption.CREATE_NEW)
         if (!partial.renameTo(profile)) partial.delete()
     }
 }
