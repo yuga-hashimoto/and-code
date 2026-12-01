@@ -124,16 +124,18 @@ that implement each flow, not from how the feature is expected to behave.
     when its process starts without a screen (for example after a device restart, an app update or
     for a scheduled run). The lookup has no timer of its own, and a runtime install or reinstall
     that includes Claude Code does not start it by itself.
-  - **What the CLI does while it runs:** the last two flags are there so that this start runs no
-    hooks and starts no MCP server. `disableAllHooks` turns off the hooks in your user, project and
-    local settings and in plugins. `--strict-mcp-config`, with no `--mcp-config` beside it, leaves
-    out every configured MCP server, including the ones AndCode registers in `root/.claude.json`, and
-    the CLI connects to none of your claude.ai connectors. Hooks or servers set by an
-    administrator's managed configuration (`/etc/claude-code` in the sandbox, which AndCode does not
-    create) may still apply. The rest of the CLI's configuration applies as usual: a provider set
-    through `env` is used, and a configured `apiKeyHelper` command can run. The CLI may contact
-    Anthropic (or your configured provider) even when you are signed out, and that network access is
-    the CLI's own.
+  - **What the CLI does while it runs:** the last two flags are there so that this start does not
+    run your hooks or start your MCP servers. `disableAllHooks` turns off the hooks in your user,
+    project and local settings and in plugins. `--strict-mcp-config`, with no `--mcp-config` beside
+    it, leaves out the configured MCP servers, including the ones AndCode registers in
+    `root/.claude.json`, and the CLI connects to none of your claude.ai connectors. Hooks set by an
+    administrator's managed settings may still run: those in `/etc/claude-code` in the sandbox (which
+    AndCode does not create), and any your organization delivers to your account as server-managed
+    settings. With a managed MCP configuration (`managed-mcp.json`), the CLI can refuse
+    `--strict-mcp-config`, and the lookup then fails. The rest of the CLI's configuration applies as
+    usual: a provider set through `env` is used, and a configured `apiKeyHelper` command can run. The
+    CLI may contact Anthropic (or your configured provider) even when you are signed out, and that
+    network access is the CLI's own.
   - **What is saved:** the model entries (value, display name, description, resolved model id) go to
     `claude-models.json` in the app's private storage, with the time of the lookup and the sign-in
     file's modification time. The CLI's error output from the lookup is appended to

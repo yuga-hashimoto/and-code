@@ -147,9 +147,9 @@ class ClaudeModelsTest {
 
     @Test
     fun `the model list lookup still reads the settings that configure the provider`() {
-        // Each of these skips settings files, where a provider's `env` or `apiKeyHelper` lives, or
-        // limits how the CLI signs in; the lookup would then list another account's models, or none.
-        // `--safe-mode` keeps them, but only CLIs from 2.1.169 on have it.
+        // The first three skip settings files, where a provider's `env` and `apiKeyHelper` live, or
+        // limit how the CLI signs in, so the lookup could list another account's models, or none.
+        // `--safe-mode` has neither problem, but only CLIs from 2.1.169 on have it.
         val excluded = listOf("--setting-sources", "--bare", "--restricted", "--safe-mode")
 
         assertEquals(emptyList<String>(), ClaudeModels.INITIALIZE_CLI_ARGS.filter { it.substringBefore('=') in excluded })

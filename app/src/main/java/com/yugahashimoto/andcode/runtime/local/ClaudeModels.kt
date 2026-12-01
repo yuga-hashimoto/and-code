@@ -57,10 +57,11 @@ object ClaudeModels {
     /**
      * Arguments for a non-persistent stream-json session used only to query `initialize`.
      *
-     * The app starts this by itself in the background, so it must not run what the user set up for
-     * their sessions: `--strict-mcp-config` with no `--mcp-config` leaves out every configured MCP
-     * server, and `disableAllHooks`, passed with `--settings` so that no settings file outranks it,
-     * turns the hooks off. The settings files are still read, because a provider's `env` and
+     * The app starts this by itself in the background, so it must not run the user's or the
+     * project's hooks or start their MCP servers: `--strict-mcp-config` with no `--mcp-config` leaves
+     * out the configured MCP servers, and `disableAllHooks`, passed with `--settings` so that no
+     * user, project or local settings file outranks it, turns the hooks off. Administrator-managed
+     * settings still outrank both. The settings files are still read, because a provider's `env` and
      * `apiKeyHelper` live there; do not add `--setting-sources`, `--bare` or `--restricted`.
      * `--safe-mode` would also stop both, but only CLIs from 2.1.169 on have it.
      */
