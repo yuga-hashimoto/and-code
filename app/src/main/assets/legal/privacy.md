@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-12-01_
 
 This document describes what AndCode stores, what it sends off-device, and to whom. It describes
 the app as implemented in this repository, not aspirational behavior — where something is handled
@@ -24,12 +24,18 @@ you and the AI provider you configure.
 - **Session/chat history, schedules, and workspace metadata** are stored locally in the app's own
   storage (SQLite/local catalog) so sessions survive an app restart. Schedule definitions and run
   history are stored in Keystore-backed `EncryptedSharedPreferences`.
-- **Claude Code, Codex, and Antigravity credentials are not stored by AndCode at all.** Each
-  official CLI manages its own OAuth/token storage inside the on-device Linux (Alpine) or Debian
-  rootfs it runs in — for example, Antigravity's guest token lives at `root/.gemini/antigravity-cli/antigravity-oauth-token`
-  inside its rootfs, and Claude Code and Codex (under `/root/.codex`) keep their own credential
-  stores the same way they would on a desktop Linux machine. AndCode does not read, copy, or mirror the contents of these files into
-  Android app preferences, and does not transmit them anywhere. See
+- **Claude Code, Codex, and Antigravity credentials stay with their own CLIs.** Each official CLI
+  manages its own OAuth/token storage inside the on-device Linux (Alpine) or Debian rootfs it runs
+  in, which is part of the app's private storage — for example, Antigravity's guest token lives at
+  `root/.gemini/antigravity-cli/antigravity-oauth-token` inside its rootfs, and Claude Code and
+  Codex (under `/root/.codex`) keep their own credential stores the same way they would on a desktop
+  Linux machine. AndCode does not parse these files, copy their contents into Android app
+  preferences, or send them anywhere on its own. It does handle the files in the shared Alpine rootfs
+  in two cases: when it rebuilds the Linux environment (**Settings → Local runtime → Repair and set
+  up again**, or an install such as adding Antigravity) it copies that rootfs's whole `/root`
+  directory, including the Claude Code and Codex credential files, into the new one and deletes the
+  old one; and the in-app file browser and search can open and show them if you open a workspace under
+  `/root`. Antigravity's Debian rootfs is not copied, so a rebuild signs you out of Antigravity. See
   [docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md) for the full flow.
 
 ## 2. API keys, connection passwords, and GitHub tokens
@@ -64,11 +70,25 @@ connected inside OpenCode). AndCode does not intercept, log, or relay this traff
 Each provider's own privacy policy and terms of service apply to that traffic — see
 [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md).
 
-## 4. MCP servers and voice services you configure
+## 4. MCP servers and voice services
 
-- If you add a Model Context Protocol (MCP) server (local command or remote URL) in **Settings →
-  MCP**, AndCode/the agent CLI sends requests to that server as part of a session. Only the servers
-  you explicitly configure are contacted; nothing is added automatically.
+- **Built-in MCP servers.** AndCode automatically registers three Model Context Protocol (MCP)
+  servers of its own — `and-code-browser`, `and-code-schedule`, and `and-code-settings` — in the
+  OpenCode, Claude Code, and Antigravity configurations inside the on-device runtime (not Codex's),
+  when it sets up the runtime and when the local runtime starts. They are programs that run inside
+  the sandbox and talk to the AndCode app on your device: through them an agent can drive the in-app
+  browser, manage schedules, change app settings, and register or remove MCP servers. A page the
+  agent opens in the browser is loaded from its website.
+- **Other MCP servers.** If you add an MCP server (local command or remote URL) in **Settings →
+  Agents → (agent) → MCP servers**, the agent CLI or OpenCode server it is added to starts or
+  contacts it. An agent can also register a server through the built-in settings server, and a CLI
+  may load servers from its other configuration — for example ones added in a terminal or declared
+  in a project's configuration files. AndCode does not filter those.
+- **Not only during a chat.** Each CLI decides when to start or contact its configured servers, and
+  that can happen outside a chat session. For example, OpenCode does so when the app loads its slash
+  commands after connecting; opening the MCP servers screen for OpenCode or Claude Code makes it
+  check the configured servers; and the background Claude Code
+  [model list lookup](docs/AUTHENTICATION_AND_DATA_FLOW.md#claude-code) may start them too.
 - If you enable a non-default text-to-speech provider (OpenAI TTS or ElevenLabs, configured in
   **Settings → Voice**) with your own API key, the text to be spoken is sent to that provider's API.
 

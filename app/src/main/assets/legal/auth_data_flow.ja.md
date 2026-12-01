@@ -28,7 +28,7 @@
   2. OpenCode自身のAPI経由（上記のフロー）で取得したプロバイダーOAuthは、取得後はOpenCodeプロセス自身が管理します。これは経路1で同期される`auth.json`が、その後OpenCodeによって管理されるのと同様です。
   3. **リモート**OpenCodeサーバーの場合、AndCodeは**接続プロファイル**（サーバーURL、ユーザー名、パスワード）のみを`EncryptedSharedPreferences`（`SecureSettingsRepository`）に保存します。プロバイダーの資格情報はリモートマシン上に存在し、Androidアプリへ同期されることはありません。
 - **AndCodeが読み取る情報:** チャットUIを表示するための、OpenCodeのREST／SSE API経由のセッション／メッセージ／ツール呼び出しデータ、およびプロバイダー一覧／接続状況。
-- **AndCodeが読み取らない情報:** 上記経路1で管理対象のプロバイダーキーをマージするために必要な範囲を超えた、既存の`auth.json`の内容。リモートサーバーの場合、そのサーバーのディスク上の資格情報ファイルはまったく読み取りません。
+- **AndCodeが読み取らない情報:** 上記経路1で管理対象のプロバイダーキーをマージするために必要な範囲を超えた、既存の`auth.json`の内容（解析はせずに、ファイルを[コピーしたり表示したりする](#credential-files-rebuilds-and-file-browsing)ことはあります）。リモートサーバーの場合、そのサーバーのディスク上の資格情報ファイルはまったく読み取りません。
 - **プロンプトと応答のデータフロー:** Androidアプリと（ローカルループバックまたはリモートホストの）OpenCodeサーバーとの間で、HTTP／SSE経由で直接やり取りされます。そこからOpenCodeが設定済みのモデルプロバイダーと通信します。この経路にAndCodeが運用するサーバーは存在しません。
 - **ログアウト時の処理:** プロバイダー（`disconnectProvider`）またはリモート接続を切断すると、`EncryptedSharedPreferences`から資格情報が削除され、必要に応じてOpenCode側にもプロバイダー認証の破棄を依頼します。他のエージェントの資格情報には影響しません。
 - **AndCode独自サーバーの有無:** なし。
@@ -51,9 +51,9 @@
   `CLAUDE_CODE_DISABLE_AUTOUPDATER=1`が設定されており、バージョン更新はCLI自身に任せず、アプリ側で制御されます。
 - **認証開始方法:** `ClaudeAuthCoordinator.begin()`が、公式CLIを`claude auth login`で起動します。これは端末で実行するのと同じコマンドです。AndCodeはClaude用の独自OAuthクライアントを実装していません。
 - **認証URL／コードの扱い:** コーディネーターがCLI自身の端末出力を走査し、印字されるAnthropic／Claudeのサインイン用URLを検出してAndroidブラウザで開き（`onOpenUrl` → `Intent.ACTION_VIEW`）、貼り付けられた確認コードをCLIのPTY標準入力へ書き込みます（`submitCode`）。これは実際の端末で入力した場合とまったく同じです。AndCodeはこの処理のために、元となるOAuthトークンを見ることも必要とすることもありません。
-- **OAuthトークンの保存主体:** Claude Code CLI自身の資格情報保存領域（端末内Alpine rootfs内）に完全に保存され、どのLinuxマシン上でもそうであるようにCLI自身が書き込みます。AndCodeのコードはこのファイルを読み取ったり、解析したり、コピーしたりしません。後述のモデル一覧の取得で確認するのは、`root/.claude/.credentials.json`の有無と最終更新時刻だけです。
+- **OAuthトークンの保存主体:** Claude Code CLI自身の資格情報保存領域（端末内Alpine rootfs内）に完全に保存され、どのLinuxマシン上でもそうであるようにCLI自身が書き込みます。AndCodeのコードはこのファイルを解析したり、中身を利用したりしません。後述のモデル一覧の取得で確認するのは、`root/.claude/.credentials.json`の有無と最終更新時刻だけです。ただし、Linux環境を作り直すときにはアプリがこのファイルをコピーします。また、アプリのファイルブラウザで表示することもできます（[資格情報ファイル：作り直しとファイル閲覧](#credential-files-rebuilds-and-file-browsing)を参照）。
 - **AndCodeが読み取る情報:** CLIの端末出力（サインインURL、確認コードの入力欄、成功／失敗を検知するため）、現在サインイン中のアカウントを表示するための`claude auth status --text`の結果（`signedInAccount()`）、およびモデル一覧の取得で返されるモデルの項目。
-- **AndCodeが読み取らない情報:** トークンファイルの内容、およびサインイン完了後にClaude Code自身がAnthropicへ行うリクエストの内容。モデル一覧の応答にはアカウント情報も含まれますが、AndCodeはモデルの項目だけを取り出し、アカウント情報は使用も保存もログ記録もしません。
+- **AndCodeが読み取らない情報:** トークンファイルの内容（[コピーや表示](#credential-files-rebuilds-and-file-browsing)で扱うバイト列を除きます）、およびサインイン完了後にClaude Code自身がAnthropicへ行うリクエストの内容。モデル一覧の応答にはアカウント情報も含まれますが、AndCodeはモデルの項目だけを取り出し、アカウント情報は使用も保存もログ記録もしません。
 - **プロンプトと応答のデータフロー:** サインイン後、Claude Codeはセッションごとにストリーミングjsonモードの子プロセスとして駆動され、プロンプトと必要なファイル／ツールのコンテキストはそのプロセスから直接Anthropic（または設定したプロバイダー）へ送られ、応答は同じプロセスの標準出力を通じてAndCodeのチャットUIへストリーミングされます。この間にAndCodeが運用するサーバーは介在しません。
 - **モデル一覧の取得:** アカウントで利用できるモデルをモデル選択に表示するため、`ClaudeCodeRuntime`はサンドボックス内の`/workspace`でCLIをバックグラウンド起動し（`claude --print --input-format stream-json --output-format stream-json --verbose --no-session-persistence`）、`initialize`制御リクエストを1件送って、応答が届いた時点（または60秒経過後）に終了させます。AndCodeはプロンプトを送信せず、セッションを保存しないように指定します。
   - **実行されるタイミング:** アプリでサインインした後と、Claude Code側の操作（**設定 → エージェント → Claude Code**、または他のエージェントを選んでいないセットアップガイド）で始めたインストールまたは更新の後に実行されます。また、保存済みの一覧がない、取得から6時間以上経過した、または取得後にサインイン情報のファイルが変化した（作成・削除を含む）状態で、サインイン中にアプリがClaude Codeの状態を読み直すときや、Claude Codeのモデル一覧を読み込むとき（サインインの有無を問いません）にも実行されます。状態の読み直しはアプリが起動するたびに行われ、画面を開かずにプロセスが起動した場合（端末の再起動後、アプリの更新後、スケジュール実行など）も含みます。この取得専用のタイマーはありません。また、Claude Codeを含むランタイムのインストールや再インストールは、それ自体ではこの取得を開始しません。
@@ -76,7 +76,7 @@
 - **起動方法:** `AntigravitySandboxLauncher`により、Debian PRootサンドボックス内のPTY子プロセスとして実行されます。`AGY_CLI_DISABLE_AUTO_UPDATE=1`が設定されており、バージョン更新はCLI自身に任せず、アプリ側で制御されます。
 - **認証開始方法:** `AntigravityAuthCoordinator.start()`が、公式`agy`バイナリを引数なしで起動し（ドキュメント化された初回実行フロー）、ログイン方式選択のTUIを待ち、あらかじめ選択されている「Google OAuth」を確定するためEnterを送信します。これも端末で`agy`を自ら実行した場合に選ぶのと同じ操作です。
 - **認証URL／コードの扱い:** コーディネーターが（`AntigravityAuthParser`を通じて）CLIのTUI出力を解析し、`accounts.google.com`のサインインURLを検出してAndroidブラウザで開き、貼り付けられたコードをCLIのPTYへ書き込みます。コード入力欄が表示された*後*にTUIが描画するすべての内容は、そのコードを含んでいる可能性があるものとして扱われ、UIやログへは一切表示されません（`AntigravityAuthCoordinator`内の`codeFieldLive`ゲート）。診断用の出力テキストは、表示・ログ記録の前に`AntigravityAuthParser.redact`を経由します。
-- **OAuthトークンの保存主体:** Debian rootfs内のゲスト`$HOME`にある`root/.gemini/antigravity-cli/antigravity-oauth-token`に、公式CLI自身によって書き込まれます。AndCodeのサインアウト処理（`logout()`）は、このファイルを（内容を抽出・読み取ることなく）直接削除します。対話的な`/logout` TUIコマンドを自動操作することが信頼できなかったためです。この処理はローカルの資格情報を削除するのみで、どこへもコピーしません。
+- **OAuthトークンの保存主体:** Debian rootfs内のゲスト`$HOME`にある`root/.gemini/antigravity-cli/antigravity-oauth-token`に、公式CLI自身によって書き込まれます。AndCodeのサインアウト処理（`logout()`）は、このファイルを（内容を抽出・読み取ることなく）直接削除します。対話的な`/logout` TUIコマンドを自動操作することが信頼できなかったためです。この処理はローカルの資格情報を削除するのみで、どこへもコピーしません。[Linux環境を作り直す](#credential-files-rebuilds-and-file-browsing)とこのファイルは引き継がれないため、作り直した後は再度サインインが必要です。
 - **AndCodeが読み取る情報:** CLIのTUI出力（ログイン方式選択画面、サインインURL、コード待機状態を検知するため）、および`agy models`の出力（成功したやり取りの後もCLIプロセスは終了せず動作し続けるため、サインイン完了を帯域外で確認する用途で使用）。
 - **AndCodeが読み取らない情報:** OAuthトークンファイルの内容、およびトークン交換自体でのGoogleからの応答内容（この交換は`agy`プロセス内部で完結します）。
 - **プロンプトと応答のデータフロー:** サインイン後、`agy`はセッションごとに子プロセスとして駆動され、プロンプトと応答はそのプロセスとGoogleの間で直接やり取りされます。この経路にAndCodeが運用するサーバーは存在しません。
@@ -105,17 +105,40 @@
   ブラウザはCodex自身が`localhost:1455`で提供するコールバックへ戻り、完了は`account/login/completed`通知として届くため、
   何かを貼り付け直す必要はありません。**APIキー:** 入力したキーは`codex login --with-api-key`の標準入力へ書き込まれます。
 - **資格情報の保存主体:** 端末内Alpine rootfs内の`CODEX_HOME`（`/root/.codex`）にある、Codex自身の資格情報保存領域に
-  CLI自身が書き込みます。AndCodeのコードはこれを読み取ったり、解析したり、コピーしたりしません。ダイアログに入力した
+  CLI自身が書き込みます。AndCodeのコードはこれを解析したり、中身を利用したりしません。ただし、Linux環境を作り直すときには
+  アプリがコピーし、アプリのファイルブラウザで表示することもできます
+  （[資格情報ファイル：作り直しとファイル閲覧](#credential-files-rebuilds-and-file-browsing)を参照）。ダイアログに入力した
   APIキーは、`codex login`へ渡されるまでそのダイアログのメモリ上の状態にのみ存在し、`EncryptedSharedPreferences`には保存されません。
 - **AndCodeが読み取る情報:** JSON-RPCのストリーム（スレッド、ターン、アイテム、モデル一覧、承認リクエスト）、および
   サインイン済みのアカウントがあるかどうかを判定するためだけの`account/read`の結果。
-- **AndCodeが読み取らない情報:** 資格情報ファイルの内容、およびトークン交換そのもの（`codex`プロセス内部で完結します）。
+- **AndCodeが読み取らない情報:** 資格情報ファイルの内容（[コピーや表示](#credential-files-rebuilds-and-file-browsing)で扱うバイト列を除きます）、およびトークン交換そのもの（`codex`プロセス内部で完結します）。
 - **プロンプトと応答のデータフロー:** プロンプトと必要なファイル／ツールのコンテキストは、`codex`プロセスから直接
   OpenAI（またはCodex CLI自身に設定されているプロバイダー）へ送られ、応答は同じプロセスの標準出力を通じてAndCodeの
   チャットUIへストリーミングされます。この間にAndCodeが運用するサーバーは介在しません。
 - **ログアウト時の処理:** `logout()`がランタイム内で`codex logout`を実行します。これは公式CLI自身のサインアウトであり、
   CLIのローカル資格情報を削除するものです。
 - **AndCode独自サーバーの有無:** なし。
+
+## 資格情報ファイル：作り直しとファイル閲覧
+
+各エージェントの資格情報ファイルは、アプリ専用ストレージ内の端末内Linux環境に保存されます。OpenCodeの`auth.json`へ
+管理対象のプロバイダーキーをマージする場合を除き、AndCodeのコードはこれらのファイルを解析したり、中身を利用したりしません。
+（なお、MCPサーバーを管理するため、各エージェントの設定ファイル`root/.claude.json`、`root/.config/opencode/opencode.json`、
+`root/.gemini/config/mcp_config.json`は読み取って書き換えます。これらのファイルには、MCPサーバーの環境変数やヘッダーなど、
+それ自体の機密情報が含まれることがあります。）一方、資格情報ファイルは、ファイルとしては次のように扱います。
+
+- **Linux環境の作り直し。** **設定 → ローカルランタイム → 修復して再セットアップ**や、ランタイム全体のインストーラー
+  （`LocalRuntimeInstaller.install`）を通るその他のインストール（Antigravityのインストールなど）では、現在の環境の隣に新しい
+  Linux環境を構築してから入れ替えます。入れ替えの前に、サインイン状態を保つため、アプリは現在のAlpine rootfsの`/root`
+  ディレクトリ全体を新しい環境へコピーします。これにはClaude Codeの`root/.claude/.credentials.json`、`root/.codex`配下の
+  Codexのファイル、OpenCodeの`root/.local/share/opencode/auth.json`が含まれます。コピーはバイト単位で、内容は解析しません。
+  古い環境は入れ替えの後に削除されます。コピーはベストエフォートで、失敗してもインストールは続行され、コピーされなかった
+  ものは古い環境とともに削除されます。
+- **Antigravityは引き継がれません。** Debian rootfsの`/root`はコピーされません。新しいDebian rootfsにはサインイン用の
+  トークンがなく、古いrootfsは削除されるため、作り直した後はAntigravityに再度サインインする必要があります。
+- **ファイルの閲覧。** Claude Code、Codex、Antigravityでは、アプリのファイルブラウザとファイル検索がAlpine rootfsを直接
+  読み取ります（`ClaudeWorkspaceFiles`）。`/root`配下をワークスペースとして開くと、資格情報ファイルを含め、そこにあるものを
+  一覧表示し、開き、検索します。OpenCodeでは、同じ画面がOpenCodeサーバーへ問い合わせます。
 
 ## リリースと更新の問い合わせ
 
@@ -156,5 +179,5 @@ AndCode自身のHTTPクライアントが行うリクエスト（OpenCode、Anti
 ## 4つのエージェントに共通する性質
 
 - AndCodeは、4つのエージェントいずれについても、独自の認証サーバー、トークン発行サービス、APIプロキシを運用していません。ブラウザへの受け渡しはすべて単純なAndroidの`Intent.ACTION_VIEW`であり、コードの送信はすべて*既存の*CLIプロセス自身の標準入力／PTYへの書き込みです。
-- Claude Code、Codex、AntigravityのOAuthトークンは、それが書き込まれたrootfsから外へ出ることはありません。Androidの`SharedPreferences`／`EncryptedSharedPreferences`へコピーされることも、サーバーへ送信されることも、エージェント間で共有されることもありません（Antigravityの資格情報をClaude Code、Codex、OpenCodeの認証に転用することはできず、その逆も同様です）。
+- AndCodeは、Claude Code、Codex、AntigravityのOAuthトークンを端末内のLinux環境の外へ持ち出しません。Androidの`SharedPreferences`／`EncryptedSharedPreferences`へコピーすることも、自らサーバーへ送信することも、あるエージェントの資格情報を別のエージェントへ渡すこともありません（Antigravityの資格情報をClaude Code、Codex、OpenCodeの認証に転用することはできず、その逆も同様です）。ただし、トークンは書き込まれたrootfsに常に留まるわけではありません。[作り直し](#credential-files-rebuilds-and-file-browsing)では、Claude CodeとCodexのファイルが新しいAlpine rootfsへコピーされます。また、Claude Code、Codex、OpenCodeはこのrootfsを共有するため、どれかが実行するコマンドは、そのエージェントの権限設定の範囲で、他のエージェントの資格情報ファイルに到達できます。
 - 完全な認証URL（`code`／`state`のクエリパラメータを含みうるもの）は、永続的なログへは書き込まれません。詳細は`SecretRedaction.redactUrlQuery`および`AntigravityAuthParser.redact`を参照してください。
