@@ -258,6 +258,8 @@ class LocalTerminalLauncherTest {
                 .apply { environment()["PATH"] = "${directory.path}:${environment()["PATH"]}" }
                 .redirectError(File(directory, "stderr"))
                 .start()
+        // Nothing more is typed: an interactive shell that did not finish the command would otherwise wait.
+        process.outputStream.close()
         val output = process.inputStream.bufferedReader().readText().trim()
         process.waitFor()
         return output
