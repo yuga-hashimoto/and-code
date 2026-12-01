@@ -2,6 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues></ManuallySuppressedIssues>
   <CurrentIssues>
+    <ID>ComplexCondition:AnsiTerminalEmulator.kt$AnsiTerminalEmulator$remaining &gt; 0 &amp;&amp; lines.size &gt; screenRows &amp;&amp; lines.size &gt; cursorRow + 1 &amp;&amp; lines.last().isBlank</ID>
     <ID>ComplexCondition:ChatViewModel.kt$ChatViewModel$(chatPart is ChatPart.Reasoning &amp;&amp; chatPart.text.isBlank()) || (chatPart is ChatPart.Text &amp;&amp; chatPart.text.isBlank())</ID>
     <ID>ComplexCondition:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$existing != null &amp;&amp; existing.process.isAlive &amp;&amp; existing.permissionMode == permissionMode &amp;&amp; existing.directory == directory &amp;&amp; existing.model == model &amp;&amp; existing.effort == effort &amp;&amp; existing.systemPrompt == systemPrompt</ID>
     <ID>ComplexCondition:OpenCodeUrl.kt$OpenCodeUrl$":" in normalized &amp;&amp; (normalized == "::1" || normalized.startsWith("fc") || normalized.startsWith("fd"))</ID>
@@ -25,6 +26,7 @@
     <ID>CyclomaticComplexMethod:ChatViewModel.kt$ChatViewModel$private fun sendMessage( text: String, fromQueue: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:ChatViewModel.kt$ChatViewModel$private fun sendSlashCommand( command: String, arguments: String, fromQueue: Boolean, )</ID>
     <ID>CyclomaticComplexMethod:ChatViewModel.kt$internal fun mergeReloadedMessages( reloaded: List&lt;ChatMessage&gt;, existing: List&lt;ChatMessage&gt;, previewsByFilename: Map&lt;String, Bitmap&gt; = emptyMap(), retainIds: Set&lt;String&gt; = emptySet(), /** * Texts of user prompts still waiting in the send queue. They are on screen but not in the * runtime's transcript yet, so a reload driven by the previous turn would erase them until the * drained prompt is persisted. Kept here, they survive that reload exactly once. */ retainUserTexts: Set&lt;String&gt; = emptySet(), ): List&lt;ChatMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$private fun fetchModelCatalog(): List&lt;ClaudeModelInfo&gt;?</ID>
     <ID>CyclomaticComplexMethod:ClaudeStreamJsonParser.kt$ClaudeStreamJsonParser$private fun parseModelMessage( root: JsonObject, role: String, ): Parsed</ID>
     <ID>CyclomaticComplexMethod:CodeViewerScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun CodeViewerScreen( state: CodeViewerUiState, onBack: () -&gt; Unit, syntaxThemeKey: String? = null, onStartEditing: () -&gt; Unit = {}, onDraftChange: (String) -&gt; Unit = {}, onSave: () -&gt; Unit = {}, onStopEditing: () -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:GitHubStarSupport.kt$GitHubStarCoordinator$fun refresh(force: Boolean = false)</ID>
@@ -55,6 +57,7 @@
     <ID>FunctionOnlyReturningConstant:AntigravityRuntime.kt$AntigravityRuntime$fun respond( permissionId: String, response: com.yugahashimoto.andcode.runtime.PermissionResponse, remember: Boolean, ): Boolean</ID>
     <ID>InstanceOfCheckForException:LocalRuntimeManager.kt$LocalRuntimeManager$error is CancellationException</ID>
     <ID>LargeClass:ChatViewModel.kt$ChatViewModel : ViewModel</ID>
+    <ID>LargeClass:ClaudeCodeRuntime.kt$ClaudeCodeRuntime</ID>
     <ID>LargeClass:OpenCodeApiClient.kt$OpenCodeApiClient : OpenCodeApi</ID>
     <ID>LargeClass:OpenCodeV2ApiClient.kt$OpenCodeV2ApiClient : OpenCodeApi</ID>
     <ID>LargeClass:SettingsViewModel.kt$SettingsViewModel : ViewModel</ID>
@@ -162,6 +165,7 @@
     <ID>LongParameterList:WorkspaceViewModel.kt$WorkspaceViewModel$( private val registry: RuntimeRegistry, private val catalog: RuntimeCatalogRepository, private val localRuntimeManager: LocalRuntimeManager, private val localRuntimeController: LocalRuntimeServiceController, private val settings: SecureSettingsRepository, private val workspaceHostDir: File, private val incompleteConnectionMessage: String = "Connection information is incomplete", private val claudeCode: ClaudeCodeController? = null, private val deviceStorage: () -&gt; DeviceStorage.Mounts = DeviceStorage::mounts, private val folderBrowser: RuntimeFolderBrowser = RuntimeFolderBrowser( File(workspaceHostDir.absoluteFile.parentFile, RUNTIME_ROOTFS_PATH), workspaceHostDir, deviceStorage, ), )</ID>
     <ID>LongParameterList:WorkspacesScreen.kt$( state: WorkspaceUiState, onSelectRuntime: (String) -&gt; Unit, onSaveConnection: (ConnectionFormState) -&gt; Unit, onDeleteConnection: (String) -&gt; Unit, onTestConnection: suspend (ConnectionFormState) -&gt; Result&lt;OpenCodeHealth&gt;, onRefresh: () -&gt; Unit, onOpenWorkspace: (WorkspaceRef) -&gt; Unit, onImportFolder: () -&gt; Unit = {}, onCloneGithub: () -&gt; Unit = {}, onChooseFolder: () -&gt; Unit = {}, onBrowseFolderInto: (String) -&gt; Unit = {}, onBrowseFolderUp: () -&gt; Unit = {}, onConfirmFolder: () -&gt; Unit = {}, onDismissFolderPicker: () -&gt; Unit = {}, onDeviceStorageAccessChanged: () -&gt; Unit = {}, onRemoveProject: (String) -&gt; Unit = {}, onDeleteProjectFiles: (String) -&gt; Unit = {}, onDismissDeleteFailure: (String) -&gt; Unit = {}, onBack: () -&gt; Unit = {}, )</ID>
     <ID>LoopWithTooManyJumpStatements:ChatHomeScreen.kt$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$while</ID>
     <ID>LoopWithTooManyJumpStatements:ClaudeCommandCatalog.kt$ClaudeCommandCatalog$while</ID>
     <ID>LoopWithTooManyJumpStatements:CodexHistory.kt$CodexHistoryBackfill$for</ID>
     <ID>LoopWithTooManyJumpStatements:CodexHistory.kt$for</ID>
@@ -206,6 +210,8 @@
     <ID>ReturnCount:ChatViewModel.kt$private fun formatToolInput(input: JsonElement?): String?</ID>
     <ID>ReturnCount:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$fun runInWorkspace( directory: String, script: String, timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS, ): String?</ID>
     <ID>ReturnCount:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$fun summarizeTitle(prompt: String): String?</ID>
+    <ID>ReturnCount:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$private fun fetchModelCatalog(): List&lt;ClaudeModelInfo&gt;?</ID>
+    <ID>ReturnCount:ClaudeModels.kt$ClaudeModels$fun parseInitializeResponseLine( line: String, requestId: String = INITIALIZE_REQUEST_ID, json: Json = defaultJson, ): InitializeLineResult</ID>
     <ID>ReturnCount:CodexHistory.kt$CodexHistoryBackfill$private suspend fun listMessagesLocked(sessionId: String): List&lt;OpenCodeMessage&gt;</ID>
     <ID>ReturnCount:CodexJsonRpcClient.kt$CodexJsonRpcClient$fun receiveLine(line: String)</ID>
     <ID>ReturnCount:LocalRuntimeManager.kt$LocalRuntimeManager$private fun computeStatus(): LocalRuntimeStatus</ID>
