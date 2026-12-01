@@ -33,6 +33,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -58,6 +59,9 @@ fun AppDrawerContent(
     onSetPinned: (Set<String>, Boolean) -> Unit = { _, _ -> },
     collapsedSections: Set<String> = emptySet(),
     onToggleSection: (String) -> Unit = {},
+    /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
+    inboxWaiting: Int = 0,
+    inboxRunning: Int = 0,
     drawerOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -156,6 +160,7 @@ fun AppDrawerContent(
                 }
 
                 NewChatRow(onClick = onNewChat)
+                InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
 
                 if (recentSessions.isNotEmpty()) {
                     DrawerSearchField(

@@ -1286,4 +1286,21 @@
     <string name="rate_limit_resets_at">重置时间：%1$s</string>
     <string name="rate_limit_empty_refreshable">暂无用量数据，请点击刷新查看。</string>
     <string name="rate_limit_empty_passive">发送消息后会自动更新最新用量。</string>
+    <string name="inbox_empty_body">来自所有代理的待批准请求、运行中的聊天以及你离开时完成的聊天都会汇集在这里。</string>
+    <string name="inbox_empty_title">全部处理完毕</string>
+    <string name="inbox_failed_approval">无法发送你的回答。请在聊天中重试。</string>
+    <string name="inbox_failed_reply">无法发送回复。</string>
+    <string name="inbox_failed_stop">无法停止运行。</string>
+    <string name="inbox_finished">已完成</string>
+    <string name="inbox_mark_all_read">全部标记为已读</string>
+    <string name="inbox_mark_read">标记为已读</string>
+    <string name="inbox_needs_you">需要你处理</string>
+    <string name="inbox_open_to_reply">打开聊天以回复</string>
+    <string name="inbox_reply">回复</string>
+    <string name="inbox_reply_hint">回复此聊天</string>
+    <string name="inbox_running">运行中</string>
+    <string name="inbox_sending">正在发送…</string>
+    <string name="inbox_title">收件箱</string>
+    <string name="inbox_working">处理中…</string>
+    <string name="inbox_row_description">收件箱。等待你处理：%1$d。运行中：%2$d。</string>
 </resources>

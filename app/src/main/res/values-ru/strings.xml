@@ -1295,4 +1295,21 @@
     <string name="rate_limit_resets_at">Сброс: %1$s</string>
     <string name="rate_limit_empty_refreshable">Данных пока нет. Нажмите «Обновить», чтобы проверить.</string>
     <string name="rate_limit_empty_passive">Данные обновляются автоматически после отправки сообщения.</string>
+    <string name="inbox_empty_body">Здесь собираются запросы на разрешение, выполняющиеся чаты и чаты, завершившиеся в ваше отсутствие, от всех агентов.</string>
+    <string name="inbox_empty_title">Всё разобрано</string>
+    <string name="inbox_failed_approval">Не удалось отправить ответ. Попробуйте ещё раз из чата.</string>
+    <string name="inbox_failed_reply">Не удалось отправить ответ.</string>
+    <string name="inbox_failed_stop">Не удалось остановить выполнение.</string>
+    <string name="inbox_finished">Завершены</string>
+    <string name="inbox_mark_all_read">Отметить все прочитанными</string>
+    <string name="inbox_mark_read">Отметить прочитанным</string>
+    <string name="inbox_needs_you">Ждут вас</string>
+    <string name="inbox_open_to_reply">Открыть чат, чтобы ответить</string>
+    <string name="inbox_reply">Ответить</string>
+    <string name="inbox_reply_hint">Ответить в этот чат</string>
+    <string name="inbox_running">Выполняются</string>
+    <string name="inbox_sending">Отправка…</string>
+    <string name="inbox_title">Входящие</string>
+    <string name="inbox_working">Работает…</string>
+    <string name="inbox_row_description">Входящие. Ждут вас: %1$d. Выполняются: %2$d.</string>
 </resources>
