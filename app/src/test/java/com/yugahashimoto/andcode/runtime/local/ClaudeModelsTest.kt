@@ -7,7 +7,6 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +67,22 @@ class ClaudeModelsTest {
             ),
             parsed.models.last(),
         )
+    }
+
+    @Test
+    fun `parses the optional resolved model`() {
+        val line =
+            """
+            {"type":"control_response","response":{"subtype":"success","request_id":"init-1","response":{"models":[
+              {"value":"opus","displayName":"Opus","resolvedModel":"claude-opus-5-5"},
+              {"value":"sonnet","displayName":"Sonnet 5.5"}
+            ]}}}
+            """.trimIndent().replace("\n", "")
+
+        val parsed = ClaudeModels.parseInitializeResponseLine(line, json = json) as ClaudeModels.InitializeLineResult.Models
+
+        assertEquals("claude-opus-5-5", parsed.models.first().resolvedModel)
+        assertEquals(null, parsed.models.last().resolvedModel)
     }
 
     @Test
@@ -133,6 +148,24 @@ class ClaudeModelsTest {
         provider.models.values.forEach { model ->
             assertEquals(expectedEfforts, model.variants.keys.toList())
         }
+    }
+
+    @Test
+    fun `names a versionless non-default model by its resolved model`() {
+        val fetched =
+            listOf(
+                ClaudeModelInfo("default", "Default (recommended)", resolvedModel = "claude-opus-5-5"),
+                ClaudeModelInfo("opus", "Opus", resolvedModel = "claude-opus-5-5"),
+                ClaudeModelInfo("sonnet", "Sonnet"),
+                ClaudeModelInfo("fable", "Fable 5.2"),
+            )
+
+        val models = ClaudeModels.catalog(fetched = fetched).all.single().models
+
+        assertEquals("Default (recommended)", models.getValue("default").name)
+        assertEquals("claude-opus-5-5", models.getValue("opus").name)
+        assertEquals("Sonnet", models.getValue("sonnet").name)
+        assertEquals("Fable 5.2", models.getValue("fable").name)
     }
 
     @Test
@@ -220,42 +253,4 @@ class ClaudeModelsTest {
                 messages.single().info.model,
             )
         }
-
-    @Test
-    fun `cache tracks freshness by ttl and reloads from disk`() {
-        var now = 1_000_000L
-        val ttl = 4L * 60L * 60L * 1000L
-        val file = File(folder.root, "claude-models.json")
-        val cache = ClaudeModelCatalogCache(file, json, ttlMillis = ttl, clock = { now })
-
-        assertFalse(cache.isFresh())
-        assertTrue(cache.models().isEmpty())
-
-        val fetched = listOf(ClaudeModelInfo("opus", "Opus 5.5", "Best for everyday, complex tasks"))
-        cache.save(fetched)
-        assertTrue(cache.isFresh())
-        assertEquals(fetched, cache.models())
-
-        // Fresh across a fresh instance reading the same file within TTL.
-        now += ttl - 1L
-        val reloaded = ClaudeModelCatalogCache(file, json, ttlMillis = ttl, clock = { now })
-        assertTrue(reloaded.isFresh())
-        assertEquals(fetched, reloaded.models())
-
-        // Stale once TTL elapses, while still keeping the cached models available until refresh.
-        now += 1L
-        assertFalse(reloaded.isFresh())
-        assertEquals(fetched, reloaded.models())
-    }
-
-    @Test
-    fun `cache fails soft on corrupt disk contents`() {
-        val file = File(folder.root, "claude-models.json")
-        file.writeText("{not valid json")
-
-        val cache = ClaudeModelCatalogCache(file, json)
-
-        assertFalse(cache.isFresh())
-        assertTrue(cache.models().isEmpty())
-    }
 }

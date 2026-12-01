@@ -158,10 +158,20 @@ class ClaudeCodeRuntime(
      */
     private val resolvedModelsFile = File(runtimeDirectory, "claude-resolved-models.json")
     private val resolvedModels = MutableStateFlow<Map<String, String>>(emptyMap())
-    private val modelCatalogCache = ClaudeModelCatalogCache(File(runtimeDirectory, "claude-models.json"), json)
-    private val mutableAvailableModels = MutableStateFlow(modelCatalogCache.models())
-    private var modelCatalogRefreshJob: Job? = null
-    private var lastModelFetchFailureAtMillis: Long = 0L
+
+    /**
+     * Claude Code's login inside the guest home. Its last-modified time identifies the credentials
+     * a cached model list was fetched under, so a sign-in from the terminal also invalidates it.
+     */
+    private val credentialsFile = File(runtimeDirectory, "$ACTIVE_ROOTFS/root/.claude/.credentials.json")
+    private val modelCatalog =
+        ClaudeModelCatalog(
+            file = File(runtimeDirectory, "claude-models.json"),
+            json = json,
+            scope = scope,
+            fetch = { fetchModelCatalog() },
+            credentialsStamp = { credentialsFile.takeIf(File::isFile)?.lastModified() },
+        )
     private val mutableRateLimits = MutableStateFlow<SubscriptionRateLimit?>(null)
     val rateLimits: StateFlow<SubscriptionRateLimit?> = mutableRateLimits.asStateFlow()
 
@@ -173,6 +183,7 @@ class ClaudeCodeRuntime(
             messages = messages,
             githubToken = githubToken,
             onSignedIn = { refreshModelCatalog(force = true) },
+            onSignedOut = modelCatalog::clear,
         )
 
     fun events(): Flow<OpenCodeEvent> = events
@@ -181,31 +192,16 @@ class ClaudeCodeRuntime(
     fun resolvedModels(): StateFlow<Map<String, String>> = resolvedModels.asStateFlow()
 
     /** Cached model list from Claude Code's stream-json `initialize` control response. */
-    fun availableModels(): StateFlow<List<ClaudeModelInfo>> = mutableAvailableModels.asStateFlow()
+    fun availableModels(): StateFlow<List<ClaudeModelInfo>> = modelCatalog.models
 
     /** Refreshes the cached model list in the background when it is missing or stale. */
-    fun refreshModelCatalogIfStale() = refreshModelCatalog(force = false)
+    fun refreshModelCatalogIfStale() = modelCatalog.refresh(force = false)
 
     /**
      * Queries Claude Code for the account's available models in the background and caches the
      * result on disk. Never blocks the caller; failures keep the existing cache or alias fallback.
      */
-    @Synchronized
-    fun refreshModelCatalog(force: Boolean = false) {
-        if (!force && modelCatalogCache.isFresh()) return
-        if (!force && System.currentTimeMillis() - lastModelFetchFailureAtMillis < MODEL_FETCH_FAILURE_COOLDOWN_MILLIS) return
-        if (modelCatalogRefreshJob?.isActive == true) return
-        modelCatalogRefreshJob =
-            scope.launch {
-                val fetched = fetchModelCatalog()
-                if (fetched != null) {
-                    modelCatalogCache.save(fetched)
-                    mutableAvailableModels.value = fetched
-                } else {
-                    lastModelFetchFailureAtMillis = System.currentTimeMillis()
-                }
-            }
-    }
+    fun refreshModelCatalog(force: Boolean = false) = modelCatalog.refresh(force)
 
     fun isInstalled(): Boolean = installedRuntimeProvider()?.rootfs?.let(ClaudeCodeInstaller::isInstalledIn) == true
 
@@ -890,6 +886,9 @@ class ClaudeCodeRuntime(
                 delay(MODEL_LIST_TIMEOUT_MILLIS)
                 if (process.isAlive) {
                     timedOut = true
+                    // The JVM handle is only the PRoot root; killing it alone leaves the guest
+                    // `claude` process alive and still contending with later fetches.
+                    runCatching { killProcessTree(process) }
                     process.destroyForcibly()
                 }
             }
@@ -925,6 +924,7 @@ class ClaudeCodeRuntime(
             watchdog.cancel()
             runCatching { process.outputStream.close() }
             if (process.isAlive && !process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                runCatching { killProcessTree(process) }
                 process.destroyForcibly()
             }
         }
@@ -955,7 +955,6 @@ class ClaudeCodeRuntime(
         const val TITLE_TIMEOUT_SECONDS = 45L
         const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
         const val MODEL_LIST_TIMEOUT_MILLIS = 25_000L
-        const val MODEL_FETCH_FAILURE_COOLDOWN_MILLIS = 60_000L
         const val INTERRUPTED_TOOL_ERROR = "Claude Code session ended before the tool result was received"
 
         /** How often a live session's parked permission requests are looked for. */

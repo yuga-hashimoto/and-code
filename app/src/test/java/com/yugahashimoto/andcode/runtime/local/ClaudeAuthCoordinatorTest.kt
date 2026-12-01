@@ -124,6 +124,22 @@ class ClaudeAuthCoordinatorTest {
         assertTrue(failed.message.contains("lookup exploded"))
     }
 
+    @Test
+    fun `sign out publishes idle and reports the signed-out callback`() {
+        var signedOut = 0
+        val coordinator =
+            ClaudeAuthCoordinator(
+                runtimeDirectory = folder.root,
+                installedRuntimeProvider = { null },
+                onSignedOut = { signedOut += 1 },
+            )
+
+        coordinator.signOut()
+
+        assertEquals(1, signedOut)
+        assertEquals(ClaudeAuthCoordinator.State.Idle, coordinator.state.value)
+    }
+
     private inline fun <reified T : ClaudeAuthCoordinator.State> awaitState(coordinator: ClaudeAuthCoordinator): T =
         runBlocking {
             withTimeout(5_000) {

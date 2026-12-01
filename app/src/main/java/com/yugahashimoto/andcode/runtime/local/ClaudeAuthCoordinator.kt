@@ -30,6 +30,7 @@ class ClaudeAuthCoordinator(
     private val messages: ClaudeMessages = ClaudeMessages,
     private val githubToken: () -> String? = { null },
     private val onSignedIn: () -> Unit = {},
+    private val onSignedOut: () -> Unit = {},
 ) {
     sealed interface State {
         data object Idle : State
@@ -165,6 +166,7 @@ class ClaudeAuthCoordinator(
     fun signOut(): LocalRuntimeCommandResult =
         runCommand("${ClaudeCodeInstaller.CLAUDE_BINARY} auth logout", timeoutSeconds = 60).also {
             mutableState.value = State.Idle
+            onSignedOut()
         }
 
     private suspend fun startLookup(token: Long) {

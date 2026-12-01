@@ -550,10 +550,11 @@ class AndCodeApplication : Application() {
                 messages = AndroidRuntimeCatalogMessages(this),
             )
         // Publish a newly fetched Claude Code model list as soon as the background exchange
-        // finishes, so an already-open picker updates without waiting for the next tap.
+        // finishes, so an already-open picker updates without waiting for the next tap. An empty
+        // list matters too: signing out clears the cache so the picker can fall back to the aliases.
         applicationScope.launch {
-            claudeCodeRuntime.availableModels().drop(1).collect { models ->
-                if (models.isNotEmpty() && runtimeRegistry.selected.value?.id == claudeCodeTarget.id) {
+            claudeCodeRuntime.availableModels().drop(1).collect {
+                if (runtimeRegistry.selected.value?.id == claudeCodeTarget.id) {
                     catalogRepository.refreshProvidersOnly()
                 }
             }

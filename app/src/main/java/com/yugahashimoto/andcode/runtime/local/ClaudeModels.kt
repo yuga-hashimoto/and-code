@@ -10,7 +10,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import java.io.File
 
 /**
  * One model entry returned by Claude Code's stream-json `initialize` control response.
@@ -23,60 +22,9 @@ data class ClaudeModelInfo(
     val value: String,
     val displayName: String,
     val description: String? = null,
+    /** Full model id the alias currently resolves to, when the CLI reports one. */
+    val resolvedModel: String? = null,
 )
-
-/**
- * On-disk cache of the last fetched Claude Code model list, kept alongside
- * `claude-resolved-models.json` so the model picker never blocks on spawning the CLI.
- */
-@Serializable
-internal data class ClaudeModelCatalogSnapshot(
-    val fetchedAtMillis: Long,
-    val models: List<ClaudeModelInfo>,
-)
-
-internal class ClaudeModelCatalogCache(
-    private val file: File,
-    private val json: Json,
-    private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val clock: () -> Long = System::currentTimeMillis,
-) {
-    private var snapshot: ClaudeModelCatalogSnapshot? = loadFromDisk()
-
-    @Synchronized
-    fun models(): List<ClaudeModelInfo> = snapshot?.models.orEmpty()
-
-    @Synchronized
-    fun isFresh(): Boolean {
-        val current = snapshot ?: return false
-        if (current.models.isEmpty()) return false
-        val age = clock() - current.fetchedAtMillis
-        return age in 0 until ttlMillis
-    }
-
-    @Synchronized
-    fun save(models: List<ClaudeModelInfo>) {
-        if (models.isEmpty()) return
-        val updated = ClaudeModelCatalogSnapshot(fetchedAtMillis = clock(), models = models)
-        snapshot = updated
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json.encodeToString(ClaudeModelCatalogSnapshot.serializer(), updated))
-        }
-    }
-
-    private fun loadFromDisk(): ClaudeModelCatalogSnapshot? =
-        runCatching {
-            if (!file.isFile) return null
-            json.decodeFromString(ClaudeModelCatalogSnapshot.serializer(), file.readText())
-                .takeIf { it.models.isNotEmpty() }
-        }.getOrNull()
-
-    companion object {
-        /** Fresh enough to pick up new releases without spawning PRoot on every picker tap. */
-        const val DEFAULT_TTL_MILLIS = 6L * 60L * 60L * 1000L
-    }
-}
 
 /**
  * Models offered for Claude Code's `--model`.
@@ -164,7 +112,13 @@ object ClaudeModels {
                 if (!seen.add(value)) return@mapNotNull null
                 val displayName = obj.string("displayName")?.trim()?.takeIf(String::isNotEmpty) ?: value
                 val description = obj.string("description")?.trim()?.takeIf(String::isNotEmpty)
-                ClaudeModelInfo(value = value, displayName = displayName, description = description)
+                val resolvedModel = obj.string("resolvedModel")?.trim()?.takeIf(String::isNotEmpty)
+                ClaudeModelInfo(
+                    value = value,
+                    displayName = displayName,
+                    description = description,
+                    resolvedModel = resolvedModel,
+                )
             }
         return if (models.isEmpty()) {
             InitializeLineResult.Failed("models list was empty")
@@ -202,7 +156,7 @@ object ClaudeModels {
                     OpenCodeModel(
                         id = entry.value,
                         providerId = PROVIDER_ID,
-                        name = entry.displayName,
+                        name = modelName(entry),
                         variants = variants,
                     ),
                 )
@@ -252,6 +206,20 @@ object ClaudeModels {
      * refusing it here would strand a session that remembers a newer alias or a full model name.
      */
     fun cliModel(modelId: String?): String? = modelId?.takeIf(String::isNotBlank)
+
+    /**
+     * The picker name for a fetched entry.
+     *
+     * A versionless display name such as "Opus" says nothing a user can tell apart from another
+     * Opus, so the CLI's own full id is more useful when it provides one. Entries that already name
+     * a version keep that friendlier name, and `default` is a deliberate label rather than a model.
+     */
+    private fun modelName(entry: ClaudeModelInfo): String =
+        if (entry.value != DEFAULT_ALIAS && entry.displayName.none { it.isDigit() }) {
+            entry.resolvedModel ?: entry.displayName
+        } else {
+            entry.displayName
+        }
 
     private fun isAlias(value: String): Boolean = value == DEFAULT_ALIAS || value in ALIASES || !value.startsWith("claude-")
 
