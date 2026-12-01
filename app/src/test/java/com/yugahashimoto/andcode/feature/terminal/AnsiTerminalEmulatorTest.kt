@@ -133,6 +133,71 @@ class AnsiTerminalEmulatorTest {
     }
 
     @Test
+    fun `answers cursor position, status and device attribute queries`() {
+        val terminal = emulator(rows = 3)
+        terminal.feed("a\r\nb\r\nc\r\nde\u001b[6n")
+        assertEquals("\u001b[3;3R", terminal.takeReplies())
+        assertEquals("", terminal.takeReplies())
+
+        terminal.feed("\u001b[5n\u001b[c\u001b[>c")
+        assertEquals("\u001b[0n\u001b[?62;22c", terminal.takeReplies())
+        assertEquals(listOf("a", "b", "c", "de"), terminal.texts())
+    }
+
+    @Test
+    fun `a line feed at the bottom of a scroll region from the top sends its first line to the scrollback`() {
+        val terminal = emulator(rows = 5)
+        terminal.feed("1\r\n2\r\n3\r\n4\r\n5\u001b[1;3r\u001b[3;1H\nX")
+        assertEquals(listOf("1", "2", "3", "X", "4", "5"), terminal.texts())
+    }
+
+    @Test
+    fun `a scroll region below the top loses its first line`() {
+        val terminal = emulator(rows = 4)
+        terminal.feed("a\r\nb\r\nc\r\nd\u001b[2;3r\u001b[3;1H\nY")
+        assertEquals(listOf("a", "c", "Y", "d"), terminal.texts())
+    }
+
+    @Test
+    fun `reverse index at the top of the region scrolls it down`() {
+        val terminal = emulator(rows = 4)
+        terminal.feed("a\r\nb\r\nc\r\nd\u001b[1;1H\u001bMZ")
+        assertEquals(listOf("Z", "a", "b", "c"), terminal.texts())
+
+        val inside = emulator(rows = 4)
+        inside.feed("a\r\nb\r\nc\r\nd\u001b[3;1H\u001bMZ")
+        assertEquals(listOf("a", "Z", "c", "d"), inside.texts())
+    }
+
+    @Test
+    fun `scroll up and down commands move the region`() {
+        val up = emulator(rows = 3)
+        up.feed("a\r\nb\r\nc\u001b[2S")
+        assertEquals(listOf("a", "b", "c", "", ""), up.texts())
+
+        val down = emulator(rows = 3)
+        down.feed("a\r\nb\r\nc\u001b[1T")
+        assertEquals(listOf("", "a", "b"), down.texts())
+    }
+
+    @Test
+    fun `an inline program inserts history above itself without moving the screen`() {
+        // What Codex does: draw at the bottom, then scroll the area above it to add a line of history.
+        val terminal = emulator(rows = 4)
+        terminal.feed("old\r\nprompt> codex\r\n")
+        terminal.feed("\u001b[3;1H\u001b[J> ask")
+        terminal.feed("\u001b[1;2r\u001b[2;1H\r\nhistory\u001b[r\u001b[3;6H!")
+        assertEquals(listOf("old", "prompt> codex", "history", "> ask!", ""), terminal.texts())
+    }
+
+    @Test
+    fun `erase below keeps the screen in place once it is full`() {
+        val terminal = emulator(rows = 3)
+        terminal.feed("a\r\nb\r\nc\r\nd\r\ne\u001b[1;1H\u001b[J\u001b[2;1HQ")
+        assertEquals(listOf("a", "b", "", "Q", ""), terminal.texts())
+    }
+
+    @Test
     fun `erase below clears from the cursor to the end`() {
         val terminal = emulator()
         terminal.feed("one\r\ntwo\r\nthree\u001b[2A\r\u001b[J")
@@ -450,5 +515,66 @@ class AnsiTerminalEmulatorTest {
         terminal.feed("i")
 
         assertEquals(listOf("abcdefgh", "i"), terminal.texts())
+    }
+
+    /** A history longer than the screen, then what busybox `clear` sends and a new prompt. */
+    private fun clearedScreen(): AnsiTerminalEmulator {
+        val terminal = emulator(columns = 20, rows = 8)
+        repeat(20) { terminal.feed("line $it\r\n") }
+        terminal.feed("\u001b[H\u001b[J$ ")
+        return terminal
+    }
+
+    @Test
+    fun `a shorter screen keeps the cursor in view after the screen was cleared`() {
+        val terminal = clearedScreen()
+
+        terminal.resize(columns = 20, rows = 4)
+
+        val snapshot = terminal.snapshot()
+        assertTrue(snapshot.cursorRow >= snapshot.lines.size - 4)
+        assertEquals("$ ", snapshot.lines[snapshot.cursorRow].text)
+    }
+
+    @Test
+    fun `a shorter screen gives up only as many blank lines as it lost`() {
+        val terminal = clearedScreen()
+        val before = terminal.texts()
+
+        terminal.resize(columns = 20, rows = 6)
+
+        assertEquals(before.dropLast(2), terminal.texts())
+    }
+
+    @Test
+    fun `a shorter screen never drops text below the cursor`() {
+        val terminal = emulator(columns = 20, rows = 5)
+        terminal.feed("one\r\ntwo\r\nthree\u001b[H")
+
+        terminal.resize(columns = 20, rows = 2)
+
+        assertEquals(listOf("one", "two", "three"), terminal.texts())
+    }
+
+    @Test
+    fun `erasing from a cursor moved above the screen drops what followed it`() {
+        val terminal = emulator(rows = 3)
+        repeat(10) { terminal.feed("line $it\r\n") }
+
+        terminal.feed("\u001b[6A\u001b[J$ ")
+
+        assertEquals(listOf("line 0", "line 1", "line 2", "line 3", "$ "), terminal.texts())
+    }
+
+    @Test
+    fun `reverse index above the screen moves up and loses no line`() {
+        val terminal = emulator(rows = 4)
+        repeat(10) { terminal.feed("line $it\r\n") }
+        val before = terminal.texts()
+
+        terminal.feed("\u001b[6A\u001bM")
+
+        assertEquals(before, terminal.texts())
+        assertEquals(3, terminal.snapshot().cursorRow)
     }
 }

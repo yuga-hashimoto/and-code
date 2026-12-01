@@ -199,6 +199,20 @@ class TerminalViewModelTest {
         }
 
     @Test
+    fun `answers a program asking where the cursor is`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 24)
+            runCurrent()
+
+            factory.sessions.single().emit("ab\u001b[6n")
+            runCurrent()
+
+            assertEquals(listOf("\u001b[1;3R"), factory.sessions.single().written)
+        }
+
+    @Test
     fun `submitting sends the typed line with enter and clears the field`() =
         runTest(dispatcher) {
             val factory = FakeFactory()
@@ -355,6 +369,27 @@ class TerminalViewModelTest {
             assertEquals(TerminalStatus.RUNNING, viewModel.state.value.status)
             assertNull(viewModel.state.value.exitCode)
             assertTrue(viewModel.screenText().contains("old"))
+        }
+
+    @Test
+    fun `a restarted shell is not confined to the old program's scroll region`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 24)
+            runCurrent()
+            // A program that set a scroll region and ended without releasing it.
+            // Below the top row, so lines leaving the region would be lost rather than kept as history.
+            factory.sessions.single().emit("\u001b[2;4r")
+            factory.sessions.single().finish(0)
+            runCurrent()
+
+            viewModel.restart()
+            runCurrent()
+            factory.sessions.last().emit((1..8).joinToString("") { "out $it\r\n" })
+            runCurrent()
+
+            (1..8).forEach { assertTrue(viewModel.screenText().contains("out $it")) }
         }
 
     @Test

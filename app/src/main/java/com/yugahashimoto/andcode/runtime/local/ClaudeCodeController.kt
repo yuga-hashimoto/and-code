@@ -242,6 +242,7 @@ class ClaudeCodeController(
             val version = runtime.version()
             if (version != null) runtime.loadResolvedModels()
             val account = if (version != null) target.auth.signedInAccount() else null
+            if (account != null) runtime.refreshModelCatalogIfStale()
             target.health()
             mutableState.value =
                 mutableState.value.copy(

@@ -3,18 +3,36 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * One model entry returned by Claude Code's stream-json `initialize` control response.
+ *
+ * Only the model fields are kept; the `account` block of the same response is never parsed or
+ * persisted.
+ */
+@Serializable
+data class ClaudeModelInfo(
+    val value: String,
+    val displayName: String,
+    val description: String? = null,
+    /** Full model id the alias currently resolves to, when the CLI reports one. */
+    val resolvedModel: String? = null,
+)
 
 /**
  * Models offered for Claude Code's `--model`.
  *
- * The CLI has no command that enumerates models, so the picker offers the aliases the CLI documents
- * as input — those are a stable contract, unlike model versions, and always resolve to the newest
- * matching model. No version is hardcoded here.
- *
- * The name shown for each alias is the model id Claude itself reports (`system/init` and every
- * assistant message carry the resolved id), remembered per alias once a session has used it. Until
- * then the alias stands in.
+ * The CLI advertises the account's available models in its stream-json `initialize` control
+ * response. When that list has been fetched and cached, the picker builds its catalog from it with
+ * aliases first; before a fetch succeeds (fresh install, offline, not signed in, older CLI), it
+ * falls back to the stable CLI aliases enriched with any resolved ids learned from run output.
  */
 object ClaudeModels {
     const val PROVIDER_ID = "claude-code"
@@ -22,39 +40,164 @@ object ClaudeModels {
     /** Used until the user picks one; the mid-range alias is the safest assumption. */
     const val DEFAULT_MODEL = "sonnet"
 
-    /** Aliases the CLI accepts, in the order the picker should show them. */
+    private const val DEFAULT_ALIAS = "default"
+
+    /** Aliases the CLI accepts, in the order the fallback picker should show them. */
     private val ALIASES = listOf("fable", "opus", DEFAULT_MODEL, "haiku")
 
     /** Values `--effort` accepts. Surfaced as model variants so the chat's thinking chip picks them up. */
     private val EFFORT_LEVELS = listOf("low", "medium", "high", "xhigh", "max")
 
+    const val INITIALIZE_REQUEST_ID = "init-1"
+
+    /** Stream-json control request that returns the account's available models without running a turn. */
+    const val INITIALIZE_REQUEST_JSON =
+        """{"type":"control_request","request_id":"$INITIALIZE_REQUEST_ID","request":{"subtype":"initialize"}}"""
+
+    /** Arguments for a non-persistent stream-json session used only to query `initialize`. */
+    val INITIALIZE_CLI_ARGS: List<String> =
+        listOf(
+            "--print",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+        )
+
+    private val defaultJson =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+    /** Outcome of inspecting one stdout line while waiting for the `initialize` control response. */
+    sealed interface InitializeLineResult {
+        /** Line is unrelated (e.g. a system hook event or blank line); keep reading. */
+        data object Ignored : InitializeLineResult
+
+        /** Matching `control_response` succeeded with the account's available models. */
+        data class Models(val models: List<ClaudeModelInfo>) : InitializeLineResult
+
+        /** Matching `control_response` reported an error or an unusable model list. */
+        data class Failed(val reason: String) : InitializeLineResult
+    }
+
+    /**
+     * Parses one stdout line from Claude Code's stream-json `initialize` exchange.
+     *
+     * Never inspects or includes the response's `account` block so account details cannot leak
+     * into logs or caches.
+     */
+    fun parseInitializeResponseLine(
+        line: String,
+        requestId: String = INITIALIZE_REQUEST_ID,
+        json: Json = defaultJson,
+    ): InitializeLineResult {
+        if (line.isBlank()) return InitializeLineResult.Ignored
+        val root = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return InitializeLineResult.Ignored
+        if (root.string("type") != "control_response") return InitializeLineResult.Ignored
+        val outer = root["response"] as? JsonObject ?: return InitializeLineResult.Failed("missing response object")
+        if (outer.string("request_id") != requestId) return InitializeLineResult.Ignored
+        val subtype = outer.string("subtype")
+        if (subtype != "success") return InitializeLineResult.Failed("control_response subtype=$subtype")
+        val payload = outer["response"] as? JsonObject ?: return InitializeLineResult.Failed("missing response payload")
+        val entries = payload["models"] as? JsonArray ?: return InitializeLineResult.Failed("missing models array")
+        val seen = linkedSetOf<String>()
+        val models =
+            entries.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val value = obj.string("value")?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+                if (!seen.add(value)) return@mapNotNull null
+                val displayName = obj.string("displayName")?.trim()?.takeIf(String::isNotEmpty) ?: value
+                val description = obj.string("description")?.trim()?.takeIf(String::isNotEmpty)
+                val resolvedModel = obj.string("resolvedModel")?.trim()?.takeIf(String::isNotEmpty)
+                ClaudeModelInfo(
+                    value = value,
+                    displayName = displayName,
+                    description = description,
+                    resolvedModel = resolvedModel,
+                )
+            }
+        return if (models.isEmpty()) {
+            InitializeLineResult.Failed("models list was empty")
+        } else {
+            InitializeLineResult.Models(models)
+        }
+    }
+
     /** CLI argument for [effort], or null to leave the model's own default in place. */
     fun cliEffort(effort: String?): String? = effort?.takeIf { it in EFFORT_LEVELS }
 
     /**
+     * Builds the picker catalog from [fetched] when available, otherwise from [ALIASES] and
+     * [resolved].
+     *
+     * Any model id in [rememberedIds] that is not already in the catalog is appended so reopened
+     * sessions that point at an older or unlisted model stay selectable and keep effort variants.
+     *
      * @param resolved alias to the model id Claude reported for it, as learned from run output.
+     * @param fetched models returned by Claude Code's `initialize` control response.
+     * @param rememberedIds model ids currently remembered by open sessions.
      */
-    fun catalog(resolved: Map<String, String>): ProviderCatalog =
-        ProviderCatalog(
+    fun catalog(
+        resolved: Map<String, String> = emptyMap(),
+        fetched: List<ClaudeModelInfo> = emptyList(),
+        rememberedIds: Collection<String> = emptyList(),
+    ): ProviderCatalog {
+        val variants = EFFORT_LEVELS.associateWith { JsonPrimitive(it) }
+        val models = linkedMapOf<String, OpenCodeModel>()
+        if (fetched.isNotEmpty()) {
+            val (aliases, others) = fetched.partition { isAlias(it.value) }
+            (aliases + others).forEach { entry ->
+                models.putIfAbsent(
+                    entry.value,
+                    OpenCodeModel(
+                        id = entry.value,
+                        providerId = PROVIDER_ID,
+                        name = modelName(entry, resolved),
+                        variants = variants,
+                    ),
+                )
+            }
+        } else {
+            ALIASES.forEach { alias ->
+                models[alias] =
+                    OpenCodeModel(
+                        id = alias,
+                        providerId = PROVIDER_ID,
+                        name = resolved[alias] ?: alias.replaceFirstChar(Char::titlecase),
+                        variants = variants,
+                    )
+            }
+        }
+        rememberedIds.forEach { rawId ->
+            val id = rawId.trim()
+            if (id.isNotEmpty() && id !in models) {
+                models[id] =
+                    OpenCodeModel(
+                        id = id,
+                        providerId = PROVIDER_ID,
+                        name = resolved[id] ?: id,
+                        variants = variants,
+                    )
+            }
+        }
+        val defaultModel = DEFAULT_MODEL.takeIf { it in models } ?: models.keys.firstOrNull() ?: DEFAULT_MODEL
+        return ProviderCatalog(
             all =
                 listOf(
                     OpenCodeProvider(
                         id = PROVIDER_ID,
                         name = "Claude Code",
-                        models =
-                            ALIASES.associateWith { alias ->
-                                OpenCodeModel(
-                                    id = alias,
-                                    providerId = PROVIDER_ID,
-                                    name = resolved[alias] ?: alias.replaceFirstChar(Char::titlecase),
-                                    variants = EFFORT_LEVELS.associateWith { JsonPrimitive(it) },
-                                )
-                            },
+                        models = models,
                     ),
                 ),
-            default = mapOf(PROVIDER_ID to DEFAULT_MODEL),
+            default = mapOf(PROVIDER_ID to defaultModel),
             connected = listOf(PROVIDER_ID),
         )
+    }
 
     /**
      * CLI argument for [modelId].
@@ -63,4 +206,26 @@ object ClaudeModels {
      * refusing it here would strand a session that remembers a newer alias or a full model name.
      */
     fun cliModel(modelId: String?): String? = modelId?.takeIf(String::isNotBlank)
+
+    /**
+     * The picker name for a fetched entry.
+     *
+     * A versionless display name such as "Opus" says nothing a user can tell apart from another
+     * Opus, so the CLI's own full id is more useful when it provides one, or the id learned from
+     * runs when it does not. Entries that already name a version keep that friendlier name, and
+     * `default` is a deliberate label rather than a model.
+     */
+    private fun modelName(
+        entry: ClaudeModelInfo,
+        resolved: Map<String, String>,
+    ): String =
+        if (entry.value != DEFAULT_ALIAS && entry.displayName.none { it.isDigit() }) {
+            entry.resolvedModel ?: resolved[entry.value] ?: entry.displayName
+        } else {
+            entry.displayName
+        }
+
+    private fun isAlias(value: String): Boolean = value == DEFAULT_ALIAS || value in ALIASES || !value.startsWith("claude-")
+
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 }
