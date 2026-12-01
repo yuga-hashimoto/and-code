@@ -244,6 +244,7 @@ class LocalTerminalLauncherTest {
     private fun codexThroughProfile(
         arguments: String,
         interactive: Boolean = true,
+        setup: String = "",
     ): String {
         val directory = temporaryFolder.newFolder()
         val profile = File(directory, "profile.sh").apply { writeText(LocalTerminalLauncher.SHELL_PROFILE) }
@@ -253,7 +254,7 @@ class LocalTerminalLauncherTest {
         }
         val shell = if (interactive) listOf("sh", "-i", "-c") else listOf("sh", "-c")
         val process =
-            ProcessBuilder(shell + ". '${profile.path}'; codex $arguments")
+            ProcessBuilder(shell + "$setup. '${profile.path}'; codex $arguments")
                 .apply { environment()["PATH"] = "${directory.path}:${environment()["PATH"]}" }
                 .redirectError(File(directory, "stderr"))
                 .start()
@@ -270,6 +271,11 @@ class LocalTerminalLauncherTest {
         assertEquals("--no-daemon --no-alt-screen", codexThroughProfile("--no-alt-screen"))
         assertEquals("--no-alt-screen --remote ws://host", codexThroughProfile("--remote ws://host"))
         assertEquals("queue --message hi", codexThroughProfile("queue --message hi"))
+    }
+
+    @Test
+    fun `profile runs a bare codex in a shell that rejects unset variables`() {
+        assertEquals("--no-daemon --no-alt-screen", codexThroughProfile("", setup = "set -u; "))
     }
 
     @Test

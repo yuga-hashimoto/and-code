@@ -15,10 +15,11 @@ import kotlin.math.min
  * do is the alternate screen or mouse input, so `vim` or `htop` will not render. Sequences it does
  * not know are consumed and ignored rather than printed, so they never corrupt the text.
  *
- * Not thread-safe; callers serialise [feed], [resize], [clear], [snapshot] and [takeReplies].
+ * Not thread-safe; callers serialise [feed], [resize], [resetScrollRegion], [clear], [snapshot] and
+ * [takeReplies].
  *
  * @param columns the width the program was told about; text wraps there like on a real terminal
- * @param rows the height the program was told about; only absolute cursor addressing uses it
+ * @param rows the height the program was told about; the last [rows] lines are the screen
  * @param maxLines how many lines of scrollback to keep; the oldest are dropped first
  */
 class AnsiTerminalEmulator(
@@ -124,6 +125,12 @@ class AnsiTerminalEmulator(
     fun takeReplies(): String {
         if (replies.isEmpty()) return ""
         return replies.toString().also { replies.setLength(0) }
+    }
+
+    /** Gives the whole screen back after a program ended without releasing its scroll region. */
+    fun resetScrollRegion() {
+        marginTop = 0
+        marginBottom = null
     }
 
     /** Empties the scrollback and homes the cursor; the current text style is kept. */
@@ -319,7 +326,8 @@ class AnsiTerminalEmulator(
     /** Up one line, or at the top of the scroll region, scrolls the region down to make room. */
     private fun reverseIndex() {
         wrapPending = false
-        if (screenRow() == marginTop) scrollDown(1) else moveRow(cursorRow - 1)
+        // Not [screenRow]: a cursor in the scrollback is not on the top row, and just moves up.
+        if (cursorRow - screenTop() == marginTop) scrollDown(1) else moveRow(cursorRow - 1)
     }
 
     private fun screenTop(): Int = max(0, lines.size - rows)
@@ -435,9 +443,12 @@ class AnsiTerminalEmulator(
             0 -> {
                 current().truncate(cursorColumn)
                 for (index in cursorRow + 1 until lines.size) lines[index].truncate(0)
-                // Lines below can go only while that does not move the screen: once the screen is
-                // full, dropping one would shift every row a program addresses afterwards.
-                while (lines.size > cursorRow + 1 && lines.size <= rows) lines.removeLast()
+                // Lines below can go only while that does not move a screen the cursor is on: once it
+                // is full, dropping one would shift every row a program addresses afterwards. A cursor
+                // moved up into the scrollback is on no screen row, so what follows it goes, and new
+                // output stays in view.
+                val onScreen = cursorRow >= screenTop()
+                while (lines.size > cursorRow + 1 && (!onScreen || lines.size <= rows)) lines.removeLast()
             }
             1 -> {
                 val windowTop = max(0, lines.size - rows)

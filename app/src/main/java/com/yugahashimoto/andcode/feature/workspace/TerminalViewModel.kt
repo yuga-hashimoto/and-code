@@ -154,7 +154,10 @@ class TerminalViewModel(
         val status = _state.value.status
         if (status != TerminalStatus.EXITED && status != TerminalStatus.FAILED) return
         // The old shell may have stopped mid-line; the new prompt starts on a line of its own.
-        receive("\r\n")
+        publish {
+            resetScrollRegion()
+            feed("\r\n")
+        }
         start()
     }
 

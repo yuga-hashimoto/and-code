@@ -555,4 +555,26 @@ class AnsiTerminalEmulatorTest {
 
         assertEquals(listOf("one", "two", "three"), terminal.texts())
     }
+
+    @Test
+    fun `erasing from a cursor moved above the screen drops what followed it`() {
+        val terminal = emulator(rows = 3)
+        repeat(10) { terminal.feed("line $it\r\n") }
+
+        terminal.feed("\u001b[6A\u001b[J$ ")
+
+        assertEquals(listOf("line 0", "line 1", "line 2", "line 3", "$ "), terminal.texts())
+    }
+
+    @Test
+    fun `reverse index above the screen moves up and loses no line`() {
+        val terminal = emulator(rows = 4)
+        repeat(10) { terminal.feed("line $it\r\n") }
+        val before = terminal.texts()
+
+        terminal.feed("\u001b[6A\u001bM")
+
+        assertEquals(before, terminal.texts())
+        assertEquals(3, terminal.snapshot().cursorRow)
+    }
 }

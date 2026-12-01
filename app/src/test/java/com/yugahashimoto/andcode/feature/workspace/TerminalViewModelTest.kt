@@ -372,6 +372,27 @@ class TerminalViewModelTest {
         }
 
     @Test
+    fun `a restarted shell is not confined to the old program's scroll region`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 24)
+            runCurrent()
+            // A program that set a scroll region and ended without releasing it.
+            // Below the top row, so lines leaving the region would be lost rather than kept as history.
+            factory.sessions.single().emit("\u001b[2;4r")
+            factory.sessions.single().finish(0)
+            runCurrent()
+
+            viewModel.restart()
+            runCurrent()
+            factory.sessions.last().emit((1..8).joinToString("") { "out $it\r\n" })
+            runCurrent()
+
+            (1..8).forEach { assertTrue(viewModel.screenText().contains("out $it")) }
+        }
+
+    @Test
     fun `restart is ignored while a session is running`() =
         runTest(dispatcher) {
             val factory = FakeFactory()

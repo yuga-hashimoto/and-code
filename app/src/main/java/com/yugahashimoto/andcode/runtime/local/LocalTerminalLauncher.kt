@@ -154,7 +154,7 @@ object LocalTerminalLauncher {
         |            --no-alt-screen) screen= ;;
         |            esac
         |        done
-        |        if [ "${'$'}1" = queue ]; then daemon= screen=; fi
+        |        if [ "${'$'}{1-}" = queue ]; then daemon= screen=; fi
         |        command codex ${'$'}daemon ${'$'}screen "${'$'}@"
         |    }
         |    ;;
