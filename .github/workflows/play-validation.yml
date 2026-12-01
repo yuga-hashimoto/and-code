@@ -76,6 +76,69 @@ jobs:
           path: ${{ runner.temp }}/loader32-research-logcat.txt
           if-no-files-found: ignore
 
+  research-loader32-arm-4k:
+    # Experimental: a fully emulated arm64 Android 28 system image must also expose AArch32
+    # and 4 KB pages. The runner fails clearly instead of skipping when those prerequisites or
+    # the emulator are unavailable.
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified QEMU build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-qemu-downloads
+          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
+      - name: Test research tools and build the aligned ARM32 loaders and guest
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_arm32_probe.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_proot_loader32_arm_research.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
+          python3 scripts/prepare_play_proot_loader32.py \
+            --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
+          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang" \
+            -static -nostdlib \
+            -Wl,--build-id=none,-e,_start,-z,max-page-size=16384,-z,common-page-size=16384 \
+            scripts/tests/fixtures/proot_loader32_arm.S -o build/play-loader32-research/guest32-arm
+          python3 scripts/check_play_arm32_probe.py \
+            --candidate build/play-loader32-research/arm64-v8a/libopencode_android_proot_loader32.so \
+            --guest build/play-loader32-research/guest32-arm
+      - name: Build the Play debug APK
+        run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug
+      - name: Release build process memory before booting the emulator
+        run: ./gradlew --stop
+      - name: Check ARM32 loader research runner syntax
+        run: bash -n scripts/run_play_proot_loader32_arm_research.sh
+      - name: Compare original and candidate ARM32 PRoot loaders
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 28
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096 -accel off
+          script: bash scripts/run_play_proot_loader32_arm_research.sh
+      - name: Save ARM32 loader research diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-loader32-arm-research-failure
+          path: |
+            ${{ runner.temp }}/loader32-arm-research-logcat.txt
+            ${{ runner.temp }}/loader32-arm-research.txt
+            ${{ runner.temp }}/loader32-arm-original.txt
+            ${{ runner.temp }}/loader32-arm-candidate.txt
+            ${{ runner.temp }}/loader32-arm-shipped.so
+          if-no-files-found: ignore
+
   validate:
     needs: [offline-runtime-x86-16k]
     if: always()
