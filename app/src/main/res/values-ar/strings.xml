@@ -544,6 +544,9 @@
 
     <string name="onboarding_welcome_title">مرحبًا بك في %1$s</string>
     <string name="onboarding_subtitle">اكتب وأصلح وافهم الكود. للبدء، ما عليك سوى اختيار مسار تنفيذ واحد.</string>
+    <string name="onboarding_feature_agents">شغّل Claude Code أو Codex أو OpenCode أو Antigravity على هاتفك مباشرة</string>
+    <string name="onboarding_feature_anywhere">وافق على استدعاءات الأدوات مباشرةً من الإشعارات</string>
+    <string name="onboarding_feature_review">اطّلع على ما غيّره كل رد، ملفًا بملف</string>
     <string name="onboarding_recommended_badge">موصى به</string>
     <string name="onboarding_android_title">البدء مع هذا Android</string>
     <string name="onboarding_android_desc">شغّل وكيل برمجة مباشرة على هذا الجهاز.</string>

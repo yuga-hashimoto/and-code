@@ -534,6 +534,9 @@
 
     <string name="onboarding_welcome_title">欢迎使用 %1$s</string>
     <string name="onboarding_subtitle">编写、修复和理解代码。要开始使用，只需选择一种执行路径。</string>
+    <string name="onboarding_feature_agents">直接在手机上运行 Claude Code、Codex、OpenCode 或 Antigravity</string>
+    <string name="onboarding_feature_anywhere">直接在通知中批准工具调用</string>
+    <string name="onboarding_feature_review">逐个文件查看每次回答的改动</string>
     <string name="onboarding_recommended_badge">推荐</string>
     <string name="onboarding_android_title">从此 Android 开始</string>
     <string name="onboarding_android_desc">在此设备上直接运行编码智能体。</string>

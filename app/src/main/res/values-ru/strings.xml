@@ -540,6 +540,9 @@
 
     <string name="onboarding_welcome_title">Добро пожаловать в %1$s</string>
     <string name="onboarding_subtitle">Пишите, исправляйте и понимайте код. Для начала просто выберите путь выполнения.</string>
+    <string name="onboarding_feature_agents">Запускайте Claude Code, Codex, OpenCode или Antigravity прямо на телефоне</string>
+    <string name="onboarding_feature_anywhere">Подтверждайте вызовы инструментов прямо из уведомлений</string>
+    <string name="onboarding_feature_review">Смотрите, что изменил каждый ответ, по файлам</string>
     <string name="onboarding_recommended_badge">Рекомендуется</string>
     <string name="onboarding_android_title">Начать с этого Android</string>
     <string name="onboarding_android_desc">Запускайте агента программирования прямо на этом устройстве.</string>
