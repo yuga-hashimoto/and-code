@@ -95,18 +95,47 @@ that implement each flow, not from how the feature is expected to behave.
   needs the underlying OAuth token to do this.
 - **Where the OAuth token is stored:** entirely inside the Claude Code CLI's own credential store,
   inside the on-device Alpine rootfs, written by the CLI itself the same way it would be on any
-  Linux machine. AndCode's code does not read, parse, or copy this file.
+  Linux machine. AndCode's code does not read, parse, or copy this file. For the model list lookup
+  below it checks only whether `root/.claude/.credentials.json` exists and when it was last
+  modified.
 - **What AndCode reads:** the CLI's terminal output (to detect the sign-in URL, confirmation code
-  prompt, and success/failure), and the result of `claude auth status --text` to display which
-  account is signed in (`signedInAccount()`).
+  prompt, and success/failure), the result of `claude auth status --text` to display which
+  account is signed in (`signedInAccount()`), and the model entries returned by the model list
+  lookup.
 - **What AndCode does not read:** the token file's contents, or any request Claude Code itself makes
-  to Anthropic once sign-in is complete.
+  to Anthropic once sign-in is complete. The model list answer also carries account details;
+  AndCode takes only the model entries and does not use, save, or log those details.
 - **Prompt/response data flow:** once signed in, Claude Code is driven per-session as a child process
   in streaming-JSON mode; prompts and the file/tool context they need go from that process directly
   to Anthropic (or your configured provider), and responses stream back to AndCode's chat UI over
   the same process's stdout. No AndCode-operated server sits in between.
+- **Model list lookup:** so the model picker can offer the models your account can use,
+  `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
+  (`claude --print --input-format stream-json --output-format stream-json --verbose
+  --no-session-persistence`), sends it one `initialize` control request, and ends it once the answer
+  arrives, or after 60 seconds. AndCode sends no prompt and asks for no session to be saved.
+  - **When:** after a sign-in made in the app, and after an install or update started from Claude
+    Code's own controls (**Settings → Agents → Claude Code**, or the setup guide when no other agent
+    is selected). It also runs when the saved list is missing, is 6 hours old or older, or the
+    sign-in file has changed (including appearing or disappearing) since the list was fetched, and
+    the app either refreshes Claude Code's state while you are signed in or reads Claude Code's
+    model list (signed in or not). The state refresh also happens whenever the app starts, including
+    when its process starts without a screen (for example after a device restart, an app update or
+    for a scheduled run). The lookup has no timer of its own, and a runtime install or reinstall
+    that includes Claude Code does not start it by itself.
+  - **What the CLI does while it runs:** this is an ordinary CLI start, so the CLI applies its own
+    configuration. `SessionStart` hooks configured in the sandbox can run, configured MCP servers
+    (including the ones AndCode registers in `root/.claude.json`) may be started, and the CLI may
+    contact Anthropic (or your configured provider) even when you are signed out. AndCode passes no
+    flag to prevent this, and that network access is the CLI's own.
+  - **What is saved:** the model entries (value, display name, description, resolved model id) go to
+    `claude-models.json` in the app's private storage, with the time of the lookup and the sign-in
+    file's modification time. The CLI's error output from the lookup is appended to
+    `logs/claude-stderr.log` in the same storage.
 - **Logout:** `signOut()` runs `claude auth logout` inside the runtime, which is the official CLI's
   own sign-out — it removes the CLI's local credential, not something AndCode manages separately.
+  AndCode also deletes its saved model list. If a list was saved and Claude Code is the selected
+  agent, reloading the model list can start a new, signed-out lookup right away.
 - **AndCode-owned server:** none.
 
 ## Google Antigravity
