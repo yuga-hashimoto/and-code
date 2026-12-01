@@ -45,6 +45,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
@@ -52,7 +53,7 @@ import com.yugahashimoto.andcode.data.repository.MessageSearchHit
 
 /**
  * Search across every chat's messages, not just titles. Results stream in as each chat is read,
- * best matches first; tapping one opens the chat with the same text already in its find bar.
+ * best matches first; tapping one opens the chat.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,7 +163,7 @@ private fun SearchMessage(
                 body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -192,7 +193,7 @@ private fun SearchHitRow(
                 )
             }
             Text(
-                text = highlighted(hit.ref.session.title.ifBlank { hit.ref.session.id }, query, highlight),
+                text = highlighted(hit.ref.session.title.ifBlank { hit.ref.session.slug ?: hit.ref.session.id }, query, highlight),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

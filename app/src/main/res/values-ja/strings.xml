@@ -1314,6 +1314,6 @@
     <string name="message_search_empty_title">すべてのチャットを検索</string>
     <string name="message_search_hint">すべてのチャットを検索</string>
     <string name="message_search_match_count">一致: %1$d</string>
-    <string name="message_search_no_results_body">そのテキストを含むチャットはありません。単語を減らすか、アーカイブ済みのチャットも含めてみてください。</string>
+    <string name="message_search_no_results_body">そのテキストを含むチャットはありません。別の言葉で試してください。</string>
     <string name="message_search_no_results_title">一致なし</string>
 </resources>

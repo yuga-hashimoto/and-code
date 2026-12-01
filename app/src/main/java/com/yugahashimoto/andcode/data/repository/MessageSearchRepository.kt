@@ -2,12 +2,16 @@ package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -34,25 +38,34 @@ data class MessageSearchProgress(
 }
 
 /**
- * Searches the text of every chat's messages, not just titles.
+ * Searches the text of every chat's messages, not just titles. The query is matched as one phrase,
+ * case-insensitively.
  *
- * The runtimes keep the messages (the local agents on disk, OpenCode behind its server), so there
- * is no index to query: each chat's messages are read through its runtime, a few chats at a time,
- * and results stream in as chats are read. What was read is cached per chat and reused while the
- * chat's `updated` time is unchanged, so a second search, or the next letter typed, costs nothing
- * for chats that did not change.
+ * The runtimes keep the messages (the local agents in memory or on disk, OpenCode behind its
+ * server), so there is no index to query: each chat's messages are read through its runtime, a few
+ * chats at a time, and results stream in as chats are read.
+ *
+ * Messages are read with [RuntimeTarget.listMessagesForScan], so a search never makes a runtime
+ * fetch and keep a chat's whole history (Codex holds only the chats already opened; the rest are
+ * found by title). Only a remote server's chats are cached: reading them is a network call, and a
+ * remote chat's `updated` time moves with every message, so a cached copy is reused only while it
+ * is current. A local agent's messages are cheap to read again and its `updated` time does not
+ * always move with a turn, so they are read fresh each time.
  */
 class MessageSearchRepository(
     private val targets: () -> List<RuntimeTarget>,
     private val parallelism: Int = DEFAULT_PARALLELISM,
+    private val maxCachedChats: Int = MAX_CACHED_CHATS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Where matching and ranking run, so a long history is not searched on the main thread. */
+    private val matchDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private data class CachedChat(
         val updated: Long,
         val texts: List<String>,
     )
 
-    /** Most recently read chats last; trimmed to [MAX_CACHED_CHATS] so a long history cannot grow it without bound. */
+    /** Most recently read chats last; trimmed to [maxCachedChats] so a long history cannot grow it without bound. */
     private val cache = LinkedHashMap<String, CachedChat>(INITIAL_CAPACITY, LOAD_FACTOR, true)
 
     /** Searches [chats] for [query]; emits progress after each chat is read. A blank query finds nothing. */
@@ -70,19 +83,20 @@ class MessageSearchRepository(
             val permits = Semaphore(parallelism)
             val hits = mutableListOf<MessageSearchHit>()
             var searched = 0
-            val lock = Any()
+            // Tallying and sending happen together under one lock, so progress goes out in order
+            // and the last value sent is the complete result.
+            val tally = Mutex()
             send(MessageSearchProgress(emptyList(), 0, chats.size))
             chats.forEach { ref ->
                 launch {
                     val texts = permits.withPermit { textsOf(ref, byId[ref.runtimeId]) }
-                    val hit = match(ref, texts, needle)
-                    val progress =
-                        synchronized(lock) {
-                            searched++
-                            if (hit != null) hits += hit
-                            MessageSearchProgress(rank(hits, chats), searched, chats.size)
-                        }
-                    send(progress)
+                    val hit = withContext(matchDispatcher) { match(ref, texts, needle) }
+                    tally.withLock {
+                        searched++
+                        if (hit != null) hits += hit
+                        val ranked = withContext(matchDispatcher) { rank(hits, chats) }
+                        send(MessageSearchProgress(ranked, searched, chats.size))
+                    }
                 }
             }
         }
@@ -96,21 +110,36 @@ class MessageSearchRepository(
         ref: RuntimeSessionRef,
         target: RuntimeTarget?,
     ): List<String> {
+        // An unreachable runtime is just left out of the results.
+        target ?: return emptyList()
+        val cached = target.type == RuntimeType.REMOTE
         val key = "${ref.runtimeId}/${ref.session.id}"
         val updated = ref.session.time.updated ?: ref.session.time.created
-        synchronized(cache) { cache[key] }?.takeIf { it.updated == updated }?.let { return it.texts }
-        // An unreachable runtime or a chat that cannot be read is just left out of the results.
-        // Off the main thread: a local agent reads its message store from disk here.
-        val messages =
-            target?.let { withContext(ioDispatcher) { runCatching { it.listMessages(ref.session.id) }.getOrNull() } }
-                ?: return emptyList()
+        if (cached) synchronized(cache) { cache[key] }?.takeIf { it.updated == updated }?.let { return it.texts }
+        // Null when the runtime holds nothing for the chat yet, or it cannot be read: the chat can
+        // still be found by its title, and is looked at again next time.
+        val messages = withContext(ioDispatcher) { readForScan(target, ref.session.id) } ?: return emptyList()
         val texts = messages.map(OpenCodeMessage::text).filter { it.isNotBlank() }
-        synchronized(cache) {
-            cache[key] = CachedChat(updated, texts)
-            while (cache.size > MAX_CACHED_CHATS) cache.remove(cache.keys.first())
+        if (cached) {
+            synchronized(cache) {
+                cache[key] = CachedChat(updated, texts)
+                while (cache.size > maxCachedChats) cache.remove(cache.keys.first())
+            }
         }
         return texts
     }
+
+    private suspend fun readForScan(
+        target: RuntimeTarget,
+        sessionId: String,
+    ): List<OpenCodeMessage>? =
+        try {
+            target.listMessagesForScan(sessionId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }
 
     companion object {
         private const val DEFAULT_PARALLELISM = 4
@@ -118,6 +147,7 @@ class MessageSearchRepository(
         private const val INITIAL_CAPACITY = 64
         private const val LOAD_FACTOR = 0.75f
         private const val SNIPPET_RADIUS = 48
+        private val WHITESPACE = Regex("\\s+")
 
         internal fun match(
             ref: RuntimeSessionRef,
@@ -141,7 +171,7 @@ class MessageSearchRepository(
             needle: String,
             radius: Int = SNIPPET_RADIUS,
         ): Pair<String, Int> {
-            val flat = text.replace(Regex("\\s+"), " ").trim()
+            val flat = text.replace(WHITESPACE, " ").trim()
             val at = flat.indexOf(needle, ignoreCase = true)
             if (at < 0) return flat.take(radius * 2) to -1
             val from = (at - radius).coerceAtLeast(0)

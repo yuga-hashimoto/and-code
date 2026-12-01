@@ -1302,6 +1302,6 @@
     <string name="message_search_empty_title">Buscar en todos los chats</string>
     <string name="message_search_hint">Buscar en todos los chats</string>
     <string name="message_search_match_count">Coincidencias: %1$d</string>
-    <string name="message_search_no_results_body">Ningún chat contiene ese texto. Prueba con menos palabras o incluye los chats archivados.</string>
+    <string name="message_search_no_results_body">Ningún chat contiene ese texto. Prueba con otras palabras.</string>
     <string name="message_search_no_results_title">Sin coincidencias</string>
 </resources>

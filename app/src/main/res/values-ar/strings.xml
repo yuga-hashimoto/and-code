@@ -1314,6 +1314,6 @@
     <string name="message_search_empty_title">البحث في كل المحادثات</string>
     <string name="message_search_hint">البحث في كل المحادثات</string>
     <string name="message_search_match_count">التطابقات: %1$d</string>
-    <string name="message_search_no_results_body">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أقل، أو ضمّن المحادثات المؤرشفة.</string>
+    <string name="message_search_no_results_body">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أخرى.</string>
     <string name="message_search_no_results_title">لا توجد نتائج</string>
 </resources>

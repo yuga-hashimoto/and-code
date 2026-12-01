@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,16 +67,68 @@ class MessageSearchRepositoryTest {
         }
 
     @Test
-    fun `a chat's text is read once while it is unchanged`() =
+    fun `a remote chat's text is read once while it is unchanged`() =
         runTest {
-            val repository = MessageSearchRepository(targets = { listOf(target) })
+            val remote = FakeTarget("claude", target.messages, RuntimeType.REMOTE)
+            val repository = MessageSearchRepository(targets = { listOf(remote) })
 
             repository.search("gradle", chats).last()
             repository.search("readme", chats).last()
-            assertEquals(3, target.reads)
+            assertEquals(3, remote.reads)
 
             repository.search("readme", listOf(ref("a", "Build problems", updated = 4))).last()
-            assertEquals(4, target.reads)
+            assertEquals(4, remote.reads)
+        }
+
+    @Test
+    fun `a local chat is read fresh each time, so a turn that leaves its updated time alone is still found`() =
+        runTest {
+            val repository = MessageSearchRepository(targets = { listOf(target) })
+            assertTrue(repository.search("kotlin", chats).last().hits.isEmpty())
+
+            target.messages["c"] = target.messages.getValue("c") + message("c", "assistant", "Use Kotlin for that.")
+
+            assertEquals(listOf("c"), repository.search("kotlin", chats).last().hits.map { it.ref.session.id })
+        }
+
+    @Test
+    fun `a chat the runtime does not hold yet is found by title only, and its history is never fetched`() =
+        runTest {
+            target.held = setOf("a")
+            val repository = MessageSearchRepository(targets = { listOf(target) })
+
+            val result = repository.search("gradle", chats).last()
+
+            assertEquals(listOf("c", "a"), result.hits.map { it.ref.session.id })
+            assertEquals(0, target.fullReads)
+        }
+
+    @Test
+    fun `the cache keeps the most recently read chats, and forget drops one`() =
+        runTest {
+            val remote = FakeTarget("claude", target.messages, RuntimeType.REMOTE)
+            // One chat at a time on the test's own thread, so the order chats are read in is fixed.
+            val single = StandardTestDispatcher(testScheduler)
+            val repository =
+                MessageSearchRepository(
+                    targets = { listOf(remote) },
+                    parallelism = 1,
+                    maxCachedChats = 2,
+                    ioDispatcher = single,
+                    matchDispatcher = single,
+                )
+
+            repository.search("gradle", chats).last()
+            assertEquals(3, remote.reads)
+            // b and c were read last, so they are kept and a is not.
+            repository.search("gradle", chats.drop(1)).last()
+            assertEquals(3, remote.reads)
+            repository.search("gradle", chats.take(1)).last()
+            assertEquals(4, remote.reads)
+
+            repository.forget("c")
+            repository.search("gradle", chats.takeLast(1)).last()
+            assertEquals(5, remote.reads)
         }
 
     @Test
@@ -126,9 +179,10 @@ class MessageSearchRepositoryTest {
 
     private class FakeTarget(
         override val id: String,
-        private val messages: Map<String, List<OpenCodeMessage>>,
+        messages: Map<String, List<OpenCodeMessage>>,
+        override val type: RuntimeType = RuntimeType.LOCAL,
     ) : RuntimeTarget {
-        override val type: RuntimeType = RuntimeType.LOCAL
+        val messages = messages.toMutableMap()
         override val displayName: String = id
         override val kind: BackendKind = BackendKind.LOCAL
         override val state = MutableStateFlow<RuntimeState>(RuntimeState.Disconnected)
@@ -138,7 +192,18 @@ class MessageSearchRepositoryTest {
         val reads: Int get() = readCount.get()
         var failFor: String? = null
 
+        /** Chats this target holds without fetching, like Codex; null holds every chat. */
+        var held: Set<String>? = null
+        private val fullReadCount = AtomicInteger()
+        val fullReads: Int get() = fullReadCount.get()
+
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+            fullReadCount.incrementAndGet()
+            return messages[sessionId].orEmpty()
+        }
+
+        override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? {
+            if (held?.contains(sessionId) == false) return null
             readCount.incrementAndGet()
             if (sessionId == failFor) error("unreadable")
             return messages[sessionId].orEmpty()

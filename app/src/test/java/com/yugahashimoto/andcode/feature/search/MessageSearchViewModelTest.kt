@@ -28,7 +28,8 @@ class MessageSearchViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     // No runtimes: chats are found by title only, which is all these tests need.
-    private val repository = MessageSearchRepository(targets = { emptyList() }, ioDispatcher = dispatcher)
+    private val repository =
+        MessageSearchRepository(targets = { emptyList() }, ioDispatcher = dispatcher, matchDispatcher = dispatcher)
 
     private fun chat(
         id: String,
@@ -46,14 +47,16 @@ class MessageSearchViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("a"), viewModel.state.value.hits.map { it.ref.session.id })
 
-            viewModel.setQuery("gradlex")
+            viewModel.setQuery("build")
             assertTrue(viewModel.state.value.hits.isEmpty())
             assertTrue(viewModel.state.value.searching)
             advanceTimeBy(MessageSearchViewModel.DEBOUNCE_MILLIS / 2)
+            // Still waiting for the pause: nothing has been searched yet.
+            assertTrue(viewModel.state.value.hits.isEmpty())
             assertTrue(viewModel.state.value.searching)
 
             advanceUntilIdle()
-            assertTrue(viewModel.state.value.hits.isEmpty())
+            assertEquals(listOf("a"), viewModel.state.value.hits.map { it.ref.session.id })
             assertTrue(!viewModel.state.value.searching)
         }
 

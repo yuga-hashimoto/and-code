@@ -1294,6 +1294,6 @@
     <string name="message_search_empty_title">搜索所有聊天</string>
     <string name="message_search_hint">搜索所有聊天</string>
     <string name="message_search_match_count">匹配：%1$d</string>
-    <string name="message_search_no_results_body">没有聊天包含该文本。请尝试减少词语，或包含已归档的聊天。</string>
+    <string name="message_search_no_results_body">没有聊天包含该文本。请尝试其他词语。</string>
     <string name="message_search_no_results_title">无匹配项</string>
 </resources>

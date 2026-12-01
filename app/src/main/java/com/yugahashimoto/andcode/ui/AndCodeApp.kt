@@ -1245,6 +1245,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1259,6 +1260,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1760,7 +1762,11 @@ fun AndCodeApp(
                                         ViewModelFactory {
                                             MessageSearchViewModel(
                                                 repository = app.messageSearch,
-                                                activeChats = { app.catalogRepository.allSessions.value },
+                                                activeChats = {
+                                                    // A chat waiting on the drawer's Undo is as good as gone.
+                                                    val hidden = removals.pending.value
+                                                    app.catalogRepository.allSessions.value.filterNot { it.session.id in hidden }
+                                                },
                                                 initialQuery = pendingSearchQuery,
                                             )
                                         },
