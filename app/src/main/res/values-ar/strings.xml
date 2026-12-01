@@ -882,6 +882,7 @@
     <string name="chat_error_zen_free_tier_action">فتح الموفرين</string>
     <string name="chat_copy_code">نسخ الكود</string>
     <string name="chat_code_copied">تم نسخ الكود</string>
+    <string name="chat_text_shortened_for_display">تم اختصار النص للعرض</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -906,6 +907,7 @@
     <string name="attach_gallery">Gallery</string>
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="attachment_binary_not_readable">لا يمكن للنموذج قراءة هذه الملفات الثنائية، لذلك لم يتم إرفاقها: %1$s</string>
     <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
@@ -1063,6 +1065,7 @@
     <string name="claude_error_submit_code">تعذّر إرسال الرمز</string>
     <string name="claude_error_install_failed">فشل تثبيت Claude Code</string>
     <string name="claude_error_update_failed">فشل تحديث Claude Code</string>
+    <string name="claude_error_not_signed_in">تم تسجيل خروج Claude Code. سجّل الدخول من الإعدادات، في قسم Claude Code.</string>
     <string name="claude_error_process_exited">توقف Claude Code قبل إنهاء الدور (%1$s)</string>
     <string name="codex_error_not_installed">Codex غير مثبت</string>
     <string name="codex_error_install_failed">فشل تثبيت Codex</string>

@@ -17,6 +17,9 @@ interface ClaudeMessages {
     val installFailed: String
     val updateFailed: String
 
+    /** Shown instead of the CLI's own "please run /login" message, which the app cannot honour. */
+    val notSignedIn: String
+
     fun signInExited(exitCode: Int): String
 
     fun processExited(
@@ -32,6 +35,8 @@ interface ClaudeMessages {
         override val submitCodeFailed = "Could not submit the code"
         override val installFailed = "Claude Code installation failed"
         override val updateFailed = "Claude Code update failed"
+        override val notSignedIn =
+            "Claude Code is signed out. Sign in from Settings, in the Claude Code section."
 
         override fun signInExited(exitCode: Int) = "Claude Code sign-in stopped (exit code $exitCode)"
 
@@ -52,6 +57,7 @@ class AndroidClaudeMessages(private val context: Context) : ClaudeMessages {
     override val submitCodeFailed get() = context.getString(R.string.claude_error_submit_code)
     override val installFailed get() = context.getString(R.string.claude_error_install_failed)
     override val updateFailed get() = context.getString(R.string.claude_error_update_failed)
+    override val notSignedIn get() = context.getString(R.string.claude_error_not_signed_in)
 
     override fun signInExited(exitCode: Int): String = context.getString(R.string.claude_error_sign_in_exit, exitCode)
 

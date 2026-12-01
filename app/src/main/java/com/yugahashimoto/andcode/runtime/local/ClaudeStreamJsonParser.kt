@@ -27,6 +27,7 @@ import java.util.UUID
 class ClaudeStreamJsonParser(
     private val sessionId: String,
     private val json: Json,
+    private val messages: ClaudeMessages = ClaudeMessages.Default,
 ) {
     /** What the runtime should do with a parsed line, beyond emitting [events]. */
     data class Parsed(
@@ -173,11 +174,27 @@ class ClaudeStreamJsonParser(
         val isError = root["is_error"]?.jsonPrimitive?.contentOrNull == "true"
         val subtype = root.string("subtype")
         if (isError || (subtype != null && subtype != "success")) {
-            val message = root.string("result") ?: subtype ?: "Claude Code reported an error"
+            val cliMessage = root.string("result") ?: subtype ?: "Claude Code reported an error"
+            // `/login` cannot be run inside this app, so the CLI's own instruction is replaced with
+            // a localised one that names the Settings section where sign-in is available.
+            val signedOutHint = signInHintFor(cliMessage)
+            val message = signedOutHint ?: cliMessage
             val settled = settleOpenTools(message)
+            // The CLI can also have streamed the same sign-in text as an assistant reply. Replace
+            // that part only when it is exactly the CLI message, so an ordinary answer that merely
+            // mentions /login is never rewritten.
+            val rewritten = signedOutHint?.let { rewriteSignInText(cliMessage, it) } ?: RewrittenMessages()
+            val updatedMessages =
+                (settled.messages + rewritten.messages)
+                    .associateBy { it.info.id }
+                    .values
+                    .toList()
             return Parsed(
-                events = settled.events + OpenCodeEvent.SessionError(sessionId, message) + OpenCodeEvent.SessionIdle(sessionId),
-                messages = settled.messages,
+                events =
+                    settled.events + rewritten.events +
+                        OpenCodeEvent.SessionError(sessionId, message) +
+                        OpenCodeEvent.SessionIdle(sessionId),
+                messages = updatedMessages,
                 claudeSessionId = claudeSessionId,
                 turnFinished = true,
                 errorMessage = message,
@@ -189,6 +206,53 @@ class ClaudeStreamJsonParser(
             claudeSessionId = claudeSessionId,
             turnFinished = true,
         )
+    }
+
+    private data class RewrittenMessages(
+        val messages: List<OpenCodeMessage> = emptyList(),
+        val events: List<OpenCodeEvent> = emptyList(),
+    )
+
+    /** The localised sign-in hint when [message] is the CLI asking for `/login`, else null. */
+    private fun signInHintFor(message: String): String? {
+        val trimmed = message.trim()
+        val isSignInFailure =
+            trimmed.contains("Please run /login") ||
+                trimmed.startsWith("Failed to authenticate: OAuth session expired")
+        return messages.notSignedIn.takeIf { isSignInFailure }
+    }
+
+    /**
+     * Replaces assistant text parts that consist of the CLI's sign-in message with [hint].
+     *
+     * Matching the whole text, not a substring, keeps ordinary answers that mention `/login` as
+     * the user wrote or the model answered them.
+     */
+    private fun rewriteSignInText(
+        cliMessage: String,
+        hint: String,
+    ): RewrittenMessages {
+        val raw = cliMessage.trim()
+        val changed = mutableListOf<OpenCodeMessage>()
+        val events = mutableListOf<OpenCodeEvent>()
+        messagesById.forEach { (id, message) ->
+            var rewritten = false
+            val parts =
+                message.parts.map { part ->
+                    if (part.type == "text" && part.text?.trim() == raw) {
+                        rewritten = true
+                        part.copy(text = hint).also { events += OpenCodeEvent.MessagePartUpdated(it) }
+                    } else {
+                        part
+                    }
+                }
+            if (rewritten) {
+                val updated = message.copy(parts = parts)
+                messagesById[id] = updated
+                changed += updated
+            }
+        }
+        return RewrittenMessages(changed, events)
     }
 
     private data class SettledTools(

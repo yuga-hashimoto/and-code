@@ -87,6 +87,18 @@ data class OpenCodeMessageInfo(
  */
 val AbortErrorNames: Set<String> = setOf("MessageAbortedError", "AbortError")
 
+/**
+ * OpenCode's own wording when an aborted run is reported without an abort error name (for example
+ * `UnknownError: Error: All fibers interrupted without error`). `isAbort` matches this text too so
+ * an interrupted run stays a decision instead of becoming a red failure card and a crash report.
+ */
+private const val INTERRUPTED_FIBERS_MESSAGE = "All fibers interrupted without error"
+
+internal fun isAbortError(
+    name: String?,
+    message: String?,
+): Boolean = name in AbortErrorNames || message?.contains(INTERRUPTED_FIBERS_MESSAGE) == true
+
 /** A typed message error, e.g. `ApiError`; rendered in the chat when a turn fails. */
 @Serializable
 data class OpenCodeMessageError(
@@ -102,7 +114,7 @@ data class OpenCodeMessageError(
 
     /** OpenCode records a stop the user asked for as an error; it is not a failure to report. */
     val isAbort: Boolean
-        get() = name in AbortErrorNames
+        get() = isAbortError(name, message)
 }
 
 @Serializable
@@ -437,7 +449,7 @@ sealed interface OpenCodeEvent {
     data class SessionError(val sessionId: String?, val message: String?, val name: String? = null) : OpenCodeEvent {
         /** An abort the user asked for arrives here too; it must not read as a failure. */
         val isAbort: Boolean
-            get() = name in AbortErrorNames
+            get() = isAbortError(name, message)
     }
 
     data class Unknown(val type: String, val rawJson: String) : OpenCodeEvent

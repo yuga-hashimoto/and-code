@@ -110,7 +110,10 @@ SCHEDULE_PROPERTIES = {
         "description": "Runtime target (agent) the schedule runs on, e.g. 'local' or a Claude/Antigravity id.",
     },
     "workspacePath": {"type": "string", "description": "Working directory for the session, e.g. /workspace/foo."},
-    "providerId": {"type": "string"},
+    "providerId": {
+        "type": "string",
+        "description": "Provider of modelId, matching the target: claude-code, openai (Codex), antigravity, or an OpenCode provider. Omit for the default.",
+    },
     "modelId": {"type": "string"},
     "agentId": {"type": "string", "description": "OpenCode sub-agent name (build, plan, ...)."},
     "prompt": {"type": "string", "description": "Prompt the schedule sends to the agent."},
