@@ -77,13 +77,48 @@ jobs:
           if-no-files-found: ignore
 
   research-loader32-arm-4k:
-    # Experimental: a fully emulated arm64 Android 28 system image must also expose AArch32
-    # and 4 KB pages. The runner fails clearly instead of skipping when those prerequisites or
-    # the emulator are unavailable.
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Experimental: a genuine ARM64 macOS host is required so the arm64 Android 28 system
+    # image can run on QEMU2 with Hypervisor.Framework instead of an x86_64 host that cannot
+    # boot it at all. AArch32 support and 4 KB pages remain unproven on that image, so the
+    # job fails clearly instead of skipping when the host, acceleration, AArch32 prerequisites,
+    # or the loader probe are unavailable.
+    runs-on: macos-15
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Verify ARM64 host and emulator hardware acceleration
+        run: |
+          set -euo pipefail
+          host_arch="$(uname -m)"
+          if [ "$host_arch" != arm64 ]; then
+            printf '::error::This research job requires a native ARM64 host (got: %s)\n' "$host_arch" >&2
+            exit 1
+          fi
+          : "${ANDROID_HOME:?ANDROID_HOME is not set on this runner}"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          if [ ! -x "$emulator" ]; then
+            printf '::error::Android Emulator is unavailable at %s\n' "$emulator" >&2
+            exit 1
+          fi
+          if [ "$(sysctl -n kern.hv_support 2>/dev/null || true)" != 1 ]; then
+            echo '::error::Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.' >&2
+            exit 1
+          fi
+          "$emulator" -version
+          if ! accel="$("$emulator" -accel-check 2>&1)"; then
+            printf '%s\n' "$accel" >&2
+            echo '::error::Android Emulator hardware acceleration check failed.' >&2
+            exit 1
+          fi
+          printf '%s\n' "$accel"
+          if ! printf '%s\n' "$accel" | grep -Fxq 0; then
+            echo '::error::Android Emulator did not report usable hardware acceleration.' >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$accel" | grep -Fq 'Hypervisor.Framework'; then
+            echo '::error::Android Emulator did not report Hypervisor.Framework acceleration.' >&2
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -102,7 +137,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
           python3 scripts/prepare_play_proot_loader32.py \
             --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
-          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang" \
+          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi26-clang" \
             -static -nostdlib \
             -Wl,--build-id=none,-e,_start,-z,max-page-size=16384,-z,common-page-size=16384 \
             scripts/tests/fixtures/proot_loader32_arm.S -o build/play-loader32-research/guest32-arm
@@ -115,6 +150,8 @@ jobs:
         run: ./gradlew --stop
       - name: Check ARM32 loader research runner syntax
         run: bash -n scripts/run_play_proot_loader32_arm_research.sh
+      # Bound the boot attempt: if the ARM64 image cannot boot, fail within 15 minutes
+      # instead of polling for the previous 30-minute timeout.
       - name: Compare original and candidate ARM32 PRoot loaders
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
@@ -123,8 +160,8 @@ jobs:
           arch: arm64-v8a
           profile: pixel_2
           disable-animations: true
-          emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096 -accel off
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 3072 -no-snapshot -accel on
           script: bash scripts/run_play_proot_loader32_arm_research.sh
       - name: Save ARM32 loader research diagnostics
         if: failure()
