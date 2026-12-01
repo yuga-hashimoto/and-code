@@ -808,7 +808,6 @@
     <string name="cd_task_status">タスク状態</string>
     <string name="cd_disconnect">切断</string>
     <string name="cd_connect">接続</string>
-    <string name="cd_onboarding_option">セットアップオプション</string>
     <string name="cd_favorite">お気に入り切替</string>
     <string name="cd_microphone">マイク</string>
     <string name="cd_file_type">ファイル</string>
