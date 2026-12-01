@@ -680,7 +680,9 @@ class AndCodeApplication : Application() {
         applicationScope.launch {
             appForeground.foreground.collect { inForeground ->
                 if (!detector.onForegroundChanged(inForeground)) return@collect
-                RuntimeAutoStartInitializer.syncOnboardingCompleted(this@AndCodeApplication)
+                // On a worker here, so the metadata is read under the runtime lock.
+                val installedMetadata = localRuntimeInstaller::installedMetadata
+                RuntimeAutoStartInitializer.syncOnboardingCompleted(this@AndCodeApplication, installedMetadata)
                 val shouldRestore =
                     shouldRestoreOnForegroundReturn(
                         status = localRuntimeManager.status(),
@@ -688,7 +690,11 @@ class AndCodeApplication : Application() {
                         userStoppedRuntime = settings.localRuntimeStoppedByUser,
                     )
                 if (shouldRestore) {
-                    RuntimeAutoStartInitializer.restoreIfConfigured(this@AndCodeApplication, RuntimeAutoStartTrigger.AppLaunch)
+                    RuntimeAutoStartInitializer.restoreIfConfigured(
+                        this@AndCodeApplication,
+                        RuntimeAutoStartTrigger.AppLaunch,
+                        installedMetadata,
+                    )
                 }
             }
         }

@@ -122,6 +122,72 @@ class ClaudeStreamJsonParserTest {
     }
 
     @Test
+    fun `a signed out CLI error is replaced with a localised sign-in hint`() {
+        val parser = parser()
+        val cliMessage = "Not logged in. Please run /login"
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-auth","content":[{"type":"text","text":"$cliMessage"}]}}""",
+        )
+
+        val failed =
+            parser.parse(
+                """{"type":"result","is_error":true,"subtype":"error_during_execution","result":"$cliMessage"}""",
+            )
+
+        val error = failed.events.filterIsInstance<OpenCodeEvent.SessionError>().single()
+        assertTrue(error.message!!.contains("signed out", ignoreCase = true))
+        assertTrue(error.message.contains("Settings"))
+        assertEquals(error.message, failed.errorMessage)
+
+        val updated = failed.messages.single().parts.single { it.type == "text" }
+        assertEquals(error.message, updated.text)
+        val partEvent = failed.events.filterIsInstance<OpenCodeEvent.MessagePartUpdated>().single()
+        assertEquals(error.message, partEvent.part.text)
+    }
+
+    @Test
+    fun `an expired OAuth result is replaced with the same sign-in hint`() {
+        val cliMessage = "Failed to authenticate: OAuth session expired"
+        val failed =
+            parser().parse(
+                """{"type":"result","is_error":true,"subtype":"error_during_execution","result":"$cliMessage"}""",
+            )
+
+        val error = failed.events.filterIsInstance<OpenCodeEvent.SessionError>().single()
+        assertTrue(error.message!!.contains("signed out", ignoreCase = true))
+    }
+
+    @Test
+    fun `an ordinary reply that mentions login is not rewritten`() {
+        val parser = parser()
+        val parsed =
+            parser.parse(
+                """{"type":"assistant","message":{"id":"m-login","content":[{"type":"text","text":"Run /login if your session expires."}]}}""",
+            )
+
+        assertEquals("Run /login if your session expires.", parsed.messages.single().parts.single().text)
+        val result = parser.parse("""{"type":"result","subtype":"success"}""")
+        assertTrue(result.messages.isEmpty())
+    }
+
+    @Test
+    fun `a failed result that is not the CLI sign-in error is not rewritten`() {
+        val parser = parser()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-api","content":[{"type":"text","text":"API disconnected"}]}}""",
+        )
+
+        val failed =
+            parser.parse(
+                """{"type":"result","is_error":true,"subtype":"error_during_execution","result":"API disconnected"}""",
+            )
+
+        assertEquals("API disconnected", failed.errorMessage)
+        assertTrue(failed.messages.isEmpty())
+        assertTrue(failed.events.none { it is OpenCodeEvent.MessagePartUpdated })
+    }
+
+    @Test
     fun `merges the final assistant message onto the streamed text instead of duplicating it`() {
         val parser = parser()
         parser.parse("""{"type":"assistant","message":{"id":"m5","content":[{"type":"text","text":""}]}}""")

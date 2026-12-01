@@ -873,6 +873,7 @@
     <string name="chat_error_zen_free_tier_action">Ouvrir les fournisseurs</string>
     <string name="chat_copy_code">Copier le code</string>
     <string name="chat_code_copied">Code copié</string>
+    <string name="chat_text_shortened_for_display">Texte raccourci pour l’affichage</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -897,6 +898,7 @@
     <string name="attach_gallery">Gallery</string>
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="attachment_binary_not_readable">Le modèle ne peut pas lire ces fichiers binaires, ils n’ont donc pas été joints : %1$s</string>
     <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
@@ -1054,6 +1056,7 @@
     <string name="claude_error_submit_code">Impossible d’envoyer le code</string>
     <string name="claude_error_install_failed">L’installation de Claude Code a échoué</string>
     <string name="claude_error_update_failed">La mise à jour de Claude Code a échoué</string>
+    <string name="claude_error_not_signed_in">Claude Code est déconnecté. Connectez-vous depuis les Réglages, dans la section Claude Code.</string>
     <string name="claude_error_process_exited">Claude Code s’est arrêté avant de terminer le tour (%1$s)</string>
     <string name="codex_error_not_installed">Codex n’est pas installé</string>
     <string name="codex_error_install_failed">L’installation de Codex a échoué</string>

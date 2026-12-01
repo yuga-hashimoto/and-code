@@ -35,6 +35,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -91,6 +92,9 @@ fun MessageBubble(
     onImageClick: (ChatImageSource) -> Unit = {},
 ) {
     val displayText = remember(message.text) { message.text.hideToolCallEcho() }
+    // A pasted or agent-authored message can be megabytes long. Bound what Compose measures, but
+    // keep `message.text` untouched: copy, edit and the transcript all need the full text.
+    val boundedText = remember(displayText) { boundTextForDisplay(displayText) }
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterEnd,
@@ -157,11 +161,14 @@ fun MessageBubble(
                             )
                         }
                     }
-                    if (displayText.isNotBlank()) {
+                    if (boundedText.text.isNotBlank()) {
                         LinkedText(
-                            text = displayText,
+                            text = boundedText.text,
                             linkColor = MaterialTheme.colorScheme.onPrimary,
                         )
+                        if (boundedText.shortened) {
+                            ChatDisplayShortenedNote()
+                        }
                     }
                 }
             }
@@ -323,6 +330,10 @@ private fun InlineText(
         remember(inlines, linkColor, codeBackground) {
             renderInline(inlines, codeBackground, linkColor)
         }
+    // A reply outside a code fence can be one enormous paragraph. Lay out a bounded slice of it,
+    // keeping the spans.
+    val bounded = remember(annotated) { boundTextForDisplay(annotated.text) }
+    val shown = if (bounded.shortened) annotated.subSequence(0, bounded.text.length) else annotated
     // Agent-authored Markdown can contain file:// links: the default UriHandler would
     // forward those to another app and crash with FileUriExposedException (issue #300).
     ProvideSafeUriHandler {
@@ -330,7 +341,12 @@ private fun InlineText(
             // Resolve paragraph direction from the content (first-strong heuristic) instead of
             // the app layout direction, so mixed Arabic/English text (issue #341) is not laid out
             // with a forced base direction that visually reverses line starts and ends.
-            Text(text = annotated, style = style.copy(textDirection = TextDirection.Content))
+            Column {
+                Text(text = shown, style = style.copy(textDirection = TextDirection.Content))
+                if (bounded.shortened) {
+                    ChatDisplayShortenedNote()
+                }
+            }
         }
     }
 }
@@ -547,6 +563,9 @@ private fun MarkdownText(
 private fun CodeBlockView(code: String) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    // Code fences can hold generated output of any size. Show a bounded slice, but copy the full
+    // `code` from the button below.
+    val boundedCode = remember(code) { boundTextForDisplay(code) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -554,17 +573,23 @@ private fun CodeBlockView(code: String) {
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Box {
-            Text(
-                text = code,
-                modifier =
-                    Modifier
-                        .absolutePadding(top = 10.dp, right = 52.dp, bottom = 10.dp)
-                        .horizontalScroll(rememberScrollState())
-                        .absolutePadding(left = 10.dp),
-                fontFamily = CodeFontFamily,
-                // Code is always laid out LTR, even in RTL app locales (issue #341).
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-            )
+            Column(modifier = Modifier.absolutePadding(top = 10.dp, right = 52.dp, bottom = 10.dp)) {
+                Text(
+                    text = boundedCode.text,
+                    modifier =
+                        Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .absolutePadding(left = 10.dp),
+                    fontFamily = CodeFontFamily,
+                    // Code is always laid out LTR, even in RTL app locales (issue #341).
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                )
+                if (boundedCode.shortened) {
+                    Box(modifier = Modifier.absolutePadding(left = 10.dp)) {
+                        ChatDisplayShortenedNote()
+                    }
+                }
+            }
             IconButton(
                 onClick = {
                     clipboard.setText(AnnotatedString(code))
@@ -814,6 +839,21 @@ private fun renderInline(
 private val clockTimeFormat = SimpleDateFormat("HH:mm", Locale.US)
 
 private fun formatClockTime(epochMs: Long): String = clockTimeFormat.format(Date(epochMs))
+
+/**
+ * The small, localised note shown whenever [boundTextForDisplay] dropped part of a message.
+ * It uses the surrounding content colour so it reads correctly on the user bubble, a code block
+ * surface and an activity card without a per-call-site colour.
+ */
+@Composable
+internal fun ChatDisplayShortenedNote() {
+    Text(
+        text = stringResource(R.string.chat_text_shortened_for_display),
+        modifier = Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = LocalContentColor.current.copy(alpha = 0.7f),
+    )
+}
 
 @Composable
 private fun MessageFooter(entry: TimelineEntry.Footer) {

@@ -7,6 +7,7 @@ import com.yugahashimoto.andcode.hasUsableRuntimeSetup
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,19 +90,24 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
          * connection, was already configured - onboarding should not be shown again just because the
          * flag itself did not survive.
          */
-        internal fun syncOnboardingCompleted(app: AndCodeApplication) {
+        internal fun syncOnboardingCompleted(
+            app: AndCodeApplication,
+            installedMetadata: () -> LocalRuntimeMetadata? = app.localRuntimeInstaller::installedMetadataSnapshot,
+        ) {
             val localRuntimeStatus = app.localRuntimeManager.status()
             val hasRemoteConnection = app.settings.connections().isNotEmpty()
             val setupConfigured =
                 hasUsableRuntimeSetup(localRuntimeStatus, hasRemoteConnection) ||
                     // Only asked when OpenCode and the remotes did not already answer, and only of
-                    // the metadata file (a read lock): this runs on the main thread at every launch.
+                    // the metadata file. The default reader takes no lock because the launch and
+                    // broadcast callers are on the main thread, where waiting on an install that
+                    // holds it for minutes is an ANR; a caller on a worker passes the locked one.
                     hasUsableRuntimeSetup(
                         localRuntimeStatus,
                         hasRemoteConnection,
                         hasOtherLocalAgent =
                             runCatching {
-                                app.localRuntimeInstaller.installedMetadata()?.let { metadata ->
+                                installedMetadata()?.let { metadata ->
                                     listOf(LocalAgent.CLAUDE_CODE, LocalAgent.ANTIGRAVITY, LocalAgent.CODEX).any(metadata::has)
                                 } == true
                             }.getOrDefault(false),
@@ -126,8 +132,9 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
         internal fun restoreIfConfigured(
             app: AndCodeApplication,
             trigger: RuntimeAutoStartTrigger,
+            installedMetadata: () -> LocalRuntimeMetadata? = app.localRuntimeInstaller::installedMetadataSnapshot,
         ): Boolean {
-            syncOnboardingCompleted(app)
+            syncOnboardingCompleted(app, installedMetadata)
 
             if (
                 !shouldAutoStartLocalRuntime(

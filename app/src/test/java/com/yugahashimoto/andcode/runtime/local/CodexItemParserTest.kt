@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.RunRetry
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -141,8 +142,42 @@ class CodexItemParserTest {
                 """.trimIndent(),
             )
 
-        assertTrue(parsed.events.any { it is OpenCodeEvent.SessionError })
+        assertEquals(
+            listOf(
+                OpenCodeEvent.SessionStatusChanged(
+                    "t1",
+                    "retry",
+                    RunRetry(attempt = 2, message = "Reconnecting... 2/5"),
+                ),
+            ),
+            parsed.events,
+        )
+        assertTrue(parsed.events.none { it is OpenCodeEvent.SessionError })
         assertTrue(parsed.events.none { it is OpenCodeEvent.SessionIdle })
+    }
+
+    @Test
+    fun `a retry without an attempt number starts at one`() {
+        val parsed =
+            parse(
+                "t1",
+                "error",
+                """
+                {"error":{"message":"Reconnecting... waiting for network"},
+                 "willRetry":true,"threadId":"t1","turnId":"turn-1"}
+                """.trimIndent(),
+            )
+
+        assertEquals(
+            listOf(
+                OpenCodeEvent.SessionStatusChanged(
+                    "t1",
+                    "retry",
+                    RunRetry(attempt = 1, message = "Reconnecting... waiting for network"),
+                ),
+            ),
+            parsed.events,
+        )
     }
 
     @Test

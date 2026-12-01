@@ -7,7 +7,9 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
@@ -1135,6 +1137,214 @@ class ChatViewModelTest {
             assertEquals("provider-from-history", viewModel.uiState.value.selectedProviderId)
             assertEquals("model-from-history", viewModel.uiState.value.selectedModelId)
         }
+
+    /**
+     * A chat can outlive a model: the runtime catalogue drops it, but the transcript still names
+     * it. Restoring it verbatim made the next prompt fail with `ProviderModelNotFoundError`, so the
+     * catalogue replaces it with the saved preference only when that preference is also listed.
+     */
+    @Test
+    fun `opening a session replaces a model missing from the current catalogue`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages = historyWithModel("provider-from-history", "model-from-history")
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                    preferredProviderId = "provider-from-history",
+                    preferredModelId = "current-model",
+                )
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            assertEquals("provider-from-history", viewModel.uiState.value.selectedProviderId)
+            assertEquals("current-model", viewModel.uiState.value.selectedModelId)
+        }
+
+    @Test
+    fun `opening a session clears a missing model when the saved preference is gone too`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages = historyWithModel("provider-from-history", "model-from-history")
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                    preferredProviderId = "provider-from-history",
+                    preferredModelId = "removed-preference",
+                )
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.selectedProviderId)
+            assertNull(viewModel.uiState.value.selectedModelId)
+        }
+
+    @Test
+    fun `opening a session keeps a model when the catalogue belongs to another runtime`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages = historyWithModel("provider-from-history", "model-from-history")
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = "some-other-runtime",
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                )
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            assertEquals("provider-from-history", viewModel.uiState.value.selectedProviderId)
+            assertEquals("model-from-history", viewModel.uiState.value.selectedModelId)
+        }
+
+    /**
+     * A history load can beat the catalogue refresh. The restored model must stay until the
+     * catalogue can prove it is gone, then the same validation runs again from the UI.
+     */
+    @Test
+    fun `revalidating after a late catalogue replaces a restored model`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages = historyWithModel("provider-from-history", "model-from-history")
+            var catalogue: RuntimeModelCatalogue? = null
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("model-from-history", viewModel.uiState.value.selectedModelId)
+
+            catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                    preferredProviderId = "provider-from-history",
+                    preferredModelId = "current-model",
+                )
+            viewModel.revalidateModelSelection()
+
+            assertEquals("current-model", viewModel.uiState.value.selectedModelId)
+        }
+
+    /** A reasoning variant belongs to the model that offered it. */
+    @Test
+    fun `replacing a missing model drops its reasoning variant`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var catalogue: RuntimeModelCatalogue? = null
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+            viewModel.selectConfiguration("provider-from-history", "model-from-history", null)
+            viewModel.selectVariant("high")
+
+            catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "provider-from-history",
+                                        models = mapOf("current-model" to OpenCodeModel("current-model")),
+                                    ),
+                                ),
+                            connected = listOf("provider-from-history"),
+                        ),
+                    isRefreshing = false,
+                    preferredProviderId = "provider-from-history",
+                    preferredModelId = "current-model",
+                )
+            viewModel.revalidateModelSelection()
+
+            assertEquals("current-model", viewModel.uiState.value.selectedModelId)
+            assertNull(viewModel.uiState.value.selectedVariant)
+        }
+
+    private fun historyWithModel(
+        providerId: String,
+        modelId: String,
+    ): List<OpenCodeMessage> =
+        listOf(
+            OpenCodeMessage(
+                info =
+                    OpenCodeMessageInfo(
+                        id = "hist-model",
+                        sessionId = "s1",
+                        role = "assistant",
+                        model =
+                            com.yugahashimoto.andcode.core.api.OpenCodeModelReference(
+                                providerId = providerId,
+                                modelId = modelId,
+                            ),
+                        time = OpenCodeTime(created = 1),
+                    ),
+                parts =
+                    listOf(
+                        OpenCodePart(
+                            id = "p1",
+                            sessionId = "s1",
+                            messageId = "hist-model",
+                            type = "text",
+                            text = "Done",
+                        ),
+                    ),
+            ),
+        )
 
     @Test
     fun `abort stops current session and clears running state`() =
