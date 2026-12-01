@@ -151,10 +151,18 @@ class LocalRuntimeTarget(
             }.distinct()
         val sessionLists =
             directories.map { scopedDirectory ->
-                runCatching { backend.listSessions(scopedDirectory) }.getOrDefault(emptyList())
+                runCatching {
+                    if (scopedDirectory == null) {
+                        backend.listSessions()
+                    } else {
+                        backend.listProjectSessions(scopedDirectory)
+                    }
+                }.getOrDefault(emptyList())
             }
         return mergeSessionLists(sessionLists)
     }
+
+    override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = backend.listProjectSessions(directory)
 
     override suspend fun createSession(
         title: String?,

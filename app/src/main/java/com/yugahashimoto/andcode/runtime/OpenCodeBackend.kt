@@ -49,6 +49,12 @@ interface OpenCodeBackend {
 
     suspend fun listSessions(directory: String? = null): List<OpenCodeSession>
 
+    /**
+     * Sessions of the project rooted at [directory], with the chats started in its subfolders where the
+     * runtime can list them (issue #458). The default is the exact-folder [listSessions].
+     */
+    suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = listSessions(directory)
+
     suspend fun session(sessionId: String): OpenCodeSession =
         listSessions().firstOrNull { it.id == sessionId }
             ?: error("Session not found: $sessionId")
