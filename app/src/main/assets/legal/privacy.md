@@ -78,9 +78,10 @@ Each provider's own privacy policy and terms of service apply to that traffic �
   servers of its own — `and-code-browser`, `and-code-schedule`, and `and-code-settings` — in the
   OpenCode, Claude Code, and Antigravity configurations inside the on-device runtime (not Codex's),
   when it sets up the runtime and when the local runtime starts (Antigravity gets `and-code-settings`
-  only at such a start). They are programs that run inside the sandbox and talk to the AndCode app on
-  your device: through them an agent can open web pages in the in-app browser, manage schedules,
-  change app settings, and register or remove MCP servers. A page opened in the browser is loaded
+  only at such a start, which a setup without OpenCode may never perform). They are programs that run
+  inside the sandbox and talk to the AndCode app on your device: through them an agent can open web
+  pages in the in-app browser, manage schedules, change app settings, and register or remove MCP
+  servers. A page opened in the browser is loaded
   from its website. The browser server can also operate pages — navigate, click, type, take
   screenshots, and attach files from your device storage to them — but only if you turn on **Let the
   agent control the Guest Browser** (off by default; the settings server cannot change it).
