@@ -879,6 +879,7 @@
     <string name="chat_error_zen_free_tier_action">プロバイダを開く</string>
     <string name="chat_copy_code">コードをコピー</string>
     <string name="chat_code_copied">コードをコピーしました</string>
+    <string name="chat_text_shortened_for_display">表示用にテキストを短縮しました</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -903,6 +904,7 @@
     <string name="attach_gallery">ギャラリー</string>
     <string name="attachment_load_failed">ファイルを添付できませんでした</string>
     <string name="error_video_not_supported">動画ファイルはそのまま送信できません。動画を外して画像を添付してください。</string>
+    <string name="attachment_binary_not_readable">モデルはこれらのバイナリファイルを読めないため、添付されませんでした: %1$s</string>
     <string name="status_queued">キュー済み</string>
 
     <!-- Resume command -->
@@ -1096,6 +1098,7 @@
     <string name="claude_error_submit_code">コードを送信できませんでした</string>
     <string name="claude_error_install_failed">Claude Codeのインストールに失敗しました</string>
     <string name="claude_error_update_failed">Claude Codeの更新に失敗しました</string>
+    <string name="claude_error_not_signed_in">Claude Code はサインアウトされています。設定の Claude Code セクションからサインインしてください。</string>
     <string name="claude_error_process_exited">Claude Codeがターンを完了する前に停止しました（%1$s）</string>
     <string name="codex_error_not_installed">Codexがインストールされていません</string>
     <string name="codex_error_install_failed">Codexのインストールに失敗しました</string>

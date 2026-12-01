@@ -439,7 +439,7 @@ class ClaudeCodeRuntime(
                 }
                 .start()
 
-        val parser = ClaudeStreamJsonParser(sessionId, json)
+        val parser = ClaudeStreamJsonParser(sessionId, json, messages)
         val requestedModel = model
         val readerJob =
             scope.launch {

@@ -876,6 +876,7 @@
     <string name="chat_error_zen_free_tier_action">Открыть провайдеры</string>
     <string name="chat_copy_code">Скопировать код</string>
     <string name="chat_code_copied">Код скопирован</string>
+    <string name="chat_text_shortened_for_display">Текст сокращён для отображения</string>
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
@@ -900,6 +901,7 @@
     <string name="attach_gallery">Gallery</string>
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="attachment_binary_not_readable">Модель не может читать эти двоичные файлы, поэтому они не были прикреплены: %1$s</string>
     <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
@@ -1057,6 +1059,7 @@
     <string name="claude_error_submit_code">Не удалось отправить код</string>
     <string name="claude_error_install_failed">Не удалось установить Claude Code</string>
     <string name="claude_error_update_failed">Не удалось обновить Claude Code</string>
+    <string name="claude_error_not_signed_in">Claude Code вышел из системы. Войдите в настройках в разделе Claude Code.</string>
     <string name="claude_error_process_exited">Claude Code остановился, не завершив ход (%1$s)</string>
     <string name="codex_error_not_installed">Codex не установлен</string>
     <string name="codex_error_install_failed">Не удалось установить Codex</string>

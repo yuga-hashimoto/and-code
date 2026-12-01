@@ -117,6 +117,26 @@ class SessionPullRequestDiscoveryTest {
             assertEquals(listOf("s1", "s1"), loads)
         }
 
+    @Test
+    fun `looks again at an unchanged chat that held nothing to read`() =
+        runTest {
+            var held: List<OpenCodeMessage>? = null
+            val discovered = mutableMapOf<String, List<PullRequestRef>>()
+            val discovery =
+                discovery(
+                    load = { held },
+                    onDiscovered = { id, refs -> discovered[id] = refs },
+                )
+
+            discovery.discover(listOf(sessionRef("s1", updated = 1)))
+            advanceUntilIdle()
+            held = messagesFor("s1")
+            discovery.discover(listOf(sessionRef("s1", updated = 1)))
+            advanceUntilIdle()
+
+            assertEquals(mapOf("s1" to listOf(PullRequestRef("o", "r", 7))), discovered)
+        }
+
     private fun TestScope.discovery(
         clock: () -> Long = { 0L },
         loads: MutableList<String> = mutableListOf(),

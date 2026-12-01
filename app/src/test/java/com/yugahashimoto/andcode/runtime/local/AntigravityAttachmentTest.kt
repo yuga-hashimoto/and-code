@@ -3,6 +3,8 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -53,14 +55,23 @@ class AntigravityAttachmentTest {
         )
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `rejects unsupported attachments instead of silently dropping them`() {
-        prepareAntigravityPrompt(
-            folder.root,
-            "session",
-            0,
-            "prompt",
-            listOf(PromptAttachment("notes.txt", "text/plain", "data:text/plain;base64,dGVzdA==")),
+    @Test
+    fun `materializes other attachment types and asks the agent to read the file`() {
+        val prompt =
+            prepareAntigravityPrompt(
+                folder.root,
+                "session",
+                0,
+                "prompt",
+                listOf(PromptAttachment("notes.txt", "text/plain", "data:text/plain;base64,dGVzdA==")),
+            )
+
+        assertFalse(prompt.contains("@/workspace/"))
+        assertTrue(prompt.contains("read the attached file", ignoreCase = true))
+        assertTrue(prompt.contains("/workspace/.andcode-attachments/session/0/0-notes.txt"))
+        assertEquals(
+            "test",
+            folder.root.resolve("workspace/.andcode-attachments/session/0/0-notes.txt").readText(),
         )
     }
 }

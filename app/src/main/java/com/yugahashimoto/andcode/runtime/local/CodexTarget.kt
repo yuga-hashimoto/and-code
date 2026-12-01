@@ -132,6 +132,11 @@ class CodexTarget(
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) { runtime.listMessages(sessionId) }
 
+    // listMessages backfills a chat's whole history into the message store, which keeps every chat
+    // in memory: reading it for each listed chat is not something a background scan may cause.
+    override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =
+        withContext(Dispatchers.IO) { runtime.storedMessages(sessionId).ifEmpty { null } }
+
     /** Each model's defaults from the last catalogue this target built, so a turn can state them. */
     @Volatile private var knownModels: Map<String, OpenCodeModel> = emptyMap()
 
@@ -259,7 +264,11 @@ class CodexTarget(
         request: PromptRequest,
     ) {
         withContext(Dispatchers.IO) {
-            val requestedModelId = request.modelId?.takeIf(String::isNotBlank)
+            // Only this target's own provider may supply a model. The voice assistant and schedules
+            // can pair a stored provider/model with a different runtime, and forwarding another
+            // agent's id made Codex reject the turn (for example Claude's "fable" alias).
+            val forwarded = request.forwardedModel(CodexModels.PROVIDER_ID)
+            val requestedModelId = forwarded.modelId?.takeIf(String::isNotBlank)
             var model = resolveKnownModel(requestedModelId)
             if (model == null && !modelsRefreshed) {
                 // Once per target: the catalogue may simply not have been built yet (a turn sent
@@ -268,11 +277,11 @@ class CodexTarget(
                 runCatching { rememberModels(runtime.modelList()) }.onSuccess { modelsRefreshed = true }
                 model = resolveKnownModel(requestedModelId)
             }
-            val settings = resolveCodexTurnSettings(request.variant, request.serviceTier, model)
+            val settings = resolveCodexTurnSettings(forwarded.variant, forwarded.serviceTier, model)
             runtime.send(
                 sessionId = sessionId,
                 prompt = request.text,
-                model = request.modelId,
+                model = forwarded.modelId,
                 effort = settings.effort,
                 serviceTier = settings.serviceTier,
                 attachments = request.attachments,
