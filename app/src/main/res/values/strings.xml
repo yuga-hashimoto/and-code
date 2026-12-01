@@ -900,6 +900,16 @@
     <string name="terminal_server_stopped">stopped</string>
     <string name="cd_terminal_server_open">Open the app running on port %1$d</string>
     <string name="cd_terminal_server_stopped">Port %1$d is stopped</string>
+    <string name="cd_terminal_select">Select text</string>
+    <string name="cd_terminal_select_done">Exit text selection</string>
+    <string name="terminal_select_hint">Select text to copy</string>
+    <string name="cd_terminal_copy_all">Copy all output</string>
+    <string name="cd_terminal_paste">Paste</string>
+    <string name="terminal_line_copied">Line copied</string>
+    <string name="terminal_output_copied">Output copied</string>
+    <string name="terminal_copied_last_lines">Copied last %1$d lines</string>
+    <string name="terminal_nothing_to_copy">Nothing to copy</string>
+    <string name="terminal_clipboard_empty">Clipboard is empty</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>

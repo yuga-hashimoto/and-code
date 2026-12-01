@@ -52,6 +52,7 @@ class TerminalScreenInstrumentedTest {
 
     private val opened = CopyOnWriteArrayList<Pair<Int, Int>>()
     private val keys = CopyOnWriteArrayList<TerminalKey>()
+    private val pastes = CopyOnWriteArrayList<String>()
     private val inputs = CopyOnWriteArrayList<String>()
     private var submits = 0
     private var restarts = 0
@@ -77,6 +78,7 @@ class TerminalScreenInstrumentedTest {
                         },
                         onSubmit = { submits++ },
                         onKey = { keys += it },
+                        onPaste = { pastes += it },
                         onRestart = { restarts++ },
                         onClear = { clears++ },
                         onOpenServer = { openedServers += it },

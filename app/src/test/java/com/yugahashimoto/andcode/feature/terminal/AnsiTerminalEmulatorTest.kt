@@ -577,4 +577,40 @@ class AnsiTerminalEmulatorTest {
         assertEquals(before, terminal.texts())
         assertEquals(3, terminal.snapshot().cursorRow)
     }
+
+    @Test
+    fun `tracks bracketed paste private mode 2004`() {
+        val terminal = emulator()
+        assertFalse(terminal.bracketedPaste)
+        assertFalse(terminal.snapshot().bracketedPaste)
+
+        terminal.feed("\u001b[?2004h")
+        assertTrue(terminal.bracketedPaste)
+        assertTrue(terminal.snapshot().bracketedPaste)
+
+        terminal.feed("\u001b[?2004l")
+        assertFalse(terminal.bracketedPaste)
+        assertFalse(terminal.snapshot().bracketedPaste)
+    }
+
+    @Test
+    fun `handles bracketed paste in a combined private mode sequence`() {
+        val terminal = emulator()
+        terminal.feed("\u001b[?25l\u001b[?1004;2004h")
+        assertTrue(terminal.bracketedPaste)
+
+        terminal.feed("\u001b[?1004;2004l")
+        assertFalse(terminal.bracketedPaste)
+    }
+
+    @Test
+    fun `clear preserves bracketed paste while full reset turns it off`() {
+        val terminal = emulator()
+        terminal.feed("\u001b[?2004hhi")
+        terminal.clear()
+        assertTrue(terminal.bracketedPaste)
+
+        terminal.feed("\u001bc")
+        assertFalse(terminal.bracketedPaste)
+    }
 }

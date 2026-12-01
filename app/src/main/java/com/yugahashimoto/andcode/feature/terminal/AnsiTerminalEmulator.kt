@@ -63,6 +63,10 @@ class AnsiTerminalEmulator(
     private var style = TerminalStyle()
     private var styleId = DEFAULT_STYLE
 
+    /** Whether the running program has enabled bracketed paste (`CSI ?2004h`). */
+    var bracketedPaste: Boolean = false
+        private set
+
     private var revision = 0L
     private var cachedSnapshot: TerminalSnapshot? = null
 
@@ -154,6 +158,7 @@ class AnsiTerminalEmulator(
             cursorRow = cursorRow,
             cursorColumn = cursorColumn,
             revision = revision,
+            bracketedPaste = bracketedPaste,
         ).also { cachedSnapshot = it }
     }
 
@@ -237,8 +242,14 @@ class AnsiTerminalEmulator(
         command: Char,
         raw: String,
     ) {
-        // Private modes (`?25l`, `?2004h`, `?1049h`...) switch features this emulator does not have.
-        if (raw.isNotEmpty() && raw[0] in "?<=>") return
+        // Private modes (`?25l`, `?1049h`...) switch features this emulator does not have, except
+        // bracketed paste (`?2004h`/`l`) which the paste action uses to wrap multi-line pastes.
+        if (raw.isNotEmpty() && raw[0] in "?<=>") {
+            if (raw[0] == '?' && (command == 'h' || command == 'l')) {
+                dispatchPrivateMode(enable = command == 'h', raw = raw.substring(1))
+            }
+            return
+        }
         val parsed = raw.split(';', ':').map { it.toIntOrNull() }
         // No valid parameter is negative, and an absent one means "default" (which SGR reads as 0), so
         // a sequence that carries one is garbage: ignore it whole rather than guess.
@@ -475,10 +486,22 @@ class AnsiTerminalEmulator(
         moveColumn(savedColumn)
     }
 
+    private fun dispatchPrivateMode(
+        enable: Boolean,
+        raw: String,
+    ) {
+        for (part in raw.split(';')) {
+            if (part.toIntOrNull() == MODE_BRACKETED_PASTE) {
+                bracketedPaste = enable
+            }
+        }
+    }
+
     private fun reset() {
         clear()
         style = TerminalStyle()
         styleId = DEFAULT_STYLE
+        bracketedPaste = false
     }
 
     private fun current(): Row = lines[cursorRow]
@@ -688,5 +711,6 @@ class AnsiTerminalEmulator(
         private const val DEFAULT_STYLE = 0
         private const val EXTENDED_INDEXED = 5
         private const val EXTENDED_RGB = 2
+        private const val MODE_BRACKETED_PASTE = 2004
     }
 }

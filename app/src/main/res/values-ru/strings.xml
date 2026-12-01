@@ -918,6 +918,16 @@
     <string name="terminal_server_stopped">остановлен</string>
     <string name="cd_terminal_server_open">Открыть приложение, запущенное на порту %1$d</string>
     <string name="cd_terminal_server_stopped">Порт %1$d остановлен</string>
+    <string name="cd_terminal_select">Выделить текст</string>
+    <string name="cd_terminal_select_done">Завершить выделение текста</string>
+    <string name="terminal_select_hint">Выделите текст для копирования</string>
+    <string name="cd_terminal_copy_all">Копировать весь вывод</string>
+    <string name="cd_terminal_paste">Вставить</string>
+    <string name="terminal_line_copied">Строка скопирована</string>
+    <string name="terminal_output_copied">Вывод скопирован</string>
+    <string name="terminal_copied_last_lines">Скопированы последние %1$d строк</string>
+    <string name="terminal_nothing_to_copy">Нечего копировать</string>
+    <string name="terminal_clipboard_empty">Буфер обмена пуст</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>

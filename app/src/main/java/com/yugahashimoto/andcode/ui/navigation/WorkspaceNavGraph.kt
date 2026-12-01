@@ -205,6 +205,7 @@ fun NavGraphBuilder.workspaceNavGraph(
             onInputChange = terminalViewModel::updateInput,
             onSubmit = terminalViewModel::submit,
             onKey = terminalViewModel::sendKey,
+            onPaste = terminalViewModel::paste,
             onRestart = terminalViewModel::restart,
             onClear = terminalViewModel::clear,
             onOpenServer = { url -> navController.navigate(guestBrowserRoute(url)) },

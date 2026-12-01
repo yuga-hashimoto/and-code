@@ -909,6 +909,16 @@
     <string name="terminal_server_stopped">parado</string>
     <string name="cd_terminal_server_open">Abrir o app em execução na porta %1$d</string>
     <string name="cd_terminal_server_stopped">A porta %1$d está parada</string>
+    <string name="cd_terminal_select">Selecionar texto</string>
+    <string name="cd_terminal_select_done">Sair da seleção de texto</string>
+    <string name="terminal_select_hint">Selecione o texto para copiar</string>
+    <string name="cd_terminal_copy_all">Copiar toda a saída</string>
+    <string name="cd_terminal_paste">Colar</string>
+    <string name="terminal_line_copied">Linha copiada</string>
+    <string name="terminal_output_copied">Saída copiada</string>
+    <string name="terminal_copied_last_lines">Últimas %1$d linhas copiadas</string>
+    <string name="terminal_nothing_to_copy">Nada para copiar</string>
+    <string name="terminal_clipboard_empty">A área de transferência está vazia</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>

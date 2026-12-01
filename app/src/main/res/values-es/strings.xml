@@ -909,6 +909,16 @@
     <string name="terminal_server_stopped">detenido</string>
     <string name="cd_terminal_server_open">Abrir la aplicación que se ejecuta en el puerto %1$d</string>
     <string name="cd_terminal_server_stopped">El puerto %1$d está detenido</string>
+    <string name="cd_terminal_select">Seleccionar texto</string>
+    <string name="cd_terminal_select_done">Salir de la selección de texto</string>
+    <string name="terminal_select_hint">Selecciona texto para copiar</string>
+    <string name="cd_terminal_copy_all">Copiar toda la salida</string>
+    <string name="cd_terminal_paste">Pegar</string>
+    <string name="terminal_line_copied">Línea copiada</string>
+    <string name="terminal_output_copied">Salida copiada</string>
+    <string name="terminal_copied_last_lines">Se copiaron las últimas %1$d líneas</string>
+    <string name="terminal_nothing_to_copy">Nada que copiar</string>
+    <string name="terminal_clipboard_empty">El portapapeles está vacío</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>

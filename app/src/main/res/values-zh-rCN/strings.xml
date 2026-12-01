@@ -891,6 +891,16 @@
     <string name="terminal_server_stopped">已停止</string>
     <string name="cd_terminal_server_open">打开运行在端口 %1$d 上的应用</string>
     <string name="cd_terminal_server_stopped">端口 %1$d 已停止</string>
+    <string name="cd_terminal_select">选择文本</string>
+    <string name="cd_terminal_select_done">退出文本选择</string>
+    <string name="terminal_select_hint">选择要复制的文本</string>
+    <string name="cd_terminal_copy_all">复制全部输出</string>
+    <string name="cd_terminal_paste">粘贴</string>
+    <string name="terminal_line_copied">已复制该行</string>
+    <string name="terminal_output_copied">已复制输出</string>
+    <string name="terminal_copied_last_lines">已复制最后 %1$d 行</string>
+    <string name="terminal_nothing_to_copy">没有可复制的内容</string>
+    <string name="terminal_clipboard_empty">剪贴板为空</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>
