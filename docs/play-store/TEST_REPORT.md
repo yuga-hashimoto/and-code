@@ -279,3 +279,50 @@ through Android shell and through a direct kernel `execve`. It does not test the
 PRoot loader, the app UID, other ARM hardware, or all 16 KB Android devices, and it does not
 establish the kernel or policy mechanism or any root cause. ARM32 runtime verification and the
 shipped 32-bit loader alignment findings remain open blockers.
+
+## Isolated API 28 arm64 ARM32 research (2026-12-01)
+
+A disposable Android 9 (API 28) `google_apis` arm64 emulator was created from
+`system-images;android-28;google_apis;arm64-v8a`, using an isolated SDK and AVD. It booted
+as `emulator-5580`; device interaction was explicitly pinned with `adb -s emulator-5580`.
+The existing `emulator-5560` remained connected and was not targeted. The device reported
+`ro.build.version.sdk=28`, `ro.build.version.release=9`, `ro.product.cpu.abi=arm64-v8a`,
+`ro.product.cpu.abilist=arm64-v8a`, an empty `ro.product.cpu.abilist32`, and `uname -m`
+`aarch64`. `/proc/self/smaps` reported `KernelPageSize` 4 KB; `getconf` is absent on this
+image. Evidence is in `build/play-research/codex-api28-arm64-20261201-evidence/`
+(`device-props.txt`, `cpuinfo.txt`, `image-build.prop`, `emulator.log`).
+
+The fixture was built from `scripts/tests/fixtures/proot_loader32_arm.S` with NDK
+28.2.13676358 `armv7a-linux-androideabi26-clang` as a static, non-PIE 32-bit ARM ELF with
+16 KB LOAD alignment. `scripts/check_play_arm32_probe.py` passed locally. The 852-byte
+fixture had SHA-256
+`79fc9f330d9468a7cc4791f2b17839ef37393b8639d16f59d7bcbeaf317d01d2`; it was pushed to
+`/data/local/tmp/codex-arm32-static-1796089888/guest32-arm`, chmod 700, and its remote
+SHA-256 matched (`arm32-static-probe.txt`).
+
+Launching the 16 KB-aligned static ARM32 fixture through the pinned
+`adb -s emulator-5580 shell` command left the command waiting. The emulator then stopped
+answering even a separate `adb -s emulator-5580 shell echo ALIVE` for at least 6 seconds.
+After roughly 97 seconds, the parent Codex manually sent SIGTERM to the waiting host adb
+process. The recorded `probe_rc=143` is that manual termination, not a natural probe result,
+and must not be described as a 120-second test timeout. No `andcode-loader32-arm-ok` sentinel
+or conclusive `execve` error was observed; the cause of the unresponsiveness remains
+unproven.
+
+The candidate loader was built from the pinned `build/play-research/proot.zip` with
+`scripts/prepare_play_proot_loader32.py` and NDK 28.2.13676358. It is retained as
+`build/play-research/codex-api28-arm64-20261201-evidence/libopencode_android_proot_loader32.so`
+with SHA-256 `43e897ab85a0828f004b51410078673b772ecf92d20640e4e6757c4c7df75025`. Neither
+the candidate nor the original loader was tested in this run, and the original was not
+extracted. No app was installed.
+
+The isolated emulator and its SDK/AVD were removed; `emulator-5560` remains connected and
+disk space was restored. This image and this host do not establish ARM32 compatibility or
+16 KB device behavior. Separately, the GitHub Actions ARM research preflight at `85f1ab88` failed in
+[run 46555558853, job 142329592840](https://github.com/yuga-hashimoto/and-code/actions/runs/46555558853/job/142329592840)
+at commit [`3b0287df`](https://github.com/yuga-hashimoto/and-code/commit/3b0287df) (the same
+source tree as `85f1ab88`). The job exited at
+`[ "$(sysctl -n kern.hv_support 2>/dev/null || true)" != 1 ]` and logged
+`Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.`
+The preflight therefore failed before attempting an emulator or running any loader test. The
+logs do not distinguish whether `sysctl` was absent or reported 0.

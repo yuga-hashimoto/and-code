@@ -39,6 +39,25 @@ Do not submit the experimental Play flavor.
    ARM32, 16 KB 32-bit execution and production readiness remain unverified. Run regression and
    device tests in TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
    on source-built F-Droid reproducibility still needs verification.
+   The 2026-12-01 isolated research run did not close this item: the API 28 arm64
+   `google_apis` image reported 4 KB kernel pages and an empty `ro.product.cpu.abilist32`.
+   A 16 KB-aligned static ARM32 fixture was launched through pinned `emulator-5580`; the
+   launch command then remained waiting, and the emulator stopped answering a separate
+   `adb shell echo ALIVE` for at least 6 seconds. The parent Codex manually sent SIGTERM to
+   the waiting host adb process after roughly 97 seconds, so `probe_rc=143` is manual
+   termination, not a natural result or a 120-second timeout. No sentinel or conclusive
+   `execve` error was observed, and whether the launch caused the unresponsiveness is
+   unproven. The candidate loader was built, but neither it nor the original PRoot
+   loader was tested, and no app was installed. The isolated emulator and SDK/AVD were
+   removed; `emulator-5560` remains connected and disk space was restored. This image and
+   host do not establish ARM32 compatibility or 16 KB device behavior. The GitHub Actions
+   ARM research preflight at `85f1ab88` also failed in
+   [run 46555558853, job 142329592840](https://github.com/yuga-hashimoto/and-code/actions/runs/46555558853/job/142329592840)
+   at commit `3b0287df` (the same source tree as `85f1ab88`): it exited at
+   `[ "$(sysctl -n kern.hv_support 2>/dev/null || true)" != 1 ]` and logged
+   `Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.`
+   The preflight therefore failed before attempting an emulator or any loader test; the logs
+   do not distinguish whether `sysctl` was absent or reported 0.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.
 10. Complete required independent pre-PR review, CI, and PR workflow. Play Console registration,
