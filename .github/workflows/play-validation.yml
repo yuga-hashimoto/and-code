@@ -77,11 +77,14 @@ jobs:
           if-no-files-found: ignore
 
   research-loader32-arm-4k:
-    # Experimental: GitHub's arm64 macOS runners have no nested virtualization, and Apple
-    # Silicon does not execute AArch32, so Hypervisor.Framework cannot satisfy this test.
-    # Run the 4 KB API 28 arm64 image under software TCG on a genuine ARM64 host instead.
-    # AArch32 execution is proven directly before either PRoot loader is compared, and the
-    # job fails closed if the host, TCG opt-in, AArch32 prerequisite, or probe is unavailable.
+    # Experimental and unverified: GitHub's arm64 macOS runners have no nested
+    # virtualization, and Apple Silicon does not execute AArch32, so
+    # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 28 arm64
+    # image under explicit, unverified software TCG on a genuine ARM64 host
+    # instead. The runner starts the disposable emulator itself so it can watch
+    # the process group and log, then the research command proves real AArch32
+    # execution before comparing both PRoot loaders and fails closed when the
+    # host, TCG opt-in, AArch32 prerequisite, or probe is unavailable.
     runs-on: macos-15
     timeout-minutes: 180
     env:
@@ -91,14 +94,27 @@ jobs:
       PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS: '900'
     steps:
       - uses: actions/checkout@v4
-      - name: Install the current Android Emulator
+      - name: Install the Android Emulator, platform-tools, and API 28 ARM64 image
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$sdkmanager" ]; then
             echo '::error::sdkmanager is unavailable on this runner.' >&2
             exit 1
           fi
-          "$sdkmanager" --install 'emulator'
+          "$sdkmanager" --install 'emulator' 'platform-tools' \
+            'system-images;android-28;default;arm64-v8a'
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Create the disposable API 28 ARM64 AVD
+        run: |
+          set -euo pipefail
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$avdmanager" ]; then
+            echo '::error::avdmanager is unavailable on this runner.' >&2
+            exit 1
+          fi
+          printf 'no\n' | "$avdmanager" create avd --force --name test \
+            --package 'system-images;android-28;default;arm64-v8a' \
+            --device pixel_2
       - name: Verify ARM64 host and software TCG support
         run: |
           set -euo pipefail
@@ -145,6 +161,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_arm32_probe.py'
           python3 -m unittest discover -s scripts/tests -p 'test_run_play_proot_loader32_arm_research.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_arm32_emulator.py'
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
           python3 scripts/prepare_play_proot_loader32.py \
             --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
@@ -162,25 +179,27 @@ jobs:
       - name: Check ARM32 loader research runner syntax
         run: bash -n scripts/run_play_proot_loader32_arm_research.sh
       # Software TCG boot is slower than HVF. The runner proves AArch32 execution
-      # before comparing loaders and bounds every device execution with a timeout.
-      - name: Compare original and candidate ARM32 PRoot loaders
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 28
-          target: default
-          arch: arm64-v8a
-          profile: pixel_2
-          cores: 1
-          disable-animations: true
-          emulator-boot-timeout: 2400
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096 -no-snapshot -accel off -no-metrics
-          script: bash scripts/run_play_proot_loader32_arm_research.sh
+      # before comparing both loaders and bounds every device execution with a
+      # timeout. The step timeout is the outer bound even if the runner itself
+      # fails before it can enforce its own boot/cleanup deadlines.
+      - name: Boot unverified TCG emulator and compare both ARM32 PRoot loaders
+        timeout-minutes: 120
+        env:
+          PLAY_ARM32_AVD: test
+          PLAY_ARM32_SERIAL: emulator-5554
+          PLAY_ARM32_BOOT_TIMEOUT_SECONDS: '2400'
+          PLAY_ARM32_ADB_TIMEOUT_SECONDS: '60'
+        run: |
+          bash scripts/run_play_arm32_emulator.sh -- \
+            bash scripts/run_play_proot_loader32_arm_research.sh
       - name: Save ARM32 loader research diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: play-loader32-arm-research-failure
           path: |
+            ${{ runner.temp }}/loader32-arm-emulator.log
+            ${{ runner.temp }}/loader32-arm-emulator-experiment.txt
             ${{ runner.temp }}/loader32-arm-research-logcat.txt
             ${{ runner.temp }}/loader32-arm-research.txt
             ${{ runner.temp }}/loader32-arm-prereq.txt
