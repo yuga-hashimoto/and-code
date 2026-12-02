@@ -1296,4 +1296,16 @@
     <string name="rate_limit_resets_at">Redefine em %1$s</string>
     <string name="rate_limit_empty_refreshable">Ainda sem dados de uso. Toque em atualizar para verificar.</string>
     <string name="rate_limit_empty_passive">O uso é atualizado automaticamente após enviar uma mensagem.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Conversas pesquisadas: %1$d de %2$d</item>
+        <item quantity="many">Conversas pesquisadas: %1$d de %2$d</item>
+        <item quantity="other">Conversas pesquisadas: %1$d de %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Pesquisar “%1$s” nas mensagens</string>
+    <string name="message_search_empty_body">Encontra palavras no que você e os agentes escreveram, nas conversas de todos os agentes, não só nos títulos.</string>
+    <string name="message_search_empty_title">Pesquisar em todas as conversas</string>
+    <string name="message_search_hint">Pesquisar em todas as conversas</string>
+    <string name="message_search_match_count">Resultados: %1$d</string>
+    <string name="message_search_no_results_body">Nenhuma conversa contém esse texto. Tente outras palavras.</string>
+    <string name="message_search_no_results_title">Nenhum resultado</string>
 </resources>

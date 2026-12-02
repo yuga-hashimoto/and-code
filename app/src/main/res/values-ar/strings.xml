@@ -1305,4 +1305,19 @@
     <string name="rate_limit_resets_at">إعادة التعيين %1$s</string>
     <string name="rate_limit_empty_refreshable">لا توجد بيانات استخدام بعد. اضغط على التحديث للتحقق.</string>
     <string name="rate_limit_empty_passive">يتم تحديث الاستخدام تلقائياً بعد إرسال رسالة.</string>
+    <plurals name="message_search_progress">
+        <item quantity="zero">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="one">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="two">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="few">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="many">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="other">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">البحث في الرسائل عن «%1$s»</string>
+    <string name="message_search_empty_body">يبحث عن الكلمات فيما كتبته أنت والوكلاء، في محادثات كل الوكلاء، وليس في عناوينها فقط.</string>
+    <string name="message_search_empty_title">البحث في كل المحادثات</string>
+    <string name="message_search_hint">البحث في كل المحادثات</string>
+    <string name="message_search_match_count">التطابقات: %1$d</string>
+    <string name="message_search_no_results_body">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أخرى.</string>
+    <string name="message_search_no_results_title">لا توجد نتائج</string>
 </resources>

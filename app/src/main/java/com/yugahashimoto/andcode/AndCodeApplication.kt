@@ -24,6 +24,7 @@ import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeActivityMessages
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeCatalogMessages
+import com.yugahashimoto.andcode.data.repository.MessageSearchRepository
 import com.yugahashimoto.andcode.data.repository.ProviderCatalogCache
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
@@ -239,6 +240,10 @@ class AndCodeApplication : Application() {
     lateinit var pullRequestStatusRepository: PullRequestStatusRepository
         private set
 
+    /** Searches the text of every chat's messages; see [MessageSearchRepository]. */
+    lateinit var messageSearch: MessageSearchRepository
+        private set
+
     lateinit var sessionPullRequestDiscovery: SessionPullRequestDiscovery
         private set
 
@@ -294,6 +299,8 @@ class AndCodeApplication : Application() {
                 scope = applicationScope,
                 sessionStore = settings,
             )
+        // The registry is read when a search runs, by which time it is set.
+        messageSearch = MessageSearchRepository(targets = { runtimeRegistry.targets.value })
         val runtimeDirectory = File(filesDir, "runtime")
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
         val accessCoordinator = LocalRuntimeAccessCoordinator()

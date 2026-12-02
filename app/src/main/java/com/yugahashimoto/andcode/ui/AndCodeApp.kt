@@ -112,6 +112,8 @@ import com.yugahashimoto.andcode.feature.schedule.ScheduleEditorScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleListScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleRunsScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleViewModel
+import com.yugahashimoto.andcode.feature.search.MessageSearchScreen
+import com.yugahashimoto.andcode.feature.search.MessageSearchViewModel
 import com.yugahashimoto.andcode.feature.settings.CodexSignInActions
 import com.yugahashimoto.andcode.feature.settings.CodexSignInViewModel
 import com.yugahashimoto.andcode.feature.settings.DiagnosticsSheet
@@ -137,6 +139,7 @@ import com.yugahashimoto.andcode.ui.navigation.ROUTE_ONBOARDING
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_REMOTE_CONNECTION
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULE_EDIT
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_SEARCH
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_AGENT_CODEX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_PROVIDERS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_WORKSPACES
@@ -222,6 +225,10 @@ fun AndCodeApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     var pendingSession by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // What was typed in the drawer's search when "Search messages" was tapped; the search screen
+    // starts on it.
+    var pendingSearchQuery by remember { mutableStateOf("") }
     var pendingHandoffPrompt by remember { mutableStateOf<Pair<String, String>?>(null) }
     // A handoff waits for the model sheet to close: the runtime and the model are chosen in the
     // same sheet, and sending the moment the runtime changes would use whichever model happened
@@ -997,6 +1004,7 @@ fun AndCodeApp(
                             }.awaitAll()
                         }
                     removalFailure(kind, results)?.let { throw it }
+                    app.messageSearch.forget(id)
                     app.catalogRepository.refreshSessionsOnly()
                     // refreshSessionsOnly() only launches the refresh, so keep the row hidden
                     // until the catalog really drops it (or the wait times out).
@@ -1237,6 +1245,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1251,6 +1260,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1260,6 +1270,11 @@ fun AndCodeApp(
                                 collapsedSections = toggledSection(collapsedSections, section)
                             },
                             onSetPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
+                            onSearchMessages = { query ->
+                                closeDrawer()
+                                pendingSearchQuery = query
+                                navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
+                            },
                             drawerOpen = drawerState.isOpen,
                         )
                     }
@@ -1739,6 +1754,33 @@ fun AndCodeApp(
                                 microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                         )
+
+                        composable(ROUTE_SEARCH) {
+                            val searchViewModel: MessageSearchViewModel =
+                                viewModel(
+                                    factory =
+                                        ViewModelFactory {
+                                            MessageSearchViewModel(
+                                                repository = app.messageSearch,
+                                                activeChats = {
+                                                    // A chat waiting on the drawer's Undo is as good as gone.
+                                                    val hidden = removals.pending.value
+                                                    app.catalogRepository.allSessions.value.filterNot { it.session.id in hidden }
+                                                },
+                                                initialQuery = pendingSearchQuery,
+                                            )
+                                        },
+                                )
+                            val searchState by searchViewModel.state.collectAsState()
+                            MessageSearchScreen(
+                                state = searchState,
+                                onQueryChange = searchViewModel::setQuery,
+                                onOpen = { hit ->
+                                    openSessionInChat(hit.ref.session.id, hit.ref.session.title, hit.ref.runtimeId)
+                                },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
 
                         composable(ROUTE_SCHEDULES) {
                             ScheduleListScreen(

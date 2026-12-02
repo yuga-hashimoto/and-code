@@ -1290,4 +1290,14 @@
     <string name="rate_limit_resets_at">重置时间：%1$s</string>
     <string name="rate_limit_empty_refreshable">暂无用量数据，请点击刷新查看。</string>
     <string name="rate_limit_empty_passive">发送消息后会自动更新最新用量。</string>
+    <plurals name="message_search_progress">
+        <item quantity="other">已搜索 %1$d / %2$d 个聊天</item>
+    </plurals>
+    <string name="drawer_search_messages">在消息中搜索“%1$s”</string>
+    <string name="message_search_empty_body">在您和代理写下的内容中查找词语，涵盖每个代理的聊天，而不仅是标题。</string>
+    <string name="message_search_empty_title">搜索所有聊天</string>
+    <string name="message_search_hint">搜索所有聊天</string>
+    <string name="message_search_match_count">匹配：%1$d</string>
+    <string name="message_search_no_results_body">没有聊天包含该文本。请尝试其他词语。</string>
+    <string name="message_search_no_results_title">无匹配项</string>
 </resources>

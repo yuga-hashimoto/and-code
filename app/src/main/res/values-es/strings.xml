@@ -1296,4 +1296,16 @@
     <string name="rate_limit_resets_at">Se restablece %1$s</string>
     <string name="rate_limit_empty_refreshable">Aún no hay datos de uso. Pulsa actualizar para comprobar.</string>
     <string name="rate_limit_empty_passive">El uso se actualiza automáticamente tras enviar un mensaje.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Chats buscados: %1$d de %2$d</item>
+        <item quantity="many">Chats buscados: %1$d de %2$d</item>
+        <item quantity="other">Chats buscados: %1$d de %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Buscar «%1$s» en los mensajes</string>
+    <string name="message_search_empty_body">Busca palabras en lo que escribiste tú y los agentes, en los chats de todos los agentes, no solo en sus títulos.</string>
+    <string name="message_search_empty_title">Buscar en todos los chats</string>
+    <string name="message_search_hint">Buscar en todos los chats</string>
+    <string name="message_search_match_count">Coincidencias: %1$d</string>
+    <string name="message_search_no_results_body">Ningún chat contiene ese texto. Prueba con otras palabras.</string>
+    <string name="message_search_no_results_title">Sin coincidencias</string>
 </resources>

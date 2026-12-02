@@ -1315,4 +1315,15 @@
     <string name="rate_limit_resets_at">Resets %1$s</string>
     <string name="rate_limit_empty_refreshable">No usage data yet. Tap refresh to check.</string>
     <string name="rate_limit_empty_passive">Usage updates automatically after sending a message.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Searched %1$d of %2$d chat</item>
+        <item quantity="other">Searched %1$d of %2$d chats</item>
+    </plurals>
+    <string name="drawer_search_messages">Search messages for “%1$s”</string>
+    <string name="message_search_empty_body">Finds words in what you and the agents wrote, in every agent\'s chats, not just their titles.</string>
+    <string name="message_search_empty_title">Search every chat</string>
+    <string name="message_search_hint">Search all chats</string>
+    <string name="message_search_match_count">Matches: %1$d</string>
+    <string name="message_search_no_results_body">No chat contains that text. Try other words.</string>
+    <string name="message_search_no_results_title">No matches</string>
 </resources>
