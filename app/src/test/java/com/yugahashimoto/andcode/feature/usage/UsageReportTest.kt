@@ -12,6 +12,7 @@ import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.repository.TurnUsage
 import com.yugahashimoto.andcode.data.repository.UsageRepository
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,6 +191,18 @@ class UsageReportTest {
         val untracked = ChatUsage(RuntimeSessionRef("rt", LocalAgent.CODEX, OpenCodeSession(id = "x")), emptyList(), untracked = true)
 
         assertEquals(1, UsageReport.build(listOf(untracked), UsageRange.ALL, now, zone).untrackedChats)
+    }
+
+    @Test
+    fun `an OpenCode reply that names its model in top-level fields is not an unknown model`() {
+        // The shape OpenCode serves for an assistant message: no nested `model` object.
+        val reply =
+            Json { ignoreUnknownKeys = true }.decodeFromString<OpenCodeMessage>(
+                """{"info":{"id":"m1","sessionID":"s","role":"assistant","time":{"created":42},""" +
+                    """"modelID":"gpt-5","providerID":"openai","tokens":{"input":3,"output":4}},"parts":[]}""",
+            )
+
+        assertEquals("openai/gpt-5", UsageRepository.turnsOf(listOf(reply)).single().model)
     }
 
     @Test
