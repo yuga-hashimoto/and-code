@@ -727,6 +727,8 @@
     <string name="split_view">Dividido</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Tema de sintaxe</string>
+    <string name="haptics_row">Resposta tátil</string>
+    <string name="haptics_row_description">Vibra de leve ao enviar, aprovar, salvar, fixar e tocar e segurar</string>
     <string name="syntax_theme_dialog_title">Escolher tema de sintaxe</string>
     <string name="usage_row">Uso</string>
     <string name="font_size_dialog_title">Tamanho da fonte</string>

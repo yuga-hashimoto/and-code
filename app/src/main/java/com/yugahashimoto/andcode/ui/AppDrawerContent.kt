@@ -33,6 +33,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -87,10 +89,15 @@ fun AppDrawerContent(
         }
     }
 
+    val haptics = rememberHaptics()
+
     fun menuActionsFor(session: DrawerRecentSession): DrawerChatMenuActions =
         DrawerChatMenuActions(
             isPinned = session.isPinned,
-            onTogglePinned = { onSetPinned(setOf(session.id), !session.isPinned) },
+            onTogglePinned = {
+                haptics.perform(HapticEvent.TICK)
+                onSetPinned(setOf(session.id), !session.isPinned)
+            },
             onRename = { renameTarget = session },
             onSelect = { selectedSessionIds = setOf(session.id) },
             onArchive = { onArchiveSession(session.id) },
@@ -107,6 +114,7 @@ fun AppDrawerContent(
     }
 
     fun setPinnedState() {
+        haptics.perform(HapticEvent.TICK)
         onSetPinned(selectedSessionIds, !selectionAllPinned)
         selectedSessionIds = emptySet()
     }

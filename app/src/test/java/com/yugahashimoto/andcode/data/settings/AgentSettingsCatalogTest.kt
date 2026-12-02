@@ -33,6 +33,15 @@ class AgentSettingsCatalogTest {
     }
 
     @Test
+    fun `haptic feedback is an appearance switch agents may change, on by default`() {
+        val haptics = AgentSettingsCatalog.descriptors.single { it.key == "hapticsEnabled" }
+        assertEquals("appearance", haptics.category)
+        assertEquals(AgentSettingType.BOOLEAN, haptics.type)
+        assertTrue(haptics.writable)
+        assertEquals(true, haptics.read(AppPreferences()))
+    }
+
+    @Test
     fun `security settings are read-only for agents`() {
         listOf("autoAcceptPermissions", "guestBrowserAgentControlEnabled", "analyticsEnabled", "wakeWordEnabled").forEach {
             assertFalse(it, AgentSettingsCatalog.find(it).writable)

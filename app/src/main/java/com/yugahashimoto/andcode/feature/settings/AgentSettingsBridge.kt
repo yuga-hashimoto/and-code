@@ -57,6 +57,7 @@ class AppAgentSettingsStore(
             "uiFontSize" -> preferences.setUiFontSize(value as Int)
             "codeFontSize" -> preferences.setCodeFontSize(value as Int)
             "syntaxTheme" -> preferences.setSyntaxTheme(value as String)
+            "hapticsEnabled" -> preferences.setHapticsEnabled(value as Boolean)
             "language" -> preferences.setLanguage(value as String)
             "toolCallDetailLevel" -> preferences.setToolCallDetailLevel(value as String)
             "autoExpandReasoning" -> preferences.setAutoExpandReasoning(value as Boolean)
