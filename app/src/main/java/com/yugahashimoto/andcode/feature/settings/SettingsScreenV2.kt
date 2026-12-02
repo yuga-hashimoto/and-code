@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -150,7 +150,7 @@ fun SettingsScreenV2(
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        CenterAlignedTopAppBar(
+        TopAppBar(
             title = {
                 Text(
                     stringResource(R.string.nav_settings),
@@ -164,7 +164,7 @@ fun SettingsScreenV2(
                 }
             },
             colors =
-                TopAppBarDefaults.centerAlignedTopAppBarColors(
+                TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
                     navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
@@ -923,7 +923,7 @@ internal fun SettingsDivider() {
 }
 
 /** Sizes shared by the grouped settings rows. */
-private object SettingsRowDefaults {
+internal object SettingsRowDefaults {
     /** With the row's vertical padding, a 32 dp tile keeps each row at the 48 dp touch target. */
     val TileSize = 32.dp
     val GlyphSize = 18.dp

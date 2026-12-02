@@ -810,7 +810,6 @@
     <string name="cd_microphone">マイク</string>
     <string name="cd_file_type">ファイル</string>
     <string name="cd_repository">リポジトリ</string>
-    <string name="cd_voice_setting">音声設定</string>
     <string name="cd_settings_section">設定セクション</string>
     <string name="cd_subagent_status">サブエージェント状態</string>
     <string name="cd_toggle_password">パスワード表示切替</string>
