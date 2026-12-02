@@ -1300,6 +1300,9 @@
     <string name="file_edit_error_generic">ファイルを編集できませんでした。</string>
     <string name="side_panel_tools_title">ツール</string>
     <string name="side_panel_close">ツールを閉じる</string>
+    <string name="chat_usage_title">このチャットの使用量</string>
+    <string name="chat_usage_tokens">入力 %1$s · 出力 %2$s</string>
+    <string name="chat_usage_cached">うち %1$s はキャッシュから</string>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>
     <string name="guest_browser_control_user">あなたが操作中</string>

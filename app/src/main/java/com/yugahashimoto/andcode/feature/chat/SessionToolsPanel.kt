@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -30,7 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,8 @@ data class SessionToolsUiState(
     val runningPreviewTargets: List<PreviewTarget.Url> = emptyList(),
     val workspaceLabel: String? = null,
     val isLocalRuntime: Boolean = true,
+    /** What the open chat has used so far; null hides the usage block. */
+    val usage: SessionUsage? = null,
 )
 
 /** Callbacks wired from the chat screen's right-side Tools panel. */
@@ -89,8 +94,58 @@ fun SessionToolsPanel(
                 onClose = onClose,
                 modifier = Modifier.weight(1f),
             )
+            state.usage?.let { usage -> SessionUsageBlock(usage) }
             state.workspaceLabel?.takeIf { it.isNotBlank() }?.let { workspace ->
                 SessionToolsFooter(workspace = workspace)
+            }
+        }
+    }
+}
+
+/**
+ * What the open chat has used: tokens in and out, the cost when the runtime reports one, and cache
+ * reads on their own line. One read-only block above the footer, merged for TalkBack.
+ */
+@Composable
+private fun SessionUsageBlock(usage: SessionUsage) {
+    val tokens =
+        stringResource(
+            R.string.chat_usage_tokens,
+            formatUsageTokens(usage.readTokens),
+            formatUsageTokens(usage.outputTokens + usage.reasoningTokens),
+        )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .testTag("session-usage"),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            Icons.Default.DataUsage,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Column {
+            Text(stringResource(R.string.chat_usage_title), style = MaterialTheme.typography.labelMedium)
+            Text(
+                text = usage.costUsd?.let { cost -> "$tokens · ${formatUsd(cost)}" } ?: tokens,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // Cache reads are billed at a fraction of fresh input, so seeing them apart tells
+            // whether a long chat is actually expensive or mostly served from cache.
+            if (usage.cacheReadTokens > 0) {
+                Text(
+                    text = stringResource(R.string.chat_usage_cached, formatUsageTokens(usage.cacheReadTokens)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

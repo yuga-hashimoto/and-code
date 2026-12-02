@@ -1289,6 +1289,9 @@
     <string name="file_edit_error_generic">Не удалось отредактировать файл.</string>
     <string name="side_panel_tools_title">Инструменты</string>
     <string name="side_panel_close">Закрыть инструменты</string>
+    <string name="chat_usage_title">Расход в этом чате</string>
+    <string name="chat_usage_tokens">Вход %1$s · выход %2$s</string>
+    <string name="chat_usage_cached">Из кэша: %1$s</string>
     <string name="side_panel_preview_not_running">Сервер не запущен</string>
     <string name="side_panel_terminal_title">Терминал</string>
     <string name="guest_browser_control_user">Управление у вас</string>

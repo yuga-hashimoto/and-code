@@ -1286,6 +1286,9 @@
     <string name="file_edit_error_generic">No se pudo editar el archivo.</string>
     <string name="side_panel_tools_title">Herramientas</string>
     <string name="side_panel_close">Cerrar herramientas</string>
+    <string name="chat_usage_title">Uso en este chat</string>
+    <string name="chat_usage_tokens">%1$s de entrada · %2$s de salida</string>
+    <string name="chat_usage_cached">%1$s desde la caché</string>
     <string name="side_panel_preview_not_running">El servidor no está en ejecución</string>
     <string name="side_panel_terminal_title">Terminal</string>
     <string name="guest_browser_control_user">Tienes el control</string>
