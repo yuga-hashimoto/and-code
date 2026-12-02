@@ -68,6 +68,19 @@ caches can expire, so long-term source and binary availability and reproducible 
 a durable solution before distribution. QEMU and its dependencies also require completed license
 and corresponding-source review.
 
+`docs/play-store/NATIVE_ARTIFACT_SOURCES.md` maps each native library and bundled runtime archive in
+the Play APK to its lock, build/packaging script, and notice entry. The QEMU section of that map
+uses the per-file table in `QEMU_SOURCE_INVENTORY.md`. CI runs
+`python3 scripts/check_play_native_sources.py --apk <play-apk>` after building the APK; the check
+uses the checked-in runtime manifest and locks rather than hashes embedded in the APK, verifies
+native/OpenCode bytes against `play-native-artifacts.lock.json` and their generated inputs, checks
+each Alpine cache package/index hash directly, and derives QEMU package/ELF ownership from the
+hash-verified debs. A missing, empty, partial or hash-mismatched deb cache is a failure. The check
+fails closed for any artifact without a fixed hash. `--skip-payload-check` skips only the generated
+QEMU payload comparison and reports that mapping as SKIP/UNVERIFIED, never as a QEMU mapping pass;
+deb ownership remains mandatory. It does not download sources and does not establish that any
+package build is reproducible.
+
 ### Play static analysis baseline
 
 `detektPlaySources` scans the shared application and Play-specific Kotlin source sets. Its baseline

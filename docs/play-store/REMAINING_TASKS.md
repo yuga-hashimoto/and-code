@@ -21,6 +21,9 @@ Do not submit the experimental Play flavor.
    exact Termux build provenance, corresponding sources and any relinking obligations as well.
    `QEMU_SOURCE_INVENTORY.md` maps shipped QEMU ELFs to their locked packages and candidate
    source recipes; the inventory is not proof of corresponding source or license compliance.
+   `NATIVE_ARTIFACT_SOURCES.md` and `scripts/check_play_native_sources.py` verify that the
+   native files and runtime archives actually present in the APK are mapped to build inputs and
+   notice entries, but that check does not establish license compliance or reproducible source.
 4. Audit and implement permission minimization, especially `MANAGE_EXTERNAL_STORAGE` and SAF;
    verify foreground, microphone, boot, exact-alarm and denial behavior on API 36.
 5. The prior x86_64 16 KB app build failed during Alpine startup with SIGBUS. A Play-only QEMU

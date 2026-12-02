@@ -1,0 +1,223 @@
+{
+  "nativeLibraries": {
+    "arm64-v8a": {
+      "libandroid-shmem.so": {
+        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libandroid-shmem.so",
+        "sha256": "84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libandroidx.graphics.path.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "41e9a793c43a0f4fddb19e33f346bace464f30f888ba7b9eaf96294ea115bfb6",
+        "source": "androidx.graphics:graphics-path:1.0.1"
+      },
+      "libjnidispatch.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "abc26e994517bcaa3309acdb0a27373864086c7569c89d3087b8626fada9ef06",
+        "source": "net.java.dev.jna:jna:5.18.1"
+      },
+      "libopencode_android_proot.so": {
+        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libopencode_android_proot.so",
+        "sha256": "aad737c5b546ee7471f133be90ef20f765aa98a303522557ceed3dff76605085",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libopencode_android_proot_loader.so": {
+        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libopencode_android_proot_loader.so",
+        "sha256": "1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libopencode_android_proot_loader32.so": {
+        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libopencode_android_proot_loader32.so",
+        "sha256": "c429996fee730e1a4fe12625b22dab5a5bc2847a4cae274d36fd4a19cd8299a8",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libtalloc.so": {
+        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libtalloc.so",
+        "sha256": "742b438c4d09e276985a61d44164c9de207b6d8cc268f3018cb3001961bcb309",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libvosk.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "06965ebb4e5eb3a9e4a815755e178d9553392e3fe8d3d368ac46952ad3694173",
+        "source": "com.alphacephei:vosk-android:0.3.75"
+      }
+    },
+    "x86_64": {
+      "libandq00.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq00.so",
+        "sha256": "7f9dfa6158ef4765d063b21213edb2e6e3111201fce8d763de26e933190d23b5",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq01.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq01.so",
+        "sha256": "9bea8cd5cefdb9cab4867231757d418aecf4bf9a99441dc7a516973e732bf9e3",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq02.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq02.so",
+        "sha256": "d7fa0a674af01c7ce708c86951a1f6bb738250f5f2a8a83edc2e422eb6d2a65e",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq03.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq03.so",
+        "sha256": "e2ba149d2612238324fee2e373788bb377a030080f755a173e11343359ce99f8",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq04.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq04.so",
+        "sha256": "6002a2f83d338e3e719f183d5ce4c95dd46557cf85f364d32b0c4394fa81ed52",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq05.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq05.so",
+        "sha256": "44925fe4071e32b68e9fa4e00764c51f9f521476a4c4bb02a80ca5fbd0a29a44",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq06.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq06.so",
+        "sha256": "77086e8d298d413f3f47814dfe569ec748646ac4aecd85531c9aef81d5155cf7",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq07.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq07.so",
+        "sha256": "3a72f424cfcc07b3ff70b6f90d3f782f3e2e387f9e51bb11f81054be228b2b1f",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq08.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq08.so",
+        "sha256": "728b0d7baa2d4ebcafb1f81e17889190138f2b80bcd73f528d029b52f9073b36",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq09.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq09.so",
+        "sha256": "5348217329042f219566cc8e6d317c6136fad60c93f54e44d5e675308650e3aa",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq10.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq10.so",
+        "sha256": "d9fa8585840938e232f8caeb41d3efb1508342cbafd56cd37bd45676f5b06374",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq11.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq11.so",
+        "sha256": "bf75db67d2c60ecdef5da14b4e8707c404d1833f74f310f03ef68e9df42548cc",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq12.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq12.so",
+        "sha256": "23ac27a70babd7e8bcbdaeb0c5c1c02ec55c51d84557655b05ed1bcbebb8b35c",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq13.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq13.so",
+        "sha256": "fda6bf87754175214d4957cf0ddfc3163162c212caf8a56ccf43a2d43a599f84",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq14.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq14.so",
+        "sha256": "a6d4f5029fc951a7a4e93d5d87a92c08490fe10381b46a0092c4d095dc422d4c",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq15.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq15.so",
+        "sha256": "5209ce85f4a2f1df73f5e816a3ac747ead3b98a5dfc3a2320cbbed31b8bbf27c",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq16.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq16.so",
+        "sha256": "fdf17ed2ed7b82f1935dcacc4f7b4efb35a2499e4c18543c6ec814b738d25f5a",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq17.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq17.so",
+        "sha256": "fb4d9f253b180c03ec3e54e6da79954c2b779cc0986ba69cfe73efaa222fa991",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq18.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq18.so",
+        "sha256": "9f83c0c540aa0f1af3b0f4ac4fdf5a0c8a9b79ffdf417063efa279c2b90b7ebe",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq19.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq19.so",
+        "sha256": "969707bf429e07985baed2fe38b367773cb154374d84ab74fad346fba9a6f49c",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq20.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq20.so",
+        "sha256": "9a1947925486165275da6da55358ffe777d2abbfc72c74da7b34a7d432614b72",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq21.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq21.so",
+        "sha256": "5a096a8f16376bc9b61f994253977048dfe6fd23deee3b6b6c7d199c9c1f48b4",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandq22.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandq22.so",
+        "sha256": "94a5932a9dee390c64f1751c01f987da6fbcafe1b9efd52a2b6d8075d8fcbaf7",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandqemu.so": {
+        "generatedFrom": "build/generated/play-qemu-jni/x86_64/libandqemu.so",
+        "sha256": "28923946c87c3d7073c4643d865757562334fe6ce84924c4fa2b9d5e3eee07a4",
+        "source": "runtime_tools/play-qemu-experiment.lock.json + patchelf 0.18.0"
+      },
+      "libandroid-shmem.so": {
+        "generatedFrom": "build/generated/runtime-jni/x86_64/libandroid-shmem.so",
+        "sha256": "092926060298acd3778e6239033d7aef1280dcb59aebe021a3719612e6a3465f",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libandroidx.graphics.path.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "4e56c996f13670e70082658de7880c4020eabf4f25e43387f88ed78a713fc9f0",
+        "source": "androidx.graphics:graphics-path:1.0.1"
+      },
+      "libjnidispatch.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "3809247e9b804a05ed8377b87d545cf5b5e97f960f75e725bc8497b40260e417",
+        "source": "net.java.dev.jna:jna:5.18.1"
+      },
+      "libopencode_android_proot.so": {
+        "generatedFrom": "build/generated/runtime-jni/x86_64/libopencode_android_proot.so",
+        "sha256": "08926a2164a54a4f7d8d4e64320fd4791e664906851600fd64491463b409a2d2",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libopencode_android_proot_loader.so": {
+        "generatedFrom": "build/generated/runtime-jni/x86_64/libopencode_android_proot_loader.so",
+        "sha256": "a836b0569c84b1661333d16bacf6b396ff08fea816a5c936a82e08ddeeca8341",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libopencode_android_proot_loader32.so": {
+        "generatedFrom": "build/generated/runtime-jni/x86_64/libopencode_android_proot_loader32.so",
+        "sha256": "fd5b394aa0801619e293b76fe6e830a3beb363aed4fa4b9a5a41f1388a0cb9b9",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libtalloc.so": {
+        "generatedFrom": "build/generated/runtime-jni/x86_64/libtalloc.so",
+        "sha256": "7fa6722a4320495b1b85832fc7fd02de0cb367b45f116c1921b2830a6936da90",
+        "source": "runtime_tools/termux_assets.lock.json"
+      },
+      "libvosk.so": {
+        "generatedFrom": "app/build/intermediates/merged_native_libs/playDebug",
+        "sha256": "139c42691fae9f5a65c390c0a1311fac1fc9119be662469f32e1af6cefbe496f",
+        "source": "com.alphacephei:vosk-android:0.3.75"
+      }
+    }
+  },
+  "openCodeExecutables": {
+    "arm64-v8a": {
+      "archiveSha256": "45407388777dfc1894591c9727c169f202ad92c75757038950630a0fbb12ca97",
+      "generatedFrom": "build/generated/play-runtime-assets/play-runtime/arm64-v8a/opencode.tgz",
+      "sha256": "d906a85a0c0a9a99b4f9c486b32f23137d2e2472bb02530b8560d00b2c873fe9",
+      "source": "app/src/play/assets/local-runtime-manifest.json"
+    },
+    "x86_64": {
+      "archiveSha256": "2a22da39d0b69681272f4daeb51316244eda5c3d606d9e507d61bbf5c1b868a2",
+      "generatedFrom": "build/generated/play-runtime-assets/play-runtime/x86_64/opencode.tgz",
+      "sha256": "062ec6f3c045d34cb906e114d431b068042702609078ce3de10fc2cb4dfcb12c",
+      "source": "app/src/play/assets/local-runtime-manifest.json"
+    }
+  },
+  "schemaVersion": 1
+}

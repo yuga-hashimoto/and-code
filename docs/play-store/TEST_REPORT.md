@@ -415,3 +415,45 @@ this with both a static model and a real `mmap` probe; the 16 KB variants passed
 x86_64 BusyBox/musl RW segments showed the same skew. The 16 KB-aligned loader is necessary but
 does not by itself make existing 4 KB guests work. The reproduction and the two possible fixes
 are in `LOADER32_16K_RESEARCH.md`.
+
+## Native artifact source and notice mapping (2026-12-02)
+
+- `python3 scripts/check_play_native_sources.py --apk app/build/outputs/apk/play/debug/app-play-debug.apk`
+  passed against the rebuilt Play debug APK. It verified every native library and the OpenCode
+  executable against `runtime_tools/play-native-artifacts.lock.json` and the generated inputs,
+  checked all 24 x86_64 QEMU shipped names and their package/ELF ownership from the hash-verified
+  debs, verified the Alpine/OpenCode archives against the checked-in runtime manifest, compared
+  each of the 142 Alpine cache package bodies and both signed indexes per ABI directly with the
+  fixed SHA-256 values in the lock, and kept the base rootfs package database check.
+- The review reproduced four false passes in the first version of this check; the regression tests
+  now fail closed for each one:
+  - an APK-embedded manifest/hash aligned to fake content is ignored in favour of the checked-in
+    manifest and locks;
+  - a fake `apk-cache.tgz` member with unchanged metadata and an updated self-declared archive hash
+    is rejected by the per-member SHA-256 check;
+  - fake native-library and OpenCode bytes are rejected by the fixed native artifact hashes (a
+    missing or `unverified` entry is an explicit failure, not a pass);
+  - an inventory that swaps the `argp` and `libdw` original-ELF ownership is rejected using the
+    hash-verified debs.
+- `python3 -m unittest discover -s scripts/tests -p 'test_check_play_native_sources.py'` passed
+  23 tests. Regression coverage also proves that checked-in inventory validation is independent of
+  an empty `build/play-qemu-downloads` cache, that a missing/empty deb cache fails closed for the
+  explicit ownership check, and that `--skip-payload-check` reports SKIP/UNVERIFIED instead of a
+  PASS QEMU mapping while still requiring deb ownership. The earlier wider offline scripts suite
+  ran 181 tests; only the three existing Gradle signing tests failed because the sandbox cannot
+  write the wrapper lock under `~/.gradle`.
+- A concrete mismatch was found and fixed: the generated in-app QEMU notice cited Termux recipe
+  commit `7251e3f37e348a6b9bb30951d7649b83f84d4c14`, while `QEMU_SOURCE_INVENTORY.md` linked
+  `1dc30cb612ec83c50f8679c0322deae0c304e758`. The locked glib, libffi, libgnutls, libiconv,
+  p11-kit, zlib and zstd versions match `1dc30cb…`; `7251e3f…` has older versions. The notice
+  generator now uses the matching candidate snapshot, the Play notice was regenerated, and a
+  regression test checks the generator and inventory agree.
+- Added `NATIVE_ARTIFACT_SOURCES.md` for the per-artifact APK map and extended the native notice
+  table with JNA and AndroidX graphics-path. JNA's LGPL-2.1 option, the individual QEMU dependency
+  notices, corresponding source and relinking obligations remain unverified; this work does not
+  assert license compliance.
+- `:app:assemblePlayDebug` passed. `python3 -m unittest discover -s scripts/tests` passed 170
+  tests when the signing tests were given a workspace-local `GRADLE_USER_HOME`; the default
+  wrapper path failed only because the sandbox cannot write `~/.gradle`.
+  `:app:testPlayDebugUnitTest --tests com.yugahashimoto.andcode.compliance.LegalDisclosureComplianceTest`
+  passed. No device, VM, upload, merge or commit was performed.

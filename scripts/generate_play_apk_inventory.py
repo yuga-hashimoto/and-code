@@ -14,6 +14,10 @@ DOCUMENTATION = ROOT / 'docs/play-store/ALPINE_PACKAGE_INVENTORY.md'
 BUN_LICENSE = ROOT / 'THIRD_PARTY_LICENSES/Bun-1.4.4.md'
 JSC_LICENSE = ROOT / 'THIRD_PARTY_LICENSES/LGPL-2.0-JavaScriptCore.txt'
 LGPL21_LICENSE = ROOT / 'THIRD_PARTY_LICENSES/LGPL-2.1-Bun.txt'
+# Candidate Termux snapshot for the locked QEMU packages. Every locked package version in
+# runtime_tools/play-qemu-experiment.lock.json matches this tree. It is not proof that the
+# tree built the exact shipped binaries; see docs/play-store/QEMU_SOURCE_INVENTORY.md.
+QEMU_RECIPE_COMMIT = '1dc30cb612ec83c50f8679c0322deae0c304e758'
 
 
 def render(lock):
@@ -58,9 +62,13 @@ def compose_play_notice(base, alpine, bun, jsc, lgpl21):
             'pages larger than 4 KB, and dynamically linked dependencies from pinned Termux packages.\n'
             'Termux identifies QEMU as GPL-2.0; the full license text is bundled with the GPL notices.\n'
             'Upstream source: https://download.qemu.org/qemu-11.1.3.tar.xz ; SHA-256\n'
-            '5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Termux packaging\n'
-            'recipe and patches are at commit 7251e3f37e348a6b9bb30951d7649b83f84d4c14 under\n'
-            'packages/qemu-system-x86-64-headless. AndCode adjusts ELF library names and search paths.\n'
+            '5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Candidate Termux\n'
+            f'packaging snapshot: commit {QEMU_RECIPE_COMMIT} under\n'
+            'packages/qemu-system-x86-64-headless; every locked QEMU dependency version matches\n'
+            'that snapshot, but that is not proof it built the exact shipped binaries. AndCode\n'
+            'adjusts ELF library names and search paths. The shipped names are libandqemu.so and\n'
+            'libandq00.so through libandq22.so; docs/play-store/QEMU_SOURCE_INVENTORY.md maps each\n'
+            'name to its locked package, original ELF and candidate recipe.\n'
             'Package versions and hashes are in runtime_tools/play-qemu-experiment.lock.json.\n'
             'The corresponding-source and individual license-notice review for QEMU and its\n'
             'dependencies is incomplete; do not distribute this build.\n\n' + alpine.rstrip() +

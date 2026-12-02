@@ -116,7 +116,9 @@ claim that it is exhaustive — consult the generated file for the complete set.
 | Kotlin stdlib / Kotlin Gradle plugins | `2.0.21` | Apache License 2.0 — [kotlinlang.org](https://kotlinlang.org/) |
 | kotlinx.coroutines (Android, core, Play Services interop) | `1.9.0` | Apache License 2.0 — [github.com/Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
 | Koin (`koin-android`, `koin-androidx-compose`, `koin-core`) | `4.0.1` | Apache License 2.0 — [insert-koin.io](https://insert-koin.io/) |
-| **`com.alphacephei:vosk-android`** (wake-word speech recognition; bundles Kaldi) | `0.3.75` | Apache License 2.0 — [github.com/alphacep/vosk-api](https://github.com/alphacep/vosk-api) |
+| **`com.alphacephei:vosk-android`** (wake-word speech recognition; bundles Kaldi and ships `libvosk.so`) | `0.3.75` | Apache License 2.0 — [github.com/alphacep/vosk-api](https://github.com/alphacep/vosk-api) |
+| **`net.java.dev.jna:jna`** (Java Native Access; ships `libjnidispatch.so`, used by Vosk) | `5.18.1` | Dual-licensed LGPL-2.1-or-later or Apache License 2.0. This notice does not elect a license or assert that either option's obligations are complete; the Apache-2.0 text is bundled, and the LGPL-2.1 option still requires review — [github.com/java-native-access/jna](https://github.com/java-native-access/jna) |
+| **`androidx.graphics:graphics-path`** (ships `libandroidx.graphics.path.so`) | `1.0.1` | Apache License 2.0 — [developer.android.com/jetpack](https://developer.android.com/jetpack) |
 | Google Play Services (`play-services-basement`, `play-services-tasks`), Firebase Android SDK (BOM + Crashlytics/Installations/DataTransport client libraries), Google Tink, `com.google.android.odml:image`, Guava `listenablefuture`, Gson (transitive via Play Services) | `firebase-bom:34.17.0` and related, `tink-android:1.8.0`, `gson:2.8.9` | Apache License 2.0 for these client SDKs; the **Firebase Crashlytics service** they talk to is a proprietary Google service governed by the [Firebase Terms of Service](https://firebase.google.com/terms) (see [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)) |
 | AndroidX Test / Espresso, JUnit 4, MockWebServer, `kotlinx-coroutines-test` (test only, not shipped in a release APK) | various | Apache License 2.0 (AndroidX Test/Espresso, MockWebServer, coroutines-test) / Eclipse Public License 1.0 (JUnit 4 — [junit.org/junit4](https://junit.org/junit4/)) |
 
@@ -217,9 +219,13 @@ The experimental Play build includes QEMU user-mode 11.1.3 for x86_64 Android de
 pages larger than 4 KB, and dynamically linked dependencies from pinned Termux packages.
 Termux identifies QEMU as GPL-2.0; the full license text is bundled with the GPL notices.
 Upstream source: https://download.qemu.org/qemu-11.1.3.tar.xz ; SHA-256
-5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Termux packaging
-recipe and patches are at commit 7251e3f37e348a6b9bb30951d7649b83f84d4c14 under
-packages/qemu-system-x86-64-headless. AndCode adjusts ELF library names and search paths.
+5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22. Candidate Termux
+packaging snapshot: commit 1dc30cb612ec83c50f8679c0322deae0c304e758 under
+packages/qemu-system-x86-64-headless; every locked QEMU dependency version matches
+that snapshot, but that is not proof it built the exact shipped binaries. AndCode
+adjusts ELF library names and search paths. The shipped names are libandqemu.so and
+libandq00.so through libandq22.so; docs/play-store/QEMU_SOURCE_INVENTORY.md maps each
+name to its locked package, original ELF and candidate recipe.
 Package versions and hashes are in runtime_tools/play-qemu-experiment.lock.json.
 The corresponding-source and individual license-notice review for QEMU and its
 dependencies is incomplete; do not distribute this build.

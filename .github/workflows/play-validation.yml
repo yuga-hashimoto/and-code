@@ -222,6 +222,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_guest_elf_alignment.py'
           python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_tests.py'
           python3 -m unittest discover -s scripts/tests -p 'test_generate_play_apk_inventory.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_native_sources.py'
           python3 scripts/generate_play_apk_inventory.py --check
       - name: Static analysis, tests, lint, APK and AAB
         env:
@@ -293,6 +294,7 @@ jobs:
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$build_tools/zipalign" -c -P 16 -v 4 app/build/outputs/apk/play/debug/app-play-debug.apk
       - name: Audit native and bundled guest ELF alignment
+        id: strict-elf-audit
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_check_android_elf_alignment.py'
           status=0
@@ -308,6 +310,16 @@ jobs:
             --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
             --aab app/build/outputs/bundle/playRelease/app-play-release.aab || status=1
           exit "$status"
+      - name: Verify native artifact source mapping
+        # A strict ELF failure must not prevent the independent source/hash audit from producing
+        # evidence, and it must not be masked by a successful later step.
+        if: always() && hashFiles('app/build/outputs/apk/play/debug/app-play-debug.apk') != ''
+        run: python3 scripts/check_play_native_sources.py --apk app/build/outputs/apk/play/debug/app-play-debug.apk
+      - name: Preserve strict ELF audit failure
+        if: always() && steps.strict-elf-audit.outcome == 'failure'
+        run: |
+          echo '::error::The strict ELF audit failed and remains a blocking failure.' >&2
+          exit 1
       - name: Save experimental artifacts and reports
         if: always()
         uses: actions/upload-artifact@v4
