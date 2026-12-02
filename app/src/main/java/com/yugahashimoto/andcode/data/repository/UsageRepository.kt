@@ -60,6 +60,11 @@ data class UsageProgress(
  * page fills in as they arrive. Messages are read with [RuntimeTarget.listMessagesForScan], so the
  * page never makes a runtime fetch and keep a chat's whole history.
  *
+ * Chats on a non-remote runtime, and chats whose runtime is not registered, share one pool of
+ * [parallelism] permits: reading them means reading this device, and that pool is never widened.
+ * Each remote runtime gets its own pool of [parallelism] permits, so a remote server that does not
+ * answer holds only itself up and cannot stall the on-device chats or another remote runtime.
+ *
  * Only a remote server's chats are cached: reading them is a network call, and a remote chat's
  * `updated` time moves with every message, so a cached copy is reused only while it is current. A
  * local agent's messages are cheap to read again, and Claude Code's `updated` time does not move
@@ -84,15 +89,25 @@ class UsageRepository(
                 return@channelFlow
             }
             val byId = targets().associateBy { it.id }
-            val permits = Semaphore(parallelism)
+            // On-device reads, and chats whose runtime is unknown, all bound each other with one
+            // pool. A remote runtime gets its own, so a server that never answers cannot take a
+            // local chat's permit while it waits on the network.
+            val localPermits = Semaphore(parallelism)
+            val remotePermits =
+                chats
+                    .mapNotNull { ref -> byId[ref.runtimeId]?.takeIf { it.type == RuntimeType.REMOTE }?.id }
+                    .distinct()
+                    .associateWith { Semaphore(parallelism) }
             val read = mutableListOf<ChatUsage>()
             // Tallying and sending happen together under one lock, so progress goes out in order
             // and the last value sent holds every chat.
             val tally = Mutex()
             send(UsageProgress(emptyList(), 0, chats.size))
             chats.forEach { ref ->
+                val target = byId[ref.runtimeId]
+                val permits = if (target?.type == RuntimeType.REMOTE) remotePermits.getValue(target.id) else localPermits
                 launch {
-                    val usage = permits.withPermit { usageOf(ref, byId[ref.runtimeId]) }
+                    val usage = permits.withPermit { usageOf(ref, target) }
                     tally.withLock {
                         read += usage
                         send(UsageProgress(read.toList(), read.size, chats.size))

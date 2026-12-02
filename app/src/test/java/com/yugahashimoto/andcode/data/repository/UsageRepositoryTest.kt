@@ -17,10 +17,16 @@ import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class UsageRepositoryTest {
     private fun turn(
         session: String,
@@ -45,7 +52,8 @@ class UsageRepositoryTest {
     private fun ref(
         id: String,
         updated: Long = 1,
-    ) = RuntimeSessionRef("claude", null, OpenCodeSession(id = id, time = OpenCodeTime(created = 0, updated = updated)))
+        runtimeId: String = "claude",
+    ) = RuntimeSessionRef(runtimeId, null, OpenCodeSession(id = id, time = OpenCodeTime(created = 0, updated = updated)))
 
     private val messages =
         mapOf(
@@ -115,6 +123,95 @@ class UsageRepositoryTest {
             assertEquals(0, target.reads)
         }
 
+    @Test
+    fun `a silent remote runtime does not stall a local chat behind it`() =
+        runTest {
+            // More remote chats than permits, all listed before the local one: a shared pool would
+            // leave the local chat waiting on servers that never answer.
+            val remote = FakeTarget("remote", messages, RuntimeType.REMOTE).apply { silent = true }
+            val local = FakeTarget("local", messages)
+            val repository =
+                UsageRepository(
+                    targets = { listOf(remote, local) },
+                    parallelism = 2,
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+            val chats =
+                listOf(
+                    ref("a", runtimeId = "remote"),
+                    ref("b", runtimeId = "remote"),
+                    ref("c", runtimeId = "remote"),
+                    ref("a", runtimeId = "local"),
+                )
+
+            val progresses = mutableListOf<UsageProgress>()
+            val job = launch { repository.collect(chats).collect { progresses += it } }
+            advanceUntilIdle()
+
+            val localUsage =
+                progresses
+                    .flatMap { it.chats }
+                    .firstOrNull { it.ref.runtimeId == "local" }
+            assertTrue("the local chat should be read without waiting for the remotes", localUsage != null)
+            assertEquals(10L, localUsage?.turns?.sumOf { it.input })
+            job.cancel()
+        }
+
+    @Test
+    fun `two non-remote runtimes together never read more than the parallelism at once`() =
+        runTest {
+            val probe = ConcurrencyProbe()
+            val first =
+                FakeTarget("first", messages).apply {
+                    onScan = {
+                        probe.enter()
+                        delay(10)
+                        probe.exit()
+                    }
+                }
+            val second =
+                FakeTarget("second", messages).apply {
+                    onScan = {
+                        probe.enter()
+                        delay(10)
+                        probe.exit()
+                    }
+                }
+            val repository =
+                UsageRepository(
+                    targets = { listOf(first, second) },
+                    parallelism = 2,
+                    ioDispatcher = StandardTestDispatcher(testScheduler),
+                )
+            val chats =
+                listOf(
+                    ref("a", runtimeId = "first"),
+                    ref("b", runtimeId = "first"),
+                    ref("c", runtimeId = "first"),
+                    ref("a", runtimeId = "second"),
+                    ref("b", runtimeId = "second"),
+                    ref("c", runtimeId = "second"),
+                )
+
+            repository.collect(chats).last()
+
+            assertEquals(2, probe.max)
+        }
+
+    private class ConcurrencyProbe {
+        private val current = AtomicInteger()
+        private val peak = AtomicInteger()
+
+        fun enter() {
+            val now = current.incrementAndGet()
+            peak.accumulateAndGet(now) { left, right -> maxOf(left, right) }
+        }
+
+        fun exit() = current.decrementAndGet()
+
+        val max: Int get() = peak.get()
+    }
+
     private class FakeTarget(
         override val id: String,
         messages: Map<String, List<OpenCodeMessage>>,
@@ -135,15 +232,23 @@ class UsageRepositoryTest {
         private val fullReadCount = AtomicInteger()
         val fullReads: Int get() = fullReadCount.get()
 
+        /** A remote server that never answers the scan. */
+        var silent = false
+
+        /** Runs inside a scan, so a test can watch how many reads overlap. */
+        var onScan: (suspend () -> Unit)? = null
+
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
             fullReadCount.incrementAndGet()
             return messages[sessionId].orEmpty()
         }
 
         override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? {
+            if (silent) awaitCancellation()
             if (held?.contains(sessionId) == false) return null
             readCount.incrementAndGet()
             if (sessionId == failFor) error("unreadable")
+            onScan?.invoke()
             return messages[sessionId].orEmpty()
         }
 

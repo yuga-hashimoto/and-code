@@ -31,10 +31,10 @@ class UsageViewModelTest {
 
     private fun chat(id: String) = RuntimeSessionRef("local", null, OpenCodeSession(id = id))
 
-    private fun viewModel() =
+    private fun viewModel(chats: List<RuntimeSessionRef> = listOf(chat("a"), chat("b"))) =
         UsageViewModel(
             repository,
-            activeChats = { listOf(chat("a"), chat("b")) },
+            activeChats = { chats },
             computeDispatcher = dispatcher,
         )
 
@@ -47,6 +47,17 @@ class UsageViewModelTest {
             assertEquals(2, viewModel.state.value.total)
             assertFalse(viewModel.state.value.loading)
             assertEquals(2, viewModel.state.value.report?.unreadableChats)
+        }
+
+    @Test
+    fun `a chat listed twice is read and counted once`() =
+        runTest(dispatcher) {
+            val viewModel = viewModel(chats = listOf(chat("a"), chat("a")))
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.state.value.total)
+            assertFalse(viewModel.state.value.loading)
+            assertEquals(1, viewModel.state.value.report?.unreadableChats)
         }
 
     @Test

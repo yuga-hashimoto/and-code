@@ -57,7 +57,10 @@ class UsageViewModel(
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
-                repository.collect(activeChats()).conflate().collect { progress ->
+                // The list is keyed on runtime/session, so a chat listed twice would be counted
+                // twice and could repeat a lazy-list key. Read each runtime's chat once.
+                val refs = activeChats().distinctBy { it.runtimeId to it.session.id }
+                repository.collect(refs).conflate().collect { progress ->
                     mutableState.update { it.copy(read = progress.read, total = progress.total) }
                     // Until the first chat is read, the last report stays up rather than dropping to zero.
                     if (progress.read == 0 && progress.total > 0) return@collect
