@@ -16,7 +16,7 @@ import java.io.File
  * far harder to read.
  */
 object AntigravityGuestSettings {
-    private const val RELATIVE_PATH = "root/.gemini/antigravity-cli/settings.json"
+    internal const val RELATIVE_PATH = "root/.gemini/antigravity-cli/settings.json"
 
     /**
      * The one-shot `--print` bridge has no channel to answer per-tool review prompts, so

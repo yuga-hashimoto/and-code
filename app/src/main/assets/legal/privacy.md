@@ -34,10 +34,12 @@ you and the AI provider you configure.
   as files. When it rebuilds the Linux environment (**Settings → Local runtime → Repair and set up
   again**, or an install such as adding Antigravity), it copies that rootfs's whole `/root`
   directory, including the Claude Code and Codex credential files, into the new one and deletes the
-  old one. The in-app file browser can open and show them from any workspace (move up to `/`, then
-  into `/root`), and file search and editing can reach them when the selected workspace folder
-  contains them. AndCode also checks whether Claude Code's sign-in file exists and when it changed.
-  Antigravity's Debian rootfs is not copied, so a rebuild signs you out of Antigravity. See
+  old one. It does the same with the whole `/root` directory of Antigravity's Debian rootfs, which
+  holds Antigravity's token, so a rebuild keeps you signed in to Antigravity too. The in-app file
+  browser can open and show the Alpine rootfs's files from any workspace (move up to `/`, then into
+  `/root`), and file search and editing can reach them when the selected workspace folder contains
+  them; Antigravity's token in the Debian rootfs does not appear there. AndCode also checks whether
+  Claude Code's sign-in file exists and when it changed. See
   [docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md) for the full flow.
 
 ## 2. API keys, connection passwords, and GitHub tokens
