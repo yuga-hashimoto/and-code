@@ -17,10 +17,17 @@ compatibility approval. SDK location was set via `ANDROID_HOME`; Java 21 was use
 | 16 KB emulator smoke test | Android API 36 Google APIs arm64 image, `getconf PAGE_SIZE` = 16384: Play debug install and Activity launch PASS; Alpine/OpenCode 1.19.6 setup reached ready, and PRoot plus OpenCode processes and a listener on 127.0.0.1:4107 were observed. Agent authentication/chat and 32-bit loader execution were not tested. |
 | Physical device smoke test | Android API 36, arm64, 4096-byte pages: new debug APK installation and Activity launch succeeded; permission prompt appeared. Experimental package was then removed. No setup or agent test was run. |
 
-The updated workflow `.github/workflows/play-validation.yml` runs on pull requests. It fails on
-unaligned 64-bit ELF segments and records the known 32-bit loader findings as warnings; the default
-strict checker also fails on those loaders. A successful job is not release approval. The updated
-workflow has not yet been run on GitHub Actions.
+At the 2026-11-26 baseline, the then-updated workflow `.github/workflows/play-validation.yml` ran
+on pull requests, failed on unaligned 64-bit ELF segments, and invoked the checker with
+`--warn-elf32`, so the known 32-bit loader findings were warnings; the default strict checker also
+failed on those loaders, and the workflow had not yet been run on GitHub Actions. Those statements
+describe that time and are superseded. Since 2026-11-30 the workflow runs the check without
+`--warn-elf32`, so the shipped 32-bit PRoot loaders are strict failures, not warnings. GitHub
+Actions results are recorded below: [run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973)
+passed the 4 KB 32-bit loader research job, and [run 46555558853](https://github.com/yuga-hashimoto/and-code/actions/runs/46555558853)
+failed the ARM research preflight before any loader test. The x86_64 16 KB CI device tests recorded
+below also passed; the strict ELF gate remains failing for the shipped 32-bit loaders. A successful
+job is not release approval.
 
 Not yet verified: complete onboarding, other agent installs, all provider auth/chat, sessions, edits, Git, diffs, MCP,
 terminal, browser/automation, remote access, schedules, background/permission denial, app/device

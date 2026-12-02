@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Run one command with a hard wall-clock timeout.
 
-The command is started in its own session. On timeout the complete process
-group is terminated, so an adb client cannot leave a helper process holding a
-pipe open and wedge the caller. Exit status 124 means the timeout fired;
-otherwise the child's exit status is preserved.
+The command is started in its own session. The complete process group is
+reaped before returning, even when the leader exits early, so an adb client
+cannot leave a helper process holding a pipe open and wedge the caller. On
+timeout the group is terminated. Exit status 124 means the timeout fired;
+otherwise the leader's exit status is preserved.
 """
 import os
 import signal
@@ -54,14 +55,14 @@ def process_group_exists(process):
     return True
 
 
-def wait_for_group_exit(process, seconds):
+def wait_for_group_exit(process, deadline):
     """Wait for every member of the process group, not just its leader.
 
     The leader is reaped with poll() while the group is still checked, so a
     leader that exits on SIGTERM cannot hide descendants that keep inherited
-    stdout/stderr pipes open.
+    stdout/stderr pipes open. Returns True when the group is empty, or False
+    when the monotonic deadline expired first.
     """
-    deadline = time.monotonic() + seconds
     while True:
         process.poll()
         if not process_group_exists(process):
@@ -72,12 +73,22 @@ def wait_for_group_exit(process, seconds):
         time.sleep(min(GROUP_POLL_SECONDS, remaining))
 
 
-def terminate(process):
+def terminate(process, deadline):
+    """Terminate a group, giving up the graceful signal at the hard deadline.
+
+    A leader that exits early may leave descendants behind. Sending SIGTERM
+    first lets cooperative helpers clean up, but the wait is capped by both
+    TERM_GRACE_SECONDS and the overall deadline. SIGTERM-ignoring members are
+    then removed with SIGKILL so their inherited stdout/stderr pipes close
+    before the helper returns.
+    """
     signal_group(process, signal.SIGTERM)
-    if wait_for_group_exit(process, TERM_GRACE_SECONDS):
+    term_deadline = min(deadline, time.monotonic() + TERM_GRACE_SECONDS)
+    if wait_for_group_exit(process, term_deadline):
         return
     signal_group(process, signal.SIGKILL)
-    wait_for_group_exit(process, KILL_GRACE_SECONDS)
+    kill_deadline = time.monotonic() + KILL_GRACE_SECONDS
+    wait_for_group_exit(process, kill_deadline)
     try:
         process.wait(timeout=KILL_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
@@ -97,6 +108,7 @@ def main(argv):
         return USAGE_STATUS
 
     command = argv[2:]
+    deadline = time.monotonic() + seconds
     try:
         process = subprocess.Popen(command, start_new_session=True)
     except FileNotFoundError:
@@ -107,11 +119,18 @@ def main(argv):
         return 126
 
     try:
-        status = process.wait(timeout=seconds)
+        status = process.wait(
+            timeout=max(0.0, deadline - time.monotonic()))
     except subprocess.TimeoutExpired:
-        terminate(process)
+        terminate(process, deadline)
         print(f'timed out after {seconds} second(s): {command[0]}', file=sys.stderr)
         return TIMEOUT_STATUS
+
+    # The leader may have exited successfully while descendants still hold
+    # the caller's captured stdout/stderr pipes open. Reap the whole group
+    # before returning, but keep the leader's exit status for the caller.
+    if process_group_exists(process):
+        terminate(process, deadline)
     if status < 0:
         return 128 - status
     return status
