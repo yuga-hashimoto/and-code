@@ -39,7 +39,7 @@
     <string name="chat_welcome_subtitle">Спросите о коде, исправьте ошибку или начните что-то новое.</string>
     <string name="chat_suggest_explain">Объясни, как устроен этот проект</string>
     <string name="chat_suggest_fix">Найди и исправь ошибку</string>
-    <string name="chat_suggest_tests">Напиши тесты для кода, который я изменил</string>
+    <string name="chat_suggest_tests">Напиши тесты для изменённого мной кода</string>
     <string name="chat_suggest_review">Проверь мои незафиксированные изменения</string>
     <string name="processing">Обработка…</string>
     <string name="model">Модель</string>

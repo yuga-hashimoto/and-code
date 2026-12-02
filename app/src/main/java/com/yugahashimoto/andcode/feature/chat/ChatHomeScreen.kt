@@ -165,7 +165,6 @@ import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
 import com.yugahashimoto.andcode.feature.workspace.GitHubReference
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
-import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
@@ -560,6 +559,10 @@ fun ChatHomeScreen(
                 )
             }
 
+            val showsWelcome = !state.isLoadingHistory && !runtimeNotReady && showsChatWelcome(state)
+            // The transcript is gone while the welcome shows, so its scroll position no longer
+            // updates: without this, a chat left scrolled up would keep its "scroll down" button.
+            LaunchedEffect(showsWelcome) { if (showsWelcome) isAtBottom.value = true }
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.isLoadingHistory -> LoadingState()
@@ -568,10 +571,15 @@ fun ChatHomeScreen(
                             onOpenLocalSetup = onOpenLocalSetup,
                             onOpenRemoteSetup = onOpenRemoteSetup,
                         )
-                    showsChatWelcome(state) ->
+                    showsWelcome ->
                         ChatWelcome(
-                            agent = LocalAgent.entries.firstOrNull { it.targetId == selectedRuntimeId },
-                            onSuggestion = { prompt -> inputValue = TextFieldValue(prompt, TextRange(prompt.length)) },
+                            agent = runtimeTargets.firstOrNull { it.id == selectedRuntimeId }?.agent,
+                            onSuggestion = { prompt ->
+                                // Added to what is already typed rather than replacing it, so a
+                                // draft (or a message being edited) is never lost to a tap.
+                                val text = withStarter(inputValue.text, prompt)
+                                inputValue = TextFieldValue(text, TextRange(text.length))
+                            },
                         )
                     else -> {
                         LazyColumn(

@@ -39,17 +39,22 @@ import com.yugahashimoto.andcode.ui.theme.Spacing
 
 /**
  * Whether the chat has nothing to show yet, so [ChatWelcome] stands in for the empty transcript.
- * Anything that would put a row in the transcript - a message, a run starting, an error, an
- * approval or question, a stall notice or a retry - keeps the transcript instead.
+ * It mirrors what the transcript draws with no messages: a run in progress (with its stall and
+ * retry notices), the thinking chip, an error, or an approval or question waiting.
  */
 internal fun showsChatWelcome(state: ChatUiState): Boolean =
     state.messages.isEmpty() &&
         !state.isRunning &&
+        !state.isThinking &&
         state.error == null &&
         state.permissions.isEmpty() &&
-        state.pendingQuestions.isEmpty() &&
-        state.stall == null &&
-        state.retry == null
+        state.pendingQuestions.isEmpty()
+
+/** [current] with [starter] added after it on a new paragraph, or just [starter] when nothing is typed. */
+internal fun withStarter(
+    current: String,
+    starter: String,
+): String = if (current.isBlank()) starter else current.trimEnd() + "\n\n" + starter
 
 /**
  * What an empty chat shows instead of a blank screen: the agent you are about to talk to, one
@@ -87,7 +92,12 @@ internal fun ChatWelcome(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (agent != null) {
-                        Icon(painterResource(agent.iconRes), contentDescription = null, modifier = Modifier.size(28.dp))
+                        // Named for TalkBack: the icon is the only place the welcome says who answers.
+                        Icon(
+                            painterResource(agent.iconRes),
+                            contentDescription = stringResource(agent.displayNameRes),
+                            modifier = Modifier.size(28.dp),
+                        )
                     } else {
                         Image(painterResource(R.drawable.andcode_logo), contentDescription = null, modifier = Modifier.size(28.dp))
                     }
@@ -124,11 +134,11 @@ private fun SuggestionRow(
         onClick = onClick,
         shape = AppShapes.lg,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
