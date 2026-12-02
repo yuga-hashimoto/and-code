@@ -542,6 +542,9 @@
 
     <string name="onboarding_welcome_title">Bienvenue sur %1$s</string>
     <string name="onboarding_subtitle">Écrivez, corrigez et comprenez du code. Pour commencer, choisissez simplement un chemin d\'exécution.</string>
+    <string name="onboarding_feature_agents">Lancez Claude Code, Codex, OpenCode ou Antigravity sur votre téléphone</string>
+    <string name="onboarding_feature_anywhere">Approuvez les appels d’outils depuis vos notifications</string>
+    <string name="onboarding_feature_review">Voyez ce que chaque réponse a changé, fichier par fichier</string>
     <string name="onboarding_recommended_badge">Recommandé</string>
     <string name="onboarding_android_title">Commencer avec cet Android</string>
     <string name="onboarding_android_desc">Exécutez un agent de codage directement sur cet appareil.</string>
@@ -728,6 +731,8 @@
     <string name="split_view">Divisé</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Thème de syntaxe</string>
+    <string name="haptics_row">Retour haptique</string>
+    <string name="haptics_row_description">Vibre légèrement à l’envoi, aux approbations, aux enregistrements, aux épinglages et aux appuis longs</string>
     <string name="syntax_theme_dialog_title">Choisir le thème de syntaxe</string>
     <string name="usage_row">Utilisation</string>
     <string name="font_size_dialog_title">Taille de police</string>
@@ -800,7 +805,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
@@ -1294,4 +1298,33 @@
     <string name="rate_limit_resets_at">Réinitialisation %1$s</string>
     <string name="rate_limit_empty_refreshable">Aucune donnée d\'utilisation pour le moment. Appuyez sur actualiser.</string>
     <string name="rate_limit_empty_passive">L\'utilisation se met à jour automatiquement après l\'envoi d\'un message.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Discussions parcourues : %1$d sur %2$d</item>
+        <item quantity="many">Discussions parcourues : %1$d sur %2$d</item>
+        <item quantity="other">Discussions parcourues : %1$d sur %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Rechercher « %1$s » dans les messages</string>
+    <string name="message_search_empty_body">Recherche des mots dans ce que vous et les agents avez écrit, dans les discussions de tous les agents, pas seulement dans leurs titres.</string>
+    <string name="message_search_empty_title">Rechercher dans toutes les discussions</string>
+    <string name="message_search_hint">Rechercher dans toutes les discussions</string>
+    <string name="message_search_match_count">Résultats : %1$d</string>
+    <string name="message_search_no_results_body">Aucune discussion ne contient ce texte. Essayez d’autres mots.</string>
+    <string name="message_search_no_results_title">Aucun résultat</string>
+    <string name="inbox_empty_body">Les autorisations, les discussions en cours et celles terminées pendant votre absence se retrouvent ici, pour tous les agents.</string>
+    <string name="inbox_empty_title">Tout est à jour</string>
+    <string name="inbox_failed_approval">Impossible d\'envoyer votre réponse. Réessayez depuis la discussion.</string>
+    <string name="inbox_failed_reply">Impossible d\'envoyer la réponse.</string>
+    <string name="inbox_failed_stop">Impossible d\'arrêter l\'exécution.</string>
+    <string name="inbox_finished">Terminés</string>
+    <string name="inbox_mark_all_read">Tout marquer comme lu</string>
+    <string name="inbox_mark_read">Marquer comme lu</string>
+    <string name="inbox_needs_you">Vous attend</string>
+    <string name="inbox_open_to_reply">Ouvrir la discussion pour répondre</string>
+    <string name="inbox_reply">Répondre</string>
+    <string name="inbox_reply_hint">Répondre à cette discussion</string>
+    <string name="inbox_running">En cours</string>
+    <string name="inbox_sending">Envoi…</string>
+    <string name="inbox_title">Boîte de réception</string>
+    <string name="inbox_working">En cours…</string>
+    <string name="inbox_row_description">Boîte de réception. En attente de vous : %1$d. En cours : %2$d.</string>
 </resources>

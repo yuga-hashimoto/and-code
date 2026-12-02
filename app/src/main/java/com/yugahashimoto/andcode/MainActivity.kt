@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import com.yugahashimoto.andcode.feature.support.GitHubStarPromptDialog
 import com.yugahashimoto.andcode.feature.support.openProjectLink
 import com.yugahashimoto.andcode.ui.AndCodeApp
 import com.yugahashimoto.andcode.ui.ChatDeepLink
+import com.yugahashimoto.andcode.ui.components.LocalHapticsEnabled
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -72,13 +74,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val preferences by app.preferences.state.collectAsState()
+
             Box {
-                AndCodeApp(
-                    onOpenAssistantSettings = ::openAssistantSettings,
-                    assistantActive = assistantActive,
-                    chatDeepLink = chatDeepLink,
-                    onChatDeepLinkConsumed = { chatDeepLink = null },
-                )
+                // The Settings switch for haptics reaches every screen through this local.
+                CompositionLocalProvider(LocalHapticsEnabled provides preferences.hapticsEnabled) {
+                    AndCodeApp(
+                        onOpenAssistantSettings = ::openAssistantSettings,
+                        assistantActive = assistantActive,
+                        chatDeepLink = chatDeepLink,
+                        onChatDeepLinkConsumed = { chatDeepLink = null },
+                    )
+                }
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier =

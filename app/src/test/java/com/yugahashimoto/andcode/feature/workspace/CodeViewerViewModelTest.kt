@@ -195,6 +195,7 @@ class CodeViewerViewModelTest {
             assertFalse(state.isSaving)
             assertEquals("A=2\n", state.content)
             assertNull(state.editError)
+            assertEquals("a save is counted once, for the screen to confirm it", 1, state.savedCount)
         }
 
     @Test
@@ -220,6 +221,7 @@ class CodeViewerViewModelTest {
             assertEquals("A=2\n", state.draft)
             assertEquals(CodeViewerMessages.editFailure(FileEditFailure.CHANGED_ON_DISK), state.editError)
             assertEquals("A=1", state.content)
+            assertEquals("a refused save is not counted", 0, state.savedCount)
         }
 
     @Test
@@ -320,11 +322,20 @@ class CodeViewerViewModelTest {
             viewModel.save()
             advanceUntilIdle()
             assertTrue(viewModel.state.value.editError != null)
+            assertEquals(1, viewModel.state.value.editFailureCount)
 
             viewModel.updateDraft("A=3\n")
 
             assertNull(viewModel.state.value.editError)
             assertEquals("A=3\n", viewModel.state.value.draft)
+
+            viewModel.save()
+            advanceUntilIdle()
+            assertEquals(
+                "the same refusal again is a new failure, even with the same message",
+                2,
+                viewModel.state.value.editFailureCount,
+            )
         }
 
     @Test

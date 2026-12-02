@@ -123,6 +123,13 @@ object AgentSettingsCatalog {
                 read = { it.syntaxTheme },
             ),
             AgentSettingDescriptor(
+                key = "hapticsEnabled",
+                category = "appearance",
+                description = "Gentle vibrations on send, approvals, saves, pinning and long-presses.",
+                type = AgentSettingType.BOOLEAN,
+                read = { it.hapticsEnabled },
+            ),
+            AgentSettingDescriptor(
                 key = "language",
                 category = "appearance",
                 description = "App language. Takes effect the next time the app UI is recreated.",

@@ -61,6 +61,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.SyntaxTheme
 import com.yugahashimoto.andcode.ui.theme.syntaxThemeFor
@@ -136,6 +138,19 @@ fun CodeViewerScreen(
     }
 
     LaunchedEffect(searchQuery) { currentMatch = -1 }
+    // Each save and failure buzzes once. What was already handled survives rotation (the view model
+    // keeps its counts), so recreating the screen does not replay the last one.
+    val haptics = rememberHaptics()
+    var handledSaves by rememberSaveable { mutableIntStateOf(state.savedCount) }
+    var handledFailures by rememberSaveable { mutableIntStateOf(state.editFailureCount) }
+    LaunchedEffect(state.savedCount) {
+        if (state.savedCount > handledSaves) haptics.perform(HapticEvent.CONFIRM)
+        handledSaves = state.savedCount
+    }
+    LaunchedEffect(state.editFailureCount) {
+        if (state.editFailureCount > handledFailures) haptics.perform(HapticEvent.REJECT)
+        handledFailures = state.editFailureCount
+    }
 
     // Leaving with edits that were never saved would lose them without a word, so both the system
     // back gesture and the toolbar's back arrow stop for a confirmation first. While the save is in

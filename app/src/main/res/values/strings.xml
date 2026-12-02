@@ -535,6 +535,9 @@
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">Welcome to %1$s</string>
     <string name="onboarding_subtitle">Write, fix, and understand code. To get started, just choose one execution path.</string>
+    <string name="onboarding_feature_agents">Run Claude Code, Codex, OpenCode or Antigravity right on your phone</string>
+    <string name="onboarding_feature_anywhere">Approve tool calls right from your notifications</string>
+    <string name="onboarding_feature_review">See what each answer changed, file by file</string>
     <string name="onboarding_recommended_badge">Recommended</string>
     <string name="onboarding_android_title">Start with this Android</string>
     <string name="onboarding_android_desc">Run a coding agent directly on this device.</string>
@@ -640,6 +643,8 @@
     <string name="ui_font_size_row">UI font size</string>
     <string name="code_font_size_row">Code font size</string>
     <string name="syntax_theme_row">Syntax theme</string>
+    <string name="haptics_row">Haptic feedback</string>
+    <string name="haptics_row_description">Vibrate gently on send, approvals, saves, pins and long-presses</string>
     <string name="syntax_theme_dialog_title">Select syntax theme</string>
     <string name="usage_row">Usage</string>
     <string name="font_size_dialog_title">Font size</string>
@@ -798,7 +803,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
@@ -1313,4 +1317,32 @@
     <string name="rate_limit_resets_at">Resets %1$s</string>
     <string name="rate_limit_empty_refreshable">No usage data yet. Tap refresh to check.</string>
     <string name="rate_limit_empty_passive">Usage updates automatically after sending a message.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Searched %1$d of %2$d chat</item>
+        <item quantity="other">Searched %1$d of %2$d chats</item>
+    </plurals>
+    <string name="drawer_search_messages">Search messages for “%1$s”</string>
+    <string name="message_search_empty_body">Finds words in what you and the agents wrote, in every agent\'s chats, not just their titles.</string>
+    <string name="message_search_empty_title">Search every chat</string>
+    <string name="message_search_hint">Search all chats</string>
+    <string name="message_search_match_count">Matches: %1$d</string>
+    <string name="message_search_no_results_body">No chat contains that text. Try other words.</string>
+    <string name="message_search_no_results_title">No matches</string>
+    <string name="inbox_empty_body">Approvals, running chats and chats that finished while you were away gather here, from every agent.</string>
+    <string name="inbox_empty_title">All caught up</string>
+    <string name="inbox_failed_approval">Couldn\'t send your answer. Try again from the chat.</string>
+    <string name="inbox_failed_reply">Couldn\'t send the reply.</string>
+    <string name="inbox_failed_stop">Couldn\'t stop the run.</string>
+    <string name="inbox_finished">Finished</string>
+    <string name="inbox_mark_all_read">Mark all as read</string>
+    <string name="inbox_mark_read">Mark as read</string>
+    <string name="inbox_needs_you">Needs you</string>
+    <string name="inbox_open_to_reply">Open the chat to reply</string>
+    <string name="inbox_reply">Reply</string>
+    <string name="inbox_reply_hint">Reply to this chat</string>
+    <string name="inbox_running">Running</string>
+    <string name="inbox_sending">Sending…</string>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_working">Working…</string>
+    <string name="inbox_row_description">Inbox. Waiting for you: %1$d. Running: %2$d.</string>
 </resources>
