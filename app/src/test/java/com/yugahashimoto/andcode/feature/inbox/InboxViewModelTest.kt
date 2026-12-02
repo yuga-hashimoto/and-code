@@ -14,6 +14,7 @@ import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.FOLLOW_UP_LOOKUP_TIMEOUT_MS
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -21,20 +22,27 @@ import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.followUpPrompt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -145,7 +153,7 @@ class InboxViewModelTest {
         }
 
     @Test
-    fun `a reply carries the agent and model of the chat's last prompt, and still goes out without them`() =
+    fun `a reply carries the agent and model of the chat's last prompt`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
             advanceUntilIdle()
@@ -169,18 +177,136 @@ class InboxViewModelTest {
             f.viewModel.reply(chat, "go on")
             advanceUntilIdle()
             val sent = f.target.prompts.single().second
+            assertEquals("go on", sent.text)
             assertEquals("plan", sent.agent)
             assertEquals("anthropic", sent.providerId)
             assertEquals("claude-sonnet", sent.modelId)
+        }
+
+    @Test
+    fun `a transcript that cannot be read sends nothing and leaves the chat finished`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.messagesFail = true
+
+            f.viewModel.reply(chat, "hello")
+            advanceUntilIdle()
+
+            assertTrue(f.target.prompts.isEmpty())
+            assertEquals(InboxFailure.REPLY, f.viewModel.state.value.failure)
+            assertTrue(f.viewModel.state.value.sendingIds.isEmpty())
+            assertTrue(f.viewModel.state.value.content.running.isEmpty())
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.finished.map { it.sessionId })
+        }
+
+    @Test
+    fun `a transcript read that never returns fails the reply at the timeout`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.messagesGate = CompletableDeferred()
+
+            f.viewModel.reply(chat, "hello")
+            advanceTimeBy(FOLLOW_UP_LOOKUP_TIMEOUT_MS - 1)
+            assertEquals("still waiting out the timeout", setOf("s1"), f.viewModel.state.value.sendingIds)
+            assertTrue(f.target.prompts.isEmpty())
+
+            advanceUntilIdle()
+            assertTrue(f.target.prompts.isEmpty())
+            assertEquals(InboxFailure.REPLY, f.viewModel.state.value.failure)
+            assertTrue(f.viewModel.state.value.sendingIds.isEmpty())
+            assertTrue(f.viewModel.state.value.content.running.isEmpty())
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.finished.map { it.sessionId })
+        }
+
+    @Test
+    fun `a readable transcript without an agent or model still sends the reply`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            // No user message at all: OpenCode 2.x keeps agent and model as session state instead.
+            f.target.messages =
+                listOf(OpenCodeMessage(OpenCodeMessageInfo(id = "m1", sessionId = "s1", role = "assistant", agent = "build")))
+
+            f.viewModel.reply(chat, "no user message")
+            advanceUntilIdle()
+            val first = f.target.prompts.single().second
+            assertEquals("no user message", first.text)
+            assertNull(first.agent)
+            assertNull(first.providerId)
+            assertNull(first.modelId)
 
             f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
-            f.target.messagesFail = true
-            f.viewModel.reply(f.viewModel.state.value.content.finished.single(), "and again")
+            // A user message that names no agent or model, as an OpenCode 2.x transcript has it.
+            f.target.messages = listOf(OpenCodeMessage(OpenCodeMessageInfo(id = "m2", sessionId = "s1", role = "user")))
+
+            f.viewModel.reply(f.viewModel.state.value.content.finished.single(), "no agent")
             advanceUntilIdle()
-            val fallback = f.target.prompts.last().second
-            assertEquals("and again", fallback.text)
-            assertEquals(null, fallback.agent)
+            val second = f.target.prompts.last().second
+            assertEquals("no agent", second.text)
+            assertNull(second.agent)
+            assertNull(second.providerId)
+            assertNull(second.modelId)
+        }
+
+    @Test
+    fun `while the transcript lookup is in flight the chat is finished, marked sending and not running`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            val gate = CompletableDeferred<Unit>()
+            f.target.messagesGate = gate
+
+            f.viewModel.reply(chat, "hello")
+            runCurrent()
+
+            val state = f.viewModel.state.value
+            assertEquals(setOf("s1"), state.sendingIds)
+            assertEquals(listOf("s1"), state.content.finished.map { it.sessionId })
+            assertTrue(state.content.running.isEmpty())
+            assertTrue(f.target.prompts.isEmpty())
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("s1" to "hello"), f.target.prompts.map { it.first to it.second.text })
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.running.map { it.chat.sessionId })
+        }
+
+    @Test
+    fun `a cancelled transcript lookup is cancellation, not a failed lookup`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            f.target.messagesGate = CompletableDeferred()
+            var outcome: Throwable? = null
+
+            val job =
+                launch {
+                    try {
+                        followUpPrompt(f.target, "s1", "hello")
+                    } catch (error: Throwable) {
+                        outcome = error
+                        throw error
+                    }
+                }
+            runCurrent()
+            job.cancelAndJoin()
+
+            assertTrue(job.isCancelled)
+            assertTrue("cancellation is not read as a transcript failure", outcome is CancellationException)
         }
 
     @Test
@@ -284,6 +410,7 @@ class InboxViewModelTest {
         var acceptAnswers = true
         var messages: List<OpenCodeMessage> = emptyList()
         var messagesFail = false
+        var messagesGate: CompletableDeferred<Unit>? = null
         var sendFails = false
         var sendGate: CompletableDeferred<Unit>? = null
 
@@ -302,6 +429,7 @@ class InboxViewModelTest {
         ): OpenCodeSession = error("unused")
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+            messagesGate?.await()
             check(!messagesFail) { "transcript unreadable" }
             return messages
         }

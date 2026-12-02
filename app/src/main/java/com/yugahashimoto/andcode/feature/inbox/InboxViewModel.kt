@@ -27,7 +27,10 @@ data class InboxUiState(
     val answeringIds: Set<String> = emptySet(),
     /** Chats with a stop in flight. */
     val stoppingIds: Set<String> = emptySet(),
-    /** Chats with a reply in flight. Kept apart from [stoppingIds] so a chat can be stopped while it sends. */
+    /**
+     * Chats with a reply in flight, from reading the chat's transcript through the send itself.
+     * Kept apart from [stoppingIds] so a chat can be stopped while it sends.
+     */
     val sendingIds: Set<String> = emptySet(),
     val failure: InboxFailure? = null,
 )
@@ -93,6 +96,17 @@ class InboxViewModel(
         act(chat.sessionId, InboxFailure.STOP, chat.runtimeId) { backend -> backend.abortSession(chat.sessionId) }
     }
 
+    /**
+     * Answers [chat] with [text], carrying the agent and model of its last prompt.
+     *
+     * The transcript is read before the chat is marked running: while it is being read the chat
+     * stays under Finished and only joins [InboxUiState.sendingIds], so a reply that has not gone
+     * out offers no Stop. A transcript that cannot be read fails the lookup and nothing is sent; the
+     * chat is left under Finished and the failure is reported. Only once the prompt is in hand is
+     * the chat marked running, and before the send itself as the chat screen does: a short turn can
+     * finish before the send returns, and marking it afterwards would put a finished chat back to
+     * running. A send that fails reverts that mark.
+     */
     fun reply(
         chat: InboxChat,
         text: String,
@@ -101,11 +115,10 @@ class InboxViewModel(
         // The screen opens such a chat instead; see InboxChat.canReply.
         if (message.isEmpty() || !chat.canReply) return
         act(chat.sessionId, InboxFailure.REPLY, chat.runtimeId) { backend ->
-            // Running before the send, as the chat itself does: a short turn can finish before the
-            // send returns, and marking it afterwards would put a finished chat back to running.
+            val prompt = followUpPrompt(backend, chat.sessionId, message)
             activity.markSessionRunning(chat.sessionId)
             try {
-                backend.sendMessage(chat.sessionId, followUpPrompt(backend, chat.sessionId, message))
+                backend.sendMessage(chat.sessionId, prompt)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 activity.markSessionFinished(chat.sessionId, unread = true)
