@@ -179,10 +179,12 @@ internal fun FinishedRow(
     chat: InboxChat,
     relativeTime: (Long) -> String,
     sending: Boolean,
+    /** This chat's last reply failed; the row takes its draft back, then calls [onReplyFailureHandled]. */
     replyFailed: Boolean,
     onOpen: () -> Unit,
     onReply: (String) -> Unit,
     onMarkRead: () -> Unit,
+    onReplyFailureHandled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var replying by rememberSaveable(chat.sessionId) { mutableStateOf(false) }
@@ -204,6 +206,7 @@ internal fun FinishedRow(
         if (replyFailed) {
             draft = inFlight
             replying = true
+            onReplyFailureHandled()
         }
         inFlight = ""
     }

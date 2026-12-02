@@ -57,6 +57,7 @@ fun InboxScreen(
     onMarkRead: (InboxChat) -> Unit,
     onMarkAllRead: () -> Unit,
     onConsumeFailure: () -> Unit,
+    onReplyFailureHandled: (InboxChat) -> Unit,
     onBack: () -> Unit,
 ) {
     val content = state.content
@@ -169,7 +170,8 @@ fun InboxScreen(
                         chat = chat,
                         relativeTime = relativeTime,
                         sending = chat.sessionId in state.sendingIds,
-                        replyFailed = state.failure == InboxFailure.REPLY,
+                        replyFailed = chat.sessionId in state.failedReplyIds,
+                        onReplyFailureHandled = { onReplyFailureHandled(chat) },
                         onOpen = { onOpen(chat) },
                         onReply = { text ->
                             haptics.perform(HapticEvent.CONFIRM)
