@@ -531,6 +531,9 @@
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">Welcome to %1$s</string>
     <string name="onboarding_subtitle">Write, fix, and understand code. To get started, just choose one execution path.</string>
+    <string name="onboarding_feature_agents">Run Claude Code, Codex, OpenCode or Antigravity right on your phone</string>
+    <string name="onboarding_feature_anywhere">Approve tool calls right from your notifications</string>
+    <string name="onboarding_feature_review">See what each answer changed, file by file</string>
     <string name="onboarding_recommended_badge">Recommended</string>
     <string name="onboarding_android_title">Start with this Android</string>
     <string name="onboarding_android_desc">Run a coding agent directly on this device.</string>
@@ -636,6 +639,8 @@
     <string name="ui_font_size_row">UI font size</string>
     <string name="code_font_size_row">Code font size</string>
     <string name="syntax_theme_row">Syntax theme</string>
+    <string name="haptics_row">Haptic feedback</string>
+    <string name="haptics_row_description">Vibrate gently on send, approvals, saves, pins and long-presses</string>
     <string name="syntax_theme_dialog_title">Select syntax theme</string>
     <string name="usage_row">Usage</string>
     <string name="font_size_dialog_title">Font size</string>
@@ -796,7 +801,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>

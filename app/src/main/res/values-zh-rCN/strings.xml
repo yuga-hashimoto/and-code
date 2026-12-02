@@ -534,6 +534,9 @@
 
     <string name="onboarding_welcome_title">欢迎使用 %1$s</string>
     <string name="onboarding_subtitle">编写、修复和理解代码。要开始使用，只需选择一种执行路径。</string>
+    <string name="onboarding_feature_agents">直接在手机上运行 Claude Code、Codex、OpenCode 或 Antigravity</string>
+    <string name="onboarding_feature_anywhere">直接在通知中批准工具调用</string>
+    <string name="onboarding_feature_review">逐个文件查看每次回答的改动</string>
     <string name="onboarding_recommended_badge">推荐</string>
     <string name="onboarding_android_title">从此 Android 开始</string>
     <string name="onboarding_android_desc">在此设备上直接运行编码智能体。</string>
@@ -718,6 +721,8 @@
     <string name="split_view">分栏</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">语法高亮主题</string>
+    <string name="haptics_row">触感反馈</string>
+    <string name="haptics_row_description">发送、批准、保存、置顶和长按时轻微振动</string>
     <string name="syntax_theme_dialog_title">选择语法主题</string>
     <string name="usage_row">用量</string>
     <string name="font_size_dialog_title">字体大小</string>
@@ -792,7 +797,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>

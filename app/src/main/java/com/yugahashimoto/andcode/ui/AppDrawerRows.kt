@@ -72,11 +72,13 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.PullRequestStatus
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.ui.components.HapticEvent
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.color
 import com.yugahashimoto.andcode.ui.components.icon
 import com.yugahashimoto.andcode.ui.components.labelRes
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 
 @Composable
@@ -387,6 +389,7 @@ internal fun DrawerChatRow(
         if (selectionMode) menuExpanded = false
     }
     val actions = menuActions
+    val haptics = rememberHaptics()
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
@@ -407,7 +410,10 @@ internal fun DrawerChatRow(
                             onClick = if (selectionMode) onToggleSelection else onClick,
                             onLongClick =
                                 if (!selectionMode && actions != null) {
-                                    { menuExpanded = true }
+                                    {
+                                        haptics.perform(HapticEvent.LONG_PRESS)
+                                        menuExpanded = true
+                                    }
                                 } else {
                                     null
                                 },

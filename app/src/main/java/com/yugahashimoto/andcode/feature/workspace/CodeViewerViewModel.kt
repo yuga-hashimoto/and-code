@@ -30,6 +30,10 @@ data class CodeViewerUiState(
     val isSaving: Boolean = false,
     /** Why the last attempt to start editing or to save failed. */
     val editError: String? = null,
+    /** Bumped on each successful save so the screen can confirm it once. */
+    val savedCount: Int = 0,
+    /** Bumped on each failure to start editing or to save, even one with the same message as the last. */
+    val editFailureCount: Int = 0,
 ) {
     /** What the unsaved-changes guard watches: leaving now would throw this away. */
     val hasUnsavedChanges: Boolean get() = isEditing && draft != editBase
@@ -131,7 +135,9 @@ class CodeViewerViewModel(
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    mutableState.update { it.copy(isPreparingEdit = false, editError = failureMessage(error)) }
+                    mutableState.update {
+                        it.copy(isPreparingEdit = false, editError = failureMessage(error), editFailureCount = it.editFailureCount + 1)
+                    }
                 }
         }
     }
@@ -158,11 +164,20 @@ class CodeViewerViewModel(
             runCatching { backend.writeFile(target.root, target.relativePath, snapshot.draft, snapshot.editBase) }
                 .onSuccess {
                     mutableState.update { state ->
-                        state.copy(content = snapshot.draft, isEditing = false, editBase = "", draft = "", isSaving = false)
+                        state.copy(
+                            content = snapshot.draft,
+                            isEditing = false,
+                            editBase = "",
+                            draft = "",
+                            isSaving = false,
+                            savedCount = state.savedCount + 1,
+                        )
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    mutableState.update { it.copy(isSaving = false, editError = failureMessage(error)) }
+                    mutableState.update {
+                        it.copy(isSaving = false, editError = failureMessage(error), editFailureCount = it.editFailureCount + 1)
+                    }
                 }
         }
     }

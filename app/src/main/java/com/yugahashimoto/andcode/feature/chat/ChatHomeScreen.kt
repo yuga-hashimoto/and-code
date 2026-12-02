@@ -172,8 +172,10 @@ import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.runtime.local.AntigravityPermissionMode
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.SystemPromptPreset
+import com.yugahashimoto.andcode.ui.components.HapticEvent
 import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.components.systemPromptPresetLabel
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
@@ -341,6 +343,7 @@ fun ChatHomeScreen(
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
     val timelineEntries = remember(state.messages) { groupConversationTimeline(state.messages) }
     val clipboardManager = LocalClipboardManager.current
+    val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
     var showSlashCommands by remember { mutableStateOf(false) }
     var showSidePanel by remember { mutableStateOf(false) }
@@ -642,7 +645,12 @@ fun ChatHomeScreen(
                                 }
                             }
                             items(state.permissions, key = { "permission-${it.id}" }) { permission ->
-                                PermissionCard(permission, onPermission)
+                                PermissionCard(permission) { id, response, always ->
+                                    haptics.perform(
+                                        if (response == PermissionResponse.REJECT) HapticEvent.REJECT else HapticEvent.CONFIRM,
+                                    )
+                                    onPermission(id, response, always)
+                                }
                             }
                             items(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
                                 QuestionCard(
@@ -752,6 +760,7 @@ fun ChatHomeScreen(
                     isRunning = state.isRunning,
                     onSend = {
                         if (input.isNotBlank() || state.attachments.isNotEmpty()) {
+                            haptics.perform(HapticEvent.CONFIRM)
                             onSendMessage(input)
                             inputValue = TextFieldValue("")
                             showSlashCommands = false
@@ -956,6 +965,7 @@ fun ChatHomeScreen(
                     text = { Text(stringResource(R.string.action_copy)) },
                     onClick = {
                         clipboardManager.setText(AnnotatedString(target.text))
+                        haptics.perform(HapticEvent.TICK)
                         showActionSheet = null
                     },
                 )
@@ -963,6 +973,7 @@ fun ChatHomeScreen(
                     text = { Text(stringResource(R.string.action_copy_markdown)) },
                     onClick = {
                         clipboardManager.setText(AnnotatedString(target.text))
+                        haptics.perform(HapticEvent.TICK)
                         showActionSheet = null
                     },
                 )

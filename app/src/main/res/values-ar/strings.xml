@@ -544,6 +544,9 @@
 
     <string name="onboarding_welcome_title">مرحبًا بك في %1$s</string>
     <string name="onboarding_subtitle">اكتب وأصلح وافهم الكود. للبدء، ما عليك سوى اختيار مسار تنفيذ واحد.</string>
+    <string name="onboarding_feature_agents">شغّل Claude Code أو Codex أو OpenCode أو Antigravity على هاتفك مباشرة</string>
+    <string name="onboarding_feature_anywhere">وافق على استدعاءات الأدوات مباشرةً من الإشعارات</string>
+    <string name="onboarding_feature_review">اطّلع على ما غيّره كل رد، ملفًا بملف</string>
     <string name="onboarding_recommended_badge">موصى به</string>
     <string name="onboarding_android_title">البدء مع هذا Android</string>
     <string name="onboarding_android_desc">شغّل وكيل برمجة مباشرة على هذا الجهاز.</string>
@@ -733,6 +736,8 @@
     <string name="split_view">مقسم</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">سمة بناء الجملة</string>
+    <string name="haptics_row">الاستجابة اللمسية</string>
+    <string name="haptics_row_description">اهتزاز خفيف عند الإرسال والموافقة والحفظ والتثبيت والضغط المطوّل</string>
     <string name="syntax_theme_dialog_title">اختيار سمة بناء الجملة</string>
     <string name="usage_row">الاستخدام</string>
     <string name="font_size_dialog_title">حجم الخط</string>
@@ -807,7 +812,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>

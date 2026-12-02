@@ -191,7 +191,7 @@ class ClaudeCodeRuntime(
     /** Alias to resolved model id, learned from run output. */
     fun resolvedModels(): StateFlow<Map<String, String>> = resolvedModels.asStateFlow()
 
-    /** Cached model list from Claude Code's stream-json `initialize` control response. */
+    /** Cached model list from Claude Code's stream-json `initialize` and `list_models` control responses. */
     fun availableModels(): StateFlow<List<ClaudeModelInfo>> = modelCatalog.models
 
     /** Refreshes the cached model list in the background when it is missing or stale. */
@@ -841,12 +841,17 @@ class ClaudeCodeRuntime(
     }
 
     /**
-     * Queries Claude Code's stream-json `initialize` control request for the models the signed-in
-     * account can use.
+     * Queries Claude Code's stream-json control requests for the models the signed-in account can
+     * use.
      *
-     * Runs with `--no-session-persistence` and closes stdin as soon as the matching
-     * `control_response` arrives so no turn or session file is created. Never logs raw response
-     * lines because the same payload carries the account block.
+     * Runs with `--no-session-persistence`. The `initialize` answer can predate the account fetch
+     * and miss account-added models, so after it arrives the process is kept alive and
+     * `list_models` is polled a few times over a short settle window; the first answer that differs
+     * from `initialize` wins, and if none does, `initialize` is used. Stdin is closed once that
+     * window is over (or as soon as a poll settles it) so no turn or session file is created. Hooks
+     * and MCP servers stay off (see [ClaudeModels.INITIALIZE_CLI_ARGS]). Returns null when
+     * `initialize` fails or is never answered. Never logs raw response lines because the same
+     * payload carries the account block.
      */
     private fun fetchModelCatalog(): List<ClaudeModelInfo>? {
         val runtime = installedRuntimeProvider() ?: return null
@@ -903,23 +908,19 @@ class ClaudeCodeRuntime(
                 return null
             }
             val reader = process.inputStream.bufferedReader()
-            while (true) {
-                val line = runCatching { reader.readLine() }.getOrNull() ?: break
-                when (val result = ClaudeModels.parseInitializeResponseLine(line, json = json)) {
-                    is ClaudeModels.InitializeLineResult.Ignored -> continue
-                    is ClaudeModels.InitializeLineResult.Models -> return result.models
-                    is ClaudeModels.InitializeLineResult.Failed -> {
-                        Log.w(TAG, "Claude Code model list failed: ${result.reason}")
-                        return null
-                    }
-                }
-            }
-            if (timedOut) {
-                Log.w(TAG, "Timed out waiting for Claude Code model list after ${MODEL_LIST_TIMEOUT_MILLIS}ms")
-            } else {
-                Log.w(TAG, "Claude Code exited before answering initialize for model list")
-            }
-            null
+            val outcome =
+                ClaudeModelListExchange(json).run(
+                    scope = scope,
+                    readLine = { runCatching { reader.readLine() }.getOrNull() },
+                    send = { request ->
+                        process.outputStream.apply {
+                            write((request + "\n").toByteArray())
+                            flush()
+                        }
+                    },
+                    closeInput = { process.outputStream.close() },
+                )
+            modelsFrom(outcome, timedOut)
         } finally {
             watchdog.cancel()
             runCatching { process.outputStream.close() }
@@ -929,6 +930,35 @@ class ClaudeCodeRuntime(
             }
         }
     }
+
+    /** Logs how a lookup ended (never the raw lines) and returns the list it settled on, if any. */
+    private fun modelsFrom(
+        outcome: ClaudeModelListExchange.Outcome,
+        timedOut: Boolean,
+    ): List<ClaudeModelInfo>? =
+        when (outcome) {
+            is ClaudeModelListExchange.Outcome.Models -> {
+                val note = outcome.note
+                when {
+                    note == null -> Unit
+                    timedOut -> Log.w(TAG, "Timed out after ${MODEL_LIST_TIMEOUT_MILLIS}ms: $note")
+                    else -> Log.w(TAG, note)
+                }
+                outcome.models
+            }
+            is ClaudeModelListExchange.Outcome.Failed -> {
+                Log.w(TAG, "Claude Code model list failed: ${outcome.reason}")
+                null
+            }
+            ClaudeModelListExchange.Outcome.Ended -> {
+                if (timedOut) {
+                    Log.w(TAG, "Timed out waiting for Claude Code model list after ${MODEL_LIST_TIMEOUT_MILLIS}ms")
+                } else {
+                    Log.w(TAG, "Claude Code exited before answering initialize for model list")
+                }
+                null
+            }
+        }
 
     private fun runCommand(
         command: String,
