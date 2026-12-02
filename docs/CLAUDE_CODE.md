@@ -10,8 +10,9 @@ The Alpine sandbox is shared, but the agents inside it are not. `LocalRuntimeMet
 records which of `opencode` / `claude-code` is provisioned, and `LocalRuntimeInstaller.install`
 downloads the OpenCode binary only when OpenCode is among the requested agents — so a Claude
 Code-only setup skips a download it would never use. Installing one agent later never removes the
-other: requested agents are unioned with what is already recorded, and `/root` (which holds every
-agent's credentials) is carried across the staging swap.
+other: requested agents are unioned with what is already recorded, and the Alpine rootfs's `/root`
+(which holds the Claude Code, Codex and OpenCode credentials) is carried across the staging swap.
+Antigravity's Debian rootfs, and so its sign-in token, is not.
 
 The setup guide asks for this choice in its first step; the Workspaces screen can add either agent
 afterwards.
@@ -128,8 +129,10 @@ required because the CLI only prints a pasteable URL when it believes a human is
 the URL, hands it to Android via `ACTION_VIEW`, and writes the pasted code back to the CLI's stdin.
 Success is confirmed against `claude auth status`, not inferred from the exit code.
 
-The app never creates, stores or handles OAuth tokens itself — credentials stay in Claude Code's own
-store under `/root` inside the sandbox.
+The app never creates or parses OAuth tokens itself — credentials stay in Claude Code's own store
+under `/root` inside the sandbox. The app does handle that file as a file, for example when a runtime
+rebuild copies `/root`; see
+[Credential files](AUTHENTICATION_AND_DATA_FLOW.md#credential-files-rebuilds-and-file-browsing).
 
 ## Compatibility check against Claude Code 2.1.311
 
