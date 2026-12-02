@@ -21,6 +21,9 @@ const val FOLLOW_UP_LOOKUP_TIMEOUT_MS = 20_000L
  * the read-only `plan` agent would then run this turn with an agent that can write files. Global
  * settings are no stand-in: they may belong to another runtime and get the prompt rejected outright.
  *
+ * The wait can be longer than the timeout: OpenCode's HTTP reads block, and are only given up when
+ * the client's own timeout ends them. Their result is dropped then, so the lookup still fails closed.
+ *
  * A transcript that was read but names no agent or model is not a failure: with no user message, or
  * a user message that carries neither (OpenCode 2.x keeps both as session state), the prompt goes
  * out with those fields null and the runtime uses the chat's own state.

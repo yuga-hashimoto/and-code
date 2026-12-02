@@ -245,7 +245,8 @@ internal fun FinishedRow(
                         )
                     }
                 }
-                IconButton(onClick = onMarkRead) {
+                // Not while a reply is on its way: the row holds the draft until it is out.
+                IconButton(onClick = onMarkRead, enabled = !sending) {
                     Icon(Icons.Default.Check, contentDescription = stringResource(R.string.inbox_mark_read))
                 }
             }

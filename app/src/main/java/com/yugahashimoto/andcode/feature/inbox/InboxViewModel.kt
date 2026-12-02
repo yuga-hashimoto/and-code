@@ -129,7 +129,11 @@ class InboxViewModel(
 
     fun markRead(chat: InboxChat) = activity.markSessionRead(chat.sessionId)
 
-    fun markAllRead() = state.value.content.finished.forEach(::markRead)
+    /** A chat with a reply still on its way stays: its row holds the draft until the reply is out. */
+    fun markAllRead() =
+        state.value.content.finished
+            .filterNot { it.sessionId in actions.value.sendingIds }
+            .forEach(::markRead)
 
     fun consumeFailure() = actions.update { it.copy(failure = null) }
 

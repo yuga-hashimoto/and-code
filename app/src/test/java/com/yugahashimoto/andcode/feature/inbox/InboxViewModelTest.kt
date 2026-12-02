@@ -287,6 +287,25 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `mark all as read leaves a chat whose reply has not gone out yet`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.messagesGate = CompletableDeferred()
+            f.viewModel.reply(chat, "hello")
+            runCurrent()
+
+            f.viewModel.markAllRead()
+            runCurrent()
+
+            // Gone from the list now, the row could not give the draft back if the lookup failed.
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.finished.map { it.sessionId })
+        }
+
+    @Test
     fun `a cancelled transcript lookup is cancellation, not a failed lookup`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
