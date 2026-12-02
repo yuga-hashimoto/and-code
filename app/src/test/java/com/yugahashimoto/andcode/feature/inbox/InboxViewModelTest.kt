@@ -68,8 +68,10 @@ class InboxViewModelTest {
         val stopped: MutableList<String>,
     )
 
-    private fun fixture(scope: TestScope): Fixture {
-        val target = FakeTarget()
+    private fun fixture(
+        scope: TestScope,
+        target: FakeTarget = FakeTarget(),
+    ): Fixture {
         val registry = RuntimeRegistry(store = FakeStore(target.id), localTarget = target, remoteFactory = { error("unused") })
         val catalog = RuntimeCatalogRepository(registry, scope)
         val activity = RuntimeActivityRepository(registry, scope)
@@ -347,6 +349,60 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `a failed reply stays flagged for its own chat while another reply starts and goes out`() =
+        runTest(dispatcher) {
+            val target =
+                FakeTarget().apply {
+                    sessions =
+                        listOf(
+                            OpenCodeSession(id = "s1", title = "A"),
+                            OpenCodeSession(id = "s2", title = "B"),
+                        )
+                }
+            val f = fixture(TestScope(dispatcher), target)
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+            val (a, b) = f.viewModel.state.value.content.finished.sortedBy { it.sessionId }
+            f.target.failSendFor = setOf("s1")
+
+            f.viewModel.reply(a, "first")
+            advanceUntilIdle()
+            assertEquals(setOf("s1"), f.viewModel.state.value.failedReplyIds)
+
+            // The next reply clears the screen-wide failure as it starts and goes out without one, so
+            // that flag no longer says the first chat failed; its own entry still does.
+            f.viewModel.reply(b, "second")
+            advanceUntilIdle()
+            assertEquals(null, f.viewModel.state.value.failure)
+            assertEquals(setOf("s1"), f.viewModel.state.value.failedReplyIds)
+
+            f.viewModel.consumeReplyFailure("s1")
+            advanceUntilIdle()
+            assertTrue(f.viewModel.state.value.failedReplyIds.isEmpty())
+        }
+
+    @Test
+    fun `replying again to a chat whose reply failed starts it clean`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.target.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            val chat = f.viewModel.state.value.content.finished.single()
+            f.target.sendFails = true
+            f.viewModel.reply(chat, "hello")
+            advanceUntilIdle()
+            assertEquals(setOf("s1"), f.viewModel.state.value.failedReplyIds)
+
+            f.target.sendFails = false
+            f.viewModel.reply(f.viewModel.state.value.content.finished.single(), "hello again")
+            advanceUntilIdle()
+            assertTrue(f.viewModel.state.value.failedReplyIds.isEmpty())
+        }
+
+    @Test
     fun `a chat can be stopped while its reply is still going out`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
@@ -431,7 +487,11 @@ class InboxViewModelTest {
         var messagesFail = false
         var messagesGate: CompletableDeferred<Unit>? = null
         var sendFails = false
+
+        /** Chats whose sends fail, when only some should. */
+        var failSendFor: Set<String> = emptySet()
         var sendGate: CompletableDeferred<Unit>? = null
+        var sessions = listOf(OpenCodeSession(id = "s1", title = "Fix login"))
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "1.0"))
 
@@ -439,8 +499,7 @@ class InboxViewModelTest {
 
         override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "1.0")
 
-        override suspend fun listSessions(directory: String?): List<OpenCodeSession> =
-            listOf(OpenCodeSession(id = "s1", title = "Fix login"))
+        override suspend fun listSessions(directory: String?): List<OpenCodeSession> = sessions
 
         override suspend fun createSession(
             title: String?,
@@ -463,7 +522,7 @@ class InboxViewModelTest {
             sessionId: String,
             request: PromptRequest,
         ) {
-            check(!sendFails) { "send refused" }
+            check(!sendFails && sessionId !in failSendFor) { "send refused" }
             sendGate?.await()
             prompts += sessionId to request
         }
