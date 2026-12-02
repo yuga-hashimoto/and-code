@@ -137,14 +137,15 @@ internal fun RunSettingsChip(
     val summary =
         buildList {
             add(modeLabel)
+            // Named rather than shown by colour alone, and right after the mode so a long summary
+            // never cuts it off: auto-accept answers permission prompts unasked.
+            if (settings.supportsAutoAccept && settings.permissionMode == null && settings.autoAccept) {
+                add(stringResource(R.string.chat_auto_accept_short))
+            }
             // Only while the model offers levels: a choice left over from another model would
             // otherwise name a level the sheet has no section to change back.
             settings.selectedThinking?.takeIf { settings.thinkingOptions.isNotEmpty() }?.let { add(thinkingLevelLabel(it)) }
             if (settings.fastModeAvailable && settings.fastModeEnabled) add(stringResource(R.string.chat_fast_mode))
-            // Named rather than shown by colour alone: auto-accept answers permission prompts unasked.
-            if (settings.supportsAutoAccept && settings.permissionMode == null && settings.autoAccept) {
-                add(stringResource(R.string.chat_auto_accept_short))
-            }
             settings.systemPromptPresets.firstOrNull { it.id == settings.selectedSystemPromptId }?.let { add(systemPromptPresetLabel(it)) }
         }.joinToString(" · ")
     val highlighted = settings.hasOverrides
