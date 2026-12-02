@@ -75,12 +75,23 @@ data class OpenCodeMessageInfo(
     val time: OpenCodeTime = OpenCodeTime(),
     val agent: String? = null,
     val model: OpenCodeModelReference? = null,
+    /**
+     * The nested `model` object is not the only shape a server sends: OpenCode names an assistant
+     * message's model in top-level `modelID`/`providerID` fields. [effectiveModel] reads either
+     * shape. Only the usage page reads it; everything else keeps reading [model].
+     */
+    @SerialName("modelID") private val topLevelModelId: String? = null,
+    @SerialName("providerID") private val topLevelProviderId: String? = null,
     val tokens: OpenCodeSessionTokens? = null,
     /** What the provider charged for this turn in USD, when the runtime reports it (OpenCode does). */
     val cost: Double? = null,
     /** Provider/session failure recorded on the message, e.g. `ApiError` with `statusCode` 429. */
     val error: OpenCodeMessageError? = null,
-)
+) {
+    /** The message's model, from the nested object when present, else the top-level fields. */
+    val effectiveModel: OpenCodeModelReference?
+        get() = model ?: topLevelModelId?.let { id -> OpenCodeModelReference(topLevelProviderId.orEmpty(), id) }
+}
 
 /**
  * Names the runtimes give an error that only records a turn being stopped on purpose — by the stop

@@ -1303,6 +1303,49 @@
     <string name="chat_usage_title">このチャットの使用量</string>
     <string name="chat_usage_tokens">入力 %1$s · 出力 %2$s</string>
     <string name="chat_usage_cached">うち %1$s はキャッシュから</string>
+    <string name="usage_agent_server">OpenCode サーバー</string>
+    <string name="usage_busiest_day">最も多かった日: %1$s</string>
+    <string name="usage_by_agent">エージェント別</string>
+    <string name="usage_by_model">モデル別</string>
+    <plurals name="usage_chats">
+        <item quantity="other">%d 件のチャット</item>
+    </plurals>
+    <string name="usage_cost">コスト</string>
+    <string name="usage_daily">日別の使用量</string>
+    <string name="usage_daily_average">1日平均 %1$s</string>
+    <string name="usage_empty_body">OpenCode のチャットと、次の応答以降の Claude Code のチャットのトークン数とコストがここに表示されます。</string>
+    <string name="usage_empty_title">まだ使用量がありません</string>
+    <string name="usage_kind_cache_read">キャッシュ読み取り</string>
+    <string name="usage_kind_cache_write">キャッシュ書き込み</string>
+    <string name="usage_kind_input">入力</string>
+    <string name="usage_kind_output">出力</string>
+    <string name="usage_kind_reasoning">推論</string>
+    <string name="usage_model_unknown">不明なモデル</string>
+    <string name="usage_range_all">全期間</string>
+    <string name="usage_range_month">30日間</string>
+    <string name="usage_range_quarter">90日間</string>
+    <string name="usage_range_week">7日間</string>
+    <string name="usage_reading">チャットを読み込み中: %2$d 件中 %1$d 件</string>
+    <string name="usage_stat_cache">キャッシュ</string>
+    <string name="usage_stat_none">データなし</string>
+    <string name="usage_stat_chats">チャット</string>
+    <string name="usage_stat_daily">1日あたり</string>
+    <string name="usage_stat_turns">ターン</string>
+    <string name="usage_title">使用量</string>
+    <string name="usage_token_mix">トークンの内訳</string>
+    <string name="usage_tokens_value">%1$s トークン</string>
+    <string name="usage_top_chats">使用量の多いチャット</string>
+    <string name="usage_total_tokens">合計トークン</string>
+    <plurals name="usage_turns">
+        <item quantity="other">%d ターン</item>
+    </plurals>
+    <plurals name="usage_unreadable">
+        <item quantity="other">%d 件のチャットを読み込めなかったため、その使用量は含まれていません。</item>
+    </plurals>
+    <string name="usage_untitled">無題のチャット</string>
+    <plurals name="usage_untracked">
+        <item quantity="other">Codex と Antigravity のチャット %d 件は含まれていません。これらのエージェントはまだトークン使用量を報告しません。</item>
+    </plurals>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>
     <string name="guest_browser_control_user">あなたが操作中</string>

@@ -31,6 +31,7 @@ import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.data.repository.SessionAutoArchiver
 import com.yugahashimoto.andcode.data.repository.SessionPullRequestDiscovery
+import com.yugahashimoto.andcode.data.repository.UsageRepository
 import com.yugahashimoto.andcode.data.schedule.ScheduleRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.di.appModule
@@ -158,6 +159,10 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var runtimeRegistry: RuntimeRegistry
+        private set
+
+    /** Token use and cost across every chat, for the usage page; see [UsageRepository]. */
+    lateinit var usage: UsageRepository
         private set
 
     lateinit var catalogRepository: RuntimeCatalogRepository
@@ -548,6 +553,7 @@ class AndCodeApplication : Application() {
                 encodeDefaults = true
             }
         val catalogCacheDir = File(filesDir, "catalog-cache")
+        usage = UsageRepository(targets = { runtimeRegistry.targets.value })
         catalogRepository =
             RuntimeCatalogRepository(
                 registry = runtimeRegistry,
