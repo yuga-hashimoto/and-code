@@ -150,6 +150,19 @@ class LocalRuntimeInstaller(
                         null
                     }
                 if (antigravityRootfs != null) {
+                    // The Debian rootfs is rebuilt from scratch, so without this the Antigravity
+                    // token and agy's config are lost. Run before the provisioning below so the
+                    // built-in MCP registrations merge into the carried
+                    // root/.gemini/config/mcp_config.json (keeping the user's own servers) and the
+                    // agent-context files land on top of the carried files. The guest settings
+                    // file is excluded because DebianRootfsInstaller.installInto wrote a fresh one
+                    // that AndCode owns. The result is ignored on purpose: a rebuild must not
+                    // abort over a file that cannot be copied.
+                    carryOverGuestHome(
+                        currentRootfs = File(active, "antigravity-rootfs"),
+                        stagingRootfs = antigravityRootfs,
+                        keepFresh = setOf(AntigravityGuestSettings.RELATIVE_PATH),
+                    )
                     ensureAndCodeAgentContext(antigravityRootfs, context, userAgentInstructions())
                     copyCaCertificates(rootfs, antigravityRootfs)
                     // Keep the Android-vision tool surface added for Claude/OpenCode available
