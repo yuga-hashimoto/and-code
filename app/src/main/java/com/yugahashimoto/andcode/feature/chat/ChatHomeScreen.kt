@@ -562,6 +562,10 @@ fun ChatHomeScreen(
                 )
             }
 
+            val showsWelcome = !state.isLoadingHistory && !runtimeNotReady && showsChatWelcome(state)
+            // The transcript is gone while the welcome shows, so its scroll position no longer
+            // updates: without this, a chat left scrolled up would keep its "scroll down" button.
+            LaunchedEffect(showsWelcome) { if (showsWelcome) isAtBottom.value = true }
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.isLoadingHistory -> LoadingState()
@@ -569,6 +573,16 @@ fun ChatHomeScreen(
                         RuntimeSetupRequiredState(
                             onOpenLocalSetup = onOpenLocalSetup,
                             onOpenRemoteSetup = onOpenRemoteSetup,
+                        )
+                    showsWelcome ->
+                        ChatWelcome(
+                            agent = runtimeTargets.firstOrNull { it.id == selectedRuntimeId }?.agent,
+                            onSuggestion = { prompt ->
+                                // Added to what is already typed rather than replacing it, so a
+                                // draft (or a message being edited) is never lost to a tap.
+                                val text = withStarter(inputValue.text, prompt)
+                                inputValue = TextFieldValue(text, TextRange(text.length))
+                            },
                         )
                     else -> {
                         LazyColumn(

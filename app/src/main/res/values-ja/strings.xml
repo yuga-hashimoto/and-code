@@ -35,6 +35,12 @@
     <string name="stop_run">停止</string>
     <string name="thinking">考え中…</string>
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
+    <string name="chat_welcome_title">何に取り組みますか？</string>
+    <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
+    <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
+    <string name="chat_suggest_fix">バグを見つけて直して</string>
+    <string name="chat_suggest_tests">変更したコードのテストを書いて</string>
+    <string name="chat_suggest_review">コミットしていない変更をレビューして</string>
     <string name="processing">処理中…</string>
     <string name="model">モデル</string>
     <string name="agent">エージェント</string>

@@ -35,6 +35,12 @@
     <string name="stop_run">Arrêter</string>
     <string name="thinking">Réflexion…</string>
     <string name="chat_reconnecting">La connexion à l’environnement a été interrompue. Reconnexion…</string>
+    <string name="chat_welcome_title">Sur quoi travaille-t-on ?</string>
+    <string name="chat_welcome_subtitle">Posez une question sur le code, corrigez un bug ou commencez quelque chose de nouveau.</string>
+    <string name="chat_suggest_explain">Explique comment ce projet est structuré</string>
+    <string name="chat_suggest_fix">Trouve et corrige un bug</string>
+    <string name="chat_suggest_tests">Écris des tests pour le code que j\'ai modifié</string>
+    <string name="chat_suggest_review">Relis mes modifications non validées</string>
     <string name="processing">Traitement…</string>
     <string name="model">Modèle</string>
     <string name="agent">Agent</string>
