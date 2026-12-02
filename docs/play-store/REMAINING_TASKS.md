@@ -58,6 +58,12 @@ Do not submit the experimental Play flavor.
    `Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.`
    The preflight therefore failed before attempting an emulator or any loader test; the logs
    do not distinguish whether `sysctl` was absent or reported 0.
+   The API 35 and 36 16 KB x86_64 CI images report `KernelPageSize=16384` but an empty
+   `ro.product.cpu.abilist32`, so they cannot satisfy the required IA32 execution prerequisite.
+   `scripts/run_play_proot_loader32_16k_research.sh` is a fail-closed, serial-pinned comparison of
+   both x86 loaders, but it is not added to CI because the current images would fail before the
+   test. See `LOADER32_16K_RESEARCH.md`. No production loader was replaced and the strict gate is
+   unchanged.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.
 10. Complete required independent pre-PR review, CI, and PR workflow. Play Console registration,

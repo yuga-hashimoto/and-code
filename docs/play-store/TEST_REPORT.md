@@ -326,3 +326,27 @@ source tree as `85f1ab88`). The job exited at
 `Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.`
 The preflight therefore failed before attempting an emulator or running any loader test. The
 logs do not distinguish whether `sysctl` was absent or reported 0.
+
+## x86_64 16 KB 32-bit loader feasibility (2026-12-02)
+
+The existing API 35 and 36 x86_64 16 KB CI images report a 16,384-byte kernel page size but
+an empty `ro.product.cpu.abilist32`; their device spec advertises only `x86_64`. They therefore
+do not satisfy the advertised IA32 prerequisite for executing either the shipped or rebuilt
+32-bit x86 PRoot loader. No loader was executed on a 16 KB target in this session.
+
+A separate fail-closed runner, `scripts/run_play_proot_loader32_16k_research.sh`, now validates
+the two loaders and a 16 KB guest, requires a strict `emulator-NNNN` serial and a pinned
+`ro.kernel.qemu=1` identity, and pins every post-discovery adb call to that serial. It requires
+the exact page size/ABI, refuses if the Play package already exists, installs fresh without `-r`,
+never uninstalls, proves app-UID 32-bit execution before the loader comparison, requires the exact
+`andcode-loader32-ok` sentinel from both loaders, and cleans up only its generated directory.
+Every adb call and both guest/PRoot executions have a hard timeout implemented by
+`scripts/run_with_timeout.py`; a timed-out execution exits with status 124, cleanup uses the same
+bounded serial-pinned calls, and a cleanup timeout fails the run. Its host negative suite covers
+malformed/physical serials,
+missing emulator identity, a connected physical-device fallback, a preexisting package, direct
+execution and PRoot timeouts, bounded cleanup, wrong page size/ABI, absent 32-bit support,
+sentinel failures and unsafe APK paths. The passed 4 KB runner and its CI job were not changed.
+See `LOADER32_16K_RESEARCH.md` for the evidence and the reason it is not added to the 16 KB CI
+matrix. No production loader was replaced, nothing was published, and the strict 16 KB ELF gate
+still fails for the shipped 32-bit loaders.

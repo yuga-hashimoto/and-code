@@ -114,7 +114,11 @@ and 36 16 KB emulators, and the ARM64 variant passed the same suite. These tests
 OpenCode server and required tools, not every agent or arbitrary downloaded binary. The static guest
 ELF alignment gate now distinguishes verified x86_64 emulation from native ARM64 execution. The
 bundled 32-bit PRoot loaders, QEMU source and license obligations, performance, long-running stability
-and runtime identity still require work.
+and runtime identity still require work. The project's API 35 and 36 16 KB x86_64 emulator images
+report a 16 KB kernel page size but an empty `ro.product.cpu.abilist32`, so they do not offer the
+advertised IA32 contract needed to execute either 32-bit loader. A separate fail-closed research runner
+and its evidence are documented in `LOADER32_16K_RESEARCH.md`; it is not wired into CI while the
+available images lack that prerequisite. This is not evidence about ARM32 or arbitrary kernels.
 
 If the integrated x86_64 test fails, CI also runs a separate shell-UID diagnostic from a hash-pinned
 Termux QEMU payload. It retains the original failure even when that experiment works. This diagnostic

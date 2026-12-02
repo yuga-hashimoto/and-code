@@ -51,7 +51,9 @@ packaged loader and the candidate built with 16 KB ELF alignment each executed a
 probe, and both printed `andcode-loader32-ok`. The candidate remains research only and is not
 included in the Play APK/AAB. This does not establish ARM32, 16 KB Android 32-bit execution,
 all workloads or production readiness; the strict native ELF CI still fails for the shipped 32-bit
-loaders.
+loaders. The project's API 35/36 16 KB x86_64 emulator images have an empty
+`ro.product.cpu.abilist32`, so the 16 KB comparison cannot run there; the fail-closed runner and
+evidence are in `LOADER32_16K_RESEARCH.md`.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.
