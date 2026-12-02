@@ -188,6 +188,54 @@ class GuestHomeCarryOverTest {
     }
 
     @Test
+    fun `does not replace a symlinked file in the new rootfs`() {
+        val oldRootfs = newRootfs("old-linked-file")
+        val newRootfs = newRootfs("new-linked-file")
+        val outside = temporaryFolder.newFile("outside-bashrc").apply { writeText("outside bashrc") }
+        createSymlink(newRootfs.resolve("root/.bashrc"), outside.toPath())
+        writeGuestText(oldRootfs, "root/.bashrc", "old bashrc")
+        writeGuestText(oldRootfs, "root/other.txt", "other")
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs)
+
+        assertTrue(failures.contains("root/.bashrc"))
+        assertEquals("outside bashrc", outside.readText())
+        assertTrue(Files.isSymbolicLink(newRootfs.resolve("root/.bashrc").toPath()))
+        assertEquals("other", newRootfs.resolve("root/other.txt").readText())
+    }
+
+    @Test
+    fun `does not follow a symlinked root directory in the old rootfs`() {
+        val oldRootfs = temporaryFolder.newFolder("old-linked-home")
+        val newRootfs = newRootfs("new-linked-home")
+        val outsideHome = temporaryFolder.newFolder("outside-old-home")
+        outsideHome.resolve("secret.txt").writeText("not part of the guest")
+        createSymlink(oldRootfs.resolve("root"), outsideHome.toPath())
+
+        assertEquals(emptyList<String>(), carryOverGuestHome(oldRootfs, newRootfs))
+
+        assertFalse(newRootfs.resolve("root/secret.txt").exists())
+    }
+
+    @Test
+    fun `reads a keepFresh path written with a leading slash`() {
+        val oldRootfs = newRootfs("old-slash")
+        val newRootfs = newRootfs("new-slash")
+        writeGuestText(oldRootfs, AntigravityGuestSettings.RELATIVE_PATH, "old settings")
+        AntigravityGuestSettings.write(newRootfs)
+
+        assertTrue(
+            carryOverGuestHome(
+                oldRootfs,
+                newRootfs,
+                keepFresh = setOf("/${AntigravityGuestSettings.RELATIVE_PATH}"),
+            ).isEmpty(),
+        )
+
+        assertEquals(AntigravityGuestSettings.content, newRootfs.resolve(AntigravityGuestSettings.RELATIVE_PATH).readText())
+    }
+
+    @Test
     fun `reports a file directory type mismatch and still carries the other files`() {
         val oldRootfs = newRootfs("old-mismatch")
         val newRootfs = newRootfs("new-mismatch")

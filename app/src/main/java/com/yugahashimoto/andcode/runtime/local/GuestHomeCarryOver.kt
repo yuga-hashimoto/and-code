@@ -64,6 +64,13 @@ private fun walkGuestHome(
                 file: Path,
                 error: IOException,
             ): FileVisitResult = recordGuestFailure(file, sourceRootfs, failures)
+
+            // The default rethrows a listing error and would end the whole walk, dropping every
+            // entry that comes after this directory.
+            override fun postVisitDirectory(
+                directory: Path,
+                error: IOException?,
+            ): FileVisitResult = if (error == null) FileVisitResult.CONTINUE else recordGuestFailure(directory, sourceRootfs, failures)
         }
 
     try {
@@ -84,11 +91,12 @@ private fun visitGuestDirectory(
     keepFresh: Set<String>,
     failures: MutableList<String>,
 ): FileVisitResult {
+    val relativePath = sourceRootfs.relativize(directory)
     val relative = relativeGuestPath(sourceRootfs, directory)
     if (isKeepFresh(relative, keepFresh)) return FileVisitResult.SKIP_SUBTREE
     val carried =
         carryOrRecord(relative, failures) {
-            carryDirectory(destinationRootfs.resolve(relative))
+            carryDirectory(destinationRootfs.resolve(relativePath))
         }
     return if (carried) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
 }
@@ -101,10 +109,11 @@ private fun visitGuestFile(
     keepFresh: Set<String>,
     failures: MutableList<String>,
 ): FileVisitResult {
+    val relativePath = sourceRootfs.relativize(file)
     val relative = relativeGuestPath(sourceRootfs, file)
     if (!isKeepFresh(relative, keepFresh)) {
         carryOrRecord(relative, failures) {
-            carryFile(file, destinationRootfs.resolve(relative), attributes)
+            carryFile(file, destinationRootfs.resolve(relativePath), attributes)
         }
     }
     return FileVisitResult.CONTINUE
