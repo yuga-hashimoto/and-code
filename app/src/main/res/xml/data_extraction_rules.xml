@@ -1,11 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    AndCode keeps agent credentials, Git credentials and API keys in its own storage (the on-device Linux
+    runtime under files/runtime, the encrypted preferences, the databases), so none of it may leave the device
+    through a backup or a phone-to-phone transfer.
+
+    android:allowBackup="false" is not enough on its own: for apps targeting Android 12 or higher, on devices
+    from some manufacturers it turns off cloud backup but not device-to-device transfer. Every domain is
+    therefore excluded in both sections. Do not add <include> rules here without a reason that holds for the
+    credential files too. DataExtractionRulesTest reads this file.
+-->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>

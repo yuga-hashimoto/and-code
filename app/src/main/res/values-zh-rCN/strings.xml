@@ -534,6 +534,9 @@
 
     <string name="onboarding_welcome_title">欢迎使用 %1$s</string>
     <string name="onboarding_subtitle">编写、修复和理解代码。要开始使用，只需选择一种执行路径。</string>
+    <string name="onboarding_feature_agents">直接在手机上运行 Claude Code、Codex、OpenCode 或 Antigravity</string>
+    <string name="onboarding_feature_anywhere">直接在通知中批准工具调用</string>
+    <string name="onboarding_feature_review">逐个文件查看每次回答的改动</string>
     <string name="onboarding_recommended_badge">推荐</string>
     <string name="onboarding_android_title">从此 Android 开始</string>
     <string name="onboarding_android_desc">在此设备上直接运行编码智能体。</string>
@@ -718,6 +721,8 @@
     <string name="split_view">分栏</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">语法高亮主题</string>
+    <string name="haptics_row">触感反馈</string>
+    <string name="haptics_row_description">发送、批准、保存、置顶和长按时轻微振动</string>
     <string name="syntax_theme_dialog_title">选择语法主题</string>
     <string name="usage_row">用量</string>
     <string name="font_size_dialog_title">字体大小</string>
@@ -792,7 +797,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
@@ -1286,6 +1290,16 @@
     <string name="rate_limit_resets_at">重置时间：%1$s</string>
     <string name="rate_limit_empty_refreshable">暂无用量数据，请点击刷新查看。</string>
     <string name="rate_limit_empty_passive">发送消息后会自动更新最新用量。</string>
+    <plurals name="message_search_progress">
+        <item quantity="other">已搜索 %1$d / %2$d 个聊天</item>
+    </plurals>
+    <string name="drawer_search_messages">在消息中搜索“%1$s”</string>
+    <string name="message_search_empty_body">在您和代理写下的内容中查找词语，涵盖每个代理的聊天，而不仅是标题。</string>
+    <string name="message_search_empty_title">搜索所有聊天</string>
+    <string name="message_search_hint">搜索所有聊天</string>
+    <string name="message_search_match_count">匹配：%1$d</string>
+    <string name="message_search_no_results_body">没有聊天包含该文本。请尝试其他词语。</string>
+    <string name="message_search_no_results_title">无匹配项</string>
     <string name="inbox_empty_body">来自所有代理的待批准请求、运行中的聊天以及你离开时完成的聊天都会汇集在这里。</string>
     <string name="inbox_empty_title">全部处理完毕</string>
     <string name="inbox_failed_approval">无法发送你的回答。请在聊天中重试。</string>

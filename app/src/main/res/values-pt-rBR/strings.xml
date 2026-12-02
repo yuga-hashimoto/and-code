@@ -538,6 +538,9 @@
 
     <string name="onboarding_welcome_title">Bem-vindo ao %1$s</string>
     <string name="onboarding_subtitle">Escreva, corrija e entenda código. Para começar, basta escolher um caminho de execução.</string>
+    <string name="onboarding_feature_agents">Rode Claude Code, Codex, OpenCode ou Antigravity no seu celular</string>
+    <string name="onboarding_feature_anywhere">Aprove chamadas de ferramentas direto das notificações</string>
+    <string name="onboarding_feature_review">Veja o que cada resposta mudou, arquivo por arquivo</string>
     <string name="onboarding_recommended_badge">Recomendado</string>
     <string name="onboarding_android_title">Começar com este Android</string>
     <string name="onboarding_android_desc">Execute um agente de programação diretamente neste dispositivo.</string>
@@ -724,6 +727,8 @@
     <string name="split_view">Dividido</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Tema de sintaxe</string>
+    <string name="haptics_row">Resposta tátil</string>
+    <string name="haptics_row_description">Vibra de leve ao enviar, aprovar, salvar, fixar e tocar e segurar</string>
     <string name="syntax_theme_dialog_title">Escolher tema de sintaxe</string>
     <string name="usage_row">Uso</string>
     <string name="font_size_dialog_title">Tamanho da fonte</string>
@@ -798,7 +803,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
@@ -1292,6 +1296,18 @@
     <string name="rate_limit_resets_at">Redefine em %1$s</string>
     <string name="rate_limit_empty_refreshable">Ainda sem dados de uso. Toque em atualizar para verificar.</string>
     <string name="rate_limit_empty_passive">O uso é atualizado automaticamente após enviar uma mensagem.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Conversas pesquisadas: %1$d de %2$d</item>
+        <item quantity="many">Conversas pesquisadas: %1$d de %2$d</item>
+        <item quantity="other">Conversas pesquisadas: %1$d de %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Pesquisar “%1$s” nas mensagens</string>
+    <string name="message_search_empty_body">Encontra palavras no que você e os agentes escreveram, nas conversas de todos os agentes, não só nos títulos.</string>
+    <string name="message_search_empty_title">Pesquisar em todas as conversas</string>
+    <string name="message_search_hint">Pesquisar em todas as conversas</string>
+    <string name="message_search_match_count">Resultados: %1$d</string>
+    <string name="message_search_no_results_body">Nenhuma conversa contém esse texto. Tente outras palavras.</string>
+    <string name="message_search_no_results_title">Nenhum resultado</string>
     <string name="inbox_empty_body">Aprovações, chats em execução e chats que terminaram enquanto você estava fora ficam aqui, de todos os agentes.</string>
     <string name="inbox_empty_title">Tudo em dia</string>
     <string name="inbox_failed_approval">Não foi possível enviar sua resposta. Tente de novo pelo chat.</string>
