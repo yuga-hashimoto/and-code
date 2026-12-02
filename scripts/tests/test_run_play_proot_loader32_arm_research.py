@@ -28,11 +28,32 @@ if [ "$1" != -s ] || [ -z "$2" ]; then
 fi
 shift 2
 case "$*" in
-  *"KernelPageSize"*) printf '%s\\n' "${FAKE_PAGE:-4}" ;;
+  *"KernelPageSize"*) printf '%s\\n' "${FAKE_PAGE:-4 kB}" ;;
+  *"getprop ro.kernel.qemu") printf '%s\\n' "${FAKE_QEMU:-1}" ;;
   *"getprop ro.product.cpu.abi") printf '%s\\n' "${FAKE_ABI:-arm64-v8a}" ;;
   *"getprop ro.product.cpu.abilist32") printf '%s\\n' "${FAKE_ABILIST32-armeabi-v7a,armeabi}" ;;
   *"uname -m") printf '%s\\n' "${FAKE_UNAME:-aarch64}" ;;
-  *"pm path"*) printf '%s\\n' "${FAKE_PM_PATH:-package:/data/app/test==/base.apk}" ;;
+  "install "*)
+    case "$*" in
+      *" -r "*) echo "unexpected install -r: $*" >&2; exit 66 ;;
+    esac
+    if [ "${FAKE_INSTALL_FAIL:-0}" = 1 ]; then
+      echo 'Failure' >&2
+      exit 1
+    fi
+    : > "$FAKE_INSTALLED_FILE"
+    printf 'Success\\n' ;;
+  *"uninstall"*)
+    echo "unexpected uninstall: $*" >&2
+    exit 67 ;;
+  *"pm path"*)
+    if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
+      printf '%s\\n' "${FAKE_PM_PATH:-package:/data/app/test==/base.apk}"
+    fi ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*) printf '%s\\n' "${FAKE_APPDIR:-/data/user/0/com.yugahashimoto.andcode.play}" ;;
   *"mktemp -d"*) printf '%s\\n' "${FAKE_RELATIVE:-cache/loader32-arm-proof.A1b2C3}" ;;
   *"run-as com.yugahashimoto.andcode.play ls"*) printf '%s\\n' "${FAKE_LIBDIRS:-arm64}" ;;
@@ -42,6 +63,12 @@ case "$*" in
     done
     exit 1 ;;
   *"exec-out run-as com.yugahashimoto.andcode.play cat"*) cat "$FAKE_SHIPPED" ;;
+  *"shell run-as com.yugahashimoto.andcode.play "*"/root/probe32")
+    if [ "${FAKE_PREREQ_SLEEP:-0}" -gt 0 ]; then
+      sleep "$FAKE_PREREQ_SLEEP"
+    fi
+    printf '%s\\n' "${FAKE_PREREQ_OUTPUT:-andcode-loader32-arm-ok}"
+    exit "${FAKE_PREREQ_RC:-0}" ;;
   *--kill-on-exit*)
     case "$*" in
       *"PROOT_LOADER_32=${FAKE_CANDIDATE_LOADER}"*)
@@ -97,6 +124,7 @@ class LoaderArmResearchTest(unittest.TestCase):
                 PATH=str(temporary) + os.pathsep + env['PATH'],
                 RUNNER_TEMP=str(temporary),
                 FAKE_CALLS=str(calls),
+                FAKE_INSTALLED_FILE=str(temporary / 'installed'),
                 FAKE_SHIPPED=str(shipped_path),
                 FAKE_CANDIDATE_LOADER=f'{app_dir}/{relative}/loader32',
                 FAKE_ORIGINAL_LOADER=f'{native_dir}/libopencode_android_proot_loader32.so',
@@ -121,7 +149,8 @@ class LoaderArmResearchTest(unittest.TestCase):
     def assert_refused_before_install(self, **overrides):
         result, calls, _ = self.run_probe(**overrides)
         self.assertNotEqual(0, result.returncode, result.stderr)
-        self.assertNotIn(' install -r ', calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('uninstall', calls)
         self.assertNotIn('--kill-on-exit', calls)
         self.assertNotIn('logcat', calls)
         self.assertNotIn('rm -r', calls)
@@ -129,8 +158,11 @@ class LoaderArmResearchTest(unittest.TestCase):
     def test_compares_both_loaders_with_lib_arm64_and_cleans_generated_directory(self):
         result, calls, diagnostics = self.run_probe()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(2, result.stdout.count(SENTINEL))
+        self.assertEqual(3, result.stdout.count(SENTINEL))
         self.assertEqual(2, calls.count('--kill-on-exit'))
+        prereq_call = f'run-as {PACKAGE} {APP_DIR}/{RELATIVE}/root/probe32'
+        self.assertIn(prereq_call, calls)
+        self.assertLess(calls.index(prereq_call), calls.index('--kill-on-exit'))
         self.assertIn(f'PROOT_LOADER_32={NATIVE_DIR}/libopencode_android_proot_loader32.so', calls)
         self.assertIn(f'PROOT_LOADER_32={APP_DIR}/{RELATIVE}/loader32', calls)
         self.assertIn(f'rm -r {APP_DIR}/{RELATIVE}', calls)
@@ -139,6 +171,7 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertIn('logcat -d', calls)
         self.assertIn('native_dir=' + NATIVE_DIR, diagnostics['loader32-arm-research.txt'])
         self.assertIn('loader32-arm-research-logcat.txt', diagnostics)
+        self.assertEqual(SENTINEL, diagnostics['loader32-arm-prereq.txt'].strip())
         self.assertEqual(SENTINEL, diagnostics['loader32-arm-original.txt'].strip())
         self.assertEqual(SENTINEL, diagnostics['loader32-arm-candidate.txt'].strip())
 
@@ -179,6 +212,41 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertTrue(
             any(f' rm -r {APP_DIR}/{RELATIVE}' in line for line in post_selection), calls)
 
+    def test_refuses_preexisting_package_without_reinstall_or_uninstall(self):
+        result, calls, diagnostics = self.run_probe(FAKE_PREINSTALLED='1')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('already installed', result.stderr)
+        self.assertIn('existing app data is preserved', result.stderr)
+        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('uninstall', calls)
+        self.assertNotIn('--kill-on-exit', calls)
+        self.assertNotIn('logcat', calls)
+        self.assertNotIn('rm -r', calls)
+        self.assertEqual({}, diagnostics)
+
+    def test_package_query_failure_fails_closed_before_install(self):
+        result, calls, diagnostics = self.run_probe(FAKE_PM_QUERY_FAIL='1')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to query whether', result.stderr)
+        self.assertIn('already installed', result.stderr)
+        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('uninstall', calls)
+        self.assertNotIn('--kill-on-exit', calls)
+        self.assertNotIn('logcat', calls)
+        self.assertNotIn('rm -r', calls)
+        self.assertEqual({}, diagnostics)
+
+    def test_installs_fresh_without_replace_and_never_uninstalls(self):
+        result, calls, _ = self.run_probe()
+        self.assertEqual(0, result.returncode, result.stderr)
+        installs = [line for line in calls.splitlines() if ' install ' in line]
+        self.assertEqual(1, len(installs), calls)
+        self.assertNotIn(' -r ', installs[0])
+        self.assertTrue(installs[0].endswith('/app.apk'), installs[0])
+        self.assertNotIn('uninstall', calls)
+
     def test_refuses_physical_device(self):
         self.assert_refused_before_install(FAKE_SERIAL='physical-device')
 
@@ -190,17 +258,79 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertNotIn('loader32-arm-research-logcat.txt', diagnostics)
 
     def test_refuses_wrong_page_size(self):
-        self.assert_refused_before_install(FAKE_PAGE='16')
+        for name, page in (
+            ('16 KB', '16 kB'),
+            ('invalid unit', '4 MB'),
+            ('missing unit', '4'),
+        ):
+            with self.subTest(name):
+                self.assert_refused_before_install(FAKE_PAGE=page)
 
-    def test_refuses_non_arm64_or_missing_aarch32(self):
+    def test_refuses_non_arm64_primary_abi_or_kernel(self):
         for name, overrides in (
             ('x86_64 abi', {'FAKE_ABI': 'x86_64'}),
             ('x86_64 kernel', {'FAKE_UNAME': 'x86_64'}),
-            ('empty abilist32', {'FAKE_ABILIST32': ''}),
-            ('no armeabi-v7a', {'FAKE_ABILIST32': 'arm64-v8a'}),
         ):
             with self.subTest(name):
                 self.assert_refused_before_install(**overrides)
+
+    def test_refuses_missing_emulator_identity(self):
+        self.assert_refused_before_install(FAKE_QEMU='0')
+
+    def test_refuses_malformed_serial(self):
+        result, calls, _ = self.run_probe(FAKE_SERIAL='emulator-55x4')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('serial must match emulator-NNNN', result.stderr)
+        self.assertEqual('get-serialno', calls.strip())
+
+    def test_rejects_invalid_timeout_before_adb(self):
+        for name, overrides in (
+            ('zero exec timeout', {'PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS': '0'}),
+            ('non-numeric adb timeout', {'PLAY_LOADER32_ARM_ADB_TIMEOUT_SECONDS': 'soon'}),
+        ):
+            with self.subTest(name):
+                result, calls, _ = self.run_probe(**overrides)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('must be an integer from 1 to 3600', result.stderr)
+                self.assertEqual('', calls)
+
+    def test_empty_abilist32_is_allowed_only_after_direct_aarch32_execution(self):
+        result, calls, diagnostics = self.run_probe(FAKE_ABILIST32='')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('AArch32 is not advertised', result.stderr)
+        self.assertEqual(SENTINEL, diagnostics['loader32-arm-prereq.txt'].strip())
+        self.assertIn('abilist32=\n', diagnostics['loader32-arm-research.txt'])
+        self.assertEqual(2, calls.count('--kill-on-exit'))
+
+    def test_nonempty_abilist32_without_armeabi_is_recorded_not_trusted(self):
+        result, calls, diagnostics = self.run_probe(FAKE_ABILIST32='arm64-v8a')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('does not name armeabi-v7a', result.stderr)
+        self.assertIn('abilist32=arm64-v8a\n', diagnostics['loader32-arm-research.txt'])
+        self.assertEqual(2, calls.count('--kill-on-exit'))
+
+    def test_direct_aarch32_failure_blocks_loader_comparison(self):
+        result, calls, diagnostics = self.run_probe(
+            FAKE_PREREQ_RC='8', FAKE_PREREQ_OUTPUT='')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('AArch32 execution prerequisite failed', result.stderr)
+        self.assertEqual(0, calls.count('--kill-on-exit'))
+        self.assertIn('loader32-arm-prereq.txt', diagnostics)
+        self.assertIn(f'rm -r {APP_DIR}/{RELATIVE}', calls)
+
+    def test_direct_aarch32_partial_sentinel_blocks_loader_comparison(self):
+        result, calls, _ = self.run_probe(FAKE_PREREQ_OUTPUT='prefix-' + SENTINEL)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('did not print the exact sentinel', result.stderr)
+        self.assertEqual(0, calls.count('--kill-on-exit'))
+
+    def test_direct_aarch32_timeout_blocks_loader_comparison(self):
+        result, calls, diagnostics = self.run_probe(
+            FAKE_PREREQ_SLEEP='5', PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS='1')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('failed with status 124', result.stderr)
+        self.assertEqual(0, calls.count('--kill-on-exit'))
+        self.assertIn('timed out after 1 second(s)', diagnostics['loader32-arm-prereq.txt'])
 
     def test_refuses_misaligned_or_wrong_architecture_inputs(self):
         cases = (

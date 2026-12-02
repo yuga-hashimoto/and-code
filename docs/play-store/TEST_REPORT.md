@@ -334,6 +334,56 @@ source tree as `85f1ab88`). The job exited at
 The preflight therefore failed before attempting an emulator or running any loader test. The
 logs do not distinguish whether `sysctl` was absent or reported 0.
 
+## ARM32 software-TCG CI correction (2026-12-02)
+
+The ARM32 preflight failure in
+[run 46555558853, job 142329592840](https://github.com/yuga-hashimoto/and-code/actions/runs/46555558853/job/142329592840)
+was not a loader result. The hosted `macos-15` arm64 runner is a VM without nested
+virtualization, so `kern.hv_support` is 0 and Hypervisor.Framework is unavailable. Hardware
+acceleration was also not sufficient for this test: Apple Silicon does not implement AArch32,
+and the checked API 24 through 28 arm64 Google APIs images and the API 28 AOSP image
+all advertise an empty `ro.product.cpu.abilist32`. The earlier `google_apis` API 28 image
+therefore could not satisfy the runner even if HVF had been present.
+
+The lighter API 28 AOSP arm64 image (`arm64-v8a-28_r02.zip`) was inspected without booting a
+VM. Its `kernel-ranchu` has SHA-256
+`92b3c23e83e4fdf2204b946ca8015d5007993615d60f5ca6e924c24a3ec0a900`; the embedded kernel
+configuration contains `CONFIG_COMPAT=y`, `CONFIG_COMPAT_BINFMT_ELF=y`,
+`CONFIG_ARM64_4K_PAGES=y` and `CONFIG_ARM64_VA_BITS=39`. The two `CONFIG_COMPAT*` symbols
+only show that the AArch32 compatibility code, including the ELF binary-format handler, was
+compiled into this kernel; they are static build configuration and do not prove that an
+AArch32 `execve` succeeds at run time. The image `build.prop` reports
+`ro.product.cpu.abilist=arm64-v8a` and an empty `ro.product.cpu.abilist32`. Emulator 37.3.10
+documents that `-accel off` is accepted only with `ANDROID_I_WANT_MY_TCG=yes` and forces TCG.
+These observations establish only that the compatibility code is built in and that explicit
+software TCG is available. The image was not booted and no loader was executed, so whether an
+AArch32 `execve` actually succeeds, whether the emulator boots, and whether PRoot works
+remain unverified.
+
+The CI job now runs the API 28 AOSP arm64 image (4 KB guest kernel) on the same ARM64 host with
+`ANDROID_I_WANT_MY_TCG=yes` and `-accel off`, 1 vCPU, 4 GB RAM and a 2400-second boot timeout.
+It fails before boot if the host is not ARM64, the TCG opt-in is missing, or the installed
+emulator does not document that opt-in. It records `abilist32` but no longer treats the
+advertised property as the gate. Instead it requires proof of AArch32 execution by running
+the static ARM32 guest as the app UID and requiring the exact `andcode-loader32-arm-ok`
+sentinel before any loader comparison. Only then does it run the shipped and candidate
+loaders through PRoot, requiring the same exact sentinel from both. Every adb call and
+both on-device executions are bounded by `scripts/run_with_timeout.py`; the serial is pinned
+to `emulator-NNNN`, the target must report `ro.kernel.qemu=1`, the guest page size must be
+4 KB, and cleanup removes only the generated app-cache directory.
+
+Local verification for this change: `bash -n` on the runner, the 23 runner tests, the 5
+`check_play_arm32_probe` tests and the 5 loader-builder tests pass. The rebuilt source-pinned
+candidate and guest match the previously recorded SHA-256 values
+(`43e897ab85a0828f004b51410078673b772ecf92d20640e4e6757c4c7df75025` and
+`79fc9f330d9468a7cc4791f2b17839ef37393b8639d16f59d7bcbeaf317d01d2`). The runner tests cover
+empty/non-advertised `abilist32`, direct AArch32 failure and sentinel mismatch, execution
+timeout, malformed serial, missing emulator identity, invalid timeouts, and cleanup. The CI job
+itself has not been observed (this session did not push), so TCG boot and the actual ARM32
+loader comparison remain unverified. If boot, the direct prerequisite, or either sentinel
+fails, the job fails closed. No production loader was replaced and the strict 16 KB ELF gate is
+unchanged.
+
 ## x86_64 16 KB 32-bit loader feasibility (2026-12-02)
 
 The existing API 35 and 36 x86_64 16 KB CI images report a 16,384-byte kernel page size but
@@ -357,3 +407,11 @@ sentinel failures and unsafe APK paths. The passed 4 KB runner and its CI job we
 See `LOADER32_16K_RESEARCH.md` for the evidence and the reason it is not added to the 16 KB CI
 matrix. No production loader was replaced, nothing was published, and the strict 16 KB ELF gate
 still fails for the shipped 32-bit loaders.
+
+A host-only follow-up found a second, independent condition: PRoot's `enter.c` uses the host page
+size to round the guest's `p_vaddr` and `p_offset`, so a 4 KB guest is mapped with a `-0x1000`
+skew on a 16 KB host unless it is 16 KB congruent. Controlled x86 and ARM fixtures reproduced
+this with both a static model and a real `mmap` probe; the 16 KB variants passed, and the bundled
+x86_64 BusyBox/musl RW segments showed the same skew. The 16 KB-aligned loader is necessary but
+does not by itself make existing 4 KB guests work. The reproduction and the two possible fixes
+are in `LOADER32_16K_RESEARCH.md`.

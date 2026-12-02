@@ -63,6 +63,28 @@ Do not submit the experimental Play flavor.
    `scripts/run_play_proot_loader32_16k_research.sh` is a fail-closed, serial-pinned comparison of
    both x86 loaders, but it is not added to CI because the current images would fail before the
    test. See `LOADER32_16K_RESEARCH.md`. No production loader was replaced and the strict gate is
+   unchanged. Host-side mapping analysis adds a second condition: PRoot's `enter.c` rounds guest
+   `p_vaddr`/`p_offset` with the host page size, so a 4 KB guest is placed at a skew on a 16 KB
+   host unless it is 16 KB congruent. A 16 KB-aligned loader alone is therefore necessary but not
+   sufficient; the same document records the x86/ARM reproduction and the two possible fixes.
+   The hosted `macos-15` arm64 runner is a VM without nested virtualization, so
+   `kern.hv_support` is 0 and Hypervisor.Framework is not available there. That is not the
+   only constraint: Apple Silicon does not implement AArch32, and the checked ARM64
+   Android emulator images (API 24 through 28 Google APIs, plus the API 28 AOSP image) all
+   advertise an empty `ro.product.cpu.abilist32`. Requiring HVF therefore could not have
+   satisfied this test. The ARM research job now uses explicit software TCG
+   (`ANDROID_I_WANT_MY_TCG=yes` with `-accel off`) on the same ARM64 host and the lighter
+   API 28 AOSP arm64 image. The image's `kernel-ranchu` (SHA-256
+   `92b3c23e83e4fdf2204b946ca8015d5007993615d60f5ca6e924c24a3ec0a900`) has
+   `CONFIG_COMPAT=y`, `CONFIG_COMPAT_BINFMT_ELF=y` and `CONFIG_ARM64_4K_PAGES=y`, so the
+   kernel path can execute an AArch32 ELF. The runner now proves that directly by executing
+   the static ARM32 guest as the app UID before comparing either PRoot loader; an empty
+   `abilist32` is recorded but is not treated as proof for or against execution. Every adb
+   call and both loader runs are bounded by `scripts/run_with_timeout.py`.
+   The revised job has not yet been observed in CI (no push was made in this session), so
+   TCG boot and the ARM32 loader comparison remain unverified and this blocker stays open.
+   If the direct AArch32 prerequisite or either loader sentinel fails, the job fails closed
+   without a comparison. No production loader was replaced and the strict ELF gate is
    unchanged.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.
