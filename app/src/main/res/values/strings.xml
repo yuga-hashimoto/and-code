@@ -1297,6 +1297,52 @@
     <string name="chat_usage_title">Usage in this chat</string>
     <string name="chat_usage_tokens">%1$s in · %2$s out</string>
     <string name="chat_usage_cached">%1$s served from cache</string>
+    <string name="usage_agent_server">OpenCode server</string>
+    <string name="usage_busiest_day">Busiest day: %1$s</string>
+    <string name="usage_by_agent">By agent</string>
+    <string name="usage_by_model">By model</string>
+    <plurals name="usage_chats">
+        <item quantity="one">%d chat</item>
+        <item quantity="other">%d chats</item>
+    </plurals>
+    <string name="usage_cost">Cost</string>
+    <string name="usage_daily">Daily usage</string>
+    <string name="usage_daily_average">Average %1$s a day</string>
+    <string name="usage_empty_body">Token counts and cost appear here for OpenCode chats, and for Claude Code chats from their next reply on.</string>
+    <string name="usage_empty_title">No usage yet</string>
+    <string name="usage_kind_cache_read">Cache read</string>
+    <string name="usage_kind_cache_write">Cache write</string>
+    <string name="usage_kind_input">Input</string>
+    <string name="usage_kind_output">Output</string>
+    <string name="usage_kind_reasoning">Reasoning</string>
+    <string name="usage_model_unknown">Unknown model</string>
+    <string name="usage_range_all">All time</string>
+    <string name="usage_range_month">30 days</string>
+    <string name="usage_range_quarter">90 days</string>
+    <string name="usage_range_week">7 days</string>
+    <string name="usage_reading">Reading chats: %1$d of %2$d</string>
+    <string name="usage_stat_cache">Cached</string>
+    <string name="usage_stat_chats">Chats</string>
+    <string name="usage_stat_daily">Per day</string>
+    <string name="usage_stat_turns">Turns</string>
+    <string name="usage_title">Usage</string>
+    <string name="usage_token_mix">Token mix</string>
+    <string name="usage_tokens_value">%1$s tokens</string>
+    <string name="usage_top_chats">Top chats</string>
+    <string name="usage_total_tokens">Total tokens</string>
+    <plurals name="usage_turns">
+        <item quantity="one">%d turn</item>
+        <item quantity="other">%d turns</item>
+    </plurals>
+    <plurals name="usage_unreadable">
+        <item quantity="one">%d chat could not be read, so its usage is missing.</item>
+        <item quantity="other">%d chats could not be read, so their usage is missing.</item>
+    </plurals>
+    <string name="usage_untitled">Untitled chat</string>
+    <plurals name="usage_untracked">
+        <item quantity="one">%d Codex or Antigravity chat is not counted: those agents do not report token usage yet.</item>
+        <item quantity="other">%d Codex or Antigravity chats are not counted: those agents do not report token usage yet.</item>
+    </plurals>
     <string name="side_panel_preview_not_running">Server is not running</string>
     <string name="side_panel_terminal_title">Terminal</string>
     <string name="guest_browser_control_user">You have control</string>

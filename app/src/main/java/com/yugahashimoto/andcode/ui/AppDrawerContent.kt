@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +34,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_USAGE
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -235,6 +237,12 @@ fun AppDrawerContent(
                     label = stringResource(R.string.nav_schedules),
                     modifier = item,
                     onClick = { onNavigate("schedules") },
+                )
+                DrawerDestinationRow(
+                    icon = Icons.Outlined.Insights,
+                    label = stringResource(R.string.usage_title),
+                    modifier = item,
+                    onClick = { onNavigate(ROUTE_USAGE) },
                 )
                 DrawerDestinationRow(
                     icon = Icons.Default.Settings,
