@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
@@ -32,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,7 +63,6 @@ import com.yugahashimoto.andcode.ui.runtimeAgentIcon
 import com.yugahashimoto.andcode.ui.runtimeTargetLabel
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
-import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
 import com.yugahashimoto.andcode.ui.theme.Spacing
 
 private const val MAX_RECENT_MODELS = 3
@@ -178,7 +178,8 @@ fun ModelAndRuntimePickerSheet(
                     )
                 }
                 AnimatedVisibility(visible = runtimesExpanded) {
-                    Column {
+                    // One choice among the agents, so TalkBack reads the rows as a radio group.
+                    Column(modifier = Modifier.selectableGroup()) {
                         runtimeTargets.forEach { target ->
                             RuntimeRow(
                                 target = target,
@@ -353,7 +354,8 @@ private fun RuntimeRow(
     PickerRowSurface(selected = selected, onClick = onClick) {
         Icon(
             painter = painterResource(runtimeAgentIcon(target.agent)),
-            contentDescription = stringResource(R.string.cd_runtime_type),
+            // The label beside it names the agent, so the icon would only repeat "Runtime type".
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
@@ -388,7 +390,8 @@ private fun PickerRowSurface(
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
+            // At least the 48 dp touch target; an agent row has a single line of text.
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.md, vertical = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             content = content,
@@ -418,7 +421,7 @@ private fun ModelRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 Text(
                     model.name,
@@ -463,7 +466,8 @@ private fun ModelRow(
             Icon(
                 imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                 contentDescription = stringResource(R.string.cd_favorite),
-                tint = if (isFavorite) LocalThemeColors.current.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                // Primary rather than the amber warning colour, which is too faint on a light background.
+                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
