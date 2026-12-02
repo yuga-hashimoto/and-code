@@ -254,6 +254,89 @@ class ClaudeModelsTest {
     }
 
     @Test
+    fun `builds a numbered list_models control request`() {
+        assertEquals(
+            """{"type":"control_request","request_id":"list-1","request":{"subtype":"list_models"}}""",
+            ClaudeModels.listModelsRequestJson(1),
+        )
+        assertEquals(
+            """{"type":"control_request","request_id":"list-6","request":{"subtype":"list_models"}}""",
+            ClaudeModels.listModelsRequestJson(6),
+        )
+        assertTrue(
+            ClaudeModels.listModelsRequestJson(1)
+                .contains(""""request_id":"${ClaudeModels.LIST_MODELS_REQUEST_ID_PREFIX}1""""),
+        )
+    }
+
+    @Test
+    fun `parses a list_models success and dedupes it like initialize`() {
+        val line =
+            """
+            {"type":"control_response","response":{"subtype":"success","request_id":"list-2","response":{"models":[
+              {"value":"default","displayName":"Default (recommended)"},
+              {"value":"claude-account-only","displayName":"Account only","description":"Added by the account"},
+              {"value":"claude-account-only","displayName":"Account duplicate"},
+              {"value":"","displayName":"No value"},
+              {"displayName":"No value either"}
+            ]}}}
+            """.trimIndent().replace("\n", "")
+
+        val parsed =
+            ClaudeModels.parseListModelsResponseLine(line, json = json) as
+                ClaudeModels.InitializeLineResult.Models
+
+        assertEquals(listOf("default", "claude-account-only"), parsed.models.map { it.value })
+        assertEquals("Account only", parsed.models.last().displayName)
+        assertEquals("Added by the account", parsed.models.last().description)
+    }
+
+    @Test
+    fun `ignores initialize answers while parsing list_models`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine(initializeResponseLine, json = json),
+        )
+    }
+
+    @Test
+    fun `ignores unrelated lines while parsing list_models`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine("not json at all", json = json),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine("""{"type":"system","subtype":"hook_started"}""", json = json),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"other","response":{"models":[]}}}""",
+                json = json,
+            ),
+        )
+    }
+
+    @Test
+    fun `fails soft on rejected or empty list_models answers`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Failed("control_response subtype=error"),
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"error","request_id":"list-1","error":"Unsupported control request subtype: list_models"}}""",
+                json = json,
+            ),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Failed("models list was empty"),
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"list-1","response":{"models":[]}}}""",
+                json = json,
+            ),
+        )
+    }
+
+    @Test
     fun `target preserves a remembered model id across listProviders and listMessages`() =
         runBlocking {
             val retiredId = "claude-sonnet-4-5-20250929"
