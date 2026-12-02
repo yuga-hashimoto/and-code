@@ -11,8 +11,8 @@ records which of `opencode` / `claude-code` is provisioned, and `LocalRuntimeIns
 downloads the OpenCode binary only when OpenCode is among the requested agents — so a Claude
 Code-only setup skips a download it would never use. Installing one agent later never removes the
 other: requested agents are unioned with what is already recorded, and the Alpine rootfs's `/root`
-(which holds the Claude Code, Codex and OpenCode credentials) is carried across the staging swap.
-Antigravity's Debian rootfs, and so its sign-in token, is not.
+(which holds the Claude Code, Codex and OpenCode credentials) is carried across the staging swap,
+and so is the Debian rootfs's `/root`, which holds Antigravity's sign-in token.
 
 The setup guide asks for this choice in its first step; the Workspaces screen can add either agent
 afterwards.

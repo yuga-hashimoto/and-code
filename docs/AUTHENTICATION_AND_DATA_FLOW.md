@@ -184,8 +184,8 @@ that implement each flow, not from how the feature is expected to behave.
   AndCode's sign-out (`logout()`) deletes this file directly (it does not extract or read its
   contents first) because the interactive `/logout` TUI command proved unreliable to drive
   automatically; this still only removes the local credential and copies nothing anywhere. A
-  [rebuild of the Linux environment](#credential-files-rebuilds-and-file-browsing) does not carry
-  this file over, so you need to sign in again afterwards.
+  [rebuild of the Linux environment](#credential-files-rebuilds-and-file-browsing) copies this
+  file into the new Debian rootfs, so you stay signed in.
 - **What AndCode reads:** the CLI's TUI transcript (to detect the login chooser, the sign-in URL,
   and the awaiting-code state), and the output of `agy models` (used as an out-of-band signed-in
   check, since the CLI process stays running after a successful exchange rather than exiting).
@@ -266,9 +266,19 @@ credential files as files:
   `root/.local/share/opencode/auth.json`. The copy is byte for byte and nothing in it is parsed. The
   old environment is deleted after the swap. The copy is best effort: if it fails, the install still
   goes on, and whatever was not copied is deleted with the old environment.
-- **Antigravity is not carried over.** The Debian rootfs's `/root` is not copied. The new Debian
-  rootfs starts without the sign-in token and the old one is deleted, so you have to sign in to
-  Antigravity again after a rebuild.
+- **Antigravity's Debian rootfs is carried over the same way.** Antigravity runs in its own Debian
+  rootfs, which a full install builds from scratch. When Antigravity is part of the install, the app
+  also copies the whole `/root` directory of the current Debian rootfs into the new one before the
+  swap, so that you stay signed in to Antigravity too. That includes the token at
+  `root/.gemini/antigravity-cli/antigravity-oauth-token` and Antigravity's other files under
+  `root/.gemini`, such as the MCP servers you added in `root/.gemini/config/mcp_config.json`. As
+  with the Alpine copy, it is byte for byte and nothing in it is parsed, except that symbolic links
+  are recreated as links and not followed. One file is deliberately left out:
+  `root/.gemini/antigravity-cli/settings.json`, which AndCode writes itself, so the new rootfs keeps
+  the fresh one. AndCode then re-registers its own built-in MCP servers in the carried MCP
+  configuration. This copy is best effort too: an entry that cannot be copied is skipped, the
+  install goes on, and the entry is deleted with the old environment. The first time Antigravity is
+  installed there is no Debian rootfs to copy.
 - **Browsing files.** The app's file browser is not limited to the workspace: from any workspace you
   can move up to `/` and into `/root`, and open whatever is there, credential files included. File
   search and editing work only inside the selected workspace folder, so they can reach these files
@@ -330,7 +340,7 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
   agent's credential to another (an Antigravity credential cannot be reused to authenticate Claude
   Code, Codex or OpenCode, and vice versa). They do not always stay in the rootfs they were written
   into: a [rebuild](#credential-files-rebuilds-and-file-browsing) copies the Claude Code and Codex
-  files into the new Alpine rootfs. Claude Code, Codex and OpenCode also share that rootfs, so a
+  files into the new Alpine rootfs and Antigravity's into the new Debian rootfs. Claude Code, Codex and OpenCode also share that rootfs, so a
   command run by one of them can reach another's credential file, subject to that agent's own
   permission settings.
 - Full authorization URLs (which can carry a `code`/`state` query parameter) are not written to
