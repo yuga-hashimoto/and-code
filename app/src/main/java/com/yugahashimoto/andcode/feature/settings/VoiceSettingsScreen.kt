@@ -183,8 +183,9 @@ fun VoiceSettingsScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = Spacing.screenEdge, end = Spacing.screenEdge, top = Spacing.sm, bottom = Spacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            // The same edges and section gap as the main settings, so moving between them keeps the cards in place.
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
             item {
                 Text(
@@ -428,7 +429,7 @@ private fun VoiceSlider(
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -473,7 +474,7 @@ private fun TtsPreviewRow(
     onPress: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -519,7 +520,7 @@ private fun ChoiceDropdown(
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 4.dp),
     ) {
         OutlinedTextField(
             value = selectedLabel,
@@ -556,7 +557,7 @@ private fun VoiceTextField(
         onValueChange = onValueChange,
         label = { Text(label) },
         isError = isError,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 4.dp),
         singleLine = true,
     )
 }
@@ -573,7 +574,7 @@ private fun SecretTextField(
         label = { Text(label) },
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 4.dp),
         singleLine = true,
     )
 }
@@ -680,7 +681,7 @@ private fun SelectionRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .padding(horizontal = Spacing.md, vertical = 4.dp)
                 .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -725,7 +726,7 @@ private fun WorkspaceDropdown(
         workspaces.firstOrNull { it.path == selectedPath }?.name
             ?: selectedPath.takeIf(String::isNotBlank)
             ?: stringResource(R.string.assistant_workspace_auto)
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 4.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth().clickable { expanded = true },
             shape = MaterialTheme.shapes.medium,
@@ -911,7 +912,7 @@ private fun WakeWordApplyRow(
     onApply: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -947,7 +948,7 @@ private fun WakeWordModelRow(
     onRemove: () -> Unit,
 ) {
     val megabytes = VoskModelCatalog.forLanguage(language).approximateBytes / (1024 * 1024)
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1031,18 +1032,18 @@ private fun VoiceToggleRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    // The whole row toggles, as in the main settings: the switch alone is a small target.
+    // The whole row toggles: the switch alone is a small target.
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         SettingsIconTile {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(SettingsRowDefaults.GlyphSize))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
