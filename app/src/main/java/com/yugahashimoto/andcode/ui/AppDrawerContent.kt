@@ -34,7 +34,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
-import com.yugahashimoto.andcode.ui.navigation.ROUTE_USAGE
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -242,7 +241,7 @@ fun AppDrawerContent(
                     icon = Icons.Outlined.Insights,
                     label = stringResource(R.string.usage_title),
                     modifier = item,
-                    onClick = { onNavigate(ROUTE_USAGE) },
+                    onClick = { onNavigate("usage") },
                 )
                 DrawerDestinationRow(
                     icon = Icons.Default.Settings,

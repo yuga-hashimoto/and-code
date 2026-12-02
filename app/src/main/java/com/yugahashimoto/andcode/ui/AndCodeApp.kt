@@ -1279,6 +1279,27 @@ fun AndCodeApp(
                         navController = navController,
                         startDestination = startDestination,
                     ) {
+                        composable(ROUTE_USAGE) {
+                            val usageViewModel: UsageViewModel =
+                                viewModel(
+                                    factory =
+                                        ViewModelFactory {
+                                            UsageViewModel(
+                                                repository = app.usage,
+                                                activeChats = { app.catalogRepository.allSessions.value },
+                                            )
+                                        },
+                                )
+                            val usageState by usageViewModel.state.collectAsState()
+                            UsageScreen(
+                                state = usageState,
+                                onRangeChange = usageViewModel::setRange,
+                                onRefresh = usageViewModel::reload,
+                                onOpenChat = { row -> openSessionInChat(row.ref.session.id, row.ref.session.title, row.ref.runtimeId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
                         composable(ROUTE_ONBOARDING) {
                             OnboardingChoiceScreen(
                                 onSelectAndroid = { navController.navigate(ROUTE_ANDROID_SETUP) },
@@ -1742,27 +1763,6 @@ fun AndCodeApp(
                                 microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                         )
-
-                        composable(ROUTE_USAGE) {
-                            val usageViewModel: UsageViewModel =
-                                viewModel(
-                                    factory =
-                                        ViewModelFactory {
-                                            UsageViewModel(
-                                                repository = app.usage,
-                                                activeChats = { app.catalogRepository.allSessions.value },
-                                            )
-                                        },
-                                )
-                            val usageState by usageViewModel.state.collectAsState()
-                            UsageScreen(
-                                state = usageState,
-                                onRangeChange = usageViewModel::setRange,
-                                onRefresh = usageViewModel::reload,
-                                onOpenChat = { row -> openSessionInChat(row.ref.session.id, row.ref.session.title, row.ref.runtimeId) },
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
 
                         composable(ROUTE_SCHEDULES) {
                             ScheduleListScreen(
