@@ -882,7 +882,7 @@ fun ChatHomeScreen(
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             SessionToolsPanel(
-                state = sessionTools,
+                state = sessionTools.copy(usage = state.sessionUsage),
                 actions = sessionToolsActions,
                 onClose = { showSidePanel = false },
             )

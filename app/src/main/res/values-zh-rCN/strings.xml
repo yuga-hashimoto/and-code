@@ -1269,6 +1269,9 @@
     <string name="file_edit_error_generic">无法编辑文件。</string>
     <string name="side_panel_tools_title">工具</string>
     <string name="side_panel_close">关闭工具</string>
+    <string name="chat_usage_title">此聊天的用量</string>
+    <string name="chat_usage_tokens">输入 %1$s · 输出 %2$s</string>
+    <string name="chat_usage_cached">其中 %1$s 来自缓存</string>
     <string name="side_panel_preview_not_running">服务器未运行</string>
     <string name="side_panel_terminal_title">终端</string>
     <string name="guest_browser_control_user">由你控制</string>

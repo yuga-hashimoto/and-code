@@ -115,6 +115,23 @@ class ClaudeCodeRuntime(
     }
 
     /**
+     * The last running cost total Claude Code reported per session. A resumed process reports the
+     * conversation's earlier spend in its first total, so the parser needs this to tell a turn's own
+     * cost from what came before.
+     */
+    private val costTotalsFile = File(runtimeDirectory, "claude-cost-totals.json")
+    private val costTotals: MutableMap<String, Double> =
+        runCatching { json.decodeFromString<Map<String, Double>>(costTotalsFile.readText()).toMutableMap() }
+            .getOrDefault(mutableMapOf())
+
+    private fun persistCostTotals() {
+        runCatching {
+            costTotalsFile.parentFile?.mkdirs()
+            costTotalsFile.writeText(json.encodeToString(MapSerializer(String.serializer(), Double.serializer()), costTotals.toMap()))
+        }
+    }
+
+    /**
      * The plan Claude is working to, per session.
      *
      * Claude Code has no endpoint for this, but every TodoWrite call carries the whole list, so the
@@ -418,6 +435,7 @@ class ClaudeCodeRuntime(
         stop(sessionId)
         resumeIds.remove(sessionId)
         persistResumeIds()
+        if (costTotals.remove(sessionId) != null) persistCostTotals()
         todos.remove(sessionId)
         messageStore.remove(sessionId)
     }
@@ -478,7 +496,16 @@ class ClaudeCodeRuntime(
                 }
                 .start()
 
-        val parser = ClaudeStreamJsonParser(sessionId, json, messages)
+        // The same test the launch arguments make: a chat that has run before is resumed, and its
+        // first reported total includes what it spent before.
+        val resumed = resumeIds[sessionId] != null || messageStore.list(sessionId).isNotEmpty()
+        val parser =
+            ClaudeStreamJsonParser(
+                sessionId,
+                json,
+                messages,
+                costBaseline = if (resumed) synchronized(this) { costTotals[sessionId] } else 0.0,
+            )
         val requestedModel = model
         val readerJob =
             scope.launch {
@@ -647,6 +674,14 @@ class ClaudeCodeRuntime(
             }
         }
         if (requestedModel != null) parsed.resolvedModel?.let { rememberResolvedModel(requestedModel, it) }
+        parsed.costTotal?.let { total ->
+            synchronized(this) {
+                if (costTotals[sessionId] != total) {
+                    costTotals[sessionId] = total
+                    persistCostTotals()
+                }
+            }
+        }
         parsed.todos?.let { synchronized(this) { todos[sessionId] = it } }
         parsed.slashCommands?.let { synchronized(this) { announcedCommands = it } }
         parsed.skills?.let { synchronized(this) { announcedSkills = it } }

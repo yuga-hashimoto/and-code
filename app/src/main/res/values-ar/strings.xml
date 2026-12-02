@@ -1284,6 +1284,9 @@
     <string name="file_edit_error_generic">تعذر تحرير الملف.</string>
     <string name="side_panel_tools_title">الأدوات</string>
     <string name="side_panel_close">إغلاق الأدوات</string>
+    <string name="chat_usage_title">الاستهلاك في هذه المحادثة</string>
+    <string name="chat_usage_tokens">%1$s دخل · %2$s خرج</string>
+    <string name="chat_usage_cached">%1$s من ذاكرة التخزين المؤقت</string>
     <string name="side_panel_preview_not_running">الخادم لا يعمل</string>
     <string name="side_panel_terminal_title">الطرفية</string>
     <string name="guest_browser_control_user">أنت تتحكم الآن</string>

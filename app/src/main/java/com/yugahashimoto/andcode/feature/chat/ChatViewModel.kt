@@ -534,6 +534,8 @@ data class ChatUiState(
     val partialText: String = "",
     val autoAcceptPermissions: Boolean = false,
     val contextTokensUsed: Long = 0L,
+    /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
+    val sessionUsage: SessionUsage? = null,
     val selectedVariant: String? = null,
     /**
      * Whether the selected model offers Codex's fast service tier. Only Codex sets this, and only
@@ -1108,9 +1110,16 @@ class ChatViewModel(
                             message.info.tokens?.contextUsed
                                 ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
                         }
-                latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
-            }.onSuccess { used ->
-                _uiState.update { it.copy(contextTokensUsed = used) }
+                val used = latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
+                used to summarizeSessionUsage(messages)
+            }.onSuccess { (used, usage) ->
+                _uiState.update {
+                    it.copy(
+                        contextTokensUsed = used,
+                        // Only onto the chat it was read for: a slow read must not give another chat these totals.
+                        sessionUsage = if (it.sessionId == sessionId) usage else it.sessionUsage,
+                    )
+                }
             }
         }
     }
@@ -1144,7 +1153,14 @@ class ChatViewModel(
         if (switchingSession) pendingInterrupts.clear()
         // The composer is moving to another chat, so a preset chosen for the one it is leaving -
         // which never got a session to record it on - stops applying here.
-        _uiState.update { it.copy(chatGeneration = it.chatGeneration + 1, draftSystemPrompt = null) }
+        _uiState.update {
+            it.copy(
+                chatGeneration = it.chatGeneration + 1,
+                draftSystemPrompt = null,
+                // Another chat's totals until this one's are read would be wrong, not just stale.
+                sessionUsage = if (switchingSession) null else it.sessionUsage,
+            )
+        }
         streamedParts.clear()
         messageRoles.clear()
         // Opening the chat is an explicit act of attention, so questions the user hid earlier are
@@ -1334,6 +1350,7 @@ class ChatViewModel(
             it.copy(
                 chatGeneration = it.chatGeneration + 1,
                 draftSystemPrompt = null,
+                sessionUsage = null,
                 sessionId = null,
                 sessionTitle = "",
                 parentSession = null,
