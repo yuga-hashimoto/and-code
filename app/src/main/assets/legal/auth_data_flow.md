@@ -118,8 +118,14 @@ that implement each flow, not from how the feature is expected to behave.
   `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
   (`claude --print --input-format stream-json --output-format stream-json --verbose
   --no-session-persistence --strict-mcp-config --settings '{"disableAllHooks":true}'`), sends it one
-  `initialize` control request, and ends it once the answer arrives, or after 60 seconds. AndCode
-  sends no prompt and asks for no session to be saved.
+  `initialize` control request, and then asks for the model list again (`list_models`) every half
+  second, up to six times, because models your account adds can arrive after the first answer. It
+  uses the first answer that differs from the `initialize` list. If none does, if the CLI rejects the
+  request, or if it gives no answer within 2 seconds after the sixth request, it uses the
+  `initialize` list. The CLI is ended once the list is settled, and in any case after 60 seconds.
+  The extra requests go to the CLI process only: AndCode makes no network request of its own for
+  them, and the CLI asks for your account's models when it starts, whether or not AndCode waits for
+  the answer. AndCode sends no prompt and asks for no session to be saved.
   - **When:** after a sign-in made in the app, and after an install or update started from Claude
     Code's own controls (**Settings → Agents → Claude Code**, or the setup guide when no other agent
     is selected). It also runs when the saved list is missing, is 6 hours old or older, or the
