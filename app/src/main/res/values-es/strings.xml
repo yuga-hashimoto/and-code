@@ -35,6 +35,12 @@
     <string name="stop_run">Detener</string>
     <string name="thinking">Pensando…</string>
     <string name="chat_reconnecting">Se interrumpió la conexión con el entorno. Reconectando…</string>
+    <string name="chat_welcome_title">¿En qué trabajamos?</string>
+    <string name="chat_welcome_subtitle">Pregunta sobre el código, corrige un error o empieza algo nuevo.</string>
+    <string name="chat_suggest_explain">Explica cómo está estructurado este proyecto</string>
+    <string name="chat_suggest_fix">Encuentra y corrige un error</string>
+    <string name="chat_suggest_tests">Escribe pruebas para el código que cambié</string>
+    <string name="chat_suggest_review">Revisa mis cambios sin confirmar</string>
     <string name="processing">Procesando…</string>
     <string name="model">Modelo</string>
     <string name="agent">Agente</string>
@@ -538,6 +544,9 @@
 
     <string name="onboarding_welcome_title">Bienvenido a %1$s</string>
     <string name="onboarding_subtitle">Escribe, corrige y entiende código. Para empezar, solo elige una ruta de ejecución.</string>
+    <string name="onboarding_feature_agents">Ejecuta Claude Code, Codex, OpenCode o Antigravity en tu teléfono</string>
+    <string name="onboarding_feature_anywhere">Aprueba las llamadas a herramientas desde las notificaciones</string>
+    <string name="onboarding_feature_review">Consulta qué cambió cada respuesta, archivo por archivo</string>
     <string name="onboarding_recommended_badge">Recomendado</string>
     <string name="onboarding_android_title">Empezar con este Android</string>
     <string name="onboarding_android_desc">Ejecute un agente de programación directamente en este dispositivo.</string>
@@ -724,6 +733,8 @@
     <string name="split_view">Dividido</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">Tema de sintaxis</string>
+    <string name="haptics_row">Respuesta háptica</string>
+    <string name="haptics_row_description">Vibra suavemente al enviar, aprobar, guardar, fijar y mantener pulsado</string>
     <string name="syntax_theme_dialog_title">Elegir tema de sintaxis</string>
     <string name="usage_row">Uso</string>
     <string name="font_size_dialog_title">Tamaño de fuente</string>
@@ -798,12 +809,10 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
-    <string name="cd_voice_setting">Voice setting</string>
     <string name="cd_settings_section">Settings section</string>
     <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
@@ -1295,4 +1304,33 @@
     <string name="rate_limit_resets_at">Se restablece %1$s</string>
     <string name="rate_limit_empty_refreshable">Aún no hay datos de uso. Pulsa actualizar para comprobar.</string>
     <string name="rate_limit_empty_passive">El uso se actualiza automáticamente tras enviar un mensaje.</string>
+    <plurals name="message_search_progress">
+        <item quantity="one">Chats buscados: %1$d de %2$d</item>
+        <item quantity="many">Chats buscados: %1$d de %2$d</item>
+        <item quantity="other">Chats buscados: %1$d de %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">Buscar «%1$s» en los mensajes</string>
+    <string name="message_search_empty_body">Busca palabras en lo que escribiste tú y los agentes, en los chats de todos los agentes, no solo en sus títulos.</string>
+    <string name="message_search_empty_title">Buscar en todos los chats</string>
+    <string name="message_search_hint">Buscar en todos los chats</string>
+    <string name="message_search_match_count">Coincidencias: %1$d</string>
+    <string name="message_search_no_results_body">Ningún chat contiene ese texto. Prueba con otras palabras.</string>
+    <string name="message_search_no_results_title">Sin coincidencias</string>
+    <string name="inbox_empty_body">Aquí se reúnen las aprobaciones, los chats en curso y los que terminaron mientras no estabas, de todos los agentes.</string>
+    <string name="inbox_empty_title">Todo al día</string>
+    <string name="inbox_failed_approval">No se pudo enviar tu respuesta. Inténtalo de nuevo desde el chat.</string>
+    <string name="inbox_failed_reply">No se pudo enviar la respuesta.</string>
+    <string name="inbox_failed_stop">No se pudo detener la ejecución.</string>
+    <string name="inbox_finished">Terminados</string>
+    <string name="inbox_mark_all_read">Marcar todo como leído</string>
+    <string name="inbox_mark_read">Marcar como leído</string>
+    <string name="inbox_needs_you">Te necesita</string>
+    <string name="inbox_open_to_reply">Abrir el chat para responder</string>
+    <string name="inbox_reply">Responder</string>
+    <string name="inbox_reply_hint">Responder a este chat</string>
+    <string name="inbox_running">En curso</string>
+    <string name="inbox_sending">Enviando…</string>
+    <string name="inbox_title">Bandeja</string>
+    <string name="inbox_working">Trabajando…</string>
+    <string name="inbox_row_description">Bandeja. Esperándote: %1$d. En curso: %2$d.</string>
 </resources>

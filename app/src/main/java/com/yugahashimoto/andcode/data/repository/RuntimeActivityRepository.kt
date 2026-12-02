@@ -422,6 +422,9 @@ class RuntimeActivityRepository(
         onPermissionResolved?.invoke(permissionId)
     }
 
+    /** The chat that started [sessionId], as the event stream has told it; null when it is a chat of its own or not known yet. */
+    fun parentOf(sessionId: String): String? = synchronized(parentLock) { parentIds[sessionId] }
+
     fun markSessionRead(sessionId: String) {
         mutableState.update { current ->
             current.copy(completedSessionIds = current.completedSessionIds - sessionId)

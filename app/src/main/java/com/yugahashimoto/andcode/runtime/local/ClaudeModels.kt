@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /**
- * One model entry returned by Claude Code's stream-json `initialize` control response.
+ * One model entry returned by Claude Code's stream-json `initialize` or `list_models` control response.
  *
  * Only the model fields are kept; the `account` block of the same response is never parsed or
  * persisted.
@@ -54,7 +54,33 @@ object ClaudeModels {
     const val INITIALIZE_REQUEST_JSON =
         """{"type":"control_request","request_id":"$INITIALIZE_REQUEST_ID","request":{"subtype":"initialize"}}"""
 
-    /** Arguments for a non-persistent stream-json session used only to query `initialize`. */
+    /** Request ids of the `list_models` polls; anything else on stdout is unrelated. */
+    const val LIST_MODELS_REQUEST_ID_PREFIX = "list-"
+
+    /** How many `list_models` polls one lookup sends; the account fetch usually finishes in a few. */
+    const val LIST_MODELS_POLL_COUNT = 6
+
+    /** Spacing between `list_models` polls, so the CLI's own account fetch has time to land. */
+    const val LIST_MODELS_POLL_INTERVAL_MILLIS = 500L
+
+    /** How long the CLI is kept alive after the last poll before its stdin is closed. */
+    const val LIST_MODELS_GRACE_MILLIS = 2_000L
+
+    /** Stream-json control request that asks a live CLI process for its current model list. */
+    fun listModelsRequestJson(poll: Int): String =
+        """{"type":"control_request","request_id":"$LIST_MODELS_REQUEST_ID_PREFIX$poll","request":{"subtype":"list_models"}}"""
+
+    /**
+     * Arguments for a non-persistent stream-json session used only to query `initialize`.
+     *
+     * The app starts this by itself in the background, so it must not run the user's or the
+     * project's hooks or start their MCP servers: `--strict-mcp-config` with no `--mcp-config` leaves
+     * out the configured MCP servers, and `disableAllHooks`, passed with `--settings` so that no
+     * user, project or local settings file outranks it, turns the hooks off. Administrator-managed
+     * settings still outrank both. The settings files are still read, because a provider's `env` and
+     * `apiKeyHelper` live there; do not add `--setting-sources`, `--bare` or `--restricted`.
+     * `--safe-mode` would also stop both, but only CLIs from 2.1.169 on have it.
+     */
     val INITIALIZE_CLI_ARGS: List<String> =
         listOf(
             "--print",
@@ -64,6 +90,9 @@ object ClaudeModels {
             "stream-json",
             "--verbose",
             "--no-session-persistence",
+            "--strict-mcp-config",
+            "--settings",
+            """{"disableAllHooks":true}""",
         )
 
     private val defaultJson =
@@ -72,9 +101,12 @@ object ClaudeModels {
             isLenient = true
         }
 
-    /** Outcome of inspecting one stdout line while waiting for the `initialize` control response. */
+    /**
+     * Outcome of inspecting one stdout line while waiting for an `initialize` or `list_models`
+     * control response.
+     */
     sealed interface InitializeLineResult {
-        /** Line is unrelated (e.g. a system hook event or blank line); keep reading. */
+        /** Line is unrelated (e.g. a system hook event, a blank line or another request id); keep reading. */
         data object Ignored : InitializeLineResult
 
         /** Matching `control_response` succeeded with the account's available models. */
@@ -94,12 +126,29 @@ object ClaudeModels {
         line: String,
         requestId: String = INITIALIZE_REQUEST_ID,
         json: Json = defaultJson,
+    ): InitializeLineResult = parseResponseLine(line, json) { it == requestId }
+
+    /**
+     * Parses one stdout line from Claude Code's stream-json `list_models` exchange.
+     *
+     * Answers [InitializeLineResult.Ignored] unless the response is a `control_response` carrying a
+     * [LIST_MODELS_REQUEST_ID_PREFIX] request id; never inspects or includes the `account` block.
+     */
+    fun parseListModelsResponseLine(
+        line: String,
+        json: Json = defaultJson,
+    ): InitializeLineResult = parseResponseLine(line, json) { it != null && it.startsWith(LIST_MODELS_REQUEST_ID_PREFIX) }
+
+    private fun parseResponseLine(
+        line: String,
+        json: Json,
+        matchesRequestId: (String?) -> Boolean,
     ): InitializeLineResult {
         if (line.isBlank()) return InitializeLineResult.Ignored
         val root = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return InitializeLineResult.Ignored
         if (root.string("type") != "control_response") return InitializeLineResult.Ignored
         val outer = root["response"] as? JsonObject ?: return InitializeLineResult.Failed("missing response object")
-        if (outer.string("request_id") != requestId) return InitializeLineResult.Ignored
+        if (!matchesRequestId(outer.string("request_id"))) return InitializeLineResult.Ignored
         val subtype = outer.string("subtype")
         if (subtype != "success") return InitializeLineResult.Failed("control_response subtype=$subtype")
         val payload = outer["response"] as? JsonObject ?: return InitializeLineResult.Failed("missing response payload")

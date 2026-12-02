@@ -106,12 +106,16 @@ import com.yugahashimoto.andcode.feature.chat.buildHandoffPrompt
 import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
+import com.yugahashimoto.andcode.feature.inbox.InboxScreen
+import com.yugahashimoto.andcode.feature.inbox.InboxViewModel
 import com.yugahashimoto.andcode.feature.onboarding.AndroidSetupScreen
 import com.yugahashimoto.andcode.feature.onboarding.OnboardingChoiceScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleEditorScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleListScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleRunsScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleViewModel
+import com.yugahashimoto.andcode.feature.search.MessageSearchScreen
+import com.yugahashimoto.andcode.feature.search.MessageSearchViewModel
 import com.yugahashimoto.andcode.feature.settings.CodexSignInActions
 import com.yugahashimoto.andcode.feature.settings.CodexSignInViewModel
 import com.yugahashimoto.andcode.feature.settings.DiagnosticsSheet
@@ -133,10 +137,12 @@ import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ONBOARDING
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_REMOTE_CONNECTION
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULE_EDIT
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_SEARCH
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_AGENT_CODEX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_PROVIDERS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_WORKSPACES
@@ -222,6 +228,10 @@ fun AndCodeApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     var pendingSession by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // What was typed in the drawer's search when "Search messages" was tapped; the search screen
+    // starts on it.
+    var pendingSearchQuery by remember { mutableStateOf("") }
     var pendingHandoffPrompt by remember { mutableStateOf<Pair<String, String>?>(null) }
     // A handoff waits for the model sheet to close: the runtime and the model are chosen in the
     // same sheet, and sending the moment the runtime changes would use whichever model happened
@@ -997,6 +1007,7 @@ fun AndCodeApp(
                             }.awaitAll()
                         }
                     removalFailure(kind, results)?.let { throw it }
+                    app.messageSearch.forget(id)
                     app.catalogRepository.refreshSessionsOnly()
                     // refreshSessionsOnly() only launches the refresh, so keep the row hidden
                     // until the catalog really drops it (or the wait times out).
@@ -1013,6 +1024,23 @@ fun AndCodeApp(
             )
         }
     val pendingRemovals by removals.pending.collectAsState()
+
+    // App-wide rather than per screen: the drawer shows its counts on every route.
+    val inboxViewModel: InboxViewModel =
+        viewModel(
+            key = "inbox",
+            factory =
+                ViewModelFactory {
+                    InboxViewModel(
+                        catalog = app.catalogRepository,
+                        activity = app.activityRepository,
+                        registry = app.runtimeRegistry,
+                        onStopped = app.notifications::cancelStalled,
+                    )
+                },
+        )
+    LaunchedEffect(pendingRemovals) { inboxViewModel.setHidden(pendingRemovals) }
+    val inboxState by inboxViewModel.state.collectAsState()
 
     // Every runtime's chats, not just the selected one's: switching agent used to look like the
     // history had been wiped. Each row carries the runtime that owns it so opening one can switch.
@@ -1237,6 +1265,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1251,6 +1280,7 @@ fun AndCodeApp(
                                             }
                                         }.awaitAll()
                                     }
+                                    sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
                                 }
@@ -1260,6 +1290,13 @@ fun AndCodeApp(
                                 collapsedSections = toggledSection(collapsedSections, section)
                             },
                             onSetPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
+                            onSearchMessages = { query ->
+                                closeDrawer()
+                                pendingSearchQuery = query
+                                navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
+                            },
+                            inboxWaiting = inboxState.content.needsYou,
+                            inboxRunning = inboxState.content.running.size,
                             drawerOpen = drawerState.isOpen,
                         )
                     }
@@ -1739,6 +1776,51 @@ fun AndCodeApp(
                                 microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                         )
+
+                        composable(ROUTE_INBOX) {
+                            InboxScreen(
+                                state = inboxState,
+                                relativeTime = { relativeTimeLabel(context, it) },
+                                onOpen = { chat -> openSessionInChat(chat.sessionId, chat.title, chat.runtimeId) },
+                                onRespond = { approval, response, remember ->
+                                    inboxViewModel.respond(approval.request, response, remember)
+                                },
+                                onStop = inboxViewModel::stop,
+                                onReply = inboxViewModel::reply,
+                                onMarkRead = inboxViewModel::markRead,
+                                onMarkAllRead = inboxViewModel::markAllRead,
+                                onConsumeFailure = inboxViewModel::consumeFailure,
+                                onReplyFailureHandled = { chat -> inboxViewModel.consumeReplyFailure(chat.sessionId) },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(ROUTE_SEARCH) {
+                            val searchViewModel: MessageSearchViewModel =
+                                viewModel(
+                                    factory =
+                                        ViewModelFactory {
+                                            MessageSearchViewModel(
+                                                repository = app.messageSearch,
+                                                activeChats = {
+                                                    // A chat waiting on the drawer's Undo is as good as gone.
+                                                    val hidden = removals.pending.value
+                                                    app.catalogRepository.allSessions.value.filterNot { it.session.id in hidden }
+                                                },
+                                                initialQuery = pendingSearchQuery,
+                                            )
+                                        },
+                                )
+                            val searchState by searchViewModel.state.collectAsState()
+                            MessageSearchScreen(
+                                state = searchState,
+                                onQueryChange = searchViewModel::setQuery,
+                                onOpen = { hit ->
+                                    openSessionInChat(hit.ref.session.id, hit.ref.session.title, hit.ref.runtimeId)
+                                },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
 
                         composable(ROUTE_SCHEDULES) {
                             ScheduleListScreen(

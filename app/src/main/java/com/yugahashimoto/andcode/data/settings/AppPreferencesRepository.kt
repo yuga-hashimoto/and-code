@@ -34,6 +34,7 @@ data class AppPreferences(
     val wakeWordSensitivity: Float = 0.7f,
     val wakeWordModelLanguage: String? = null,
     val autoAcceptPermissions: Boolean = false,
+    val hapticsEnabled: Boolean = true,
     val favoriteModelKeys: Set<String> = emptySet(),
     val pinnedSessionIds: Set<String> = emptySet(),
     val recentModelKeys: List<String> = emptyList(),
@@ -90,6 +91,7 @@ class AppPreferencesRepository(
                 wakeWordSensitivity = settings.wakeWordSensitivity,
                 wakeWordModelLanguage = settings.wakeWordModelLanguage,
                 autoAcceptPermissions = settings.autoAcceptPermissions,
+                hapticsEnabled = settings.hapticsEnabled,
                 favoriteModelKeys = settings.favoriteModelKeys,
                 pinnedSessionIds = settings.pinnedSessionIds,
                 recentModelKeys = settings.recentModelKeys,
@@ -258,6 +260,11 @@ class AppPreferencesRepository(
     fun setAutoAcceptPermissions(enabled: Boolean) {
         settings.autoAcceptPermissions = enabled
         mutableState.update { it.copy(autoAcceptPermissions = enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        settings.hapticsEnabled = enabled
+        mutableState.update { it.copy(hapticsEnabled = enabled) }
     }
 
     fun toggleFavoriteModel(
