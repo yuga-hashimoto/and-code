@@ -54,8 +54,10 @@ that implement each flow, not from how the feature is expected to behave.
 - **What AndCode reads:** session/message/tool-call data over OpenCode's REST/SSE API, so it can
   render the chat UI, and the provider list/connection status.
 - **What AndCode does not read:** the contents of an already-existing `auth.json` beyond what it
-  needs to merge in the managed provider keys from path 1 above; for a remote server, AndCode never
-  reads that server's on-disk credential files at all.
+  needs to merge in the managed provider keys from path 1 above (it also
+  [copies the file, or shows it to you](#credential-files-rebuilds-and-file-browsing), without
+  parsing it); for a remote server, AndCode does not open that server's on-disk credential files on
+  its own, though if you browse to one in the file browser it shows what the server returns.
 - **Prompt/response data flow:** typed directly between the Android app and the OpenCode server
   (local loopback or your remote host) over HTTP/SSE; from there, OpenCode talks to whatever model
   provider you configured. No AndCode-operated server is in this path.
@@ -95,16 +97,19 @@ that implement each flow, not from how the feature is expected to behave.
   needs the underlying OAuth token to do this.
 - **Where the OAuth token is stored:** entirely inside the Claude Code CLI's own credential store,
   inside the on-device Alpine rootfs, written by the CLI itself the same way it would be on any
-  Linux machine. AndCode's code does not read, parse, or copy this file. For the model list lookup
-  below it checks only whether `root/.claude/.credentials.json` exists and when it was last
-  modified.
+  Linux machine. AndCode's code does not parse this file or use what is in it. For the model list
+  lookup below it checks only whether `root/.claude/.credentials.json` exists and when it was last
+  modified. The app does copy the file when it rebuilds the Linux environment, and its file browser
+  can show it — see
+  [Credential files: rebuilds and file browsing](#credential-files-rebuilds-and-file-browsing).
 - **What AndCode reads:** the CLI's terminal output (to detect the sign-in URL, confirmation code
   prompt, and success/failure), the result of `claude auth status --text` to display which
   account is signed in (`signedInAccount()`), and the model entries returned by the model list
   lookup.
-- **What AndCode does not read:** the token file's contents, or any request Claude Code itself makes
-  to Anthropic once sign-in is complete. The model list answer also carries account details;
-  AndCode takes only the model entries and does not use, save, or log those details.
+- **What AndCode does not read:** the token file's contents (other than as bytes it
+  [copies or shows you](#credential-files-rebuilds-and-file-browsing)), or any request Claude Code
+  itself makes to Anthropic once sign-in is complete. The model list answer also carries account
+  details; AndCode takes only the model entries and does not use, save, or log those details.
 - **Prompt/response data flow:** once signed in, Claude Code is driven per-session as a child process
   in streaming-JSON mode; prompts and the file/tool context they need go from that process directly
   to Anthropic (or your configured provider), and responses stream back to AndCode's chat UI over
@@ -170,7 +175,9 @@ that implement each flow, not from how the feature is expected to behave.
   `root/.gemini/antigravity-cli/antigravity-oauth-token` — written by the official CLI itself.
   AndCode's sign-out (`logout()`) deletes this file directly (it does not extract or read its
   contents first) because the interactive `/logout` TUI command proved unreliable to drive
-  automatically; this still only removes the local credential and copies nothing anywhere.
+  automatically; this still only removes the local credential and copies nothing anywhere. A
+  [rebuild of the Linux environment](#credential-files-rebuilds-and-file-browsing) does not carry
+  this file over, so you need to sign in again afterwards.
 - **What AndCode reads:** the CLI's TUI transcript (to detect the login chooser, the sign-in URL,
   and the awaiting-code state), and the output of `agy models` (used as an out-of-band signed-in
   check, since the CLI process stays running after a successful exchange rather than exiting).
@@ -214,13 +221,16 @@ that implement each flow, not from how the feature is expected to behave.
   stdin of `codex login --with-api-key`.
 - **Where the credential is stored:** inside Codex's own credential store under `CODEX_HOME`
   (`/root/.codex`) in the on-device Alpine rootfs, written by the CLI itself. AndCode's code does
-  not read, parse, or copy it. An API key typed into the dialog lives only in that dialog's
-  in-memory state until it is handed to `codex login`; it is not saved to
-  `EncryptedSharedPreferences`.
+  not parse it or use what is in it; the app does copy it when it rebuilds the Linux environment,
+  and its file browser can show it — see
+  [Credential files: rebuilds and file browsing](#credential-files-rebuilds-and-file-browsing). An
+  API key typed into the dialog lives only in that dialog's in-memory state until it is handed to
+  `codex login`; it is not saved to `EncryptedSharedPreferences`.
 - **What AndCode reads:** the JSON-RPC stream (threads, turns, items, the model list, approval
   requests), and the result of `account/read` only to tell whether an account is signed in.
-- **What AndCode does not read:** the credential file's contents, or the token exchange itself
-  (that happens entirely inside the `codex` process).
+- **What AndCode does not read:** the credential file's contents (other than as bytes it
+  [copies or shows you](#credential-files-rebuilds-and-file-browsing)), or the token exchange
+  itself (that happens entirely inside the `codex` process).
 - **Prompt/response data flow:** prompts and the file/tool context they need go from the `codex`
   process directly to OpenAI (or whichever provider the Codex CLI itself is configured for), and
   responses stream back to AndCode's chat UI over the same process's stdout. No AndCode-operated
@@ -228,6 +238,36 @@ that implement each flow, not from how the feature is expected to behave.
 - **Logout:** `logout()` runs `codex logout` inside the runtime — the official CLI's own sign-out,
   which removes the CLI's local credential.
 - **AndCode-owned server:** none.
+
+## Credential files: rebuilds and file browsing
+
+The agents keep their credential files inside the on-device Linux environments, in the app's
+private storage. Apart from merging its managed provider keys into OpenCode's `auth.json`, AndCode's
+code does not parse those files or use what is in them. (It does read and rewrite the agents'
+configuration files to manage MCP servers — `root/.claude.json`,
+`root/.config/opencode/opencode.json` and `root/.gemini/config/mcp_config.json` — and those can hold
+secrets of their own, such as an MCP server's environment variables or headers.) It does handle the
+credential files as files:
+
+- **Rebuilding the Linux environment.** **Settings → Local runtime → Repair and set up again**, and
+  any other install that goes through the full runtime installer (`LocalRuntimeInstaller.install`,
+  for example installing Antigravity), builds new Linux environments next to the current ones and
+  then swaps them in. Before the swap, the app copies the whole `/root` directory of the current
+  Alpine rootfs into the new one, so that you stay signed in. That includes Claude Code's
+  `root/.claude/.credentials.json`, Codex's files under `root/.codex` and OpenCode's
+  `root/.local/share/opencode/auth.json`. The copy is byte for byte and nothing in it is parsed. The
+  old environment is deleted after the swap. The copy is best effort: if it fails, the install still
+  goes on, and whatever was not copied is deleted with the old environment.
+- **Antigravity is not carried over.** The Debian rootfs's `/root` is not copied. The new Debian
+  rootfs starts without the sign-in token and the old one is deleted, so you have to sign in to
+  Antigravity again after a rebuild.
+- **Browsing files.** The app's file browser is not limited to the workspace: from any workspace you
+  can move up to `/` and into `/root`, and open whatever is there, credential files included. File
+  search and editing work only inside the selected workspace folder, so they can reach these files
+  when that folder contains them (for example `/root`). For Claude Code, Codex and Antigravity these
+  screens read the Alpine rootfs directly (`ClaudeWorkspaceFiles`), so Antigravity's token in the
+  Debian rootfs does not appear there. For OpenCode, listing, opening and search ask the OpenCode
+  server, while editing a file of the local runtime reads and writes it directly on the device.
 
 ## Release and update lookups
 
@@ -276,9 +316,14 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
 - AndCode does not run its own authentication server, token-issuing service, or API proxy for any
   of the four agents. Every browser hand-off is a plain Android `Intent.ACTION_VIEW`; every code
   submission writes into the *existing* CLI process's own stdin/PTY.
-- OAuth tokens for Claude Code, Codex and Antigravity never leave the rootfs they were written
-  into. They are not copied into Android `SharedPreferences`/`EncryptedSharedPreferences`, not sent
-  to a server, and not shared between agents (an Antigravity credential cannot be reused to
-  authenticate Claude Code, Codex or OpenCode, and vice versa).
+- AndCode does not take OAuth tokens for Claude Code, Codex or Antigravity out of the on-device
+  Linux environments: it does not copy them into Android
+  `SharedPreferences`/`EncryptedSharedPreferences`, send them to a server on its own, or hand one
+  agent's credential to another (an Antigravity credential cannot be reused to authenticate Claude
+  Code, Codex or OpenCode, and vice versa). They do not always stay in the rootfs they were written
+  into: a [rebuild](#credential-files-rebuilds-and-file-browsing) copies the Claude Code and Codex
+  files into the new Alpine rootfs. Claude Code, Codex and OpenCode also share that rootfs, so a
+  command run by one of them can reach another's credential file, subject to that agent's own
+  permission settings.
 - Full authorization URLs (which can carry a `code`/`state` query parameter) are not written to
   persistent logs; see `SecretRedaction.redactUrlQuery` and `AntigravityAuthParser.redact`.
