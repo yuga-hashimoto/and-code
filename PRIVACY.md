@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-02_
 
 This document describes what AndCode stores, what it sends off-device, and to whom. It describes
 the app as implemented in this repository, not aspirational behavior — where something is handled
@@ -21,9 +21,9 @@ you and the AI provider you configure.
   except when they are used to make the specific connection or API call they were entered for
   (e.g., the OpenCode connection password is sent only to the OpenCode server it authenticates to;
   the GitHub token is sent only to GitHub's API).
-- **Session/chat history, schedules, and workspace metadata** are stored locally in the app's own
-  storage (SQLite/local catalog) so sessions survive an app restart. Schedule definitions and run
-  history are stored in Keystore-backed `EncryptedSharedPreferences`.
+- **Session/chat history and workspace metadata** are stored locally in the app's own storage
+  (SQLite/local catalog) so sessions survive an app restart. Schedule definitions and run history
+  are stored separately, in Keystore-backed `EncryptedSharedPreferences`.
 - **Claude Code, Codex, and Antigravity credentials stay with their own CLIs.** Each official CLI
   manages its own OAuth/token storage inside the on-device Linux (Alpine) or Debian rootfs it runs
   in, which is part of the app's private storage — for example, Antigravity's guest token lives at
@@ -57,10 +57,19 @@ you and the AI provider you configure.
   (see §7 — this is not a guarantee of complete removal in every code path). `toString()` on the
   in-memory connection/credential data classes used in the codebase does not print secret fields in
   plain text.
-- When GitHub integration is enabled for the local runtime, the token is also made available to the
-  child CLI through its environment and is written to the runtime's `.git-credentials` file for Git
-  compatibility. Disconnect GitHub and delete the local runtime if immediate removal from all
-  runtime files is required.
+- There is no separate switch for "GitHub integration": while a GitHub token is stored, it is also
+  made available through their environment (`GH_TOKEN`) to the CLI processes of the local runtimes
+  (OpenCode, Claude Code, Codex, and Antigravity) and to the processes AndCode starts in a runtime
+  for startup commands and Git clones. In addition, each time the local OpenCode runtime starts with
+  a token stored, AndCode writes it to the `root/.git-credentials` file in the Alpine rootfs for Git
+  compatibility (and installs a small Git credential helper that reads it from the environment).
+  AndCode writes that file only when the OpenCode runtime starts, but it sits in the Alpine rootfs
+  that Claude Code and Codex also run in, so commands those agents run can read it. Disconnecting
+  GitHub clears the stored token and restarts the local runtime, which removes `.git-credentials`
+  and starts OpenCode without the token; if that restart does not happen or fails, the file is
+  removed the next time the local OpenCode runtime starts. Claude Code, Codex, and Antigravity
+  processes that are already running keep the token in their environment until they end. Delete the
+  local runtime if immediate removal from all runtime files is required.
 
 ## 3. Data sent to AI services you configure
 
@@ -170,10 +179,20 @@ release builds (`CrashReporter` in `core/diagnostics`). It:
 Firebase Analytics is available for anonymous app-open/session and runtime outcome metrics, and is
 governed by the same **disabled-by-default** opt-in as crash reporting. It does not receive prompts,
 source files, model responses, tokens, or workspace paths, and the advertising ID is not collected
-(`google_analytics_adid_collection_enabled=false`). The opt-in choice is stored locally and can be
-withdrawn in Settings.
+(`google_analytics_adid_collection_enabled=false`). As with Crashlytics, the Analytics SDK also
+collects some standard device/app data on its own, independent of the events AndCode's code sends
+explicitly — for example, device model, OS version, app version, and a Firebase app-instance
+identifier. See Firebase's own documentation for the current complete list, since AndCode's code
+does not control this baseline collection. The opt-in choice is stored locally and can be withdrawn
+in Settings.
 
-Crashlytics data is governed by Google's and Firebase's own privacy terms; see
+Only the `github` build flavor includes Firebase (Crashlytics and Analytics). That is the flavor of
+the release APKs on GitHub, which the project's self-hosted F-Droid repository also serves. The
+`fdroid` flavor — built for the official F-Droid catalog and also attached to GitHub releases as the
+`-fdroid-release.apk` asset — excludes Firebase entirely: its `CrashReporter` and
+`AnalyticsReporter` do nothing, so no crash reports or analytics are collected there.
+
+Crashlytics and Analytics data is governed by Google's and Firebase's own privacy terms; see
 [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md).
 
 ## 8. Scheduled tasks and background processing
@@ -190,7 +209,9 @@ agent/provider a manual chat message would; nothing about scheduling itself chan
 - **Sign out** of Claude Code, Codex, or Antigravity from their respective agent settings screens to
   remove their locally stored credentials (this deletes the token file inside that CLI's own rootfs).
 - **Disconnect** a provider or GitHub from **Settings → Providers** / **Settings → GitHub** to
-  remove the stored API key/token from `EncryptedSharedPreferences`.
+  remove the stored API key/token from `EncryptedSharedPreferences`. Disconnecting GitHub also
+  restarts the local runtime so it no longer receives the token; see §2 for what can remain in
+  processes that are already running and in runtime files.
 - **Delete a local runtime** from **Settings → Local runtime** to remove the on-device Linux/Debian
   rootfs and everything installed inside it, including agent credentials and installed packages.
 - **Uninstalling the app** removes all app-local storage, including encrypted preferences, cached
