@@ -845,8 +845,9 @@ class ClaudeCodeRuntime(
      * account can use.
      *
      * Runs with `--no-session-persistence` and closes stdin as soon as the matching
-     * `control_response` arrives so no turn or session file is created. Never logs raw response
-     * lines because the same payload carries the account block.
+     * `control_response` arrives so no turn or session file is created. Hooks and MCP servers stay
+     * off (see [ClaudeModels.INITIALIZE_CLI_ARGS]). Never logs raw response lines because the same
+     * payload carries the account block.
      */
     private fun fetchModelCatalog(): List<ClaudeModelInfo>? {
         val runtime = installedRuntimeProvider() ?: return null

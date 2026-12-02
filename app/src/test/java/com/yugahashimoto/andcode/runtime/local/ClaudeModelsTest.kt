@@ -6,6 +6,9 @@ import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -119,6 +122,37 @@ class ClaudeModelsTest {
                 json = json,
             )
         assertTrue(emptyResult is ClaudeModels.InitializeLineResult.Failed)
+    }
+
+    @Test
+    fun `the model list lookup starts no MCP server`() {
+        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
+
+        assertTrue("--strict-mcp-config" in arguments)
+        // Strict mode still starts whatever an explicit `--mcp-config` names, so none may be given.
+        assertTrue(arguments.none { it.startsWith("--mcp-config") })
+    }
+
+    @Test
+    fun `the model list lookup runs no hooks`() {
+        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
+
+        // `--settings` outranks user, project and local settings, so none of them can undo this.
+        val flag = arguments.indexOf("--settings")
+        assertTrue("--settings is missing", flag >= 0)
+        val settings = json.parseToJsonElement(arguments[flag + 1]).jsonObject
+        // The whole object: anything else added here would override the user's own settings.
+        assertEquals(JsonObject(mapOf("disableAllHooks" to JsonPrimitive(true))), settings)
+    }
+
+    @Test
+    fun `the model list lookup still reads the settings that configure the provider`() {
+        // The first three skip settings files, where a provider's `env` and `apiKeyHelper` live, or
+        // limit how the CLI signs in, so the lookup could list another account's models, or none.
+        // `--safe-mode` has neither problem, but only CLIs from 2.1.169 on have it.
+        val excluded = listOf("--setting-sources", "--bare", "--restricted", "--safe-mode")
+
+        assertEquals(emptyList<String>(), ClaudeModels.INITIALIZE_CLI_ARGS.filter { it.substringBefore('=') in excluded })
     }
 
     @Test

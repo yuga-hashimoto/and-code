@@ -93,8 +93,7 @@ Each provider's own privacy policy and terms of service apply to that traffic â€
 - **Not only during a chat.** Each CLI decides when to start or contact its configured servers, and
   that can happen outside a chat session. For example, OpenCode does so when the app loads its slash
   commands after connecting; opening the MCP servers screen for OpenCode or Claude Code makes it
-  check the configured servers; and the background Claude Code
-  [model list lookup](docs/AUTHENTICATION_AND_DATA_FLOW.md#claude-code) may start them too.
+  check the configured servers.
 - If you enable a non-default text-to-speech provider (OpenAI TTS or ElevenLabs, configured in
   **Settings â†’ Voice**) with your own API key, the text to be spoken is sent to that provider's API.
 

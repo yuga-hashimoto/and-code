@@ -117,8 +117,9 @@ that implement each flow, not from how the feature is expected to behave.
 - **Model list lookup:** so the model picker can offer the models your account can use,
   `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
   (`claude --print --input-format stream-json --output-format stream-json --verbose
-  --no-session-persistence`), sends it one `initialize` control request, and ends it once the answer
-  arrives, or after 60 seconds. AndCode sends no prompt and asks for no session to be saved.
+  --no-session-persistence --strict-mcp-config --settings '{"disableAllHooks":true}'`), sends it one
+  `initialize` control request, and ends it once the answer arrives, or after 60 seconds. AndCode
+  sends no prompt and asks for no session to be saved.
   - **When:** after a sign-in made in the app, and after an install or update started from Claude
     Code's own controls (**Settings → Agents → Claude Code**, or the setup guide when no other agent
     is selected). It also runs when the saved list is missing, is 6 hours old or older, or the
@@ -128,11 +129,18 @@ that implement each flow, not from how the feature is expected to behave.
     when its process starts without a screen (for example after a device restart, an app update or
     for a scheduled run). The lookup has no timer of its own, and a runtime install or reinstall
     that includes Claude Code does not start it by itself.
-  - **What the CLI does while it runs:** this is an ordinary CLI start, so the CLI applies its own
-    configuration. `SessionStart` hooks configured in the sandbox can run, configured MCP servers
-    (including the ones AndCode registers in `root/.claude.json`) may be started, and the CLI may
-    contact Anthropic (or your configured provider) even when you are signed out. AndCode passes no
-    flag to prevent this, and that network access is the CLI's own.
+  - **What the CLI does while it runs:** the last two flags are there so that this start does not
+    run your hooks or start your MCP servers. `disableAllHooks` turns off the hooks in your user,
+    project and local settings and in plugins. `--strict-mcp-config`, with no `--mcp-config` beside
+    it, leaves out the configured MCP servers, including the ones AndCode registers in
+    `root/.claude.json`, and the CLI connects to none of your claude.ai connectors. Hooks set by an
+    administrator's managed settings may still run: those in `/etc/claude-code` in the sandbox (which
+    AndCode does not create), and any your organization delivers to your account as server-managed
+    settings. With a managed MCP configuration (`managed-mcp.json`), the CLI can refuse
+    `--strict-mcp-config`, and the lookup then fails. The rest of the CLI's configuration applies as
+    usual: a provider set through `env` is used, and a configured `apiKeyHelper` command can run. The
+    CLI may contact Anthropic (or your configured provider) even when you are signed out, and that
+    network access is the CLI's own.
   - **What is saved:** the model entries (value, display name, description, resolved model id) go to
     `claude-models.json` in the app's private storage, with the time of the lookup and the sign-in
     file's modification time. The CLI's error output from the lookup is appended to
