@@ -469,7 +469,6 @@
     <string name="chat_message_placeholder">Message…</string>
     <string name="chat_attach">Attach file</string>
     <string name="chat_remove_attachment">Remove attachment</string>
-    <string name="chat_thinking_default">Thinking</string>
     <string name="chat_thinking_level_low">Low</string>
     <string name="chat_thinking_level_medium">Medium</string>
     <string name="chat_thinking_level_high">High</string>
@@ -479,13 +478,17 @@
     <string name="chat_thinking_level_minimal">Minimal</string>
     <string name="chat_thinking_level_ultra">Ultra</string>
     <string name="chat_fast_mode">Fast</string>
-    <string name="chat_system_prompt_default">Prompt</string>
     <string name="chat_mode_build">Build</string>
     <string name="chat_mode_plan">Plan</string>
     <string name="chat_agents_loading">Loading agents…</string>
     <string name="chat_agents_load_failed">Couldn\'t load agents. Tap to retry.</string>
     <string name="chat_mode_auto_accept">Auto accept</string>
-    <string name="chat_auto_accept_short">Auto</string>
+    <string name="run_settings_title">Run settings</string>
+    <string name="run_settings_auto_accept_caption">Approve permission prompts without asking</string>
+    <string name="run_settings_model_default">Model default</string>
+    <string name="run_settings_section_thinking">Thinking level</string>
+    <string name="run_settings_section_agent">Agent</string>
+    <string name="cd_run_settings">Open run settings</string>
     <string name="chat_token_speed">%1$s tok/s</string>
     <string name="github_git_operations">GitHub Git operations</string>
     <string name="github_not_connected">Not connected</string>
@@ -777,9 +780,7 @@
     <string name="cd_gallery">Gallery</string>
     <string name="cd_thinking">Thinking</string>
     <string name="cd_fast_mode">Fast mode</string>
-    <string name="cd_fast_mode_with_description">Fast mode: %1$s</string>
     <string name="cd_system_prompt">System prompt</string>
-    <string name="cd_agent_mode">Agent mode</string>
     <string name="cd_updating">Updating</string>
     <string name="cd_operation_result">Operation result</string>
     <string name="cd_check_update">Check for update</string>

@@ -481,7 +481,6 @@
     <string name="chat_message_placeholder">メッセージを送る…</string>
     <string name="chat_attach">ファイルを添付</string>
     <string name="chat_remove_attachment">添付を削除</string>
-    <string name="chat_thinking_default">思考</string>
     <string name="chat_thinking_level_low">低</string>
     <string name="chat_thinking_level_medium">中</string>
     <string name="chat_thinking_level_high">高</string>
@@ -491,13 +490,17 @@
     <string name="chat_thinking_level_minimal">最低</string>
     <string name="chat_thinking_level_ultra">Ultra</string>
     <string name="chat_fast_mode">高速</string>
-    <string name="chat_system_prompt_default">プロンプト</string>
     <string name="chat_mode_build">ビルド</string>
     <string name="chat_mode_plan">計画</string>
     <string name="chat_agents_loading">エージェントを読み込み中…</string>
     <string name="chat_agents_load_failed">エージェントを読み込めませんでした。タップして再試行。</string>
     <string name="chat_mode_auto_accept">自動承認</string>
-    <string name="chat_auto_accept_short">自動</string>
+    <string name="run_settings_title">実行設定</string>
+    <string name="run_settings_auto_accept_caption">権限リクエストを確認なしで承認します</string>
+    <string name="run_settings_model_default">モデルの既定値</string>
+    <string name="run_settings_section_thinking">思考レベル</string>
+    <string name="run_settings_section_agent">エージェント</string>
+    <string name="cd_run_settings">実行設定を開く</string>
     <string name="chat_token_speed">%1$s tok/s</string>
     <string name="github_git_operations">GitHub Git 操作</string>
     <string name="github_not_connected">未接続</string>
@@ -786,9 +789,7 @@
     <string name="cd_gallery">ギャラリー</string>
     <string name="cd_thinking">思考中</string>
     <string name="cd_fast_mode">高速モード</string>
-    <string name="cd_fast_mode_with_description">高速モード: %1$s</string>
     <string name="cd_system_prompt">システムプロンプト</string>
-    <string name="cd_agent_mode">エージェントモード</string>
     <string name="cd_updating">更新中</string>
     <string name="cd_operation_result">操作結果</string>
     <string name="cd_check_update">更新を確認</string>

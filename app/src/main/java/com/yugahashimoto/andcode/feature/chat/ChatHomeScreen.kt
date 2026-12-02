@@ -43,7 +43,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,7 +55,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -68,15 +66,11 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -129,9 +123,7 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -153,7 +145,6 @@ import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.RunRetry
-import com.yugahashimoto.andcode.core.api.defaultAgentName
 import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
 import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
@@ -174,7 +165,6 @@ import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.SystemPromptPreset
 import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
-import com.yugahashimoto.andcode.ui.components.systemPromptPresetLabel
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.delay
@@ -1674,6 +1664,7 @@ private fun ChatComposer(
     val input = inputValue.text
     val voiceActive = isListening || isSpeechProcessing
     var showAttachMenu by remember { mutableStateOf(false) }
+    var showRunSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val currentOnPasteImage by rememberUpdatedState(onPasteImage)
@@ -2006,6 +1997,60 @@ private fun ChatComposer(
             }
         }
         Spacer(Modifier.height(6.dp))
+        val runSettings =
+            RunSettings(
+                agents = agents,
+                selectedAgentId = selectedAgentId,
+                agentsLoading = agentsLoading,
+                permissionMode =
+                    when {
+                        // Claude Code has a single agent and decides permissions per session, so the
+                        // mode section selects the permission mode. Auto-accept is an OpenCode concept
+                        // and has no meaning here, so the sheet leaves it out.
+                        claudePermissionMode != null ->
+                            PermissionModeSelection(
+                                selectedId = claudePermissionMode.cliValue,
+                                selectedLabelRes = claudePermissionMode.labelRes,
+                                options = ClaudePermissionMode.entries.map { PermissionModeOption(it.cliValue, it.labelRes) },
+                                onSelect = { id -> onSelectClaudePermissionMode(ClaudePermissionMode.fromCliValue(id)) },
+                            )
+                        // Antigravity decides the same way. Its modes were once offered through the
+                        // agent chip, where the globally remembered agent id overrode the mode settings
+                        // chose; the choice now comes from - and goes back to - that same setting.
+                        antigravityPermissionMode != null ->
+                            PermissionModeSelection(
+                                selectedId = antigravityPermissionMode.cliValue,
+                                selectedLabelRes = antigravityPermissionMode.labelRes,
+                                options = AntigravityPermissionMode.entries.map { PermissionModeOption(it.cliValue, it.labelRes) },
+                                onSelect = { id -> onSelectAntigravityPermissionMode(AntigravityPermissionMode.fromCliValue(id)) },
+                            )
+                        else -> null
+                    },
+                supportsAutoAccept = supportsPermissions,
+                autoAccept = autoAcceptPermissions,
+                thinkingOptions = thinkingOptions,
+                selectedThinking = selectedVariant,
+                fastModeAvailable = fastModeAvailable,
+                fastModeEnabled = fastModeEnabled,
+                fastModeDescription = fastModeDescription,
+                systemPromptPresets = systemPromptPresets,
+                selectedSystemPromptId = selectedSystemPromptId,
+            )
+        if (showRunSettings) {
+            RunSettingsSheet(
+                settings = runSettings,
+                actions =
+                    RunSettingsActions(
+                        onSelectAgent = onSelectAgent,
+                        onRefreshAgents = onRefreshAgents,
+                        onToggleAutoAccept = onToggleAutoAccept,
+                        onSelectThinking = onSelectVariant,
+                        onToggleFastMode = onToggleFastMode,
+                        onSelectSystemPrompt = onSelectSystemPrompt,
+                    ),
+                onDismiss = { showRunSettings = false },
+            )
+        }
         Row(
             modifier =
                 Modifier
@@ -2015,9 +2060,8 @@ private fun ChatComposer(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
-                // Scrollable because the chips vary with the runtime: Claude Code shows permission,
-                // thinking and system-prompt chips plus the context meter, which no longer fits a narrow
-                // phone. None of the chips take a weight, so scrolling only affects overflow.
+                // Still scrollable: the run-settings chip names the mode and thinking level, and with
+                // the context meter and token speed beside it a narrow phone can run out of width.
                 modifier =
                     Modifier
                         .weight(1f)
@@ -2025,65 +2069,17 @@ private fun ChatComposer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (claudePermissionMode != null) {
-                    // Claude Code has a single agent and decides permissions per session, so the mode
-                    // chip selects the permission mode. Auto-accept is an OpenCode concept and has no
-                    // meaning here, so it is left out rather than shown as a dead toggle.
-                    PermissionModeChip(
-                        selectedLabel = claudePermissionMode.labelRes,
-                        options = ClaudePermissionMode.entries.map { PermissionModeOption(it.cliValue, it.labelRes) },
-                        onSelect = { id -> onSelectClaudePermissionMode(ClaudePermissionMode.fromCliValue(id)) },
-                    )
-                } else if (antigravityPermissionMode != null) {
-                    // Antigravity decides the same way. Its modes were once offered through the agent
-                    // chip below, where the globally remembered agent id overrode the mode settings
-                    // chose; the choice now comes from - and goes back to - that same setting.
-                    PermissionModeChip(
-                        selectedLabel = antigravityPermissionMode.labelRes,
-                        options = AntigravityPermissionMode.entries.map { PermissionModeOption(it.cliValue, it.labelRes) },
-                        onSelect = { id -> onSelectAntigravityPermissionMode(AntigravityPermissionMode.fromCliValue(id)) },
-                    )
-                } else {
-                    ModeChip(
-                        agents = agents,
-                        selectedAgentId = selectedAgentId,
-                        onSelect = onSelectAgent,
-                        onRefresh = onRefreshAgents,
-                        loading = agentsLoading,
-                    )
-                    // Auto-accept answers permission prompts, so it only means something on a runtime
-                    // that asks for permission. Antigravity decides permissions per invocation from its
-                    // mode flag and never raises a prompt, which made this a switch that did nothing.
-                    if (supportsPermissions) {
-                        AutoAcceptChip(
-                            enabled = autoAcceptPermissions,
-                            onToggle = onToggleAutoAccept,
-                        )
-                    }
-                }
-                if (thinkingOptions.isNotEmpty()) {
-                    ThinkingChip(
-                        options = thinkingOptions,
-                        selected = selectedVariant,
-                        onSelect = onSelectVariant,
-                    )
-                }
-                // Right after the effort chip: both decide how the model runs the next turn, so they
-                // read as a pair. Only a Codex model with a fast tier offers it.
-                if (fastModeAvailable) {
-                    FastModeChip(
-                        enabled = fastModeEnabled,
-                        description = fastModeDescription,
-                        onToggle = onToggleFastMode,
-                    )
-                }
-                if (systemPromptPresets.isNotEmpty()) {
-                    SystemPromptChip(
-                        presets = systemPromptPresets,
-                        selectedId = selectedSystemPromptId,
-                        onSelect = onSelectSystemPrompt,
-                    )
-                }
+                RunSettingsChip(
+                    settings = runSettings,
+                    onClick = {
+                        showRunSettings = true
+                        // Opening the sheet on an OpenCode runtime whose agents never loaded retries
+                        // the load, as tapping the old mode chip did.
+                        if (runSettings.permissionMode == null && agents.selectablePrimaryAgents().isEmpty() && !agentsLoading) {
+                            onRefreshAgents()
+                        }
+                    },
+                )
                 if (contextLimit > 0L) {
                     CompactContextMeter(
                         tokensUsed = contextTokensUsed,
@@ -2129,228 +2125,6 @@ private fun AttachButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ThinkingChip(
-    options: List<String>,
-    selected: String?,
-    onSelect: (String?) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            modifier =
-                Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .clickable(onClick = { expanded = true }),
-            shape = RoundedCornerShape(100.dp),
-            color =
-                if (selected != null) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-            contentColor =
-                if (selected != null) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Default.Psychology, contentDescription = stringResource(R.string.cd_thinking), modifier = Modifier.size(14.dp))
-                Text(
-                    selected?.let { thinkingLevelLabel(it) } ?: stringResource(R.string.chat_thinking_default),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.chat_thinking_default)) },
-                onClick = {
-                    onSelect(null)
-                    expanded = false
-                },
-            )
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(thinkingLevelLabel(option)) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * Turns Codex's fast service tier on or off for the turns that follow.
- *
- * A plain on/off pill in the same tokens as the thinking and auto-accept chips, so it reads as one
- * more setting on the row rather than a new kind of control. It carries switch semantics rather
- * than a click, so a screen reader also says whether it is on. The server's own wording for the
- * tier ("1.5x speed, increased usage") goes to the screen reader: a phone-width row has no room
- * for it.
- */
-@Composable
-private fun FastModeChip(
-    enabled: Boolean,
-    description: String?,
-    onToggle: (Boolean) -> Unit,
-) {
-    val containerColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-    val contentColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    Surface(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(100.dp))
-                .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle)
-                .testTag("chat-fast-mode"),
-        shape = RoundedCornerShape(100.dp),
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                Icons.Default.Bolt,
-                contentDescription =
-                    description
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { stringResource(R.string.cd_fast_mode_with_description, it) }
-                        ?: stringResource(R.string.cd_fast_mode),
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                stringResource(R.string.chat_fast_mode),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-/**
- * Switches the system-prompt preset this chat sends with, without leaving it.
- *
- * Per chat, not per turn: [com.yugahashimoto.andcode.runtime.local.ClaudeCodeTarget] keeps one
- * preset id on the session and reads it for every turn, so a switch holds for the rest of the
- * conversation until it is switched again - the same scope as the thinking and permission chips it
- * sits beside. Settings still manages the presets themselves (adding, editing, deleting); picking
- * one for the chat in front of you is a one-tap move from here.
- */
-@Composable
-private fun SystemPromptChip(
-    presets: List<SystemPromptPreset>,
-    selectedId: String?,
-    onSelect: (String?) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val selected = presets.firstOrNull { it.id == selectedId }
-    Box {
-        Surface(
-            modifier =
-                Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .clickable(onClick = { expanded = true }),
-            shape = RoundedCornerShape(100.dp),
-            color =
-                if (selected != null) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-            contentColor =
-                if (selected != null) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.cd_system_prompt), modifier = Modifier.size(14.dp))
-                Text(
-                    // A preset name is free text, so it is capped rather than allowed to push the
-                    // context meter off the row.
-                    text = selected?.let { systemPromptPresetLabel(it) } ?: stringResource(R.string.chat_system_prompt_default),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 96.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.system_prompt_none)) },
-                onClick = {
-                    onSelect(null)
-                    expanded = false
-                },
-            )
-            presets.forEach { preset ->
-                DropdownMenuItem(
-                    text = { Text(systemPromptPresetLabel(preset)) },
-                    onClick = {
-                        onSelect(preset.id)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * A model variant's display label for the thinking chip.
- *
- * Claude Code, Antigravity and Codex all offer reasoning-effort slugs ("low", "medium", "high",
- * plus Claude Code's and Codex's "xhigh" and "max"); those get their proper names ("Extra High",
- * "Max") instead of the raw slug, which used to make the CLI's highest level ("max") look like just
- * another word next to "xhigh" rather than the new top tier it is. Codex adds "ultra" above "max"
- * and "minimal" and "none" below "low"; "none" reads "Off", since the chip then names thinking
- * that is switched off, and a bare "None" would look like no choice was made. Any other provider's
- * variant id - OpenCode's own models offer different ones - falls back to capitalizing the raw
- * value, as before.
- */
-@Composable
-private fun thinkingLevelLabel(level: String): String =
-    when (level.lowercase()) {
-        "none" -> stringResource(R.string.chat_thinking_level_none)
-        "minimal" -> stringResource(R.string.chat_thinking_level_minimal)
-        "low" -> stringResource(R.string.chat_thinking_level_low)
-        "medium" -> stringResource(R.string.chat_thinking_level_medium)
-        "high" -> stringResource(R.string.chat_thinking_level_high)
-        "xhigh" -> stringResource(R.string.chat_thinking_level_xhigh)
-        "max" -> stringResource(R.string.chat_thinking_level_max)
-        "ultra" -> stringResource(R.string.chat_thinking_level_ultra)
-        else -> level.replaceFirstChar { it.uppercase() }
-    }
-
-@Composable
 private fun AttachmentTray(
     attachments: List<PromptAttachment>,
     onRemove: (Int) -> Unit,
@@ -2393,210 +2167,6 @@ private fun AttachmentTray(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ModeChip(
-    agents: List<OpenCodeAgent>,
-    selectedAgentId: String?,
-    onSelect: (String) -> Unit,
-    onRefresh: () -> Unit = {},
-    loading: Boolean = false,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    // Every primary agent the server reports is offered, not just build/plan: plugins such as
-    // oh-my-opencode-slim register their own primary (`orchestrator`), and hiding it left users
-    // unable to reach it. `agents` is normally narrowed upstream already; filtering again keeps
-    // subagents and OpenCode's internal compaction/title/summary agents out even if a caller
-    // passes the raw list.
-    val selectableAgents = agents.selectablePrimaryAgents()
-    // The selection is remembered across runtimes, so an id this runtime does not offer would
-    // otherwise label the chip with another agent's name. An empty list is not a licence to trust
-    // it either: that is exactly the state a stopped runtime is in.
-    val label =
-        selectedAgentId?.takeIf { id -> selectableAgents.any { it.name == id } }
-            ?: agents.defaultAgentName()
-            ?: "build"
-    Box {
-        Surface(
-            modifier =
-                Modifier
-                    .widthIn(max = 92.dp)
-                    .clickable(
-                        onClick = {
-                            expanded = true
-                            if (selectableAgents.isEmpty() && !loading) onRefresh()
-                        },
-                    )
-                    .testTag("chat-mode-chip"),
-            shape = RoundedCornerShape(100.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (loading && selectableAgents.isEmpty()) {
-                    val loadingDescription = stringResource(R.string.chat_agents_loading)
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp).semantics { contentDescription = loadingDescription },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        strokeWidth = 1.5.dp,
-                    )
-                } else {
-                    Icon(
-                        Icons.Outlined.Shield,
-                        contentDescription = stringResource(R.string.cd_agent_mode),
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = stringResource(R.string.cd_expand_dropdown),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (selectableAgents.isEmpty()) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                if (loading) R.string.chat_agents_loading else R.string.chat_agents_load_failed,
-                            ),
-                        )
-                    },
-                    onClick = onRefresh,
-                    enabled = !loading,
-                    modifier = if (loading) Modifier.testTag("chat-mode-loading") else Modifier,
-                )
-            }
-            selectableAgents.forEach { agent ->
-                DropdownMenuItem(
-                    text = { Text(agent.name) },
-                    onClick = {
-                        onSelect(agent.name)
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag("chat-mode-${agent.name}"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionModeChip(
-    selectedLabel: Int,
-    options: List<PermissionModeOption>,
-    onSelect: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            modifier =
-                Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .clickable(onClick = { expanded = true })
-                    .testTag("chat-permission-mode"),
-            shape = RoundedCornerShape(100.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    Icons.Outlined.VerifiedUser,
-                    contentDescription = stringResource(R.string.claude_permission_mode_label),
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    stringResource(selectedLabel),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = stringResource(R.string.cd_expand_dropdown),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onSelect(option.id)
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag("chat-permission-mode-${option.id}"),
-                )
-            }
-        }
-    }
-}
-
-/** One entry of the permission-mode chip, so the chip serves Claude Code and Antigravity alike. */
-private data class PermissionModeOption(val id: String, val labelRes: Int)
-
-@Composable
-private fun AutoAcceptChip(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
-    val containerColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-    val contentColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    Surface(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(100.dp))
-                .clickable(onClick = { onToggle(!enabled) })
-                .testTag("chat-auto-accept"),
-        shape = RoundedCornerShape(100.dp),
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                if (enabled) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser,
-                contentDescription = stringResource(R.string.chat_mode_auto_accept),
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                stringResource(R.string.chat_auto_accept_short),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
         }
     }
 }
