@@ -35,6 +35,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.ui.components.HapticEvent
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -62,6 +63,9 @@ fun AppDrawerContent(
     onToggleSection: (String) -> Unit = {},
     /** Opens the search across every chat's messages with what was typed in the drawer's search. */
     onSearchMessages: (String) -> Unit = {},
+    /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
+    inboxWaiting: Int = 0,
+    inboxRunning: Int = 0,
     drawerOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -166,6 +170,7 @@ fun AppDrawerContent(
                 }
 
                 NewChatRow(onClick = onNewChat)
+                InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
 
                 if (recentSessions.isNotEmpty()) {
                     DrawerSearchField(

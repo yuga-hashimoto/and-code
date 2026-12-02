@@ -106,6 +106,8 @@ import com.yugahashimoto.andcode.feature.chat.buildHandoffPrompt
 import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
+import com.yugahashimoto.andcode.feature.inbox.InboxScreen
+import com.yugahashimoto.andcode.feature.inbox.InboxViewModel
 import com.yugahashimoto.andcode.feature.onboarding.AndroidSetupScreen
 import com.yugahashimoto.andcode.feature.onboarding.OnboardingChoiceScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleEditorScreen
@@ -135,6 +137,7 @@ import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ONBOARDING
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_REMOTE_CONNECTION
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULES
@@ -1022,6 +1025,23 @@ fun AndCodeApp(
         }
     val pendingRemovals by removals.pending.collectAsState()
 
+    // App-wide rather than per screen: the drawer shows its counts on every route.
+    val inboxViewModel: InboxViewModel =
+        viewModel(
+            key = "inbox",
+            factory =
+                ViewModelFactory {
+                    InboxViewModel(
+                        catalog = app.catalogRepository,
+                        activity = app.activityRepository,
+                        registry = app.runtimeRegistry,
+                        onStopped = app.notifications::cancelStalled,
+                    )
+                },
+        )
+    LaunchedEffect(pendingRemovals) { inboxViewModel.setHidden(pendingRemovals) }
+    val inboxState by inboxViewModel.state.collectAsState()
+
     // Every runtime's chats, not just the selected one's: switching agent used to look like the
     // history had been wiped. Each row carries the runtime that owns it so opening one can switch.
     val allSessions by app.catalogRepository.allSessions.collectAsState()
@@ -1275,6 +1295,8 @@ fun AndCodeApp(
                                 pendingSearchQuery = query
                                 navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
                             },
+                            inboxWaiting = inboxState.content.needsYou,
+                            inboxRunning = inboxState.content.running.size,
                             drawerOpen = drawerState.isOpen,
                         )
                     }
@@ -1754,6 +1776,23 @@ fun AndCodeApp(
                                 microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
                         )
+
+                        composable(ROUTE_INBOX) {
+                            InboxScreen(
+                                state = inboxState,
+                                relativeTime = { relativeTimeLabel(context, it) },
+                                onOpen = { chat -> openSessionInChat(chat.sessionId, chat.title, chat.runtimeId) },
+                                onRespond = { approval, response, remember ->
+                                    inboxViewModel.respond(approval.request, response, remember)
+                                },
+                                onStop = inboxViewModel::stop,
+                                onReply = inboxViewModel::reply,
+                                onMarkRead = inboxViewModel::markRead,
+                                onMarkAllRead = inboxViewModel::markAllRead,
+                                onConsumeFailure = inboxViewModel::consumeFailure,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
 
                         composable(ROUTE_SEARCH) {
                             val searchViewModel: MessageSearchViewModel =
