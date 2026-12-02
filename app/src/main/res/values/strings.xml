@@ -1322,6 +1322,7 @@
     <string name="usage_range_week">7 days</string>
     <string name="usage_reading">Reading chats: %1$d of %2$d</string>
     <string name="usage_stat_cache">Cached</string>
+    <string name="usage_stat_none">No data</string>
     <string name="usage_stat_chats">Chats</string>
     <string name="usage_stat_daily">Per day</string>
     <string name="usage_stat_turns">Turns</string>

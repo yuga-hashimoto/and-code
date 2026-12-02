@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -97,6 +98,21 @@ class UsageRepositoryTest {
             assertEquals(3, remote.reads)
             remoteRepository.collect(listOf(ref("a", updated = 2))).last()
             assertEquals(4, remote.reads)
+        }
+
+    @Test
+    fun `agents that report no usage are not read, and a chat whose runtime is gone is unreadable`() =
+        runTest {
+            val target = FakeTarget("claude", messages)
+            val codexChat = RuntimeSessionRef("claude", LocalAgent.CODEX, OpenCodeSession(id = "a"))
+            val orphan = RuntimeSessionRef("gone", null, OpenCodeSession(id = "b"))
+
+            val result = UsageRepository(targets = { listOf(target) }).collect(listOf(codexChat, orphan)).last()
+
+            val byId = result.chats.associateBy { it.ref.session.id }
+            assertTrue(byId.getValue("a").untracked)
+            assertTrue(byId.getValue("b").unreadable)
+            assertEquals(0, target.reads)
         }
 
     private class FakeTarget(

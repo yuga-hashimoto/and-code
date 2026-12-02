@@ -1304,6 +1304,7 @@
     <string name="usage_range_week">7 dias</string>
     <string name="usage_reading">Lendo chats: %1$d de %2$d</string>
     <string name="usage_stat_cache">Em cache</string>
+    <string name="usage_stat_none">Sem dados</string>
     <string name="usage_stat_chats">Chats</string>
     <string name="usage_stat_daily">Por dia</string>
     <string name="usage_stat_turns">Turnos</string>

@@ -1304,6 +1304,7 @@
     <string name="usage_range_week">7 jours</string>
     <string name="usage_reading">Lecture des chats : %1$d sur %2$d</string>
     <string name="usage_stat_cache">En cache</string>
+    <string name="usage_stat_none">Aucune donnée</string>
     <string name="usage_stat_chats">Chats</string>
     <string name="usage_stat_daily">Par jour</string>
     <string name="usage_stat_turns">Tours</string>

@@ -1296,6 +1296,7 @@
     <string name="usage_range_week">7 天</string>
     <string name="usage_reading">正在读取聊天：%1$d / %2$d</string>
     <string name="usage_stat_cache">缓存</string>
+    <string name="usage_stat_none">无数据</string>
     <string name="usage_stat_chats">聊天</string>
     <string name="usage_stat_daily">每天</string>
     <string name="usage_stat_turns">轮次</string>

@@ -1316,6 +1316,7 @@
     <string name="usage_range_week">7 أيام</string>
     <string name="usage_reading">جارٍ قراءة المحادثات: %1$d من %2$d</string>
     <string name="usage_stat_cache">مخزّن مؤقتًا</string>
+    <string name="usage_stat_none">لا توجد بيانات</string>
     <string name="usage_stat_chats">المحادثات</string>
     <string name="usage_stat_daily">يوميًا</string>
     <string name="usage_stat_turns">الأدوار</string>

@@ -1308,6 +1308,7 @@
     <string name="usage_range_week">7 дней</string>
     <string name="usage_reading">Чтение чатов: %1$d из %2$d</string>
     <string name="usage_stat_cache">Кэш</string>
+    <string name="usage_stat_none">Нет данных</string>
     <string name="usage_stat_chats">Чаты</string>
     <string name="usage_stat_daily">В день</string>
     <string name="usage_stat_turns">Ходы</string>

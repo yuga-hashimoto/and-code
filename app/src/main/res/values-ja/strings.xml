@@ -1316,6 +1316,7 @@
     <string name="usage_range_week">7日間</string>
     <string name="usage_reading">チャットを読み込み中: %2$d 件中 %1$d 件</string>
     <string name="usage_stat_cache">キャッシュ</string>
+    <string name="usage_stat_none">データなし</string>
     <string name="usage_stat_chats">チャット</string>
     <string name="usage_stat_daily">1日あたり</string>
     <string name="usage_stat_turns">ターン</string>
