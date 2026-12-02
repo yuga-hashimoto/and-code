@@ -16,19 +16,24 @@ import java.nio.file.attribute.BasicFileAttributes
  * The guest home is copied entry by entry rather than with `File.copyRecursively`: a guest home
  * contains symlinks that dangle on the host (`/usr/bin/python3` is a guest path, not an Android
  * one), and `copyRecursively` follows or copies those links in ways that can throw and abort the
- * whole copy partway through - potentially dropping an Antigravity token that comes later in the
- * walk. Walking with a [SimpleFileVisitor] and no `FOLLOW_LINKS` recreates every symlink with its
+ * whole copy partway through - potentially dropping a sign-in that comes later in the walk.
+ * Walking with a [SimpleFileVisitor] and no `FOLLOW_LINKS` recreates every symlink with its
  * original link text instead, and lets one unreadable or mismatched entry be skipped without
  * losing the rest of the home.
  *
  * [keepFresh] names rootfs-relative paths that a freshly provisioned rootfs already owns; those
  * paths, and the whole subtree of any directory named there, are left exactly as found. The
  * installer uses it for the guest settings file it writes itself.
+ *
+ * [linksReplaceDirectories] lets an old symlink take the place of a real directory the staging
+ * rootfs already has: that directory is deleted, without following links inside it, and the link is
+ * recreated. A directory that holds a [keepFresh] path is left alone and reported instead.
  */
 internal fun carryOverGuestHome(
     currentRootfs: File,
     stagingRootfs: File,
     keepFresh: Set<String> = emptySet(),
+    linksReplaceDirectories: Boolean = false,
 ): List<String> {
     val sourceRootfs = currentRootfs.toPath().toAbsolutePath().normalize()
     val sourceHome = sourceRootfs.resolve("root")
@@ -36,8 +41,26 @@ internal fun carryOverGuestHome(
 
     val failures = mutableListOf<String>()
     val destinationRootfs = stagingRootfs.toPath().toAbsolutePath().normalize()
-    walkGuestHome(sourceRootfs, sourceHome, destinationRootfs, keepFresh, failures)
+    walkGuestHome(sourceRootfs, sourceHome, destinationRootfs, keepFresh, linksReplaceDirectories, failures)
     return failures
+}
+
+/**
+ * Carries the Alpine guest home, which holds the Claude Code, Codex and OpenCode sign-ins, into a
+ * rootfs the installer has already configured.
+ *
+ * Nothing is kept fresh: the MCP configs configuring wrote hold only the built-in servers, which
+ * starting the runtime registers again (best effort), while the old ones also hold the user's own
+ * settings. For the same reason a user's link (`~/.config` pointing into a dotfiles folder, say)
+ * replaces the directory configuring created there. A rebuild must not abort over this copy.
+ */
+internal fun carryOverAlpineHome(
+    currentRootfs: File,
+    stagingRootfs: File,
+) {
+    runCatching {
+        carryOverGuestHome(currentRootfs, stagingRootfs, linksReplaceDirectories = true)
+    }
 }
 
 private fun walkGuestHome(
@@ -45,6 +68,7 @@ private fun walkGuestHome(
     sourceHome: Path,
     destinationRootfs: Path,
     keepFresh: Set<String>,
+    linksReplaceDirectories: Boolean,
     failures: MutableList<String>,
 ) {
     val freshPaths = keepFresh.mapTo(mutableSetOf()) { it.replace('\\', '/').trim('/') }
@@ -58,7 +82,16 @@ private fun walkGuestHome(
             override fun visitFile(
                 file: Path,
                 attributes: BasicFileAttributes,
-            ): FileVisitResult = visitGuestFile(file, attributes, sourceRootfs, destinationRootfs, freshPaths, failures)
+            ): FileVisitResult =
+                visitGuestFile(
+                    file,
+                    attributes,
+                    sourceRootfs,
+                    destinationRootfs,
+                    freshPaths,
+                    linksReplaceDirectories,
+                    failures,
+                )
 
             override fun visitFileFailed(
                 file: Path,
@@ -107,13 +140,18 @@ private fun visitGuestFile(
     sourceRootfs: Path,
     destinationRootfs: Path,
     keepFresh: Set<String>,
+    linksReplaceDirectories: Boolean,
     failures: MutableList<String>,
 ): FileVisitResult {
     val relativePath = sourceRootfs.relativize(file)
     val relative = relativeGuestPath(sourceRootfs, file)
     if (!isKeepFresh(relative, keepFresh)) {
         carryOrRecord(relative, failures) {
-            carryFile(file, destinationRootfs.resolve(relativePath), attributes)
+            val destination = destinationRootfs.resolve(relativePath)
+            if (linksReplaceDirectories && attributes.isSymbolicLink) {
+                removeFreshDirectory(destination, relative, keepFresh)
+            }
+            carryFile(file, destination, attributes)
         }
     }
     return FileVisitResult.CONTINUE
@@ -189,6 +227,24 @@ private fun carrySymlink(
     val target = Files.readSymbolicLink(source)
     prepareFileDestination(destination)
     Files.createSymbolicLink(destination, target)
+}
+
+/**
+ * Deletes [directory], if it is a real one, so a carried link can take its place. Refuses when it
+ * holds a keepFresh path. A link inside it is removed without touching what it points to.
+ */
+private fun removeFreshDirectory(
+    directory: Path,
+    relativePath: String,
+    keepFresh: Set<String>,
+) {
+    if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return
+    if (keepFresh.any { it.startsWith("$relativePath/") }) {
+        throw IOException("Directory holds a keepFresh path: $directory")
+    }
+    if (!deleteTreeWithoutFollowingLinks(directory.toFile())) {
+        throw IOException("Unable to remove directory: $directory")
+    }
 }
 
 private fun carryRegularFile(

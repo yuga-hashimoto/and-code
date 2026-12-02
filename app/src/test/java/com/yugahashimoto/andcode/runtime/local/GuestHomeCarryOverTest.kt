@@ -331,6 +331,113 @@ class GuestHomeCarryOverTest {
         assertEquals("user edited", newRootfs.resolve("root/.gemini/GEMINI.md").readText())
     }
 
+    @Test
+    fun `a link replaces a fresh directory when allowed`() {
+        val oldRootfs = newRootfs("old-link-over-directory")
+        val newRootfs = newRootfs("new-link-over-directory")
+        writeGuestText(oldRootfs, "root/dotfiles/config/opencode/opencode.json", "old opencode")
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("dotfiles/config"))
+        writeGuestText(newRootfs, "root/.config/opencode/opencode.json", "fresh opencode")
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs, linksReplaceDirectories = true)
+
+        assertTrue(failures.isEmpty())
+        assertEquals(
+            Paths.get("dotfiles/config"),
+            Files.readSymbolicLink(newRootfs.resolve("root/.config").toPath()),
+        )
+        assertEquals(
+            "old opencode",
+            newRootfs.resolve("root/.config/opencode/opencode.json").readText(),
+        )
+    }
+
+    @Test
+    fun `a guest absolute link replaces a fresh directory without failing`() {
+        val oldRootfs = newRootfs("old-absolute-link-over-directory")
+        val newRootfs = newRootfs("new-absolute-link-over-directory")
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("/root/dotfiles/config"))
+        writeGuestText(newRootfs, "root/.config/opencode/opencode.json", "fresh opencode")
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs, linksReplaceDirectories = true)
+
+        assertTrue(failures.isEmpty())
+        assertEquals(
+            Paths.get("/root/dotfiles/config"),
+            Files.readSymbolicLink(newRootfs.resolve("root/.config").toPath()),
+        )
+        assertFalse(Files.exists(newRootfs.resolve("root/.config/opencode/opencode.json").toPath()))
+    }
+
+    @Test
+    fun `replacing a fresh directory does not follow links inside it`() {
+        val oldRootfs = newRootfs("old-replace-linked-tree")
+        val newRootfs = newRootfs("new-replace-linked-tree")
+        val outside = temporaryFolder.newFolder("outside-fresh-tree")
+        outside.resolve("keep.txt").writeText("keep")
+        val fresh = newRootfs.resolve("root/.config").apply { mkdirs() }
+        createSymlink(fresh.resolve("escape"), outside.toPath())
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("dotfiles/config"))
+        writeGuestText(oldRootfs, "root/dotfiles/config/opencode/opencode.json", "old opencode")
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs, linksReplaceDirectories = true)
+
+        assertTrue(failures.isEmpty())
+        assertTrue(Files.isSymbolicLink(newRootfs.resolve("root/.config").toPath()))
+        assertEquals("keep", outside.resolve("keep.txt").readText())
+    }
+
+    @Test
+    fun `a fresh directory holding a keepFresh path is not replaced`() {
+        val oldRootfs = newRootfs("old-keep-fresh-directory")
+        val newRootfs = newRootfs("new-keep-fresh-directory")
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("dotfiles/config"))
+        writeGuestText(oldRootfs, "root/dotfiles/config/opencode/opencode.json", "old opencode")
+        writeGuestText(newRootfs, "root/.config/opencode/opencode.json", "fresh opencode")
+
+        val failures =
+            carryOverGuestHome(
+                oldRootfs,
+                newRootfs,
+                keepFresh = setOf("root/.config/opencode/opencode.json"),
+                linksReplaceDirectories = true,
+            )
+
+        assertTrue(failures.contains("root/.config"))
+        assertFalse(Files.isSymbolicLink(newRootfs.resolve("root/.config").toPath()))
+        assertEquals("fresh opencode", newRootfs.resolve("root/.config/opencode/opencode.json").readText())
+    }
+
+    @Test
+    fun `a link over a fresh directory is refused by default`() {
+        val oldRootfs = newRootfs("old-default-link-over-directory")
+        val newRootfs = newRootfs("new-default-link-over-directory")
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("dotfiles/config"))
+        writeGuestText(oldRootfs, "root/dotfiles/config/opencode/opencode.json", "old opencode")
+        writeGuestText(newRootfs, "root/.config/opencode/opencode.json", "fresh opencode")
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs)
+
+        assertTrue(failures.contains("root/.config"))
+        assertFalse(Files.isSymbolicLink(newRootfs.resolve("root/.config").toPath()))
+        assertEquals("fresh opencode", newRootfs.resolve("root/.config/opencode/opencode.json").readText())
+    }
+
+    @Test
+    fun `a link over a destination symlink is still refused when allowed`() {
+        val oldRootfs = newRootfs("old-link-over-symlink")
+        val newRootfs = newRootfs("new-link-over-symlink")
+        val outside = temporaryFolder.newFolder("outside-link-over-symlink")
+        createSymlink(oldRootfs.resolve("root/.config"), Paths.get("dotfiles/config"))
+        createSymlink(newRootfs.resolve("root/.config"), outside.toPath())
+
+        val failures = carryOverGuestHome(oldRootfs, newRootfs, linksReplaceDirectories = true)
+
+        assertTrue(failures.contains("root/.config"))
+        assertTrue(Files.isSymbolicLink(newRootfs.resolve("root/.config").toPath()))
+        assertTrue(outside.listFiles().orEmpty().isEmpty())
+    }
+
     private fun newRootfs(name: String): File =
         temporaryFolder.newFolder(name).apply {
             resolve("root").mkdirs()
