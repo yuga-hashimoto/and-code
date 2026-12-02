@@ -10,7 +10,7 @@ AndCodeは独立したローカルファーストのAndroidアプリです。**A
 
 - **アプリの設定**（テーマ、言語、フォントサイズ、選択中のモデル／エージェント、UIの切替、権限モードの選択など）は、端末内のアプリ設定／`SharedPreferences`に保存されます。
 - **リモートOpenCodeサーバーの接続プロファイル**（名前、URL、ユーザー名、パスワード、LAN/TLSオプション）や、その他の機密設定（プロバイダーAPIキー、GitHubトークン、TTSプロバイダーAPIキー）は、`SecureSettingsRepository`内で、Android Keystoreに裏付けられた`EncryptedSharedPreferences`（`AES256_GCM`／`AES256_SIV`）を使って保存されます。これらの値は、入力された用途で特定の接続やAPI呼び出しに使用される場合を除き、端末外へ出ることはありません（例：OpenCodeの接続パスワードは、認証先のOpenCodeサーバーにのみ送信され、GitHubトークンはGitHubのAPIにのみ送信されます）。
-- **セッション／チャット履歴、スケジュール、ワークスペースのメタデータ**は、アプリ再起動後もセッションが失われないよう、アプリ自身のローカルストレージ（SQLite／ローカルカタログ）に保存されます。スケジュールの定義と実行履歴は、Keystoreに裏付けられた`EncryptedSharedPreferences`に保存されます。
+- **セッション／チャット履歴とワークスペースのメタデータ**は、アプリ再起動後もセッションが失われないよう、アプリ自身のローカルストレージ（SQLite／ローカルカタログ）に保存されます。スケジュールの定義と実行履歴は、これとは別に、Keystoreに裏付けられた`EncryptedSharedPreferences`に保存されます。
 - **Claude Code、Codex、Antigravityの資格情報は、各公式CLIが管理します。** 各公式CLIは、それぞれが実行される端末内Linux（Alpine）またはDebian rootfs内（アプリ専用ストレージの一部）で、独自のOAuth／トークン保存領域を管理します。たとえばAntigravityのゲストトークンはrootfs内の`root/.gemini/antigravity-cli/antigravity-oauth-token`に置かれ、Claude CodeとCodex（`/root/.codex`配下）は、デスクトップLinux上と同様の方式で独自の資格情報保存領域を保持します。AndCodeはこれらのファイルを解析したり、中身をAndroidのアプリ設定へコピーしたり、自らどこかへ送信したりしません。ただし、共有のAlpine rootfsにあるファイルは、ファイルとしては扱います。Linux環境を作り直すとき（**設定 → ローカルランタイム → 修復して再セットアップ**、またはAntigravityのインストールなど）、アプリはこのrootfsの`/root`ディレクトリ全体（Claude CodeとCodexの資格情報ファイルを含みます）を新しい環境へコピーし、古い環境を削除します。アプリ内のファイルブラウザでは、どのワークスペースからでも上の階層（`/`）へ移動し、`/root`にあるこれらのファイルを開いて表示できます。これらのファイルは、選択中のワークスペースのフォルダーに含まれる場合、ファイルの検索と編集の対象にもなり得ます。また、Claude Codeのサインイン情報ファイルの有無と更新時刻を確認します。AntigravityのDebian rootfsはコピーされないため、作り直すとAntigravityからはサインアウトされます。詳細な流れは[docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md)を参照してください。
 
 ## 2. APIキー、接続パスワード、GitHubトークン
@@ -18,7 +18,7 @@ AndCodeは独立したローカルファーストのAndroidアプリです。**A
 - **設定 → プロバイダー**から入力するプロバイダーAPIキー、リモートOpenCode接続パスワード、GitHubのデバイスフローログインで取得するGitHubの個人アクセス／OAuthトークンは、上記のとおり`EncryptedSharedPreferences`に保存されます。
 - **OpenCodeのローカル（端末内）ランタイムを利用する場合、** 入力したプロバイダーAPIキーは2箇所に保存されます。`EncryptedSharedPreferences`（上記のとおり）と、`LocalProviderCredentialStore.syncToRuntime()`により、端末内Alpine rootfs内の`root/.local/share/opencode/auth.json`へ平文で同期される保存先です。これは、ローカルOpenCodeプロセス自身がプロバイダーへの認証に使用するファイル形式であるためです。このファイルはアプリのプライベートなrootfsディレクトリと同程度にしか保護されておらず、`EncryptedSharedPreferences`のような保存時暗号化は追加されていません。OpenCodeの資格情報に関する3つの経路すべてについては、THIRD_PARTY_SERVICES.mdの[OpenCodeの資格情報経路](THIRD_PARTY_SERVICES.md#opencode-credential-paths)を参照してください。
 - これらの値は、ログやクラッシュレポートへ書き込まれる前にベストエフォートでマスキングされます（§7を参照。すべてのコードパスでの完全な除去を保証するものではありません）。コードベース内で使用される接続／資格情報のインメモリデータクラスの`toString()`は、機密フィールドを平文で出力しません。
-- ローカルランタイムでGitHub連携が有効な場合、トークンは子プロセスとして起動されるCLIの環境にも渡され、Gitとの互換性のためにランタイムの`.git-credentials`ファイルにも書き込まれます。ランタイム内のすべてのファイルから直ちに削除する必要がある場合は、GitHubを切断したうえで、ローカルランタイムを削除してください。
+- 「GitHub連携」を有効にする独立したスイッチはありません。GitHubトークンが保存されている間、そのトークンは、ローカルランタイム（OpenCode、Claude Code、Codex、Antigravity）のCLIプロセスと、ランタイム内で起動コマンドやGitのクローンのためにAndCodeが起動するプロセスの環境（`GH_TOKEN`）にも渡されます。これに加えて、トークンが保存された状態でローカルOpenCodeランタイムが起動するたびに、AndCodeはGitとの互換性のため、Alpine rootfs内の`root/.git-credentials`ファイルにそのトークンを書き込みます（あわせて、環境からトークンを読み取る小さなGit資格情報ヘルパーも設置します）。AndCodeがこのファイルを書き込むのはOpenCodeランタイムの起動時だけですが、このファイルはClaude CodeとCodexも動作する同じAlpine rootfs内にあるため、それらのエージェントが実行するコマンドから読み取れます。**GitHubの接続を解除**すると、保存済みのトークンが削除され、ローカルランタイムが再起動されます。これにより`.git-credentials`が削除され、OpenCodeはトークンなしで起動します。この再起動が行われない場合や失敗した場合は、次にローカルOpenCodeランタイムが起動したときに削除されます。すでに実行中のClaude Code、Codex、Antigravityのプロセスは、終了するまで環境内にトークンを保持し続けます。ランタイム内のすべてのファイルから直ちに削除する必要がある場合は、ローカルランタイムを削除してください。
 
 ## 3. 利用者が設定したAIサービスへ送信されるデータ
 
@@ -54,9 +54,11 @@ AndCodeは、リリースビルドにおけるクラッシュおよび非致命�
 - ランタイム／プロバイダーの生のエラーテキストを受け取りません。セッション失敗は、ランタイムIDと識別子形式のエラー種別（`MessageAbortedError`など）だけで構成される固定カテゴリとしてのみ報告されます。プロバイダーが返す自由形式のメッセージ（プロンプト・モデル出力・ファイルパス・ホスト名を含み得る）は端末上でのみ表示されます。
 - Crashlytics SDKは、AndCode側のコードが明示的に送信する内容とは別に、標準的な端末／アプリ／インストール診断情報も自動的に収集します（例：端末モデル、OSバージョン、アプリバージョン、Firebaseインストールの識別子、クラッシュ時点での空き／総ストレージ容量とRAM）。これはAndCode側のコードが制御している範囲ではないため、最新かつ完全な一覧はFirebase自身のドキュメントを参照してください。
 
-Firebase Analyticsは、匿名のアプリ起動／セッションおよびランタイムの結果に関する指標のために利用でき、クラッシュレポートと同じ**既定で無効**のオプトインに従います。プロンプト、ソースファイル、モデルの応答、トークン、ワークスペースのパスは受け取らず、広告IDも収集しません（`google_analytics_adid_collection_enabled=false`）。オプトインの選択は端末内に保存され、設定で撤回できます。
+Firebase Analyticsは、匿名のアプリ起動／セッションおよびランタイムの結果に関する指標のために利用でき、クラッシュレポートと同じ**既定で無効**のオプトインに従います。プロンプト、ソースファイル、モデルの応答、トークン、ワークスペースのパスは受け取らず、広告IDも収集しません（`google_analytics_adid_collection_enabled=false`）。Crashlyticsと同様に、Analytics SDKも、AndCode側のコードが明示的に送信するイベントとは別に、標準的な端末／アプリのデータの一部を自動的に収集します（例：端末モデル、OSバージョン、アプリバージョン、Firebaseのアプリインスタンスの識別子）。これはAndCode側のコードが制御している範囲ではないため、最新かつ完全な一覧はFirebase自身のドキュメントを参照してください。オプトインの選択は端末内に保存され、設定で撤回できます。
 
-Crashlyticsのデータは、GoogleおよびFirebase自身のプライバシー条件に従います。詳細は[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)を参照してください。
+Firebase（CrashlyticsとAnalytics）を含むのは`github`ビルドフレーバーだけです。これはGitHubで配布されるリリースAPKのフレーバーで、プロジェクトのセルフホストF-Droidリポジトリも同じAPKを配信します。`fdroid`フレーバー（F-Droid公式カタログ向けに作られ、`-fdroid-release.apk`アセットとしてもGitHubのリリースに添付されるビルド）はFirebaseを完全に除外しており、`CrashReporter`と`AnalyticsReporter`は何も行わないため、クラッシュレポートも分析データも収集されません。
+
+CrashlyticsとAnalyticsのデータは、GoogleおよびFirebase自身のプライバシー条件に従います。詳細は[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)を参照してください。
 
 ## 8. スケジュールタスクとバックグラウンド処理
 
@@ -65,7 +67,7 @@ Crashlyticsのデータは、GoogleおよびFirebase自身のプライバシー�
 ## 9. 保存データの削除方法
 
 - **サインアウト**：それぞれのエージェント設定画面からClaude Code、Codex、Antigravityをサインアウトすると、端末内に保存された資格情報が削除されます（該当CLI自身のrootfs内のトークンファイルが削除されます）。
-- **切断**：**設定 → プロバイダー** / **設定 → GitHub**からプロバイダーまたはGitHubを切断すると、`EncryptedSharedPreferences`に保存されたAPIキー／トークンが削除されます。
+- **切断／接続の解除**：**設定 → プロバイダー**でプロバイダーを**切断**する、または**設定 → GitHub**で**GitHubの接続を解除**すると、`EncryptedSharedPreferences`に保存されたAPIキー／トークンが削除されます。GitHubの接続を解除すると、ローカルランタイムも再起動され、以降はトークンが渡されなくなります。すでに実行中のプロセスやランタイム内のファイルに残り得るものについては、§2を参照してください。
 - **ローカルランタイムの削除**：**設定 → ローカルランタイム**から削除すると、端末内のLinux／Debian rootfsと、その中にインストールされたすべてのもの（エージェントの資格情報やインストール済みパッケージを含む）が削除されます。
 - **アプリのアンインストール**：暗号化された設定、キャッシュされたセッション／スケジュール、端末内ランタイムのディレクトリを含む、アプリ内のローカルストレージがすべて削除されます。ただし、AnthropicやGoogle、GitHubなどの利用者自身のアカウントや、各第三者サービス側が保持するデータには影響しません。
 
