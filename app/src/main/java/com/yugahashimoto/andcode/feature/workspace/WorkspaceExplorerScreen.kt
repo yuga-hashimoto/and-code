@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -431,7 +432,8 @@ private fun FilesTab(
                     )
                 }
         }
-        state.error?.let { item { ErrorCard(it) } }
+        // Spaced from the list or loading line above it, which no longer has a gap between items.
+        state.error?.let { item { Box(Modifier.padding(top = Spacing.sm)) { ErrorCard(it) } } }
         item { Spacer(Modifier.height(72.dp)) }
     }
 }
@@ -465,7 +467,9 @@ private fun FileRow(
         border = BorderStroke(1.dp, outline),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md),
+            // At least the 48 dp a clickable Surface reserves: shorter content leaves the row's
+            // background and border floating in that space, with a strip of the page between rows.
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.md, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
