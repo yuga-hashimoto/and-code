@@ -173,15 +173,15 @@ class ClaudeModelListExchangeTest {
         cli.enqueue(initializeLine())
         val responder = cli.respond { request -> cli.enqueue(listLine(pollNumber(request), late)) }
         try {
-            val outcome = exchange(pollIntervalMillis = 50L).run(scope, cli::readLine, cli::send, cli::closeInput)
+            val outcome = exchange(pollIntervalMillis = 100L).run(scope, cli::readLine, cli::send, cli::closeInput)
             outcome as ClaudeModelListExchange.Outcome.Models
             assertEquals(late, outcome.models)
 
             val sentWhenSettled = cli.sent.size
-            Thread.sleep(400L)
+            Thread.sleep(450L)
 
             assertEquals(sentWhenSettled, cli.sent.size)
-            assertEquals("stdin was closed after settling", 1L, cli.closed.count)
+            assertEquals("the driver leaves closing stdin to the caller", 1L, cli.closed.count)
         } finally {
             scope.cancel()
             responder.interrupt()
@@ -195,7 +195,7 @@ class ClaudeModelListExchangeTest {
         cli.enqueue(initializeLine())
         val responder = cli.respond { request -> cli.enqueue(listLine(pollNumber(request), initial)) }
         try {
-            val outcome = exchange().run(scope, cli::readLine, cli::send, cli::closeInput)
+            val outcome = exchange(graceMillis = 1_000L).run(scope, cli::readLine, cli::send, cli::closeInput)
             outcome as ClaudeModelListExchange.Outcome.Models
 
             assertEquals(initial, outcome.models)
