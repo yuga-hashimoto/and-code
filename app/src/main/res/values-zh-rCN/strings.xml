@@ -35,6 +35,12 @@
     <string name="stop_run">停止</string>
     <string name="thinking">思考中…</string>
     <string name="chat_reconnecting">与运行时的连接已中断，正在重新连接…</string>
+    <string name="chat_welcome_title">我们要做什么？</string>
+    <string name="chat_welcome_subtitle">询问代码、修复错误，或开始新的工作。</string>
+    <string name="chat_suggest_explain">解释这个项目的结构</string>
+    <string name="chat_suggest_fix">找到并修复一个错误</string>
+    <string name="chat_suggest_tests">为我修改的代码编写测试</string>
+    <string name="chat_suggest_review">审查我未提交的更改</string>
     <string name="processing">处理中…</string>
     <string name="model">模型</string>
     <string name="agent">代理</string>
@@ -801,7 +807,6 @@
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
-    <string name="cd_voice_setting">Voice setting</string>
     <string name="cd_settings_section">Settings section</string>
     <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>

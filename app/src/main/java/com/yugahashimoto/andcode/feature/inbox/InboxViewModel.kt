@@ -32,6 +32,13 @@ data class InboxUiState(
      * Kept apart from [stoppingIds] so a chat can be stopped while it sends.
      */
     val sendingIds: Set<String> = emptySet(),
+    /**
+     * Chats whose reply failed and whose row has not taken its draft back yet. Kept per chat, not
+     * read off [failure]: that one is for the snackbar, is shared by every action, and is cleared
+     * as the next one starts, so a second reply going out at the same moment could hide the first
+     * one's failure from its row and lose the draft.
+     */
+    val failedReplyIds: Set<String> = emptySet(),
     val failure: InboxFailure? = null,
 )
 
@@ -137,6 +144,9 @@ class InboxViewModel(
 
     fun consumeFailure() = actions.update { it.copy(failure = null) }
 
+    /** The row for [sessionId] has its draft back; see [InboxUiState.failedReplyIds]. */
+    fun consumeReplyFailure(sessionId: String) = actions.update { it.copy(failedReplyIds = it.failedReplyIds - sessionId) }
+
     private fun act(
         id: String,
         failure: InboxFailure,
@@ -144,7 +154,13 @@ class InboxViewModel(
         block: suspend (OpenCodeBackend) -> Unit,
     ) {
         if (id in actions.value.busyFor(failure)) return
-        actions.update { it.withBusy(failure, it.busyFor(failure) + id).copy(failure = null) }
+        actions.update {
+            it.withBusy(failure, it.busyFor(failure) + id).copy(
+                failure = null,
+                // A new reply to this chat starts clean; other chats keep their failures.
+                failedReplyIds = if (failure == InboxFailure.REPLY) it.failedReplyIds - id else it.failedReplyIds,
+            )
+        }
         viewModelScope.launch {
             val result =
                 runCatching {
@@ -158,9 +174,13 @@ class InboxViewModel(
                     block(backend)
                 }
             actions.update { current ->
+                val failedReply = result.isFailure && failure == InboxFailure.REPLY
                 current
                     .withBusy(failure, current.busyFor(failure) - id)
-                    .copy(failure = if (result.isFailure) failure else current.failure)
+                    .copy(
+                        failure = if (result.isFailure) failure else current.failure,
+                        failedReplyIds = if (failedReply) current.failedReplyIds + id else current.failedReplyIds,
+                    )
             }
         }
     }

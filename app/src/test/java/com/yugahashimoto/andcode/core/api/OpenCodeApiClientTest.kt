@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -18,9 +19,11 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class OpenCodeApiClientTest {
     private lateinit var server: MockWebServer
@@ -641,6 +644,22 @@ class OpenCodeApiClientTest {
             assertEquals("tools", result.name)
             assertEquals("connected", result.status)
             assertEquals("/mcp", server.takeRequest().path)
+        }
+
+    @Test
+    fun `a caller's timeout ends a read the server never answers`() =
+        runBlocking {
+            // A server that takes the request and never answers: a blocking read would wait for the
+            // client's own read timeout, minutes away.
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+            val client = client()
+
+            val started = System.nanoTime()
+            val messages = withTimeoutOrNull(300) { client.messages("s1") }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+
+            assertNull(messages)
+            assertTrue("the read lasted $elapsedMs ms", elapsedMs < 5_000)
         }
 
     private fun client(password: String? = null): OpenCodeApiClient {

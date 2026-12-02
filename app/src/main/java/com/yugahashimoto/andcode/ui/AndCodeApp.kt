@@ -1790,6 +1790,7 @@ fun AndCodeApp(
                                 onMarkRead = inboxViewModel::markRead,
                                 onMarkAllRead = inboxViewModel::markAllRead,
                                 onConsumeFailure = inboxViewModel::consumeFailure,
+                                onReplyFailureHandled = { chat -> inboxViewModel.consumeReplyFailure(chat.sessionId) },
                                 onBack = { navController.popBackStack() },
                             )
                         }

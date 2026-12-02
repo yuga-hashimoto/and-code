@@ -35,6 +35,12 @@
     <string name="stop_run">Stop</string>
     <string name="thinking">Thinking…</string>
     <string name="chat_reconnecting">The connection to the runtime was interrupted. Reconnecting…</string>
+    <string name="chat_welcome_title">What should we work on?</string>
+    <string name="chat_welcome_subtitle">Ask about the code, fix a bug, or start something new.</string>
+    <string name="chat_suggest_explain">Explain how this project is structured</string>
+    <string name="chat_suggest_fix">Find and fix a bug</string>
+    <string name="chat_suggest_tests">Write tests for the code I changed</string>
+    <string name="chat_suggest_review">Review my uncommitted changes</string>
     <string name="processing">Processing…</string>
     <string name="model">Model</string>
     <string name="agent">Agent</string>
@@ -805,7 +811,6 @@
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
-    <string name="cd_voice_setting">Voice setting</string>
     <string name="cd_settings_section">Settings section</string>
     <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
