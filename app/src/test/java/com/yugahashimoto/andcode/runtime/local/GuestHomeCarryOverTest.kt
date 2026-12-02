@@ -205,6 +205,30 @@ class GuestHomeCarryOverTest {
     }
 
     @Test
+    fun `an unreadable directory is reported and the rest of the home is still carried`() {
+        val oldRootfs = newRootfs("old-locked")
+        val newRootfs = newRootfs("new-locked")
+        val token = "token next to a locked directory".toByteArray()
+        writeGuestBytes(oldRootfs, AntigravityAuthCoordinator.GUEST_TOKEN_PATH, token)
+        val locked = oldRootfs.resolve("root/locked").apply { mkdirs() }
+        writeGuestText(oldRootfs, "root/locked/inside.txt", "inside")
+        locked.setReadable(false, false)
+        locked.setExecutable(false, false)
+        try {
+            assumeTrue("the platform still lets this user open the directory", !locked.canRead())
+
+            val failures = carryOverGuestHome(oldRootfs, newRootfs)
+
+            assertTrue(failures.contains("root/locked"))
+            assertArrayEquals(token, newRootfs.resolve(AntigravityAuthCoordinator.GUEST_TOKEN_PATH).readBytes())
+        } finally {
+            // TemporaryFolder cannot delete a directory it is not allowed to open.
+            locked.setReadable(true, false)
+            locked.setExecutable(true, false)
+        }
+    }
+
+    @Test
     fun `does not follow a symlinked root directory in the old rootfs`() {
         val oldRootfs = temporaryFolder.newFolder("old-linked-home")
         val newRootfs = newRootfs("new-linked-home")
