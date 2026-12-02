@@ -538,6 +538,9 @@
 
     <string name="onboarding_welcome_title">Bienvenue sur %1$s</string>
     <string name="onboarding_subtitle">Écrivez, corrigez et comprenez du code. Pour commencer, choisissez simplement un chemin d\'exécution.</string>
+    <string name="onboarding_feature_agents">Lancez Claude Code, Codex, OpenCode ou Antigravity sur votre téléphone</string>
+    <string name="onboarding_feature_anywhere">Approuvez les appels d’outils depuis vos notifications</string>
+    <string name="onboarding_feature_review">Voyez ce que chaque réponse a changé, fichier par fichier</string>
     <string name="onboarding_recommended_badge">Recommandé</string>
     <string name="onboarding_android_title">Commencer avec cet Android</string>
     <string name="onboarding_android_desc">Exécutez un agent de codage directement sur cet appareil.</string>
@@ -798,7 +801,6 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>

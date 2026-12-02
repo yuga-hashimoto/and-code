@@ -543,6 +543,9 @@
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">%1$sへようこそ</string>
     <string name="onboarding_subtitle">コードを書く・修正する・理解する。はじめるには、いずれか1つの実行パスを選ぶだけです。</string>
+    <string name="onboarding_feature_agents">Claude Code、Codex、OpenCode、Antigravity をスマホでそのまま実行</string>
+    <string name="onboarding_feature_anywhere">通知からツールの実行をそのまま承認</string>
+    <string name="onboarding_feature_review">回答ごとの変更をファイル単位で確認</string>
     <string name="onboarding_recommended_badge">おすすめ</string>
     <string name="onboarding_android_title">このAndroidで始める</string>
     <string name="onboarding_android_desc">コーディングエージェントをこの端末で直接動かします。</string>
@@ -805,7 +808,6 @@
     <string name="cd_task_status">タスク状態</string>
     <string name="cd_disconnect">切断</string>
     <string name="cd_connect">接続</string>
-    <string name="cd_onboarding_option">セットアップオプション</string>
     <string name="cd_favorite">お気に入り切替</string>
     <string name="cd_microphone">マイク</string>
     <string name="cd_file_type">ファイル</string>
