@@ -111,7 +111,7 @@ private fun SessionUsageBlock(usage: SessionUsage) {
     val tokens =
         stringResource(
             R.string.chat_usage_tokens,
-            formatUsageTokens(usage.inputTokens + usage.cacheReadTokens),
+            formatUsageTokens(usage.readTokens),
             formatUsageTokens(usage.outputTokens + usage.reasoningTokens),
         )
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))

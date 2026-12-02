@@ -23,7 +23,7 @@ class SessionUsageTest {
                     message("user", OpenCodeSessionTokens(input = 999)),
                     message(
                         "assistant",
-                        OpenCodeSessionTokens(input = 100, output = 20, cache = OpenCodeCacheTokens(read = 5)),
+                        OpenCodeSessionTokens(input = 100, output = 20, cache = OpenCodeCacheTokens(read = 5, write = 40)),
                         cost = 0.01,
                     ),
                     message("assistant", OpenCodeSessionTokens(input = 200, output = 30, reasoning = 7), cost = 0.02),
@@ -33,7 +33,10 @@ class SessionUsageTest {
         assertEquals(50L, usage.outputTokens)
         assertEquals(7L, usage.reasoningTokens)
         assertEquals(5L, usage.cacheReadTokens)
-        assertEquals(362L, usage.totalTokens)
+        assertEquals(40L, usage.cacheWriteTokens)
+        assertEquals(402L, usage.totalTokens)
+        // What the readout shows as "in": fresh input, cache writes and cache reads.
+        assertEquals(345L, usage.readTokens)
         assertEquals(0.03, usage.costUsd!!, 1e-9)
     }
 

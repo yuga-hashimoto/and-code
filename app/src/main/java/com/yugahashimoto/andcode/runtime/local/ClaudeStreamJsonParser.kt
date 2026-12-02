@@ -200,6 +200,9 @@ class ClaudeStreamJsonParser(
      * resumes from zero), and then the total is this turn's cost. With no known baseline, or a
      * zeroed total after a crash, no cost is recorded rather than a wrong one.
      *
+     * A turn that is stopped never reaches its result line (the process is ended), so it records its
+     * steps' input but no output or cost; its spend shows up in the next turn's rise instead.
+     *
      * This assumes a resumed CLI restores the conversation's earlier total, as current Claude Code
      * documents. One that restores nothing but then spends more than the saved total in its first
      * turn is under-counted by that total; the token counts are unaffected.
@@ -217,7 +220,6 @@ class ClaudeStreamJsonParser(
                 else -> total
             }
         if (total != null && !zeroedByCrash) costBaseline = total
-        val costed = recordTurnUsage(root, turnCost)
         val costTotal = costBaseline.takeIf { total != null }
         val isError = root["is_error"]?.jsonPrimitive?.contentOrNull == "true"
         val subtype = root.string("subtype")
@@ -232,6 +234,9 @@ class ClaudeStreamJsonParser(
             // that part only when it is exactly the CLI message, so an ordinary answer that merely
             // mentions /login is never rewritten.
             val rewritten = signedOutHint?.let { rewriteSignInText(cliMessage, it) } ?: RewrittenMessages()
+            // After settling and rewriting, so the usage goes onto the message as they left it: an
+            // earlier copy would bring back running tools and the CLI's own sign-in text.
+            val costed = recordTurnUsage(root, turnCost)
             val updatedMessages =
                 (settled.messages + rewritten.messages + listOfNotNull(costed))
                     .associateBy { it.info.id }
@@ -252,7 +257,7 @@ class ClaudeStreamJsonParser(
         currentMessageId = null
         return Parsed(
             events = listOf(OpenCodeEvent.SessionIdle(sessionId)),
-            messages = listOfNotNull(costed),
+            messages = listOfNotNull(recordTurnUsage(root, turnCost)),
             claudeSessionId = claudeSessionId,
             turnFinished = true,
             costTotal = costTotal,

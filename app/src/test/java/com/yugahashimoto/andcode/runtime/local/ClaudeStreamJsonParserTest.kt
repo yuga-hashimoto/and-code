@@ -246,6 +246,48 @@ class ClaudeStreamJsonParserTest {
     }
 
     @Test
+    fun `a failed turn's usage goes onto its settled message, not an earlier copy`() {
+        // The real CLI puts usage on every assistant line and a total on every result line.
+        val parser = parser()
+        parser.beginTurn()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-tool","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"grep"}}],""" +
+                """"usage":{"input_tokens":3,"output_tokens":1,"cache_read_input_tokens":40,"cache_creation_input_tokens":7}}}""",
+        )
+
+        val failed =
+            parser.parse(
+                """{"type":"result","subtype":"error_during_execution","result":"API disconnected",""" +
+                    """"usage":{"input_tokens":3,"output_tokens":12},"total_cost_usd":0.02}""",
+            )
+
+        val recovered = failed.messages.single()
+        assertEquals("error", recovered.parts.single().state?.get("status")?.jsonPrimitive?.content)
+        assertEquals(12L, recovered.info.tokens?.output)
+        assertEquals(0.02, recovered.info.cost!!, 1e-9)
+    }
+
+    @Test
+    fun `a signed out turn keeps the sign-in hint when its usage is recorded`() {
+        val parser = parser()
+        val cliMessage = "Not logged in. Please run /login"
+        parser.beginTurn()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-auth","content":[{"type":"text","text":"$cliMessage"}],""" +
+                """"usage":{"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}""",
+        )
+
+        val failed =
+            parser.parse(
+                """{"type":"result","is_error":true,"subtype":"error_during_execution","result":"$cliMessage","total_cost_usd":0}""",
+            )
+
+        val message = failed.messages.single()
+        assertEquals(failed.errorMessage, message.parts.single { it.type == "text" }.text)
+        assertEquals(0.0, message.info.cost!!, 1e-9)
+    }
+
+    @Test
     fun `ignores a line that is not JSON`() {
         val parsed = parser().parse("not json at all")
 
