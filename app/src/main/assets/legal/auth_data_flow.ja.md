@@ -78,7 +78,7 @@
 - **認証URL／コードの扱い:** コーディネーターが（`AntigravityAuthParser`を通じて）CLIのTUI出力を解析し、`accounts.google.com`のサインインURLを検出してAndroidブラウザで開き、貼り付けられたコードをCLIのPTYへ書き込みます。コード入力欄が表示された*後*にTUIが描画するすべての内容は、そのコードを含んでいる可能性があるものとして扱われ、UIやログへは一切表示されません（`AntigravityAuthCoordinator`内の`codeFieldLive`ゲート）。診断用の出力テキストは、表示・ログ記録の前に`AntigravityAuthParser.redact`を経由します。
 - **OAuthトークンの保存主体:** Debian rootfs内のゲスト`$HOME`にある`root/.gemini/antigravity-cli/antigravity-oauth-token`に、公式CLI自身によって書き込まれます。AndCodeのサインアウト処理（`logout()`）は、このファイルを（内容を抽出・読み取ることなく）直接削除します。対話的な`/logout` TUIコマンドを自動操作することが信頼できなかったためです。この処理はローカルの資格情報を削除するのみで、どこへもコピーしません。[Linux環境を作り直す](#credential-files-rebuilds-and-file-browsing)と、このファイルは新しいDebian rootfsへコピーされるため、サインイン状態は保たれます。
 - **AndCodeが読み取る情報:** CLIのTUI出力（ログイン方式選択画面、サインインURL、コード待機状態を検知するため）、および`agy models`の出力（成功したやり取りの後もCLIプロセスは終了せず動作し続けるため、サインイン完了を帯域外で確認する用途で使用）。
-- **AndCodeが読み取らない情報:** OAuthトークンファイルの内容、およびトークン交換自体でのGoogleからの応答内容（この交換は`agy`プロセス内部で完結します）。
+- **AndCodeが読み取らない情報:** OAuthトークンファイルの内容（[コピー](#credential-files-rebuilds-and-file-browsing)で扱うバイト列を除きます）、およびトークン交換自体でのGoogleからの応答内容（この交換は`agy`プロセス内部で完結します）。
 - **プロンプトと応答のデータフロー:** サインイン後、`agy`はセッションごとに子プロセスとして駆動され、プロンプトと応答はそのプロセスとGoogleの間で直接やり取りされます。この経路にAndCodeが運用するサーバーは存在しません。
 - **ログアウト時の処理:** `logout()`は、上記のゲストトークンファイルを削除し、`AntigravityGuestSettings.repair()`を呼び出してゲスト設定を整合性のある状態に戻し、アプリ内の状態を直接`Idle`に設定します。CLIが実際にサインアウト状態を報告するかを確認する`agy models`チェックは**実行しません**（この帯域外チェックはサインイン時の`verifyModels()`でのみ使用されます）。ログアウトの確認は、CLIへ再度問い合わせるのではなく、資格情報ファイルを削除したことをもって行われます。
 - **AndCode独自サーバーの有無:** なし。
@@ -190,5 +190,5 @@ AndCode自身のHTTPクライアントが行うリクエスト（OpenCode、Anti
 ## 4つのエージェントに共通する性質
 
 - AndCodeは、4つのエージェントいずれについても、独自の認証サーバー、トークン発行サービス、APIプロキシを運用していません。ブラウザへの受け渡しはすべて単純なAndroidの`Intent.ACTION_VIEW`であり、コードの送信はすべて*既存の*CLIプロセス自身の標準入力／PTYへの書き込みです。
-- AndCodeは、Claude Code、Codex、AntigravityのOAuthトークンを端末内のLinux環境の外へ持ち出しません。Androidの`SharedPreferences`／`EncryptedSharedPreferences`へコピーすることも、自らサーバーへ送信することも、あるエージェントの資格情報を別のエージェントへ渡すこともありません（Antigravityの資格情報をClaude Code、Codex、OpenCodeの認証に転用することはできず、その逆も同様です）。ただし、トークンは書き込まれたrootfsに常に留まるわけではありません。[作り直し](#credential-files-rebuilds-and-file-browsing)では、Claude CodeとCodexのファイルが新しいAlpine rootfsへ、Antigravityのファイルが新しいDebian rootfsへコピーされます。また、Claude Code、Codex、OpenCodeはこのrootfsを共有するため、どれかが実行するコマンドは、そのエージェントの権限設定の範囲で、他のエージェントの資格情報ファイルに到達できます。
+- AndCodeは、Claude Code、Codex、AntigravityのOAuthトークンを端末内のLinux環境の外へ持ち出しません。Androidの`SharedPreferences`／`EncryptedSharedPreferences`へコピーすることも、自らサーバーへ送信することも、あるエージェントの資格情報を別のエージェントへ渡すこともありません（Antigravityの資格情報をClaude Code、Codex、OpenCodeの認証に転用することはできず、その逆も同様です）。ただし、トークンは書き込まれたrootfsに常に留まるわけではありません。[作り直し](#credential-files-rebuilds-and-file-browsing)では、Claude CodeとCodexのファイルが新しいAlpine rootfsへ、Antigravityのファイルが新しいDebian rootfsへコピーされます。また、Claude Code、Codex、OpenCodeはAlpine rootfsを共有するため、どれかが実行するコマンドは、そのエージェントの権限設定の範囲で、他のエージェントの資格情報ファイルに到達できます。
 - 完全な認証URL（`code`／`state`のクエリパラメータを含みうるもの）は、永続的なログへは書き込まれません。詳細は`SecretRedaction.redactUrlQuery`および`AntigravityAuthParser.redact`を参照してください。

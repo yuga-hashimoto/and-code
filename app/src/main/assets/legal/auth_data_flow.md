@@ -189,8 +189,10 @@ that implement each flow, not from how the feature is expected to behave.
 - **What AndCode reads:** the CLI's TUI transcript (to detect the login chooser, the sign-in URL,
   and the awaiting-code state), and the output of `agy models` (used as an out-of-band signed-in
   check, since the CLI process stays running after a successful exchange rather than exiting).
-- **What AndCode does not read:** the OAuth token file's contents, or Google's response payload
-  during the token exchange itself (that exchange happens entirely inside the `agy` process).
+- **What AndCode does not read:** the OAuth token file's contents (other than as bytes it
+  [copies](#credential-files-rebuilds-and-file-browsing) when it rebuilds the Linux environment), or
+  Google's response payload during the token exchange itself (that exchange happens entirely inside
+  the `agy` process).
 - **Prompt/response data flow:** once signed in, `agy` is driven per-session as a child process;
   prompts and responses flow directly between that process and Google. No AndCode-operated server is
   in this path.
@@ -340,8 +342,8 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
   agent's credential to another (an Antigravity credential cannot be reused to authenticate Claude
   Code, Codex or OpenCode, and vice versa). They do not always stay in the rootfs they were written
   into: a [rebuild](#credential-files-rebuilds-and-file-browsing) copies the Claude Code and Codex
-  files into the new Alpine rootfs and Antigravity's into the new Debian rootfs. Claude Code, Codex and OpenCode also share that rootfs, so a
-  command run by one of them can reach another's credential file, subject to that agent's own
-  permission settings.
+  files into the new Alpine rootfs and Antigravity's into the new Debian rootfs. Claude Code, Codex
+  and OpenCode also share the Alpine rootfs, so a command run by one of them can reach another's
+  credential file, subject to that agent's own permission settings.
 - Full authorization URLs (which can carry a `code`/`state` query parameter) are not written to
   persistent logs; see `SecretRedaction.redactUrlQuery` and `AntigravityAuthParser.redact`.
