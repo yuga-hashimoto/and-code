@@ -26,6 +26,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.CertificatePinner
 import okhttp3.Credentials
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -816,6 +817,11 @@ class OpenCodeApiClient(
                     .connectTimeout(15, TimeUnit.SECONDS)
                     .readTimeout(120, TimeUnit.SECONDS)
                     .writeTimeout(30, TimeUnit.SECONDS)
+                    // Reads run through the dispatcher's queue (see [await]), which by default lets only
+                    // five run at once per server. Blocking reads had no such limit, and several chats
+                    // read together (search, the catalog, the inbox) would otherwise queue behind each
+                    // other, the wait counting against a caller's own time limit.
+                    .dispatcher(Dispatcher().apply { maxRequestsPerHost = maxRequests })
             val pin = profile?.pinSha256
             if (!pin.isNullOrBlank() && profile.baseUrl.startsWith("https://", ignoreCase = true)) {
                 val host =

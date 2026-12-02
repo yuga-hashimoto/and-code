@@ -57,7 +57,7 @@ fun InboxScreen(
     onMarkRead: (InboxChat) -> Unit,
     onMarkAllRead: () -> Unit,
     onConsumeFailure: () -> Unit,
-    onReplyFailureHandled: (InboxChat) -> Unit = {},
+    onReplyFailureHandled: (InboxChat) -> Unit,
     onBack: () -> Unit,
 ) {
     val content = state.content

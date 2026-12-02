@@ -184,7 +184,7 @@ internal fun FinishedRow(
     onOpen: () -> Unit,
     onReply: (String) -> Unit,
     onMarkRead: () -> Unit,
-    onReplyFailureHandled: () -> Unit = {},
+    onReplyFailureHandled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var replying by rememberSaveable(chat.sessionId) { mutableStateOf(false) }
