@@ -6,6 +6,9 @@ import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -122,6 +125,37 @@ class ClaudeModelsTest {
     }
 
     @Test
+    fun `the model list lookup starts no MCP server`() {
+        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
+
+        assertTrue("--strict-mcp-config" in arguments)
+        // Strict mode still starts whatever an explicit `--mcp-config` names, so none may be given.
+        assertTrue(arguments.none { it.startsWith("--mcp-config") })
+    }
+
+    @Test
+    fun `the model list lookup runs no hooks`() {
+        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
+
+        // `--settings` outranks user, project and local settings, so none of them can undo this.
+        val flag = arguments.indexOf("--settings")
+        assertTrue("--settings is missing", flag >= 0)
+        val settings = json.parseToJsonElement(arguments[flag + 1]).jsonObject
+        // The whole object: anything else added here would override the user's own settings.
+        assertEquals(JsonObject(mapOf("disableAllHooks" to JsonPrimitive(true))), settings)
+    }
+
+    @Test
+    fun `the model list lookup still reads the settings that configure the provider`() {
+        // The first three skip settings files, where a provider's `env` and `apiKeyHelper` live, or
+        // limit how the CLI signs in, so the lookup could list another account's models, or none.
+        // `--safe-mode` has neither problem, but only CLIs from 2.1.169 on have it.
+        val excluded = listOf("--setting-sources", "--bare", "--restricted", "--safe-mode")
+
+        assertEquals(emptyList<String>(), ClaudeModels.INITIALIZE_CLI_ARGS.filter { it.substringBefore('=') in excluded })
+    }
+
+    @Test
     fun `builds catalog from fetched models with aliases first and effort variants kept`() {
         val fetched =
             listOf(
@@ -217,6 +251,89 @@ class ClaudeModelsTest {
         assertEquals(retiredId, models.getValue(retiredId).name)
         assertEquals(expectedEfforts, models.getValue(retiredId).variants.keys.toList())
         assertEquals(retiredId, ClaudeModels.cliModel(retiredId))
+    }
+
+    @Test
+    fun `builds a numbered list_models control request`() {
+        assertEquals(
+            """{"type":"control_request","request_id":"list-1","request":{"subtype":"list_models"}}""",
+            ClaudeModels.listModelsRequestJson(1),
+        )
+        assertEquals(
+            """{"type":"control_request","request_id":"list-6","request":{"subtype":"list_models"}}""",
+            ClaudeModels.listModelsRequestJson(6),
+        )
+        assertTrue(
+            ClaudeModels.listModelsRequestJson(1)
+                .contains(""""request_id":"${ClaudeModels.LIST_MODELS_REQUEST_ID_PREFIX}1""""),
+        )
+    }
+
+    @Test
+    fun `parses a list_models success and dedupes it like initialize`() {
+        val line =
+            """
+            {"type":"control_response","response":{"subtype":"success","request_id":"list-2","response":{"models":[
+              {"value":"default","displayName":"Default (recommended)"},
+              {"value":"claude-account-only","displayName":"Account only","description":"Added by the account"},
+              {"value":"claude-account-only","displayName":"Account duplicate"},
+              {"value":"","displayName":"No value"},
+              {"displayName":"No value either"}
+            ]}}}
+            """.trimIndent().replace("\n", "")
+
+        val parsed =
+            ClaudeModels.parseListModelsResponseLine(line, json = json) as
+                ClaudeModels.InitializeLineResult.Models
+
+        assertEquals(listOf("default", "claude-account-only"), parsed.models.map { it.value })
+        assertEquals("Account only", parsed.models.last().displayName)
+        assertEquals("Added by the account", parsed.models.last().description)
+    }
+
+    @Test
+    fun `ignores initialize answers while parsing list_models`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine(initializeResponseLine, json = json),
+        )
+    }
+
+    @Test
+    fun `ignores unrelated lines while parsing list_models`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine("not json at all", json = json),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine("""{"type":"system","subtype":"hook_started"}""", json = json),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Ignored,
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"other","response":{"models":[]}}}""",
+                json = json,
+            ),
+        )
+    }
+
+    @Test
+    fun `fails soft on rejected or empty list_models answers`() {
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Failed("control_response subtype=error"),
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"error","request_id":"list-1","error":"Unsupported control request subtype: list_models"}}""",
+                json = json,
+            ),
+        )
+        assertEquals(
+            ClaudeModels.InitializeLineResult.Failed("models list was empty"),
+            ClaudeModels.parseListModelsResponseLine(
+                """{"type":"control_response","response":{"subtype":"success","request_id":"list-1","response":{"models":[]}}}""",
+                json = json,
+            ),
+        )
     }
 
     @Test

@@ -34,6 +34,7 @@ class AgentSettingsBridgeTest {
                 when (key) {
                     "theme" -> prefs.copy(theme = value as String)
                     "uiFontSize" -> prefs.copy(uiFontSize = value as Int)
+                    "hapticsEnabled" -> prefs.copy(hapticsEnabled = value as Boolean)
                     "favoriteModelKeys" -> prefs.copy(favoriteModelKeys = (value as List<*>).map { it.toString() }.toSet())
                     "ttsOpenAiApiKey" -> prefs.copy(ttsOpenAiApiKey = value as String)
                     else -> prefs
@@ -101,6 +102,14 @@ class AgentSettingsBridgeTest {
         assertEquals(listOf("theme" to "zinc"), store.writes)
         val applied = response.getJSONObject("data").getJSONArray("applied").getJSONObject(0)
         assertEquals("zinc", applied.getString("value"))
+    }
+
+    @Test
+    fun `an agent can turn haptic feedback off`() {
+        val store = FakeStore()
+        val response = call(bridge(store), "set", JSONObject().put("key", "hapticsEnabled").put("value", false))
+        assertTrue(response.toString(), response.getBoolean("ok"))
+        assertEquals(listOf("hapticsEnabled" to false), store.writes)
     }
 
     @Test

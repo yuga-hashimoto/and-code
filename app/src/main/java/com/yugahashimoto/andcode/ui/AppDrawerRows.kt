@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Checklist
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -60,9 +62,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,12 +76,17 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.PullRequestStatus
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.ui.components.HapticEvent
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.color
 import com.yugahashimoto.andcode.ui.components.icon
 import com.yugahashimoto.andcode.ui.components.labelRes
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
+import com.yugahashimoto.andcode.ui.theme.Spacing
 
 @Composable
 internal fun DrawerHeader() {
@@ -387,6 +396,7 @@ internal fun DrawerChatRow(
         if (selectionMode) menuExpanded = false
     }
     val actions = menuActions
+    val haptics = rememberHaptics()
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
@@ -407,7 +417,10 @@ internal fun DrawerChatRow(
                             onClick = if (selectionMode) onToggleSelection else onClick,
                             onLongClick =
                                 if (!selectionMode && actions != null) {
-                                    { menuExpanded = true }
+                                    {
+                                        haptics.perform(HapticEvent.LONG_PRESS)
+                                        menuExpanded = true
+                                    }
                                 } else {
                                     null
                                 },
@@ -695,4 +708,91 @@ internal fun DeleteSelectionDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun DrawerSearchMessagesRow(
+    query: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.ManageSearch,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = stringResource(R.string.drawer_search_messages, query),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * The way into the inbox, with what is in it at a glance: how many chats wait on the user and how
+ * many are running, across every agent - so a run on another agent is not out of sight.
+ */
+@Composable
+internal fun InboxRow(
+    waiting: Int,
+    running: Int,
+    onClick: () -> Unit,
+) {
+    val tc = LocalThemeColors.current
+    val label = stringResource(R.string.inbox_title)
+    val description = stringResource(R.string.inbox_row_description, waiting, running)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.sm)
+                .clip(AppShapes.md)
+                .clickable(onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .padding(horizontal = Spacing.md, vertical = 10.dp)
+                .testTag("drawer-inbox"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(
+            Icons.Outlined.Inbox,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (running > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StatusDot(SessionStatus.RUNNING, size = 6.dp)
+                Text(
+                    running.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = CodeFontFamily,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (waiting > 0) {
+            Surface(shape = AppShapes.pill, color = tc.warning, contentColor = MaterialTheme.colorScheme.surface) {
+                Text(
+                    text = waiting.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
 }

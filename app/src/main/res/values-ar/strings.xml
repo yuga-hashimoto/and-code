@@ -35,6 +35,12 @@
     <string name="stop_run">إيقاف</string>
     <string name="thinking">جارٍ التفكير…</string>
     <string name="chat_reconnecting">انقطع الاتصال ببيئة التشغيل. جارٍ إعادة الاتصال…</string>
+    <string name="chat_welcome_title">على ماذا نعمل؟</string>
+    <string name="chat_welcome_subtitle">اسأل عن الشيفرة، أو أصلح خطأً، أو ابدأ شيئًا جديدًا.</string>
+    <string name="chat_suggest_explain">اشرح هيكلة هذا المشروع</string>
+    <string name="chat_suggest_fix">ابحث عن خطأ وأصلحه</string>
+    <string name="chat_suggest_tests">اكتب اختبارات للشيفرة التي غيّرتها</string>
+    <string name="chat_suggest_review">راجع تغييراتي التي لم تُودَع بعد</string>
     <string name="processing">جارٍ المعالجة…</string>
     <string name="model">النموذج</string>
     <string name="agent">الوكيل</string>
@@ -544,6 +550,9 @@
 
     <string name="onboarding_welcome_title">مرحبًا بك في %1$s</string>
     <string name="onboarding_subtitle">اكتب وأصلح وافهم الكود. للبدء، ما عليك سوى اختيار مسار تنفيذ واحد.</string>
+    <string name="onboarding_feature_agents">شغّل Claude Code أو Codex أو OpenCode أو Antigravity على هاتفك مباشرة</string>
+    <string name="onboarding_feature_anywhere">وافق على استدعاءات الأدوات مباشرةً من الإشعارات</string>
+    <string name="onboarding_feature_review">اطّلع على ما غيّره كل رد، ملفًا بملف</string>
     <string name="onboarding_recommended_badge">موصى به</string>
     <string name="onboarding_android_title">البدء مع هذا Android</string>
     <string name="onboarding_android_desc">شغّل وكيل برمجة مباشرة على هذا الجهاز.</string>
@@ -733,6 +742,8 @@
     <string name="split_view">مقسم</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">سمة بناء الجملة</string>
+    <string name="haptics_row">الاستجابة اللمسية</string>
+    <string name="haptics_row_description">اهتزاز خفيف عند الإرسال والموافقة والحفظ والتثبيت والضغط المطوّل</string>
     <string name="syntax_theme_dialog_title">اختيار سمة بناء الجملة</string>
     <string name="usage_row">الاستخدام</string>
     <string name="font_size_dialog_title">حجم الخط</string>
@@ -807,12 +818,10 @@
     <string name="cd_task_status">Task status</string>
     <string name="cd_disconnect">Disconnect</string>
     <string name="cd_connect">Connect</string>
-    <string name="cd_onboarding_option">Setup option</string>
     <string name="cd_favorite">Toggle favorite</string>
     <string name="cd_microphone">Microphone</string>
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
-    <string name="cd_voice_setting">Voice setting</string>
     <string name="cd_settings_section">Settings section</string>
     <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
@@ -1367,4 +1376,36 @@
     <string name="rate_limit_resets_at">إعادة التعيين %1$s</string>
     <string name="rate_limit_empty_refreshable">لا توجد بيانات استخدام بعد. اضغط على التحديث للتحقق.</string>
     <string name="rate_limit_empty_passive">يتم تحديث الاستخدام تلقائياً بعد إرسال رسالة.</string>
+    <plurals name="message_search_progress">
+        <item quantity="zero">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="one">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="two">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="few">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="many">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+        <item quantity="other">المحادثات التي تم البحث فيها: %1$d من %2$d</item>
+    </plurals>
+    <string name="drawer_search_messages">البحث في الرسائل عن «%1$s»</string>
+    <string name="message_search_empty_body">يبحث عن الكلمات فيما كتبته أنت والوكلاء، في محادثات كل الوكلاء، وليس في عناوينها فقط.</string>
+    <string name="message_search_empty_title">البحث في كل المحادثات</string>
+    <string name="message_search_hint">البحث في كل المحادثات</string>
+    <string name="message_search_match_count">التطابقات: %1$d</string>
+    <string name="message_search_no_results_body">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أخرى.</string>
+    <string name="message_search_no_results_title">لا توجد نتائج</string>
+    <string name="inbox_empty_body">تجتمع هنا طلبات الموافقة والمحادثات الجارية والمحادثات التي اكتملت أثناء غيابك، من كل الوكلاء.</string>
+    <string name="inbox_empty_title">لا شيء بانتظارك</string>
+    <string name="inbox_failed_approval">تعذّر إرسال إجابتك. حاول مرة أخرى من المحادثة.</string>
+    <string name="inbox_failed_reply">تعذّر إرسال الرد.</string>
+    <string name="inbox_failed_stop">تعذّر إيقاف التشغيل.</string>
+    <string name="inbox_finished">مكتملة</string>
+    <string name="inbox_mark_all_read">تعليم الكل كمقروء</string>
+    <string name="inbox_mark_read">تعليم كمقروءة</string>
+    <string name="inbox_needs_you">بانتظارك</string>
+    <string name="inbox_open_to_reply">افتح المحادثة للرد</string>
+    <string name="inbox_reply">رد</string>
+    <string name="inbox_reply_hint">الرد على هذه المحادثة</string>
+    <string name="inbox_running">قيد التشغيل</string>
+    <string name="inbox_sending">جارٍ الإرسال…</string>
+    <string name="inbox_title">البريد الوارد</string>
+    <string name="inbox_working">جارٍ العمل…</string>
+    <string name="inbox_row_description">البريد الوارد. بانتظارك: %1$d. قيد التشغيل: %2$d.</string>
 </resources>

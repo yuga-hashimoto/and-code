@@ -35,6 +35,12 @@
     <string name="stop_run">停止</string>
     <string name="thinking">考え中…</string>
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
+    <string name="chat_welcome_title">何に取り組みますか？</string>
+    <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
+    <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
+    <string name="chat_suggest_fix">バグを見つけて直して</string>
+    <string name="chat_suggest_tests">変更したコードのテストを書いて</string>
+    <string name="chat_suggest_review">コミットしていない変更をレビューして</string>
     <string name="processing">処理中…</string>
     <string name="model">モデル</string>
     <string name="agent">エージェント</string>
@@ -543,6 +549,9 @@
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">%1$sへようこそ</string>
     <string name="onboarding_subtitle">コードを書く・修正する・理解する。はじめるには、いずれか1つの実行パスを選ぶだけです。</string>
+    <string name="onboarding_feature_agents">Claude Code、Codex、OpenCode、Antigravity をスマホでそのまま実行</string>
+    <string name="onboarding_feature_anywhere">通知からツールの実行をそのまま承認</string>
+    <string name="onboarding_feature_review">回答ごとの変更をファイル単位で確認</string>
     <string name="onboarding_recommended_badge">おすすめ</string>
     <string name="onboarding_android_title">このAndroidで始める</string>
     <string name="onboarding_android_desc">コーディングエージェントをこの端末で直接動かします。</string>
@@ -734,6 +743,8 @@
     <string name="split_view">分割</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">シンタックステーマ</string>
+    <string name="haptics_row">触覚フィードバック</string>
+    <string name="haptics_row_description">送信・承認・保存・ピン留め・長押しで軽く振動します</string>
     <string name="syntax_theme_dialog_title">シンタックステーマを選択</string>
     <string name="usage_row">使用量</string>
     <string name="font_size_dialog_title">フォントサイズ</string>
@@ -805,12 +816,10 @@
     <string name="cd_task_status">タスク状態</string>
     <string name="cd_disconnect">切断</string>
     <string name="cd_connect">接続</string>
-    <string name="cd_onboarding_option">セットアップオプション</string>
     <string name="cd_favorite">お気に入り切替</string>
     <string name="cd_microphone">マイク</string>
     <string name="cd_file_type">ファイル</string>
     <string name="cd_repository">リポジトリ</string>
-    <string name="cd_voice_setting">音声設定</string>
     <string name="cd_settings_section">設定セクション</string>
     <string name="cd_subagent_status">サブエージェント状態</string>
     <string name="cd_toggle_password">パスワード表示切替</string>
@@ -1352,4 +1361,31 @@
     <string name="rate_limit_resets_at">リセット: %1$s</string>
     <string name="rate_limit_empty_refreshable">まだ取得されていません。更新ボタンから確認できます。</string>
     <string name="rate_limit_empty_passive">メッセージを送信すると、最新の上限使用率が自動的に反映されます。</string>
+    <plurals name="message_search_progress">
+        <item quantity="other">%2$d 件中 %1$d 件のチャットを検索済み</item>
+    </plurals>
+    <string name="drawer_search_messages">メッセージから「%1$s」を検索</string>
+    <string name="message_search_empty_body">あなたとエージェントが書いた内容から、すべてのエージェントのチャットを対象に単語を探します（タイトルだけではありません）。</string>
+    <string name="message_search_empty_title">すべてのチャットを検索</string>
+    <string name="message_search_hint">すべてのチャットを検索</string>
+    <string name="message_search_match_count">一致: %1$d</string>
+    <string name="message_search_no_results_body">そのテキストを含むチャットはありません。別の言葉で試してください。</string>
+    <string name="message_search_no_results_title">一致なし</string>
+    <string name="inbox_empty_body">承認待ち、実行中のチャット、離れている間に完了したチャットが、すべてのエージェントからここに集まります。</string>
+    <string name="inbox_empty_title">すべて対応済み</string>
+    <string name="inbox_failed_approval">回答を送信できませんでした。チャットからもう一度お試しください。</string>
+    <string name="inbox_failed_reply">返信を送信できませんでした。</string>
+    <string name="inbox_failed_stop">実行を停止できませんでした。</string>
+    <string name="inbox_finished">完了</string>
+    <string name="inbox_mark_all_read">すべて既読にする</string>
+    <string name="inbox_mark_read">既読にする</string>
+    <string name="inbox_needs_you">対応が必要</string>
+    <string name="inbox_open_to_reply">チャットを開いて返信</string>
+    <string name="inbox_reply">返信</string>
+    <string name="inbox_reply_hint">このチャットに返信</string>
+    <string name="inbox_running">実行中</string>
+    <string name="inbox_sending">送信中…</string>
+    <string name="inbox_title">受信箱</string>
+    <string name="inbox_working">作業中…</string>
+    <string name="inbox_row_description">受信箱。対応待ち: %1$d。実行中: %2$d。</string>
 </resources>
