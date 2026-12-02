@@ -43,7 +43,9 @@ data class MessageSearchProgress(
  *
  * The runtimes keep the messages (the local agents in memory or on disk, OpenCode behind its
  * server), so there is no index to query: each chat's messages are read through its runtime, a few
- * chats at a time, and results stream in as chats are read.
+ * chats at a time, and results stream in as chats are read. On-device runtimes, and chats whose
+ * runtime is unknown, share one pool of reads; each remote runtime has a pool of its own, so a
+ * server that stops answering delays only its own chats and not the cheap on-device reads.
  *
  * Messages are read with [RuntimeTarget.listMessagesForScan], so a search never makes a runtime
  * fetch and keep a chat's whole history (Codex holds only the chats already opened; the rest are
@@ -80,7 +82,14 @@ class MessageSearchRepository(
                 return@channelFlow
             }
             val byId = targets().associateBy { it.id }
-            val permits = Semaphore(parallelism)
+            // On-device chats (and chats whose runtime is unknown) share one pool, so long local
+            // transcripts are still read a few at a time. Each remote runtime gets its own pool, so
+            // a silent server holds only its own permits and cannot stall the other runtimes.
+            val sharedPermits = Semaphore(parallelism)
+            val remotePermits =
+                byId.values
+                    .filter { it.type == RuntimeType.REMOTE }
+                    .associate { it.id to Semaphore(parallelism) }
             val hits = mutableListOf<MessageSearchHit>()
             var searched = 0
             // Tallying and sending happen together under one lock, so progress goes out in order
@@ -88,6 +97,7 @@ class MessageSearchRepository(
             val tally = Mutex()
             send(MessageSearchProgress(emptyList(), 0, chats.size))
             chats.forEach { ref ->
+                val permits = remotePermits[ref.runtimeId] ?: sharedPermits
                 launch {
                     val texts = permits.withPermit { textsOf(ref, byId[ref.runtimeId]) }
                     val hit = withContext(matchDispatcher) { match(ref, texts, needle) }
