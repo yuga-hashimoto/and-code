@@ -266,6 +266,27 @@ class LocalRuntimeManagerTest {
             assertEquals(LocalRuntimeStatus.NotInstalled, manager.status())
         }
 
+    @Test
+    fun `delete runtime keeps what a guest link points to`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("linked-runtime")
+            val storage = temporaryFolder.newFolder("device-storage").apply { resolve("photo.jpg").writeText("photo") }
+            val home = runtime.resolve("environment/rootfs/root").apply { mkdirs() }
+            java.nio.file.Files.createSymbolicLink(home.resolve("storage").toPath(), storage.toPath())
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    portProbe = { false },
+                )
+
+            val result = manager.deleteRuntime()
+
+            assertTrue(result.isSuccess)
+            assertTrue(!runtime.exists())
+            assertEquals("photo", storage.resolve("photo.jpg").readText())
+        }
+
     private fun createRuntimeFiles() {
         val binary = temporaryFolder.root.resolve("environment/rootfs/usr/local/bin/opencode")
         binary.parentFile.mkdirs()

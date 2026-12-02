@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
 This document describes what AndCode stores, what it sends off-device, and to whom. It describes
 the app as implemented in this repository, not aspirational behavior — where something is handled
@@ -216,6 +216,8 @@ agent/provider a manual chat message would; nothing about scheduling itself chan
   processes that are already running and in runtime files.
 - **Delete a local runtime** from **Settings → Local runtime** to remove the on-device Linux/Debian
   rootfs and everything installed inside it, including agent credentials and installed packages.
+  Symbolic links are removed without being followed, so what a link points to outside the runtime
+  (in device storage, for example) is left where it is.
 - **Uninstalling the app** removes all app-local storage, including encrypted preferences, cached
   sessions/schedules, and the on-device runtime directories. It does not affect accounts or data
   held by third-party services themselves (e.g., your Anthropic, Google, or GitHub account).

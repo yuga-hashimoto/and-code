@@ -236,6 +236,78 @@ class LocalRuntimeEnvironmentActivationTest {
         assertTrue(active.resolve(".internal-symlinks-relative").isFile)
     }
 
+    @Test
+    fun `activation keeps what a link in the old environment points to`() {
+        val root = temporaryFolder.newFolder("runtime-old-link")
+        val active = root.resolve("environment")
+        val staging = root.resolve("environment.staging").apply { mkdirs() }
+        val storage = temporaryFolder.newFolder("device-storage-old").apply { resolve("photo.jpg").writeText("photo") }
+        linkIntoRootHome(active, storage)
+
+        activateRuntimeEnvironment(active, staging, root.resolve("environment.rollback"), finalizeActivation = {})
+
+        assertEquals("photo", storage.resolve("photo.jpg").readText())
+        assertFalse(root.resolve("environment.rollback").exists())
+    }
+
+    @Test
+    fun `a failed activation keeps what a link in the new environment points to`() {
+        val root = temporaryFolder.newFolder("runtime-new-link")
+        val active = root.resolve("environment").apply { mkdirs() }
+        val staging = root.resolve("environment.staging")
+        val storage = temporaryFolder.newFolder("device-storage-new").apply { resolve("photo.jpg").writeText("photo") }
+        linkIntoRootHome(staging, storage)
+
+        runCatching {
+            activateRuntimeEnvironment(
+                active = active,
+                staging = staging,
+                rollback = root.resolve("environment.rollback"),
+                finalizeActivation = { error("metadata finalization failed") },
+            )
+        }
+
+        assertEquals("photo", storage.resolve("photo.jpg").readText())
+    }
+
+    @Test
+    fun `deleting a tree removes a link at its root without touching the target`() {
+        val storage = temporaryFolder.newFolder("device-storage-root").apply { resolve("photo.jpg").writeText("photo") }
+        val link = temporaryFolder.root.resolve("linked-tree")
+        Files.createSymbolicLink(link.toPath(), storage.toPath())
+
+        assertTrue(deleteTreeWithoutFollowingLinks(link))
+
+        assertFalse(Files.isSymbolicLink(link.toPath()))
+        assertEquals("photo", storage.resolve("photo.jpg").readText())
+    }
+
+    @Test
+    fun `deleting a tree removes an empty directory that cannot be opened`() {
+        val tree = temporaryFolder.newFolder("tree-with-mount-point")
+        val mountPoint = tree.resolve("rootfs/proc").apply { mkdirs() }
+        mountPoint.setReadable(false, false)
+        mountPoint.setExecutable(false, false)
+        try {
+            assumeTrue("the platform still lets this user open the directory", !mountPoint.canRead())
+
+            assertTrue(deleteTreeWithoutFollowingLinks(tree))
+
+            assertFalse(tree.exists())
+        } finally {
+            mountPoint.setReadable(true, false)
+            mountPoint.setExecutable(true, false)
+        }
+    }
+
+    private fun linkIntoRootHome(
+        environment: java.io.File,
+        target: java.io.File,
+    ) {
+        val home = environment.resolve("rootfs/root").apply { mkdirs() }
+        Files.createSymbolicLink(home.resolve("storage").toPath(), target.toPath())
+    }
+
     private fun metadata(version: String) =
         LocalRuntimeMetadata(
             version = version,
