@@ -32,6 +32,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -613,12 +614,13 @@ class OpenCodeApiClient(
             }
         }.buffer(EVENT_BUFFER_CAPACITY)
 
+    // Reads go through executeRead, so a caller's timeout or cancellation ends the HTTP call too.
     private suspend inline fun <reified T> get(
         path: String,
         queryParameters: List<Pair<String, String>> = emptyList(),
     ): T =
         withContext(Dispatchers.IO) {
-            execute(requestBuilder(path, queryParameters).get().build()) { body -> json.decodeFromString<T>(body) }
+            executeRead(requestBuilder(path, queryParameters).get().build()) { body -> json.decodeFromString<T>(body) }
         }
 
     private suspend inline fun <reified T> getList(
@@ -626,7 +628,7 @@ class OpenCodeApiClient(
         queryParameters: List<Pair<String, String>> = emptyList(),
     ): List<T> =
         withContext(Dispatchers.IO) {
-            execute(requestBuilder(path, queryParameters).get().build()) { body ->
+            executeRead(requestBuilder(path, queryParameters).get().build()) { body ->
                 json.decodeFromString<List<T>>(body)
             }
         }
@@ -698,22 +700,33 @@ class OpenCodeApiClient(
         request: Request,
         client: OkHttpClient = httpClient,
         parse: (String) -> T,
+    ): T = client.newCall(request).execute().use { response -> parseResponse(request, response, parse) }
+
+    /** [execute] for a read: cancelling the caller cancels the call; see [await]. */
+    private suspend fun <T> executeRead(
+        request: Request,
+        client: OkHttpClient = httpClient,
+        parse: (String) -> T,
+    ): T = client.newCall(request).await().use { response -> parseResponse(request, response, parse) }
+
+    private fun <T> parseResponse(
+        request: Request,
+        response: Response,
+        parse: (String) -> T,
     ): T {
-        client.newCall(request).execute().use { response ->
-            val bodyText = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw OpenCodeApiException(
-                    statusCode = response.code,
-                    message =
-                        formatHttpError(
-                            statusCode = response.code,
-                            body = bodyText,
-                            sensitive = request.isProviderAuthRequest(),
-                        ),
-                )
-            }
-            return parse(bodyText)
+        val bodyText = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            throw OpenCodeApiException(
+                statusCode = response.code,
+                message =
+                    formatHttpError(
+                        statusCode = response.code,
+                        body = bodyText,
+                        sensitive = request.isProviderAuthRequest(),
+                    ),
+            )
         }
+        return parse(bodyText)
     }
 
     private fun formatHttpError(
