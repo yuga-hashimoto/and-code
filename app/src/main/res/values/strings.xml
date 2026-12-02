@@ -1311,4 +1311,10 @@
     <string name="rate_limit_resets_at">Resets %1$s</string>
     <string name="rate_limit_empty_refreshable">No usage data yet. Tap refresh to check.</string>
     <string name="rate_limit_empty_passive">Usage updates automatically after sending a message.</string>
+    <string name="chat_welcome_title">What should we work on?</string>
+    <string name="chat_welcome_subtitle">Ask about the code, fix a bug, or start something new.</string>
+    <string name="chat_suggest_explain">Explain how this project is structured</string>
+    <string name="chat_suggest_fix">Find and fix a bug</string>
+    <string name="chat_suggest_tests">Write tests for the code I changed</string>
+    <string name="chat_suggest_review">Review my uncommitted changes</string>
 </resources>

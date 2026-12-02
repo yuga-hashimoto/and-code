@@ -1286,4 +1286,10 @@
     <string name="rate_limit_resets_at">重置时间：%1$s</string>
     <string name="rate_limit_empty_refreshable">暂无用量数据，请点击刷新查看。</string>
     <string name="rate_limit_empty_passive">发送消息后会自动更新最新用量。</string>
+    <string name="chat_welcome_title">我们要做什么？</string>
+    <string name="chat_welcome_subtitle">询问代码、修复错误，或开始新的工作。</string>
+    <string name="chat_suggest_explain">解释这个项目的结构</string>
+    <string name="chat_suggest_fix">找到并修复一个错误</string>
+    <string name="chat_suggest_tests">为我修改的代码编写测试</string>
+    <string name="chat_suggest_review">审查我未提交的更改</string>
 </resources>

@@ -1301,4 +1301,10 @@
     <string name="rate_limit_resets_at">إعادة التعيين %1$s</string>
     <string name="rate_limit_empty_refreshable">لا توجد بيانات استخدام بعد. اضغط على التحديث للتحقق.</string>
     <string name="rate_limit_empty_passive">يتم تحديث الاستخدام تلقائياً بعد إرسال رسالة.</string>
+    <string name="chat_welcome_title">على ماذا نعمل؟</string>
+    <string name="chat_welcome_subtitle">اسأل عن الشيفرة، أو أصلح خطأً، أو ابدأ شيئًا جديدًا.</string>
+    <string name="chat_suggest_explain">اشرح هيكلة هذا المشروع</string>
+    <string name="chat_suggest_fix">ابحث عن خطأ وأصلحه</string>
+    <string name="chat_suggest_tests">اكتب اختبارات للشيفرة التي غيّرتها</string>
+    <string name="chat_suggest_review">راجع تغييراتي غير المحفوظة</string>
 </resources>

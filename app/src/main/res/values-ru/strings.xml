@@ -1295,4 +1295,10 @@
     <string name="rate_limit_resets_at">Сброс: %1$s</string>
     <string name="rate_limit_empty_refreshable">Данных пока нет. Нажмите «Обновить», чтобы проверить.</string>
     <string name="rate_limit_empty_passive">Данные обновляются автоматически после отправки сообщения.</string>
+    <string name="chat_welcome_title">Над чем поработаем?</string>
+    <string name="chat_welcome_subtitle">Спросите о коде, исправьте ошибку или начните что-то новое.</string>
+    <string name="chat_suggest_explain">Объясни, как устроен этот проект</string>
+    <string name="chat_suggest_fix">Найди и исправь ошибку</string>
+    <string name="chat_suggest_tests">Напиши тесты для кода, который я изменил</string>
+    <string name="chat_suggest_review">Проверь мои незафиксированные изменения</string>
 </resources>

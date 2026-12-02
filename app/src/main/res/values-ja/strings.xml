@@ -1306,4 +1306,10 @@
     <string name="rate_limit_resets_at">リセット: %1$s</string>
     <string name="rate_limit_empty_refreshable">まだ取得されていません。更新ボタンから確認できます。</string>
     <string name="rate_limit_empty_passive">メッセージを送信すると、最新の上限使用率が自動的に反映されます。</string>
+    <string name="chat_welcome_title">何に取り組みますか？</string>
+    <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
+    <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
+    <string name="chat_suggest_fix">バグを見つけて直して</string>
+    <string name="chat_suggest_tests">変更したコードのテストを書いて</string>
+    <string name="chat_suggest_review">コミットしていない変更をレビューして</string>
 </resources>

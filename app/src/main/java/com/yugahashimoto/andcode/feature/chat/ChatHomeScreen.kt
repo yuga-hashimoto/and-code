@@ -165,6 +165,7 @@ import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
 import com.yugahashimoto.andcode.feature.workspace.GitHubReference
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
@@ -566,6 +567,11 @@ fun ChatHomeScreen(
                         RuntimeSetupRequiredState(
                             onOpenLocalSetup = onOpenLocalSetup,
                             onOpenRemoteSetup = onOpenRemoteSetup,
+                        )
+                    showsChatWelcome(state) ->
+                        ChatWelcome(
+                            agent = LocalAgent.entries.firstOrNull { it.targetId == selectedRuntimeId },
+                            onSuggestion = { prompt -> inputValue = TextFieldValue(prompt, TextRange(prompt.length)) },
                         )
                     else -> {
                         LazyColumn(

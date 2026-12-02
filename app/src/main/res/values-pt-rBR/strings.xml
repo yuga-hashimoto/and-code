@@ -1292,4 +1292,10 @@
     <string name="rate_limit_resets_at">Redefine em %1$s</string>
     <string name="rate_limit_empty_refreshable">Ainda sem dados de uso. Toque em atualizar para verificar.</string>
     <string name="rate_limit_empty_passive">O uso é atualizado automaticamente após enviar uma mensagem.</string>
+    <string name="chat_welcome_title">No que vamos trabalhar?</string>
+    <string name="chat_welcome_subtitle">Pergunte sobre o código, corrija um bug ou comece algo novo.</string>
+    <string name="chat_suggest_explain">Explique como este projeto está estruturado</string>
+    <string name="chat_suggest_fix">Encontre e corrija um bug</string>
+    <string name="chat_suggest_tests">Escreva testes para o código que alterei</string>
+    <string name="chat_suggest_review">Revise minhas alterações não confirmadas</string>
 </resources>
