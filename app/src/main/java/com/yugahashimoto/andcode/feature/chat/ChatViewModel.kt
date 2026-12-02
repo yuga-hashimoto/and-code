@@ -542,7 +542,7 @@ data class ChatUiState(
     val fastModeAvailable: Boolean = false,
     /** Effective fast-mode state: the user's choice, or the model's own default when there is none. */
     val fastModeEnabled: Boolean = false,
-    /** The server's own description of the fast tier, read out by screen readers on the Fast chip. */
+    /** The server's own description of the fast tier, shown under the fast mode switch in Run settings. */
     val fastModeDescription: String? = null,
     val attachments: List<PromptAttachment> = emptyList(),
     val imagePreviews: List<Bitmap> = emptyList(),

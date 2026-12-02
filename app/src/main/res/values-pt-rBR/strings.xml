@@ -497,6 +497,7 @@
     <string name="chat_agents_loading">Carregando agentes…</string>
     <string name="chat_agents_load_failed">Não foi possível carregar os agentes. Toque para tentar novamente.</string>
     <string name="chat_mode_auto_accept">Aceitação automática</string>
+    <string name="chat_auto_accept_short">Auto</string>
     <string name="run_settings_title">Configurações de execução</string>
     <string name="run_settings_auto_accept_caption">Aprova pedidos de permissão sem perguntar</string>
     <string name="run_settings_model_default">Padrão do modelo</string>

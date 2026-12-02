@@ -497,8 +497,9 @@
     <string name="chat_agents_loading">Chargement des agents…</string>
     <string name="chat_agents_load_failed">Impossible de charger les agents. Touchez pour réessayer.</string>
     <string name="chat_mode_auto_accept">Acceptation automatique</string>
+    <string name="chat_auto_accept_short">Auto</string>
     <string name="run_settings_title">Réglages d\'exécution</string>
-    <string name="run_settings_auto_accept_caption">Approuve les demandes d\'autorisation sans demander</string>
+    <string name="run_settings_auto_accept_caption">Approuve les demandes d\'autorisation sans confirmation</string>
     <string name="run_settings_model_default">Valeur par défaut du modèle</string>
     <string name="run_settings_section_thinking">Niveau de réflexion</string>
     <string name="run_settings_section_agent">Agent</string>

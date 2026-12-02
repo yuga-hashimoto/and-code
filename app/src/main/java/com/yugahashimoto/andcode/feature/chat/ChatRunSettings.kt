@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -85,7 +86,12 @@ internal class RunSettings(
     val systemPromptPresets: List<SystemPromptPreset>,
     val selectedSystemPromptId: String?,
 ) {
-    /** True when anything differs from what a fresh chat would run with, so the chip can say so. */
+    /**
+     * True when a run setting beyond the runtime's plain defaults is in effect - a thinking level,
+     * fast mode, auto-accept or a system prompt - so the pill can say so. A remembered choice (a
+     * saved auto-accept, a default preset, a model that runs fast by default) counts too: the point
+     * is that the next turn does not run plainly.
+     */
     val hasOverrides: Boolean
         get() =
             (thinkingOptions.isNotEmpty() && selectedThinking != null) ||
@@ -135,13 +141,18 @@ internal fun RunSettingsChip(
             // otherwise name a level the sheet has no section to change back.
             settings.selectedThinking?.takeIf { settings.thinkingOptions.isNotEmpty() }?.let { add(thinkingLevelLabel(it)) }
             if (settings.fastModeAvailable && settings.fastModeEnabled) add(stringResource(R.string.chat_fast_mode))
+            // Named rather than shown by colour alone: auto-accept answers permission prompts unasked.
+            if (settings.supportsAutoAccept && settings.permissionMode == null && settings.autoAccept) {
+                add(stringResource(R.string.chat_auto_accept_short))
+            }
+            settings.systemPromptPresets.firstOrNull { it.id == settings.selectedSystemPromptId }?.let { add(systemPromptPresetLabel(it)) }
         }.joinToString(" · ")
     val highlighted = settings.hasOverrides
     Surface(
         modifier =
             Modifier
                 .clip(AppShapes.pill)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .testTag("chat-run-settings"),
         shape = AppShapes.pill,
         color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -203,6 +214,7 @@ internal fun RunSettingsSheet(
         ) {
             Text(
                 stringResource(R.string.run_settings_title),
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -366,6 +378,8 @@ private fun ChoiceRow(
                 .clip(AppShapes.sm)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                // At least the 48 dp touch target: the radio is drawn without its own padding.
+                .heightIn(min = 48.dp)
                 .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),

@@ -499,6 +499,7 @@
     <string name="chat_agents_loading">Загрузка агентов…</string>
     <string name="chat_agents_load_failed">Не удалось загрузить агентов. Нажмите, чтобы повторить.</string>
     <string name="chat_mode_auto_accept">Автоприём</string>
+    <string name="chat_auto_accept_short">Авто</string>
     <string name="run_settings_title">Параметры запуска</string>
     <string name="run_settings_auto_accept_caption">Одобрять запросы разрешений без вопросов</string>
     <string name="run_settings_model_default">По умолчанию для модели</string>

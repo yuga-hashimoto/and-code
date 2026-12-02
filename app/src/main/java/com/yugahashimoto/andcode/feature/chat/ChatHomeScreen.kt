@@ -195,13 +195,13 @@ fun ChatHomeScreen(
     onSelectRuntime: (String) -> Unit,
     onSelectModel: (String, String) -> Unit,
     onSelectAgent: (String) -> Unit,
-    /** Asks the runtime for its agents again; the mode chip calls it when its list is empty. */
+    /** Asks the runtime for its agents again; the Run settings pill calls it when the list is empty. */
     onRefreshAgents: () -> Unit = {},
     agentsLoading: Boolean = false,
     selectedVariant: String? = null,
     onSelectVariant: (String?) -> Unit = {},
     /**
-     * Turns Codex's fast service tier on or off. The chip for it shows only while
+     * Turns Codex's fast service tier on or off. The Run settings sheet offers it only while
      * [ChatUiState.fastModeAvailable], i.e. for a Codex model that lists the tier.
      */
     onToggleFastMode: (Boolean) -> Unit = {},
@@ -218,8 +218,8 @@ fun ChatHomeScreen(
     /**
      * System-prompt presets to switch between, empty for runtimes that cannot carry one.
      *
-     * Switching is a per-task choice - Coding for one turn, Debug for the next - so it belongs on
-     * the composer next to the thinking chip rather than only in settings.
+     * Switching is a per-task choice - Coding for one turn, Debug for the next - so it belongs in
+     * the composer's Run settings, beside the thinking level, rather than only in settings.
      */
     systemPromptPresets: List<SystemPromptPreset> = emptyList(),
     selectedSystemPromptId: String? = null,
@@ -242,7 +242,7 @@ fun ChatHomeScreen(
     /** Hides one pull request badge above the composer, by its ref key. */
     onDismissPullRequest: (String) -> Unit = {},
     autoAcceptPermissions: Boolean = false,
-    /** False for a runtime that never raises permission prompts, so the auto-accept chip is hidden. */
+    /** False for a runtime that never raises permission prompts, so Run settings leaves out auto-accept. */
     supportsPermissions: Boolean = true,
     onToggleAutoAccept: (Boolean) -> Unit = {},
     sendBehavior: String = "interrupt",
@@ -2352,7 +2352,7 @@ private fun ChatHomeScreenEmptyPreview() {
 
 /**
  * A Codex model with the full effort range and its fast tier switched on, at phone width, to check
- * that the effort and Fast chips sit side by side and the row still fits.
+ * that the Run settings pill naming both still fits the row.
  */
 @Preview(showBackground = true, widthDp = 360)
 @Composable

@@ -400,9 +400,9 @@ private fun ModelRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 // Flags a model whose `variants` map is non-empty, i.e. one that exposes
-                // reasoning-effort variants. The actual control lives in the composer's thinking
-                // chip, which appears under the exact same condition, so this icon is just a
-                // secondary hint for models the chip already surfaces.
+                // reasoning-effort variants. The actual control lives in the composer's Run
+                // settings sheet, which offers it under the exact same condition, so this icon is
+                // just a hint for models the sheet already surfaces.
                 if (model.variants.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Default.Psychology,
@@ -411,8 +411,8 @@ private fun ModelRow(
                         modifier = Modifier.size(14.dp),
                     )
                 }
-                // The same kind of hint for a Codex model with a fast tier, so the composer's Fast
-                // chip is not a surprise that only shows up after the model is picked.
+                // The same kind of hint for a Codex model with a fast tier, so the sheet's fast
+                // switch is not a surprise that only shows up after the model is picked.
                 if (model.codexFastServiceTier != null) {
                     Icon(
                         imageVector = Icons.Default.Bolt,

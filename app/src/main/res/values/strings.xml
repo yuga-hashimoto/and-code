@@ -483,6 +483,7 @@
     <string name="chat_agents_loading">Loading agents…</string>
     <string name="chat_agents_load_failed">Couldn\'t load agents. Tap to retry.</string>
     <string name="chat_mode_auto_accept">Auto accept</string>
+    <string name="chat_auto_accept_short">Auto</string>
     <string name="run_settings_title">Run settings</string>
     <string name="run_settings_auto_accept_caption">Approve permission prompts without asking</string>
     <string name="run_settings_model_default">Model default</string>

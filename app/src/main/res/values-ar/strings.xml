@@ -503,6 +503,7 @@
     <string name="chat_agents_loading">جارٍ تحميل الوكلاء…</string>
     <string name="chat_agents_load_failed">تعذّر تحميل الوكلاء. انقر لإعادة المحاولة.</string>
     <string name="chat_mode_auto_accept">قبول تلقائي</string>
+    <string name="chat_auto_accept_short">تلقائي</string>
     <string name="run_settings_title">إعدادات التشغيل</string>
     <string name="run_settings_auto_accept_caption">الموافقة على طلبات الإذن دون سؤال</string>
     <string name="run_settings_model_default">الافتراضي للنموذج</string>

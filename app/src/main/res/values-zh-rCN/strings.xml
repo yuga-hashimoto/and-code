@@ -493,6 +493,7 @@
     <string name="chat_agents_loading">正在加载智能体…</string>
     <string name="chat_agents_load_failed">无法加载智能体，点按重试。</string>
     <string name="chat_mode_auto_accept">自动接受</string>
+    <string name="chat_auto_accept_short">自动</string>
     <string name="run_settings_title">运行设置</string>
     <string name="run_settings_auto_accept_caption">无需询问即批准权限请求</string>
     <string name="run_settings_model_default">模型默认值</string>
