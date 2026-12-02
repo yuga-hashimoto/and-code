@@ -271,17 +271,19 @@ credential files as files:
   then swaps them in. Before the swap, the app copies the whole `/root` directory of the current
   Alpine rootfs into the new one, so that you stay signed in. That includes Claude Code's
   `root/.claude/.credentials.json`, Codex's files under `root/.codex` and OpenCode's
-  `root/.local/share/opencode/auth.json`. The copy is byte for byte and nothing in it is parsed. The
-  old environment is deleted after the swap. The copy is best effort: if it fails, the install still
-  goes on, and whatever was not copied is deleted with the old environment.
+  `root/.local/share/opencode/auth.json`. The copy is byte for byte and nothing in it is parsed.
+  Symbolic links are recreated as links and not followed, so this step does not copy what a link
+  points to outside `/root`. The old environment is deleted after the swap, which removes symbolic
+  links without following them. The copy is best effort: an entry that cannot be copied is skipped,
+  the install goes on, and the entry is deleted with the old environment.
 - **Antigravity's Debian rootfs is carried over the same way.** Antigravity runs in its own Debian
   rootfs, which a full install builds from scratch. When Antigravity is part of the install, the app
   also copies the whole `/root` directory of the current Debian rootfs into the new one before the
   swap, so that you stay signed in to Antigravity too. That includes the token at
   `root/.gemini/antigravity-cli/antigravity-oauth-token` and Antigravity's other files under
   `root/.gemini`, such as the MCP servers you added in `root/.gemini/config/mcp_config.json`. As
-  with the Alpine copy, it is byte for byte and nothing in it is parsed, except that symbolic links
-  are recreated as links and not followed. One file is deliberately left out:
+  with the Alpine copy, it is byte for byte, nothing in it is parsed, and symbolic links are
+  recreated as links and not followed. One file is deliberately left out:
   `root/.gemini/antigravity-cli/settings.json`, which AndCode writes itself, so the new rootfs keeps
   the fresh one. AndCode then re-registers its own built-in MCP servers in the carried MCP
   configuration. This copy is best effort too: an entry that cannot be copied is skipped, the

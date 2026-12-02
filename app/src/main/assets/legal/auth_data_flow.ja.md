@@ -132,14 +132,16 @@
   Linux環境を構築してから入れ替えます。入れ替えの前に、サインイン状態を保つため、アプリは現在のAlpine rootfsの`/root`
   ディレクトリ全体を新しい環境へコピーします。これにはClaude Codeの`root/.claude/.credentials.json`、`root/.codex`配下の
   Codexのファイル、OpenCodeの`root/.local/share/opencode/auth.json`が含まれます。コピーはバイト単位で、内容は解析しません。
-  古い環境は入れ替えの後に削除されます。コピーはベストエフォートで、失敗してもインストールは続行され、コピーされなかった
-  ものは古い環境とともに削除されます。
+  シンボリックリンクは、たどらずにリンクのまま再作成します。そのため、リンク先が`/root`の外にある場合、その中身はこの
+  処理ではコピーしません。古い環境は入れ替えの後に削除されます。この削除でも、シンボリックリンクはたどらずにリンク自体を
+  削除します。コピーはベストエフォートで、コピーできなかった項目はスキップされ、インストールは続行され、その項目は
+  古い環境とともに削除されます。
 - **AntigravityのDebian rootfsも同じように引き継がれます。** Antigravityは専用のDebian rootfsで動作し、完全なインストールでは
   これをゼロから構築します。インストールにAntigravityが含まれる場合、アプリは入れ替えの前に、現在のDebian rootfsの`/root`
   ディレクトリ全体も新しいDebian rootfsへコピーします。これにより、Antigravityでもサインイン状態が保たれます。これには
   `root/.gemini/antigravity-cli/antigravity-oauth-token`のトークンと、`root/.gemini`配下のAntigravityのその他のファイル
   （`root/.gemini/config/mcp_config.json`に追加したMCPサーバーなど）が含まれます。Alpineのコピーと同じくバイト単位で、内容は
-  解析しません。ただしシンボリックリンクは、たどらずにリンクのまま再作成します。1つのファイルは意図的に除外されます。
+  解析せず、シンボリックリンクはたどらずにリンクのまま再作成します。1つのファイルは意図的に除外されます。
   AndCode自身が書き込む`root/.gemini/antigravity-cli/settings.json`で、新しいrootfsでは新しく書き込まれたものがそのまま使われます。
   その後、AndCodeは引き継がれたMCP設定にAndCode組み込みのMCPサーバーを登録し直します。このコピーもベストエフォートで、
   コピーできなかった項目はスキップされ、インストールは続行され、その項目は古い環境とともに削除されます。Antigravityを初めて
