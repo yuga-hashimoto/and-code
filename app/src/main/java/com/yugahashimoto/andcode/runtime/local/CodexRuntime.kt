@@ -408,6 +408,23 @@ class CodexRuntime(
     }
 
     /**
+     * `thread/list` with `archived: true` returns only archived threads. A Codex too old to know the
+     * filter ignores it and answers with the active ones, so those are left out by id: listing a live
+     * chat as archived would be worse than an empty list.
+     */
+    suspend fun listArchivedSessions(): List<OpenCodeSession> {
+        val result = call("thread/list", buildJsonObject { put("archived", JsonPrimitive(true)) })
+        val threads = result["data"] as? JsonArray ?: return emptyList()
+        val active = listSessions().mapTo(HashSet()) { it.id }
+        return threads.mapNotNull { it as? JsonObject }.map(::threadToSession).filterNot { it.id in active }
+    }
+
+    suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
+        val result = call("thread/unarchive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+        return result["thread"]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
+    }
+
+    /**
      * Starts a turn. Image [attachments] are carried as Codex `image` inputs, an inline base64
      * `data:` URL per the app-server's `UserInput` schema (see [codexTurnInput]): the app-server
      * rejects remote HTTP(S) image URLs, and `UserInput` has no document/file variant, so any
