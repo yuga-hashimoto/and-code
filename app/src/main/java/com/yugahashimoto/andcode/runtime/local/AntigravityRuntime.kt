@@ -244,7 +244,10 @@ class AntigravityRuntime(
             runCatching {
                 val runtime = installedRuntimeProvider() ?: error("Linux environment is not installed")
                 require(isInstalled()) { "Antigravity is not installed" }
-                AntigravityGuestSettings.repair(runtime)
+                val workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() }
+                val rootfs = runtime.antigravityRootfs ?: runtime.rootfs
+                val workingDirectory = AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, workspace)
+                AntigravityGuestSettings.repair(runtime, workingDirectory)
                 // A send for a session whose turn is still running waits here instead of killing it.
                 // The app normally queues (RuntimeCapabilities.forcesQueue), but the chat's own
                 // isRunning can be stale - a chat opened mid-turn used to look idle and send straight
@@ -290,11 +293,10 @@ class AntigravityRuntime(
                             ProcessBuilder(
                                 AntigravitySandboxLauncher.command(
                                     runtime,
-                                    File(runtimeDirectory, "workspace").apply {
-                                        mkdirs()
-                                    }.absolutePath,
+                                    workspaceHostDir.absolutePath,
                                     args,
                                     false,
+                                    workingDirectory,
                                 ),
                             )
                                 .directory(runtimeDirectory)

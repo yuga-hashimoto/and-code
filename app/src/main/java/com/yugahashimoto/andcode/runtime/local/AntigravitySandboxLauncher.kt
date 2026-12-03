@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import java.io.File
 
 object AntigravitySandboxLauncher {
@@ -18,6 +19,7 @@ object AntigravitySandboxLauncher {
         workspaceHostDir: String,
         arguments: List<String>,
         pty: Boolean,
+        workingDirectory: String = WorkspaceFolders.WORKSPACE_ROOT,
     ): List<String> =
         buildList {
             val rootfs = runtime.antigravityRootfs ?: runtime.rootfs
@@ -40,7 +42,7 @@ object AntigravitySandboxLauncher {
             // Empty until the user grants all-files access, so the sandbox is unchanged without it.
             addAll(DeviceStorage.bindArguments())
             add("-w")
-            add("/workspace")
+            add(workingDirectory.ifBlank { WorkspaceFolders.WORKSPACE_ROOT })
             if (pty) {
                 add("/usr/bin/script")
                 add("-qefc")
@@ -51,6 +53,24 @@ object AntigravitySandboxLauncher {
                 addAll(arguments)
             }
         }
+
+    /**
+     * Resolves [requestedWorkspace] to a normalized guest directory that actually exists on the
+     * host, falling back to `/workspace` so PRoot never fails to chdir into a missing or
+     * unmounted folder.
+     */
+    internal fun resolveWorkingDirectory(
+        rootfs: File,
+        workspaceHostDir: File,
+        requestedWorkspace: String,
+        deviceStorage: DeviceStorage.Mounts = DeviceStorage.mounts(),
+    ): String {
+        val trimmed = requestedWorkspace.trim()
+        if (trimmed.isEmpty()) return WorkspaceFolders.WORKSPACE_ROOT
+        val normalized = WorkspaceFolders.normalize(trimmed)
+        val hostDir = WorkspaceFolders.hostDirectory(rootfs, workspaceHostDir, normalized, deviceStorage)
+        return if (hostDir?.isDirectory == true) normalized else WorkspaceFolders.WORKSPACE_ROOT
+    }
 
     /** `stty` runs first so the TUI has a real window size, then `exec` hands the PTY to agy. */
     internal fun ptyShellCommand(arguments: List<String>): String =
