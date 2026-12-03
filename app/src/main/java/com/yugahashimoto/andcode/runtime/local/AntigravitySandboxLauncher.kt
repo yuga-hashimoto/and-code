@@ -68,6 +68,7 @@ object AntigravitySandboxLauncher {
         val trimmed = requestedWorkspace.trim()
         if (trimmed.isEmpty()) return WorkspaceFolders.WORKSPACE_ROOT
         val normalized = WorkspaceFolders.normalize(trimmed)
+        if (normalized.split('/').any { it == ".." }) return WorkspaceFolders.WORKSPACE_ROOT
         val hostDir = WorkspaceFolders.hostDirectory(rootfs, workspaceHostDir, normalized, deviceStorage)
         return if (hostDir?.isDirectory == true) normalized else WorkspaceFolders.WORKSPACE_ROOT
     }

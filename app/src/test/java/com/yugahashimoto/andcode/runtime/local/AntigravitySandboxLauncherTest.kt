@@ -171,6 +171,15 @@ class AntigravitySandboxLauncherTest {
                 "/workspace",
                 AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "/workspace/../outside"),
             )
+            File(workspaceHostDir, "existing").mkdirs()
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(
+                    rootfs,
+                    workspaceHostDir,
+                    "/workspace/missing/../existing",
+                ),
+            )
         } finally {
             tempRoot.deleteRecursively()
         }
@@ -220,6 +229,27 @@ class AntigravitySandboxLauncherTest {
             assertEquals(
                 listOf("/workspace", "/workspace/and-code"),
                 healed["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
+            )
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `repair writes trustedWorkspaces when missing even for root workspace`() {
+        val rootfs = Files.createTempDirectory("antigravity-missing-trusted-ws").toFile()
+        try {
+            val settings = File(rootfs, "root/.gemini/antigravity-cli/settings.json")
+            settings.parentFile?.mkdirs()
+            settings.writeText("""{"toolPermission":"always-proceed","custom":"keep"}""")
+
+            AntigravityGuestSettings.repair(mockRuntime(rootfs), "/workspace")
+
+            val updated = Json.parseToJsonElement(settings.readText()).jsonObject
+            assertEquals("keep", updated["custom"]?.jsonPrimitive?.content)
+            assertEquals(
+                listOf("/workspace"),
+                updated["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
             )
         } finally {
             rootfs.deleteRecursively()

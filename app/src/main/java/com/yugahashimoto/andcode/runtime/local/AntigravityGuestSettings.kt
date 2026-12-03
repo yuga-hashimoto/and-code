@@ -70,11 +70,12 @@ object AntigravityGuestSettings {
                 if (!alreadyValid) writeAtomically(settings, defaultSettings)
                 return@runCatching
             }
+            val trustedArray = base[TRUSTED_WORKSPACES_KEY] as? JsonArray
             val existingTrusted =
-                (base[TRUSTED_WORKSPACES_KEY] as? JsonArray)
+                trustedArray
                     ?.mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
                     ?: listOf(WorkspaceFolders.WORKSPACE_ROOT)
-            if (alreadyValid && targetWorkspace in existingTrusted) return@runCatching
+            if (alreadyValid && trustedArray != null && targetWorkspace in existingTrusted) return@runCatching
             val updatedTrusted = (existingTrusted + targetWorkspace).distinct()
             val updated =
                 JsonObject(
