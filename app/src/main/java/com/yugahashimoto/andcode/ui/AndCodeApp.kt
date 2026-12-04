@@ -82,10 +82,12 @@ import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
 import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
+import com.yugahashimoto.andcode.feature.archive.listArchivedChats
 import com.yugahashimoto.andcode.feature.assistant.SpeechRecognizerManager
 import com.yugahashimoto.andcode.feature.assistant.SpeechResult
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
@@ -1838,6 +1840,10 @@ fun AndCodeApp(
                                                     val hidden = removals.pending.value
                                                     app.catalogRepository.allSessions.value.filterNot { it.session.id in hidden }
                                                 },
+                                                archivedChats = {
+                                                    listArchivedChats(app.runtimeRegistry.targets.value)
+                                                        .map { RuntimeSessionRef(it.runtimeId, it.agent, it.session) }
+                                                },
                                                 initialQuery = pendingSearchQuery,
                                             )
                                         },
@@ -1846,6 +1852,7 @@ fun AndCodeApp(
                             MessageSearchScreen(
                                 state = searchState,
                                 onQueryChange = searchViewModel::setQuery,
+                                onIncludeArchivedChange = searchViewModel::setIncludeArchived,
                                 onOpen = { hit ->
                                     openSessionInChat(hit.ref.session.id, hit.ref.session.title, hit.ref.runtimeId)
                                 },

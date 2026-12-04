@@ -1374,9 +1374,11 @@
     <string name="message_search_empty_body">Находит слова в том, что написали вы и агенты, во всех чатах всех агентов, а не только в заголовках.</string>
     <string name="message_search_empty_title">Поиск по всем чатам</string>
     <string name="message_search_hint">Поиск по всем чатам</string>
+    <string name="message_search_include_archived">Включая архив</string>
     <string name="message_search_match_count">Совпадений: %1$d</string>
     <string name="message_search_no_results_body">Ни один чат не содержит этот текст. Попробуйте другие слова.</string>
     <string name="message_search_no_results_title">Нет совпадений</string>
+    <string name="message_search_no_results_try_archived">Ни один чат не содержит этот текст. Попробуйте другие слова или включите архивные чаты.</string>
     <string name="inbox_empty_body">Здесь собираются запросы на разрешение, выполняющиеся чаты и чаты, завершившиеся в ваше отсутствие, от всех агентов.</string>
     <string name="inbox_empty_title">Всё разобрано</string>
     <string name="inbox_failed_approval">Не удалось отправить ответ. Попробуйте ещё раз из чата.</string>

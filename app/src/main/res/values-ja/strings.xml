@@ -1370,9 +1370,11 @@
     <string name="message_search_empty_body">あなたとエージェントが書いた内容から、すべてのエージェントのチャットを対象に単語を探します（タイトルだけではありません）。</string>
     <string name="message_search_empty_title">すべてのチャットを検索</string>
     <string name="message_search_hint">すべてのチャットを検索</string>
+    <string name="message_search_include_archived">アーカイブ済みを含める</string>
     <string name="message_search_match_count">一致: %1$d</string>
     <string name="message_search_no_results_body">そのテキストを含むチャットはありません。別の言葉で試してください。</string>
     <string name="message_search_no_results_title">一致なし</string>
+    <string name="message_search_no_results_try_archived">そのテキストを含むチャットはありません。別の言葉で試すか、アーカイブ済みのチャットも含めてみてください。</string>
     <string name="inbox_empty_body">承認待ち、実行中のチャット、離れている間に完了したチャットが、すべてのエージェントからここに集まります。</string>
     <string name="inbox_empty_title">すべて対応済み</string>
     <string name="inbox_failed_approval">回答を送信できませんでした。チャットからもう一度お試しください。</string>
