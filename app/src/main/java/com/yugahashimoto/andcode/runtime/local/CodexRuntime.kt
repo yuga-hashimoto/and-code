@@ -407,16 +407,10 @@ class CodexRuntime(
         return session(sessionId)
     }
 
-    /**
-     * `thread/list` with `archived: true` returns only archived threads. A Codex too old to know the
-     * filter ignores it and answers with the active ones, so those are left out by id: listing a live
-     * chat as archived would be worse than an empty list.
-     */
+    /** Archived threads, read page by page; see [codexArchivedThreads]. */
     suspend fun listArchivedSessions(): List<OpenCodeSession> {
-        val result = call("thread/list", buildJsonObject { put("archived", JsonPrimitive(true)) })
-        val threads = result["data"] as? JsonArray ?: return emptyList()
         val active = listSessions().mapTo(HashSet()) { it.id }
-        return threads.mapNotNull { it as? JsonObject }.map(::threadToSession).filterNot { it.id in active }
+        return codexArchivedThreads(active) { params -> call("thread/list", params) }.map(::threadToSession)
     }
 
     suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
@@ -831,6 +825,50 @@ internal class CodexLoadedThreads {
         ids += threadId
     }
 }
+
+/** Most `thread/list` pages one archived list reads: the archive only grows, so the walk is bounded. */
+private const val ARCHIVED_THREAD_MAX_PAGES = 20
+
+/**
+ * Archived threads across `thread/list` pages. Each page asks for `archived: true` and passes on the
+ * previous page's `nextCursor`; the walk ends when there is no next cursor, when the same cursor comes
+ * back, or after [maxPages] pages.
+ *
+ * A Codex too old to know the filter ignores it and answers with active threads, so any id in
+ * [activeIds] is left out: listing a live chat as archived would be worse than an empty list. Such a
+ * page also ends the walk. [activeIds] holds only the first page of active threads, so the later
+ * pages of an unfiltered list would be active threads it does not know; a server that applies the
+ * filter never puts an active thread on an archived page.
+ */
+internal suspend fun codexArchivedThreads(
+    activeIds: Set<String>,
+    maxPages: Int = ARCHIVED_THREAD_MAX_PAGES,
+    listPage: suspend (JsonObject) -> JsonObject,
+): List<JsonObject> {
+    val threads = mutableListOf<JsonObject>()
+    var cursor: String? = null
+    var pages = 0
+    while (pages < maxPages) {
+        pages++
+        val params =
+            buildJsonObject {
+                put("archived", JsonPrimitive(true))
+                cursor?.let { put("cursor", JsonPrimitive(it)) }
+            }
+        val response = listPage(params)
+        val page = (response["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        threads += page
+        val filterIgnored = page.any { it.threadId() in activeIds }
+        val next = (response["nextCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        if (filterIgnored || next == null || next == cursor) break
+        cursor = next
+    }
+    return threads
+        .filterNot { it.threadId() in activeIds }
+        .distinctBy { it.threadId() }
+}
+
+private fun JsonObject.threadId(): String? = (this["id"] as? JsonPrimitive)?.contentOrNull
 
 /**
  * The `thread/resume` params that load [threadId] into the running app-server. Its past turns are

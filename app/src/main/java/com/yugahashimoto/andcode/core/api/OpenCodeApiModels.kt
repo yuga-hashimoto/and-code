@@ -20,6 +20,10 @@ data class OpenCodeTime(
      * Epoch ms when the session was archived, or null while it is active. The server's
      * `GET /session` keeps returning archived sessions, so this field is what tells them apart —
      * the app hides them everywhere a chat list is shown.
+     *
+     * A chat from an archived list can still have null here: Codex does not report when a thread
+     * was archived, and Claude Code and Antigravity chats archived before the time was kept have
+     * none. Order such a chat by its last activity ([updated], else [created]) instead.
      */
     val archived: Long? = null,
 )

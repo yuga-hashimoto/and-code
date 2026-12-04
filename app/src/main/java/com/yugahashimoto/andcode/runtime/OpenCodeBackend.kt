@@ -229,9 +229,10 @@ interface OpenCodeBackend {
     suspend fun archiveSession(sessionId: String): OpenCodeSession = unsupported("session archive")
 
     /**
-     * Chats this backend has archived, newest activity first where the backend orders them: every
-     * one when [directory] is null, else the archived counterpart of [listProjectSessions]. A backend
-     * without an archive has none.
+     * Chats this backend has archived: every one when [directory] is null, else the archived
+     * counterpart of [listProjectSessions]. A backend without an archive has none. The order is not
+     * guaranteed, and [OpenCodeTime.archived] can be null (see there), so a caller that merges several
+     * backends' lists sorts them itself.
      */
     suspend fun listArchivedSessions(directory: String? = null): List<OpenCodeSession> = emptyList()
 
