@@ -30,6 +30,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -1183,6 +1184,8 @@ private fun JsonObject.textOf(key: String): String? = (this[key] as? JsonPrimiti
 
 private fun JsonObject.longOf(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
+private fun JsonObject.doubleOf(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
+
 private fun JsonObject.objOf(key: String): JsonObject? = this[key] as? JsonObject
 
 private fun JsonObject.arrOf(key: String): JsonArray? = this[key] as? JsonArray
@@ -1424,6 +1427,9 @@ private fun JsonObject.toAssistantMessage(
                         )
                     },
                 tokens = tokens,
+                // This message's own cost, not a running total (V2 makes one message per LLM step), so the
+                // messages add up to the chat's cost as on V1. Absent when the server has not priced it.
+                cost = doubleOf("cost"),
                 error = objOf("error")?.toMessageError(),
             ),
         parts = parts,

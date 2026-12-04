@@ -440,6 +440,7 @@ class OpenCodeV2ApiClientTest {
             assertEquals("completed", tool.state!!["status"]!!.jsonPrimitive.content)
             assertEquals("README.md\n", tool.state!!["output"]!!.jsonPrimitive.content)
             assertEquals(38, assistant.info.tokens!!.input.toInt())
+            assertEquals(0.0123, assistant.info.cost!!, 1e-9)
 
             val failed = messages[2].info
             assertEquals("ApiError", failed.error!!.name)
@@ -453,6 +454,17 @@ class OpenCodeV2ApiClientTest {
             assertEquals("shell", shell.parts.single().tool)
             assertEquals("pwd", shell.parts.single().state!!["input"]!!.jsonObject.str("command"))
             assertEquals("/work\n", shell.parts.single().state!!["output"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun `an assistant row without a cost reports none, and a free one reports zero`() =
+        runBlocking {
+            server.enqueue(json(MESSAGE_RUNNING_TOOL))
+            assertNull(client().messages("ses_one").single().info.cost)
+
+            // A free model's step is priced at zero, which the usage panel shows, unlike a missing cost.
+            server.enqueue(json(MESSAGE_RUNNING_TOOL.replace(""""type":"assistant",""", """"type":"assistant","cost":0,""")))
+            assertEquals(0.0, client().messages("ses_one").single().info.cost!!, 0.0)
         }
 
     @Test
@@ -1160,7 +1172,7 @@ class OpenCodeV2ApiClientTest {
                 """{"type":"reasoning","text":"thinking"},{"type":"text","text":"DONE"},""" +
                 """{"type":"tool","id":"call-1","name":"shell","executed":false,"state":{"status":"completed","input":{"command":"ls"},""" +
                 """"content":[{"type":"text","text":"README.md\n"}],"metadata":{"exit":0}}}],""" +
-                """"tokens":{"input":38,"output":2,"reasoning":1,"cache":{"read":0,"write":0}}},""" +
+                """"cost":0.0123,"tokens":{"input":38,"output":2,"reasoning":1,"cache":{"read":0,"write":0}}},""" +
                 """{"id":"msg_failed","time":{"created":14},"type":"idle","outcome":"failed","error":{"type":"ApiError","message":"upstream down"}},""" +
                 """{"id":"msg_interrupted","time":{"created":15},"type":"idle","outcome":"interrupted"},""" +
                 """{"id":"msg_ok","time":{"created":16},"type":"idle","outcome":"succeeded"},""" +
