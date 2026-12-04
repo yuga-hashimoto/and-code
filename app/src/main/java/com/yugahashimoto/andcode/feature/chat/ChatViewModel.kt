@@ -1717,7 +1717,13 @@ class ChatViewModel(
                 )
                 runCatching { currentBackend.session(targetSessionId).title }
                     .onSuccess { title ->
-                        if (title.isNotBlank()) _uiState.update { it.copy(sessionTitle = title) }
+                        if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
+                            _uiState.update { it.copy(sessionTitle = title) }
+                            // Local runtimes like Claude Code derive the stand-in title from the
+                            // first prompt inside sendMessage, after the createSession refresh
+                            // above already populated the drawer with the default name.
+                            onSessionCreated()
+                        }
                     }
                 _uiState.update { it.copy(attachments = emptyList(), imagePreviews = emptyList()) }
                 clearDraft(targetSessionId)
@@ -1944,7 +1950,13 @@ class ChatViewModel(
 
                 runCatching { currentBackend.session(targetSessionId).title }
                     .onSuccess { title ->
-                        if (title.isNotBlank()) _uiState.update { it.copy(sessionTitle = title) }
+                        if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
+                            _uiState.update { it.copy(sessionTitle = title) }
+                            // Local runtimes like Claude Code derive the stand-in title from the
+                            // first prompt inside sendMessage, after the createSession refresh
+                            // above already populated the drawer with the default name.
+                            onSessionCreated()
+                        }
                     }
                 clearDraft(targetSessionId)
                 var sessionCompleted = false
@@ -2671,7 +2683,15 @@ class ChatViewModel(
                 }
             }
             is OpenCodeEvent.SessionCreated -> Unit
-            is OpenCodeEvent.SessionUpdated -> Unit
+            is OpenCodeEvent.SessionUpdated -> {
+                if (event.session.id == activeSession &&
+                    event.session.title.isNotBlank() &&
+                    event.session.title != _uiState.value.sessionTitle
+                ) {
+                    _uiState.update { it.copy(sessionTitle = event.session.title) }
+                    onSessionCreated()
+                }
+            }
             is OpenCodeEvent.Unknown -> Unit
         }
     }
