@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -284,6 +285,48 @@ class OpenCodeV2ApiClientTest {
 
             assertEquals(listOf("ses_active"), sessions.map { it.id })
         }
+
+    @Test
+    fun `archived list returns only sessions archived through metadata`() =
+        runBlocking {
+            server.enqueue(json(SESSION_ARCHIVED))
+            val client = client()
+
+            val sessions = client.archivedSessions()
+
+            assertEquals(listOf("ses_gone"), sessions.map { it.id })
+        }
+
+    @Test
+    fun `unarchive drops the metadata marker and asks the server to clear its own`() =
+        runBlocking {
+            server.enqueue(json(SESSION_ONE_ARCHIVED))
+            server.enqueue(noContent())
+            server.enqueue(json(SESSION_WITH_METADATA))
+            val client = client()
+
+            val restored = client.unarchiveSession("ses_one")
+
+            assertNull(restored.time.archived)
+            server.takeRequest()
+            val patch = server.takeRequest()
+            assertEquals("PATCH", patch.method)
+            val body = Json.parseToJsonElement(patch.body.readUtf8()).jsonObject
+            val metadata = body["metadata"]!!.jsonObject
+            assertEquals("keep", metadata["existing"]!!.jsonPrimitive.content)
+            assertEquals(JsonNull, metadata[ARCHIVED_METADATA_KEY])
+            assertEquals("false", body["archived"]!!.jsonPrimitive.content)
+        }
+
+    /** A server that ignores the clear must not have the chat shown as restored. */
+    @Test(expected = IllegalStateException::class)
+    fun `unarchive fails when the server keeps the session archived`() {
+        server.enqueue(json(SESSION_ONE_ARCHIVED))
+        server.enqueue(noContent())
+        server.enqueue(json(SESSION_ONE_ARCHIVED))
+
+        runBlocking { client().unarchiveSession("ses_one") }
+    }
 
     @Test
     fun `archive writes metadata and keeps existing entries`() =

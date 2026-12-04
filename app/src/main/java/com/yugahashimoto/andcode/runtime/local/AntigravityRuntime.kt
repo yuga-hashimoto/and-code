@@ -49,6 +49,8 @@ data class AntigravitySessionRecord(
     val title: String? = null,
     /** Hidden from the drawer without deleting the transcript, like the OpenCode server's archive. */
     val archived: Boolean = false,
+    /** When [archived] was last set; null for chats archived before it was kept. */
+    val archivedAt: Long? = null,
 )
 
 class AntigravityRuntime(
@@ -472,10 +474,30 @@ class AntigravityRuntime(
             synchronized(records) {
                 val record = records[sessionId] ?: return null
                 if (record.archived) return record
-                record.copy(archived = true).also { records[sessionId] = it }
+                record.copy(archived = true, archivedAt = System.currentTimeMillis()).also { records[sessionId] = it }
             }
         persistRecords()
         return archived
+    }
+
+    /** Archived chats, the counterpart of [listSessions]. */
+    fun listArchivedSessions(directory: String?): List<AntigravitySessionRecord> =
+        synchronized(records) {
+            records.values.filter {
+                it.archived && (directory == null || it.workspace == directory)
+            }
+        }
+
+    /** Brings an archived chat back to the drawer. */
+    fun unarchive(sessionId: String): AntigravitySessionRecord? {
+        val restored =
+            synchronized(records) {
+                val record = records[sessionId] ?: return null
+                if (!record.archived) return record
+                record.copy(archived = false, archivedAt = null).also { records[sessionId] = it }
+            }
+        persistRecords()
+        return restored
     }
 
     fun listMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)

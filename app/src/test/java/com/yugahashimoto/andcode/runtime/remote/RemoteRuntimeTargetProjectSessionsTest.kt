@@ -92,6 +92,18 @@ class RemoteRuntimeTargetProjectSessionsTest {
             assertTrue(sessionRequests.all { it.requestUrl?.queryParameter("scope") == null })
         }
 
+    /** Archived chats are listed the same way, so one archived in a subfolder is not missed. */
+    @Test
+    fun `v1 archived sessions include those archived in a project subfolder`() =
+        runBlocking {
+            val fake = start(FakeOpenCodeProtocol.V1)
+
+            val archived = target(fake).listArchivedSessions()
+
+            assertEquals(listOf("ses_archived_sub"), archived.map { it.id })
+            assertTrue(fake.sessionRequests().any { it.requestUrl?.queryParameter("scope") == "project" })
+        }
+
     private fun start(protocol: FakeOpenCodeProtocol): FakeOpenCodeServer = FakeOpenCodeServer(protocol).also { server = it }
 
     private fun target(fake: FakeOpenCodeServer): RemoteRuntimeTarget =

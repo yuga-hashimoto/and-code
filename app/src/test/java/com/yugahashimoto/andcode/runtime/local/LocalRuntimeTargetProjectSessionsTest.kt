@@ -42,6 +42,14 @@ class LocalRuntimeTargetProjectSessionsTest {
             assertEquals(listOf("ses_sub", "ses_root"), sessions.map { it.id })
         }
 
+    @Test
+    fun `the local v1 target lists chats archived in a project subfolder`() =
+        runBlocking {
+            val archived = target(start(FakeOpenCodeProtocol.V1)).listArchivedSessions()
+
+            assertEquals(listOf("ses_archived_sub"), archived.map { it.id })
+        }
+
     private fun target(fake: FakeOpenCodeServer): LocalRuntimeTarget =
         LocalRuntimeTarget(
             LocalRuntimeManager(runtimeDirectory = temporaryFolder.newFolder(), abi = "arm64-v8a"),

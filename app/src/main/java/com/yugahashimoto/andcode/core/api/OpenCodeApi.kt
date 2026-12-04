@@ -146,6 +146,22 @@ interface OpenCodeApi {
         directory: String? = null,
     ): OpenCodeSession
 
+    /**
+     * Archived sessions, the counterpart of the active lists: of [projectSessions] when [directory]
+     * is given (the project rooted there, chats in its subfolders included) and of the unscoped
+     * [sessions] when it is null. A server without an archive has none.
+     */
+    suspend fun archivedSessions(directory: String? = null): List<OpenCodeSession> = emptyList()
+
+    /**
+     * Brings an archived session back to the active lists. Throws [UnsupportedOperationException]
+     * where the server can archive but never clear the mark, so callers can offer delete alone.
+     */
+    suspend fun unarchiveSession(
+        sessionId: String,
+        directory: String? = null,
+    ): OpenCodeSession = throw UnsupportedOperationException("This server cannot restore archived sessions")
+
     suspend fun mcpServers(): List<McpServer>
 
     suspend fun addMcpServer(body: JsonObject): McpServer
