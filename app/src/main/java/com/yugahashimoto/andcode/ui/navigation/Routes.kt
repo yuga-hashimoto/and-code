@@ -22,6 +22,7 @@ const val ROUTE_SETTINGS_MCP_CODEX = "settings-mcp-codex"
 const val ROUTE_SETTINGS_MODEL_VISIBILITY = "settings-model-visibility"
 const val ROUTE_SETTINGS_SYSTEM_PROMPT = "settings-system-prompt"
 const val ROUTE_SETTINGS_AGENT_INSTRUCTIONS = "settings-agent-instructions"
+const val ROUTE_SETTINGS_PROJECT_ACTIONS = "settings-project-actions"
 const val ROUTE_SETTINGS_SERVER_INFO = "settings-server-info"
 const val ROUTE_SETTINGS_LEGAL = "settings-legal"
 const val ROUTE_SETTINGS_LEGAL_DOCUMENT = "settings-legal-document"
@@ -51,13 +52,45 @@ const val SCHEDULE_EDIT_ROUTE_PATTERN = "$ROUTE_SCHEDULE_EDIT?$SCHEDULE_EDIT_ARG
 const val ROUTE_CODE_VIEWER = "code-viewer"
 const val ROUTE_TERMINAL = "terminal"
 const val TERMINAL_ARG_DIRECTORY = "directory"
+const val TERMINAL_ARG_COMMAND = "command"
 
-/** The directory is optional, so it is a query parameter: see [SCHEDULE_EDIT_ARG_ID]. */
-const val TERMINAL_ROUTE_PATTERN = "$ROUTE_TERMINAL?$TERMINAL_ARG_DIRECTORY={$TERMINAL_ARG_DIRECTORY}"
+/** Saved on the terminal's back stack entry once its command has been handed to a shell. */
+internal const val TERMINAL_COMMAND_CONSUMED = "terminalCommandConsumed"
 
-/** The terminal, started in [directory] (a path inside the sandbox) when one is given. */
-fun terminalRoute(directory: String? = null): String =
-    if (directory.isNullOrBlank()) ROUTE_TERMINAL else "$ROUTE_TERMINAL?$TERMINAL_ARG_DIRECTORY=${encodeRouteArg(directory)}"
+/**
+ * Returns [command] the first time a terminal entry asks, and null ever after. Navigation restores a
+ * back stack with its arguments after Android ends the app in the background; without this, the
+ * restored terminal would type a project action (`handoff send`, say) again, with no trust or confirm
+ * prompt. The flag lives in the entry's saved state, so it survives exactly as long as the argument.
+ */
+internal fun consumeTerminalCommand(
+    savedState: androidx.lifecycle.SavedStateHandle,
+    command: String?,
+): String? {
+    if (command == null || savedState.get<Boolean>(TERMINAL_COMMAND_CONSUMED) == true) return null
+    savedState[TERMINAL_COMMAND_CONSUMED] = true
+    return command
+}
+
+/** The directory and the command are optional, so they are query parameters: see [SCHEDULE_EDIT_ARG_ID]. */
+const val TERMINAL_ROUTE_PATTERN =
+    "$ROUTE_TERMINAL?$TERMINAL_ARG_DIRECTORY={$TERMINAL_ARG_DIRECTORY}&$TERMINAL_ARG_COMMAND={$TERMINAL_ARG_COMMAND}"
+
+/**
+ * The terminal, started in [directory] (a path inside the sandbox) when one is given, with [command]
+ * typed into the new shell when one is given (an interactive project action).
+ */
+fun terminalRoute(
+    directory: String? = null,
+    command: String? = null,
+): String {
+    val arguments =
+        listOfNotNull(
+            directory?.takeIf { it.isNotBlank() }?.let { "$TERMINAL_ARG_DIRECTORY=${encodeRouteArg(it)}" },
+            command?.takeIf { it.isNotBlank() }?.let { "$TERMINAL_ARG_COMMAND=${encodeRouteArg(it)}" },
+        )
+    return if (arguments.isEmpty()) ROUTE_TERMINAL else "$ROUTE_TERMINAL?${arguments.joinToString("&")}"
+}
 
 const val ROUTE_GUEST_BROWSER = "guest-browser"
 const val GUEST_BROWSER_ARG_URL = "url"

@@ -115,7 +115,9 @@ class TerminalViewModelTest {
         work: RuntimeWorkTracker = RuntimeWorkTracker(),
         startDirectory: String? = "/workspace/app",
         probe: DevServerProbe = FakeProbe(),
-    ): TerminalViewModel = TerminalViewModel(factory, work, startDirectory, probe, ioDispatcher = dispatcher)
+        initialCommand: String? = null,
+    ): TerminalViewModel =
+        TerminalViewModel(factory, work, startDirectory, probe, ioDispatcher = dispatcher, initialCommand = initialCommand)
 
     private fun TerminalViewModel.screenText(): List<String> = state.value.lines.map { it.text }
 
@@ -876,5 +878,58 @@ class TerminalViewModelTest {
             val session = factory.sessions.single()
             assertEquals(TerminalStatus.RUNNING, viewModel.state.value.status)
             assertEquals(listOf(60 to 20), session.resizes)
+        }
+
+    @Test
+    fun `an initial command is typed once the shell has printed its prompt`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory, initialCommand = "handoff resume 'tiny db' --wait")
+            viewModel.open(60, 24)
+            runCurrent()
+
+            val session = factory.sessions.single()
+            assertTrue("nothing is typed before the shell is ready", session.written.isEmpty())
+
+            session.emit("~ # ")
+            runCurrent()
+            session.emit("more output\r\n")
+            runCurrent()
+
+            assertEquals(listOf("handoff resume 'tiny db' --wait\r"), session.written)
+        }
+
+    @Test
+    fun `a restarted shell does not run the initial command again`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory, initialCommand = "npm test")
+            viewModel.open(60, 24)
+            runCurrent()
+            factory.sessions.single().emit("$ ")
+            factory.sessions.single().finish(0)
+            runCurrent()
+
+            viewModel.restart()
+            runCurrent()
+            factory.sessions.last().emit("$ ")
+            runCurrent()
+
+            assertEquals(listOf("npm test\r"), factory.sessions.first().written)
+            assertTrue(factory.sessions.last().written.isEmpty())
+        }
+
+    @Test
+    fun `without an initial command nothing is typed`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory, initialCommand = "  ")
+            viewModel.open(60, 24)
+            runCurrent()
+
+            factory.sessions.single().emit("$ ")
+            runCurrent()
+
+            assertTrue(factory.sessions.single().written.isEmpty())
         }
 }
