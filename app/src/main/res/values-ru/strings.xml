@@ -1457,4 +1457,20 @@
     <string name="archive_restore_failed">Не восстановлено (%1$d): %2$s</string>
     <string name="archive_delete_failed">Не удалено (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">эта версия агента или сервера этого не поддерживает</string>
+    <string name="codex_subagent_unnamed">Субагент</string>
+    <string name="codex_subagent_state_started">Запущен</string>
+    <string name="codex_subagent_state_finished">Завершён</string>
+    <string name="codex_subagent_state_failed">Ошибка</string>
+    <string name="codex_subagent_open_chat">Открыть чат</string>
+    <string name="codex_subagent_readonly_notice">История субагента доступна только для чтения</string>
+    <string name="codex_collab_spawn">Запустить субагента</string>
+    <string name="codex_collab_send_input">Отправить ввод</string>
+    <string name="codex_collab_send_message">Отправить сообщение</string>
+    <string name="codex_collab_followup_task">Продолжить задачу</string>
+    <string name="codex_collab_resume">Возобновить субагента</string>
+    <string name="codex_collab_wait">Ожидать субагентов</string>
+    <string name="codex_collab_close">Закрыть субагента</string>
+    <string name="codex_collab_interrupt">Прервать субагента</string>
+    <string name="codex_collab_list">Список субагентов</string>
+    <string name="codex_collab_action_fallback">Действие субагента</string>
 </resources>
