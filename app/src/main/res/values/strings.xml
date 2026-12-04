@@ -1400,4 +1400,32 @@
     <string name="inbox_title">Inbox</string>
     <string name="inbox_working">Working…</string>
     <string name="inbox_row_description">Inbox. Waiting for you: %1$d. Running: %2$d.</string>
+    <string name="archive_title">Archive</string>
+    <string name="archive_search_hint">Search archived chats</string>
+    <string name="archive_empty_title">Nothing archived</string>
+    <string name="archive_empty_body">Archived chats wait here, out of the drawer, until you restore or delete them. Long-press a chat in the drawer to archive it, or let auto-archive tidy up old ones.</string>
+    <string name="archive_auto_archive_settings">Auto-archive settings</string>
+    <string name="archive_restore">Restore</string>
+    <string name="archive_delete_forever">Delete forever</string>
+    <string name="archive_delete_all">Delete all archived</string>
+    <string name="archive_more_actions">More actions</string>
+    <string name="archive_archived_ago">Archived %1$s</string>
+    <string name="archive_delete_one_title">Delete “%1$s” forever?</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="one">Delete %1$d chat forever?</item>
+        <item quantity="other">Delete %1$d chats forever?</item>
+    </plurals>
+    <string name="archive_delete_all_title">Delete every archived chat?</string>
+    <string name="archive_delete_body">The agent\'s own copy of each conversation is deleted too. This can\'t be undone.</string>
+    <plurals name="archive_restored">
+        <item quantity="one">%1$d chat restored</item>
+        <item quantity="other">%1$d chats restored</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="one">%1$d chat deleted</item>
+        <item quantity="other">%1$d chats deleted</item>
+    </plurals>
+    <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
+    <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
+    <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
 </resources>

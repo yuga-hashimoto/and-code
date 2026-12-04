@@ -1386,4 +1386,35 @@
     <string name="inbox_title">Bandeja</string>
     <string name="inbox_working">Trabajando…</string>
     <string name="inbox_row_description">Bandeja. Esperándote: %1$d. En curso: %2$d.</string>
+    <string name="archive_title">Archivo</string>
+    <string name="archive_search_hint">Buscar chats archivados</string>
+    <string name="archive_empty_title">No hay nada archivado</string>
+    <string name="archive_empty_body">Los chats archivados se guardan aquí, fuera del panel lateral, hasta que los restaures o los elimines. Mantén pulsado un chat en el panel lateral para archivarlo, o deja que el archivado automático ordene los antiguos.</string>
+    <string name="archive_auto_archive_settings">Ajustes de archivado automático</string>
+    <string name="archive_restore">Restaurar</string>
+    <string name="archive_delete_forever">Eliminar definitivamente</string>
+    <string name="archive_delete_all">Eliminar todos los archivados</string>
+    <string name="archive_more_actions">Más acciones</string>
+    <string name="archive_archived_ago">Archivado: %1$s</string>
+    <string name="archive_delete_one_title">¿Eliminar «%1$s» definitivamente?</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="one">¿Eliminar %1$d chat definitivamente?</item>
+        <item quantity="many">¿Eliminar %1$d chats definitivamente?</item>
+        <item quantity="other">¿Eliminar %1$d chats definitivamente?</item>
+    </plurals>
+    <string name="archive_delete_all_title">¿Eliminar todos los chats archivados?</string>
+    <string name="archive_delete_body">También se elimina la copia que el agente guarda de cada conversación. Esta acción no se puede deshacer.</string>
+    <plurals name="archive_restored">
+        <item quantity="one">%1$d chat restaurado</item>
+        <item quantity="many">%1$d chats restaurados</item>
+        <item quantity="other">%1$d chats restaurados</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="one">%1$d chat eliminado</item>
+        <item quantity="many">%1$d chats eliminados</item>
+        <item quantity="other">%1$d chats eliminados</item>
+    </plurals>
+    <string name="archive_restore_failed">No restaurados (%1$d): %2$s</string>
+    <string name="archive_delete_failed">No eliminados (%1$d): %2$s</string>
+    <string name="archive_reason_unsupported">esta versión del agente o del servidor no lo permite</string>
 </resources>

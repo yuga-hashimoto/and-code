@@ -37,6 +37,11 @@ data class AppPreferences(
     val hapticsEnabled: Boolean = true,
     val favoriteModelKeys: Set<String> = emptySet(),
     val pinnedSessionIds: Set<String> = emptySet(),
+    /**
+     * When a chat was last restored from the Archive. Auto-archive counts that as activity, so a
+     * chat brought back on purpose is not archived again by the next pass.
+     */
+    val restoredSessionTimes: Map<String, Long> = emptyMap(),
     val recentModelKeys: List<String> = emptyList(),
     val hiddenModelKeys: Set<String> = emptySet(),
     val theme: String = "dark",
@@ -94,6 +99,7 @@ class AppPreferencesRepository(
                 hapticsEnabled = settings.hapticsEnabled,
                 favoriteModelKeys = settings.favoriteModelKeys,
                 pinnedSessionIds = settings.pinnedSessionIds,
+                restoredSessionTimes = settings.restoredSessionTimes,
                 recentModelKeys = settings.recentModelKeys,
                 hiddenModelKeys = settings.hiddenModelKeys,
                 theme = settings.theme,
@@ -285,6 +291,26 @@ class AppPreferencesRepository(
         val updated = pinnedAfter(mutableState.value.pinnedSessionIds, ids, pin)
         settings.pinnedSessionIds = updated
         mutableState.update { it.copy(pinnedSessionIds = updated) }
+    }
+
+    /** Remembers that [ids] were restored from the Archive at [atMillis]; see [AppPreferences.restoredSessionTimes]. */
+    fun markSessionsRestored(
+        ids: Collection<String>,
+        atMillis: Long = System.currentTimeMillis(),
+    ) {
+        if (ids.isEmpty()) return
+        val updated = mutableState.value.restoredSessionTimes + ids.associateWith { atMillis }
+        settings.restoredSessionTimes = updated
+        mutableState.update { it.copy(restoredSessionTimes = updated) }
+    }
+
+    /** Drops the restore times of chats deleted or archived again, so the stored map does not keep growing. */
+    fun forgetRestoredSessions(ids: Collection<String>) {
+        val current = mutableState.value.restoredSessionTimes
+        if (ids.none { it in current }) return
+        val updated = current - ids.toSet()
+        settings.restoredSessionTimes = updated
+        mutableState.update { it.copy(restoredSessionTimes = updated) }
     }
 
     fun toggleModelVisibility(

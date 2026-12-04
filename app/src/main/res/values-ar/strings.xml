@@ -1410,4 +1410,44 @@
     <string name="inbox_title">البريد الوارد</string>
     <string name="inbox_working">جارٍ العمل…</string>
     <string name="inbox_row_description">البريد الوارد. بانتظارك: %1$d. قيد التشغيل: %2$d.</string>
+    <string name="archive_title">الأرشيف</string>
+    <string name="archive_search_hint">البحث في المحادثات المؤرشفة</string>
+    <string name="archive_empty_title">لا يوجد شيء مؤرشف</string>
+    <string name="archive_empty_body">تبقى المحادثات المؤرشفة هنا، خارج القائمة الجانبية، إلى أن تستعيدها أو تحذفها. اضغط مطولاً على محادثة في القائمة الجانبية لأرشفتها، أو دع الأرشفة التلقائية تنظّم المحادثات القديمة.</string>
+    <string name="archive_auto_archive_settings">إعدادات الأرشفة التلقائية</string>
+    <string name="archive_restore">استعادة</string>
+    <string name="archive_delete_forever">حذف نهائي</string>
+    <string name="archive_delete_all">حذف كل المحادثات المؤرشفة</string>
+    <string name="archive_more_actions">المزيد من الإجراءات</string>
+    <string name="archive_archived_ago">أُرشفت: %1$s</string>
+    <string name="archive_delete_one_title">هل تريد حذف «%1$s» نهائيًا؟</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="zero">هل تريد حذف %1$d محادثة نهائيًا؟</item>
+        <item quantity="one">هل تريد حذف محادثة واحدة نهائيًا؟</item>
+        <item quantity="two">هل تريد حذف محادثتين نهائيًا؟</item>
+        <item quantity="few">هل تريد حذف %1$d محادثات نهائيًا؟</item>
+        <item quantity="many">هل تريد حذف %1$d محادثة نهائيًا؟</item>
+        <item quantity="other">هل تريد حذف %1$d محادثة نهائيًا؟</item>
+    </plurals>
+    <string name="archive_delete_all_title">هل تريد حذف كل المحادثات المؤرشفة؟</string>
+    <string name="archive_delete_body">تُحذف أيضًا نسخة الوكيل من كل محادثة. لا يمكن التراجع عن هذا الإجراء.</string>
+    <plurals name="archive_restored">
+        <item quantity="zero">تمت استعادة %1$d محادثة</item>
+        <item quantity="one">تمت استعادة محادثة واحدة</item>
+        <item quantity="two">تمت استعادة محادثتين</item>
+        <item quantity="few">تمت استعادة %1$d محادثات</item>
+        <item quantity="many">تمت استعادة %1$d محادثة</item>
+        <item quantity="other">تمت استعادة %1$d محادثة</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="zero">تم حذف %1$d محادثة</item>
+        <item quantity="one">تم حذف محادثة واحدة</item>
+        <item quantity="two">تم حذف محادثتين</item>
+        <item quantity="few">تم حذف %1$d محادثات</item>
+        <item quantity="many">تم حذف %1$d محادثة</item>
+        <item quantity="other">تم حذف %1$d محادثة</item>
+    </plurals>
+    <string name="archive_restore_failed">لم يُستعد (%1$d): %2$s</string>
+    <string name="archive_delete_failed">لم يُحذف (%1$d): %2$s</string>
+    <string name="archive_reason_unsupported">لا يدعم هذا الوكيل أو إصدار الخادم ذلك</string>
 </resources>

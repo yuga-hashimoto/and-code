@@ -1386,4 +1386,35 @@
     <string name="inbox_title">Caixa de entrada</string>
     <string name="inbox_working">Trabalhando…</string>
     <string name="inbox_row_description">Caixa de entrada. Aguardando você: %1$d. Em execução: %2$d.</string>
+    <string name="archive_title">Arquivados</string>
+    <string name="archive_search_hint">Pesquisar conversas arquivadas</string>
+    <string name="archive_empty_title">Nada arquivado</string>
+    <string name="archive_empty_body">As conversas arquivadas ficam aqui, fora do painel lateral, até que você as restaure ou exclua. Toque e segure uma conversa no painel lateral para arquivá-la, ou deixe o arquivamento automático organizar as antigas.</string>
+    <string name="archive_auto_archive_settings">Configurações de arquivamento automático</string>
+    <string name="archive_restore">Restaurar</string>
+    <string name="archive_delete_forever">Excluir definitivamente</string>
+    <string name="archive_delete_all">Excluir todos os arquivados</string>
+    <string name="archive_more_actions">Mais ações</string>
+    <string name="archive_archived_ago">Arquivada: %1$s</string>
+    <string name="archive_delete_one_title">Excluir “%1$s” definitivamente?</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="one">Excluir %1$d conversa definitivamente?</item>
+        <item quantity="many">Excluir %1$d conversas definitivamente?</item>
+        <item quantity="other">Excluir %1$d conversas definitivamente?</item>
+    </plurals>
+    <string name="archive_delete_all_title">Excluir todas as conversas arquivadas?</string>
+    <string name="archive_delete_body">A cópia de cada conversa guardada pelo agente também é excluída. Essa ação não pode ser desfeita.</string>
+    <plurals name="archive_restored">
+        <item quantity="one">%1$d conversa restaurada</item>
+        <item quantity="many">%1$d conversas restauradas</item>
+        <item quantity="other">%1$d conversas restauradas</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="one">%1$d conversa excluída</item>
+        <item quantity="many">%1$d conversas excluídas</item>
+        <item quantity="other">%1$d conversas excluídas</item>
+    </plurals>
+    <string name="archive_restore_failed">Não restauradas (%1$d): %2$s</string>
+    <string name="archive_delete_failed">Não excluídas (%1$d): %2$s</string>
+    <string name="archive_reason_unsupported">esta versão do agente ou do servidor não permite isso</string>
 </resources>
