@@ -32,6 +32,15 @@ class LocalRuntimeReleaseClientTest {
     }
 
     @Test
+    fun `reads the OpenCode 2 version output with its program name`() {
+        assertEquals("2.4.4", normalizeRuntimeVersion("opencode v2.4.4"))
+        assertEquals("2.4.4", normalizeRuntimeVersion("  OpenCode 2.4.4\n"))
+        assertEquals("1.19.6", normalizeRuntimeVersion("1.19.6"))
+        assertEquals("2.4.4", normalizeRuntimeVersion("v2.4.4"))
+        assertTrue(compareRuntimeVersions("opencode v2.4.4", "1.19.6") > 0)
+    }
+
+    @Test
     fun `selects exact arm64 musl asset and returns available release`() =
         runTest {
             server.enqueue(
