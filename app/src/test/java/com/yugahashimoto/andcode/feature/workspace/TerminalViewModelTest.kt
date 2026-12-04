@@ -11,8 +11,10 @@ import com.yugahashimoto.andcode.runtime.local.TerminalOpenRequest
 import com.yugahashimoto.andcode.runtime.local.TerminalSession
 import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.TerminalUnavailableException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TerminalViewModelTest {
@@ -932,4 +935,109 @@ class TerminalViewModelTest {
 
             assertTrue(factory.sessions.single().written.isEmpty())
         }
+
+    @Test
+    fun `a size change that settles before the shell finishes starting still resizes the session`() =
+        runTest(dispatcher) {
+            val queuedIoTasks = ArrayDeque<Runnable>()
+            val heldIoDispatcher =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        queuedIoTasks.addLast(block)
+                    }
+                }
+            val factory = FakeFactory()
+            val viewModel =
+                TerminalViewModel(
+                    sessions = factory,
+                    runtimeWork = RuntimeWorkTracker(),
+                    startDirectory = "/workspace/app",
+                    serverProbe = FakeProbe(),
+                    ioDispatcher = heldIoDispatcher,
+                )
+
+            // Start opening at (60, 30); sessions.open is held on heldIoDispatcher.
+            viewModel.open(60, 30)
+            runCurrent()
+            assertEquals(TerminalStatus.STARTING, viewModel.state.value.status)
+
+            // Resize while starting and let RESIZE_SETTLE_MILLIS elapse before sessions.open finishes.
+            viewModel.open(60, 20)
+            advanceTimeBy(TerminalViewModel.RESIZE_SETTLE_MILLIS + 1)
+            runCurrent()
+            assertTrue(factory.sessions.isEmpty())
+
+            // Now let sessions.open complete and adopt the session.
+            while (queuedIoTasks.isNotEmpty()) {
+                queuedIoTasks.removeFirst().run()
+                runCurrent()
+            }
+
+            val session = factory.sessions.single()
+            assertEquals(TerminalStatus.RUNNING, viewModel.state.value.status)
+            assertEquals(listOf(60 to 20), session.resizes)
+            viewModel.close()
+        }
+
+    @Test
+    fun `intermediate resizes during keyboard animation do not republish screen until settled`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 30)
+            runCurrent()
+            factory.sessions.single().emit("prompt> ")
+            runCurrent()
+            val beforeLines = viewModel.state.value.lines
+
+            viewModel.open(60, 24)
+            viewModel.open(60, 18)
+            viewModel.open(60, 14)
+            runCurrent()
+
+            assertTrue("screen lines stay untouched during IME animation", viewModel.state.value.lines === beforeLines)
+            assertTrue("pty resize waits for settle", factory.sessions.single().resizes.isEmpty())
+
+            advanceTimeBy(TerminalViewModel.RESIZE_SETTLE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(listOf(60 to 14), factory.sessions.single().resizes)
+        }
+
+    @Test
+    fun `returning to the original size before settling skips resizing the shell`() =
+        runTest(dispatcher) {
+            val factory = FakeFactory()
+            val viewModel = viewModel(factory)
+            viewModel.open(60, 30)
+            runCurrent()
+
+            viewModel.open(60, 14)
+            viewModel.open(60, 30)
+            advanceTimeBy(TerminalViewModel.RESIZE_SETTLE_MILLIS + 1)
+            runCurrent()
+
+            assertTrue(factory.sessions.single().resizes.isEmpty())
+        }
+
+    @Test
+    fun `terminalGridSize computes columns and rows and rejects unusable viewports`() {
+        assertEquals(
+            80 to 24,
+            terminalGridSize(
+                widthPx = 832,
+                heightPx = 480,
+                horizontalPaddingPx = 32f,
+                cellWidthPx = 10,
+                cellHeightPx = 20,
+            ),
+        )
+        assertNull(terminalGridSize(widthPx = 20, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 20))
+        assertNull(terminalGridSize(widthPx = 832, heightPx = 10, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 20))
+        assertNull(terminalGridSize(widthPx = 832, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 0, cellHeightPx = 20))
+        assertNull(terminalGridSize(widthPx = 832, heightPx = 480, horizontalPaddingPx = 32f, cellWidthPx = 10, cellHeightPx = 0))
+    }
 }
