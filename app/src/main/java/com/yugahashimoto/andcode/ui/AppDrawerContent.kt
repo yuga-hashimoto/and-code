@@ -79,6 +79,10 @@ fun AppDrawerContent(
     /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
     inboxWaiting: Int = 0,
     inboxRunning: Int = 0,
+    /** Shown only when the user opts into importing Claude Code terminal sessions in settings. */
+    showImportFromTerminal: Boolean = false,
+    importingFromTerminal: Boolean = false,
+    onImportFromTerminal: () -> Unit = {},
     drawerOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -197,6 +201,12 @@ fun AppDrawerContent(
 
                 NewChatRow(onClick = onNewChat)
                 InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
+                if (showImportFromTerminal) {
+                    ImportFromTerminalRow(
+                        importing = importingFromTerminal,
+                        onClick = onImportFromTerminal,
+                    )
+                }
 
                 if (recentSessions.isNotEmpty()) {
                     Box(modifier = Modifier.onPlaced { searchFieldTop = it.positionInParent().y.toInt() }) {

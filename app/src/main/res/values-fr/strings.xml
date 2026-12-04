@@ -1519,4 +1519,14 @@
     <string name="interrupted_run_reason_not_responding">Raison : l\'application ne répondait plus.</string>
     <string name="interrupted_run_tip">Pour l\'éviter, gardez AndCode à l\'écran pendant les longues exécutions (l\'écran partagé fonctionne), surtout pendant l\'installation d\'autres applications, et excluez-la de l\'optimisation de la batterie et des \"applications en veille\".</string>
     <string name="interrupted_run_ok">Compris</string>
+    <string name="claude_import_terminal_sessions_title">Importer les sessions du terminal</string>
+    <string name="claude_import_terminal_sessions_subtitle">Afficher une action dans le tiroir pour importer les discussions Claude Code lancées dans le terminal</string>
+    <string name="drawer_import_from_terminal">Importer depuis le terminal</string>
+    <string name="drawer_import_terminal_sessions_none">Aucune nouvelle session de terminal à importer</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d dans %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Basculer</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">%1$d discussion importée : %2$s</item>
+        <item quantity="other">%1$d discussions importées : %2$s</item>
+    </plurals>
 </resources>

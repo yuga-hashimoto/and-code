@@ -1519,4 +1519,14 @@
     <string name="interrupted_run_reason_not_responding">Motivo: la app dejó de responder.</string>
     <string name="interrupted_run_tip">Para evitarlo, mantén AndCode en pantalla durante las ejecuciones largas (sirve la pantalla dividida), sobre todo mientras instalas otras apps, y exclúyela de la optimización de batería y de las \"apps en suspensión\".</string>
     <string name="interrupted_run_ok">Entendido</string>
+    <string name="claude_import_terminal_sessions_title">Importar sesiones de terminal</string>
+    <string name="claude_import_terminal_sessions_subtitle">Mostrar una acción en el menú lateral para importar chats de Claude Code iniciados en la terminal</string>
+    <string name="drawer_import_from_terminal">Importar desde terminal</string>
+    <string name="drawer_import_terminal_sessions_none">No hay nuevas sesiones de terminal para importar</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d en %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Cambiar</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Se importó %1$d chat: %2$s</item>
+        <item quantity="other">Se importaron %1$d chats: %2$s</item>
+    </plurals>
 </resources>

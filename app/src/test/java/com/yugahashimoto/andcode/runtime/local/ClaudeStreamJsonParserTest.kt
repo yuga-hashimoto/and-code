@@ -413,4 +413,29 @@ class ClaudeStreamJsonParserTest {
         val turns = UsageRepository.turnsOf(listOf(firstClosed, secondClosed))
         assertEquals(listOf("claude-code/sonnet", "claude-code/opus"), turns.map { it.model })
     }
+
+    @Test
+    fun `transcript parsing preserves timestamps alongside per-step token usage even when message role is omitted`() {
+        val parser = parser()
+        val t1 = 1_764_579_600_000L
+        val t2 = 1_764_579_605_000L
+        val root1 =
+            json.parseToJsonElement(
+                """{"type":"assistant","uuid":"a1","message":{"id":"m-tok","content":[{"type":"thinking","thinking":"plan"}],"usage":{"input_tokens":120,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}}""",
+            ) as kotlinx.serialization.json.JsonObject
+        val root2 =
+            json.parseToJsonElement(
+                """{"type":"assistant","uuid":"a2","message":{"id":"m-tok","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":120,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}}""",
+            ) as kotlinx.serialization.json.JsonObject
+
+        parser.parseTranscriptLine(root1, t1)
+        val second = parser.parseTranscriptLine(root2, t2)
+        val message = second.messages.single()
+
+        assertEquals(t1, message.info.time.created)
+        assertEquals(t2, message.info.time.updated)
+        assertEquals(120L, message.info.tokens?.input)
+        assertEquals(40L, message.info.tokens?.cache?.read)
+        assertEquals(10L, message.info.tokens?.cache?.write)
+    }
 }

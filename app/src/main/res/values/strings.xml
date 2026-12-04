@@ -1524,4 +1524,14 @@
     <string name="interrupted_run_reason_not_responding">Reason: the app stopped responding.</string>
     <string name="interrupted_run_tip">To avoid this, keep AndCode on screen during long runs (split screen works), especially while installing other apps, and keep it out of battery optimization and \"sleeping apps\".</string>
     <string name="interrupted_run_ok">Got it</string>
+    <string name="claude_import_terminal_sessions_title">Import terminal sessions</string>
+    <string name="claude_import_terminal_sessions_subtitle">Show an action in the drawer to import Claude Code chats started in the terminal</string>
+    <string name="drawer_import_from_terminal">Import from terminal</string>
+    <string name="drawer_import_terminal_sessions_none">No new terminal sessions to import</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d in %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Switch</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Imported %1$d chat: %2$s</item>
+        <item quantity="other">Imported %1$d chats: %2$s</item>
+    </plurals>
 </resources>

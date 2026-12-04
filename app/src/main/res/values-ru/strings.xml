@@ -1536,4 +1536,16 @@
     <string name="interrupted_run_reason_not_responding">Причина: приложение перестало отвечать.</string>
     <string name="interrupted_run_tip">Чтобы этого избежать, держите AndCode на экране во время долгих выполнений (подойдёт разделённый экран), особенно при установке других приложений, и исключите его из оптимизации батареи и «спящих приложений».</string>
     <string name="interrupted_run_ok">Понятно</string>
+    <string name="claude_import_terminal_sessions_title">Импорт сессий из терминала</string>
+    <string name="claude_import_terminal_sessions_subtitle">Показывать в боковом меню действие для импорта чатов Claude Code, начатых в терминале</string>
+    <string name="drawer_import_from_terminal">Импортировать из терминала</string>
+    <string name="drawer_import_terminal_sessions_none">Нет новых терминальных сессий для импорта</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d в %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Переключить</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Импортирован %1$d чат: %2$s</item>
+        <item quantity="few">Импортировано %1$d чата: %2$s</item>
+        <item quantity="many">Импортировано %1$d чатов: %2$s</item>
+        <item quantity="other">Импортировано чатов (%1$d): %2$s</item>
+    </plurals>
 </resources>
