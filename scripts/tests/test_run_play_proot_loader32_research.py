@@ -12,12 +12,17 @@ PACKAGE = 'com.yugahashimoto.andcode.play'
 SENTINEL = 'andcode-loader32-ok'
 APP_DIR = f'/data/user/0/{PACKAGE}'
 RELATIVE = 'cache/loader32-proof.A1b2C3'
+APK = 'app/build/outputs/apk/play/debug/app-play-debug.apk'
 APK_PATH = 'package:/data/app/test==/base.apk'
 NATIVE_DIR = '/data/app/test==/lib/x86_64'
 
 FAKE_ADB = r'''#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_CALLS"
 if [ "$1" = get-serialno ]; then
+  if [ "${FAKE_SERIAL_FAIL:-0}" = 1 ]; then
+    echo 'error: no devices/emulators found' >&2
+    exit 1
+  fi
   printf '%s\n' "${FAKE_SERIAL:-emulator-5554}"
   exit 0
 fi
@@ -26,7 +31,7 @@ fi
 if [ "$1" != -s ] || [ -z "${2:-}" ]; then
   printf '%s\n' "$*" >> "$FAKE_FALLBACK"
   case "$*" in
-    "install -r "*|*"run-as"*|*"rm -r"*) printf '%s\n' "$*" >> "$FAKE_DEFAULT_MUTATIONS" ;;
+    "install "*|*"run-as"*|*"rm -r"*) printf '%s\n' "$*" >> "$FAKE_DEFAULT_MUTATIONS" ;;
   esac
   exit 64
 fi
@@ -41,8 +46,26 @@ if [ -f "$FAKE_DISAPPEARED_FILE" ] || [ "${FAKE_DISAPPEARED:-0}" = 1 ]; then
 fi
 case "$*" in
   *KernelPageSize*) printf '%s\n' "${FAKE_PAGE-4}" ;;
+  *"getprop ro.kernel.qemu"*)
+    if [ "${FAKE_QEMU_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    printf '%s\n' "${FAKE_QEMU-1}" ;;
   *"getprop ro.product.cpu.abilist32"*) printf '%s\n' "${FAKE_ABI-x86}" ;;
+  *"pm path"*)
+    if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
+      printf '%s\n' "$FAKE_PM_PATH"
+    fi ;;
   "install -r "*)
+    echo 'error: replace install is forbidden' >&2
+    exit 66 ;;
+  "install "*)
+    : > "$FAKE_INSTALLED_FILE"
     printf 'Success\n'
     if [ "${FAKE_DISAPPEAR_AFTER:-}" = install ]; then : > "$FAKE_DISAPPEARED_FILE"; fi ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*)
@@ -50,7 +73,6 @@ case "$*" in
   *"mktemp -d"*)
     printf '%s\n' "${FAKE_RELATIVE:-cache/loader32-proof.A1b2C3}"
     if [ "${FAKE_DISAPPEAR_AFTER:-}" = mktemp ]; then : > "$FAKE_DISAPPEARED_FILE"; fi ;;
-  *"pm path"*) printf '%s\n' "$FAKE_PM_PATH" ;;
   *--kill-on-exit*)
     case "$*" in
       *"PROOT_LOADER_32=${FAKE_CANDIDATE_LOADER}"*)
@@ -80,7 +102,8 @@ class LoaderResearchSafetyTest(unittest.TestCase):
     def run_probe(self, serial='emulator-5554', page='4', abi='x86',
                   disappear_after=None, disappeared=False,
                   relative=RELATIVE, appdir=APP_DIR, apk_path=APK_PATH,
-                  native_dir=None):
+                  native_dir=None, qemu='1', qemu_fail=False,
+                  serial_fail=False, preinstalled=False, pm_query_fail=False):
         if native_dir is None:
             native_dir = derived_native_dir(apk_path)
         with tempfile.TemporaryDirectory() as directory:
@@ -97,6 +120,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
             wrong_serial = temporary / 'wrong-serial'
             default_mutations = temporary / 'default-mutations'
             disappeared_file = temporary / 'disappeared'
+            installed_file = temporary / 'installed'
             env = os.environ.copy()
             env.update(
                 PATH=str(temporary) + os.pathsep + env['PATH'],
@@ -104,11 +128,13 @@ class LoaderResearchSafetyTest(unittest.TestCase):
                 FAKE_SERIAL=serial,
                 FAKE_PAGE=page,
                 FAKE_ABI=abi,
+                FAKE_QEMU=qemu,
                 FAKE_CALLS=str(calls),
                 FAKE_FALLBACK=str(fallback),
                 FAKE_WRONG_SERIAL=str(wrong_serial),
                 FAKE_DEFAULT_MUTATIONS=str(default_mutations),
                 FAKE_DISAPPEARED_FILE=str(disappeared_file),
+                FAKE_INSTALLED_FILE=str(installed_file),
                 FAKE_PM_PATH=apk_path,
                 FAKE_APPDIR=appdir,
                 FAKE_RELATIVE=relative,
@@ -117,6 +143,14 @@ class LoaderResearchSafetyTest(unittest.TestCase):
                 PLAY_LOADER32_CANDIDATE=str(candidate),
                 PLAY_LOADER32_GUEST=str(guest),
             )
+            for name, enabled in (
+                ('FAKE_QEMU_FAIL', qemu_fail),
+                ('FAKE_SERIAL_FAIL', serial_fail),
+                ('FAKE_PREINSTALLED', preinstalled),
+                ('FAKE_PM_QUERY_FAIL', pm_query_fail),
+            ):
+                if enabled:
+                    env[name] = '1'
             if disappear_after is not None:
                 env['FAKE_DISAPPEAR_AFTER'] = disappear_after
             if disappeared:
@@ -151,9 +185,13 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn('Unexpected installed APK path', result.stderr)
         invocations = calls.splitlines()
-        pm_invocations = [line for line in invocations if ' shell pm path ' in line]
-        self.assertEqual(1, len(pm_invocations), calls)
-        later = invocations[invocations.index(pm_invocations[0]) + 1:]
+        pm_indices = [i for i, line in enumerate(invocations) if ' shell pm path ' in line]
+        # One empty presence check before install and one post-install path query.
+        self.assertEqual(2, len(pm_indices), calls)
+        install_index = next(i for i, line in enumerate(invocations) if ' install ' in line)
+        self.assertLess(pm_indices[0], install_index)
+        self.assertLess(install_index, pm_indices[1])
+        later = invocations[pm_indices[1] + 1:]
         # The rejected value must not reach any later adb shell invocation. Only
         # the pinned diagnostic capture and the generated-directory cleanup may run.
         for invocation in later:
@@ -189,7 +227,8 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_pinned(calls)
         invocations = calls.splitlines()
-        self.assertTrue(any(' install -r ' in line for line in invocations), calls)
+        self.assertTrue(any(f' install {APK}' in line for line in invocations), calls)
+        self.assertFalse(any(' install -r ' in line for line in invocations), calls)
         self.assertTrue(any(' logcat -d' in line for line in invocations), calls)
         self.assertTrue(
             any(f' rm -r {APP_DIR}/{RELATIVE}' in line for line in invocations), calls)
@@ -200,7 +239,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
             disappeared=True)
         self.assertNotEqual(0, result.returncode)
         self.assert_pinned(calls)
-        self.assertNotIn('install -r', calls)
+        self.assertNotIn(' install ', calls)
         self.assertNotIn('logcat', calls)
         self.assertNotIn('rm -r', calls)
         self.assertNotIn('loader32-research-logcat.txt', diagnostics)
@@ -211,7 +250,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
             disappear_after='mktemp')
         self.assertNotEqual(0, result.returncode)
         self.assert_pinned(calls)
-        self.assertIn(' install -r ', calls)
+        self.assertIn(f' install {APK}', calls)
         self.assertIn(' logcat -d', calls)
         self.assertIn(f' rm -r {APP_DIR}/{RELATIVE}', calls)
         self.assert_no_fallback(fallback, wrong_serial, default_mutations)
@@ -225,6 +264,102 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertEqual({}, diagnostics)
         self.assert_no_fallback(fallback, wrong_serial, default_mutations)
 
+    def test_refuses_serial_discovery_failure_without_touching_the_device(self):
+        result, calls, fallback, wrong_serial, default_mutations, diagnostics = self.run_probe(
+            serial_fail=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to discover an Android emulator serial', result.stderr)
+        self.assertEqual('get-serialno', calls.strip())
+        self.assertEqual({}, diagnostics)
+        self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_refuses_serials_that_only_look_like_emulators(self):
+        for serial in ('emulator-555', 'emulator-55545', 'emulator-5554-extra',
+                       'emulator-ABCD', 'emulator-'):
+            with self.subTest(serial=serial):
+                result, calls, fallback, wrong_serial, default_mutations, diagnostics = \
+                    self.run_probe(serial=serial)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('A disposable Android emulator is required', result.stderr)
+                self.assertEqual('get-serialno', calls.strip())
+                self.assertEqual({}, diagnostics)
+                self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_refuses_emulator_serial_without_qemu_confirmation(self):
+        for qemu in ('0', ''):
+            with self.subTest(qemu=qemu):
+                result, calls, fallback, wrong_serial, default_mutations, diagnostics = \
+                    self.run_probe(qemu=qemu)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('not an Android emulator', result.stderr)
+                self.assert_pinned(calls)
+                self.assertNotIn(' install ', calls)
+                self.assertNotIn('logcat', calls)
+                self.assertNotIn('rm -r', calls)
+                self.assertEqual({}, diagnostics)
+                self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_refuses_when_emulator_identity_query_fails_closed(self):
+        result, calls, fallback, wrong_serial, default_mutations, diagnostics = self.run_probe(
+            qemu_fail=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to read ro.kernel.qemu', result.stderr)
+        self.assert_pinned(calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('logcat', calls)
+        self.assertNotIn('rm -r', calls)
+        self.assertEqual({}, diagnostics)
+        self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_existing_play_app_is_not_overwritten(self):
+        result, calls, fallback, wrong_serial, default_mutations, diagnostics = \
+            self.run_probe(preinstalled=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('already installed', result.stderr)
+        self.assertIn('existing app data is preserved', result.stderr)
+        self.assert_pinned(calls)
+        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('uninstall', calls)
+        self.assertNotIn('--kill-on-exit', calls)
+        self.assertNotIn('logcat', calls)
+        self.assertNotIn('rm -r', calls)
+        self.assertEqual({}, diagnostics)
+        self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_package_presence_query_failure_is_fail_closed(self):
+        result, calls, fallback, wrong_serial, default_mutations, diagnostics = self.run_probe(
+            pm_query_fail=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to query whether', result.stderr)
+        self.assertIn('already installed', result.stderr)
+        self.assert_pinned(calls)
+        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertNotIn(' install ', calls)
+        self.assertNotIn('uninstall', calls)
+        self.assertNotIn('--kill-on-exit', calls)
+        self.assertNotIn('logcat', calls)
+        self.assertNotIn('rm -r', calls)
+        self.assertEqual({}, diagnostics)
+        self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
+    def test_installs_a_new_package_without_replace_flag_after_presence_check(self):
+        result, calls, fallback, wrong_serial, default_mutations, _ = self.run_probe()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assert_pinned(calls)
+        invocations = calls.splitlines()
+        presence = [i for i, line in enumerate(invocations)
+                    if f' shell pm path {PACKAGE}' in line]
+        installs = [i for i, line in enumerate(invocations) if ' install ' in line]
+        self.assertEqual(2, len(presence), calls)
+        self.assertEqual(1, len(installs), calls)
+        self.assertLess(presence[0], installs[0], calls)
+        self.assertLess(installs[0], presence[1], calls)
+        self.assertEqual(f'-s emulator-5554 install {APK}', invocations[installs[0]])
+        self.assertNotIn(' -r ', invocations[installs[0]])
+        self.assertNotIn('uninstall', calls)
+        self.assert_no_fallback(fallback, wrong_serial, default_mutations)
+
     def test_refuses_wrong_page_size_or_missing_32_bit_abi(self):
         for page, abi in (('16', 'x86'), ('4', ''), ('4', 'arm64-v8a')):
             with self.subTest(page=page, abi=abi):
@@ -232,7 +367,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
                     self.run_probe(page=page, abi=abi)
                 self.assertNotEqual(0, result.returncode)
                 self.assert_pinned(calls)
-                self.assertNotIn('install -r', calls)
+                self.assertNotIn(' install ', calls)
                 self.assertNotIn('logcat', calls)
                 self.assertNotIn('rm -r', calls)
                 self.assertNotIn('loader32-research-logcat.txt', diagnostics)

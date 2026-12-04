@@ -51,6 +51,13 @@ case "$*" in
         if [ -n "${FAKE_EMULATOR_ARGS:-}" ] && [ ! -f "$FAKE_EMULATOR_ARGS" ]; then
           printf '\n'
         else
+          # Flip the owner reported by the fake lsof only once boot succeeds,
+          # so the launcher's pre-research re-check is what observes the
+          # takeover rather than the first ownership gate.
+          if [ -n "${FAKE_ADB_OWNER_SWITCH_FILE:-}" ] &&
+             [ "${FAKE_BOOT_COMPLETED-1}" = 1 ]; then
+            : > "$FAKE_ADB_OWNER_SWITCH_FILE"
+          fi
           printf '%s\n' "${FAKE_BOOT_COMPLETED-1}"
         fi
         ;;
@@ -126,7 +133,8 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
                      overrides=None, timeout=OUTER_TIMEOUT_SECONDS,
                      fake_setsid_delay=None, fake_setsid_mode='before',
                      signal_after_startup=False, port_takeover=False,
-                     fake_lsof_exit=None):
+                     owner_takeover_after_boot=False,
+                     fake_lsof_exit=None, fake_lsof_pid=None):
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             emulator = temporary / 'emulator'
@@ -135,10 +143,48 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
             adb = temporary / 'adb'
             adb.write_text(FAKE_ADB)
             adb.chmod(0o755)
-            if fake_lsof_exit is not None:
+            if (fake_lsof_exit is not None or fake_lsof_pid is not None
+                    or port_takeover or owner_takeover_after_boot):
                 fake_lsof = temporary / 'lsof'
-                fake_lsof.write_text(
-                    f'#!/bin/sh\nexit {int(fake_lsof_exit)}\n')
+                if port_takeover:
+                    # Before the test's foreign listener exists, report the
+                    # same thing real lsof reports for a free port: exit 1 and
+                    # no output. Once the takeover is ready, always report the
+                    # test process, which is outside the launcher's process
+                    # group. This removes the race between the fake emulator's
+                    # listener exiting and lsof sampling its PID.
+                    fake_lsof.write_text(
+                        '#!/bin/sh\n'
+                        'if [ ! -f "$FAKE_LSOF_OWNER_MARKER" ]; then\n'
+                        '  exit 1\n'
+                        'fi\n'
+                        'printf "%s\\n" "$FAKE_LSOF_OWNER_PID"\n')
+                elif owner_takeover_after_boot:
+                    # Report the emulator's own listener first so the initial
+                    # ownership gate passes. The fake adb creates the switch
+                    # file when it reports boot=1; from then on report this
+                    # test process, which is outside the launcher's group. The
+                    # pre-research re-check must fail closed on that owner.
+                    fake_lsof.write_text(
+                        '#!/bin/sh\n'
+                        'if [ -f "$FAKE_ADB_OWNER_SWITCH_FILE" ]; then\n'
+                        '  printf "%s\\n" "$FAKE_LSOF_OWNER_PID"\n'
+                        '  exit 0\n'
+                        'fi\n'
+                        'if [ -s "$FAKE_EMULATOR_LISTENER_PID" ]; then\n'
+                        '  cat "$FAKE_EMULATOR_LISTENER_PID"\n'
+                        '  exit 0\n'
+                        'fi\n'
+                        'exit 1\n')
+                elif fake_lsof_pid is not None:
+                    # Simulate lsof sampling an owner PID that exits before the
+                    # launcher can call getpgid(2) on it.
+                    fake_lsof.write_text(
+                        '#!/bin/sh\n'
+                        f'printf "%s\\n" {int(fake_lsof_pid)}\n')
+                else:
+                    fake_lsof.write_text(
+                        f'#!/bin/sh\nexit {int(fake_lsof_exit)}\n')
                 fake_lsof.chmod(0o755)
             if fake_setsid_delay is not None:
                 fake_python = temporary / 'python3'
@@ -190,6 +236,8 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
             setsid_child_pid = temporary / 'setsid-child.pid'
             stop_listener = temporary / 'stop-listener'
             boot_complete = temporary / 'boot-complete'
+            lsof_owner_marker = temporary / 'lsof-owner-ready'
+            owner_switch = temporary / 'owner-switch'
             marker = temporary / 'marker'
             counter = temporary / 'boot-counter'
             environment = os.environ.copy()
@@ -221,18 +269,28 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
                 'FAKE_BOOT_COUNTER': str(counter),
                 'FAKE_BOOT_COMPLETE_FILE': str(boot_complete),
                 'FAKE_LISTENER_STOP_FILE': str(stop_listener),
+                'FAKE_LSOF_OWNER_MARKER': str(lsof_owner_marker),
+                'FAKE_LSOF_OWNER_PID': str(os.getpid()),
                 'FAKE_MARKER': str(marker),
             })
+            if owner_takeover_after_boot:
+                environment['FAKE_ADB_OWNER_SWITCH_FILE'] = str(owner_switch)
             if overrides:
                 environment.update(overrides)
             if port_takeover:
-                environment['FAKE_BOOT_MODE'] = 'file'
+                # The fake emulator starts without a console listener. Once it
+                # is running, the test process binds the port and becomes the
+                # foreign owner. A fake lsof reports that PID only after the
+                # bind, so the launcher always observes either "no listener"
+                # or a stable foreign owner, never a transient PID from a
+                # listener that exited between lsof and getpgid.
+                environment['FAKE_SKIP_PORT_LISTENER'] = '1'
             argv = ['bash', str(RUNNER), '--', 'bash', '-c', command]
 
-            # After the fake emulator has bound its console port, stop that
-            # listener and bind the port from the test process. The test
-            # process is outside the launcher's generated process group, so the
-            # launcher must refuse to run research.
+            # After the fake emulator has started, bind its console port from
+            # the test process. The test process is outside the launcher's
+            # generated process group, so the launcher must refuse to run
+            # research.
             takeover = {'socket': None, 'error': None}
             finished = threading.Event()
             takeover_thread = None
@@ -242,15 +300,14 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
 
                 def take_over_port():
                     deadline = time.monotonic() + 5
-                    while not listener_pid.exists():
+                    while not args.exists():
                         if finished.is_set():
                             return
                         if time.monotonic() >= deadline:
                             takeover['error'] = RuntimeError(
-                                'fake emulator never bound the console port')
+                                'fake emulator never started')
                             return
                         time.sleep(0.02)
-                    stop_listener.write_text('stop')
                     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                     while time.monotonic() < deadline:
@@ -264,7 +321,7 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
                         else:
                             sock.listen(1)
                             takeover['socket'] = sock
-                            boot_complete.write_text('1')
+                            lsof_owner_marker.write_text('ready')
                             return
                     sock.close()
                     takeover['error'] = RuntimeError(
@@ -459,13 +516,53 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertLess(outcome['elapsed'], 10, result.stderr)
         self.assertIn('console port', result.stderr)
-        self.assertTrue(
-            "not this runner's process group" in result.stderr
-            or 'Multiple processes own the LISTEN socket' in result.stderr,
-            result.stderr)
+        # The test process owns the port in a different process group. The fake
+        # lsof reports that stable PID only after the bind, so this must be a
+        # foreign-owner refusal rather than a transient acquisition failure.
+        self.assertIn(
+            f"owned by PID {os.getpid()} in process group", result.stderr)
+        self.assertIn("not this runner's process group", result.stderr)
+        self.assertIn('before reading adb device state', result.stderr)
+        self.assertNotIn('Unable to acquire the LISTEN owner', result.stderr)
         self.assertIsNone(outcome['marker'])
+        self.assertNotIn('getprop sys.boot_completed', outcome['calls'])
+        self.assertIn('startup_process_group=confirmed', outcome['experiment'])
         self.assertIn('status=failed', outcome['experiment'])
         self.assertNotIn('status=command-exit-ok', outcome['experiment'])
+        self.assertNotIn('command_exit=0', outcome['experiment'])
+        for pid in outcome['pids']:
+            self.assert_process_gone(pid)
+
+    def test_console_port_takeover_after_boot_fails_closed_before_research(self):
+        outcome = self.run_launcher(
+            "printf 'emulator: starting\\n'\nsleep 30\n",
+            owner_takeover_after_boot=True)
+        result = outcome['result']
+        self.assertNotEqual(0, result.returncode)
+        self.assertLess(outcome['elapsed'], 10, result.stderr)
+        self.assertIn('console port', result.stderr)
+        # The first gate accepts the emulator's own listener. Only after the
+        # fake adb reports boot=1 does the fake lsof switch to this test
+        # process, so the refusal must come from the re-check immediately
+        # before the research command, not from the pre-adb gate.
+        self.assertIn(
+            f"owned by PID {os.getpid()} in process group", result.stderr)
+        self.assertIn("not this runner's process group", result.stderr)
+        self.assertIn('immediately before the research command', result.stderr)
+        self.assertNotIn('before reading adb device state', result.stderr)
+        self.assertIsNone(outcome['marker'])
+        self.assertIn('getprop sys.boot_completed', outcome['calls'])
+        self.assertIn('startup_process_group=confirmed', outcome['experiment'])
+        self.assertIn(
+            'console_owner_check=listen-owner-in-launched-process-group',
+            outcome['experiment'])
+        self.assertIn('console_owner_pid=', outcome['experiment'])
+        self.assertIn('boot_completed=yes', outcome['experiment'])
+        self.assertNotIn('console_owner_rechecked=yes', outcome['experiment'])
+        self.assertNotIn('console_owner_verified_pid=', outcome['experiment'])
+        self.assertIn('status=failed', outcome['experiment'])
+        self.assertNotIn('status=command-exit-ok', outcome['experiment'])
+        self.assertNotIn('command_exit=0', outcome['experiment'])
         for pid in outcome['pids']:
             self.assert_process_gone(pid)
 
@@ -477,9 +574,33 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         result = outcome['result']
         self.assertNotEqual(0, result.returncode)
         self.assertIn('Unable to acquire the LISTEN owner', result.stderr)
+        self.assertIn('before reading adb device state', result.stderr)
         self.assertIsNone(outcome['marker'])
+        self.assertNotIn('getprop sys.boot_completed', outcome['calls'])
         self.assertIn('status=failed', outcome['experiment'])
         self.assertNotIn('status=command-exit-ok', outcome['experiment'])
+        self.assertNotIn('command_exit=0', outcome['experiment'])
+        for pid in outcome['pids']:
+            self.assert_process_gone(pid)
+
+    def test_console_owner_that_vanishes_after_lsof_is_fail_closed(self):
+        # Reproduces the CI race: lsof reports a listener PID, but the process
+        # is gone by the time getpgid(2) runs. That is an unknown owner, so the
+        # launcher must refuse to trust adb rather than treating the port as
+        # owned or free.
+        outcome = self.run_launcher(
+            "printf 'emulator: starting\\n'\nsleep 30\n",
+            overrides={'PLAY_ARM32_READY_TIMEOUT_SECONDS': '2'},
+            fake_lsof_pid=2 ** 31 - 1)
+        result = outcome['result']
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to acquire the LISTEN owner', result.stderr)
+        self.assertIn('before reading adb device state', result.stderr)
+        self.assertIsNone(outcome['marker'])
+        self.assertNotIn('getprop sys.boot_completed', outcome['calls'])
+        self.assertIn('status=failed', outcome['experiment'])
+        self.assertNotIn('status=command-exit-ok', outcome['experiment'])
+        self.assertNotIn('command_exit=0', outcome['experiment'])
         for pid in outcome['pids']:
             self.assert_process_gone(pid)
 

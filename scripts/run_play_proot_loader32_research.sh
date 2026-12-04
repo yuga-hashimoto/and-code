@@ -29,22 +29,50 @@ trap cleanup EXIT
 # Discover the serial exactly once, then pin every later call to it. If the
 # emulator disconnects, adb must fail rather than silently target whatever
 # device (for example a physical phone) happens to be connected next.
-serial="$(adb get-serialno | tr -d '\r')"
-case "$serial" in
-  emulator-*) ;;
-  *) die 'A disposable Android emulator is required' ;;
-esac
+if ! serial="$(adb get-serialno 2>/dev/null | tr -d '\r')"; then
+  die 'Unable to discover an Android emulator serial'
+fi
+[[ "$serial" =~ ^emulator-[0-9]{4}$ ]] ||
+  die "A disposable Android emulator is required (serial must match emulator-NNNN, got: ${serial:-<empty>})"
 
-page_size="$(adb -s "$serial" shell 'awk "/KernelPageSize/ {print \$2; exit}" /proc/self/smaps' | tr -d '\r')"
+read_prop() {
+  local name="$1" value
+  if ! value="$(adb -s "$serial" shell getprop "$name" | tr -d '\r')"; then
+    die "Unable to read $name from $serial"
+  fi
+  printf '%s' "$value"
+}
+
+# A serial-shaped adb target is not enough: only an Android emulator may be
+# mutated. The property is read through the same pinned serial.
+qemu="$(read_prop ro.kernel.qemu)"
+[ "$qemu" = 1 ] ||
+  die "The target $serial is not an Android emulator (ro.kernel.qemu=${qemu:-<empty>})"
+
+if ! page_size="$(adb -s "$serial" shell 'awk "/KernelPageSize/ {print \$2; exit}" /proc/self/smaps' |
+    tr -d '\r')"; then
+  die "Unable to read the kernel page size from $serial"
+fi
 [ "$page_size" = 4 ] || die "A 4 KB emulator is required (got: ${page_size:-unknown})"
-abilist32="$(adb -s "$serial" shell getprop ro.product.cpu.abilist32 | tr -d '\r')"
+abilist32="$(read_prop ro.product.cpu.abilist32)"
 printf '%s' "$abilist32" | grep -Eq '(^|,)x86(,|$)' ||
   die "x86 32-bit ABI is required (got: ${abilist32:-<empty>})"
+
+# Refuse to replace a package that is already present. In particular, a debug
+# install must not clobber an app/data pair left on a reused emulator. A failed
+# or ambiguous query must also fail closed so install is never reached.
+if ! installed="$(adb -s "$serial" shell pm path "$package" | tr -d '\r')"; then
+  die "Unable to query whether $package is already installed on $serial"
+fi
+if [ -n "$installed" ]; then
+  die "Refusing to install: $package is already installed on $serial; existing app data is preserved"
+fi
 
 # Only a fully validated disposable emulator may reach logcat or mutating adb calls.
 emulator_validated=1
 
-adb -s "$serial" install -r app/build/outputs/apk/play/debug/app-play-debug.apk
+# Fresh install only. -r is deliberately absent, and this runner never uninstalls.
+adb -s "$serial" install app/build/outputs/apk/play/debug/app-play-debug.apk
 appdir="$(adb -s "$serial" shell run-as "$package" pwd | tr -d '\r')"
 case "$appdir" in
   /data/user/0/com.yugahashimoto.andcode.play|/data/data/com.yugahashimoto.andcode.play) ;;

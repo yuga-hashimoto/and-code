@@ -240,6 +240,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_patchelf.py'
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_guest_elf_alignment.py'
           python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_tests.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_with_diagnostic.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_qemu_experiment.py'
           python3 -m unittest discover -s scripts/tests -p 'test_generate_play_apk_inventory.py'
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_native_sources.py'
           python3 scripts/generate_play_apk_inventory.py --check
@@ -384,9 +386,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Check offline test and diagnostic runner syntax
-        run: bash -n scripts/run_play_offline_device_tests.sh scripts/run_play_qemu_experiment.sh
-      - name: Run offline setup on 16 KB x86_64 Android
+      - name: Check offline test, diagnostic, and wrapper syntax
+        run: bash -n scripts/run_play_offline_device_tests.sh scripts/run_play_qemu_experiment.sh scripts/run_play_offline_device_with_diagnostic.sh
+      - name: Run offline setup and failure diagnostics on 16 KB x86_64 Android
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
@@ -395,7 +397,9 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096
-          script: bash scripts/run_play_offline_device_tests.sh || { if [ -f build/play-qemu-experiment-x86/qemu-x86_64 ]; then bash scripts/run_play_qemu_experiment.sh || true; fi; exit 1; }
+          script: |
+            serial="$(adb get-serialno | tr -d '\r')"
+            bash scripts/run_play_offline_device_with_diagnostic.sh --serial "$serial"
       - name: Save offline test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
