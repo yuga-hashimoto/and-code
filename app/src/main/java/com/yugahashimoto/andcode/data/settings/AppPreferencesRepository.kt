@@ -61,6 +61,8 @@ data class AppPreferences(
     val analyticsEnabled: Boolean = false,
     /** Extra instructions appended to every agent's shared AndCode context. */
     val agentInstructions: String = "",
+    /** Project actions for every project, as `.and-code/actions.json` text; see [SecureSettingsRepository.globalProjectActions]. */
+    val globalProjectActions: String = "",
     val guestBrowserAgentControlEnabled: Boolean = false,
     val localRuntimeIdleStopEnabled: Boolean = true,
     val autoArchiveStaleEnabled: Boolean = false,
@@ -117,6 +119,7 @@ class AppPreferencesRepository(
                 liveTranscriptEnabled = settings.liveTranscriptEnabled,
                 analyticsEnabled = settings.analyticsEnabled,
                 agentInstructions = settings.agentInstructions,
+                globalProjectActions = settings.globalProjectActions,
                 guestBrowserAgentControlEnabled = settings.guestBrowserAgentControlEnabled,
                 localRuntimeIdleStopEnabled = settings.localRuntimeIdleStopEnabled,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
@@ -399,6 +402,11 @@ class AppPreferencesRepository(
     fun setAgentInstructions(instructions: String) {
         settings.agentInstructions = instructions
         mutableState.update { it.copy(agentInstructions = instructions) }
+    }
+
+    fun setGlobalProjectActions(json: String) {
+        settings.globalProjectActions = json
+        mutableState.update { it.copy(globalProjectActions = json) }
     }
 
     fun setGuestBrowserAgentControlEnabled(enabled: Boolean) {

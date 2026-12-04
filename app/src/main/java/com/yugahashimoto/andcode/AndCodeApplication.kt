@@ -36,6 +36,7 @@ import com.yugahashimoto.andcode.data.schedule.ScheduleRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.di.appModule
 import com.yugahashimoto.andcode.di.viewModelModule
+import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
 import com.yugahashimoto.andcode.feature.schedule.ScheduleBridge
 import com.yugahashimoto.andcode.feature.schedule.ScheduleManager
@@ -82,6 +83,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.LocalTerminalSessionFactory
+import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner
 import com.yugahashimoto.andcode.runtime.local.SystemPromptStore
 import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
@@ -196,6 +198,12 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var terminalSessions: TerminalSessionFactory
+        private set
+
+    lateinit var projectActionRunner: ProjectActionRunner
+        private set
+
+    lateinit var projectActionsFiles: ProjectActionsFileReader
         private set
 
     lateinit var claudeCodeRuntime: ClaudeCodeRuntime
@@ -349,6 +357,18 @@ class AndCodeApplication : Application() {
                 messages = AndroidLocalRuntimeMessages(this),
             )
         terminalSessions = LocalTerminalSessionFactory(runtimeDirectory, installer::installedRuntime, accessCoordinator)
+        projectActionRunner =
+            ProjectActionRunner(
+                runtimeDirectory = runtimeDirectory,
+                installedRuntimeProvider = installer::installedRuntime,
+                accessCoordinator = accessCoordinator,
+                githubToken = { settings.githubToken },
+            )
+        projectActionsFiles =
+            ProjectActionsFileReader(
+                workspaceHostDir = File(runtimeDirectory, "workspace"),
+                rootfsHostDir = { installer.installedRuntime()?.rootfs },
+            )
         val claudeMessages = AndroidClaudeMessages(this)
         claudeCodeRuntime =
             ClaudeCodeRuntime(

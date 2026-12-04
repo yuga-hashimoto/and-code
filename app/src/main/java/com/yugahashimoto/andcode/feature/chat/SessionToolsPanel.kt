@@ -17,9 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.feature.actions.ProjectAction
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 
 /** State shown in the chat screen's right-side Tools panel. */
@@ -47,6 +50,10 @@ data class SessionToolsUiState(
     val isLocalRuntime: Boolean = true,
     /** What the open chat has used so far; null hides the usage block. */
     val usage: SessionUsage? = null,
+    /** Global and project actions for the chat's project (issue #469); shown for local runtimes only. */
+    val projectActions: List<ProjectAction> = emptyList(),
+    /** The project's `.and-code/actions.json` exists but could not be read. */
+    val projectActionsMalformed: Boolean = false,
 )
 
 /** Callbacks wired from the chat screen's right-side Tools panel. */
@@ -56,12 +63,15 @@ data class SessionToolsActions(
     val onOpenBrowser: () -> Unit = {},
     val onOpenTerminal: () -> Unit = {},
     val onRefreshPreviewAvailability: () -> Unit = {},
+    /** The panel opened: the project's actions file may have changed since it was last read. */
+    val onRefreshProjectActions: () -> Unit = {},
+    val onRunProjectAction: (ProjectAction) -> Unit = {},
 )
 
 /**
  * Right-side swipe panel for session tools: live dev-server preview, file explorer, Guest Browser,
- * and terminal. Preview is always pinned at the top and is enabled only while a dev server for the
- * current session is actually listening.
+ * terminal, and the project's actions. Preview is always pinned at the top and is enabled only while
+ * a dev server for the current session is actually listening.
  */
 @Composable
 fun SessionToolsPanel(
@@ -251,7 +261,45 @@ private fun SessionToolsList(
                     actions.onOpenTerminal()
                 },
             )
+            // Actions run in the local sandbox, so like the terminal they exist only for local runtimes.
+            ProjectActionRows(state = state, actions = actions, onClose = onClose)
         }
+    }
+}
+
+@Composable
+private fun ProjectActionRows(
+    state: SessionToolsUiState,
+    actions: SessionToolsActions,
+    onClose: () -> Unit,
+) {
+    if (state.projectActions.isEmpty() && !state.projectActionsMalformed) return
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+    )
+    state.projectActions.forEach { action ->
+        SessionToolRow(
+            icon = if (action.interactive) Icons.Default.Terminal else Icons.Default.PlayArrow,
+            title = action.label,
+            subtitle = action.command,
+            enabled = true,
+            highlighted = false,
+            onClick = {
+                onClose()
+                actions.onRunProjectAction(action)
+            },
+        )
+    }
+    if (state.projectActionsMalformed) {
+        SessionToolRow(
+            icon = Icons.Default.ErrorOutline,
+            title = stringResource(R.string.project_actions_malformed_title),
+            subtitle = stringResource(R.string.project_actions_malformed_desc),
+            enabled = false,
+            highlighted = false,
+            onClick = {},
+        )
     }
 }
 

@@ -84,6 +84,8 @@ import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
+import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
+import com.yugahashimoto.andcode.feature.actions.ProjectActionsViewModel
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
 import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
@@ -426,6 +428,24 @@ fun AndCodeApp(
                 },
         )
     val chatState by chatViewModel.uiState.collectAsState()
+
+    // Not keyed on the runtime: actions exist only for the local one, and a run in progress must not
+    // lose its output sheet because the user glanced at another runtime.
+    val projectActionsViewModel: ProjectActionsViewModel =
+        viewModel(
+            key = "project-actions",
+            factory =
+                ViewModelFactory {
+                    ProjectActionsViewModel(
+                        readProjectFile = app.projectActionsFiles::read,
+                        globalActionsJson = { app.preferences.state.value.globalProjectActions },
+                        trustStore = app.settings,
+                        executor = { command, directory, onOutput -> app.projectActionRunner.run(command, directory, onOutput) },
+                        runtimeWork = app.runtimeWork,
+                    )
+                },
+        )
+    val projectActionsState by projectActionsViewModel.state.collectAsState()
     val runtimeCatalogState by app.catalogRepository.state.collectAsState()
     val sendBehavior by chatViewModel.sendBehavior.collectAsState()
     // The setting is read once as the ViewModel starts, so a change made in Settings while the chat
@@ -1495,6 +1515,9 @@ fun AndCodeApp(
                                     rateLimitsRefreshing = false
                                 }
                             }
+                            // The same directory the Terminal row opens in.
+                            val actionsDirectory = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                            val actionsShown = actionsDirectory != null && projectActionsState.directory == actionsDirectory
                             ChatHomeScreen(
                                 state = chatState,
                                 providers = settingsState.providers,
@@ -1705,6 +1728,10 @@ fun AndCodeApp(
                                         runningPreviewTargets = runningPreviewTargets,
                                         workspaceLabel = chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
                                         isLocalRuntime = selectedRuntime?.kind == BackendKind.LOCAL,
+                                        // Only the rows of the project on screen: the list may still be
+                                        // the previous chat's until the panel's refresh has read this one.
+                                        projectActions = projectActionsState.actions.takeIf { actionsShown }.orEmpty(),
+                                        projectActionsMalformed = projectActionsState.projectFileMalformed && actionsShown,
                                     ),
                                 sessionToolsActions =
                                     SessionToolsActions(
@@ -1736,12 +1763,21 @@ fun AndCodeApp(
                                             navController.navigate(terminalRoute(activePath)) { launchSingleTop = true }
                                         },
                                         onRefreshPreviewAvailability = { previewProbeNonce += 1 },
+                                        // The same directory the Terminal row opens in.
+                                        onRefreshProjectActions = { projectActionsViewModel.refresh(actionsDirectory) },
+                                        onRunProjectAction = projectActionsViewModel::select,
                                     ),
                                 onOpenPatchDiff = chatViewModel::openPatchDiff,
                                 onDismissPatchDiff = chatViewModel::dismissPatchDiff,
                                 onLoadDraft = { sessionId -> chatViewModel.loadDraft(sessionId)?.text },
                                 onSaveDraft = { sessionId, text -> chatViewModel.saveDraft(sessionId, text) },
                             )
+                            ProjectActionsOverlay(state = projectActionsState, viewModel = projectActionsViewModel)
+                            LaunchedEffect(projectActionsState.terminalRequest) {
+                                val request = projectActionsState.terminalRequest ?: return@LaunchedEffect
+                                projectActionsViewModel.consumeTerminalRequest()
+                                navController.navigate(terminalRoute(request.directory, request.command)) { launchSingleTop = true }
+                            }
                         }
 
                         settingsNavGraph(
