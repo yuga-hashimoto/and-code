@@ -69,6 +69,8 @@ data class AppPreferences(
     val autoArchiveStaleDays: Int = 30,
     val autoArchiveMaxSessionsEnabled: Boolean = false,
     val autoArchiveMaxSessions: Int = 50,
+    /** Opt-in: shows the drawer action to import Claude Code sessions started in the terminal. */
+    val claudeImportTerminalSessionsEnabled: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -126,6 +128,7 @@ class AppPreferencesRepository(
                 autoArchiveStaleDays = settings.autoArchiveStaleDays,
                 autoArchiveMaxSessionsEnabled = settings.autoArchiveMaxSessionsEnabled,
                 autoArchiveMaxSessions = settings.autoArchiveMaxSessions,
+                claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -441,6 +444,11 @@ class AppPreferencesRepository(
         val clamped = count.coerceIn(5, 500)
         settings.autoArchiveMaxSessions = clamped
         mutableState.update { it.copy(autoArchiveMaxSessions = clamped) }
+    }
+
+    fun setClaudeImportTerminalSessionsEnabled(enabled: Boolean) {
+        settings.claudeImportTerminalSessionsEnabled = enabled
+        mutableState.update { it.copy(claudeImportTerminalSessionsEnabled = enabled) }
     }
 }
 
