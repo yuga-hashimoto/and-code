@@ -64,8 +64,8 @@ def verify_candidate(path):
 
 
 def verify_shipped(path):
-    # The shipped loader is expected to retain its 4 KB alignment; this run compares it,
-    # it does not excuse its alignment or promote the candidate.
+    # Permit the original APK as a historical comparison input. The Play packaging
+    # workflow separately requires 16 KB alignment and exact source-built bytes.
     verify_static_arm32(read_elf(path, 'shipped loader'), 'shipped loader')
 
 

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import com.yugahashimoto.andcode.data.repository.MessageSearchHit
 fun MessageSearchScreen(
     state: MessageSearchUiState,
     onQueryChange: (String) -> Unit,
+    onIncludeArchivedChange: (Boolean) -> Unit,
     onOpen: (MessageSearchHit) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -106,6 +108,11 @@ fun MessageSearchScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                FilterChip(
+                    selected = state.includeArchived,
+                    onClick = { onIncludeArchivedChange(!state.includeArchived) },
+                    label = { Text(stringResource(R.string.message_search_include_archived)) },
+                )
                 Spacer(Modifier.weight(1f))
                 if (state.total > 0) {
                     Text(
@@ -129,7 +136,14 @@ fun MessageSearchScreen(
                 state.hits.isEmpty() && !state.searching ->
                     SearchMessage(
                         title = stringResource(R.string.message_search_no_results_title),
-                        body = stringResource(R.string.message_search_no_results_body),
+                        body =
+                            stringResource(
+                                if (state.includeArchived) {
+                                    R.string.message_search_no_results_body
+                                } else {
+                                    R.string.message_search_no_results_try_archived
+                                },
+                            ),
                     )
                 else ->
                     LazyColumn(modifier = Modifier.fillMaxSize()) {

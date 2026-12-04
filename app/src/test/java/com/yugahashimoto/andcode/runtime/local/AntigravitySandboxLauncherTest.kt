@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -70,6 +72,194 @@ class AntigravitySandboxLauncherTest {
         } finally {
             rootfs.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `command sets proot working directory with workspace fallback`() {
+        val rootfs = Files.createTempDirectory("antigravity-command-cwd").toFile()
+        try {
+            val runtime = mockRuntime(rootfs)
+
+            val defaultCmd = AntigravitySandboxLauncher.command(runtime, "/tmp/ws", emptyList(), pty = false)
+            assertEquals("/workspace", workingDirectoryArg(defaultCmd))
+
+            val subCmd =
+                AntigravitySandboxLauncher.command(
+                    runtime,
+                    "/tmp/ws",
+                    emptyList(),
+                    pty = false,
+                    workingDirectory = "/workspace/and-code",
+                )
+            assertEquals("/workspace/and-code", workingDirectoryArg(subCmd))
+
+            val blankCmd =
+                AntigravitySandboxLauncher.command(
+                    runtime,
+                    "/tmp/ws",
+                    emptyList(),
+                    pty = false,
+                    workingDirectory = "   ",
+                )
+            assertEquals("/workspace", workingDirectoryArg(blankCmd))
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `resolveWorkingDirectory honors existing workspace, rootfs, and storage directories`() {
+        val tempRoot = Files.createTempDirectory("antigravity-resolve-cwd").toFile()
+        try {
+            val rootfs = File(tempRoot, "rootfs").apply { mkdirs() }
+            val workspaceHostDir = File(tempRoot, "workspace").apply { mkdirs() }
+            val sharedStorage = File(tempRoot, "shared").apply { mkdirs() }
+            File(workspaceHostDir, "and-code").mkdirs()
+            File(rootfs, "root/project").mkdirs()
+            File(sharedStorage, "Download/project").mkdirs()
+            val mounts = DeviceStorage.Mounts(sharedStorage = sharedStorage)
+
+            assertEquals(
+                "/workspace/and-code",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "/workspace/and-code/"),
+            )
+            assertEquals(
+                "/root/project",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "/root/project"),
+            )
+            assertEquals(
+                "/sdcard/Download/project",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(
+                    rootfs,
+                    workspaceHostDir,
+                    "/sdcard/Download/project",
+                    mounts,
+                ),
+            )
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `resolveWorkingDirectory falls back to workspace for missing, unmounted, blank, or traversal paths`() {
+        val tempRoot = Files.createTempDirectory("antigravity-resolve-fallback").toFile()
+        try {
+            val rootfs = File(tempRoot, "rootfs").apply { mkdirs() }
+            val workspaceHostDir = File(tempRoot, "workspace").apply { mkdirs() }
+            File(tempRoot, "outside").mkdirs()
+            File(rootfs, "sdcard/Download/project").mkdirs()
+
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "/workspace/missing"),
+            )
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(
+                    rootfs,
+                    workspaceHostDir,
+                    "/sdcard/Download/project",
+                    DeviceStorage.Mounts.None,
+                ),
+            )
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "   "),
+            )
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(rootfs, workspaceHostDir, "/workspace/../outside"),
+            )
+            File(workspaceHostDir, "existing").mkdirs()
+            assertEquals(
+                "/workspace",
+                AntigravitySandboxLauncher.resolveWorkingDirectory(
+                    rootfs,
+                    workspaceHostDir,
+                    "/workspace/missing/../existing",
+                ),
+            )
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `repair adds workspace to trustedWorkspaces without dropping existing keys or duplicating`() {
+        val rootfs = Files.createTempDirectory("antigravity-trusted-ws").toFile()
+        try {
+            val settings = File(rootfs, "root/.gemini/antigravity-cli/settings.json")
+            settings.parentFile?.mkdirs()
+            settings.writeText("""{"toolPermission":"always-proceed","custom":"keep"}""")
+            val runtime = mockRuntime(rootfs)
+
+            AntigravityGuestSettings.repair(runtime, "/workspace/and-code")
+
+            val first = Json.parseToJsonElement(settings.readText()).jsonObject
+            assertEquals("keep", first["custom"]?.jsonPrimitive?.content)
+            assertEquals(
+                listOf("/workspace", "/workspace/and-code"),
+                first["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
+            )
+
+            AntigravityGuestSettings.repair(runtime, "/workspace/and-code/")
+            val second = Json.parseToJsonElement(settings.readText()).jsonObject
+            assertEquals(
+                listOf("/workspace", "/workspace/and-code"),
+                second["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
+            )
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `repair heals legacy settings and trusts requested workspace`() {
+        val rootfs = Files.createTempDirectory("antigravity-legacy-trusted-ws").toFile()
+        try {
+            val settings = File(rootfs, "root/.gemini/antigravity-cli/settings.json")
+            settings.parentFile?.mkdirs()
+            settings.writeText("""{"toolPermission":"request-review"}""")
+
+            AntigravityGuestSettings.repair(mockRuntime(rootfs), "/workspace/and-code")
+
+            val healed = Json.parseToJsonElement(settings.readText()).jsonObject
+            assertEquals("always-proceed", healed["toolPermission"]?.jsonPrimitive?.content)
+            assertEquals(
+                listOf("/workspace", "/workspace/and-code"),
+                healed["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
+            )
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `repair writes trustedWorkspaces when missing even for root workspace`() {
+        val rootfs = Files.createTempDirectory("antigravity-missing-trusted-ws").toFile()
+        try {
+            val settings = File(rootfs, "root/.gemini/antigravity-cli/settings.json")
+            settings.parentFile?.mkdirs()
+            settings.writeText("""{"toolPermission":"always-proceed","custom":"keep"}""")
+
+            AntigravityGuestSettings.repair(mockRuntime(rootfs), "/workspace")
+
+            val updated = Json.parseToJsonElement(settings.readText()).jsonObject
+            assertEquals("keep", updated["custom"]?.jsonPrimitive?.content)
+            assertEquals(
+                listOf("/workspace"),
+                updated["trustedWorkspaces"]?.jsonArray?.map { it.jsonPrimitive.content },
+            )
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    private fun workingDirectoryArg(command: List<String>): String {
+        val idx = command.indexOf("-w")
+        assertTrue(idx >= 0 && idx + 1 < command.size)
+        return command[idx + 1]
     }
 
     private fun mockRuntime(rootfs: File): LocalRuntimeInstaller.InstalledRuntime =

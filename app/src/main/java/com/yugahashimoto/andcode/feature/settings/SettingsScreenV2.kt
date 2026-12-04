@@ -398,15 +398,7 @@ fun SettingsScreenV2(
                     onCheckedChange = onToggleNotifications,
                 )
                 SettingsDivider()
-                if (BuildConfig.FLAVOR != "play") {
-                    SettingsToggleRow(
-                        icon = Icons.Default.Insights,
-                        title = stringResource(R.string.analytics_row),
-                        checked = analyticsEnabled,
-                        onCheckedChange = onToggleAnalytics,
-                    )
-                    SettingsDivider()
-                }
+                NonPlayAnalyticsRow(analyticsEnabled, onToggleAnalytics)
                 SettingsToggleRow(
                     icon = Icons.Default.PowerSettingsNew,
                     title = stringResource(R.string.local_runtime_idle_stop_row),
@@ -984,4 +976,19 @@ private fun SettingsScreenV2Preview() {
             onOpenDiagnostics = {},
         )
     }
+}
+
+@Composable
+private fun NonPlayAnalyticsRow(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    if (BuildConfig.FLAVOR == "play") return
+    SettingsToggleRow(
+        icon = Icons.Default.Insights,
+        title = stringResource(R.string.analytics_row),
+        checked = enabled,
+        onCheckedChange = onToggle,
+    )
+    SettingsDivider()
 }

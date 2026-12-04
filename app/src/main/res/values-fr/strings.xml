@@ -1366,9 +1366,11 @@
     <string name="message_search_empty_body">Recherche des mots dans ce que vous et les agents avez écrit, dans les discussions de tous les agents, pas seulement dans leurs titres.</string>
     <string name="message_search_empty_title">Rechercher dans toutes les discussions</string>
     <string name="message_search_hint">Rechercher dans toutes les discussions</string>
+    <string name="message_search_include_archived">Inclure les archives</string>
     <string name="message_search_match_count">Résultats : %1$d</string>
     <string name="message_search_no_results_body">Aucune discussion ne contient ce texte. Essayez d’autres mots.</string>
     <string name="message_search_no_results_title">Aucun résultat</string>
+    <string name="message_search_no_results_try_archived">Aucune discussion ne contient ce texte. Essayez d’autres mots ou incluez les discussions archivées.</string>
     <string name="inbox_empty_body">Les autorisations, les discussions en cours et celles terminées pendant votre absence se retrouvent ici, pour tous les agents.</string>
     <string name="inbox_empty_title">Tout est à jour</string>
     <string name="inbox_failed_approval">Impossible d\'envoyer votre réponse. Réessayez depuis la discussion.</string>
@@ -1386,4 +1388,35 @@
     <string name="inbox_title">Boîte de réception</string>
     <string name="inbox_working">En cours…</string>
     <string name="inbox_row_description">Boîte de réception. En attente de vous : %1$d. En cours : %2$d.</string>
+    <string name="archive_title">Archives</string>
+    <string name="archive_search_hint">Rechercher dans les discussions archivées</string>
+    <string name="archive_empty_title">Aucune archive</string>
+    <string name="archive_empty_body">Les discussions archivées restent ici, hors du panneau latéral, jusqu\'à ce que vous les restauriez ou les supprimiez. Appuyez longuement sur une discussion dans le panneau latéral pour l\'archiver, ou laissez l\'archivage automatique ranger les anciennes.</string>
+    <string name="archive_auto_archive_settings">Paramètres d\'archivage automatique</string>
+    <string name="archive_restore">Restaurer</string>
+    <string name="archive_delete_forever">Supprimer définitivement</string>
+    <string name="archive_delete_all">Supprimer toutes les archives</string>
+    <string name="archive_more_actions">Autres actions</string>
+    <string name="archive_archived_ago">Archivée : %1$s</string>
+    <string name="archive_delete_one_title">Supprimer définitivement « %1$s » ?</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="one">Supprimer définitivement %1$d discussion ?</item>
+        <item quantity="many">Supprimer définitivement %1$d discussions ?</item>
+        <item quantity="other">Supprimer définitivement %1$d discussions ?</item>
+    </plurals>
+    <string name="archive_delete_all_title">Supprimer toutes les discussions archivées ?</string>
+    <string name="archive_delete_body">La copie de chaque conversation conservée par l\'agent est également supprimée. Cette action est irréversible.</string>
+    <plurals name="archive_restored">
+        <item quantity="one">%1$d discussion restaurée</item>
+        <item quantity="many">%1$d discussions restaurées</item>
+        <item quantity="other">%1$d discussions restaurées</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="one">%1$d discussion supprimée</item>
+        <item quantity="many">%1$d discussions supprimées</item>
+        <item quantity="other">%1$d discussions supprimées</item>
+    </plurals>
+    <string name="archive_restore_failed">Non restaurées (%1$d) : %2$s</string>
+    <string name="archive_delete_failed">Non supprimées (%1$d) : %2$s</string>
+    <string name="archive_reason_unsupported">cette version de l\'agent ou du serveur ne le permet pas</string>
 </resources>

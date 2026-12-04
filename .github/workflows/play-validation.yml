@@ -245,6 +245,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_generate_play_apk_inventory.py'
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_native_sources.py'
           python3 scripts/generate_play_apk_inventory.py --check
+      - name: Install pinned NDK for the Play PRoot loaders
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"'
       - name: Static analysis, tests, lint, APK and AAB
         env:
           GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
@@ -331,6 +333,26 @@ jobs:
             --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
             --aab app/build/outputs/bundle/playRelease/app-play-release.aab || status=1
           exit "$status"
+      - name: Verify Play release bundle uses the locked PRoot loaders
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib
+          import json
+          import zipfile
+
+          lock = json.load(open('runtime_tools/play-native-artifacts.lock.json'))
+          name = 'libopencode_android_proot_loader32.so'
+          with zipfile.ZipFile('app/build/outputs/bundle/playRelease/app-play-release.aab') as bundle:
+              for abi in ('arm64-v8a', 'x86_64'):
+                  member = f'base/lib/{abi}/{name}'
+                  if bundle.namelist().count(member) != 1:
+                      raise SystemExit(f'Missing or ambiguous bundle member: {member}')
+                  actual = hashlib.sha256(bundle.read(member)).hexdigest()
+                  expected = lock['nativeLibraries'][abi][name]['sha256']
+                  if actual != expected:
+                      raise SystemExit(f'Wrong loader hash for {member}: {actual} != {expected}')
+                  print(f'PASS {member} {actual}')
+          PYCODE
       - name: Verify native artifact source mapping
         # A strict ELF failure must not prevent the independent source/hash audit from producing
         # evidence, and it must not be masked by a successful later step.
@@ -374,6 +396,8 @@ jobs:
         with:
           path: build/play-qemu-downloads
           key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
+      - name: Install pinned NDK for the Play PRoot loaders
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"'
       - name: Build Play APKs before disabling device networking
         run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest
       - name: Prepare separate QEMU diagnostic payload

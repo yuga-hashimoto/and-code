@@ -114,7 +114,10 @@ internal fun filterDrawerProjects(
 }
 
 /** The folder a chat belongs to, or an empty key for chats without a usable project directory. */
-internal fun DrawerRecentSession.projectKey(): String =
+internal fun DrawerRecentSession.projectKey(): String = projectKeyOf(directory)
+
+/** The project folder of a chat started in [directory], or an empty key when it has no usable one. */
+internal fun projectKeyOf(directory: String?): String =
     directory?.trimEnd('/')?.takeIf { it.isNotBlank() && it != "/root" && it != "/workspace" }.orEmpty()
 
 /** The last path segment of the chat's project, falling back to [defaultLabel]. */

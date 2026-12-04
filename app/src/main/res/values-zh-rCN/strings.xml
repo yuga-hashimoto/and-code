@@ -1350,9 +1350,11 @@
     <string name="message_search_empty_body">在您和代理写下的内容中查找词语，涵盖每个代理的聊天，而不仅是标题。</string>
     <string name="message_search_empty_title">搜索所有聊天</string>
     <string name="message_search_hint">搜索所有聊天</string>
+    <string name="message_search_include_archived">包含已归档</string>
     <string name="message_search_match_count">匹配：%1$d</string>
     <string name="message_search_no_results_body">没有聊天包含该文本。请尝试其他词语。</string>
     <string name="message_search_no_results_title">无匹配项</string>
+    <string name="message_search_no_results_try_archived">没有聊天包含该文本。请尝试其他词语，或包含已归档的聊天。</string>
     <string name="inbox_empty_body">来自所有代理的待批准请求、运行中的聊天以及你离开时完成的聊天都会汇集在这里。</string>
     <string name="inbox_empty_title">全部处理完毕</string>
     <string name="inbox_failed_approval">无法发送你的回答。请在聊天中重试。</string>
@@ -1370,4 +1372,29 @@
     <string name="inbox_title">收件箱</string>
     <string name="inbox_working">处理中…</string>
     <string name="inbox_row_description">收件箱。等待你处理：%1$d。运行中：%2$d。</string>
+    <string name="archive_title">归档</string>
+    <string name="archive_search_hint">搜索已归档的聊天</string>
+    <string name="archive_empty_title">没有已归档的聊天</string>
+    <string name="archive_empty_body">已归档的聊天会保存在这里（不在侧边栏中），直到您恢复或删除它们。在侧边栏中长按聊天即可归档，或启用自动归档来整理旧聊天。</string>
+    <string name="archive_auto_archive_settings">自动归档设置</string>
+    <string name="archive_restore">恢复</string>
+    <string name="archive_delete_forever">永久删除</string>
+    <string name="archive_delete_all">删除所有已归档聊天</string>
+    <string name="archive_more_actions">更多操作</string>
+    <string name="archive_archived_ago">归档于 %1$s</string>
+    <string name="archive_delete_one_title">要永久删除“%1$s”吗？</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="other">要永久删除 %1$d 个聊天吗？</item>
+    </plurals>
+    <string name="archive_delete_all_title">要删除所有已归档的聊天吗？</string>
+    <string name="archive_delete_body">代理自己保存的每段对话也会被删除。此操作无法撤销。</string>
+    <plurals name="archive_restored">
+        <item quantity="other">已恢复 %1$d 个聊天</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="other">已删除 %1$d 个聊天</item>
+    </plurals>
+    <string name="archive_restore_failed">未恢复 (%1$d)：%2$s</string>
+    <string name="archive_delete_failed">未删除 (%1$d)：%2$s</string>
+    <string name="archive_reason_unsupported">该代理或服务器版本不支持此操作</string>
 </resources>

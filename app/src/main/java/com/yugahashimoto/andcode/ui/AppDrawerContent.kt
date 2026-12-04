@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Insights
@@ -36,6 +37,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.ui.components.HapticEvent
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
@@ -250,6 +252,12 @@ fun AppDrawerContent(
             ) {
                 // An equal share each, so a long label in one language cannot squeeze out the other.
                 val item = Modifier.weight(1f)
+                DrawerDestinationRow(
+                    icon = Icons.Default.Inventory2,
+                    label = stringResource(R.string.archive_title),
+                    modifier = item,
+                    onClick = { onNavigate(ROUTE_ARCHIVE) },
+                )
                 DrawerDestinationRow(
                     icon = Icons.Default.Schedule,
                     label = stringResource(R.string.nav_schedules),

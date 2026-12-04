@@ -27,9 +27,9 @@
         "source": "runtime_tools/termux_assets.lock.json"
       },
       "libopencode_android_proot_loader32.so": {
-        "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libopencode_android_proot_loader32.so",
-        "sha256": "c429996fee730e1a4fe12625b22dab5a5bc2847a4cae274d36fd4a19cd8299a8",
-        "source": "runtime_tools/termux_assets.lock.json"
+        "generatedFrom": "build/generated/play-proot-loader32/arm64-v8a/libopencode_android_proot_loader32.so",
+        "sha256": "c2db626965cf3e794f7faa0b2d7269bf191af8dc4338882ccc8836285877e5ab",
+        "source": "scripts/prepare_play_proot_loader32.py"
       },
       "libtalloc.so": {
         "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libtalloc.so",
@@ -189,9 +189,9 @@
         "source": "runtime_tools/termux_assets.lock.json"
       },
       "libopencode_android_proot_loader32.so": {
-        "generatedFrom": "build/generated/runtime-jni/x86_64/libopencode_android_proot_loader32.so",
-        "sha256": "fd5b394aa0801619e293b76fe6e830a3beb363aed4fa4b9a5a41f1388a0cb9b9",
-        "source": "runtime_tools/termux_assets.lock.json"
+        "generatedFrom": "build/generated/play-proot-loader32/x86_64/libopencode_android_proot_loader32.so",
+        "sha256": "51c61a1b4cede69068fb32d64633fec2b149362c20deae881af5fd6716c63506",
+        "source": "scripts/prepare_play_proot_loader32.py"
       },
       "libtalloc.so": {
         "generatedFrom": "build/generated/runtime-jni/x86_64/libtalloc.so",

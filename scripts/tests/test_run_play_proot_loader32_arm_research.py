@@ -255,6 +255,7 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         installs = [line for line in calls.splitlines() if ' install ' in line]
         self.assertEqual(1, len(installs), calls)
+        self.assertIn(' install --no-streaming ', installs[0])
         self.assertNotIn(' -r ', installs[0])
         self.assertTrue(installs[0].endswith('/app.apk'), installs[0])
         self.assertNotIn('uninstall', calls)

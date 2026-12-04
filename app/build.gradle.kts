@@ -42,6 +42,10 @@ val githubClientId =
     ).trim()
 val generatedRuntimeAssets = rootProject.layout.buildDirectory.dir("generated/runtime-assets")
 val generatedRuntimeJni = rootProject.layout.buildDirectory.dir("generated/runtime-jni")
+val generatedPlayRuntimeJni = rootProject.layout.buildDirectory.dir("generated/play-runtime-jni")
+val generatedPlayLoader32 = rootProject.layout.buildDirectory.dir("generated/play-proot-loader32")
+val playNdkVersion = "28.2.13676358"
+val playNdk = androidComponents.sdkComponents.sdkDirectory.map { it.dir("ndk/$playNdkVersion") }
 val generatedPlayRuntimeAssets = rootProject.layout.buildDirectory.dir("generated/play-runtime-assets")
 val generatedPlayQemuPayload = rootProject.layout.buildDirectory.dir("generated/play-qemu-payload")
 val generatedPlayQemuJni = rootProject.layout.buildDirectory.dir("generated/play-qemu-jni")
@@ -186,6 +190,37 @@ val prepareOpenCodeRuntimeNativeLibs =
             "--output-dir",
             generatedRuntimeJni.get().asFile.absolutePath,
         )
+    }
+
+// Both Play artifacts build the PRoot compat loaders from the pinned Termux source.
+val preparePlayProotLoader32 =
+    tasks.register<Exec>("preparePlayProotLoader32") {
+        val script = repoRoot.resolve("scripts/prepare_play_proot_loader32.py")
+        inputs.file(script)
+        inputs.file(repoRoot.resolve("scripts/check_android_elf_alignment.py"))
+        inputs.file(playNdk.map { it.file("source.properties") })
+        outputs.dir(generatedPlayLoader32)
+        doFirst {
+            generatedPlayLoader32.get().asFile.deleteRecursively()
+            commandLine(
+                "python3",
+                script,
+                "--ndk",
+                playNdk.get().asFile,
+                "--output",
+                generatedPlayLoader32.get().asFile,
+                "--strip",
+            )
+        }
+    }
+
+val preparePlayRuntimeJni =
+    tasks.register<Sync>("preparePlayRuntimeJni") {
+        from(prepareOpenCodeRuntimeNativeLibs) {
+            exclude("**/libopencode_android_proot_loader32.so")
+        }
+        from(preparePlayProotLoader32)
+        into(generatedPlayRuntimeJni)
     }
 
 val releaseStoreFile =
@@ -380,7 +415,9 @@ android {
         buildConfig = true
     }
     sourceSets {
-        getByName("main").jniLibs.srcDir(generatedRuntimeJni)
+        getByName("github").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
+        getByName("fdroid").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
+        getByName("play").jniLibs.srcDir(files(generatedPlayRuntimeJni).builtBy(preparePlayRuntimeJni))
         getByName("play").jniLibs.srcDir(files(generatedPlayQemuJni).builtBy(preparePlayQemuJni))
         // Reuse the no-op diagnostics implementations; Play does not include Firebase.
         getByName("play").java.srcDir("src/fdroid/java")
@@ -422,11 +459,13 @@ tasks.configureEach {
     }
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(prepareOpenCodeRuntimeNativeLibs)
-}
 tasks.matching { it.name.startsWith("prePlay") && it.name.endsWith("Build") }.configureEach {
-    dependsOn(preparePlayQemuJni)
+    dependsOn(preparePlayRuntimeJni, preparePlayQemuJni)
+}
+tasks.matching {
+    (it.name.startsWith("preGithub") || it.name.startsWith("preFdroid")) && it.name.endsWith("Build")
+}.configureEach {
+    dependsOn(prepareOpenCodeRuntimeNativeLibs)
 }
 
 dependencies {

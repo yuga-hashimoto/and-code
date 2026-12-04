@@ -407,6 +407,17 @@ class CodexRuntime(
         return session(sessionId)
     }
 
+    /** Archived threads, read page by page; see [codexArchivedThreads]. */
+    suspend fun listArchivedSessions(): List<OpenCodeSession> {
+        val active = listSessions().mapTo(HashSet()) { it.id }
+        return codexArchivedThreads(active) { params -> call("thread/list", params) }.map(::threadToSession)
+    }
+
+    suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
+        val result = call("thread/unarchive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+        return result["thread"]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
+    }
+
     /**
      * Starts a turn. Image [attachments] are carried as Codex `image` inputs, an inline base64
      * `data:` URL per the app-server's `UserInput` schema (see [codexTurnInput]): the app-server
@@ -466,11 +477,27 @@ class CodexRuntime(
         }
     }
 
-    suspend fun abort(sessionId: String): Boolean =
-        runCatching {
-            call("turn/interrupt", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+    /**
+     * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
+     * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
+     * returned for this thread is sent with it. With no turn in flight there is nothing to stop, and
+     * a rejected request is logged and reported as false rather than read as a stop.
+     */
+    suspend fun abort(sessionId: String): Boolean {
+        val turnId = sessionsWithTurnInFlight[sessionId]
+        if (turnId == null) {
+            Log.w(TAG, "No Codex turn in flight to interrupt for $sessionId")
+            return false
+        }
+        return runCatching {
+            call("turn/interrupt", codexTurnInterruptParams(sessionId, turnId))
             true
-        }.getOrDefault(false)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Codex rejected turn/interrupt for $sessionId (turn $turnId)", error)
+            false
+        }
+    }
 
     /** Answers an approval request raised by [handleServerRequest], by this app's own request id. */
     suspend fun respondToPermission(
@@ -815,6 +842,50 @@ internal class CodexLoadedThreads {
     }
 }
 
+/** Most `thread/list` pages one archived list reads: the archive only grows, so the walk is bounded. */
+private const val ARCHIVED_THREAD_MAX_PAGES = 20
+
+/**
+ * Archived threads across `thread/list` pages. Each page asks for `archived: true` and passes on the
+ * previous page's `nextCursor`; the walk ends when there is no next cursor, when the same cursor comes
+ * back, or after [maxPages] pages.
+ *
+ * A Codex too old to know the filter ignores it and answers with active threads, so any id in
+ * [activeIds] is left out: listing a live chat as archived would be worse than an empty list. Such a
+ * page also ends the walk. [activeIds] holds only the first page of active threads, so the later
+ * pages of an unfiltered list would be active threads it does not know; a server that applies the
+ * filter never puts an active thread on an archived page.
+ */
+internal suspend fun codexArchivedThreads(
+    activeIds: Set<String>,
+    maxPages: Int = ARCHIVED_THREAD_MAX_PAGES,
+    listPage: suspend (JsonObject) -> JsonObject,
+): List<JsonObject> {
+    val threads = mutableListOf<JsonObject>()
+    var cursor: String? = null
+    var pages = 0
+    while (pages < maxPages) {
+        pages++
+        val params =
+            buildJsonObject {
+                put("archived", JsonPrimitive(true))
+                cursor?.let { put("cursor", JsonPrimitive(it)) }
+            }
+        val response = listPage(params)
+        val page = (response["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        threads += page
+        val filterIgnored = page.any { it.threadId() in activeIds }
+        val next = (response["nextCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        if (filterIgnored || next == null || next == cursor) break
+        cursor = next
+    }
+    return threads
+        .filterNot { it.threadId() in activeIds }
+        .distinctBy { it.threadId() }
+}
+
+private fun JsonObject.threadId(): String? = (this["id"] as? JsonPrimitive)?.contentOrNull
+
 /**
  * The `thread/resume` params that load [threadId] into the running app-server. Its past turns are
  * left out of the response: the chat already renders them from its own message store.
@@ -823,6 +894,16 @@ internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
         put("threadId", JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
+    }
+
+/** The `turn/interrupt` params: Codex requires both the thread id and the id of the turn to stop. */
+internal fun codexTurnInterruptParams(
+    threadId: String,
+    turnId: String,
+): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(threadId))
+        put("turnId", JsonPrimitive(turnId))
     }
 
 /**

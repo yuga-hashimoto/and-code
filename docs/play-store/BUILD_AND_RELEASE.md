@@ -1,6 +1,7 @@
 # Build and release investigation
 
-The Play flavor is experimental and must not be uploaded or published. From the repository root:
+The Play flavor is experimental and must not be uploaded or published. Install the Android SDK
+and the pinned NDK (`sdkmanager "ndk;28.2.13676358"`), then run this from the repository root:
 
 ```sh
 ./gradlew :app:assemblePlayDebug :app:assemblePlayRelease :app:bundlePlayRelease \
@@ -36,24 +37,19 @@ The experimental workflow runs on pull requests and fails on both 32-bit and 64-
 alignment errors. The guest audit independently requires 16 KB alignment for ARM64, and checks
 that x86_64 guests are the supported 64-bit architecture and that the hash-verified QEMU dependency
 closure is present, aligned and identical in the APK and AAB. The x86_64 16 KB device matrix must
-pass before validation runs. Both audits report their findings even if one fails. The currently
-bundled 32-bit native loaders still fail the native gate; emulation does not waive that failure.
+pass before validation runs. Both audits report their findings even if one fails.
 
-`scripts/prepare_play_proot_loader32.py` is a research-only builder for both 32-bit loaders. It
-verifies the pinned Termux PRoot source archive and builds with NDK 28.2.13676358. Its output is
-not packaged into Play. The `research-loader32-x86-4k` CI job compares the existing and rebuilt
-loaders with a 32-bit x86 guest on a disposable Android 28 emulator; this checks behavior on a 4 KB
-kernel and does not prove that a device with both 16 KB pages and a 32-bit ABI can execute it. In
-[run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973) at commit
-[`bd787adb`](https://github.com/yuga-hashimoto/and-code/commit/bd787adb), the job passed on an
-Android 9 (API 28) x86_64 4 KB-page emulator: as the Play app UID through PRoot, the original
-packaged loader and the candidate built with 16 KB ELF alignment each executed a tiny 32-bit x86
-probe, and both printed `andcode-loader32-ok`. The candidate remains research only and is not
-included in the Play APK/AAB. This does not establish ARM32, 16 KB Android 32-bit execution,
-all workloads or production readiness; the strict native ELF CI still fails for the shipped 32-bit
-loaders. The project's API 35/36 16 KB x86_64 emulator images have an empty
-`ro.product.cpu.abilist32`, so the 16 KB comparison cannot run there; the fail-closed runner and
-evidence are in `LOADER32_16K_RESEARCH.md`.
+Play builds and packages both 32-bit PRoot loaders from the hash-pinned Termux PRoot 5.1.107.104
+source archive using NDK 28.2.13676358 and 16 KB linker alignment. The pinned hashes in
+`play-native-artifacts.lock.json` cover the stripped binaries. GitHub and F-Droid retain their
+existing native runtime preparation. On a 4 KB Android 9 x86_64 emulator, prior
+[CI run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973)
+passed a tiny 32-bit guest as the app UID with both the original and the rebuilt loader.
+The current CI exercises the newly packaged loader and a separately built reference. A passing
+ELF audit alone does not establish 32-bit guest execution on a 16 KB kernel: current API 35/36
+16 KB CI images do not advertise IA32 support, and 4 KB guest program segments can still require
+a different mapping path. The ARM32 execution prerequisites and 16 KB limits are documented in
+`LOADER32_16K_RESEARCH.md`.
 Use `bundletool validate --bundle=<path>` and build split APKs; verify manifests, ELF program
 headers and `zipalign -c -P 16 -v 4 <apk>` and test on both ABI/page-size combinations. Bundletool
 validation alone does not prove policy or runtime compatibility. No automatic Play upload is set up.
@@ -90,7 +86,12 @@ or complexity changed on this branch were retained as baseline debt. New finding
 After merging `main` at `ebec5ccdf9b0fc6c20ed29f59a7a010f172e21e5`, the baseline was refreshed for
 the ten findings in the unchanged upstream `CodexHistory.kt` and `SpeechTranscriptAccumulator.kt`;
 five obsolete signatures were removed.
-The baseline does not mean its existing findings were fixed. The pre-existing root `detekt` task is
+A later refresh against main `de23148bb628b692553834630ffb10e6913a9ad0` retains 18 findings
+reproduced with the exact same fingerprints on main. The other three are existing ChatHomeScreen
+rules with updated signatures: extracting the reporting actions reduced the merged screen from
+main's 636 lines to 611 under Detekt's metric and cyclomatic complexity from 102 to 100. No
+Play-only file or new rule was added to the baseline. The baseline does not mean its existing
+findings were fixed. The pre-existing root `detekt` task is
 unchanged for other workflows and currently has no application source configured.
 
 ### Optional private report endpoint

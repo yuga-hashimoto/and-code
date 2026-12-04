@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -29,6 +30,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -100,11 +102,17 @@ class OpenCodeV2ApiClient(
      * Active (non-archived) sessions. V2 cannot store `time.archived`, so archiving writes a timestamp
      * into `metadata` instead, and this filter reads both markers.
      */
-    override suspend fun sessions(directory: String?): List<OpenCodeSession> =
+    override suspend fun sessions(directory: String?): List<OpenCodeSession> = allSessions(directory).filter { it.time.archived == null }
+
+    /** The archived counterpart of [sessions], marked either way [sessions] reads. */
+    override suspend fun archivedSessions(directory: String?): List<OpenCodeSession> =
+        allSessions(directory).filter { it.time.archived != null }
+
+    private suspend fun allSessions(directory: String?): List<OpenCodeSession> =
         pagedList<V2SessionInfo>(
             SESSIONS_PATH,
             query("directory" to directory, "order" to "desc", "limit" to PAGE_LIMIT),
-        ).map { it.toSession() }.filter { it.time.archived == null }
+        ).map { it.toSession() }
 
     override suspend fun session(sessionId: String): OpenCodeSession = rawSession(sessionId).toSession()
 
@@ -556,6 +564,34 @@ class OpenCodeV2ApiClient(
                 .patch(jsonBody(buildJsonObject { put("metadata", metadata) })),
         )
         return session(sessionId)
+    }
+
+    /**
+     * Clears AndCode's archive marker in `metadata` (set to null rather than left out, so it is
+     * cleared whether the server replaces or merges the map) and also sends `archived: false`,
+     * which newer servers use to clear an archive made by another client (older ones ignore it).
+     * A session that still reads as archived afterwards is a failure, not a restore.
+     */
+    override suspend fun unarchiveSession(
+        sessionId: String,
+        directory: String?,
+    ): OpenCodeSession {
+        val current = rawSession(sessionId)
+        val metadata = JsonObject((current.metadata ?: emptyMap()) + (ARCHIVED_METADATA_KEY to JsonNull))
+        sendVoid(
+            requestBuilder("api/session/${encodePath(sessionId)}")
+                .patch(
+                    jsonBody(
+                        buildJsonObject {
+                            put("metadata", metadata)
+                            put("archived", false)
+                        },
+                    ),
+                ),
+        )
+        val restored = session(sessionId)
+        check(restored.time.archived == null) { "The server kept the session archived" }
+        return restored
     }
 
     override suspend fun mcpServers(): List<McpServer> =
@@ -1148,6 +1184,8 @@ private fun JsonObject.textOf(key: String): String? = (this[key] as? JsonPrimiti
 
 private fun JsonObject.longOf(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
+private fun JsonObject.doubleOf(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
+
 private fun JsonObject.objOf(key: String): JsonObject? = this[key] as? JsonObject
 
 private fun JsonObject.arrOf(key: String): JsonArray? = this[key] as? JsonArray
@@ -1389,6 +1427,9 @@ private fun JsonObject.toAssistantMessage(
                         )
                     },
                 tokens = tokens,
+                // This message's own cost, not a running total (V2 makes one message per LLM step), so the
+                // messages add up to the chat's cost as on V1. Absent when the server has not priced it.
+                cost = doubleOf("cost"),
                 error = objOf("error")?.toMessageError(),
             ),
         parts = parts,

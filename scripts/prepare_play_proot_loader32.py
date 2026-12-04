@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build research-only 16 KB-aligned PRoot 32-bit loaders from pinned source."""
+"""Build 16 KB-aligned PRoot 32-bit loaders from pinned source."""
 import argparse
 import hashlib
 import os
@@ -95,7 +95,7 @@ def extract_source(data, destination):
     return destination / SOURCE_ROOT / 'src'
 
 
-def build(ndk, output, archive=None):
+def build(ndk, output, archive=None, strip=False):
     if output.exists():
         raise ValueError('Output already exists')
     host = {'Darwin': 'darwin-x86_64', 'Linux': 'linux-x86_64'}.get(platform.system())
@@ -122,6 +122,8 @@ def build(ndk, output, archive=None):
             target.parent.mkdir(parents=True)
             flags = f'-Wl,--build-id=none,-Ttext={hex(entry)},-z,noexecstack,-z,max-page-size=16384,-z,common-page-size=16384'
             subprocess.run([str(cc), *extra, '-static', '-nostdlib', flags, *objects, '-o', str(target)], check=True)
+            if strip:
+                subprocess.run([str(toolchain / 'llvm-strip'), '--strip-unneeded', str(target)], check=True)
             verify_loader(target.read_bytes(), abi)
             target.chmod(0o755)
         os.rename(staging, output)
@@ -132,9 +134,10 @@ def main():
     parser.add_argument('--ndk', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--source-archive', type=Path)
+    parser.add_argument('--strip', action='store_true', help='Strip the loader binaries for packaging')
     args = parser.parse_args()
     try:
-        build(args.ndk, args.output, args.source_archive)
+        build(args.ndk, args.output, args.source_archive, strip=args.strip)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f'ERROR: {error}\n')
 

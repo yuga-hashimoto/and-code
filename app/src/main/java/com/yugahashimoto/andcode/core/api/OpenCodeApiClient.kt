@@ -69,15 +69,32 @@ class OpenCodeApiClient(
         activeSessions(getList<OpenCodeSession>("session", query("directory" to directory)))
 
     /** Active sessions of the project rooted at [directory], including chats in its subfolders (issue #458). */
-    override suspend fun projectSessions(directory: String): List<OpenCodeSession> =
-        activeSessions(
-            getList<OpenCodeSession>(
-                "session",
-                query(
-                    "directory" to directory,
-                    "scope" to "project",
-                    "limit" to PROJECT_SESSION_LIMIT,
-                ),
+    override suspend fun projectSessions(directory: String): List<OpenCodeSession> = activeSessions(allProjectSessions(directory))
+
+    /**
+     * Archived sessions, read from the same lists as the active ones. There is deliberately no
+     * `unarchiveSession` here: the legacy API's `time.archived` only accepts a finite number, so no
+     * value clears it (the server lists a session as active only while it is null). The inherited
+     * default throws [UnsupportedOperationException], which callers read as "delete only".
+     */
+    override suspend fun archivedSessions(directory: String?): List<OpenCodeSession> {
+        val sessions =
+            if (directory == null) {
+                getList<OpenCodeSession>("session")
+            } else {
+                allProjectSessions(directory)
+            }
+        return sessions.filter { it.time.archived != null }
+    }
+
+    /** Every session of the project rooted at [directory], archived ones included. */
+    private suspend fun allProjectSessions(directory: String): List<OpenCodeSession> =
+        getList(
+            "session",
+            query(
+                "directory" to directory,
+                "scope" to "project",
+                "limit" to PROJECT_SESSION_LIMIT,
             ),
         )
 

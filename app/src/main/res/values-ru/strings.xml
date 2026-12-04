@@ -1374,9 +1374,11 @@
     <string name="message_search_empty_body">Находит слова в том, что написали вы и агенты, во всех чатах всех агентов, а не только в заголовках.</string>
     <string name="message_search_empty_title">Поиск по всем чатам</string>
     <string name="message_search_hint">Поиск по всем чатам</string>
+    <string name="message_search_include_archived">Включая архив</string>
     <string name="message_search_match_count">Совпадений: %1$d</string>
     <string name="message_search_no_results_body">Ни один чат не содержит этот текст. Попробуйте другие слова.</string>
     <string name="message_search_no_results_title">Нет совпадений</string>
+    <string name="message_search_no_results_try_archived">Ни один чат не содержит этот текст. Попробуйте другие слова или включите архивные чаты.</string>
     <string name="inbox_empty_body">Здесь собираются запросы на разрешение, выполняющиеся чаты и чаты, завершившиеся в ваше отсутствие, от всех агентов.</string>
     <string name="inbox_empty_title">Всё разобрано</string>
     <string name="inbox_failed_approval">Не удалось отправить ответ. Попробуйте ещё раз из чата.</string>
@@ -1394,4 +1396,38 @@
     <string name="inbox_title">Входящие</string>
     <string name="inbox_working">Работает…</string>
     <string name="inbox_row_description">Входящие. Ждут вас: %1$d. Выполняются: %2$d.</string>
+    <string name="archive_title">Архив</string>
+    <string name="archive_search_hint">Поиск в архиве чатов</string>
+    <string name="archive_empty_title">Архив пуст</string>
+    <string name="archive_empty_body">Архивированные чаты хранятся здесь, вне боковой панели, пока вы их не восстановите или не удалите. Чтобы заархивировать чат, нажмите и удерживайте его в боковой панели, или включите автоархивацию для старых чатов.</string>
+    <string name="archive_auto_archive_settings">Настройки автоархивации</string>
+    <string name="archive_restore">Восстановить</string>
+    <string name="archive_delete_forever">Удалить навсегда</string>
+    <string name="archive_delete_all">Удалить весь архив</string>
+    <string name="archive_more_actions">Другие действия</string>
+    <string name="archive_archived_ago">В архиве: %1$s</string>
+    <string name="archive_delete_one_title">Удалить «%1$s» навсегда?</string>
+    <plurals name="archive_delete_many_title">
+        <item quantity="one">Удалить чаты навсегда (%1$d)?</item>
+        <item quantity="few">Удалить чаты навсегда (%1$d)?</item>
+        <item quantity="many">Удалить чаты навсегда (%1$d)?</item>
+        <item quantity="other">Удалить чаты навсегда (%1$d)?</item>
+    </plurals>
+    <string name="archive_delete_all_title">Удалить все архивированные чаты?</string>
+    <string name="archive_delete_body">Копия каждого разговора у самого агента тоже удаляется. Это действие нельзя отменить.</string>
+    <plurals name="archive_restored">
+        <item quantity="one">Восстановлено чатов: %1$d</item>
+        <item quantity="few">Восстановлено чатов: %1$d</item>
+        <item quantity="many">Восстановлено чатов: %1$d</item>
+        <item quantity="other">Восстановлено чатов: %1$d</item>
+    </plurals>
+    <plurals name="archive_deleted">
+        <item quantity="one">Удалено чатов: %1$d</item>
+        <item quantity="few">Удалено чатов: %1$d</item>
+        <item quantity="many">Удалено чатов: %1$d</item>
+        <item quantity="other">Удалено чатов: %1$d</item>
+    </plurals>
+    <string name="archive_restore_failed">Не восстановлено (%1$d): %2$s</string>
+    <string name="archive_delete_failed">Не удалено (%1$d): %2$s</string>
+    <string name="archive_reason_unsupported">эта версия агента или сервера этого не поддерживает</string>
 </resources>

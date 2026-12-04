@@ -82,8 +82,12 @@ import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
+import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
+import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
+import com.yugahashimoto.andcode.feature.archive.listArchivedChats
 import com.yugahashimoto.andcode.feature.assistant.SpeechRecognizerManager
 import com.yugahashimoto.andcode.feature.assistant.SpeechResult
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
@@ -97,6 +101,7 @@ import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.browser.activeWorkspaceHostDirectory
 import com.yugahashimoto.andcode.feature.browser.browserStatusFile
+import com.yugahashimoto.andcode.feature.chat.ChatAiReporting
 import com.yugahashimoto.andcode.feature.chat.ChatHomeScreen
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
@@ -138,6 +143,7 @@ import com.yugahashimoto.andcode.runtime.local.RemoteAttachmentDecision
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ONBOARDING
@@ -145,6 +151,7 @@ import com.yugahashimoto.andcode.ui.navigation.ROUTE_REMOTE_CONNECTION
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SCHEDULE_EDIT
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SEARCH
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_AGENT_CODEX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_PROVIDERS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_USAGE
@@ -1016,6 +1023,7 @@ fun AndCodeApp(
                     // until the catalog really drops it (or the wait times out).
                     if (awaitSessionGone(app.catalogRepository.allSessions, id)) {
                         app.preferences.setSessionsPinned(setOf(id), false)
+                        app.preferences.forgetRestoredSessions(setOf(id))
                     }
                 },
                 onCommitFailed = { _, _, _ ->
@@ -1271,6 +1279,7 @@ fun AndCodeApp(
                                     sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
+                                    app.preferences.forgetRestoredSessions(sessionIds)
                                 }
                             },
                             onBatchArchive = { sessionIds ->
@@ -1286,6 +1295,7 @@ fun AndCodeApp(
                                     sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
+                                    app.preferences.forgetRestoredSessions(sessionIds)
                                 }
                             },
                             collapsedSections = collapsedSections,
@@ -1500,17 +1510,20 @@ fun AndCodeApp(
                                 }
                             ChatHomeScreen(
                                 state = chatState,
-                                onSubmitAiReport =
+                                aiReporting =
                                     if (BuildConfig.FLAVOR == "play") {
-                                        { reason, excerpt ->
-                                            privateAiReportClient?.submit(reason, excerpt) ?: aiContentReportClient.submit(reason, excerpt)
-                                        }
+                                        ChatAiReporting(
+                                            hasGitHubAccount = !app.settings.githubToken.isNullOrBlank(),
+                                            gitHubAccountName = app.settings.githubLogin,
+                                            privateReportingEnabled = privateAiReportClient != null,
+                                            onSubmit = { reason, excerpt ->
+                                                privateAiReportClient?.submit(reason, excerpt)
+                                                    ?: aiContentReportClient.submit(reason, excerpt)
+                                            },
+                                        )
                                     } else {
                                         null
                                     },
-                                hasReportAccount = !app.settings.githubToken.isNullOrBlank(),
-                                reportAccountName = app.settings.githubLogin,
-                                privateReportingEnabled = privateAiReportClient != null,
                                 providers = settingsState.providers,
                                 agents = settingsState.agents,
                                 agentsLoading = settingsState.agentsLoading,
@@ -1854,6 +1867,10 @@ fun AndCodeApp(
                                                     val hidden = removals.pending.value
                                                     app.catalogRepository.allSessions.value.filterNot { it.session.id in hidden }
                                                 },
+                                                archivedChats = {
+                                                    listArchivedChats(app.runtimeRegistry.targets.value)
+                                                        .map { RuntimeSessionRef(it.runtimeId, it.agent, it.session) }
+                                                },
                                                 initialQuery = pendingSearchQuery,
                                             )
                                         },
@@ -1862,9 +1879,45 @@ fun AndCodeApp(
                             MessageSearchScreen(
                                 state = searchState,
                                 onQueryChange = searchViewModel::setQuery,
+                                onIncludeArchivedChange = searchViewModel::setIncludeArchived,
                                 onOpen = { hit ->
                                     openSessionInChat(hit.ref.session.id, hit.ref.session.title, hit.ref.runtimeId)
                                 },
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(ROUTE_ARCHIVE) {
+                            val archiveViewModel: ArchiveViewModel =
+                                viewModel(
+                                    factory =
+                                        ViewModelFactory {
+                                            ArchiveViewModel(
+                                                targets = { app.runtimeRegistry.targets.value },
+                                                onRestored = { chats ->
+                                                    app.preferences.markSessionsRestored(chats.map { it.session.id })
+                                                    // Also refreshes every other agent's chats: a restored chat can
+                                                    // belong to one that is not selected.
+                                                    app.catalogRepository.refreshSessionsOnly()
+                                                },
+                                                onDeleted = { chats ->
+                                                    val ids = chats.mapTo(HashSet()) { it.session.id }
+                                                    ids.forEach(app.messageSearch::forget)
+                                                    app.preferences.setSessionsPinned(ids, false)
+                                                    app.preferences.forgetRestoredSessions(ids)
+                                                },
+                                            )
+                                        },
+                                )
+                            val archiveState by archiveViewModel.state.collectAsState()
+                            ArchiveScreen(
+                                state = archiveState,
+                                relativeTime = { relativeTimeLabel(context, it) },
+                                onOpen = { chat -> openSessionInChat(chat.session.id, chat.session.title, chat.runtimeId) },
+                                onRestore = archiveViewModel::restore,
+                                onDeleteForever = archiveViewModel::deleteForever,
+                                onConsumeOutcome = archiveViewModel::consumeOutcome,
+                                onOpenAutoArchiveSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
                                 onBack = { navController.popBackStack() },
                             )
                         }

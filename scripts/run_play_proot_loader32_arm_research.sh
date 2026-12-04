@@ -2,8 +2,8 @@
 # Research only, on a disposable 4 KB arm64 Android emulator running under
 # software TCG. Apple Silicon does not execute AArch32, and GitHub's arm64
 # macOS runners do not expose Hypervisor.Framework, so hardware acceleration
-# cannot satisfy this test. The candidate is never installed into the Play
-# artifact; the shipped loader is compared without being replaced.
+# cannot satisfy this test. Compare the loader from the installed APK with a
+# separately built reference; neither loader is overwritten in the APK.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -157,8 +157,9 @@ play_require_fresh_package "$package" "$serial" adb_bounded -s "$serial"
 emulator_validated=1
 trap cleanup EXIT
 
-# Fresh install only. -r is deliberately absent, and this runner never uninstalls.
-adb_exec_bounded -s "$serial" install "$apk" >/dev/null || die 'Unable to install the Play debug APK'
+# Avoid holding API 28's PackageInstaller pipe open during the large APK transfer:
+# push first and install locally on the guest. Never replace an existing package.
+adb_exec_bounded -s "$serial" install --no-streaming "$apk" >/dev/null || die 'Unable to install the Play debug APK'
 
 appdir="$(adb_bounded -s "$serial" shell run-as "$package" pwd | tr -d '\r')" ||
   die 'Unable to resolve the app data directory'

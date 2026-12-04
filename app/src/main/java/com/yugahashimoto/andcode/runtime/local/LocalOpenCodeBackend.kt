@@ -246,6 +246,10 @@ class LocalOpenCodeBackend(
 
     override suspend fun archiveSession(sessionId: String): OpenCodeSession = backend().archiveSession(sessionId)
 
+    override suspend fun listArchivedSessions(directory: String?): List<OpenCodeSession> = backend().listArchivedSessions(directory)
+
+    override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = backend().unarchiveSession(sessionId)
+
     override suspend fun mcpServers(): List<McpServer> = backend().mcpServers()
 
     override suspend fun addMcpServer(body: JsonObject): McpServer = backend().addMcpServer(body)

@@ -138,6 +138,22 @@ class LocalRuntimeTarget(
 
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> {
         if (directory != null) return backend.listSessions(directory)
+        return acrossProjects(unscoped = { backend.listSessions() }, project = backend::listProjectSessions)
+    }
+
+    override suspend fun listArchivedSessions(directory: String?): List<OpenCodeSession> {
+        if (directory != null) return backend.listArchivedSessions(directory)
+        return acrossProjects(unscoped = { backend.listArchivedSessions() }, project = backend::listArchivedSessions)
+    }
+
+    /**
+     * Sessions are scoped to a directory on the server, so a list across the whole runtime asks for
+     * the [unscoped] list plus the [project] list of each known project, and merges them.
+     */
+    private suspend fun acrossProjects(
+        unscoped: suspend () -> List<OpenCodeSession>,
+        project: suspend (String) -> List<OpenCodeSession>,
+    ): List<OpenCodeSession> {
         val projects = runCatching { backend.listProjects() }.getOrDefault(emptyList())
         val directories =
             buildList<String?> {
@@ -152,11 +168,7 @@ class LocalRuntimeTarget(
         val sessionLists =
             directories.map { scopedDirectory ->
                 runCatching {
-                    if (scopedDirectory == null) {
-                        backend.listSessions()
-                    } else {
-                        backend.listProjectSessions(scopedDirectory)
-                    }
+                    if (scopedDirectory == null) unscoped() else project(scopedDirectory)
                 }.getOrDefault(emptyList())
             }
         return mergeSessionLists(sessionLists)
@@ -296,6 +308,8 @@ class LocalRuntimeTarget(
     ): Boolean = backend.respondToPermission(sessionId, permissionId, response, remember)
 
     override suspend fun archiveSession(sessionId: String): OpenCodeSession = backend.archiveSession(sessionId)
+
+    override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = backend.unarchiveSession(sessionId)
 
     override suspend fun mcpServers(): List<com.yugahashimoto.andcode.core.api.McpServer> = backend.mcpServers()
 
