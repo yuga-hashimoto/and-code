@@ -259,10 +259,7 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
         runtime.listArchivedSessions(directory).map { it.toSession() }
 
     override suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
-        val record =
-            withContext(
-                kotlinx.coroutines.Dispatchers.IO,
-            ) { runtime.unarchive(sessionId) } ?: error("Antigravity session not found")
+        val record = withContext(Dispatchers.IO) { runtime.unarchive(sessionId) } ?: error("Antigravity session not found")
         return record.toSession()
     }
 
