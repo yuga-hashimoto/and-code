@@ -9,6 +9,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.nio.file.Files
 
 class LocalRuntimeEnvironmentActivationTest {
@@ -298,6 +299,75 @@ class LocalRuntimeEnvironmentActivationTest {
             mountPoint.setReadable(true, false)
             mountPoint.setExecutable(true, false)
         }
+    }
+
+    @Test
+    fun `fresh rootfs setup creates tmp and sets mode 01777 with sticky bit`() {
+        val rootfs = temporaryFolder.newFolder("fresh-rootfs")
+        val chmodCalls = mutableListOf<Pair<File, Int>>()
+
+        configureBaseRootfsLayout(rootfs) { path, mode ->
+            chmodCalls += path to mode
+        }
+
+        val tmpDir = File(rootfs, "tmp")
+        assertTrue(tmpDir.isDirectory)
+        assertEquals(listOf(tmpDir to 0b1_111_111_111), chmodCalls)
+        assertEquals(1023, chmodCalls.single().second)
+    }
+
+    @Test
+    fun `activation creates missing rootfs tmp and sets mode 01777 on guest rootfs directories`() {
+        val root = temporaryFolder.newFolder("runtime-tmp-sticky")
+        val active = root.resolve("environment")
+        val staging = root.resolve("environment.staging").apply { mkdirs() }
+        staging.resolve("rootfs").mkdirs()
+        staging.resolve("antigravity-rootfs").mkdirs()
+        val chmodCalls = mutableListOf<Pair<File, Int>>()
+
+        activateRuntimeEnvironment(
+            active = active,
+            staging = staging,
+            rollback = root.resolve("environment.rollback"),
+            chmod = { path, mode -> chmodCalls += path to mode },
+            finalizeActivation = {},
+        )
+
+        val expectedTmpDirs =
+            listOf(
+                File(active, "rootfs/tmp"),
+                File(active, "antigravity-rootfs/tmp"),
+            )
+        expectedTmpDirs.forEach { assertTrue(it.isDirectory) }
+        assertEquals(expectedTmpDirs.map { it to 0b1_111_111_111 }, chmodCalls)
+    }
+
+    @Test
+    fun `existing environment repair reapplies mode 01777 to pre-existing tmp directory`() {
+        val active = temporaryFolder.newFolder("existing-environment")
+        val existingTmp = active.resolve("rootfs/tmp").apply { mkdirs() }
+        val chmodCalls = mutableListOf<Pair<File, Int>>()
+
+        ensureEnvironmentGuestTmpDirectories(active) { path, mode ->
+            chmodCalls += path to mode
+        }
+
+        assertEquals(listOf(existingTmp to 0b1_111_111_111), chmodCalls)
+    }
+
+    @Test
+    fun `ensureGuestTmpDirectory handles chmod LinkageError gracefully`() {
+        val rootfs = temporaryFolder.newFolder("fallback-rootfs")
+
+        ensureGuestTmpDirectory(rootfs) { _, _ ->
+            throw LinkageError("android.system.Os unavailable on host JVM")
+        }
+
+        val tmpDir = File(rootfs, "tmp")
+        assertTrue(tmpDir.isDirectory)
+        assertTrue(tmpDir.canRead())
+        assertTrue(tmpDir.canWrite())
+        assertTrue(tmpDir.canExecute())
     }
 
     private fun linkIntoRootHome(

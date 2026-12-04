@@ -15,6 +15,7 @@ class DebianRootfsInstaller(
     private val downloader: VerifiedRuntimeDownloader,
     private val httpClient: OkHttpClient,
     private val commandSuite: EmbeddedCommandSuite.Paths? = null,
+    private val chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
 ) {
     suspend fun installInto(
         destination: File,
@@ -71,7 +72,8 @@ class DebianRootfsInstaller(
     }
 
     private fun configure(rootfs: File) {
-        listOf("root", "tmp", "workspace", "dev", "proc", "sys", "system").forEach { File(rootfs, it).mkdirs() }
+        listOf("root", "workspace", "dev", "proc", "sys", "system").forEach { File(rootfs, it).mkdirs() }
+        ensureGuestTmpDirectory(rootfs, chmod)
         File(rootfs, "etc/resolv.conf").apply {
             parentFile?.mkdirs()
             writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
