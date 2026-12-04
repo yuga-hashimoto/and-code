@@ -24,8 +24,9 @@ Do not submit the experimental Play flavor.
    `NATIVE_ARTIFACT_SOURCES.md` and `scripts/check_play_native_sources.py` verify that the
    native files and runtime archives actually present in the APK are mapped to build inputs and
    notice entries, but that check does not establish license compliance or reproducible source.
-4. Audit and implement permission minimization, especially `MANAGE_EXTERNAL_STORAGE` and SAF;
-   verify foreground, microphone, boot, exact-alarm and denial behavior on API 36.
+4. Play removes all-files/legacy storage grants and uses a SAF copy for importing workspaces.
+   Verify the merged Play manifest, the no-mount device test, and provider/denial behavior. Review
+   foreground, microphone, boot and exact-alarm behavior on API 36 and test older NSD discovery.
 5. The prior x86_64 16 KB app build failed during Alpine startup with SIGBUS. A Play-only QEMU
    fallback and credential-free HTTP startup probe now pass the 11-test offline suite on x86_64
    API 35 and 36 and ARM64, but longer stability and other agent-feature verification remain.

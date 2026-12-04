@@ -377,6 +377,7 @@ fun WorkspacesScreen(
                             Text(stringResource(R.string.workspace_clone_github))
                         }
                     }
+                    PlayWorkspaceImportHint()
                     Spacer(Modifier.height(8.dp))
                     // Neither of the two above reaches a folder the environment already has — one
                     // cloned from the terminal, or anything outside /workspace — so those could not
@@ -589,7 +590,7 @@ private fun FolderPickerDialog(
                     }
                     // Only at the root: that is where the device's own storage would be listed, so
                     // it is where its absence is the thing the user is looking at.
-                    if (atRoot && !picker.deviceStorageAvailable) {
+                    if (atRoot && !picker.deviceStorageAvailable && DeviceStorageAccess.supportsRawPaths) {
                         item {
                             FolderPickerRow(
                                 icon = Icons.Default.PhoneAndroid,
@@ -665,7 +666,8 @@ private fun rememberDeviceStorageRequest(onChanged: () -> Unit): () -> Unit {
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onChanged() }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
-    return {
+    return request@{
+        if (!DeviceStorageAccess.supportsRawPaths) return@request
         val permission = access.runtimePermissions().firstOrNull()
         if (permission != null) {
             permissionLauncher.launch(permission)
@@ -675,6 +677,17 @@ private fun rememberDeviceStorageRequest(onChanged: () -> Unit): () -> Unit {
                 .onFailure { runCatching { settingsLauncher.launch(access.settingsFallbackIntent()) } }
         }
     }
+}
+
+@Composable
+private fun PlayWorkspaceImportHint() {
+    if (DeviceStorageAccess.supportsRawPaths) return
+    Text(
+        text = stringResource(R.string.workspace_import_private_copy_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable

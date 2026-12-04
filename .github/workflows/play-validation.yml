@@ -282,6 +282,17 @@ jobs:
           android = '{http://schemas.android.com/apk/res/android}'
           assert root.attrib['package'] == 'com.yugahashimoto.andcode.play'
           assert int(root.find('uses-sdk').attrib[android + 'targetSdkVersion']) >= 36
+          broad_storage = {
+              'android.permission.MANAGE_EXTERNAL_STORAGE',
+              'android.permission.READ_EXTERNAL_STORAGE',
+              'android.permission.WRITE_EXTERNAL_STORAGE',
+          }
+          requested = {
+              node.get(android + 'name') for node in root
+              if node.tag.startswith('uses-permission')
+          }
+          assert not (broad_storage & requested), broad_storage & requested
+          assert android + 'requestLegacyExternalStorage' not in root.find('application').attrib
           PY
           unzip -p app/build/outputs/apk/play/debug/app-play-debug.apk assets/local-runtime-manifest.json | python3 -c 'import json, sys; assert json.load(sys.stdin)["port"] == 4107'
           unzip -Z1 app/build/outputs/apk/play/debug/app-play-debug.apk > "$RUNNER_TEMP/play-apk-files.txt"

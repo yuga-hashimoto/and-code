@@ -82,6 +82,7 @@ import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
@@ -650,24 +651,30 @@ fun AndCodeApp(
             if (uri == null) return@rememberLauncherForActivityResult
             voiceScope.launch {
                 runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                    )
+                    if (DeviceStorageAccess.supportsRawPaths) {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }
                     val imported =
                         withContext(Dispatchers.IO) {
                             com.yugahashimoto.andcode.runtime.local.SafWorkspaceImporter(context).importTree(uri)
                         }
-                    val existing = app.settings.safWorkspaceUris.toMutableList()
-                    if (uri.toString() !in existing) {
-                        existing += uri.toString()
-                        app.settings.safWorkspaceUris = existing
+                    if (DeviceStorageAccess.supportsRawPaths) {
+                        val existing = app.settings.safWorkspaceUris.toMutableList()
+                        if (uri.toString() !in existing) {
+                            existing += uri.toString()
+                            app.settings.safWorkspaceUris = existing
+                        }
                     }
                     settingsViewModel.setAssistantWorkspacePath(imported.absolutePath)
                     workspaceViewModel.addProject("/workspace/${imported.name}")
                     workspaceViewModel.refresh()
                     chatViewModel.selectWorkspace("/workspace/${imported.name}")
+                }.onFailure { error ->
+                    showWorkspaceImportFailure(context, error)
                 }
             }
         }
@@ -2360,3 +2367,11 @@ private data class AttachmentImportOutcome(
     val ready: List<PreparedAttachment>,
     val droppedFilenames: List<String>,
 )
+
+private fun showWorkspaceImportFailure(
+    context: android.content.Context,
+    error: Throwable,
+) {
+    if (error is CancellationException) throw error
+    android.widget.Toast.makeText(context, R.string.workspace_import_failed, android.widget.Toast.LENGTH_LONG).show()
+}

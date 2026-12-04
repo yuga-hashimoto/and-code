@@ -1,9 +1,14 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -11,6 +16,22 @@ import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class PlayBundledAssetsInstrumentedTest {
+    @Test
+    @Suppress("DEPRECATION") // The int flags overload also runs below API 33.
+    fun playDoesNotRequestOrMountBroadStorage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        val broadStorage =
+            setOf(
+                Manifest.permission.MANAGE_EXTERNAL_STORAGE,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            )
+        assertTrue(pkg.requestedPermissions.orEmpty().none { it in broadStorage })
+        assertFalse(DeviceStorageAccess(context).isGranted())
+        assertEquals(DeviceStorage.Mounts.None, DeviceStorage.mounts())
+    }
+
     @Test
     fun bundledArchivesAreAvailableUncompressedAndMatchTheManifest() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
