@@ -1366,9 +1366,11 @@
     <string name="message_search_empty_body">Busca palabras en lo que escribiste tú y los agentes, en los chats de todos los agentes, no solo en sus títulos.</string>
     <string name="message_search_empty_title">Buscar en todos los chats</string>
     <string name="message_search_hint">Buscar en todos los chats</string>
+    <string name="message_search_include_archived">Incluir archivados</string>
     <string name="message_search_match_count">Coincidencias: %1$d</string>
     <string name="message_search_no_results_body">Ningún chat contiene ese texto. Prueba con otras palabras.</string>
     <string name="message_search_no_results_title">Sin coincidencias</string>
+    <string name="message_search_no_results_try_archived">Ningún chat contiene ese texto. Prueba con otras palabras o incluye los chats archivados.</string>
     <string name="inbox_empty_body">Aquí se reúnen las aprobaciones, los chats en curso y los que terminaron mientras no estabas, de todos los agentes.</string>
     <string name="inbox_empty_title">Todo al día</string>
     <string name="inbox_failed_approval">No se pudo enviar tu respuesta. Inténtalo de nuevo desde el chat.</string>

@@ -1380,9 +1380,11 @@
     <string name="message_search_empty_body">Finds words in what you and the agents wrote, in every agent\'s chats, not just their titles.</string>
     <string name="message_search_empty_title">Search every chat</string>
     <string name="message_search_hint">Search all chats</string>
+    <string name="message_search_include_archived">Include archived</string>
     <string name="message_search_match_count">Matches: %1$d</string>
     <string name="message_search_no_results_body">No chat contains that text. Try other words.</string>
     <string name="message_search_no_results_title">No matches</string>
+    <string name="message_search_no_results_try_archived">No chat contains that text. Try other words, or include archived chats.</string>
     <string name="inbox_empty_body">Approvals, running chats and chats that finished while you were away gather here, from every agent.</string>
     <string name="inbox_empty_title">All caught up</string>
     <string name="inbox_failed_approval">Couldn\'t send your answer. Try again from the chat.</string>

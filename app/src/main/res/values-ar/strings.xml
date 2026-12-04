@@ -1390,9 +1390,11 @@
     <string name="message_search_empty_body">يبحث عن الكلمات فيما كتبته أنت والوكلاء، في محادثات كل الوكلاء، وليس في عناوينها فقط.</string>
     <string name="message_search_empty_title">البحث في كل المحادثات</string>
     <string name="message_search_hint">البحث في كل المحادثات</string>
+    <string name="message_search_include_archived">تضمين المؤرشفة</string>
     <string name="message_search_match_count">التطابقات: %1$d</string>
     <string name="message_search_no_results_body">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أخرى.</string>
     <string name="message_search_no_results_title">لا توجد نتائج</string>
+    <string name="message_search_no_results_try_archived">لا توجد محادثة تحتوي على هذا النص. جرّب كلمات أخرى، أو ضمّن المحادثات المؤرشفة.</string>
     <string name="inbox_empty_body">تجتمع هنا طلبات الموافقة والمحادثات الجارية والمحادثات التي اكتملت أثناء غيابك، من كل الوكلاء.</string>
     <string name="inbox_empty_title">لا شيء بانتظارك</string>
     <string name="inbox_failed_approval">تعذّر إرسال إجابتك. حاول مرة أخرى من المحادثة.</string>

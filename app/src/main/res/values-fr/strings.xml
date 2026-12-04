@@ -1366,9 +1366,11 @@
     <string name="message_search_empty_body">Recherche des mots dans ce que vous et les agents avez écrit, dans les discussions de tous les agents, pas seulement dans leurs titres.</string>
     <string name="message_search_empty_title">Rechercher dans toutes les discussions</string>
     <string name="message_search_hint">Rechercher dans toutes les discussions</string>
+    <string name="message_search_include_archived">Inclure les archives</string>
     <string name="message_search_match_count">Résultats : %1$d</string>
     <string name="message_search_no_results_body">Aucune discussion ne contient ce texte. Essayez d’autres mots.</string>
     <string name="message_search_no_results_title">Aucun résultat</string>
+    <string name="message_search_no_results_try_archived">Aucune discussion ne contient ce texte. Essayez d’autres mots ou incluez les discussions archivées.</string>
     <string name="inbox_empty_body">Les autorisations, les discussions en cours et celles terminées pendant votre absence se retrouvent ici, pour tous les agents.</string>
     <string name="inbox_empty_title">Tout est à jour</string>
     <string name="inbox_failed_approval">Impossible d\'envoyer votre réponse. Réessayez depuis la discussion.</string>
