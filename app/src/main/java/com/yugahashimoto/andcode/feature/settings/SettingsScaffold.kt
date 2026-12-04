@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.settings
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -10,6 +11,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.yugahashimoto.andcode.R
@@ -34,6 +36,9 @@ internal fun SettingsScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
+        // The app draws edge-to-edge, so the window no longer shrinks for the keyboard: lift every
+        // settings page above it here (the navigation-bar inset inside is consumed, not added).
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text(title, fontWeight = titleFontWeight) },
