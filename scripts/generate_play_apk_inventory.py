@@ -7,6 +7,9 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
+# The generated assets are shipped in the APK, so pin both the source and destination
+# encoding/newlines. Otherwise the bytes depend on the host locale and platform.
+ENCODING = 'utf-8'
 LOCK = ROOT / 'runtime_tools/play-apk-cache.lock.json'
 BASE_NOTICE = ROOT / 'app/src/main/assets/legal/oss_licenses.md'
 PLAY_NOTICE = ROOT / 'app/src/play/assets/legal/oss_licenses.md'
@@ -81,22 +84,46 @@ def compose_play_notice(base, alpine, bun, jsc, lgpl21):
             '\n\n## LGPL 2.1 (Bun linked libraries)\n\n' + lgpl21.rstrip() + '\n')
 
 
+def read_utf8(path):
+    return path.read_text(encoding=ENCODING)
+
+
+def write_utf8(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('w', encoding=ENCODING, newline='\n') as stream:
+        stream.write(text)
+
+
+def build_outputs():
+    content = render(json.loads(read_utf8(LOCK)))
+    return {
+        PLAY_NOTICE: compose_play_notice(
+            read_utf8(BASE_NOTICE), content, read_utf8(BUN_LICENSE),
+            read_utf8(JSC_LICENSE), read_utf8(LGPL21_LICENSE),
+        ),
+        DOCUMENTATION: content,
+    }
+
+
+def stale_outputs(outputs):
+    # Compare bytes, not decoded text: read_text() normalises CRLF, which would hide a
+    # checkout/regeneration that is not byte-identical to the committed asset.
+    return [path for path, expected in outputs.items()
+            if not path.is_file() or path.read_bytes() != expected.encode(ENCODING)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    content = render(json.loads(LOCK.read_text()))
-    outputs = {
-        PLAY_NOTICE: compose_play_notice(BASE_NOTICE.read_text(), content, BUN_LICENSE.read_text(), JSC_LICENSE.read_text(), LGPL21_LICENSE.read_text()),
-        DOCUMENTATION: content,
-    }
-    for path, expected in outputs.items():
-        if args.check:
-            if not path.is_file() or path.read_text() != expected:
-                raise SystemExit(f'Outdated Alpine package inventory: {path.relative_to(ROOT)}')
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(expected)
+    outputs = build_outputs()
+    if args.check:
+        stale = stale_outputs(outputs)
+        if stale:
+            raise SystemExit(f'Outdated Alpine package inventory: {stale[0].relative_to(ROOT)}')
+    else:
+        for path, expected in outputs.items():
+            write_utf8(path, expected)
 
 
 if __name__ == '__main__':
