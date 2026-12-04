@@ -477,11 +477,27 @@ class CodexRuntime(
         }
     }
 
-    suspend fun abort(sessionId: String): Boolean =
-        runCatching {
-            call("turn/interrupt", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+    /**
+     * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
+     * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
+     * returned for this thread is sent with it. With no turn in flight there is nothing to stop, and
+     * a rejected request is logged and reported as false rather than read as a stop.
+     */
+    suspend fun abort(sessionId: String): Boolean {
+        val turnId = sessionsWithTurnInFlight[sessionId]
+        if (turnId == null) {
+            Log.w(TAG, "No Codex turn in flight to interrupt for $sessionId")
+            return false
+        }
+        return runCatching {
+            call("turn/interrupt", codexTurnInterruptParams(sessionId, turnId))
             true
-        }.getOrDefault(false)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Codex rejected turn/interrupt for $sessionId (turn $turnId)", error)
+            false
+        }
+    }
 
     /** Answers an approval request raised by [handleServerRequest], by this app's own request id. */
     suspend fun respondToPermission(
@@ -878,6 +894,16 @@ internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
         put("threadId", JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
+    }
+
+/** The `turn/interrupt` params: Codex requires both the thread id and the id of the turn to stop. */
+internal fun codexTurnInterruptParams(
+    threadId: String,
+    turnId: String,
+): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(threadId))
+        put("turnId", JsonPrimitive(turnId))
     }
 
 /**
