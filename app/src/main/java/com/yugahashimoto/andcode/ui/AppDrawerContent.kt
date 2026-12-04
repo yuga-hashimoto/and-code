@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +34,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
 @Composable
@@ -58,6 +62,11 @@ fun AppDrawerContent(
     onSetPinned: (Set<String>, Boolean) -> Unit = { _, _ -> },
     collapsedSections: Set<String> = emptySet(),
     onToggleSection: (String) -> Unit = {},
+    /** Opens the search across every chat's messages with what was typed in the drawer's search. */
+    onSearchMessages: (String) -> Unit = {},
+    /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
+    inboxWaiting: Int = 0,
+    inboxRunning: Int = 0,
     drawerOpen: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -87,10 +96,15 @@ fun AppDrawerContent(
         }
     }
 
+    val haptics = rememberHaptics()
+
     fun menuActionsFor(session: DrawerRecentSession): DrawerChatMenuActions =
         DrawerChatMenuActions(
             isPinned = session.isPinned,
-            onTogglePinned = { onSetPinned(setOf(session.id), !session.isPinned) },
+            onTogglePinned = {
+                haptics.perform(HapticEvent.TICK)
+                onSetPinned(setOf(session.id), !session.isPinned)
+            },
             onRename = { renameTarget = session },
             onSelect = { selectedSessionIds = setOf(session.id) },
             onArchive = { onArchiveSession(session.id) },
@@ -107,6 +121,7 @@ fun AppDrawerContent(
     }
 
     fun setPinnedState() {
+        haptics.perform(HapticEvent.TICK)
         onSetPinned(selectedSessionIds, !selectionAllPinned)
         selectedSessionIds = emptySet()
     }
@@ -156,6 +171,7 @@ fun AppDrawerContent(
                 }
 
                 NewChatRow(onClick = onNewChat)
+                InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
 
                 if (recentSessions.isNotEmpty()) {
                     DrawerSearchField(
@@ -205,6 +221,10 @@ fun AppDrawerContent(
                                 },
                         )
                     }
+                    if (searchQuery.isNotBlank() && !selectionMode) {
+                        // Titles are matched below; the full message text is one tap away.
+                        DrawerSearchMessagesRow(query = searchQuery.trim(), onClick = { onSearchMessages(searchQuery.trim()) })
+                    }
                     DrawerChatList(
                         recentSessions = recentSessions,
                         query = searchQuery,
@@ -235,6 +255,12 @@ fun AppDrawerContent(
                     label = stringResource(R.string.nav_schedules),
                     modifier = item,
                     onClick = { onNavigate("schedules") },
+                )
+                DrawerDestinationRow(
+                    icon = Icons.Outlined.Insights,
+                    label = stringResource(R.string.usage_title),
+                    modifier = item,
+                    onClick = { onNavigate("usage") },
                 )
                 DrawerDestinationRow(
                     icon = Icons.Default.Settings,

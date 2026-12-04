@@ -34,6 +34,8 @@ const val ROUTE_WORKSPACES = "workspaces"
 const val WORKSPACE_DETAIL_ROUTE = "workspace-detail"
 const val LOCAL_RUNTIME_MANAGEMENT_ROUTE = "local-runtime-management"
 const val ROUTE_SCHEDULES = "schedules"
+const val ROUTE_SEARCH = "search"
+const val ROUTE_INBOX = "inbox"
 const val ROUTE_SCHEDULE_DETAIL = "schedule-detail"
 const val SCHEDULE_DETAIL_ROUTE_PATTERN = "$ROUTE_SCHEDULE_DETAIL/{scheduleId}"
 const val ROUTE_SCHEDULE_EDIT = "schedule-edit"
@@ -80,3 +82,5 @@ private fun encodeRouteArg(value: String): String =
     Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 
 val DRAWER_ROOT_ROUTES = setOf(ROUTE_CHAT, ROUTE_SETTINGS, ROUTE_SCHEDULES)
+
+const val ROUTE_USAGE = "usage"

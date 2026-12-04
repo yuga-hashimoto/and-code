@@ -100,7 +100,7 @@ class LocalRuntimeInstaller(
                     topLevelMetadata = File(runtimeDirectory, METADATA_FILE),
                 )
             }
-            staging.deleteRecursively()
+            deleteTreeWithoutFollowingLinks(staging)
             staging.mkdirs()
 
             try {
@@ -173,6 +173,22 @@ class LocalRuntimeInstaller(
                         null
                     }
                 if (antigravityRootfs != null) {
+                    // The Debian rootfs is rebuilt from scratch, so without this the Antigravity
+                    // token and agy's config are lost. Run before the provisioning below so the
+                    // built-in MCP registrations merge into the carried
+                    // root/.gemini/config/mcp_config.json (keeping the user's own servers) and the
+                    // agent-context files land on top of the carried files. The guest settings
+                    // file is excluded because DebianRootfsInstaller.installInto wrote a fresh one
+                    // that AndCode owns. The result is ignored and anything unexpected is
+                    // swallowed on purpose, like the Alpine carry-over below: a rebuild must not abort
+                    // over a file that cannot be copied.
+                    runCatching {
+                        carryOverGuestHome(
+                            currentRootfs = File(active, "antigravity-rootfs"),
+                            stagingRootfs = antigravityRootfs,
+                            keepFresh = setOf(AntigravityGuestSettings.RELATIVE_PATH),
+                        )
+                    }
                     ensureAndCodeAgentContext(antigravityRootfs, context, userAgentInstructions())
                     copyCaCertificates(rootfs, antigravityRootfs)
                     // Keep the Android-vision tool surface added for Claude/OpenCode available
@@ -184,8 +200,10 @@ class LocalRuntimeInstaller(
                 }
                 // Credentials and agent config live under /root inside the rootfs. Activation swaps
                 // the whole environment directory, so without this the user is signed out of every
-                // agent whenever another one is added or the runtime is reinstalled.
-                carryOverHomeDirectory(File(active, "rootfs"), rootfs)
+                // agent whenever another one is added or the runtime is reinstalled. It runs after
+                // configureRootfs so the user's own files win over the fresh ones, and before the
+                // agent context so that lands on top of the carried files.
+                carryOverAlpineHome(File(active, "rootfs"), rootfs)
                 ensureAndCodeAgentContext(rootfs, context, userAgentInstructions())
                 onShared(
                     0.91f,
@@ -270,7 +288,7 @@ class LocalRuntimeInstaller(
                     File(active, "antigravity-rootfs").takeIf { LocalAgent.ANTIGRAVITY in requestedAgents && it.isDirectory },
                 )
             } catch (error: Throwable) {
-                staging.deleteRecursively()
+                deleteTreeWithoutFollowingLinks(staging)
                 throw error
             }
         }
@@ -433,15 +451,6 @@ class LocalRuntimeInstaller(
         } finally {
             extractDir.deleteRecursively()
         }
-    }
-
-    private fun carryOverHomeDirectory(
-        currentRootfs: File,
-        stagingRootfs: File,
-    ) {
-        val currentHome = File(currentRootfs, "root")
-        if (!currentHome.isDirectory) return
-        runCatching { currentHome.copyRecursively(File(stagingRootfs, "root"), overwrite = true) }
     }
 
     private suspend fun download(

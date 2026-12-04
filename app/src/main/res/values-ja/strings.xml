@@ -35,6 +35,12 @@
     <string name="stop_run">停止</string>
     <string name="thinking">考え中…</string>
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
+    <string name="chat_welcome_title">何に取り組みますか？</string>
+    <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
+    <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
+    <string name="chat_suggest_fix">バグを見つけて直して</string>
+    <string name="chat_suggest_tests">変更したコードのテストを書いて</string>
+    <string name="chat_suggest_review">コミットしていない変更をレビューして</string>
     <string name="processing">処理中…</string>
     <string name="model">モデル</string>
     <string name="agent">エージェント</string>
@@ -481,7 +487,6 @@
     <string name="chat_message_placeholder">メッセージを送る…</string>
     <string name="chat_attach">ファイルを添付</string>
     <string name="chat_remove_attachment">添付を削除</string>
-    <string name="chat_thinking_default">思考</string>
     <string name="chat_thinking_level_low">低</string>
     <string name="chat_thinking_level_medium">中</string>
     <string name="chat_thinking_level_high">高</string>
@@ -491,13 +496,18 @@
     <string name="chat_thinking_level_minimal">最低</string>
     <string name="chat_thinking_level_ultra">Ultra</string>
     <string name="chat_fast_mode">高速</string>
-    <string name="chat_system_prompt_default">プロンプト</string>
     <string name="chat_mode_build">ビルド</string>
     <string name="chat_mode_plan">計画</string>
     <string name="chat_agents_loading">エージェントを読み込み中…</string>
     <string name="chat_agents_load_failed">エージェントを読み込めませんでした。タップして再試行。</string>
     <string name="chat_mode_auto_accept">自動承認</string>
     <string name="chat_auto_accept_short">自動</string>
+    <string name="run_settings_title">実行設定</string>
+    <string name="run_settings_auto_accept_caption">権限リクエストを確認なしで承認します</string>
+    <string name="run_settings_model_default">モデルの既定値</string>
+    <string name="run_settings_section_thinking">思考レベル</string>
+    <string name="run_settings_section_agent">エージェント</string>
+    <string name="cd_run_settings">実行設定を開く</string>
     <string name="chat_token_speed">%1$s tok/s</string>
     <string name="github_git_operations">GitHub Git 操作</string>
     <string name="github_not_connected">未接続</string>
@@ -543,6 +553,9 @@
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">%1$sへようこそ</string>
     <string name="onboarding_subtitle">コードを書く・修正する・理解する。はじめるには、いずれか1つの実行パスを選ぶだけです。</string>
+    <string name="onboarding_feature_agents">Claude Code、Codex、OpenCode、Antigravity をスマホでそのまま実行</string>
+    <string name="onboarding_feature_anywhere">通知からツールの実行をそのまま承認</string>
+    <string name="onboarding_feature_review">回答ごとの変更をファイル単位で確認</string>
     <string name="onboarding_recommended_badge">おすすめ</string>
     <string name="onboarding_android_title">このAndroidで始める</string>
     <string name="onboarding_android_desc">コーディングエージェントをこの端末で直接動かします。</string>
@@ -734,6 +747,8 @@
     <string name="split_view">分割</string>
     <string name="diff_stat">+%1$d / -%2$d</string>
     <string name="syntax_theme_row">シンタックステーマ</string>
+    <string name="haptics_row">触覚フィードバック</string>
+    <string name="haptics_row_description">送信・承認・保存・ピン留め・長押しで軽く振動します</string>
     <string name="syntax_theme_dialog_title">シンタックステーマを選択</string>
     <string name="usage_row">使用量</string>
     <string name="font_size_dialog_title">フォントサイズ</string>
@@ -786,9 +801,7 @@
     <string name="cd_gallery">ギャラリー</string>
     <string name="cd_thinking">思考中</string>
     <string name="cd_fast_mode">高速モード</string>
-    <string name="cd_fast_mode_with_description">高速モード: %1$s</string>
     <string name="cd_system_prompt">システムプロンプト</string>
-    <string name="cd_agent_mode">エージェントモード</string>
     <string name="cd_updating">更新中</string>
     <string name="cd_operation_result">操作結果</string>
     <string name="cd_check_update">更新を確認</string>
@@ -805,12 +818,10 @@
     <string name="cd_task_status">タスク状態</string>
     <string name="cd_disconnect">切断</string>
     <string name="cd_connect">接続</string>
-    <string name="cd_onboarding_option">セットアップオプション</string>
     <string name="cd_favorite">お気に入り切替</string>
     <string name="cd_microphone">マイク</string>
     <string name="cd_file_type">ファイル</string>
     <string name="cd_repository">リポジトリ</string>
-    <string name="cd_voice_setting">音声設定</string>
     <string name="cd_settings_section">設定セクション</string>
     <string name="cd_subagent_status">サブエージェント状態</string>
     <string name="cd_toggle_password">パスワード表示切替</string>
@@ -1289,6 +1300,52 @@
     <string name="file_edit_error_generic">ファイルを編集できませんでした。</string>
     <string name="side_panel_tools_title">ツール</string>
     <string name="side_panel_close">ツールを閉じる</string>
+    <string name="chat_usage_title">このチャットの使用量</string>
+    <string name="chat_usage_tokens">入力 %1$s · 出力 %2$s</string>
+    <string name="chat_usage_cached">うち %1$s はキャッシュから</string>
+    <string name="usage_agent_server">OpenCode サーバー</string>
+    <string name="usage_busiest_day">最も多かった日: %1$s</string>
+    <string name="usage_by_agent">エージェント別</string>
+    <string name="usage_by_model">モデル別</string>
+    <plurals name="usage_chats">
+        <item quantity="other">%d 件のチャット</item>
+    </plurals>
+    <string name="usage_cost">コスト</string>
+    <string name="usage_daily">日別の使用量</string>
+    <string name="usage_daily_average">1日平均 %1$s</string>
+    <string name="usage_empty_body">OpenCode のチャットと、次の応答以降の Claude Code のチャットのトークン数とコストがここに表示されます。</string>
+    <string name="usage_empty_title">まだ使用量がありません</string>
+    <string name="usage_kind_cache_read">キャッシュ読み取り</string>
+    <string name="usage_kind_cache_write">キャッシュ書き込み</string>
+    <string name="usage_kind_input">入力</string>
+    <string name="usage_kind_output">出力</string>
+    <string name="usage_kind_reasoning">推論</string>
+    <string name="usage_model_unknown">不明なモデル</string>
+    <string name="usage_range_all">全期間</string>
+    <string name="usage_range_month">30日間</string>
+    <string name="usage_range_quarter">90日間</string>
+    <string name="usage_range_week">7日間</string>
+    <string name="usage_reading">チャットを読み込み中: %2$d 件中 %1$d 件</string>
+    <string name="usage_stat_cache">キャッシュ</string>
+    <string name="usage_stat_none">データなし</string>
+    <string name="usage_stat_chats">チャット</string>
+    <string name="usage_stat_daily">1日あたり</string>
+    <string name="usage_stat_turns">ターン</string>
+    <string name="usage_title">使用量</string>
+    <string name="usage_token_mix">トークンの内訳</string>
+    <string name="usage_tokens_value">%1$s トークン</string>
+    <string name="usage_top_chats">使用量の多いチャット</string>
+    <string name="usage_total_tokens">合計トークン</string>
+    <plurals name="usage_turns">
+        <item quantity="other">%d ターン</item>
+    </plurals>
+    <plurals name="usage_unreadable">
+        <item quantity="other">%d 件のチャットを読み込めなかったため、その使用量は含まれていません。</item>
+    </plurals>
+    <string name="usage_untitled">無題のチャット</string>
+    <plurals name="usage_untracked">
+        <item quantity="other">Codex と Antigravity のチャット %d 件は含まれていません。これらのエージェントはまだトークン使用量を報告しません。</item>
+    </plurals>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>
     <string name="guest_browser_control_user">あなたが操作中</string>
@@ -1306,4 +1363,31 @@
     <string name="rate_limit_resets_at">リセット: %1$s</string>
     <string name="rate_limit_empty_refreshable">まだ取得されていません。更新ボタンから確認できます。</string>
     <string name="rate_limit_empty_passive">メッセージを送信すると、最新の上限使用率が自動的に反映されます。</string>
+    <plurals name="message_search_progress">
+        <item quantity="other">%2$d 件中 %1$d 件のチャットを検索済み</item>
+    </plurals>
+    <string name="drawer_search_messages">メッセージから「%1$s」を検索</string>
+    <string name="message_search_empty_body">あなたとエージェントが書いた内容から、すべてのエージェントのチャットを対象に単語を探します（タイトルだけではありません）。</string>
+    <string name="message_search_empty_title">すべてのチャットを検索</string>
+    <string name="message_search_hint">すべてのチャットを検索</string>
+    <string name="message_search_match_count">一致: %1$d</string>
+    <string name="message_search_no_results_body">そのテキストを含むチャットはありません。別の言葉で試してください。</string>
+    <string name="message_search_no_results_title">一致なし</string>
+    <string name="inbox_empty_body">承認待ち、実行中のチャット、離れている間に完了したチャットが、すべてのエージェントからここに集まります。</string>
+    <string name="inbox_empty_title">すべて対応済み</string>
+    <string name="inbox_failed_approval">回答を送信できませんでした。チャットからもう一度お試しください。</string>
+    <string name="inbox_failed_reply">返信を送信できませんでした。</string>
+    <string name="inbox_failed_stop">実行を停止できませんでした。</string>
+    <string name="inbox_finished">完了</string>
+    <string name="inbox_mark_all_read">すべて既読にする</string>
+    <string name="inbox_mark_read">既読にする</string>
+    <string name="inbox_needs_you">対応が必要</string>
+    <string name="inbox_open_to_reply">チャットを開いて返信</string>
+    <string name="inbox_reply">返信</string>
+    <string name="inbox_reply_hint">このチャットに返信</string>
+    <string name="inbox_running">実行中</string>
+    <string name="inbox_sending">送信中…</string>
+    <string name="inbox_title">受信箱</string>
+    <string name="inbox_working">作業中…</string>
+    <string name="inbox_row_description">受信箱。対応待ち: %1$d。実行中: %2$d。</string>
 </resources>

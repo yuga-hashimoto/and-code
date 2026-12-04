@@ -5,6 +5,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
@@ -213,7 +214,49 @@ private fun requireSameParent(vararg files: File) {
 }
 
 private fun deleteRecursivelyRequired(file: File) {
-    if (file.exists()) {
-        require(file.deleteRecursively()) { "Unable to delete ${file.name}" }
+    require(deleteTreeWithoutFollowingLinks(file)) { "Unable to delete ${file.name}" }
+}
+
+/**
+ * `File.deleteRecursively` for the runtime's own trees, except that a symlink is removed itself and
+ * never walked through. The guest can link to anything the app can reach - device storage, with
+ * all-files access - and deleting an environment must not empty what such a link points to.
+ *
+ * Returns true when nothing is left.
+ */
+internal fun deleteTreeWithoutFollowingLinks(root: File): Boolean {
+    val path = root.toPath()
+    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return true
+    var complete = true
+
+    fun remove(entry: Path): FileVisitResult {
+        try {
+            Files.deleteIfExists(entry)
+        } catch (e: IOException) {
+            complete = false
+        }
+        return FileVisitResult.CONTINUE
     }
+    Files.walkFileTree(
+        path,
+        object : SimpleFileVisitor<Path>() {
+            override fun visitFile(
+                file: Path,
+                attributes: BasicFileAttributes,
+            ): FileVisitResult = remove(file)
+
+            // A directory that cannot be opened, such as a PRoot mount point with no permissions,
+            // can still be removed while it is empty.
+            override fun visitFileFailed(
+                file: Path,
+                error: IOException,
+            ): FileVisitResult = remove(file)
+
+            override fun postVisitDirectory(
+                directory: Path,
+                error: IOException?,
+            ): FileVisitResult = remove(directory)
+        },
+    )
+    return complete
 }

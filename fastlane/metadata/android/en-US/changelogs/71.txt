@@ -1,0 +1,8 @@
+- New Inbox for approvals, running chats and unread replies.
+- Search inside chat messages.
+- New Usage page: OpenCode and Claude Code tokens and cost.
+- Refreshed welcome screens, run settings and file list; haptic feedback.
+- Claude Code lists the models your account can use.
+- Rebuilding Linux keeps sign-ins; rebuild/delete no longer erases linked files.
+- App data is left out of cloud backup and device transfer.
+- Fixes for crashes, dictation, terminal, Codex history and more.

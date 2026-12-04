@@ -24,12 +24,14 @@ import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeActivityMessages
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeCatalogMessages
+import com.yugahashimoto.andcode.data.repository.MessageSearchRepository
 import com.yugahashimoto.andcode.data.repository.ProviderCatalogCache
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.data.repository.SessionAutoArchiver
 import com.yugahashimoto.andcode.data.repository.SessionPullRequestDiscovery
+import com.yugahashimoto.andcode.data.repository.UsageRepository
 import com.yugahashimoto.andcode.data.schedule.ScheduleRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.di.appModule
@@ -164,6 +166,10 @@ class AndCodeApplication : Application() {
     lateinit var runtimeRegistry: RuntimeRegistry
         private set
 
+    /** Token use and cost across every chat, for the usage page; see [UsageRepository]. */
+    lateinit var usage: UsageRepository
+        private set
+
     lateinit var catalogRepository: RuntimeCatalogRepository
         private set
 
@@ -244,6 +250,10 @@ class AndCodeApplication : Application() {
     lateinit var pullRequestStatusRepository: PullRequestStatusRepository
         private set
 
+    /** Searches the text of every chat's messages; see [MessageSearchRepository]. */
+    lateinit var messageSearch: MessageSearchRepository
+        private set
+
     lateinit var sessionPullRequestDiscovery: SessionPullRequestDiscovery
         private set
 
@@ -299,6 +309,8 @@ class AndCodeApplication : Application() {
                 scope = applicationScope,
                 sessionStore = settings,
             )
+        // The registry is read when a search runs, by which time it is set.
+        messageSearch = MessageSearchRepository(targets = { runtimeRegistry.targets.value })
         val runtimeDirectory = File(filesDir, "runtime")
         val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
         val accessCoordinator = LocalRuntimeAccessCoordinator()
@@ -587,6 +599,7 @@ class AndCodeApplication : Application() {
                 encodeDefaults = true
             }
         val catalogCacheDir = File(filesDir, "catalog-cache")
+        usage = UsageRepository(targets = { runtimeRegistry.targets.value })
         catalogRepository =
             RuntimeCatalogRepository(
                 registry = runtimeRegistry,

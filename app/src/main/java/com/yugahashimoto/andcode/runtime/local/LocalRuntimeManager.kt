@@ -190,7 +190,7 @@ class LocalRuntimeManager(
                 withContext(Dispatchers.IO) {
                     processLauncher?.stop()
                     if (runtimeDirectory.exists()) {
-                        require(runtimeDirectory.deleteRecursively()) {
+                        require(deleteTreeWithoutFollowingLinks(runtimeDirectory)) {
                             messages.deleteIncomplete
                         }
                     }
