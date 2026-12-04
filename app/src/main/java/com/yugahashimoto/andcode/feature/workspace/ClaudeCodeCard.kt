@@ -145,9 +145,19 @@ private fun InstalledSection(
             TextButton(onClick = onCancelSignIn) { Text(stringResource(R.string.claude_auth_cancel)) }
         }
         is ClaudeAuthCoordinator.State.AwaitingBrowser -> BrowserStep(auth, onSubmitCode, onCancelSignIn, onOpenUrl)
-        ClaudeAuthCoordinator.State.Verifying -> {
+        is ClaudeAuthCoordinator.State.Verifying -> {
             Text(stringResource(R.string.claude_auth_verifying), style = MaterialTheme.typography.bodySmall)
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            // What the CLI said about the code, so a rejection or a new prompt is not hidden.
+            if (auth.transcript.isNotBlank()) {
+                Text(
+                    text = auth.transcript,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Verifying can wait on a CLI that never answers; the user must always have a way out.
+            TextButton(onClick = onCancelSignIn) { Text(stringResource(R.string.claude_auth_cancel)) }
         }
         is ClaudeAuthCoordinator.State.Failed -> {
             Text(auth.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

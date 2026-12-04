@@ -1065,6 +1065,8 @@
     <string name="claude_error_sign_in_incomplete">O login não foi concluído</string>
     <string name="claude_error_sign_in_exit">O login do Claude Code parou (código %1$d)</string>
     <string name="claude_error_submit_code">Não foi possível enviar o código</string>
+    <string name="claude_error_code_rejected">O Claude Code não aceitou o código. Faça login de novo e cole o novo código.</string>
+    <string name="claude_error_verify_timed_out">O Claude Code não confirmou o login a tempo. Faça login de novo.</string>
     <string name="claude_error_install_failed">A instalação do Claude Code falhou</string>
     <string name="claude_error_update_failed">A atualização do Claude Code falhou</string>
     <string name="claude_error_not_signed_in">O Claude Code está desconectado. Entre em Configurações, na seção Claude Code.</string>

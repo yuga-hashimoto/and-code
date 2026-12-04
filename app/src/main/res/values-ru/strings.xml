@@ -1068,6 +1068,8 @@
     <string name="claude_error_sign_in_incomplete">Вход не был завершён</string>
     <string name="claude_error_sign_in_exit">Вход в Claude Code прерван (код %1$d)</string>
     <string name="claude_error_submit_code">Не удалось отправить код</string>
+    <string name="claude_error_code_rejected">Claude Code не принял код. Войдите снова и вставьте новый код.</string>
+    <string name="claude_error_verify_timed_out">Claude Code не подтвердил вход вовремя. Войдите снова.</string>
     <string name="claude_error_install_failed">Не удалось установить Claude Code</string>
     <string name="claude_error_update_failed">Не удалось обновить Claude Code</string>
     <string name="claude_error_not_signed_in">Claude Code вышел из системы. Войдите в настройках в разделе Claude Code.</string>

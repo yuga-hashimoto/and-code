@@ -1059,6 +1059,8 @@
     <string name="claude_error_sign_in_incomplete">登录未完成</string>
     <string name="claude_error_sign_in_exit">Claude Code 登录已中止（退出码 %1$d）</string>
     <string name="claude_error_submit_code">无法提交代码</string>
+    <string name="claude_error_code_rejected">Claude Code 未接受该代码。请重新登录并粘贴新的代码。</string>
+    <string name="claude_error_verify_timed_out">Claude Code 未能及时确认登录。请重新登录。</string>
     <string name="claude_error_install_failed">Claude Code 安装失败</string>
     <string name="claude_error_update_failed">Claude Code 更新失败</string>
     <string name="claude_error_not_signed_in">Claude Code 已退出登录。请在设置的 Claude Code 部分登录。</string>
