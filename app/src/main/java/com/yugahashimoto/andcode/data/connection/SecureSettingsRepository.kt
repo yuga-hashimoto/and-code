@@ -180,6 +180,16 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getStringSet(KEY_PINNED_SESSIONS, emptySet()).orEmpty()
         set(value) = preferences.edit().putStringSet(KEY_PINNED_SESSIONS, value).apply()
 
+    /** When each chat was last restored from the Archive, stored as `<epoch ms>:<session id>` entries. */
+    var restoredSessionTimes: Map<String, Long>
+        get() =
+            preferences.getStringSet(KEY_RESTORED_SESSIONS, emptySet()).orEmpty().mapNotNull { entry ->
+                val millis = entry.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
+                entry.substringAfter(':').takeIf { it.isNotEmpty() }?.let { it to millis }
+            }.toMap()
+        set(value) =
+            preferences.edit().putStringSet(KEY_RESTORED_SESSIONS, value.map { (id, millis) -> "$millis:$id" }.toSet()).apply()
+
     var recentModelKeys: List<String>
         get() =
             preferences.getString(KEY_RECENT_MODELS, null)
@@ -591,6 +601,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_AGENT_ID = "agent_id"
         private const val KEY_FAVORITE_MODELS = "favorite_models"
         private const val KEY_PINNED_SESSIONS = "pinned_sessions"
+        private const val KEY_RESTORED_SESSIONS = "restored_sessions"
         private const val KEY_RECENT_MODELS = "recent_models"
         private const val MAX_RECENT_MODELS = 3
         private const val KEY_HIDDEN_MODELS = "hidden_models"

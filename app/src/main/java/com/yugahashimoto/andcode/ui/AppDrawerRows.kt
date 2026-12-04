@@ -674,7 +674,7 @@ internal fun DrawerDestinationRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
-        // Three share the row, so a long label ("Programaciones", "Использование") wraps rather
+        // Four share the row, so a long label ("Programaciones", "Использование") wraps rather
         // than being cut short.
         Text(
             label,
