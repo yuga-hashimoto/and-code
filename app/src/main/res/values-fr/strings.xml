@@ -1065,6 +1065,8 @@
     <string name="claude_error_sign_in_incomplete">La connexion ne s’est pas terminée</string>
     <string name="claude_error_sign_in_exit">La connexion à Claude Code s’est arrêtée (code %1$d)</string>
     <string name="claude_error_submit_code">Impossible d’envoyer le code</string>
+    <string name="claude_error_code_rejected">Claude Code n’a pas accepté le code. Reconnectez-vous et collez le nouveau code.</string>
+    <string name="claude_error_verify_timed_out">Claude Code n’a pas confirmé la connexion à temps. Reconnectez-vous.</string>
     <string name="claude_error_install_failed">L’installation de Claude Code a échoué</string>
     <string name="claude_error_update_failed">La mise à jour de Claude Code a échoué</string>
     <string name="claude_error_not_signed_in">Claude Code est déconnecté. Connectez-vous depuis les Réglages, dans la section Claude Code.</string>

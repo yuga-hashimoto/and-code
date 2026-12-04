@@ -1098,6 +1098,8 @@
     <string name="claude_error_sign_in_incomplete">Sign-in did not complete</string>
     <string name="claude_error_sign_in_exit">Claude Code sign-in stopped (exit code %1$d)</string>
     <string name="claude_error_submit_code">Could not submit the code</string>
+    <string name="claude_error_code_rejected">Claude Code did not accept the code. Sign in again and paste the new code.</string>
+    <string name="claude_error_verify_timed_out">Claude Code did not confirm the sign-in in time. Sign in again.</string>
     <string name="claude_error_install_failed">Claude Code installation failed</string>
     <string name="claude_error_update_failed">Claude Code update failed</string>
     <string name="claude_error_not_signed_in">Claude Code is signed out. Sign in from Settings, in the Claude Code section.</string>

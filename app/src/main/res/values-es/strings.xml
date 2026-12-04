@@ -1065,6 +1065,8 @@
     <string name="claude_error_sign_in_incomplete">El inicio de sesión no se completó</string>
     <string name="claude_error_sign_in_exit">El acceso a Claude Code se detuvo (código %1$d)</string>
     <string name="claude_error_submit_code">No se pudo enviar el código</string>
+    <string name="claude_error_code_rejected">Claude Code no aceptó el código. Vuelve a iniciar sesión y pega el código nuevo.</string>
+    <string name="claude_error_verify_timed_out">Claude Code no confirmó el inicio de sesión a tiempo. Vuelve a iniciar sesión.</string>
     <string name="claude_error_install_failed">Falló la instalación de Claude Code</string>
     <string name="claude_error_update_failed">Falló la actualización de Claude Code</string>
     <string name="claude_error_not_signed_in">Claude Code ha cerrado la sesión. Inicia sesión desde Ajustes, en la sección Claude Code.</string>

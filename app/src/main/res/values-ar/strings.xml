@@ -1074,6 +1074,8 @@
     <string name="claude_error_sign_in_incomplete">لم يكتمل تسجيل الدخول</string>
     <string name="claude_error_sign_in_exit">توقف تسجيل الدخول إلى Claude Code (رمز الخروج %1$d)</string>
     <string name="claude_error_submit_code">تعذّر إرسال الرمز</string>
+    <string name="claude_error_code_rejected">لم يقبل Claude Code الرمز. سجّل الدخول مرة أخرى والصق الرمز الجديد.</string>
+    <string name="claude_error_verify_timed_out">لم يؤكد Claude Code تسجيل الدخول في الوقت المحدد. سجّل الدخول مرة أخرى.</string>
     <string name="claude_error_install_failed">فشل تثبيت Claude Code</string>
     <string name="claude_error_update_failed">فشل تحديث Claude Code</string>
     <string name="claude_error_not_signed_in">تم تسجيل خروج Claude Code. سجّل الدخول من الإعدادات، في قسم Claude Code.</string>
