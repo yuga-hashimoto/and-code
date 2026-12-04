@@ -2,6 +2,10 @@
 # Research only, on a disposable 4 KB x86_64 emulator. Installs a debug APK.
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/play_require_fresh_package.sh
+source "$script_dir/play_require_fresh_package.sh"
+
 package=com.yugahashimoto.andcode.play
 candidate="${PLAY_LOADER32_CANDIDATE:-build/play-loader32-research/x86_64/libopencode_android_proot_loader32.so}"
 guest="${PLAY_LOADER32_GUEST:-build/play-loader32-research/guest32}"
@@ -61,12 +65,7 @@ printf '%s' "$abilist32" | grep -Eq '(^|,)x86(,|$)' ||
 # Refuse to replace a package that is already present. In particular, a debug
 # install must not clobber an app/data pair left on a reused emulator. A failed
 # or ambiguous query must also fail closed so install is never reached.
-if ! installed="$(adb -s "$serial" shell pm path "$package" | tr -d '\r')"; then
-  die "Unable to query whether $package is already installed on $serial"
-fi
-if [ -n "$installed" ]; then
-  die "Refusing to install: $package is already installed on $serial; existing app data is preserved"
-fi
+play_require_fresh_package "$package" "$serial" adb -s "$serial"
 
 # Only a fully validated disposable emulator may reach logcat or mutating adb calls.
 emulator_validated=1

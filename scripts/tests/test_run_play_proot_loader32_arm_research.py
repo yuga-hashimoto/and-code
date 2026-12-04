@@ -46,6 +46,16 @@ case "$*" in
   *"uninstall"*)
     echo "unexpected uninstall: $*" >&2
     exit 67 ;;
+  *"shell pm list packages "*)
+    if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
+      printf 'package:com.yugahashimoto.andcode.play\\n'
+    else
+      printf 'package:com.yugahashimoto.andcode.play.unrelated\\n'
+    fi ;;
   *"pm path"*)
     if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
       echo 'error: device offline' >&2
@@ -53,6 +63,8 @@ case "$*" in
     fi
     if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
       printf '%s\\n' "${FAKE_PM_PATH:-package:/data/app/test==/base.apk}"
+    else
+      exit 1
     fi ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*) printf '%s\\n' "${FAKE_APPDIR:-/data/user/0/com.yugahashimoto.andcode.play}" ;;
   *"mktemp -d"*) printf '%s\\n' "${FAKE_RELATIVE:-cache/loader32-arm-proof.A1b2C3}" ;;
@@ -217,7 +229,7 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn('already installed', result.stderr)
         self.assertIn('existing app data is preserved', result.stderr)
-        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertIn(f'-s emulator-5554 shell pm list packages {PACKAGE}', calls)
         self.assertNotIn(' install ', calls)
         self.assertNotIn('uninstall', calls)
         self.assertNotIn('--kill-on-exit', calls)
@@ -230,7 +242,7 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn('Unable to query whether', result.stderr)
         self.assertIn('already installed', result.stderr)
-        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertIn(f'-s emulator-5554 shell pm list packages {PACKAGE}', calls)
         self.assertNotIn(' install ', calls)
         self.assertNotIn('uninstall', calls)
         self.assertNotIn('--kill-on-exit', calls)

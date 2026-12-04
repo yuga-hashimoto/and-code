@@ -53,6 +53,16 @@ case "$*" in
     fi
     printf '%s\n' "${FAKE_QEMU-1}" ;;
   *"getprop ro.product.cpu.abilist32"*) printf '%s\n' "${FAKE_ABI-x86}" ;;
+  *"shell pm list packages "*)
+    if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
+      printf 'package:com.yugahashimoto.andcode.play\n'
+    else
+      printf 'package:com.yugahashimoto.andcode.play.unrelated\n'
+    fi ;;
   *"pm path"*)
     if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
       echo 'error: device offline' >&2
@@ -60,6 +70,8 @@ case "$*" in
     fi
     if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
       printf '%s\n' "$FAKE_PM_PATH"
+    else
+      exit 1
     fi ;;
   "install -r "*)
     echo 'error: replace install is forbidden' >&2
@@ -185,7 +197,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn('Unexpected installed APK path', result.stderr)
         invocations = calls.splitlines()
-        pm_indices = [i for i, line in enumerate(invocations) if ' shell pm path ' in line]
+        pm_indices = [i for i, line in enumerate(invocations) if ' shell pm list packages ' in line or ' shell pm path ' in line]
         # One empty presence check before install and one post-install path query.
         self.assertEqual(2, len(pm_indices), calls)
         install_index = next(i for i, line in enumerate(invocations) if ' install ' in line)
@@ -318,7 +330,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertIn('already installed', result.stderr)
         self.assertIn('existing app data is preserved', result.stderr)
         self.assert_pinned(calls)
-        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertIn(f'-s emulator-5554 shell pm list packages {PACKAGE}', calls)
         self.assertNotIn(' install ', calls)
         self.assertNotIn('uninstall', calls)
         self.assertNotIn('--kill-on-exit', calls)
@@ -334,7 +346,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assertIn('Unable to query whether', result.stderr)
         self.assertIn('already installed', result.stderr)
         self.assert_pinned(calls)
-        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertIn(f'-s emulator-5554 shell pm list packages {PACKAGE}', calls)
         self.assertNotIn(' install ', calls)
         self.assertNotIn('uninstall', calls)
         self.assertNotIn('--kill-on-exit', calls)
@@ -349,7 +361,7 @@ class LoaderResearchSafetyTest(unittest.TestCase):
         self.assert_pinned(calls)
         invocations = calls.splitlines()
         presence = [i for i, line in enumerate(invocations)
-                    if f' shell pm path {PACKAGE}' in line]
+                    if f' shell pm list packages {PACKAGE}' in line or f' shell pm path {PACKAGE}' in line]
         installs = [i for i, line in enumerate(invocations) if ' install ' in line]
         self.assertEqual(2, len(presence), calls)
         self.assertEqual(1, len(installs), calls)

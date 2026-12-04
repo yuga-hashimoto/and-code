@@ -83,10 +83,14 @@ fi
 case "$*" in
   "shell getprop ro.kernel.qemu")
     printf '%s\n' "$FAKE_QEMU" ;;
-  "shell pm path "*)
-    if [ "${4:-}" = "$FAKE_PREINSTALLED_PACKAGE" ]; then
-      printf 'package:/data/app/%s/base.apk\n' "$4"
+  "shell pm list packages "*)
+    package="${5:-}"
+    if [ "$package" = "$FAKE_PREINSTALLED_PACKAGE" ]; then
+      printf 'package:%s\n' "$package"
+    else
+      printf 'package:%s.unrelated\n' "$package"
     fi ;;
+  "shell pm path "*) exit 1 ;;
   "shell getconf PAGE_SIZE")
     printf '%s\n' "$FAKE_PAGE_SIZE" ;;
   *"getprop ro.product.cpu.abilist32"*)
@@ -343,7 +347,7 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
         preflight = [
             state for state, invocation in entries
             if ('shell getprop ro.kernel.qemu' in invocation
-                or ' shell pm path ' in invocation
+                or ' shell pm list packages ' in invocation
                 or invocation.endswith(' shell getconf PAGE_SIZE')
                 or 'getprop ro.product.cpu.abilist32' in invocation)
         ]
@@ -459,7 +463,7 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
                 self.assertIn('already installed', result.stderr)
                 self.assertIn('existing app data is preserved', result.stderr)
                 self.assert_pinned(result)
-                self.assertIn(f'shell pm path {package}', result.calls)
+                self.assertIn(f'shell pm list packages {package}', result.calls)
                 self.assertNotIn(' install ', result.calls)
                 self.assertNotIn('uninstall', result.calls)
                 self.assertNotIn('pm clear', result.calls)

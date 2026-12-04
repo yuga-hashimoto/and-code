@@ -11,6 +11,10 @@
 # Every post-selection adb call, including every mutation, is pinned with `-s`.
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/play_require_fresh_package.sh
+source "$script_dir/play_require_fresh_package.sh"
+
 die() {
   printf '%s\n' "$*" >&2
   exit 1
@@ -73,12 +77,7 @@ mkdir -p "$result_dir"
 # not lose an existing app/data pair, and the fresh installs below omit -r; this
 # runner never uninstalls or clears app data.
 for package in "$app_package" "$test_package"; do
-  if ! installed="$(adb_pinned shell pm path "$package" | tr -d '\r')"; then
-    die "Unable to query whether $package is already installed on $serial"
-  fi
-  if [ -n "$installed" ]; then
-    die "Refusing to install: $package is already installed on $serial; existing app data is preserved"
-  fi
+  play_require_fresh_package "$package" "$serial" adb_pinned
 done
 
 collect_logcat() {

@@ -6,6 +6,8 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/play_require_fresh_package.sh
+source "$script_dir/play_require_fresh_package.sh"
 repo_root="$(cd "$script_dir/.." && pwd)"
 package=com.yugahashimoto.andcode.play
 sentinel=andcode-loader32-ok
@@ -145,12 +147,7 @@ page_size=$((page_size_kb * 1024))
 
 # Refuse to replace a package that is already present. In particular, a debug
 # install must not clobber an app/data pair left on a reused emulator.
-if ! installed="$(adb_bounded -s "$serial" shell pm path "$package" | tr -d '\r')"; then
-  die "Unable to query whether $package is already installed on $serial"
-fi
-if [ -n "$installed" ]; then
-  die "Refusing to install: $package is already installed on $serial; existing app data is preserved"
-fi
+play_require_fresh_package "$package" "$serial" adb_bounded -s "$serial"
 
 # Only a fully validated emulator may reach install, logcat or cleanup calls.
 emulator_validated=1

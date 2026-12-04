@@ -397,9 +397,10 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096
-          script: |
-            serial="$(adb get-serialno | tr -d '\r')"
-            bash scripts/run_play_offline_device_with_diagnostic.sh --serial "$serial"
+          emulator-port: 5554
+          # The action runs each script line in its own shell. Pass its known
+          # disposable emulator directly; the wrapper still validates it.
+          script: bash scripts/run_play_offline_device_with_diagnostic.sh --serial emulator-5554
       - name: Save offline test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

@@ -73,9 +73,21 @@ case "$*" in
   *"uninstall"*)
     printf 'unexpected uninstall: %s\n' "$*" >&2
     exit 67 ;;
+  *"shell pm list packages "*)
+    if [ "${FAKE_PM_QUERY_FAIL:-0}" = 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
+      printf 'package:com.yugahashimoto.andcode.play\n'
+    else
+      printf 'package:com.yugahashimoto.andcode.play.unrelated\n'
+    fi ;;
   *"shell pm path com.yugahashimoto.andcode.play"*)
     if [ "${FAKE_PREINSTALLED:-0}" = 1 ] || [ -f "$FAKE_INSTALLED_FILE" ]; then
       printf '%s\n' "$FAKE_PM_PATH"
+    else
+      exit 1
     fi ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*)
     printf '%s\n' "${FAKE_APPDIR:-/data/user/0/com.yugahashimoto.andcode.play}" ;;
@@ -391,7 +403,7 @@ class Loader16kResearchSafetyTest(unittest.TestCase):
         self.assertIn('already installed', result.stderr)
         self.assertIn('existing app data is preserved', result.stderr)
         self.assert_pinned(calls)
-        self.assertIn(f'-s emulator-5554 shell pm path {PACKAGE}', calls)
+        self.assertIn(f'-s emulator-5554 shell pm list packages {PACKAGE}', calls)
         self.assertNotIn(' install ', calls)
         self.assertNotIn('uninstall', calls)
         self.assertNotIn('rm -r', calls)
@@ -666,7 +678,7 @@ class Loader16kResearchSafetyTest(unittest.TestCase):
         self.assertIn('Unexpected installed APK path', result.stderr)
         invocations = calls.splitlines()
         pm_invocations = [(index, line) for index, line in enumerate(invocations)
-                          if ' shell pm path ' in line]
+                          if ' shell pm list packages ' in line or ' shell pm path ' in line]
         # One pre-install existence probe and one post-install APK path query.
         self.assertEqual(2, len(pm_invocations), calls)
         later = invocations[pm_invocations[1][0] + 1:]

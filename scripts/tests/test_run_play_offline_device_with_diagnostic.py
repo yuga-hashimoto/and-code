@@ -119,15 +119,15 @@ case "$*" in
       printf '%s\n' "${FAKE_QEMU:-1}"
     fi
     ;;
-  *'pm path'*)
+  *'pm list packages'*)
     if [ -n "${FAKE_PREINSTALLED_PACKAGE:-}" ]; then
       case "$*" in
         *" $FAKE_PREINSTALLED_PACKAGE")
-          printf 'package:/data/app/fake/%s/base.apk\n' "$FAKE_PREINSTALLED_PACKAGE"
+          printf 'package:%s\n' "$FAKE_PREINSTALLED_PACKAGE"
           ;;
       esac
-    fi
-    ;;
+    fi ;;
+  *'pm path'*) exit 1 ;;
   *'getconf PAGE_SIZE'*) printf '16384\n' ;;
   *'dumpsys connectivity'*) printf 'Active default network: none\n' ;;
   *'am instrument'*) printf '%s\n' "$FAKE_REPORT" ;;
