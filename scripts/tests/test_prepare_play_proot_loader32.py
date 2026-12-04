@@ -54,7 +54,7 @@ class LoaderVerificationTest(unittest.TestCase):
     def test_source_extraction_rejects_parent_traversal(self):
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, 'w') as archive:
-            archive.writestr('proot-5.1.107.102/src/../../outside', b'bad')
+            archive.writestr('proot-5.1.107.104/src/../../outside', b'bad')
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
             loader.extract_source(payload.getvalue(), Path(directory))
 

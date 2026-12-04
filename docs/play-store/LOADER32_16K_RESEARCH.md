@@ -130,15 +130,16 @@ python3 scripts/check_play_loader32_x86.py \
 ```
 
 Observed candidate SHA-256:
-`5c3bef34bb31d1e5bc2b170fb63acaf5c5e9ada75ca57ea5412aed779530aa4a`, matching the
-previously recorded source-pinned rebuild. Observed guest SHA-256:
+`5c3bef34bb31d1e5bc2b170fb63acaf5c5e9ada75ca57ea5412aed779530aa4a`, reproduced by
+rebuilding from the 5.1.107.104 source archive; the x86_64 candidate is byte-identical to the
+earlier source-pinned build. Observed guest SHA-256:
 `6ddf316beacb8f794d5461851eda0983583f317f322a5a0a941c63c73b803c75`.
 
 ## Guest mapping is a second, independent blocker
 
 The 16 KB-aligned candidate fixes the loader's own `PT_LOAD` mapping. It does not fix
 PRoot's mapping of the guest program. In the pinned source
-(`build/play-research/proot-5.1.107.102`, extracted from `proot.zip`), the host page
+(`build/play-research/proot-5.1.107.104`, extracted from `proot.zip`), the host page
 size is used in `src/execve/enter.c:add_mapping()`:
 
 ```c

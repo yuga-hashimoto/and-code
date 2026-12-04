@@ -18,7 +18,7 @@
       },
       "libopencode_android_proot.so": {
         "generatedFrom": "build/generated/runtime-jni/arm64-v8a/libopencode_android_proot.so",
-        "sha256": "aad737c5b546ee7471f133be90ef20f765aa98a303522557ceed3dff76605085",
+        "sha256": "68e93c171e7c4e00ce1083ec7b6bf6b8c3a28c6c59cd17a06b625062913be527",
         "source": "runtime_tools/termux_assets.lock.json"
       },
       "libopencode_android_proot_loader.so": {
@@ -180,7 +180,7 @@
       },
       "libopencode_android_proot.so": {
         "generatedFrom": "build/generated/runtime-jni/x86_64/libopencode_android_proot.so",
-        "sha256": "08926a2164a54a4f7d8d4e64320fd4791e664906851600fd64491463b409a2d2",
+        "sha256": "eb50f882a5670f9bad1376516b17d719346393745127729aade54ad597eb3d29",
         "source": "runtime_tools/termux_assets.lock.json"
       },
       "libopencode_android_proot_loader.so": {

@@ -16,9 +16,9 @@ import zipfile
 
 from check_android_elf_alignment import PAGE_SIZE, load_alignments, load_segments_congruent
 
-SOURCE_URL = 'https://github.com/termux/proot/archive/v5.1.107.102.zip'
-SOURCE_SHA256 = '30d12a6e2cc4147123756ff58edea262d3083bbc238c12d0ab9b39e3d1c40852'
-SOURCE_ROOT = 'proot-5.1.107.102'
+SOURCE_URL = 'https://github.com/termux/proot/archive/v5.1.107.104.zip'
+SOURCE_SHA256 = '7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8'
+SOURCE_ROOT = 'proot-5.1.107.104'
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 TARGETS = {
     'arm64-v8a': ('armv7a-linux-androideabi26-clang', 40, 0x20000000, ()),
