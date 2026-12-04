@@ -72,6 +72,8 @@
     <string name="diff_unavailable">الفرق غير متاح — مساحة العمل هذه ليست مستودع Git</string>
     <string name="workspace_folder_label">مجلد العمل</string>
     <string name="workspace_import_folder">استيراد مجلد…</string>
+    <string name="workspace_import_private_copy_hint">يتم استيراد نسخة مستقلة. لن تؤثر التعديلات على المجلد الأصلي.</string>
+    <string name="workspace_import_failed">تعذّر استيراد المجلد المحدد.</string>
     <string name="workspace_clone_github">استنساخ من GitHub…</string>
     <string name="workspace_clone_title">استنساخ مستودع GitHub</string>
     <string name="workspace_clone_url_label">عنوان URL للمستودع</string>

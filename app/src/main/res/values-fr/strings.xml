@@ -72,6 +72,8 @@
     <string name="diff_unavailable">Diff indisponible — cet espace de travail n\'est pas un dépôt Git</string>
     <string name="workspace_folder_label">Dossier de travail</string>
     <string name="workspace_import_folder">Importer un dossier…</string>
+    <string name="workspace_import_private_copy_hint">Une copie indépendante est importée. Les modifications ne seront pas répercutées dans le dossier d’origine.</string>
+    <string name="workspace_import_failed">Le dossier sélectionné n’a pas pu être importé.</string>
     <string name="workspace_clone_github">Cloner depuis GitHub…</string>
     <string name="workspace_clone_title">Cloner un dépôt GitHub</string>
     <string name="workspace_clone_url_label">URL du dépôt</string>

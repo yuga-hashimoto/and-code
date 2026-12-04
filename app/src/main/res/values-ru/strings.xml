@@ -72,6 +72,8 @@
     <string name="diff_unavailable">Diff недоступен — это рабочее пространство не является репозиторием Git</string>
     <string name="workspace_folder_label">Рабочая папка</string>
     <string name="workspace_import_folder">Импортировать папку…</string>
+    <string name="workspace_import_private_copy_hint">При импорте создаётся отдельная копия. Изменения не затронут исходную папку.</string>
+    <string name="workspace_import_failed">Не удалось импортировать выбранную папку.</string>
     <string name="workspace_clone_github">Клонировать из GitHub…</string>
     <string name="workspace_clone_title">Клонировать репозиторий GitHub</string>
     <string name="workspace_clone_url_label">URL репозитория</string>

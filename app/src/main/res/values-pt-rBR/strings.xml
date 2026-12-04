@@ -72,6 +72,8 @@
     <string name="diff_unavailable">Diff indisponível — este espaço de trabalho não é um repositório Git</string>
     <string name="workspace_folder_label">Pasta de trabalho</string>
     <string name="workspace_import_folder">Importar pasta…</string>
+    <string name="workspace_import_private_copy_hint">Uma cópia independente será importada. As alterações não serão aplicadas à pasta original.</string>
+    <string name="workspace_import_failed">Não foi possível importar a pasta selecionada.</string>
     <string name="workspace_clone_github">Clonar do GitHub…</string>
     <string name="workspace_clone_title">Clonar um repositório do GitHub</string>
     <string name="workspace_clone_url_label">URL do repositório</string>

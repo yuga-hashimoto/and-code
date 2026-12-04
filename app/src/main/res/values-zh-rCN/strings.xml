@@ -72,6 +72,8 @@
     <string name="diff_unavailable">差异不可用 — 此工作区不是 Git 仓库</string>
     <string name="workspace_folder_label">工作文件夹</string>
     <string name="workspace_import_folder">导入文件夹…</string>
+    <string name="workspace_import_private_copy_hint">导入后会创建独立副本。编辑不会更改原文件夹。</string>
+    <string name="workspace_import_failed">无法导入所选文件夹。</string>
     <string name="workspace_clone_github">从 GitHub 克隆…</string>
     <string name="workspace_clone_title">克隆 GitHub 仓库</string>
     <string name="workspace_clone_url_label">仓库 URL</string>
