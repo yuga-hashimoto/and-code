@@ -50,6 +50,7 @@ extract_bun bun-linux-aarch64-musl 57f01b02ac7113c61c935f28f38c2eab849e3c970dab2
 extract_bun bun-linux-x64-musl a5a8ccc5e74dcb883fe974f125a7bdb3b41e5195ed1b870e73f17effd3eb2b2d
 export PATH="$scratch/bun-linux-x64:$PATH"
 [[ "$(bun --version)" == "$bun_version" ]]
+bun test "$repo/runtime_tools/play-opencode/canonical-json.test.ts"
 export BUN_INSTALL_CACHE_DIR="$scratch/bun-cache" LC_ALL=C TZ=UTC
 
 checkout models https://github.com/anomalyco/models.dev.git "$models_revision" \
@@ -61,8 +62,9 @@ checkout opencode https://github.com/anomalyco/opencode.git "$opencode_revision"
     cd models
     bun install --frozen-lockfile --ignore-scripts
     cp -- "$repo/runtime_tools/play-opencode/model-snapshot.ts" andcode-model-snapshot.ts
+    cp -- "$repo/runtime_tools/play-opencode/canonical-json.ts" andcode-canonical-json.ts
     bun run "$scratch/models/andcode-model-snapshot.ts" "$scratch/models.json"
-    verify_sha 8e8750dd63ee6d7b242cc38892972e007a09618d40be7b5754c996ef667a03ef "$scratch/models.json"
+    verify_sha d0651853f462479ec2ffe419c8d94288ac8e4880fa97003d88556bf5fbcfa690 "$scratch/models.json"
 )
 (
     cd opencode

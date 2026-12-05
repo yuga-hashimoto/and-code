@@ -10,7 +10,8 @@ scripts/build_play_opencode_candidate.sh build/play-opencode-candidate
 
 Use a new output directory on a disk with at least 8 GB free. The recipe checks out exact
 OpenCode v1.19.6 and models.dev commits, verifies their Bun locks, and builds the bundled
-catalog from source instead of fetching live API contents. The pinned Bun v1.4.4 host
+catalog from source instead of fetching live API contents. Catalog object keys are sorted
+without changing values or array order, and the resulting JSON hash is locked. The pinned Bun v1.4.4 host
 compiler and both prebuilt musl inputs are checked against the official release SHA-256
 digests. The OpenCode patch uses these explicit inputs, retains the embedded web UI and
 adds HTTPS support on IPv4 loopback only when both certificate paths are supplied.
