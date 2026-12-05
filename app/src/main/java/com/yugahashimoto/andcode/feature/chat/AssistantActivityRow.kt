@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.ui.components.CopyButton
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
@@ -412,11 +413,24 @@ fun ToolCard(part: ChatPart.Tool) {
                 }
                 part.output?.let { output ->
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.tool_output_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val outputLabel = stringResource(R.string.tool_output_label)
+                    // The output's title with a copy button beside it: a test failure or a path is
+                    // something to paste elsewhere, and selecting text in a scrolling box is fiddly.
+                    // What is copied is what the card holds, the output's last part when it was cut.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = outputLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CopyButton(
+                            text = { output },
+                            contentDescription = stringResource(R.string.tool_copy_block, outputLabel),
+                            iconSize = 16.dp,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
                     Text(
                         text = output,
                         modifier =
