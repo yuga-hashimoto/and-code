@@ -16,6 +16,13 @@ digests. The OpenCode patch uses these explicit inputs, retains the embedded web
 adds HTTPS support on IPv4 loopback only when both certificate paths are supplied.
 The build writes the two runtime tarballs and their checksums; it does not upload them.
 
+Bun embeds path-sensitive chunk IDs. The Play CI research job invokes
+`scripts/verify_play_opencode_rebuild.sh` to compare a pair of clean builds in a single
+fixed checkout directory on Ubuntu 24.04. It verifies and logs the archive and executable
+digests without uploading binaries. This checks reproducibility at a fixed path on that
+runner, not across every OS, checkout path, or toolchain. The Play asset and native
+audit locks are not generated from APK contents and are not changed by the research job.
+
 The Play app has a private identity store and a transport that accepts only the per-install
 certificate and the exact HTTPS loopback endpoint. JVM tests cover mismatched keys,
 missing keys, wrong TLS peers, required IP SAN, no credential in the startup probe,

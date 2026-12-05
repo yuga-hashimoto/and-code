@@ -15,7 +15,10 @@ mkdir -- "$output"
 opencode_revision=f4e363c8295fa90a03dddc451882fffe8fbce357
 models_revision=96e6812f5219280f1f2b70b982a2af4bfda631c7
 bun_version=1.4.4
-scratch=$(mktemp -d -- "$output/.work.XXXXXX")
+# Bun embeds path-sensitive chunk IDs. A clean rebuild at the same output path
+# must use the same checkout path. The output directory was just created privately.
+scratch="$output/.work"
+mkdir -- "$scratch"
 trap 'rm -rf -- "$scratch"' EXIT
 cd -- "$scratch"
 

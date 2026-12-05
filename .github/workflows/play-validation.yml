@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  research-opencode-source-rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rebuild both candidate archives twice from fixed sources
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro"
   private-report-receiver:
     runs-on: ubuntu-latest
     defaults:
