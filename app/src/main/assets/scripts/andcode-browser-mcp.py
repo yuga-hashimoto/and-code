@@ -25,9 +25,11 @@ from urllib.parse import urlparse
 
 COMMAND_FILE = Path(".and-code") / "browser-command.json"
 STATUS_FILE = Path(".and-code") / "browser-status.json"
-# The app publishes its devtools socket name here: /proc/net/unix is unreadable from the guest on
-# current Android (SELinux denies it to untrusted_app), so the socket cannot be found by scanning.
-DEVTOOLS_FILE = Path(".and-code") / "browser-devtools.txt"
+# The app publishes its devtools socket name under the guest home rather than the project folder
+# so it never dirties git status or travels with project handoff transfers. /proc/net/unix is
+# unreadable from the guest on current Android (SELinux denies it to untrusted_app), so the socket
+# cannot be found by scanning.
+DEVTOOLS_FILE = Path(os.environ.get("HOME") or "/root") / ".and-code" / "browser-devtools.txt"
 DEVTOOLS_PREFIX = "webview_devtools_remote_"
 
 
