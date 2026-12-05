@@ -47,6 +47,26 @@ class ClaudePermissionHookScriptTest {
     }
 
     @Test
+    fun `an Edit or Write call is labelled with the file it changes`() {
+        assertEquals(
+            "Edit: /root/app/src/Main.kt",
+            labelFor("""{"tool_name":"Edit","tool_input":{"file_path":"/root/app/src/Main.kt","old_string":"a","new_string":"b"}}"""),
+        )
+        assertEquals(
+            "Write: /root/app/notes.md",
+            labelFor("""{"tool_name":"Write","tool_input":{"file_path":"/root/app/notes.md","content":"# Notes"}}"""),
+        )
+    }
+
+    @Test
+    fun `a WebFetch call is labelled with its URL, not the prompt it asks about the page`() {
+        val label =
+            labelFor("""{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/docs","prompt":"Summarise the page"}}""")
+
+        assertEquals("WebFetch: https://example.com/docs", label)
+    }
+
+    @Test
     fun `a call with neither is labelled with the tool's name`() {
         val tool = "mcp__chrome-devtools__evaluate_script"
 
