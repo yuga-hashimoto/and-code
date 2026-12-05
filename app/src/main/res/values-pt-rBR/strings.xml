@@ -1446,4 +1446,14 @@
     <string name="archive_restore_failed">Não restauradas (%1$d): %2$s</string>
     <string name="archive_delete_failed">Não excluídas (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">esta versão do agente ou do servidor não permite isso</string>
+    <string name="claude_import_terminal_sessions_title">Importar sessões do terminal</string>
+    <string name="claude_import_terminal_sessions_subtitle">Mostrar uma ação no menu lateral para importar chats do Claude Code iniciados no terminal</string>
+    <string name="drawer_import_from_terminal">Importar do terminal</string>
+    <string name="drawer_import_terminal_sessions_none">Nenhuma nova sessão de terminal para importar</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d em %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Trocar</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">%1$d chat importado: %2$s</item>
+        <item quantity="other">%1$d chats importados: %2$s</item>
+    </plurals>
 </resources>

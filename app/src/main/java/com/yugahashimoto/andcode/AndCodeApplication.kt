@@ -382,7 +382,13 @@ class AndCodeApplication : Application() {
         // Code is the same one OpenCode offers. Claude Code passes it per session on the command
         // line; OpenCode reads it from an instructions file, which is kept in step below.
         systemPromptStore = SystemPromptStore(File(runtimeDirectory, "claude-system-prompts.json"))
-        claudeCodeTarget = ClaudeCodeTarget(claudeCodeRuntime, claudeMessages, systemPromptStore)
+        claudeCodeTarget =
+            ClaudeCodeTarget(
+                runtime = claudeCodeRuntime,
+                messages = claudeMessages,
+                systemPrompts = systemPromptStore,
+                terminalImportEnabled = { preferences.state.value.claudeImportTerminalSessionsEnabled },
+            )
         antigravityRuntime = AntigravityRuntime(runtimeDirectory, installer::installedRuntime, githubToken = { settings.githubToken })
         antigravityTarget = AntigravityTarget(antigravityRuntime)
         antigravityController = AntigravityController(installer, antigravityTarget, runtimeWork, applicationScope)

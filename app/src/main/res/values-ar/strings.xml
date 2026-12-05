@@ -1479,4 +1479,18 @@
     <string name="archive_restore_failed">لم يُستعد (%1$d): %2$s</string>
     <string name="archive_delete_failed">لم يُحذف (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">لا يدعم هذا الوكيل أو إصدار الخادم ذلك</string>
+    <string name="claude_import_terminal_sessions_title">استيراد جلسات الطرفية</string>
+    <string name="claude_import_terminal_sessions_subtitle">إظهار إجراء في القائمة الجانبية لاستيراد محادثات Claude Code التي بدأت في الطرفية</string>
+    <string name="drawer_import_from_terminal">استيراد من الطرفية</string>
+    <string name="drawer_import_terminal_sessions_none">لا توجد جلسات طرفية جديدة للاستيراد</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d في %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">تبديل</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="zero">تم استيراد %1$d محادثة: %2$s</item>
+        <item quantity="one">تم استيراد محادثة واحدة: %2$s</item>
+        <item quantity="two">تم استيراد محادثتين: %2$s</item>
+        <item quantity="few">تم استيراد %1$d محادثات: %2$s</item>
+        <item quantity="many">تم استيراد %1$d محادثة: %2$s</item>
+        <item quantity="other">تم استيراد %1$d محادثة: %2$s</item>
+    </plurals>
 </resources>
