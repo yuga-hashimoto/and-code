@@ -110,7 +110,9 @@ fun AssistantActivityRow(
             } else {
                 Icon(
                     if (summary.hasError) Icons.Default.ErrorOutline else Icons.Default.AutoAwesome,
-                    contentDescription = stringResource(R.string.cd_subagent_status),
+                    // Only an error is worth saying: the sentence after it already describes the run, and
+                    // "Completed" could be wrong while reasoning still streams (reasoning has no status).
+                    contentDescription = if (summary.hasError) stringResource(R.string.tool_status_error) else null,
                     tint = accent,
                     modifier = Modifier.size(16.dp),
                 )
