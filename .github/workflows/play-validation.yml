@@ -434,7 +434,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35, 36]
+        include:
+          - api: 35
+            memory_mb: 4096
+          - api: 36
+            # CI #55: Android lowmemorykiller killed the instrumented app before tests started.
+            memory_mb: 6144
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -476,7 +481,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory ${{ matrix.memory_mb }}
           emulator-port: 5554
           # The action runs each script line in its own shell. Pass its known
           # disposable emulator directly; the wrapper still validates it.
