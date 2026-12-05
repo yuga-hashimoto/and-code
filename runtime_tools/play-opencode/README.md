@@ -50,3 +50,8 @@ values in addition to comparing the two builds. Bun chunk identifiers include
 the build path, so a build in a different checkout location can match itself
 but need not match the CI lock. The lock does not yet select these artifacts
 for packaging.
+
+Add `--retain-verified-output` after `--check-ci-lock` to keep the verified
+output under the new rebuild directory's `verified/` subdirectory for a
+local packaging step. A failed or unchecked build does not leave a verified
+directory. Neither option uploads the archives.

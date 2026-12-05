@@ -252,6 +252,7 @@ jobs:
       - name: Test bundled runtime asset verification
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_runtime_assets.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_verify_play_opencode_rebuild.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_apk_cache.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_alpine_sources.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_qemu_experiment.py'

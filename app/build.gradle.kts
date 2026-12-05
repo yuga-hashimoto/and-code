@@ -66,11 +66,15 @@ if (playReportEndpoint.isNotEmpty()) {
     }
 }
 
+// The directory may supply archive bytes, not a trust anchor. The checked-in
+// Play manifest chooses the source and digest of each ABI.
+val playOpenCodeSourceDir = providers.environmentVariable("AND_CODE_PLAY_OPENCODE_SOURCE_DIR")
 val preparePlayRuntimeAssets =
     tasks.register<Exec>("preparePlayRuntimeAssets") {
         val manifest = repoRoot.resolve("app/src/play/assets/local-runtime-manifest.json")
         inputs.file(manifest)
         inputs.file(repoRoot.resolve("scripts/prepare_play_runtime_assets.py"))
+        inputs.dir(playOpenCodeSourceDir.map { repoRoot.resolve(it) }).optional()
         outputs.dir(generatedPlayRuntimeAssets)
         commandLine(
             "python3",
@@ -80,6 +84,9 @@ val preparePlayRuntimeAssets =
             "--output-dir",
             generatedPlayRuntimeAssets.get().asFile.absolutePath,
         )
+        playOpenCodeSourceDir.orNull?.let { directory ->
+            args("--opencode-source-dir", repoRoot.resolve(directory).absolutePath)
+        }
     }
 
 val preparePlayApkCache =

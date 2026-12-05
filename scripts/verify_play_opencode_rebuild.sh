@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Compare two clean builds anchored at the same path; print only evidence, not binaries.
+# Compare clean builds and optionally retain the exact checked output for local packaging.
 set -euo pipefail
-if [[ $# -lt 1 || $# -gt 2 || ( $# -eq 2 && "$2" != --check-ci-lock ) ]]; then
-    echo "Usage: $0 NEW_PARENT_DIRECTORY [--check-ci-lock]" >&2
+if [[ $# -lt 1 || $# -gt 3 || ( $# -ge 2 && "$2" != --check-ci-lock ) ||
+      ( $# -eq 3 && "$3" != --retain-verified-output ) ]]; then
+    echo "Usage: $0 NEW_PARENT_DIRECTORY [--check-ci-lock [--retain-verified-output]]" >&2
     exit 2
 fi
 umask 077
@@ -25,7 +26,9 @@ for attempt in 1 2; do
         done
     ) | tee "$parent/elf-$attempt.txt"
     mv -- "$parent/output/SHA256SUMS" "$parent/archive-$attempt.txt"
-    rm -rf -- "$parent/output"
+    if [[ $attempt -eq 1 ]]; then
+        rm -rf -- "$parent/output"
+    fi
 done
 diff -u "$parent/archive-1.txt" "$parent/archive-2.txt"
 diff -u "$parent/elf-1.txt" "$parent/elf-2.txt"
@@ -37,3 +40,13 @@ if [[ ${2:-} == --check-ci-lock ]]; then
 fi
 echo "Two clean builds at the same path produced identical Play OpenCode archives and executables."
 cat "$parent/archive-1.txt"
+
+if [[ ${3:-} == --retain-verified-output ]]; then
+    # Keep only the verified archives and their evidence, never an unchecked build or tool cache.
+    mkdir -- "$parent/verified"
+    mv -- "$parent/output"/{models.json,opencode-linux-arm64-musl.tar.gz,opencode-linux-x64-musl.tar.gz} "$parent/verified/"
+    mv -- "$parent/combined.txt" "$parent/verified/SHA256SUMS.evidence"
+    rm -- "$parent"/{archive-1,archive-2,elf-1,elf-2}.txt
+    rm -rf -- "$parent/output"
+    trap - EXIT
+fi

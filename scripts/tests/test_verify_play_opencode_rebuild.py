@@ -39,8 +39,17 @@ sha256sum models.json opencode-linux-arm64-musl.tar.gz opencode-linux-x64-musl.t
             lock.write_text(valid)
             subprocess.run(command, capture_output=True, text=True, check=True)
             self.assertFalse((root / "rebuild").exists())
+            retained = command + ["--retain-verified-output"]
+            subprocess.run(retained, capture_output=True, text=True, check=True)
+            verified = root / "rebuild/verified"
+            self.assertEqual({p.name for p in sample.glob("*.tar.gz")} | {"models.json", "SHA256SUMS.evidence"},
+                             {p.name for p in verified.iterdir()})
+            self.assertEqual(valid, (verified / "SHA256SUMS.evidence").read_text())
+            for archive in verified.glob("*.tar.gz"):
+                self.assertEqual((sample / archive.name).read_bytes(), archive.read_bytes())
+            shutil.rmtree(root / "rebuild")
             lock.write_text("0" * 64 + valid[64:])
-            rejected = subprocess.run(command, capture_output=True, text=True, check=False)
+            rejected = subprocess.run(retained, capture_output=True, text=True, check=False)
             self.assertNotEqual(0, rejected.returncode)
             self.assertIn("models.json", rejected.stdout)
             self.assertFalse((root / "rebuild").exists())

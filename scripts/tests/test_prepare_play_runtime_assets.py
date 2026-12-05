@@ -30,6 +30,40 @@ class PreparePlayRuntimeAssetsTest(unittest.TestCase):
             paths = {str(call.args[2].relative_to(tmp)) for call in write.call_args_list}
             self.assertEqual({f"play-runtime/{abi}/{name}.tgz" for abi in ("arm64-v8a", "x86_64")
                               for name in ("alpine", "opencode")}, paths)
+    def test_source_archives_are_verified_without_release_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source_dir = root / "source"
+            source_dir.mkdir()
+            arches = {}
+            for abi, archive in assets.OPEN_CODE_ARCHIVES.items():
+                (source_dir / archive).write_bytes(abi.encode())
+                arches[abi] = {
+                    "alpineUrl": "https://example.org/alpine",
+                    "alpineSha256": "a" * 64,
+                    "openCodeSha256": hashlib.sha256(abi.encode()).hexdigest(),
+                }
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"openCodeSource": assets.OPEN_CODE_SOURCE, "architectures": arches}))
+            output = root / "out"
+            base = ["script", "--manifest", str(manifest), "--output-dir", str(output)]
+            with patch.object(sys, "argv", base), patch.object(assets, "write_verified") as download:
+                with self.assertRaises(SystemExit):
+                    assets.main()
+                download.assert_not_called()
+            with patch.object(sys, "argv", base + ["--opencode-source-dir", str(source_dir)]), \
+                    patch.object(assets, "write_verified") as download:
+                assets.main()
+                self.assertEqual(2, download.call_count)
+                for abi in arches:
+                    self.assertEqual(abi.encode(), (output / "play-runtime" / abi / "opencode.tgz").read_bytes())
+                download.reset_mock()
+                # Even if the staged file is valid, a tampered input must fail the current build.
+                (source_dir / assets.OPEN_CODE_ARCHIVES["x86_64"]).write_bytes(b"wrong")
+                with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                    assets.main()
+                download.assert_not_called()
+
     def test_verified_download_is_written(self):
         payload = b"verified alpine"
         with tempfile.TemporaryDirectory() as tmp:
