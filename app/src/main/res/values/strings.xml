@@ -57,12 +57,30 @@
     <string name="tool_input_label">Input</string>
     <string name="tool_output_label">Output</string>
     <string name="tool_output_truncated">…output truncated</string>
-    <string name="activity_summary_commands">Ran %1$d command(s)</string>
-    <string name="activity_summary_reads">Read %1$d file(s)</string>
-    <string name="activity_summary_edits">Edited %1$d file(s)</string>
-    <string name="activity_summary_subagents">Ran %1$d subagent(s)</string>
-    <string name="activity_summary_tools">Used %1$d tool(s)</string>
-    <string name="activity_summary_reasoning">Thought %1$d time(s)</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Ran %1$d command</item>
+        <item quantity="other">Ran %1$d commands</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Read %1$d file</item>
+        <item quantity="other">Read %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Edited %1$d file</item>
+        <item quantity="other">Edited %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Ran %1$d subagent</item>
+        <item quantity="other">Ran %1$d subagents</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Used %1$d tool</item>
+        <item quantity="other">Used %1$d tools</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">Thought %1$d time</item>
+        <item quantity="other">Thought %1$d times</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Activity</string>
     <string name="activity_details_open">Show activity details</string>
