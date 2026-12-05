@@ -178,3 +178,13 @@ Use `--source-dir` with predownloaded `opencode.tar.gz`, `models.tar.gz`, and `b
 Allow several GiB of workspace for the large WebKit Git tree and its archive. It does not
 download Android source, generate relink objects, verify modified Bun/JSC on Android, or
 publish anything. Do not treat it as a complete compliance package or a public source offer.
+
+
+### Estimated install size
+
+Play CI uses the pinned bundletool to build device-targeted APK splits in temporary storage and
+estimates the maximum compressed base and initial download across ABIs. It preserves the two CSV
+reports, not the generated APK set. [Google Play's published size limits](https://support.google.com/googleplay/android-developer/answer/9859372)
+currently allow a 500 MB base and 4 GB initial total, with a mobile-data notice above 200 MB.
+The 200 MB estimate is a warning, not a failing gate. Final download sizes and module limits must
+be confirmed in Play Console before distribution; this estimate is not an upload or submission.

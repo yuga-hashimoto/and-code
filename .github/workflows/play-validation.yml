@@ -257,6 +257,7 @@ jobs:
       - name: Test bundled runtime asset verification
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_runtime_assets.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_gradle.py'
           python3 -m unittest discover -s scripts/tests -p 'test_verify_play_opencode_rebuild.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_opencode_sources.py'
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_apk_cache.py'
@@ -281,7 +282,7 @@ jobs:
             echo '::warning::AND_CODE_GITHUB_CLIENT_ID is not set; GitHub sign-in and AI reports are unavailable in these artifacts.'
           fi
           # Concurrent Kotlin compilation of several flavors exhausted the hosted runner's heap.
-          ./gradlew --max-workers=1 --no-parallel detektPlaySources spotlessCheck \
+          bash scripts/run_play_gradle.sh --max-workers=1 --no-parallel detektPlaySources spotlessCheck \
             :app:assemblePlayDebug :app:assemblePlayRelease :app:bundlePlayRelease \
             :app:testPlayDebugUnitTest :app:lintPlayDebug \
             :app:testGithubDebugUnitTest :app:testFdroidDebugUnitTest \
@@ -349,6 +350,21 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
           echo '378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  '"$RUNNER_TEMP/bundletool.jar" | sha256sum -c -
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=app/build/outputs/bundle/playRelease/app-play-release.aab
+      - name: Estimate the Play base and initial download sizes
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_download_size.py'
+          apk_set="$RUNNER_TEMP/play-size.apks"
+          trap 'rm -f -- "$apk_set"' EXIT
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks \
+            --bundle=app/build/outputs/bundle/playRelease/app-play-release.aab \
+            --output="$apk_set"
+          java -jar "$RUNNER_TEMP/bundletool.jar" get-size total --apks="$apk_set" --modules=base --dimensions=ABI \
+            > "$RUNNER_TEMP/play-size-base.csv"
+          java -jar "$RUNNER_TEMP/bundletool.jar" get-size total --apks="$apk_set" --dimensions=ABI \
+            > "$RUNNER_TEMP/play-size-initial.csv"
+          cat "$RUNNER_TEMP/play-size-base.csv" "$RUNNER_TEMP/play-size-initial.csv"
+          python3 scripts/check_play_download_size.py \
+            --base "$RUNNER_TEMP/play-size-base.csv" --initial "$RUNNER_TEMP/play-size-initial.csv"
       - name: Check APK ZIP alignment
         run: |
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
@@ -445,6 +461,7 @@ jobs:
             app/build/intermediates/merged_manifests/playDebug/
             ${{ runner.temp }}/*.elf.txt
             ${{ runner.temp }}/play-guest-elf-alignment.json
+            ${{ runner.temp }}/play-size-*.csv
           if-no-files-found: warn
 
   offline-runtime-x86-16k:
@@ -485,7 +502,7 @@ jobs:
       - name: Install pinned NDK for the Play PRoot loaders
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"'
       - name: Build Play APKs before disabling device networking
-        run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest
+        run: bash scripts/run_play_gradle.sh --max-workers=1 --no-parallel :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest
       - name: Prepare separate QEMU diagnostic payload
         continue-on-error: true
         run: python3 scripts/prepare_play_qemu_experiment.py --output build/play-qemu-experiment-x86 --cache-dir build/play-qemu-downloads
