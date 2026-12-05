@@ -203,7 +203,7 @@ fun AssistantActivitySheet(
 
 /**
  * A settled run as an icon and a count per kind of step (commands, reads, edits, reasoning): quicker
- * to scan than a sentence, and free of its "(s)" plurals. They wrap to a second line rather than
+ * to scan than a sentence. They wrap to a second line rather than
  * squeeze on a narrow screen or at a large font size. TalkBack reads the sentence instead of the
  * numbers, as part of the row it can tap.
  */
