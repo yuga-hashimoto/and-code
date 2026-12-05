@@ -108,7 +108,7 @@ claim that it is exhaustive — consult the generated file for the complete set.
 | Dependency | Version | License |
 |---|---|---|
 | AndroidX Core, Lifecycle, Activity Compose, Navigation Compose, Compose BOM, Security Crypto, DocumentFile, Room, Startup, Profileinstaller, DataStore | `core-ktx:1.15.0`, `lifecycle:2.8.7`, `activity-compose:1.9.3`, `navigation-compose:2.8.5`, `compose-bom:2024.12.01`, `security-crypto:1.1.0-alpha06`, `documentfile:1.0.1`, `room:2.6.1`, `datastore:1.1.7` | Apache License 2.0 — [developer.android.com/jetpack](https://developer.android.com/jetpack) |
-| OkHttp / OkHttp-SSE / OkHttp-TLS / Okio | `okhttp:4.12.0`, `okhttp-sse:4.12.0`, `okhttp-tls:4.12.0`, `okio:3.4.0`/`3.6.0` | Apache License 2.0 — [square.github.io/okhttp](https://square.github.io/okhttp/) |
+| OkHttp / OkHttp-SSE / Okio | `okhttp:4.12.0`, `okio:3.4.0`/`3.6.0` | Apache License 2.0 — [square.github.io/okhttp](https://square.github.io/okhttp/) |
 | kotlinx.serialization (JSON) | `1.7.3` | Apache License 2.0 — [github.com/Kotlin/kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) |
 | ZXing (`com.journeyapps:zxing-android-embedded`, `com.google.zxing:core`) | `zxing-android-embedded:4.3.0`, `core:3.4.1` | Apache License 2.0 — [github.com/journeyapps/zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded), [github.com/zxing/zxing](https://github.com/zxing/zxing) |
 | Apache Commons Compress, Commons Codec, Commons IO, Commons Lang3 | `commons-compress:1.27.1`, `commons-codec:1.17.1`, `commons-io:2.16.1`, `commons-lang3:3.16.0` | Apache License 2.0 — [commons.apache.org](https://commons.apache.org/) |
@@ -212,6 +212,11 @@ The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, and OFL-1.1 license texts ref
 `assets/legal/licenses/*.txt` inside the same APK (extractable with e.g. `unzip -p app.apk
 assets/legal/licenses/GPL-2.0.txt`), and at [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this
 source repository.
+
+# Play-only OkHttp TLS helper
+
+The Play build also includes okhttp-tls 4.12.0, under Apache License 2.0.
+Upstream: https://github.com/square/okhttp/tree/parent-4.12.0/okhttp-tls .
 
 # Play PRoot compatibility loaders
 

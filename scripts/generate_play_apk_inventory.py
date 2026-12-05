@@ -60,7 +60,10 @@ def render(lock):
 
 
 def compose_play_notice(base, alpine, bun, jsc, lgpl21):
-    return (base.rstrip() + '\n\n# Play PRoot compatibility loaders\n\n'
+    return (base.rstrip() + '\n\n# Play-only OkHttp TLS helper\n\n'
+            'The Play build also includes okhttp-tls 4.12.0, under Apache License 2.0.\n'
+            'Upstream: https://github.com/square/okhttp/tree/parent-4.12.0/okhttp-tls .\n'
+            '\n# Play PRoot compatibility loaders\n\n'
             'The Play 32-bit PRoot loaders are built from the pinned source archive above using\n'
             'scripts/prepare_play_proot_loader32.py and NDK 28.2.13676358, linked with 16 KB\n'
             'alignment and stripped for packaging. The other Play PRoot and Termux native\n'

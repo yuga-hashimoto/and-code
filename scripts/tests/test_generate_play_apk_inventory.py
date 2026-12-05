@@ -49,6 +49,7 @@ class PlayApkInventoryTest(unittest.TestCase):
     def test_qemu_notice_uses_the_documented_recipe_snapshot(self):
         document = (ROOT / 'docs/play-store/QEMU_SOURCE_INVENTORY.md').read_text()
         text = inventory.compose_play_notice('base', 'alpine', 'bun', 'jsc', 'lgpl21')
+        self.assertIn('okhttp-tls 4.12.0, under Apache License 2.0', text)
         self.assertIn(inventory.QEMU_RECIPE_COMMIT, document)
         self.assertIn(inventory.QEMU_RECIPE_COMMIT, text)
         self.assertNotIn('7251e3f37e348a6b9bb30951d7649b83f84d4c14', text)
