@@ -129,6 +129,7 @@
     <string name="notification_complete_title">انتهى التنفيذ</string>
     <string name="notification_complete_body">المحادثة %1$s خاملة</string>
     <string name="permission_chat_confirmation">تنتظر هذه المحادثة موافقتك. اختر ما يُسمح للوكيل بفعله:</string>
+    <string name="permission_show_all">عرض الكل</string>
     <string name="permission_response_failed">تعذّر على الوكيل تطبيق استجابة الإذن هذه.</string>
     <string name="notification_error_title">خطأ في التنفيذ</string>
     <string name="notification_error_body">فشلت جلسة</string>

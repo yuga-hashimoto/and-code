@@ -129,6 +129,7 @@
     <string name="notification_complete_title">Выполнение завершено</string>
     <string name="notification_complete_body">Чат %1$s бездействует</string>
     <string name="permission_chat_confirmation">Этот чат ожидает вашего подтверждения. Выберите, что разрешено агенту:</string>
+    <string name="permission_show_all">Показать полностью</string>
     <string name="permission_response_failed">Агент не смог применить этот ответ о разрешении.</string>
     <string name="notification_error_title">Ошибка выполнения</string>
     <string name="notification_error_body">Сессия завершилась с ошибкой</string>
