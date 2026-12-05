@@ -16,10 +16,14 @@ digests. The OpenCode patch uses these explicit inputs, retains the embedded web
 adds HTTPS support on IPv4 loopback only when both certificate paths are supplied.
 The build writes the two runtime tarballs and their checksums; it does not upload them.
 
-Android still needs to generate and protect its local identity, verify that identity on
-every connection before sending the Basic credential, and re-run the packaged Play
-offline device suite with the new binaries. Don't replace the checked-in Play asset
-locks or ship these archives until that works on Android.
+The Play app has a private identity store and a transport that accepts only the per-install
+certificate and the exact HTTPS loopback endpoint. JVM tests cover mismatched keys,
+missing keys, wrong TLS peers, required IP SAN, no credential in the startup probe,
+and rejection of cleartext or redirected requests. The offline Android suite also exercises
+identity creation and reload in the app's no-backup directory. None of this changes the
+currently packaged OpenCode or enables TLS for production calls: launcher, client and
+reconnection still need to be migrated and re-tested with the new binaries. Don't replace
+the checked-in Play asset locks or ship these archives until that works on Android.
 
 This is also not a complete corresponding-source package for the compiled binaries.
 Bun v1.4.4 [statically links JavaScriptCore](https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md).

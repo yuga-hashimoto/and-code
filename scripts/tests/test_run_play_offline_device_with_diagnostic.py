@@ -361,7 +361,7 @@ class OfflineDeviceDiagnosticWrapperTest(unittest.TestCase):
         self.assertIn('200 OK', result.files['qemu-proot-health.txt'])
 
     def test_success_skips_diagnostic_and_cleans_marker(self):
-        result = self.run_wrapper(report='OK (12 tests)')
+        result = self.run_wrapper(report='OK (13 tests)')
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_marker_path_is_safe(result)

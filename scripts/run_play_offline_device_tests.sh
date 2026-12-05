@@ -137,7 +137,7 @@ for attempt in $(seq 1 60); do
 done
 if [ "$stable" -lt 10 ]; then echo 'No stable offline state' >&2; exit 1; fi
 adb_pinned shell am instrument -w -e class com.yugahashimoto.andcode.runtime.local.PlayOfflineInstallInstrumentedTest,com.yugahashimoto.andcode.runtime.local.PlayBundledAssetsInstrumentedTest,com.yugahashimoto.andcode.runtime.local.SafWorkspaceImporterInstrumentedTest,com.yugahashimoto.andcode.feature.report.AiContentReportDialogInstrumentedTest com.yugahashimoto.andcode.play.test/androidx.test.runner.AndroidJUnitRunner | tee "$result_dir/play-offline-instrumentation.txt"
-# Includes the Play-only scoped-storage test. Do not accept a partially run suite.
-if ! tr -d '\r' < "$result_dir/play-offline-instrumentation.txt" | grep -Fx 'OK (12 tests)' >/dev/null; then
-  die 'Expected all 12 Play offline instrumentation tests to pass.'
+# Includes Play-only storage and TLS identity tests. Do not accept a partially run suite.
+if ! tr -d '\r' < "$result_dir/play-offline-instrumentation.txt" | grep -Fx 'OK (13 tests)' >/dev/null; then
+  die 'Expected all 13 Play offline instrumentation tests to pass.'
 fi

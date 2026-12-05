@@ -159,7 +159,7 @@ class RunResult:
 
 
 class OfflineDeviceRunnerTest(unittest.TestCase):
-    def run_script(self, report='OK (12 tests)', serial='emulator-5554',
+    def run_script(self, report='OK (13 tests)', serial='emulator-5554',
                    network='none', qemu='1', page_size='16384',
                    preinstalled=None, disconnect_after=None,
                    discovery_fails=False, extra_emulator=None,
@@ -271,11 +271,11 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
         self.assertEqual('', result.other_logcat_state)
         self.assertEqual('', result.other_network_state)
 
-    def test_succeeds_only_when_all_twelve_instrumented_tests_pass(self):
-        for report in ('OK (12 tests)', 'OK (12 tests)\r', 'OK (11 tests)', 'OK (13 tests)', 'FAILURES!!!', 'OK (1 test)'):
+    def test_succeeds_only_when_all_thirteen_instrumented_tests_pass(self):
+        for report in ('OK (13 tests)', 'OK (13 tests)\r', 'OK (11 tests)', 'OK (12 tests)', 'OK (14 tests)', 'FAILURES!!!', 'OK (1 test)'):
             with self.subTest(report=report):
                 result = self.run_script(report=report)
-                if report.rstrip('\r') == 'OK (12 tests)':
+                if report.rstrip('\r') == 'OK (13 tests)':
                     self.assertEqual(0, result.returncode, result.stderr)
                 else:
                     self.assertNotEqual(0, result.returncode)

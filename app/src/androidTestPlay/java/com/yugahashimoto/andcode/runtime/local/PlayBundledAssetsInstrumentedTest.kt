@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.runtime.local
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.system.Os
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
@@ -12,10 +13,27 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.nio.file.Files
 import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class PlayBundledAssetsInstrumentedTest {
+    @Test
+    fun localTlsIdentityPersistsPrivatelyOnAndroid() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = Files.createTempDirectory(context.noBackupFilesDir.toPath(), "tls-test-").toFile()
+        try {
+            val identity = PlayLoopbackIdentityStore(directory).getOrCreate()
+            val reopened = checkNotNull(PlayLoopbackIdentityStore(directory).load())
+            assertEquals(identity.certificate, reopened.certificate)
+            assertEquals(identity.privateKeyFile, reopened.privateKeyFile)
+            assertEquals(0, Os.stat(identity.privateKeyFile.absolutePath).st_mode and GROUP_OR_OTHER_PERMISSIONS)
+            assertTrue(PlayLoopbackTls(identity.certificate, LOOPBACK_TEST_PORT).baseUrl.isHttps)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     @Suppress("DEPRECATION") // The int flags overload also runs below API 33.
     fun playDoesNotRequestOrMountBroadStorage() {
@@ -66,5 +84,11 @@ class PlayBundledAssetsInstrumentedTest {
                 assertEquals(expected, digest.digest().joinToString("") { "%02x".format(it) })
             }
         }
+    }
+
+    private companion object {
+        // The low six mode bits cover all read, write and execute bits for group/other.
+        const val GROUP_OR_OTHER_PERMISSIONS = 63
+        const val LOOPBACK_TEST_PORT = 4107
     }
 }
