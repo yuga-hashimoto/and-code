@@ -72,4 +72,18 @@ class DiffCapableTest {
             assertEquals(emptyList<Any>(), antigravity.vcsDiff("/workspace/project"))
             assertEquals(emptyList<Any>(), antigravity.sessionDiff("s1", "/workspace/project", null))
         }
+
+    /** Codex reads the same sandbox git, so it needs the same graceful non-repository fallback. */
+    @Test
+    fun `Codex's non-git fallback matches Claude Code's own`() =
+        runBlocking {
+            val codex = CodexTarget(CodexRuntime(folder.root, { null }))
+
+            val error = runCatching { codex.vcsInfo("/workspace/project") }.exceptionOrNull()
+
+            assertEquals(true, error?.message?.let { "git" in it.lowercase() && "not" in it.lowercase() })
+            assertEquals(emptyList<Any>(), codex.vcsStatus("/workspace/project"))
+            assertEquals(emptyList<Any>(), codex.vcsDiff("/workspace/project"))
+            assertEquals(emptyList<Any>(), codex.sessionDiff("s1", "/workspace/project", null))
+        }
 }

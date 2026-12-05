@@ -49,7 +49,10 @@ object AntigravitySandboxLauncher {
     ): List<String> =
         buildList {
             addAll(mounts(runtime, workspaceHostDir, workingDirectory))
-            add("/bin/sh")
+            // Debian 12 has a merged /usr: `/bin/sh` only reaches the real interpreter through the
+            // `/bin` -> `usr/bin` link, which a rootfs extracted by an older build may lack. Name
+            // the interpreter directly, as [DebianRootfsInstaller] does.
+            add("/usr/bin/sh")
             add("-c")
             add(script)
         }

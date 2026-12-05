@@ -123,7 +123,7 @@ class AntigravitySandboxLauncherTest {
 
             assertEquals("/workspace/and-code", workingDirectoryArg(command))
             assertTrue(command.contains("/tmp/ws:/workspace"))
-            assertTrue(command.takeLast(3) == listOf("/bin/sh", "-c", "git status --porcelain=v1"))
+            assertTrue(command.takeLast(3) == listOf("/usr/bin/sh", "-c", "git status --porcelain=v1"))
         } finally {
             rootfs.deleteRecursively()
         }

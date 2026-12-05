@@ -404,7 +404,14 @@ class CodexTarget(
         directory: String?,
         messageId: String?,
     ): List<OpenCodeFileChange> {
-        return vcsDiff(directory ?: WORKSPACE_ROOT, mode = "unified", context = 3)
+        // The callers name the chat's folder, but a direct caller may not: fall back to the thread's
+        // own cwd the way Claude Code and Antigravity use their session records, and only then to
+        // /workspace. A missing thread must not fail the diff, just leave it empty.
+        val dir =
+            directory
+                ?: runCatching { runtime.session(sessionId).directory }.getOrNull()
+                ?: WORKSPACE_ROOT
+        return vcsDiff(dir, mode = "unified", context = 3)
     }
 
     override suspend fun listWorkspaces(): List<WorkspaceRef> = listOf(WorkspaceRef("/workspace", "workspace", "/workspace"))
