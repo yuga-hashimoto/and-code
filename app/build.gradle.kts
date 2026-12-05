@@ -206,6 +206,14 @@ android {
             // android.util.Log is a stub on the unit test classpath and throws on every call.
             // Returning defaults instead lets tests exercise code that logs on its error paths.
             isReturnDefaultValues = true
+            // ClaudePermissionHookScriptTest runs a guest script from the assets: without this input,
+            // Gradle would keep an earlier result after the script changes.
+            all { test ->
+                test.inputs
+                    .dir("src/main/assets/scripts")
+                    .withPropertyName("guestScripts")
+                    .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            }
         }
     }
     lint {

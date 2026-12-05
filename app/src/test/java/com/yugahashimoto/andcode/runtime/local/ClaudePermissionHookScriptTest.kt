@@ -1,0 +1,101 @@
+package com.yugahashimoto.andcode.runtime.local
+
+import com.yugahashimoto.andcode.runtime.PermissionResponse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs the real Claude Code permission hook against a [ClaudePermissionBridge] in a temporary
+ * folder, so the label the approval card shows is checked end to end.
+ */
+class ClaudePermissionHookScriptTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    // Unit tests run from the module directory.
+    private val script = File("src/main/assets/scripts/and-code-claude-permission-hook.sh")
+
+    @Before
+    fun needsTheScriptAndJq() {
+        assertTrue("hook script not found at ${script.absolutePath}", script.isFile)
+        // Without jq the hook labels every call with the tool's name alone, so there is nothing to check.
+        assumeTrue("jq is not installed", runCatching { ProcessBuilder("jq", "--version").start().waitFor() == 0 }.getOrDefault(false))
+    }
+
+    @Test
+    fun `a described Bash call is labelled with its command, not its description`() {
+        val label =
+            labelFor("""{"tool_name":"Bash","tool_input":{"command":"rm -rf build && npm test","description":"Run the tests"}}""")
+
+        assertEquals("Bash: rm -rf build && npm test", label)
+    }
+
+    @Test
+    fun `a call without a command keeps its description`() {
+        val label = labelFor("""{"tool_name":"Task","tool_input":{"description":"Explore the repo","prompt":"look around"}}""")
+
+        assertEquals("Task: Explore the repo", label)
+    }
+
+    @Test
+    fun `a call with neither is labelled with the tool's name`() {
+        val tool = "mcp__chrome-devtools__evaluate_script"
+
+        assertEquals(tool, labelFor("""{"tool_name":"$tool","tool_input":{"function":"() => 1"}}"""))
+    }
+
+    /** Feeds [hookInput] to the hook, reads the request it writes, then rejects it so the hook exits. */
+    private fun labelFor(hookInput: String): String {
+        val bridgeDir = temporaryFolder.newFolder()
+        val bridge = ClaudePermissionBridge(bridgeDir)
+        val process =
+            ProcessBuilder("sh", script.absolutePath)
+                .redirectErrorStream(true)
+                .apply {
+                    environment()["ANDCODE_CLAUDE_BRIDGE"] = bridgeDir.absolutePath
+                    environment()["ANDCODE_PERMISSION_TIMEOUT_SEC"] = "$TIMEOUT_SECONDS"
+                }.start()
+        try {
+            try {
+                process.outputStream.use { it.write(hookInput.toByteArray()) }
+            } catch (e: IOException) {
+                fail("the hook stopped before reading its input ($e); it printed: ${outputAfterStopping(process)}")
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS)
+            var request = bridge.pollPending().firstOrNull()
+            while (request == null && System.nanoTime() < deadline) {
+                Thread.sleep(POLL_MILLIS)
+                request = bridge.pollPending().firstOrNull()
+            }
+            checkNotNull(request) { "the hook wrote no request; it printed: ${outputAfterStopping(process)}" }
+            bridge.respond(request.requestId, PermissionResponse.REJECT, remember = false)
+            val exited = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val output = if (exited) process.inputStream.bufferedReader().readText() else outputAfterStopping(process)
+            assertTrue("the hook did not exit after the answer; it printed: $output", exited)
+            assertTrue("the hook did not deny; it printed: $output", output.contains("\"deny\""))
+            return request.permissionLabel
+        } finally {
+            process.destroyForcibly()
+        }
+    }
+
+    /** Stops the hook and returns what it printed, for a failure message. */
+    private fun outputAfterStopping(process: Process): String {
+        process.destroyForcibly().waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        return process.inputStream.bufferedReader().readText()
+    }
+
+    private companion object {
+        const val TIMEOUT_SECONDS = 20L
+        const val POLL_MILLIS = 50L
+    }
+}
