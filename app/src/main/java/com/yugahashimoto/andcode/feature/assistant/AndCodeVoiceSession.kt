@@ -604,10 +604,13 @@ private fun VoiceAssistantSurface(
                             onClick = { onPermission(PermissionResponse.ONCE) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.allow_once)) }
-                        Button(
-                            onClick = { onPermission(PermissionResponse.ALWAYS) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.always_allow)) }
+                        // As on the approval card: offered only when the answer can keep something.
+                        if (request.canAlwaysAllow) {
+                            Button(
+                                onClick = { onPermission(PermissionResponse.ALWAYS) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(stringResource(R.string.always_allow)) }
+                        }
                     }
                 }
             }

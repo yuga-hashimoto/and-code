@@ -375,6 +375,12 @@ data class PermissionRequest(
     val permission: String,
     val patterns: List<String> = emptyList(),
     val metadata: Map<String, JsonElement> = emptyMap(),
+    /**
+     * Whether an "Always allow" answer can keep anything for this call. False when the runtime would
+     * approve it once whatever the user taps (Claude Code does so for a shell command that chains,
+     * pipes, redirects or runs other code), so the button is hidden rather than tapped for no effect.
+     */
+    val canAlwaysAllow: Boolean = true,
 )
 
 @Serializable
