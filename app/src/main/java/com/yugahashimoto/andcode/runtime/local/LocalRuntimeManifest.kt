@@ -13,6 +13,7 @@ data class LocalRuntimeManifest(
     @SerialName("alpineVersion") val alpineVersion: String,
     @SerialName("port") val port: Int,
     @SerialName("architectures") val architectures: Map<String, LocalRuntimeArchitecture>,
+    @SerialName("openCodeSource") val openCodeSource: String? = null,
 ) {
     fun architecture(abi: String): LocalRuntimeArchitecture =
         requireNotNull(architectures[abi]) { "Local runtime does not support ABI $abi" }
@@ -23,7 +24,17 @@ data class LocalRuntimeManifest(
         require(openCodeVersion.isNotBlank()) { "OpenCode version is missing" }
         require(port in 1024..65535) { "Invalid local OpenCode port: $port" }
         require(architectures.isNotEmpty()) { "Runtime manifest has no architectures" }
-        architectures.forEach { (abi, item) -> item.validate(abi) }
+        require(openCodeSource == null || openCodeSource == BUNDLED_TLS_SOURCE) { "Unsupported OpenCode source" }
+        architectures.forEach { (abi, item) ->
+            item.validate(abi)
+            if (openCodeSource == BUNDLED_TLS_SOURCE) {
+                requireNotNull(item.openCodeExecutableSha256) { "Missing pinned Play OpenCode executable digest for $abi" }
+            }
+        }
+    }
+
+    companion object {
+        const val BUNDLED_TLS_SOURCE = "andcode-source-tls-v1"
     }
 }
 
@@ -33,12 +44,16 @@ data class LocalRuntimeArchitecture(
     @SerialName("alpineSha256") val alpineSha256: String,
     @SerialName("openCodeUrl") val openCodeUrl: String,
     @SerialName("openCodeSha256") val openCodeSha256: String,
+    @SerialName("openCodeExecutableSha256") val openCodeExecutableSha256: String? = null,
 ) {
     fun validate(abi: String) {
         require(alpineUrl.startsWith("https://")) { "Alpine URL for $abi must use HTTPS" }
         require(openCodeUrl.startsWith("https://")) { "OpenCode URL for $abi must use HTTPS" }
         require(SHA256.matches(alpineSha256)) { "Invalid Alpine SHA-256 for $abi" }
         require(SHA256.matches(openCodeSha256)) { "Invalid OpenCode SHA-256 for $abi" }
+        require(openCodeExecutableSha256 == null || SHA256.matches(openCodeExecutableSha256)) {
+            "Invalid OpenCode executable SHA-256 for $abi"
+        }
     }
 
     companion object {

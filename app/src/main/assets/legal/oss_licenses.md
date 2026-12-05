@@ -76,7 +76,7 @@ installed and run.
 
 | Component | Source | License | Notes |
 |---|---|---|---|
-| OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | AndCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
+| OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | [MIT](THIRD_PARTY_LICENSES/MIT-OpenCode.txt), copyright (c) 2025 opencode | The experimental Play build includes the pinned unmodified release archive; AndCode is independent of the OpenCode project. Audit embedded dependency notices before distribution |
 | Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; AndCode does not fork or re-host it |
 | Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.13) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; AndCode does not fork or re-host it |
 
@@ -84,7 +84,8 @@ installed and run.
 
 | Component | Source | License | Notes |
 |---|---|---|---|
-| Alpine Linux minirootfs | `dl-cdn.alpinelinux.org` (version pinned in [`local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json), currently 3.24.1) | Each Alpine package keeps its own upstream license (mix of MIT, BSD, GPL, and others); see [alpinelinux.org](https://alpinelinux.org/) and each package's `APKINDEX`/`.PKGINFO` metadata | Used as the rootfs for OpenCode and Claude Code |
+| Alpine Linux minirootfs | `dl-cdn.alpinelinux.org` (version pinned in [`local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json), currently 3.24.1) | Each Alpine package keeps its own upstream license (mix of MIT, BSD, GPL, and others); see [alpinelinux.org](https://alpinelinux.org/) and each package's `APKINDEX`/`.PKGINFO` metadata | Used as the rootfs for OpenCode and Claude Code; the experimental Play build includes the unmodified archives as app assets |
+| Alpine mandatory runtime packages | Signed Alpine repository indexes and package archives pinned in [`runtime_tools/play-apk-cache.lock.json`](runtime_tools/play-apk-cache.lock.json) | Per-package license metadata and exact Alpine build recipes are listed in the [Play Alpine inventory](docs/play-store/ALPINE_PACKAGE_INVENTORY.md) | The experimental Play build includes these packages for offline setup. The inventory is not a complete corresponding-source distribution; source and notice obligations must be completed before publishing |
 | Debian Bookworm rootfs (bootstrap + packages) | Official Debian mirrors (`deb.debian.org`, `security.debian.org`), fetched via `apt` at setup time — see `DebianRootfsInstaller.kt` | Each Debian package keeps its own upstream license (mix of GPL, LGPL, MIT, BSD, and others); see [debian.org/legal](https://www.debian.org/legal/) | Used only for the Antigravity CLI, which requires glibc |
 
 ## Gradle / Android dependencies
@@ -115,7 +116,9 @@ claim that it is exhaustive — consult the generated file for the complete set.
 | Kotlin stdlib / Kotlin Gradle plugins | `2.0.21` | Apache License 2.0 — [kotlinlang.org](https://kotlinlang.org/) |
 | kotlinx.coroutines (Android, core, Play Services interop) | `1.9.0` | Apache License 2.0 — [github.com/Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
 | Koin (`koin-android`, `koin-androidx-compose`, `koin-core`) | `4.0.1` | Apache License 2.0 — [insert-koin.io](https://insert-koin.io/) |
-| **`com.alphacephei:vosk-android`** (wake-word speech recognition; bundles Kaldi) | `0.3.75` | Apache License 2.0 — [github.com/alphacep/vosk-api](https://github.com/alphacep/vosk-api) |
+| **`com.alphacephei:vosk-android`** (wake-word speech recognition; bundles Kaldi and ships `libvosk.so`) | `0.3.75` | Apache License 2.0 — [github.com/alphacep/vosk-api](https://github.com/alphacep/vosk-api) |
+| **`net.java.dev.jna:jna`** (Java Native Access; ships `libjnidispatch.so`, used by Vosk) | `5.18.1` | Dual-licensed LGPL-2.1-or-later or Apache License 2.0. This notice does not elect a license or assert that either option's obligations are complete; the Apache-2.0 text is bundled, and the LGPL-2.1 option still requires review — [github.com/java-native-access/jna](https://github.com/java-native-access/jna) |
+| **`androidx.graphics:graphics-path`** (ships `libandroidx.graphics.path.so`) | `1.0.1` | Apache License 2.0 — [developer.android.com/jetpack](https://developer.android.com/jetpack) |
 | Google Play Services (`play-services-basement`, `play-services-tasks`), Firebase Android SDK (BOM + Crashlytics/Installations/DataTransport client libraries), Google Tink, `com.google.android.odml:image`, Guava `listenablefuture`, Gson (transitive via Play Services) | `firebase-bom:34.17.0` and related, `tink-android:1.8.0`, `gson:2.8.9` | Apache License 2.0 for these client SDKs; the **Firebase Crashlytics service** they talk to is a proprietary Google service governed by the [Firebase Terms of Service](https://firebase.google.com/terms) (see [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)) |
 | AndroidX Test / Espresso, JUnit 4, MockWebServer, `kotlinx-coroutines-test` (test only, not shipped in a release APK) | various | Apache License 2.0 (AndroidX Test/Espresso, MockWebServer, coroutines-test) / Eclipse Public License 1.0 (JUnit 4 — [junit.org/junit4](https://junit.org/junit4/)) |
 

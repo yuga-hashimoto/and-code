@@ -153,6 +153,8 @@ import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
+import com.yugahashimoto.andcode.feature.report.AiContentReportDialog
+import com.yugahashimoto.andcode.feature.report.AiReportReason
 import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
 import com.yugahashimoto.andcode.feature.workspace.GitHubReference
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
@@ -175,10 +177,18 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
 /** What the long-press action sheet offers for one message: its id, its text to copy, and whether "Edit & resend" applies. */
+data class ChatAiReporting(
+    val hasGitHubAccount: Boolean,
+    val gitHubAccountName: String?,
+    val privateReportingEnabled: Boolean,
+    val onSubmit: suspend (AiReportReason, String) -> Result<Unit>,
+)
+
 private data class MessageActionTarget(
     val id: String,
     val text: String,
     val canEdit: Boolean,
+    val canReport: Boolean = false,
 )
 
 private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
@@ -273,6 +283,7 @@ fun ChatHomeScreen(
     onOpenRemoteSetup: () -> Unit,
     onRefreshCatalog: () -> Unit = {},
     onOpenProviderSettings: (() -> Unit)? = null,
+    aiReporting: ChatAiReporting? = null,
     onOpenDrawer: () -> Unit,
     subagents: List<SubagentInfo> = emptyList(),
     onSubagentClick: (String) -> Unit = {},
@@ -332,7 +343,6 @@ fun ChatHomeScreen(
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
     val timelineEntries = remember(state.messages) { groupConversationTimeline(state.messages) }
-    val clipboardManager = LocalClipboardManager.current
     val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
     var showSlashCommands by remember { mutableStateOf(false) }
@@ -601,7 +611,7 @@ fun ChatHomeScreen(
                                                         entry.message.id == lastUserMessageId,
                                             )
                                         is TimelineEntry.Body ->
-                                            MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
+                                            MessageActionTarget(entry.messageId, entry.part.text, canEdit = false, canReport = true)
                                         is TimelineEntry.Image -> null
                                         is TimelineEntry.Activity -> null
                                         is TimelineEntry.Todo -> null
@@ -965,37 +975,13 @@ fun ChatHomeScreen(
         ChatDiffDialog(state = patchDiff, onDismiss = onDismissPatchDiff)
     }
 
-    showActionSheet?.let { target ->
-        ModalBottomSheet(onDismissRequest = { showActionSheet = null }) {
-            Column(modifier = Modifier.padding(bottom = 32.dp)) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_copy)) },
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(target.text))
-                        haptics.perform(HapticEvent.TICK)
-                        showActionSheet = null
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_copy_markdown)) },
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(target.text))
-                        haptics.perform(HapticEvent.TICK)
-                        showActionSheet = null
-                    },
-                )
-                if (target.canEdit) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_edit_message)) },
-                        onClick = {
-                            onEditLastMessage()
-                            showActionSheet = null
-                        },
-                    )
-                }
-            }
-        }
-    }
+    MessageActions(
+        target = showActionSheet,
+        reporting = aiReporting,
+        onCopy = { haptics.perform(HapticEvent.TICK) },
+        onEdit = onEditLastMessage,
+        onDismiss = { showActionSheet = null },
+    )
 
     selectedImage?.let { source ->
         ChatImageViewerDialog(
@@ -2433,6 +2419,69 @@ private fun ChatHomeScreenCodexFastPreview() {
             onOpenLocalSetup = {},
             onOpenRemoteSetup = {},
             onOpenDrawer = {},
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActions(
+    target: MessageActionTarget?,
+    reporting: ChatAiReporting?,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var showAiContentReport by remember { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+    target?.let { target ->
+        ModalBottomSheet(onDismissRequest = onDismiss) {
+            Column(modifier = Modifier.padding(bottom = 32.dp)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_copy)) },
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(target.text))
+                        onCopy()
+                        onDismiss()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_copy_markdown)) },
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(target.text))
+                        onCopy()
+                        onDismiss()
+                    },
+                )
+                if (target.canEdit) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_edit_message)) },
+                        onClick = {
+                            onEdit()
+                            onDismiss()
+                        },
+                    )
+                }
+                if (target.canReport && reporting != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.ai_report_action)) },
+                        onClick = {
+                            onDismiss()
+                            showAiContentReport = true
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAiContentReport && reporting != null) {
+        AiContentReportDialog(
+            hasGitHubAccount = reporting.hasGitHubAccount,
+            gitHubAccountName = reporting.gitHubAccountName,
+            privateReportingEnabled = reporting.privateReportingEnabled,
+            onSubmit = reporting.onSubmit,
+            onDismiss = { showAiContentReport = false },
         )
     }
 }

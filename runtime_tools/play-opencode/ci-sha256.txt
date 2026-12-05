@@ -1,0 +1,5 @@
+d0651853f462479ec2ffe419c8d94288ac8e4880fa97003d88556bf5fbcfa690  models.json
+ee4ac6ad63045ee7594388c329feef82e62c64fc01504ac1dc8549384ef2b95d  opencode-linux-arm64-musl.tar.gz
+8776099093e2dcf2dad3d75af102537798371013d60a4ad0c8a68ae50f971b0f  opencode-linux-x64-musl.tar.gz
+a3d6396f310cb113605d2eb687c2cf720b8a42f1e7e566934b91911f6f20917c  opencode-linux-arm64-musl.tar.gz:opencode
+075f1104374184cef3ece8a6c52fe9636060eaeb4350cfbfcfa7bc1f312c5e9a  opencode-linux-x64-musl.tar.gz:opencode

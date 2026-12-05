@@ -45,29 +45,29 @@ class GitCloneRepository(
                 )
             val sanitizedUrl = url.trim().removeSuffix("/")
             val command =
-                listOf(
-                    runtime.commandSuite.proot.absolutePath,
-                    "--kill-on-exit",
-                    "--link2symlink",
-                    "-0",
-                    "-r",
-                    runtime.rootfs.absolutePath,
-                    "-b",
-                    "/dev",
-                    "-b",
-                    "/proc",
-                    "-b",
-                    "/sys",
-                    "-b",
-                    "/system",
-                    "-b",
-                    "${workspace.absolutePath}:/workspace",
-                    "-w",
-                    "/workspace",
-                    "/bin/sh",
-                    "-lc",
-                    "git clone --depth 1 ${shellQuote(sanitizedUrl)} ${shellQuote(target)}",
-                )
+                runtime.commandSuite.launcherArguments() +
+                    listOf(
+                        "--kill-on-exit",
+                        "--link2symlink",
+                        "-0",
+                        "-r",
+                        runtime.rootfs.absolutePath,
+                        "-b",
+                        "/dev",
+                        "-b",
+                        "/proc",
+                        "-b",
+                        "/sys",
+                        "-b",
+                        "/system",
+                        "-b",
+                        "${workspace.absolutePath}:/workspace",
+                        "-w",
+                        "/workspace",
+                        "/bin/sh",
+                        "-lc",
+                        "git clone --depth 1 ${shellQuote(sanitizedUrl)} ${shellQuote(target)}",
+                    )
             try {
                 val process =
                     ProcessBuilder(command)

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import com.yugahashimoto.andcode.BuildConfig
 import java.io.File
 
 /**
@@ -23,11 +24,10 @@ class DeviceStorageAccess(
     private val context: Context,
 ) {
     fun isGranted(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
-                PackageManager.PERMISSION_GRANTED
+        when {
+            !supportsRawPaths -> false
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Environment.isExternalStorageManager()
+            else -> context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
         }
 
     /** True when the grant lives on a settings screen instead of a runtime permission dialog. */
@@ -35,7 +35,7 @@ class DeviceStorageAccess(
 
     /** The runtime permissions to request on the releases that still use them. */
     fun runtimePermissions(): Array<String> =
-        if (needsSettingsScreen()) {
+        if (!supportsRawPaths || needsSettingsScreen()) {
             emptyArray()
         } else {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -68,5 +68,11 @@ class DeviceStorageAccess(
             sharedStorage = shared?.takeIf { it.isDirectory },
             volumes = volumes.takeIf { it.isDirectory },
         )
+    }
+
+    companion object {
+        /** Play opens a user-selected tree only long enough to copy it into app-private storage. */
+        val supportsRawPaths: Boolean
+            get() = BuildConfig.FLAVOR != "play"
     }
 }

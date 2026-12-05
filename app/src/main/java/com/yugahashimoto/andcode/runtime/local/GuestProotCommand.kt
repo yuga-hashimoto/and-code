@@ -15,7 +15,7 @@ internal fun prootCommandPrefix(
     workspace: File? = null,
 ): List<String> =
     buildList {
-        add(commandSuite.proot.absolutePath)
+        addAll(commandSuite.launcherArguments())
         add("--kill-on-exit")
         add("--link2symlink")
         add("-0")

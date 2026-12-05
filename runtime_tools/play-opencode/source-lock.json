@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "snapshots": {
+    "opencode": {
+      "repo": "anomalyco/opencode",
+      "commit": "f4e363c8295fa90a03dddc451882fffe8fbce357",
+      "sha256": "4fe1e51fba53e229bb50cab0065aa1def7306134f0ffa8bd4876b3db51bee0d0"
+    },
+    "models": {
+      "repo": "anomalyco/models.dev",
+      "commit": "96e6812f5219280f1f2b70b982a2af4bfda631c7",
+      "sha256": "f4b90d28a151806675101ff87e8e381a25e12d56bc381e9405532adc2bb83197"
+    },
+    "bun": {
+      "repo": "oven-sh/bun",
+      "commit": "38afee6c84fcf48c0edb2466aa4b27d287a59c30",
+      "sha256": "64c0d268a6fa9f5e6e5ac40761dacb6b0825b2092f02cd07d772a9018f39e520"
+    }
+  },
+  "webkit": {
+    "repo": "oven-sh/WebKit",
+    "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+    "tree": "26b64acb953715409b4b484443baec30789eee75"
+  }
+}

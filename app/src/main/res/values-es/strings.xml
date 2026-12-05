@@ -72,6 +72,8 @@
     <string name="diff_unavailable">Diferencias no disponibles: este espacio de trabajo no es un repositorio Git</string>
     <string name="workspace_folder_label">Carpeta de trabajo</string>
     <string name="workspace_import_folder">Importar carpeta…</string>
+    <string name="workspace_import_private_copy_hint">Se importa una copia independiente. Los cambios no afectarán a la carpeta original.</string>
+    <string name="workspace_import_failed">No se pudo importar la carpeta seleccionada.</string>
     <string name="workspace_clone_github">Clonar desde GitHub…</string>
     <string name="workspace_clone_title">Clonar un repositorio de GitHub</string>
     <string name="workspace_clone_url_label">URL del repositorio</string>

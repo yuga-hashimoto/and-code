@@ -37,6 +37,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
+import com.yugahashimoto.andcode.runtime.local.flavorOpenCodeSecurity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,6 +106,7 @@ val appModule =
             LocalRuntimeProcessLauncher(
                 runtimeDirectory = runtimeDirectory,
                 portProbe = LocalRuntimeManager::defaultPortProbe,
+                openCodeSecurity = flavorOpenCodeSecurity(androidContext(), Build.SUPPORTED_ABIS.firstOrNull().orEmpty()),
                 githubToken = { settings.githubToken },
                 beforeStart = { installed ->
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
@@ -169,12 +171,13 @@ val appModule =
                     releaseClient = LocalRuntimeReleaseClient(httpClient),
                     updater = updater,
                 )
+            val openCodeSecurity = flavorOpenCodeSecurity(androidContext(), abi)
             LocalRuntimeManager(
                 runtimeDirectory = runtimeDirectory,
                 abi = abi,
                 installer = get(),
                 processLauncher = get(),
-                updateEngine = updateEngine,
+                updateEngine = updateEngine.takeIf { openCodeSecurity == null },
                 messages = get(),
             )
         }

@@ -72,6 +72,8 @@
     <string name="diff_unavailable">差分は利用できません — このワークスペースは Git リポジトリではありません</string>
     <string name="workspace_folder_label">作業フォルダ</string>
     <string name="workspace_import_folder">フォルダをインポート…</string>
+    <string name="workspace_import_private_copy_hint">アプリ内に別のコピーを作ります。編集しても元のフォルダには反映されません。</string>
+    <string name="workspace_import_failed">選択したフォルダをインポートできませんでした。</string>
     <string name="workspace_clone_github">GitHubからClone…</string>
     <string name="workspace_clone_title">GitHubリポジトリをClone</string>
     <string name="workspace_clone_url_label">リポジトリURL</string>

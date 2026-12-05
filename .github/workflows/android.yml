@@ -61,7 +61,22 @@ jobs:
           key: and-code-runtime-${{ runner.os }}-${{ hashFiles('runtime_tools/termux_assets.lock.json', 'runtime_tools/termux_assets.py', 'scripts/prepare_android_runtime_*.py') }}
 
       - name: Lint
-        run: ./gradlew :app:lintGithubDebug
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if ./gradlew --console=plain :app:lintGithubDebug 2>&1 | tee "$log"; then
+            exit 0
+          else
+            status=$?
+          fi
+          if grep -Fq "Could not resolve plugin artifact 'com.google.devtools.ksp:" "$log" ||
+             grep -Fq "could not resolve plugin artifact 'com.google.devtools.ksp:" "$log"; then
+            echo "::warning::KSP plugin resolution failed; retrying lint once with refreshed dependencies."
+            ./gradlew --console=plain --refresh-dependencies :app:lintGithubDebug
+          else
+            exit "$status"
+          fi
 
   test-and-build:
     runs-on: ubuntu-latest

@@ -294,29 +294,29 @@ object ClaudeCodeInstaller {
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
         val process =
             ProcessBuilder(
-                listOf(
-                    suite.proot.absolutePath,
-                    "--kill-on-exit",
-                    "--link2symlink",
-                    "-0",
-                    "-r",
-                    rootfs.absolutePath,
-                    "-b",
-                    "/dev",
-                    "-b",
-                    "/proc",
-                    "-b",
-                    "/sys",
-                    "-b",
-                    "/system",
-                    "-w",
-                    "/root",
-                    // Deliberately not a login shell: /etc/profile.d narrows PATH to the OpenCode
-                    // set, and apk would then be unreachable.
-                    "/bin/sh",
-                    "-c",
-                    script,
-                ),
+                suite.launcherArguments() +
+                    listOf(
+                        "--kill-on-exit",
+                        "--link2symlink",
+                        "-0",
+                        "-r",
+                        rootfs.absolutePath,
+                        "-b",
+                        "/dev",
+                        "-b",
+                        "/proc",
+                        "-b",
+                        "/sys",
+                        "-b",
+                        "/system",
+                        "-w",
+                        "/root",
+                        // Deliberately not a login shell: /etc/profile.d narrows PATH to the OpenCode
+                        // set, and apk would then be unreachable.
+                        "/bin/sh",
+                        "-c",
+                        script,
+                    ),
             ).redirectErrorStream(true)
                 .redirectOutput(
                     if (append) ProcessBuilder.Redirect.appendTo(log) else ProcessBuilder.Redirect.to(log),

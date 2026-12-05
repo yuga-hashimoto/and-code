@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.runtime.local
 
 import android.content.Context
 import android.system.Os
+import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.Dispatchers
@@ -14,13 +15,13 @@ import org.json.JSONObject
 import java.io.File
 
 class LocalRuntimeInstaller(
-    private val context: Context,
-    private val runtimeDirectory: File,
-    private val abi: String,
+    internal val context: Context,
+    internal val runtimeDirectory: File,
+    internal val abi: String,
     private val httpClient: OkHttpClient = OkHttpClient(),
-    private val manifestReader: LocalRuntimeManifestReader = LocalRuntimeManifestReader(context),
+    internal val manifestReader: LocalRuntimeManifestReader = LocalRuntimeManifestReader(context),
     private val downloader: VerifiedRuntimeDownloader = VerifiedRuntimeDownloader(httpClient),
-    private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
+    internal val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
     /**
      * The user's own addition to the shared agent context, read when the files are written.
      *
@@ -29,7 +30,7 @@ class LocalRuntimeInstaller(
      */
     private val userAgentInstructions: () -> String = { "" },
 ) {
-    private val json: Json =
+    internal val json: Json =
         Json {
             ignoreUnknownKeys = true
             isLenient = true
@@ -104,27 +105,49 @@ class LocalRuntimeInstaller(
 
             try {
                 val alpineArchive = File(cache, "alpine-${manifest.alpineVersion}-$abi.tar.gz")
-                download(
-                    architecture.alpineUrl,
-                    alpineArchive,
-                    architecture.alpineSha256,
-                    0.05f,
-                    0.22f,
-                    context.getString(R.string.install_step_downloading_alpine),
-                    onShared,
-                )
+                if (BuildConfig.FLAVOR == "play") {
+                    val label = context.getString(R.string.install_step_preparing_bundled_alpine)
+                    onShared(0.05f, label)
+                    BundledRuntimeArchive.copyVerified(
+                        openAsset = { context.assets.open("play-runtime/$abi/alpine.tgz") },
+                        destination = alpineArchive,
+                        expectedSha256 = architecture.alpineSha256,
+                    )
+                    onShared(0.22f, label)
+                } else {
+                    download(
+                        architecture.alpineUrl,
+                        alpineArchive,
+                        architecture.alpineSha256,
+                        0.05f,
+                        0.22f,
+                        context.getString(R.string.install_step_downloading_alpine),
+                        onShared,
+                    )
+                }
                 val withOpenCode = LocalAgent.OPEN_CODE in requestedAgents
                 val openCodeArchive =
                     File(cache, "opencode-${manifest.openCodeVersion}-$abi.tar.gz").takeIf { withOpenCode }?.also { archive ->
-                        download(
-                            architecture.openCodeUrl,
-                            archive,
-                            architecture.openCodeSha256,
-                            0.24f,
-                            0.72f,
-                            context.getString(R.string.install_step_downloading_opencode),
-                            onShared,
-                        )
+                        if (BuildConfig.FLAVOR == "play") {
+                            val label = context.getString(R.string.install_step_preparing_bundled_opencode)
+                            onShared(0.24f, label)
+                            BundledRuntimeArchive.copyVerified(
+                                openAsset = { context.assets.open("play-runtime/$abi/opencode.tgz") },
+                                destination = archive,
+                                expectedSha256 = architecture.openCodeSha256,
+                            )
+                            onShared(0.72f, label)
+                        } else {
+                            download(
+                                architecture.openCodeUrl,
+                                archive,
+                                architecture.openCodeSha256,
+                                0.24f,
+                                0.72f,
+                                context.getString(R.string.install_step_downloading_opencode),
+                                onShared,
+                            )
+                        }
                     }
 
                 val rootfs = File(staging, "rootfs").apply { mkdirs() }
@@ -192,16 +215,21 @@ class LocalRuntimeInstaller(
                         },
                     ),
                 )
-                installPackages(
-                    rootfs = rootfs,
-                    suite = commandSuite,
-                    packages =
-                        if (includeFullDevelopmentTools) {
-                            REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
-                        } else {
-                            REQUIRED_RUNTIME_PACKAGES
-                        },
-                )
+                if (BuildConfig.FLAVOR == "play") {
+                    installPackages(rootfs, commandSuite, REQUIRED_RUNTIME_PACKAGES, bundled = true)
+                    if (includeFullDevelopmentTools) installPackages(rootfs, commandSuite, OPTIONAL_DEVELOPMENT_PACKAGES)
+                } else {
+                    installPackages(
+                        rootfs = rootfs,
+                        suite = commandSuite,
+                        packages =
+                            if (includeFullDevelopmentTools) {
+                                REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
+                            } else {
+                                REQUIRED_RUNTIME_PACKAGES
+                            },
+                    )
+                }
                 if (LocalAgent.CLAUDE_CODE in requestedAgents) {
                     onClaude(0.93f, context.getString(R.string.install_step_installing_claude_code))
                     ClaudeCodeInstaller.installInto(rootfs, commandSuite, runtimeDirectory)
@@ -401,7 +429,7 @@ class LocalRuntimeInstaller(
         return AntigravityInstaller(runtimeDirectory, downloader).installInto(rootfs, onProgress, release)
     }
 
-    private fun extractOpenCode(
+    internal fun extractOpenCode(
         archive: File,
         staging: File,
         rootfs: File,
@@ -462,36 +490,51 @@ class LocalRuntimeInstaller(
         rootfs: File,
         suite: EmbeddedCommandSuite.Paths,
         packages: List<String>,
+        bundled: Boolean = false,
     ) {
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
-        val apkCache = File(runtimeDirectory, "cache/apk").apply { mkdirs() }
+        val apkCache =
+            if (bundled) {
+                val hashes = context.assets.open("play-runtime/apk-cache-hashes.json").bufferedReader().use { it.readText() }
+                File(runtimeDirectory, "cache/play-apk-$abi").also {
+                    PlayApkCache.prepare(
+                        openAsset = { context.assets.open("play-runtime/$abi/apk-cache.tgz") },
+                        expectedSha256 = JSONObject(hashes).getString(abi),
+                        destination = it,
+                    )
+                }
+            } else {
+                File(runtimeDirectory, "cache/apk").apply { mkdirs() }
+            }
         File(rootfs, "var/cache/apk").mkdirs()
         val command =
-            listOf(
-                suite.proot.absolutePath,
-                "--kill-on-exit",
-                "--link2symlink",
-                "-0",
-                "-r",
-                rootfs.absolutePath,
-                "-b",
-                "/dev",
-                "-b",
-                "/proc",
-                "-b",
-                "/sys",
-                "-b",
-                "/system",
-                "-b",
-                "${apkCache.absolutePath}:/var/cache/apk",
-                "-w",
-                "/root",
-                "/bin/sh",
-                "-lc",
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
-                    "/sbin/apk --cache-dir /var/cache/apk add ${packages.joinToString(" ")} && " +
-                    "/usr/sbin/update-ca-certificates",
-            )
+            suite.launcherArguments() +
+                listOf(
+                    "--kill-on-exit",
+                    "--link2symlink",
+                    "-0",
+                    "-r",
+                    rootfs.absolutePath,
+                    "-b",
+                    "/dev",
+                    "-b",
+                    "/proc",
+                    "-b",
+                    "/sys",
+                    "-b",
+                    "/system",
+                    "-b",
+                    "${apkCache.absolutePath}:/var/cache/apk",
+                    "-w",
+                    "/root",
+                    "/bin/sh",
+                    "-lc",
+                    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
+                        "/sbin/apk ${if (bundled) "--no-network " else ""}--cache-dir /var/cache/apk add ${packages.joinToString(
+                            " ",
+                        )} && " +
+                        "/usr/sbin/update-ca-certificates",
+                )
         val installLog =
             File(runtimeDirectory, "logs/tool-install.log").apply {
                 parentFile?.mkdirs()

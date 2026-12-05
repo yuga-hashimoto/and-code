@@ -58,7 +58,7 @@ object ClaudeSandboxLauncher {
         workingDirectory: String,
     ): List<String> =
         buildList {
-            add(runtime.commandSuite.proot.absolutePath)
+            addAll(runtime.commandSuite.launcherArguments())
             add("--kill-on-exit")
             add("--link2symlink")
             add("-0")

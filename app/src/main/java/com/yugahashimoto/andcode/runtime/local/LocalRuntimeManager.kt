@@ -67,12 +67,18 @@ class LocalRuntimeManager(
     private val systemPrompt: () -> String? = { null },
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
 ) {
+    internal val openCodeSecurity: LocalOpenCodeSecurity? get() = processLauncher?.openCodeSecurity
+
     private val json: Json =
         Json {
             ignoreUnknownKeys = true
             isLenient = true
             encodeDefaults = true
         }
+
+    @Volatile
+    private var authenticatedPort: Int? = null
+
     private val operationMutex = Mutex()
     private val mutableState = MutableStateFlow(computeStatus())
     val state: StateFlow<LocalRuntimeStatus> = mutableState.asStateFlow()
@@ -100,10 +106,15 @@ class LocalRuntimeManager(
      */
     fun localServerPassword(): String? = readMetadata()?.let { LocalServerAuth.password(runtimeDirectory) }
 
-    fun isHealthy(): Boolean = installedPort()?.let(portProbe) == true
+    fun isHealthy(): Boolean = installedPort()?.let(::endpointReady) == true
+
+    private fun endpointReady(port: Int): Boolean = openCodeSecurity?.ready(port) ?: portProbe(port)
 
     fun setOnExit(callback: ((Int?, Long?, Long) -> Unit)?) {
-        processLauncher?.setOnExit(callback)
+        processLauncher?.setOnExit { code, pid, uptime ->
+            authenticatedPort = null
+            callback?.invoke(code, pid, uptime)
+        }
     }
 
     fun lastExitCode(): Int? = processLauncher?.exitRecord()?.first
@@ -161,12 +172,17 @@ class LocalRuntimeManager(
             // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
             // live process that missed a probe is busy, and stopping it here would end whatever it
             // was busy with.
-            if (portProbe(metadata.port) || processAlive()) {
+            if (withContext(Dispatchers.IO) { endpointReady(metadata.port) } || (openCodeSecurity == null && processAlive())) {
+                authenticatedPort = metadata.port
                 return@withLock Result.success(
                     LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
                 )
             }
-            withContext(Dispatchers.IO) { processLauncher?.stop() }
+            if (openCodeSecurity != null && processAlive()) {
+                authenticatedPort = null
+                return@withLock Result.failure(IllegalStateException("OpenCode is running without a verified TLS connection"))
+            }
+            if (openCodeSecurity == null) withContext(Dispatchers.IO) { processLauncher?.stop() }
             startLocked()
         }
 
@@ -174,6 +190,7 @@ class LocalRuntimeManager(
         operationMutex.withLock {
             runCatching {
                 withContext(Dispatchers.IO) { processLauncher?.stop() }
+                authenticatedPort = null
                 val metadata = readMetadata() ?: error("Local runtime metadata is missing")
                 LocalRuntimeStatus.Stopped(metadata.version, metadata.port).also { mutableState.value = it }
             }.onFailure { error ->
@@ -195,6 +212,7 @@ class LocalRuntimeManager(
                         }
                     }
                 }
+                authenticatedPort = null
                 mutableLastOperation.value = null
                 LocalRuntimeStatus.NotInstalled.also { mutableState.value = it }
             }.onFailure { error ->
@@ -347,7 +365,7 @@ class LocalRuntimeManager(
 
         if (check is LocalRuntimeUpdateCheck.UpToDate) {
             val ready =
-                if (portProbe(current.port)) {
+                if (endpointReady(current.port)) {
                     LocalRuntimeStatus.Ready(current.version, current.port)
                         .also { mutableState.value = it }
                 } else {
@@ -522,7 +540,7 @@ class LocalRuntimeManager(
 
     private fun restoreStateBeforeMutation(metadata: LocalRuntimeMetadata) {
         mutableState.value =
-            if (portProbe(metadata.port)) {
+            if (endpointReady(metadata.port)) {
                 LocalRuntimeStatus.Ready(metadata.version, metadata.port)
             } else {
                 LocalRuntimeStatus.Stopped(metadata.version, metadata.port)
@@ -596,11 +614,27 @@ class LocalRuntimeManager(
             runCatching { installer?.provisionGuestCapabilitiesForExistingInstall() }
             // Before the server starts, so its first turn already reads the selected preset.
             applyOpenCodeSystemPrompt(installed.rootfs, systemPrompt())
-            if (!portProbe(installed.metadata.port)) launcher.start(installed)
+            val active =
+                if (endpointReady(installed.metadata.port)) {
+                    installed
+                } else {
+                    val runtime =
+                        if (openCodeSecurity == null) {
+                            installed
+                        } else {
+                            check(!processAlive() && !portProbe(installed.metadata.port)) {
+                                "Cannot start pinned OpenCode while its port is occupied"
+                            }
+                            checkNotNull(installer).migrateBundledOpenCode(installed)
+                        }
+                    launcher.start(runtime)
+                    runtime
+                }
+            authenticatedPort = active.metadata.port
             val ready =
                 LocalRuntimeStatus.Ready(
-                    installed.metadata.version,
-                    installed.metadata.port,
+                    active.metadata.version,
+                    active.metadata.port,
                 )
             mutableState.value = ready
             ready
@@ -626,6 +660,15 @@ class LocalRuntimeManager(
         }
         if (metadata.version.isBlank() || metadata.port !in 1..65535) {
             return LocalRuntimeStatus.Broken("Runtime metadata contains invalid values")
+        }
+        if (openCodeSecurity != null) {
+            // status() is called from UI code. Only a launch or reconnect verified off-main can
+            // establish Ready. A cheap TCP probe only invalidates it; it cannot establish it.
+            if (authenticatedPort == metadata.port && portProbe(metadata.port)) {
+                return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+            }
+            authenticatedPort = null
+            return LocalRuntimeStatus.Stopped(metadata.version, metadata.port)
         }
         if (portProbe(metadata.port)) return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
         // A missed probe is not proof of death. Our own child process is: if it is still running,

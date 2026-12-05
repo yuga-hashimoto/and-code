@@ -72,6 +72,8 @@
     <string name="diff_unavailable">Diff unavailable — this workspace isn\'t a Git repository</string>
     <string name="workspace_folder_label">Working folder</string>
     <string name="workspace_import_folder">Import folder…</string>
+    <string name="workspace_import_private_copy_hint">Imports a separate copy. Edits will not update the original folder.</string>
+    <string name="workspace_import_failed">Could not import the selected folder.</string>
     <string name="workspace_clone_github">Clone from GitHub…</string>
     <string name="workspace_clone_title">Clone a GitHub repository</string>
     <string name="workspace_clone_url_label">Repository URL</string>

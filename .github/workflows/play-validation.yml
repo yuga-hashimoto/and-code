@@ -1,0 +1,531 @@
+name: Experimental Play validation
+
+# This verifies the experimental variant; passing does not imply Play policy approval.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  research-opencode-source-rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rebuild both candidate archives twice from fixed sources
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock
+  private-report-receiver:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/play-report-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run check:deploy
+      - run: npm run test:integration
+
+  research-loader32-x86-4k:
+    # Exercise the exact APK that passed the Play artifact audits.
+    needs: [validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test research tools and build the aligned loaders
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_proot_loader32_research.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
+          python3 scripts/prepare_play_proot_loader32.py \
+            --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
+          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang" \
+            -static -nostdlib -Wl,--build-id=none,-e,_start \
+            scripts/tests/fixtures/proot_loader32_x86.S -o build/play-loader32-research/guest32
+      - name: Download the Play debug APK from the same workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: play-loader32-verified-debug-apk
+          path: app/build/outputs/apk/play/debug
+      - name: Verify the downloaded APK
+        working-directory: app/build/outputs/apk/play/debug
+        run: sha256sum -c app-play-debug.apk.sha256
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compare original and rebuilt 32-bit PRoot loaders
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory 4096
+          script: bash scripts/run_play_proot_loader32_research.sh
+      - name: Save loader research diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-loader32-research-failure
+          path: ${{ runner.temp }}/loader32-research-logcat.txt
+          if-no-files-found: ignore
+
+  research-loader32-arm-4k:
+    # Reuse the exact Linux-built Play binaries checked against the release hash lock.
+    # Do not accept a separately packaged macOS variant as the shipped payload.
+    needs: [validate]
+    # Experimental and unverified: GitHub's arm64 macOS runners have no nested
+    # virtualization, and Apple Silicon does not execute AArch32, so
+    # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 28 arm64
+    # image under explicit, unverified software TCG on a genuine ARM64 host
+    # instead. The runner starts the disposable emulator itself so it can watch
+    # the process group and log, then the research command proves real AArch32
+    # execution before comparing both PRoot loaders and fails closed when the
+    # host, TCG opt-in, AArch32 prerequisite, or probe is unavailable.
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+      PLAY_LOADER32_ARM_ACCEL: tcg
+      PLAY_LOADER32_ARM_ADB_TIMEOUT_SECONDS: '120'
+      PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS: '900'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Android Emulator, platform-tools, and API 28 ARM64 image
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            echo '::error::sdkmanager is unavailable on this runner.' >&2
+            exit 1
+          fi
+          "$sdkmanager" --install 'emulator' 'platform-tools' \
+            'system-images;android-28;default;arm64-v8a'
+          printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Create the disposable API 28 ARM64 AVD
+        run: |
+          set -euo pipefail
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$avdmanager" ]; then
+            echo '::error::avdmanager is unavailable on this runner.' >&2
+            exit 1
+          fi
+          printf 'no\n' | "$avdmanager" create avd --force --name test \
+            --package 'system-images;android-28;default;arm64-v8a' \
+            --device pixel_2
+      - name: Verify ARM64 host and software TCG support
+        run: |
+          set -euo pipefail
+          host_arch="$(uname -m)"
+          if [ "$host_arch" != arm64 ]; then
+            printf '::error::This research job requires a native ARM64 host (got: %s)\n' "$host_arch" >&2
+            exit 1
+          fi
+          : "${ANDROID_HOME:?ANDROID_HOME is not set on this runner}"
+          if [ "${ANDROID_I_WANT_MY_TCG:-}" != yes ]; then
+            echo '::error::ANDROID_I_WANT_MY_TCG=yes is required for explicit software emulation.' >&2
+            exit 1
+          fi
+          emulator="$ANDROID_HOME/emulator/emulator"
+          if [ ! -x "$emulator" ]; then
+            printf '::error::Android Emulator is unavailable at %s\n' "$emulator" >&2
+            exit 1
+          fi
+          "$emulator" -version
+          if ! accel_help="$("$emulator" -help-accel 2>&1)"; then
+            printf '%s\n' "$accel_help" >&2
+            echo '::error::Android Emulator acceleration help failed.' >&2
+            exit 1
+          fi
+          printf '%s\n' "$accel_help"
+          if ! printf '%s\n' "$accel_help" | grep -Fq 'ANDROID_I_WANT_MY_TCG=yes'; then
+            echo '::error::The installed Android Emulator does not document the explicit TCG opt-in.' >&2
+            exit 1
+          fi
+          hv="$(sysctl -n kern.hv_support 2>/dev/null || true)"
+          printf 'kern.hv_support=%s (informational; this job uses TCG)\n' "${hv:-unknown}"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test research tools and build the aligned ARM32 loaders and guest
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_arm32_probe.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_proot_loader32_arm_research.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_arm32_emulator.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
+          python3 scripts/prepare_play_proot_loader32.py \
+            --ndk "$ANDROID_HOME/ndk/28.2.13676358" --output build/play-loader32-research
+          "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi26-clang" \
+            -static -nostdlib \
+            -Wl,--build-id=none,-e,_start,-z,max-page-size=16384,-z,common-page-size=16384 \
+            scripts/tests/fixtures/proot_loader32_arm.S -o build/play-loader32-research/guest32-arm
+          python3 scripts/check_play_arm32_probe.py \
+            --candidate build/play-loader32-research/arm64-v8a/libopencode_android_proot_loader32.so \
+            --guest build/play-loader32-research/guest32-arm
+      - name: Download the verified probe built from the Linux Play APK
+        uses: actions/download-artifact@v4
+        with:
+          name: play-arm32-verified-probe
+          path: build/play-loader32-research
+      - name: Check the probe checksum before starting the emulator
+        working-directory: build/play-loader32-research
+        run: shasum -a 256 -c probe-arm64.sha256
+      - name: Check ARM32 loader research runner syntax
+        run: bash -n scripts/run_play_proot_loader32_arm_research.sh
+      # Software TCG boot is slower than HVF. The runner proves AArch32 execution
+      # before comparing both loaders and bounds every device execution with a
+      # timeout. The step timeout is the outer bound even if the runner itself
+      # fails before it can enforce its own boot/cleanup deadlines.
+      - name: Boot unverified TCG emulator and compare both ARM32 PRoot loaders
+        timeout-minutes: 120
+        env:
+          PLAY_ARM32_AVD: test
+          PLAY_ARM32_SERIAL: emulator-5554
+          PLAY_ARM32_BOOT_TIMEOUT_SECONDS: '2400'
+          PLAY_LOADER32_ARM_APK: build/play-loader32-research/probe-arm64.apk
+          PLAY_ARM32_ADB_TIMEOUT_SECONDS: '60'
+        run: |
+          bash scripts/run_play_arm32_emulator.sh -- \
+            bash scripts/run_play_proot_loader32_arm_research.sh
+      - name: Save ARM32 loader research diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-loader32-arm-research-failure
+          path: |
+            ${{ runner.temp }}/loader32-arm-emulator.log
+            ${{ runner.temp }}/loader32-arm-emulator-experiment.txt
+            ${{ runner.temp }}/loader32-arm-research-logcat.txt
+            ${{ runner.temp }}/loader32-arm-research.txt
+            ${{ runner.temp }}/loader32-arm-install.txt
+            ${{ runner.temp }}/loader32-arm-prereq.txt
+            ${{ runner.temp }}/loader32-arm-original.txt
+            ${{ runner.temp }}/loader32-arm-candidate.txt
+            ${{ runner.temp }}/loader32-arm-shipped.so
+          if-no-files-found: ignore
+
+  validate:
+    needs: [offline-runtime-x86-16k]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Require both x86_64 16 KB device tests
+        if: needs.offline-runtime-x86-16k.result != 'success'
+        run: |
+          echo 'Both x86_64 16 KB device tests must pass before emulated guest ELF can be accepted.' >&2
+          exit 1
+      - uses: actions/checkout@v4
+      - name: Build and verify the pinned Play OpenCode archives locally
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock --retain-verified-output
+          echo "AND_CODE_PLAY_OPENCODE_SOURCE_DIR=$GITHUB_WORKSPACE/build/play-opencode-repro/verified" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
+      - name: Cache hash-verified QEMU build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-qemu-downloads
+          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
+      - name: Test bundled runtime asset verification
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_runtime_assets.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_verify_play_opencode_rebuild.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_opencode_sources.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_apk_cache.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_alpine_sources.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_qemu_experiment.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_qemu_native_libs.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_patchelf.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_guest_elf_alignment.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_tests.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_offline_device_with_diagnostic.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_run_play_qemu_experiment.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_generate_play_apk_inventory.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_native_sources.py'
+          python3 scripts/generate_play_apk_inventory.py --check
+      - name: Install pinned NDK for the Play PRoot loaders
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"'
+      - name: Static analysis, tests, lint, APK and AAB
+        env:
+          GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
+        run: |
+          if [ -z "$GITHUB_CLIENT_ID" ]; then
+            echo '::warning::AND_CODE_GITHUB_CLIENT_ID is not set; GitHub sign-in and AI reports are unavailable in these artifacts.'
+          fi
+          # Concurrent Kotlin compilation of several flavors exhausted the hosted runner's heap.
+          ./gradlew --max-workers=1 --no-parallel detektPlaySources spotlessCheck \
+            :app:assemblePlayDebug :app:assemblePlayRelease :app:bundlePlayRelease \
+            :app:testPlayDebugUnitTest :app:lintPlayDebug \
+            :app:testGithubDebugUnitTest :app:testFdroidDebugUnitTest \
+            :app:assemblePlayDebugAndroidTest :app:assembleGithubDebugAndroidTest :app:assembleFdroidDebugAndroidTest
+      - name: Verify Play-only instrumented test isolation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          for flavor in ('play', 'github', 'fdroid'):
+              apk = Path(f'app/build/outputs/apk/androidTest/{flavor}/debug/app-{flavor}-debug-androidTest.apk')
+              with ZipFile(apk) as archive:
+                  dex_files = [archive.read(name) for name in archive.namelist() if name.endswith('.dex')]
+                  for test in (b'PlayBundledAssetsInstrumentedTest', b'PlayOfflineInstallInstrumentedTest'):
+                      found = any(test in dex for dex in dex_files)
+                      assert found == (flavor == 'play'), (flavor, test, found)
+          PY
+      - name: Inspect merged Play manifest
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = 'app/build/intermediates/merged_manifests/playDebug/processPlayDebugManifest/AndroidManifest.xml'
+          root = ET.parse(path).getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert root.attrib['package'] == 'com.yugahashimoto.andcode.play'
+          assert int(root.find('uses-sdk').attrib[android + 'targetSdkVersion']) >= 36
+          broad_storage = {
+              'android.permission.MANAGE_EXTERNAL_STORAGE',
+              'android.permission.READ_EXTERNAL_STORAGE',
+              'android.permission.WRITE_EXTERNAL_STORAGE',
+          }
+          requested = {
+              node.get(android + 'name') for node in root
+              if node.tag.startswith('uses-permission')
+          }
+          assert not (broad_storage & requested), broad_storage & requested
+          assert android + 'requestLegacyExternalStorage' not in root.find('application').attrib
+          PY
+          unzip -p app/build/outputs/apk/play/debug/app-play-debug.apk assets/local-runtime-manifest.json | python3 -c 'import json, sys; assert json.load(sys.stdin)["port"] == 4107'
+          unzip -Z1 app/build/outputs/apk/play/debug/app-play-debug.apk > "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/arm64-v8a/alpine.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/x86_64/alpine.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/arm64-v8a/opencode.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/x86_64/opencode.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/arm64-v8a/apk-cache.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          grep -Fx 'assets/play-runtime/x86_64/apk-cache.tgz' "$RUNNER_TEMP/play-apk-files.txt"
+          python3 - <<'PY'
+          import hashlib, json, zipfile
+          manifest = json.load(open('app/src/play/assets/local-runtime-manifest.json'))
+          with zipfile.ZipFile('app/build/outputs/apk/play/debug/app-play-debug.apk') as apk:
+              apk_cache_hashes = json.loads(apk.read('assets/play-runtime/apk-cache-hashes.json'))
+              for abi in ('arm64-v8a', 'x86_64'):
+                  for name, expected in (('alpine', manifest['architectures'][abi]['alpineSha256']),
+                                         ('opencode', manifest['architectures'][abi]['openCodeSha256']),
+                                         ('apk-cache', apk_cache_hashes[abi])):
+                      path = f'assets/play-runtime/{abi}/{name}.tgz'
+                      assert apk.getinfo(path).compress_type == zipfile.ZIP_STORED
+                      data = apk.read(path)
+                      assert hashlib.sha256(data).hexdigest() == expected
+          PY
+      - name: Verify release signing isolation
+        run: python3 -m unittest discover -s scripts/tests -p 'test_play_signing_isolation.py'
+      - name: Validate bundle with pinned bundletool
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          echo '378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  '"$RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=app/build/outputs/bundle/playRelease/app-play-release.aab
+      - name: Check APK ZIP alignment
+        run: |
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$build_tools/zipalign" -c -P 16 -v 4 app/build/outputs/apk/play/debug/app-play-debug.apk
+      - name: Audit native and bundled guest ELF alignment
+        id: strict-elf-audit
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_check_android_elf_alignment.py'
+          status=0
+          for artifact in app/build/outputs/apk/play/debug/app-play-debug.apk app/build/outputs/bundle/playRelease/app-play-release.aab; do
+            python3 scripts/check_android_elf_alignment.py "$artifact" > "$RUNNER_TEMP/$(basename "$artifact").elf.txt" || status=1
+            cat "$RUNNER_TEMP/$(basename "$artifact").elf.txt"
+          done
+          python3 scripts/check_play_guest_elf_alignment.py \
+            --runtime build/generated/play-runtime-assets \
+            --cache build/generated/play-apk-cache-assets \
+            --output "$RUNNER_TEMP/play-guest-elf-alignment.json" \
+            --emulated-x86-qemu-jni build/generated/play-qemu-jni/x86_64 \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --aab app/build/outputs/bundle/playRelease/app-play-release.aab || status=1
+          exit "$status"
+      - name: Verify Play release bundle uses the locked PRoot loaders
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib
+          import json
+          import zipfile
+
+          lock = json.load(open('runtime_tools/play-native-artifacts.lock.json'))
+          name = 'libopencode_android_proot_loader32.so'
+          with zipfile.ZipFile('app/build/outputs/bundle/playRelease/app-play-release.aab') as bundle:
+              for abi in ('arm64-v8a', 'x86_64'):
+                  member = f'base/lib/{abi}/{name}'
+                  if bundle.namelist().count(member) != 1:
+                      raise SystemExit(f'Missing or ambiguous bundle member: {member}')
+                  actual = hashlib.sha256(bundle.read(member)).hexdigest()
+                  expected = lock['nativeLibraries'][abi][name]['sha256']
+                  if actual != expected:
+                      raise SystemExit(f'Wrong loader hash for {member}: {actual} != {expected}')
+                  print(f'PASS {member} {actual}')
+          PYCODE
+      - name: Verify native artifact source mapping
+        # A strict ELF failure must not prevent the independent source/hash audit from producing
+        # evidence, and it must not be masked by a successful later step.
+        if: always() && hashFiles('app/build/outputs/apk/play/debug/app-play-debug.apk') != ''
+        run: python3 scripts/check_play_native_sources.py --apk app/build/outputs/apk/play/debug/app-play-debug.apk
+      - name: Preserve strict ELF audit failure
+        if: always() && steps.strict-elf-audit.outcome == 'failure'
+        run: |
+          echo '::error::The strict ELF audit failed and remains a blocking failure.' >&2
+          exit 1
+      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
+          python3 scripts/prepare_play_arm32_probe_apk.py \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --output build/play-loader32-research/probe-arm64.apk \
+            --lock runtime_tools/play-native-artifacts.lock.json \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+          (cd build/play-loader32-research && sha256sum probe-arm64.apk > probe-arm64.sha256)
+      - name: Upload the verified ARM probe for the same workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-arm32-verified-probe
+          path: |
+            build/play-loader32-research/probe-arm64.apk
+            build/play-loader32-research/probe-arm64.sha256
+          if-no-files-found: error
+          retention-days: 3
+      - name: Record the checksum of the audited Linux Play debug APK
+        working-directory: app/build/outputs/apk/play/debug
+        run: sha256sum app-play-debug.apk > app-play-debug.apk.sha256
+      - name: Upload the audited APK for x86 loader research
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-loader32-verified-debug-apk
+          path: |
+            app/build/outputs/apk/play/debug/app-play-debug.apk
+            app/build/outputs/apk/play/debug/app-play-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+      - name: Save experimental artifacts and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-play-validation
+          path: |
+            app/build/outputs/apk/play/**/*.apk
+            app/build/outputs/bundle/playRelease/
+            app/build/reports/
+            app/build/intermediates/merged_manifests/playDebug/
+            ${{ runner.temp }}/*.elf.txt
+            ${{ runner.temp }}/play-guest-elf-alignment.json
+          if-no-files-found: warn
+
+  offline-runtime-x86-16k:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 35
+            # Runs 47503223455 and 47504353986: guest memory pressure and system_server SIGSEGV.
+            memory_mb: 6144
+          - api: 36
+            # CI #55: Android lowmemorykiller killed the instrumented app before tests started.
+            memory_mb: 6144
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the pinned Play OpenCode archives locally
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock --retain-verified-output
+          echo "AND_CODE_PLAY_OPENCODE_SOURCE_DIR=$GITHUB_WORKSPACE/build/play-opencode-repro/verified" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
+      - name: Cache hash-verified QEMU build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-qemu-downloads
+          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
+      - name: Install pinned NDK for the Play PRoot loaders
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"'
+      - name: Build Play APKs before disabling device networking
+        run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug :app:assemblePlayDebugAndroidTest
+      - name: Prepare separate QEMU diagnostic payload
+        continue-on-error: true
+        run: python3 scripts/prepare_play_qemu_experiment.py --output build/play-qemu-experiment-x86 --cache-dir build/play-qemu-downloads
+      - name: Release build process memory before booting the emulator
+        run: ./gradlew --stop
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check offline test, diagnostic, and wrapper syntax
+        run: bash -n scripts/run_play_offline_device_tests.sh scripts/run_play_qemu_experiment.sh scripts/run_play_offline_device_with_diagnostic.sh
+      - name: Run offline setup and failure diagnostics on 16 KB x86_64 Android
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis_ps16k
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -memory ${{ matrix.memory_mb }}
+          emulator-port: 5554
+          # The action runs each script line in its own shell. Pass its known
+          # disposable emulator directly; the wrapper still validates it.
+          script: bash scripts/run_play_offline_device_with_diagnostic.sh --serial emulator-5554
+      - name: Save offline test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-x86-offline-failure-api${{ matrix.api }}
+          path: |
+            ${{ runner.temp }}/play-offline-logcat.txt
+            ${{ runner.temp }}/play-offline-instrumentation.txt
+            ${{ runner.temp }}/play-offline-opencode.log
+            ${{ runner.temp }}/qemu-experiment-version.txt
+            ${{ runner.temp }}/qemu-experiment-logcat.txt
+            ${{ runner.temp }}/qemu-experiment-install.txt
+            ${{ runner.temp }}/qemu-experiment-native-probe.txt
+            ${{ runner.temp }}/qemu-experiment-server.txt
+            ${{ runner.temp }}/qemu-experiment-health.txt
+            ${{ runner.temp }}/qemu-proot-server.txt
+            ${{ runner.temp }}/qemu-proot-health.txt
+          if-no-files-found: ignore

@@ -144,34 +144,34 @@ class DebianRootfsInstaller(
             )
         }
         val command =
-            listOf(
-                suite.proot.absolutePath,
-                "--kill-on-exit",
-                "--link2symlink",
-                "-0",
-                "-r",
-                rootfs.absolutePath,
-                "-b",
-                "/dev",
-                "-b",
-                "/proc",
-                "-b",
-                "/sys",
-                "-b",
-                "${aptCache.absolutePath}:/var/cache/apt/archives",
-                "-w",
-                "/root",
-                // Debian 12 has a merged /usr: this is the real interpreter, and `/bin/sh` only
-                // reaches it through the `/bin` -> `usr/bin` link. Naming it directly keeps the
-                // install working even against a rootfs extracted by an older build.
-                "/usr/bin/sh",
-                "-c",
-                GUEST_ENV +
-                    "apt-get update -qq && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends " +
-                    "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
-                    "rm -rf /var/lib/apt/lists/*",
-            )
+            suite.launcherArguments() +
+                listOf(
+                    "--kill-on-exit",
+                    "--link2symlink",
+                    "-0",
+                    "-r",
+                    rootfs.absolutePath,
+                    "-b",
+                    "/dev",
+                    "-b",
+                    "/proc",
+                    "-b",
+                    "/sys",
+                    "-b",
+                    "${aptCache.absolutePath}:/var/cache/apt/archives",
+                    "-w",
+                    "/root",
+                    // Debian 12 has a merged /usr: this is the real interpreter, and `/bin/sh` only
+                    // reaches it through the `/bin` -> `usr/bin` link. Naming it directly keeps the
+                    // install working even against a rootfs extracted by an older build.
+                    "/usr/bin/sh",
+                    "-c",
+                    GUEST_ENV +
+                        "apt-get update -qq && " +
+                        "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends " +
+                        "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
+                        "rm -rf /var/lib/apt/lists/*",
+                )
         val installLog =
             File(runtimeDirectory, "logs/debian-tool-install.log").apply {
                 parentFile?.mkdirs()
@@ -208,34 +208,34 @@ class DebianRootfsInstaller(
     ) {
         val arch = if (abi == "arm64-v8a") "arm64" else "amd64"
         val command =
-            listOf(
-                suite.proot.absolutePath,
-                "--kill-on-exit",
-                "--link2symlink",
-                "-0",
-                "-r",
-                rootfs.absolutePath,
-                "-b",
-                "/dev",
-                "-b",
-                "/proc",
-                "-b",
-                "/sys",
-                "-b",
-                "${aptCache.absolutePath}:/var/cache/apt/archives",
-                "-w",
-                "/root",
-                "/usr/bin/sh",
-                "-c",
-                GUEST_ENV +
-                    "curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg " +
-                    "-o /usr/share/keyrings/githubcli-archive-keyring.gpg && " +
-                    "echo \"deb [arch=$arch signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] " +
-                    "https://cli.github.com/packages stable main\" > /etc/apt/sources.list.d/github-cli.list && " +
-                    "apt-get update -qq && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh && " +
-                    "rm -rf /var/lib/apt/lists/*",
-            )
+            suite.launcherArguments() +
+                listOf(
+                    "--kill-on-exit",
+                    "--link2symlink",
+                    "-0",
+                    "-r",
+                    rootfs.absolutePath,
+                    "-b",
+                    "/dev",
+                    "-b",
+                    "/proc",
+                    "-b",
+                    "/sys",
+                    "-b",
+                    "${aptCache.absolutePath}:/var/cache/apt/archives",
+                    "-w",
+                    "/root",
+                    "/usr/bin/sh",
+                    "-c",
+                    GUEST_ENV +
+                        "curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg " +
+                        "-o /usr/share/keyrings/githubcli-archive-keyring.gpg && " +
+                        "echo \"deb [arch=$arch signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] " +
+                        "https://cli.github.com/packages stable main\" > /etc/apt/sources.list.d/github-cli.list && " +
+                        "apt-get update -qq && " +
+                        "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh && " +
+                        "rm -rf /var/lib/apt/lists/*",
+                )
         val installLog =
             File(runtimeDirectory, "logs/debian-gh-install.log").apply {
                 parentFile?.mkdirs()

@@ -82,6 +82,7 @@ import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
+import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
@@ -103,6 +104,7 @@ import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.browser.activeWorkspaceHostDirectory
 import com.yugahashimoto.andcode.feature.browser.browserStatusFile
+import com.yugahashimoto.andcode.feature.chat.ChatAiReporting
 import com.yugahashimoto.andcode.feature.chat.ChatHomeScreen
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
@@ -669,24 +671,30 @@ fun AndCodeApp(
             if (uri == null) return@rememberLauncherForActivityResult
             voiceScope.launch {
                 runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                    )
+                    if (DeviceStorageAccess.supportsRawPaths) {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }
                     val imported =
                         withContext(Dispatchers.IO) {
                             com.yugahashimoto.andcode.runtime.local.SafWorkspaceImporter(context).importTree(uri)
                         }
-                    val existing = app.settings.safWorkspaceUris.toMutableList()
-                    if (uri.toString() !in existing) {
-                        existing += uri.toString()
-                        app.settings.safWorkspaceUris = existing
+                    if (DeviceStorageAccess.supportsRawPaths) {
+                        val existing = app.settings.safWorkspaceUris.toMutableList()
+                        if (uri.toString() !in existing) {
+                            existing += uri.toString()
+                            app.settings.safWorkspaceUris = existing
+                        }
                     }
                     settingsViewModel.setAssistantWorkspacePath(imported.absolutePath)
                     workspaceViewModel.addProject("/workspace/${imported.name}")
                     workspaceViewModel.refresh()
                     chatViewModel.selectWorkspace("/workspace/${imported.name}")
+                }.onFailure { error ->
+                    showWorkspaceImportFailure(context, error)
                 }
             }
         }
@@ -1515,11 +1523,37 @@ fun AndCodeApp(
                                     rateLimitsRefreshing = false
                                 }
                             }
+                            val aiContentReportClient =
+                                remember(app) {
+                                    com.yugahashimoto.andcode.feature.report.AiContentReportClient(token = { app.settings.githubToken })
+                                }
+                            val privateAiReportClient =
+                                remember {
+                                    BuildConfig.PLAY_REPORT_ENDPOINT.takeIf { it.isNotBlank() }?.let {
+                                        com.yugahashimoto.andcode.feature.report.PrivateAiContentReportClient(
+                                            it,
+                                        ) { app.settings.githubToken }
+                                    }
+                                }
                             // The same directory the Terminal row opens in.
                             val actionsDirectory = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
                             val actionsShown = actionsDirectory != null && projectActionsState.directory == actionsDirectory
                             ChatHomeScreen(
                                 state = chatState,
+                                aiReporting =
+                                    if (BuildConfig.FLAVOR == "play") {
+                                        ChatAiReporting(
+                                            hasGitHubAccount = !app.settings.githubToken.isNullOrBlank(),
+                                            gitHubAccountName = app.settings.githubLogin,
+                                            privateReportingEnabled = privateAiReportClient != null,
+                                            onSubmit = { reason, excerpt ->
+                                                privateAiReportClient?.submit(reason, excerpt)
+                                                    ?: aiContentReportClient.submit(reason, excerpt)
+                                            },
+                                        )
+                                    } else {
+                                        null
+                                    },
                                 providers = settingsState.providers,
                                 agents = settingsState.agents,
                                 agentsLoading = settingsState.agentsLoading,
@@ -2369,3 +2403,11 @@ private data class AttachmentImportOutcome(
     val ready: List<PreparedAttachment>,
     val droppedFilenames: List<String>,
 )
+
+private fun showWorkspaceImportFailure(
+    context: android.content.Context,
+    error: Throwable,
+) {
+    if (error is CancellationException) throw error
+    android.widget.Toast.makeText(context, R.string.workspace_import_failed, android.widget.Toast.LENGTH_LONG).show()
+}
