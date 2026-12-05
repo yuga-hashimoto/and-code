@@ -28,15 +28,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -92,6 +95,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +123,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -169,7 +174,10 @@ import com.yugahashimoto.andcode.ui.components.VolumeMeter
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -327,6 +335,9 @@ fun ChatHomeScreen(
     val errorKind = classifyChatError(state.error)
     val runtimeNotReady = errorKind == ChatErrorKind.RUNTIME_NOT_READY && state.messages.isEmpty()
     val isAtBottom = remember { mutableStateOf(true) }
+    var scrollAnchor by remember { mutableStateOf(ChatScrollAnchor()) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(state.sessionId) { scrollAnchor = ChatScrollAnchor() }
     var showActionSheet by remember { mutableStateOf<MessageActionTarget?>(null) }
     var activityGroupId by remember { mutableStateOf<String?>(null) }
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
@@ -391,15 +402,35 @@ fun ChatHomeScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val totalItems = info.totalItemsCount
-            totalItems == 0 || lastVisible >= totalItems - 1
-        }.collect { atBottom -> isAtBottom.value = atBottom }
-    }
-
-    LaunchedEffect(timelineEntries.size, state.permissions.size, state.pendingQuestions.size) {
-        val totalItems = timelineEntries.size + state.permissions.size + state.pendingQuestions.size
-        if (totalItems > 0 && isAtBottom.value) listState.animateScrollToItem(totalItems - 1)
+            val viewport = info.toChatListViewport()
+            val atBottom = viewport.isAtBottom()
+            val userScrolling = listState.isScrollInProgress && !programmaticScroll
+            Triple(atBottom, userScrolling, info.viewportSize.height to info.totalItemsCount)
+        }.collect { (atBottom, userScrolling, layoutMetrics) ->
+            isAtBottom.value = atBottom
+            val (viewportHeightPx, totalItemsCount) = layoutMetrics
+            val afterScroll = scrollAnchor.onUserScrollChanged(isUserScrolling = userScrolling, isAtBottom = atBottom)
+            val decision =
+                afterScroll.onLayoutChanged(
+                    viewportHeightPx = viewportHeightPx,
+                    totalItemsCount = totalItemsCount,
+                    isAtBottom = atBottom,
+                )
+            scrollAnchor = decision.anchor
+            if (decision.shouldScroll && !userScrolling) {
+                programmaticScroll = true
+                try {
+                    listState.scrollToBottomOfList(animate = decision.animate)
+                } catch (_: CancellationException) {
+                    // User touch/drag interrupts animateScroll via MutatorMutex (a
+                    // CancellationException subclass). Rethrow only if this collector's own
+                    // coroutine was cancelled; otherwise keep observing scroll & IME resizes.
+                    currentCoroutineContext().ensureActive()
+                } finally {
+                    programmaticScroll = false
+                }
+            }
+        }
     }
 
     // Dictation adds to what is already in the box (typed, or dictated before the microphone was
@@ -558,7 +589,12 @@ fun ChatHomeScreen(
             val showsWelcome = !state.isLoadingHistory && !runtimeNotReady && showsChatWelcome(state)
             // The transcript is gone while the welcome shows, so its scroll position no longer
             // updates: without this, a chat left scrolled up would keep its "scroll down" button.
-            LaunchedEffect(showsWelcome) { if (showsWelcome) isAtBottom.value = true }
+            LaunchedEffect(showsWelcome) {
+                if (showsWelcome) {
+                    isAtBottom.value = true
+                    scrollAnchor = ChatScrollAnchor()
+                }
+            }
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.isLoadingHistory -> LoadingState()
@@ -692,10 +728,15 @@ fun ChatHomeScreen(
                 if (!isAtBottom.value) {
                     SmallFloatingActionButton(
                         onClick = {
+                            scrollAnchor = scrollAnchor.copy(stickToBottom = true)
                             isAtBottom.value = true
                             coroutineScope.launch {
-                                val totalItems = timelineEntries.size + state.permissions.size + state.pendingQuestions.size
-                                if (totalItems > 0) listState.animateScrollToItem(totalItems - 1)
+                                programmaticScroll = true
+                                try {
+                                    listState.scrollToBottomOfList(animate = true)
+                                } finally {
+                                    programmaticScroll = false
+                                }
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -1706,13 +1747,21 @@ private fun ChatComposer(
             )
         }
 
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val imeVisible by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+
+    // Union navigationBars and ime so the composer pads by max(navBar, ime) and never sums both
+    // insets when the keyboard is open. MainActivity disables decorFitsSystemWindows so adjustResize
+    // does not shrink the window a second time underneath this padding.
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 10.dp, vertical = if (imeVisible) 4.dp else 8.dp),
     ) {
         if (showSlashCommands) {
             val filtered = SlashCommandRegistry.suggestions(input, slashCommands, slashSkills)
@@ -1822,6 +1871,8 @@ private fun ChatComposer(
                             text = stringResource(R.string.chat_message_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     // A copied screenshot is an image, which the field itself cannot paste: the
@@ -2024,7 +2075,7 @@ private fun ChatComposer(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (imeVisible) 4.dp else 6.dp))
         val runSettings =
             RunSettings(
                 agents = agents,
