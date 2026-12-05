@@ -3,7 +3,6 @@ package com.yugahashimoto.andcode.feature.workspace
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.net.nsd.NsdManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
@@ -76,7 +75,6 @@ import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.security.ConnectionQrPayload
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Minimal connection setup for an existing OpenCode server. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,28 +112,17 @@ fun RemoteConnectionScreen(
         }
 
     fun startLanDiscovery() {
-        discoveryDialogOpen = true
         discoveredServers = emptyList()
-        // mDNS browsing is best-effort: the service may be unavailable and the platform throws from
-        // several of its callbacks. A failure has to leave the dialog showing "nothing found" so the
-        // user can still type the address, never take the app down mid-setup.
-        val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
-        if (nsdManager == null) {
-            isDiscovering = false
-            return
-        }
-        isDiscovering = true
-        scope.launch {
-            runCatching {
-                withTimeoutOrNull(DISCOVERY_TIMEOUT_MILLIS) {
-                    LanDiscovery(nsdManager).discover().collect { server ->
-                        discoveredServers = (discoveredServers + server).distinctBy { it.host to it.port }
-                    }
-                }
-            }
-            isDiscovering = false
-        }
+        discoveryDialogOpen = true
     }
+
+    LanDiscoveryEffect(
+        enabled = discoveryDialogOpen,
+        onScanning = { isDiscovering = it },
+        onServer = { server ->
+            discoveredServers = (discoveredServers + server).distinctBy { it.host to it.port }
+        },
+    )
 
     fun testConnection() {
         scope.launch {
@@ -486,8 +473,6 @@ fun RemoteConnectionScreen(
         )
     }
 }
-
-private const val DISCOVERY_TIMEOUT_MILLIS = 10_000L
 
 @Composable
 private fun CompactStepRow(

@@ -1,7 +1,5 @@
 package com.yugahashimoto.andcode.feature.workspace
 
-import android.content.Context
-import android.net.nsd.NsdManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -56,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,10 +77,6 @@ import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.ui.components.SectionCard
 import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.runtimeAgentIcon
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-
-private const val DISCOVERY_TIMEOUT_MILLIS = 10_000L
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,7 +112,6 @@ fun WorkspacesScreen(
     var discoveredServers by remember { mutableStateOf<List<DiscoveredServer>>(emptyList()) }
 
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
 
     val qrScanLauncher =
         rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -137,29 +129,17 @@ fun WorkspacesScreen(
         }
 
     fun startLanDiscovery() {
-        discoveryDialogOpen = true
         discoveredServers = emptyList()
-        // Best-effort: see RemoteConnectionScreen. A browse failure shows an empty result instead of
-        // crashing, leaving manual entry available.
-        val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
-        if (nsdManager == null) {
-            isDiscovering = false
-            return
-        }
-        isDiscovering = true
-        coroutineScope.launch {
-            runCatching {
-                withTimeoutOrNull(DISCOVERY_TIMEOUT_MILLIS) {
-                    LanDiscovery(nsdManager).discover().collect { server ->
-                        discoveredServers =
-                            (discoveredServers + server)
-                                .distinctBy { it.host to it.port }
-                    }
-                }
-            }
-            isDiscovering = false
-        }
+        discoveryDialogOpen = true
     }
+
+    LanDiscoveryEffect(
+        enabled = discoveryDialogOpen,
+        onScanning = { isDiscovering = it },
+        onServer = { server ->
+            discoveredServers = (discoveredServers + server).distinctBy { it.host to it.port }
+        },
+    )
 
     Scaffold(
         topBar = {

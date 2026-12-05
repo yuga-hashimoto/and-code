@@ -1,7 +1,11 @@
 package com.yugahashimoto.andcode.feature.workspace
 
+import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.ext.SdkExtensions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -18,15 +22,27 @@ data class DiscoveredServer(
 private const val OPENCODE_LEGACY_SERVICE_TYPE = "_opencode._tcp."
 private const val HTTP_SERVICE_TYPE = "_http._tcp."
 private const val OPENCODE_NAME_PREFIX = "opencode-"
+private const val NSD_MANAGED_MULTICAST_EXTENSION = 7
 
-class LanDiscovery(private val nsdManager: NsdManager) {
+internal class LanDiscovery private constructor(
+    private val nsdManager: NsdManager,
+    private val acquireMulticast: () -> (() -> Unit)?,
+) {
+    companion object {
+        fun create(context: Context): LanDiscovery? {
+            val appContext = context.applicationContext
+            val nsdManager = appContext.getSystemService(NsdManager::class.java) ?: return null
+            return LanDiscovery(nsdManager) { acquireLegacyMulticastLock(appContext) }
+        }
+    }
+
     fun discover(): Flow<DiscoveredServer> =
         merge(
             browseService(OPENCODE_LEGACY_SERVICE_TYPE) { true },
             browseService(HTTP_SERVICE_TYPE) { serviceName ->
                 serviceName.startsWith(OPENCODE_NAME_PREFIX, ignoreCase = true)
             },
-        )
+        ).withDiscoveryLease(acquireMulticast)
 
     private fun browseService(
         serviceType: String,
@@ -98,4 +114,20 @@ class LanDiscovery(private val nsdManager: NsdManager) {
                 runCatching { nsdManager.stopServiceDiscovery(discoveryListener) }
             }
         }
+}
+
+// Before T extension 7, NsdManager does not manage foreground mDNS reception on Wi-Fi.
+private fun acquireLegacyMulticastLock(context: Context): (() -> Unit)? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= NSD_MANAGED_MULTICAST_EXTENSION
+    ) {
+        return null
+    }
+    return runCatching {
+        val wifiManager = context.getSystemService(WifiManager::class.java) ?: return null
+        val lock = wifiManager.createMulticastLock("andcode:opencode-discovery")
+        lock.acquire()
+        val release: () -> Unit = { runCatching { lock.release() } }
+        release
+    }.getOrNull()
 }

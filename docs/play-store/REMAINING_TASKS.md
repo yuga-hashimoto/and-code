@@ -26,7 +26,12 @@ Do not submit the experimental Play flavor.
    notice entries, but that check does not establish license compliance or reproducible source.
 4. Play removes all-files/legacy storage grants and uses a SAF copy for importing workspaces.
    Verify the merged Play manifest, the no-mount device test, and provider/denial behavior. Review
-   foreground, microphone, boot and exact-alarm behavior on API 36 and test older NSD discovery.
+   foreground, microphone, boot and exact-alarm behavior on API 36. OpenCode LAN discovery now
+   scopes the Wi-Fi multicast lock to visible scans on Android versions below T extension 7,
+   per the [NsdManager API guidance](https://developer.android.com/reference/android/net/nsd/NsdManager).
+   On a legacy Wi-Fi device, test that the host is discovered in both connection dialogs and the
+   lock is released when the dialog closes, the activity backgrounds, or the scan times out. On a
+   current device, verify discovery without an app-owned lock. Manual address entry must still work.
 5. The prior x86_64 16 KB app build failed during Alpine startup with SIGBUS. A Play-only QEMU
    fallback and credential-free HTTP startup probe now pass the 11-test offline suite on x86_64
    API 35 and 36 and ARM64, but longer stability and other agent-feature verification remain.
