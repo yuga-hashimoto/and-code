@@ -1449,4 +1449,12 @@
     <string name="codex_collab_interrupt">中断子代理</string>
     <string name="codex_collab_list">列出子代理</string>
     <string name="codex_collab_action_fallback">子代理操作</string>
+    <string name="subagent_default_type">子代理</string>
+    <string name="subagent_running_tool">正在运行 %1$s</string>
+    <string name="subagent_running_tool_detail">正在运行 %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · 最近：%2$s</string>
+    <string name="subagent_working">正在处理…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="other">%1$d 个工具</item>
+    </plurals>
 </resources>

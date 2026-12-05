@@ -1509,4 +1509,17 @@
     <string name="codex_collab_interrupt">إيقاف الوكيل الفرعي</string>
     <string name="codex_collab_list">عرض الوكلاء الفرعيين</string>
     <string name="codex_collab_action_fallback">إجراء الوكيل الفرعي</string>
+    <string name="subagent_default_type">وكيل فرعي</string>
+    <string name="subagent_running_tool">جارٍ تشغيل %1$s</string>
+    <string name="subagent_running_tool_detail">جارٍ تشغيل %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · الأخيرة: %2$s</string>
+    <string name="subagent_working">جارٍ العمل…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="zero">%1$d أداة</item>
+        <item quantity="one">أداة واحدة (%1$d)</item>
+        <item quantity="two">أداتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات</item>
+        <item quantity="many">%1$d أداة</item>
+        <item quantity="other">%1$d أداة</item>
+    </plurals>
 </resources>

@@ -277,7 +277,7 @@ fun ChatHomeScreen(
     subagents: List<SubagentInfo> = emptyList(),
     onSubagentClick: (String) -> Unit = {},
     /** Opens a Codex subagent thread from a subagent activity/collab card as a read-only chat. */
-    onOpenCodexSubagent: (threadId: String, title: String) -> Unit = { _, _ -> },
+    onOpenSubagent: (SubagentMeta) -> Unit = {},
     onReturnToParentSession: () -> Unit = {},
     githubRefs: List<GitHubReference> = emptyList(),
     onOpenUrl: (String) -> Unit = {},
@@ -606,6 +606,7 @@ fun ChatHomeScreen(
                                             MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
                                         is TimelineEntry.Image -> null
                                         is TimelineEntry.Activity -> null
+                                        is TimelineEntry.Subagent -> null
                                         is TimelineEntry.Todo -> null
                                         is TimelineEntry.Error -> null
                                         is TimelineEntry.Footer -> null
@@ -624,6 +625,7 @@ fun ChatHomeScreen(
                                     TimelineEntryRow(
                                         entry,
                                         onOpenActivity = { activityGroupId = it },
+                                        onOpenSubagent = onOpenSubagent,
                                         onImageClick = { selectedImage = it },
                                         onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
                                         onOpenProviderSettings = onOpenProviderSettings,
@@ -760,7 +762,7 @@ fun ChatHomeScreen(
             }
 
             if (!runtimeNotReady && state.isReadOnly) {
-                CodexSubagentReadOnlyBar()
+                SubagentReadOnlyBar()
             } else if (!runtimeNotReady) {
                 ChatComposer(
                     inputValue = inputValue,
@@ -961,9 +963,9 @@ fun ChatHomeScreen(
                 autoExpandReasoning = autoExpandReasoning,
                 onDismiss = { activityGroupId = null },
                 onOpenDiff = onOpenPatchDiff,
-                onOpenSubagentThread = { threadId, title ->
+                onOpenSubagent = { meta ->
                     activityGroupId = null
-                    onOpenCodexSubagent(threadId, title)
+                    onOpenSubagent(meta)
                 },
             )
         }

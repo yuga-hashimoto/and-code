@@ -359,6 +359,9 @@ fun NavGraphBuilder.settingsNavGraph(
     }
 
     composable(ROUTE_SETTINGS_AGENT_CLAUDE) {
+        // Claude Code can lose its login behind the app's back (a refused token renewal clears it),
+        // so the page asks again each time it opens instead of trusting the last answer.
+        androidx.compose.runtime.LaunchedEffect(Unit) { claudeActions.onRefresh() }
         ClaudeCodeAgentSettingsScreen(
             claude = claude(),
             onInstall = claudeActions.onInstall,
@@ -584,6 +587,8 @@ data class ClaudeSettingsActions(
     val onSelectSystemPrompt: (String?) -> Unit,
     val onSaveSystemPromptPreset: (name: String, prompt: String, id: String?) -> Unit,
     val onDeleteSystemPromptPreset: (String) -> Unit,
+    /** Re-reads install and sign-in state; run when the page opens. */
+    val onRefresh: () -> Unit = {},
 )
 
 /** Antigravity actions the settings graph forwards to its agent screen. */

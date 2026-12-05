@@ -426,6 +426,7 @@ fun AndCodeApp(
                         // foreground again.
                         awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
                         videoNotSupportedMessage = context.getString(R.string.error_video_not_supported),
+                        subagentDefaultTitle = context.getString(R.string.subagent_default_type),
                         workspaceAttachmentNoteTemplate = context.getString(R.string.chat_workspace_attachment_note),
                     )
                 },
@@ -1773,14 +1774,9 @@ fun AndCodeApp(
                                         directory = childSession?.directory,
                                     )
                                 },
-                                onOpenCodexSubagent = { threadId, title ->
+                                onOpenSubagent = { meta ->
                                     pendingSession = null
-                                    chatViewModel.openSubagentSession(
-                                        sessionId = threadId,
-                                        title = title,
-                                        directory = chatState.sessionDirectory,
-                                        readOnly = true,
-                                    )
+                                    chatViewModel.openSubagent(meta)
                                 },
                                 onReturnToParentSession = {
                                     pendingSession = null
@@ -1906,6 +1902,7 @@ fun AndCodeApp(
                                     onSubmitCode = workspaceViewModel::submitClaudeSignInCode,
                                     onCancelSignIn = workspaceViewModel::cancelClaudeSignIn,
                                     onSignOut = workspaceViewModel::signOutClaude,
+                                    onRefresh = workspaceViewModel::refreshClaudeCode,
                                     // The settings screen edits the default new chats get, so it
                                     // passes no session: handing it the open chat's id would also
                                     // rewrite that chat's own snapshot as a side effect. Per-chat

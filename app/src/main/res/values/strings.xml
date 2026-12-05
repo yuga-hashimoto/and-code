@@ -1483,4 +1483,13 @@
     <string name="codex_collab_interrupt">Interrupt subagent</string>
     <string name="codex_collab_list">List subagents</string>
     <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="subagent_default_type">Subagent</string>
+    <string name="subagent_running_tool">Running %1$s</string>
+    <string name="subagent_running_tool_detail">Running %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · last: %2$s</string>
+    <string name="subagent_working">Working…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
 </resources>

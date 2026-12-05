@@ -1485,4 +1485,15 @@
     <string name="codex_collab_interrupt">Прервать субагента</string>
     <string name="codex_collab_list">Список субагентов</string>
     <string name="codex_collab_action_fallback">Действие субагента</string>
+    <string name="subagent_default_type">Субагент</string>
+    <string name="subagent_running_tool">Выполняется %1$s</string>
+    <string name="subagent_running_tool_detail">Выполняется %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · последний: %2$s</string>
+    <string name="subagent_working">Выполняется…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
 </resources>
