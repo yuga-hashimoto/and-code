@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.data.repository.UsageRepository
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -362,5 +363,54 @@ class ClaudeStreamJsonParserTest {
         val crashed = unknown.parse("""{"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":0}""")
         assertTrue(crashed.messages.none { it.info.cost != null && it.info.id == "c" })
         assertEquals(3.5, crashed.costTotal!!, 1e-9)
+    }
+
+    @Test
+    fun `marks every message with the model its process runs on`() {
+        val parser = ClaudeStreamJsonParser("s", json, model = "sonnet")
+        parser.beginTurn()
+        val step =
+            parser.parse(
+                """{"type":"assistant","message":{"id":"m1","model":"claude-sonnet-5",""" +
+                    """"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}],""" +
+                    """"usage":{"input_tokens":3,"output_tokens":1}}}""",
+            )
+        val routed =
+            parser.parse("""{"type":"user","message":{"id":"r1","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}""")
+        val orphan =
+            parser.parse("""{"type":"user","message":{"id":"r2","content":[{"type":"tool_result","tool_use_id":"gone","content":"ok"}]}}""")
+        val closed = parser.parse(result(output = 9, total = 0.1))
+
+        // The picker's id, not the build the stream names, so reopening the chat can select it.
+        val sonnet = ClaudeModels.reference("sonnet")
+        listOf(step, routed, orphan, closed).forEach { parsed ->
+            assertEquals(sonnet, parsed.messages.single().info.model)
+        }
+    }
+
+    @Test
+    fun `a parser given no model marks none`() {
+        val parsed = parser().parse("""{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}""")
+
+        assertNull(parsed.messages.single().info.model)
+    }
+
+    /**
+     * Switching models mid-chat starts a new process. Each turn keeps the model it ran on, so Usage
+     * counts it under that model rather than the chat's latest one.
+     */
+    @Test
+    fun `turns from before and after a model switch keep their own model`() {
+        val sonnet = ClaudeStreamJsonParser("s", json, model = "sonnet")
+        sonnet.beginTurn()
+        sonnet.parse(step("a", input = 10, cacheRead = 0))
+        val firstClosed = sonnet.parse(result(output = 1, total = 0.1)).messages.single()
+        val opus = ClaudeStreamJsonParser("s", json, costBaseline = 0.1, model = "opus")
+        opus.beginTurn()
+        opus.parse(step("b", input = 20, cacheRead = 0))
+        val secondClosed = opus.parse(result(output = 1, total = 0.3)).messages.single()
+
+        val turns = UsageRepository.turnsOf(listOf(firstClosed, secondClosed))
+        assertEquals(listOf("claude-code/sonnet", "claude-code/opus"), turns.map { it.model })
     }
 }

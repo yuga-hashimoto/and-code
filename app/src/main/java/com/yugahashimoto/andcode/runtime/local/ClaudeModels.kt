@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import kotlinx.serialization.Serializable
@@ -255,6 +256,9 @@ object ClaudeModels {
      * refusing it here would strand a session that remembers a newer alias or a full model name.
      */
     fun cliModel(modelId: String?): String? = modelId?.takeIf(String::isNotBlank)
+
+    /** How a message names [modelId], the picker's id for it, so reopening the chat can select it again. */
+    fun reference(modelId: String): OpenCodeModelReference = OpenCodeModelReference(PROVIDER_ID, modelId)
 
     /**
      * The picker name for a fetched entry.

@@ -9,7 +9,6 @@ import com.yugahashimoto.andcode.core.api.OpenCodeFileContent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileNode
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
-import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeSearchMatch
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
@@ -342,17 +341,19 @@ class ClaudeCodeTarget(
     }
 
     /**
-     * The transcript, with each assistant turn marked with the model this session uses.
+     * The transcript, with every assistant turn marked with a model.
      *
      * Reopening a chat restores its model from the newest message that names one, and Claude Code's
      * stream names the resolved build ("claude-sonnet-4-5-...") rather than the id the picker offers
-     * ("sonnet"), which the picker cannot match. The session's own remembered model is that id, so
-     * it fills the gap here - including for chats that were held before this existed.
+     * ("sonnet"), which the picker cannot match. So the runtime marks each message with the picker
+     * id its turn ran on, and a chat that switched models keeps each turn's own. Messages written
+     * before the runtime did that name no model; the session's remembered model fills them in, the
+     * best guess left for them.
      */
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
         val messages = runtime.listMessages(sessionId)
         val model = records[sessionId]?.model ?: return messages
-        val reference = OpenCodeModelReference(ClaudeModels.PROVIDER_ID, model)
+        val reference = ClaudeModels.reference(model)
         return messages.map { message ->
             if (message.info.role == "assistant" && message.info.model == null) {
                 message.copy(info = message.info.copy(model = reference))
@@ -403,8 +404,9 @@ class ClaudeCodeTarget(
             )
         val model = forwarded.modelId ?: record.model
         val effort = forwarded.variant
-        // Remembered so reopening the chat keeps what the user last picked. A request that names
-        // another agent's provider forwards the remembered values, so it never overwrites them.
+        // Remembered for the next turn, and so reopening a chat whose messages name no model keeps
+        // what the user last picked (newer messages name their own). A request that names another
+        // agent's provider forwards the remembered values, so it never overwrites them.
         if (model != record.model || effort != record.effort) {
             records[sessionId] = record.copy(model = model, effort = effort)
             persist()
