@@ -78,6 +78,10 @@ Do not submit the experimental Play flavor.
    The ARM emulator now uses two virtual cores, requires three successful package-manager
    probes after the boot property, and preserves the complete install result on failure.
    Neither a booted device nor a successful install counts as an AArch32 test pass.
+   [Play CI #57](https://github.com/yuga-hashimoto/and-code/actions/runs/47487575808)
+   passed every job. The API 28 ARM job compared the extracted loader to the audited APK
+   and printed the real app-UID AArch32 sentinel directly and with both PRoot loaders.
+   This verifies 4 KB execution; it does not establish 32-bit execution on 16 KB Android.
    Re-test the impact of AGP 8.11.1 on F-Droid build reproducibility separately.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.

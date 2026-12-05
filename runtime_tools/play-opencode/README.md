@@ -1,0 +1,29 @@
+# Experimental OpenCode loopback TLS build
+
+This recipe does not change the runtime selected by AndCode and is not a release or source
+offer. On a Linux x86_64 host with Bash, Git, curl, Info-ZIP unzip, GNU tar and coreutils:
+
+```sh
+scripts/build_play_opencode_candidate.sh build/play-opencode-candidate
+(cd build/play-opencode-candidate && sha256sum -c SHA256SUMS)
+```
+
+Use a new output directory on a disk with at least 8 GB free. The recipe checks out exact
+OpenCode v1.19.6 and models.dev commits, verifies their Bun locks, and builds the bundled
+catalog from source instead of fetching live API contents. The pinned Bun v1.4.4 host
+compiler and both prebuilt musl inputs are checked against the official release SHA-256
+digests. The OpenCode patch uses these explicit inputs, retains the embedded web UI and
+adds HTTPS support on IPv4 loopback only when both certificate paths are supplied.
+The build writes the two runtime tarballs and their checksums; it does not upload them.
+
+Android still needs to generate and protect its local identity, verify that identity on
+every connection before sending the Basic credential, and re-run the packaged Play
+offline device suite with the new binaries. Don't replace the checked-in Play asset
+locks or ship these archives until that works on Android.
+
+This is also not a complete corresponding-source package for the compiled binaries.
+Bun v1.4.4 [statically links JavaScriptCore](https://github.com/oven-sh/bun/blob/bun-v1.4.4/LICENSE.md).
+Its [build recipe](https://github.com/oven-sh/bun/blob/bun-v1.4.4/scripts/build/deps/webkit.ts)
+pins oven-sh/WebKit commit `d6375c72affe0f70222cdcb45012b10f0bf3a9d5`.
+A verified relink and replacement process, the exact corresponding sources, and all
+applicable notices still need to be provided separately before distribution.
