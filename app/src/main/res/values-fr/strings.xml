@@ -1446,4 +1446,39 @@
     <string name="archive_restore_failed">Non restaurées (%1$d) : %2$s</string>
     <string name="archive_delete_failed">Non supprimées (%1$d) : %2$s</string>
     <string name="archive_reason_unsupported">cette version de l\'agent ou du serveur ne le permet pas</string>
+    <string name="claude_import_terminal_sessions_title">Importer les sessions du terminal</string>
+    <string name="claude_import_terminal_sessions_subtitle">Afficher une action dans le tiroir pour importer les discussions Claude Code lancées dans le terminal</string>
+    <string name="drawer_import_from_terminal">Importer depuis le terminal</string>
+    <string name="drawer_import_terminal_sessions_none">Aucune nouvelle session de terminal à importer</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d dans %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Basculer</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">%1$d discussion importée : %2$s</item>
+        <item quantity="other">%1$d discussions importées : %2$s</item>
+    </plurals>
+    <string name="codex_subagent_unnamed">Sous-agent</string>
+    <string name="codex_subagent_state_started">Démarré</string>
+    <string name="codex_subagent_state_finished">Terminé</string>
+    <string name="codex_subagent_state_failed">Échec</string>
+    <string name="codex_subagent_open_chat">Ouvrir la discussion</string>
+    <string name="codex_subagent_readonly_notice">La transcription du sous-agent est en lecture seule</string>
+    <string name="codex_collab_spawn">Lancer un sous-agent</string>
+    <string name="codex_collab_send_input">Envoyer une entrée</string>
+    <string name="codex_collab_send_message">Envoyer un message</string>
+    <string name="codex_collab_followup_task">Poursuivre la tâche</string>
+    <string name="codex_collab_resume">Reprendre le sous-agent</string>
+    <string name="codex_collab_wait">Attendre les sous-agents</string>
+    <string name="codex_collab_close">Fermer le sous-agent</string>
+    <string name="codex_collab_interrupt">Interrompre le sous-agent</string>
+    <string name="codex_collab_list">Lister les sous-agents</string>
+    <string name="codex_collab_action_fallback">Action du sous-agent</string>
+    <string name="subagent_default_type">Sous-agent</string>
+    <string name="subagent_running_tool">Exécution de %1$s</string>
+    <string name="subagent_running_tool_detail">Exécution de %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · dernier : %2$s</string>
+    <string name="subagent_working">En cours…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d outil</item>
+        <item quantity="other">%1$d outils</item>
+    </plurals>
 </resources>

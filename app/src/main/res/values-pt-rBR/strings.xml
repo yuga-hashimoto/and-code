@@ -1446,4 +1446,39 @@
     <string name="archive_restore_failed">Não restauradas (%1$d): %2$s</string>
     <string name="archive_delete_failed">Não excluídas (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">esta versão do agente ou do servidor não permite isso</string>
+    <string name="claude_import_terminal_sessions_title">Importar sessões do terminal</string>
+    <string name="claude_import_terminal_sessions_subtitle">Mostrar uma ação no menu lateral para importar chats do Claude Code iniciados no terminal</string>
+    <string name="drawer_import_from_terminal">Importar do terminal</string>
+    <string name="drawer_import_terminal_sessions_none">Nenhuma nova sessão de terminal para importar</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d em %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Trocar</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">%1$d chat importado: %2$s</item>
+        <item quantity="other">%1$d chats importados: %2$s</item>
+    </plurals>
+    <string name="codex_subagent_unnamed">Subagente</string>
+    <string name="codex_subagent_state_started">Iniciado</string>
+    <string name="codex_subagent_state_finished">Concluído</string>
+    <string name="codex_subagent_state_failed">Falhou</string>
+    <string name="codex_subagent_open_chat">Abrir conversa</string>
+    <string name="codex_subagent_readonly_notice">A transcrição do subagente é somente leitura</string>
+    <string name="codex_collab_spawn">Iniciar subagente</string>
+    <string name="codex_collab_send_input">Enviar entrada</string>
+    <string name="codex_collab_send_message">Enviar mensagem</string>
+    <string name="codex_collab_followup_task">Continuar tarefa</string>
+    <string name="codex_collab_resume">Retomar subagente</string>
+    <string name="codex_collab_wait">Aguardar subagentes</string>
+    <string name="codex_collab_close">Encerrar subagente</string>
+    <string name="codex_collab_interrupt">Interromper subagente</string>
+    <string name="codex_collab_list">Listar subagentes</string>
+    <string name="codex_collab_action_fallback">Ação do subagente</string>
+    <string name="subagent_default_type">Subagente</string>
+    <string name="subagent_running_tool">Executando %1$s</string>
+    <string name="subagent_running_tool_detail">Executando %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · última: %2$s</string>
+    <string name="subagent_working">Trabalhando…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d ferramenta</item>
+        <item quantity="other">%1$d ferramentas</item>
+    </plurals>
 </resources>

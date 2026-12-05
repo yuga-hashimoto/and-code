@@ -1457,4 +1457,43 @@
     <string name="archive_restore_failed">Не восстановлено (%1$d): %2$s</string>
     <string name="archive_delete_failed">Не удалено (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">эта версия агента или сервера этого не поддерживает</string>
+    <string name="claude_import_terminal_sessions_title">Импорт сессий из терминала</string>
+    <string name="claude_import_terminal_sessions_subtitle">Показывать в боковом меню действие для импорта чатов Claude Code, начатых в терминале</string>
+    <string name="drawer_import_from_terminal">Импортировать из терминала</string>
+    <string name="drawer_import_terminal_sessions_none">Нет новых терминальных сессий для импорта</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d в %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Переключить</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Импортирован %1$d чат: %2$s</item>
+        <item quantity="few">Импортировано %1$d чата: %2$s</item>
+        <item quantity="many">Импортировано %1$d чатов: %2$s</item>
+        <item quantity="other">Импортировано чатов (%1$d): %2$s</item>
+    </plurals>
+    <string name="codex_subagent_unnamed">Субагент</string>
+    <string name="codex_subagent_state_started">Запущен</string>
+    <string name="codex_subagent_state_finished">Завершён</string>
+    <string name="codex_subagent_state_failed">Ошибка</string>
+    <string name="codex_subagent_open_chat">Открыть чат</string>
+    <string name="codex_subagent_readonly_notice">История субагента доступна только для чтения</string>
+    <string name="codex_collab_spawn">Запустить субагента</string>
+    <string name="codex_collab_send_input">Отправить ввод</string>
+    <string name="codex_collab_send_message">Отправить сообщение</string>
+    <string name="codex_collab_followup_task">Продолжить задачу</string>
+    <string name="codex_collab_resume">Возобновить субагента</string>
+    <string name="codex_collab_wait">Ожидать субагентов</string>
+    <string name="codex_collab_close">Закрыть субагента</string>
+    <string name="codex_collab_interrupt">Прервать субагента</string>
+    <string name="codex_collab_list">Список субагентов</string>
+    <string name="codex_collab_action_fallback">Действие субагента</string>
+    <string name="subagent_default_type">Субагент</string>
+    <string name="subagent_running_tool">Выполняется %1$s</string>
+    <string name="subagent_running_tool_detail">Выполняется %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · последний: %2$s</string>
+    <string name="subagent_working">Выполняется…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
 </resources>

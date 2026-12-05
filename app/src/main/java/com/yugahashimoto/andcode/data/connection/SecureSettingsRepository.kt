@@ -577,6 +577,14 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, 50)
         set(value) = preferences.edit().putInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, value).apply()
 
+    /**
+     * Opt-in toggle for importing Claude Code terminal sessions into the chat drawer.
+     * Off by default so terminal transcripts are never scanned unless the user asks for it.
+     */
+    var claudeImportTerminalSessionsEnabled: Boolean
+        get() = preferences.getBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, false)
+        set(value) = preferences.edit().putBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, value).apply()
+
     companion object {
         /**
          * Reads the saved app language before the Application exists, so it opens the file itself.
@@ -683,5 +691,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_AUTO_ARCHIVE_STALE_DAYS = "auto_archive_stale_days"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS_ENABLED = "auto_archive_max_sessions_enabled"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS = "auto_archive_max_sessions"
+        private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
     }
 }

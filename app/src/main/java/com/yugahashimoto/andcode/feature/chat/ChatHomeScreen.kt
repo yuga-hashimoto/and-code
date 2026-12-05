@@ -276,6 +276,8 @@ fun ChatHomeScreen(
     onOpenDrawer: () -> Unit,
     subagents: List<SubagentInfo> = emptyList(),
     onSubagentClick: (String) -> Unit = {},
+    /** Opens a Codex subagent thread from a subagent activity/collab card as a read-only chat. */
+    onOpenSubagent: (SubagentMeta) -> Unit = {},
     onReturnToParentSession: () -> Unit = {},
     githubRefs: List<GitHubReference> = emptyList(),
     onOpenUrl: (String) -> Unit = {},
@@ -604,6 +606,7 @@ fun ChatHomeScreen(
                                             MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
                                         is TimelineEntry.Image -> null
                                         is TimelineEntry.Activity -> null
+                                        is TimelineEntry.Subagent -> null
                                         is TimelineEntry.Todo -> null
                                         is TimelineEntry.Error -> null
                                         is TimelineEntry.Footer -> null
@@ -622,6 +625,7 @@ fun ChatHomeScreen(
                                     TimelineEntryRow(
                                         entry,
                                         onOpenActivity = { activityGroupId = it },
+                                        onOpenSubagent = onOpenSubagent,
                                         onImageClick = { selectedImage = it },
                                         onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
                                         onOpenProviderSettings = onOpenProviderSettings,
@@ -757,7 +761,9 @@ fun ChatHomeScreen(
                     }
             }
 
-            if (!runtimeNotReady) {
+            if (!runtimeNotReady && state.isReadOnly) {
+                SubagentReadOnlyBar()
+            } else if (!runtimeNotReady) {
                 ChatComposer(
                     inputValue = inputValue,
                     onInputValueChange = {
@@ -957,6 +963,10 @@ fun ChatHomeScreen(
                 autoExpandReasoning = autoExpandReasoning,
                 onDismiss = { activityGroupId = null },
                 onOpenDiff = onOpenPatchDiff,
+                onOpenSubagent = { meta ->
+                    activityGroupId = null
+                    onOpenSubagent(meta)
+                },
             )
         }
     }
@@ -984,7 +994,7 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
-                if (target.canEdit) {
+                if (target.canEdit && !state.isReadOnly) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_edit_message)) },
                         onClick = {

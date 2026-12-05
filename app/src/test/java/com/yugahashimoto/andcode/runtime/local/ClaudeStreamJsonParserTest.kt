@@ -413,4 +413,141 @@ class ClaudeStreamJsonParserTest {
         val turns = UsageRepository.turnsOf(listOf(firstClosed, secondClosed))
         assertEquals(listOf("claude-code/sonnet", "claude-code/opus"), turns.map { it.model })
     }
+
+    @Test
+    fun `transcript parsing preserves timestamps alongside per-step token usage even when message role is omitted`() {
+        val parser = parser()
+        val t1 = 1_764_579_600_000L
+        val t2 = 1_764_579_605_000L
+        val root1 =
+            json.parseToJsonElement(
+                """{"type":"assistant","uuid":"a1","message":{"id":"m-tok","content":[{"type":"thinking","thinking":"plan"}],"usage":{"input_tokens":120,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}}""",
+            ) as kotlinx.serialization.json.JsonObject
+        val root2 =
+            json.parseToJsonElement(
+                """{"type":"assistant","uuid":"a2","message":{"id":"m-tok","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":120,"cache_read_input_tokens":40,"cache_creation_input_tokens":10}}}""",
+            ) as kotlinx.serialization.json.JsonObject
+
+        parser.parseTranscriptLine(root1, t1)
+        val second = parser.parseTranscriptLine(root2, t2)
+        val message = second.messages.single()
+
+        assertEquals(t1, message.info.time.created)
+        assertEquals(t2, message.info.time.updated)
+        assertEquals(120L, message.info.tokens?.input)
+        assertEquals(40L, message.info.tokens?.cache?.read)
+        assertEquals(10L, message.info.tokens?.cache?.write)
+    }
+
+    @Test
+    fun `parent_tool_use_id groups subagent calls under parent Task tool and isolates parallel subagents`() {
+        val parser = parser()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-main","content":[""" +
+                """{"type":"tool_use","id":"toolu-a","name":"Task","input":{"subagent_type":"Explore","description":"Count lines","prompt":"Count lines in calc.py"}},""" +
+                """{"type":"tool_use","id":"toolu-b","name":"Agent","input":{"subagent_type":"Explore","description":"List tests","prompt":"List tests in test_calc.py"}}""" +
+                """]}}""",
+        )
+
+        val childA =
+            parser.parse(
+                """{"type":"assistant","parent_tool_use_id":"toolu-a","message":{"id":"m-sub-a1","content":[""" +
+                    """{"type":"tool_use","id":"toolu-read-a","name":"Read","input":{"file_path":"calc.py"}}""" +
+                    """]}}""",
+            )
+        val childB =
+            parser.parse(
+                """{"type":"assistant","parent_tool_use_id":"toolu-b","message":{"id":"m-sub-b1","content":[""" +
+                    """{"type":"tool_use","id":"toolu-read-b","name":"Read","input":{"file_path":"test_calc.py"}}""" +
+                    """]}}""",
+            )
+        // Subagent tool_result updates only its own subagent tool, not the sibling subagent.
+        parser.parse(
+            """{"type":"user","parent_tool_use_id":"toolu-a","message":{"role":"user","content":[""" +
+                """{"type":"tool_result","tool_use_id":"toolu-read-a","content":"42 lines"}""" +
+                """]}}""",
+        )
+        // Echoed user prompt inside a subagent is ignored because parent input.prompt already holds it.
+        val echoedPrompt =
+            parser.parse(
+                """{"type":"user","parent_tool_use_id":"toolu-a","message":{"role":"user","content":"Count lines in calc.py"}}""",
+            )
+        assertTrue(echoedPrompt.events.isEmpty())
+
+        val doneA =
+            parser.parse(
+                """{"type":"user","toolUseResult":{"agentId":"agent-aaa","resolvedModel":"claude-sonnet-5","agentType":"Explore"},"message":{"role":"user","content":[""" +
+                    """{"type":"tool_result","tool_use_id":"toolu-a","content":"calc.py has 42 lines."}""" +
+                    """]}}""",
+            )
+
+        assertEquals("m-main", childA.messages.single().info.id)
+        assertEquals("m-main", childB.messages.single().info.id)
+        val mainParts = doneA.messages.single().parts.associateBy { it.id }
+        val partA = mainParts.getValue("toolu-a")
+        val partB = mainParts.getValue("toolu-b")
+
+        assertEquals("Task", partA.tool)
+        assertEquals("completed", (partA.state?.get("status") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertEquals(
+            "agent-aaa",
+            (partA.state?.get(ClaudeStreamJsonParser.SUBAGENT_AGENT_ID_STATE_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content,
+        )
+        assertEquals(
+            "claude-sonnet-5",
+            (partA.state?.get(ClaudeStreamJsonParser.SUBAGENT_MODEL_STATE_KEY) as? kotlinx.serialization.json.JsonPrimitive)?.content,
+        )
+
+        val childrenA = partA.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY) as kotlinx.serialization.json.JsonArray
+        val childrenB = partB.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY) as kotlinx.serialization.json.JsonArray
+        assertEquals(1, childrenA.size)
+        assertEquals(1, childrenB.size)
+        val decodedA = json.decodeFromJsonElement(com.yugahashimoto.andcode.core.api.OpenCodePart.serializer(), childrenA.single())
+        val decodedB = json.decodeFromJsonElement(com.yugahashimoto.andcode.core.api.OpenCodePart.serializer(), childrenB.single())
+        assertEquals("toolu-read-a", decodedA.id)
+        assertEquals("completed", (decodedA.state?.get("status") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        assertEquals("toolu-read-b", decodedB.id)
+        assertEquals("running", (decodedB.state?.get("status") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+    }
+
+    @Test
+    fun `parent_tool_use_id partial deltas accumulate and rekey cleanly onto finalized subagent messages`() {
+        val parser = parser()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-main","content":[{"type":"tool_use","id":"toolu-s1","name":"Task","input":{"prompt":"Inspect"}}]}}""",
+        )
+        parser.parse(
+            """{"type":"stream_event","parent_tool_use_id":"toolu-s1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}}""",
+        )
+        parser.parse(
+            """{"type":"stream_event","parent_tool_use_id":"toolu-s1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"world"}}}""",
+        )
+        val finalized =
+            parser.parse(
+                """{"type":"assistant","parent_tool_use_id":"toolu-s1","message":{"id":"m-sub-real","content":[{"type":"text","text":"Hello world!"}]}}""",
+            )
+        val parentPart = finalized.messages.single().parts.single()
+        val children = parentPart.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY) as kotlinx.serialization.json.JsonArray
+        assertEquals(1, children.size)
+        val decoded = json.decodeFromJsonElement(com.yugahashimoto.andcode.core.api.OpenCodePart.serializer(), children.single())
+        assertEquals("m-sub-real-text", decoded.id)
+        assertEquals("Hello world!", decoded.text)
+    }
+
+    @Test
+    fun `failed turn settles open subagent child tools to error alongside parent Task tool`() {
+        val parser = parser()
+        parser.parse(
+            """{"type":"assistant","message":{"id":"m-main","content":[{"type":"tool_use","id":"toolu-s1","name":"Task","input":{"prompt":"Inspect"}}]}}""",
+        )
+        parser.parse(
+            """{"type":"assistant","parent_tool_use_id":"toolu-s1","message":{"id":"m-sub","content":[{"type":"tool_use","id":"toolu-bash","name":"Bash","input":{"command":"ls"}}]}}""",
+        )
+        val failed = parser.parse("""{"type":"result","subtype":"error_during_execution","is_error":true,"result":"boom"}""")
+        val parentPart = failed.messages.single().parts.single()
+        assertEquals("error", (parentPart.state?.get("status") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        val children = parentPart.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY) as kotlinx.serialization.json.JsonArray
+        val decoded = json.decodeFromJsonElement(com.yugahashimoto.andcode.core.api.OpenCodePart.serializer(), children.single())
+        assertEquals("error", (decoded.state?.get("status") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+    }
 }

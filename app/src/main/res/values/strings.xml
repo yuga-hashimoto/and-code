@@ -1457,4 +1457,39 @@
     <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
     <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
+    <string name="claude_import_terminal_sessions_title">Import terminal sessions</string>
+    <string name="claude_import_terminal_sessions_subtitle">Show an action in the drawer to import Claude Code chats started in the terminal</string>
+    <string name="drawer_import_from_terminal">Import from terminal</string>
+    <string name="drawer_import_terminal_sessions_none">No new terminal sessions to import</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d in %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Switch</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Imported %1$d chat: %2$s</item>
+        <item quantity="other">Imported %1$d chats: %2$s</item>
+    </plurals>
+    <string name="codex_subagent_unnamed">Subagent</string>
+    <string name="codex_subagent_state_started">Started</string>
+    <string name="codex_subagent_state_finished">Finished</string>
+    <string name="codex_subagent_state_failed">Failed</string>
+    <string name="codex_subagent_open_chat">Open chat</string>
+    <string name="codex_subagent_readonly_notice">Subagent transcript is read-only</string>
+    <string name="codex_collab_spawn">Spawn subagent</string>
+    <string name="codex_collab_send_input">Send input</string>
+    <string name="codex_collab_send_message">Send message</string>
+    <string name="codex_collab_followup_task">Follow up</string>
+    <string name="codex_collab_resume">Resume subagent</string>
+    <string name="codex_collab_wait">Wait for subagents</string>
+    <string name="codex_collab_close">Close subagent</string>
+    <string name="codex_collab_interrupt">Interrupt subagent</string>
+    <string name="codex_collab_list">List subagents</string>
+    <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="subagent_default_type">Subagent</string>
+    <string name="subagent_running_tool">Running %1$s</string>
+    <string name="subagent_running_tool_detail">Running %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · last: %2$s</string>
+    <string name="subagent_working">Working…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
 </resources>

@@ -189,6 +189,7 @@ fun MessageBubble(
 fun TimelineEntryRow(
     entry: TimelineEntry,
     onOpenActivity: (String) -> Unit = {},
+    onOpenSubagent: (SubagentMeta) -> Unit = {},
     onImageClick: (ChatImageSource) -> Unit = {},
     onOpenProviderSettings: (() -> Unit)? = null,
     onPreviewRequested: (String) -> Unit = {},
@@ -202,6 +203,11 @@ fun TimelineEntryRow(
             AssistantActivityRow(
                 parts = entry.parts,
                 onClick = { onOpenActivity(entry.id) },
+            )
+        is TimelineEntry.Subagent ->
+            SubagentCard(
+                meta = entry.meta,
+                onOpen = { onOpenSubagent(entry.meta) },
             )
         is TimelineEntry.Todo -> TodoTimelineCard(entry.todos)
         is TimelineEntry.Footer -> MessageFooter(entry)

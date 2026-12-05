@@ -24,6 +24,7 @@ class ChatWelcomeTest {
         assertFalse(showsChatWelcome(ChatUiState(permissions = listOf(PermissionRequest("p1", "s1", "bash")))))
         val question = PendingQuestionUi(QuestionRequest("q1", "s1", questions = emptyList()), selectedAnswers = emptyList())
         assertFalse(showsChatWelcome(ChatUiState(pendingQuestions = listOf(question))))
+        assertFalse(showsChatWelcome(ChatUiState(isReadOnly = true)))
     }
 
     @Test

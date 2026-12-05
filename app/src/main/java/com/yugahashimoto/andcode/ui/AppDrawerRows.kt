@@ -36,10 +36,12 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -793,6 +795,49 @@ internal fun InboxRow(
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Explicit action shown only when the user opts into importing Claude Code terminal sessions.
+ *
+ * Keeps transcript scanning strictly on-demand rather than running automatically on every drawer
+ * refresh.
+ */
+@Composable
+internal fun ImportFromTerminalRow(
+    importing: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.sm)
+                .clip(AppShapes.md)
+                .clickable(enabled = !importing, onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = 10.dp)
+                .testTag("drawer-import-terminal"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(
+            Icons.Default.Terminal,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.drawer_import_from_terminal),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (importing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+            )
         }
     }
 }

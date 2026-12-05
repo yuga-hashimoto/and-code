@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -216,6 +217,8 @@ fun ClaudeCodeAgentSettingsScreen(
     onOpenMcp: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
+    importTerminalSessionsEnabled: Boolean = false,
+    onToggleImportTerminalSessions: (Boolean) -> Unit = {},
 ) {
     AgentSettingsScaffold(title = stringResource(LocalAgent.CLAUDE_CODE.displayNameRes), onBack = onBack) {
         AgentCardSection {
@@ -256,6 +259,14 @@ fun ClaudeCodeAgentSettingsScreen(
             )
             SettingsDivider()
             AgentMcpSettingsRow(onOpenMcp)
+            SettingsDivider()
+            SettingsToggleRow(
+                icon = Icons.Default.Terminal,
+                title = stringResource(R.string.claude_import_terminal_sessions_title),
+                subtitle = stringResource(R.string.claude_import_terminal_sessions_subtitle),
+                checked = importTerminalSessionsEnabled,
+                onCheckedChange = onToggleImportTerminalSessions,
+            )
         }
     }
 }

@@ -1479,4 +1479,47 @@
     <string name="archive_restore_failed">لم يُستعد (%1$d): %2$s</string>
     <string name="archive_delete_failed">لم يُحذف (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">لا يدعم هذا الوكيل أو إصدار الخادم ذلك</string>
+    <string name="claude_import_terminal_sessions_title">استيراد جلسات الطرفية</string>
+    <string name="claude_import_terminal_sessions_subtitle">إظهار إجراء في القائمة الجانبية لاستيراد محادثات Claude Code التي بدأت في الطرفية</string>
+    <string name="drawer_import_from_terminal">استيراد من الطرفية</string>
+    <string name="drawer_import_terminal_sessions_none">لا توجد جلسات طرفية جديدة للاستيراد</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d في %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">تبديل</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="zero">تم استيراد %1$d محادثة: %2$s</item>
+        <item quantity="one">تم استيراد محادثة واحدة: %2$s</item>
+        <item quantity="two">تم استيراد محادثتين: %2$s</item>
+        <item quantity="few">تم استيراد %1$d محادثات: %2$s</item>
+        <item quantity="many">تم استيراد %1$d محادثة: %2$s</item>
+        <item quantity="other">تم استيراد %1$d محادثة: %2$s</item>
+    </plurals>
+    <string name="codex_subagent_unnamed">وكيل فرعي</string>
+    <string name="codex_subagent_state_started">بدأ</string>
+    <string name="codex_subagent_state_finished">اكتمل</string>
+    <string name="codex_subagent_state_failed">فشل</string>
+    <string name="codex_subagent_open_chat">فتح المحادثة</string>
+    <string name="codex_subagent_readonly_notice">سجل الوكيل الفرعي للقراءة فقط</string>
+    <string name="codex_collab_spawn">تشغيل وكيل فرعي</string>
+    <string name="codex_collab_send_input">إرسال إدخال</string>
+    <string name="codex_collab_send_message">إرسال رسالة</string>
+    <string name="codex_collab_followup_task">متابعة المهمة</string>
+    <string name="codex_collab_resume">استئناف الوكيل الفرعي</string>
+    <string name="codex_collab_wait">انتظار الوكلاء الفرعيين</string>
+    <string name="codex_collab_close">إغلاق الوكيل الفرعي</string>
+    <string name="codex_collab_interrupt">إيقاف الوكيل الفرعي</string>
+    <string name="codex_collab_list">عرض الوكلاء الفرعيين</string>
+    <string name="codex_collab_action_fallback">إجراء الوكيل الفرعي</string>
+    <string name="subagent_default_type">وكيل فرعي</string>
+    <string name="subagent_running_tool">جارٍ تشغيل %1$s</string>
+    <string name="subagent_running_tool_detail">جارٍ تشغيل %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · الأخيرة: %2$s</string>
+    <string name="subagent_working">جارٍ العمل…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="zero">%1$d أداة</item>
+        <item quantity="one">أداة واحدة (%1$d)</item>
+        <item quantity="two">أداتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات</item>
+        <item quantity="many">%1$d أداة</item>
+        <item quantity="other">%1$d أداة</item>
+    </plurals>
 </resources>
