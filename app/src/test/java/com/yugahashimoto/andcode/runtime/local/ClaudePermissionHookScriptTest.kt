@@ -83,7 +83,11 @@ class ClaudePermissionHookScriptTest {
     @Test
     fun `a command wins over a path, and an empty or non-text value is skipped`() {
         assertEquals("Bash: ls", labelFor("""{"tool_name":"Bash","tool_input":{"command":"ls","file_path":"/a"}}"""))
-        assertEquals("Edit: /a", labelFor("""{"tool_name":"Edit","tool_input":{"command":"","path":["x"],"file_path":"/a"}}"""))
+        // The empty command and the list come before the URL in the order, so both must be passed over.
+        assertEquals(
+            "WebFetch: https://example.com",
+            labelFor("""{"tool_name":"WebFetch","tool_input":{"command":"","file_path":["x"],"url":"https://example.com"}}"""),
+        )
     }
 
     @Test
