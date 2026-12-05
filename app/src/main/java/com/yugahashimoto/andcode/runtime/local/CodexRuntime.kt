@@ -200,6 +200,62 @@ class CodexRuntime(
     }
 
     /**
+     * Runs [script] in the sandbox with the workspace mounted, and returns its output.
+     *
+     * The app-server protocol has no route for the workspace's git state, but the shared Alpine
+     * sandbox already contains `git`. Unlike [runCommand] this mounts `/workspace`, keeps the whole
+     * output (a diff needs it) and can name the directory to run in. A non-zero exit yields null
+     * rather than an error: every caller has a sensible empty answer, and a workspace that is not a
+     * git repository is normal, not a failure.
+     */
+    fun runInWorkspace(
+        directory: String,
+        script: String,
+        timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS,
+    ): String? {
+        val runtime = installedRuntimeProvider() ?: return null
+        val outputFile =
+            runCatching {
+                File.createTempFile("codex-cmd-", ".log", File(runtimeDirectory, "logs").apply { mkdirs() })
+            }.getOrNull() ?: return null
+        return try {
+            val process =
+                runCatching {
+                    ProcessBuilder(
+                        CodexSandboxLauncher.shellCommand(
+                            runtime = runtime,
+                            workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() },
+                            workingDirectory = directory.ifBlank { "/workspace" },
+                            script = script,
+                        ),
+                    ).directory(runtimeDirectory)
+                        .redirectErrorStream(false)
+                        .redirectOutput(ProcessBuilder.Redirect.to(outputFile))
+                        .apply {
+                            environment().clear()
+                            environment().putAll(
+                                CodexSandboxLauncher.environment(
+                                    runtime,
+                                    File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
+                                    githubToken(),
+                                ),
+                            )
+                        }
+                        .start()
+                }.getOrNull() ?: return null
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                return null
+            }
+            if (process.exitValue() != 0) null else outputFile.readText()
+        } catch (error: java.io.IOException) {
+            null
+        } finally {
+            outputFile.delete()
+        }
+    }
+
+    /**
      * Signs in with an API key: `codex login --with-api-key` reading the key from stdin, run as a
      * one-shot process (verified against `codex login --help`: `--with-api-key` "Read the API key
      * from stdin"). The running app-server, if any, is stopped afterwards so the next call starts a
@@ -764,6 +820,7 @@ class CodexRuntime(
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
         const val RATE_LIMITS_UPDATED_METHOD = "account/rateLimits/updated"
         const val MCP_TIMEOUT_SECONDS = 30L
+        const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
 
         fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 

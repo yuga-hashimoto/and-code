@@ -583,19 +583,19 @@ class ClaudeCodeTarget(
     override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo =
         withContext(Dispatchers.IO) {
             val output =
-                runtime.runInWorkspace(directory, ClaudeWorkspaceGit.INFO_SCRIPT)
+                runtime.runInWorkspace(directory, WorkspaceGit.INFO_SCRIPT)
                     ?: error("$directory is not a git repository")
-            ClaudeWorkspaceGit.parseInfo(output)
+            WorkspaceGit.parseInfo(output)
         }
 
     override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> =
         withContext(Dispatchers.IO) {
-            val status = runtime.runInWorkspace(directory, ClaudeWorkspaceGit.STATUS_SCRIPT).orEmpty()
+            val status = runtime.runInWorkspace(directory, WorkspaceGit.STATUS_SCRIPT).orEmpty()
             // Counts come from a second command because `git status` does not carry them; a
             // repository with no commits has nothing to diff against, hence the empty fallback.
             val counts =
-                ClaudeWorkspaceGit.parseNumstat(runtime.runInWorkspace(directory, ClaudeWorkspaceGit.NUMSTAT_SCRIPT).orEmpty())
-            ClaudeWorkspaceGit.parseStatus(status, counts).map { change ->
+                WorkspaceGit.parseNumstat(runtime.runInWorkspace(directory, WorkspaceGit.NUMSTAT_SCRIPT).orEmpty())
+            WorkspaceGit.parseStatus(status, counts).map { change ->
                 // An untracked file has nothing to diff against, so git reports no counts for it.
                 // Its own length is the addition, which is what OpenCode's server reports too.
                 if (change.status != "added" || change.added > 0) return@map change
@@ -610,7 +610,7 @@ class ClaudeCodeTarget(
         context: Int?,
     ): List<OpenCodeFileChange> =
         withContext(Dispatchers.IO) {
-            ClaudeWorkspaceGit.parseDiff(runtime.runInWorkspace(directory, ClaudeWorkspaceGit.diffScript(context)).orEmpty())
+            WorkspaceGit.parseDiff(runtime.runInWorkspace(directory, WorkspaceGit.diffScript(context)).orEmpty())
         }
 
     override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = vcsStatus(directory)

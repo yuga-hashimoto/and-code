@@ -1444,9 +1444,9 @@ class ChatViewModel(
     /**
      * Fetches and shows the diff for a tapped [ChatPart.Patch] card, or the "diff unavailable"
      * state straight away when the backend cannot produce one at all
-     * ([com.yugahashimoto.andcode.runtime.RuntimeCapabilities.diffCapable]) — Antigravity has no
-     * diff surface, so this skips the round trip entirely rather than calling a backend already
-     * known to have nothing to return.
+     * ([com.yugahashimoto.andcode.runtime.RuntimeCapabilities.diffCapable]) — a backend that cannot
+     * produce a diff skips the round trip entirely rather than being called when it is already known
+     * to have nothing to return.
      *
      * A git-capable backend can still come back empty for a workspace that turns out not to be a
      * git repository (see [ClaudeCodeTarget.sessionDiff]'s own git fallback); that is treated the
