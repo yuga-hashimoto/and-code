@@ -37,6 +37,13 @@ class ClaudeStreamJsonParser(
      * before totals were saved). See [parseResult] for why it matters.
      */
     costBaseline: Double? = 0.0,
+    /**
+     * The model id this process was started with, as the picker names it ("sonnet"), or null when
+     * none was passed (the CLI then uses its own default). A process runs one model (a change starts
+     * a new one), so every message it writes is marked with it. That keeps each turn's model when
+     * the chat later switches.
+     */
+    model: String? = null,
 ) {
     /** What the runtime should do with a parsed line, beyond emitting [events]. */
     data class Parsed(
@@ -58,6 +65,8 @@ class ClaudeStreamJsonParser(
     )
 
     private var costBaseline: Double? = costBaseline
+
+    private val modelReference = model?.let(ClaudeModels::reference)
 
     /** Assistant messages of the running turn, oldest first: the turn's output and cost go on the last. */
     private val turnMessageIds = mutableListOf<String>()
@@ -167,6 +176,7 @@ class ClaudeStreamJsonParser(
                             role = effectiveRole,
                             time = now(),
                             agent = "claude",
+                            model = modelReference,
                         )
                     ).let { info -> if (stepTokens != null) info.copy(tokens = stepTokens) else info },
                 parts = mergedParts,

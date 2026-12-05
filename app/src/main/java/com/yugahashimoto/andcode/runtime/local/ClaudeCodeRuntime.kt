@@ -395,7 +395,7 @@ class ClaudeCodeRuntime(
             val session =
                 ensureProcess(sessionId, directory.ifBlank { "/workspace" }, permissionMode, model, effort, systemPrompt)
             session.parser.beginTurn()
-            recordUserMessage(sessionId, prompt, attachments)
+            recordUserMessage(sessionId, prompt, attachments, model)
             session.process.outputStream.apply {
                 write((json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)) + "\n").toByteArray())
                 flush()
@@ -505,6 +505,7 @@ class ClaudeCodeRuntime(
                 json,
                 messages,
                 costBaseline = if (resumed) synchronized(this) { costTotals[sessionId] } else 0.0,
+                model = model,
             )
         val requestedModel = model
         val readerJob =
@@ -732,6 +733,7 @@ class ClaudeCodeRuntime(
         sessionId: String,
         prompt: String,
         attachments: List<PromptAttachment>,
+        model: String?,
     ) {
         val timestamp = System.currentTimeMillis()
         val messageId = "user-${UUID.randomUUID()}"
@@ -761,6 +763,9 @@ class ClaudeCodeRuntime(
                         sessionId = sessionId,
                         role = "user",
                         time = OpenCodeTime(timestamp, timestamp),
+                        // The prompt names the model it was sent to, as the replies do, so a chat
+                        // reopened after a turn that failed before replying still shows that model.
+                        model = model?.let(ClaudeModels::reference),
                     ),
                 parts = parts,
             ),
