@@ -39,3 +39,14 @@ Its [build recipe](https://github.com/oven-sh/bun/blob/bun-v1.4.4/scripts/build/
 pins oven-sh/WebKit commit `d6375c72affe0f70222cdcb45012b10f0bf3a9d5`.
 A verified relink and replacement process, the exact corresponding sources, and all
 applicable notices still need to be provided separately before distribution.
+
+### CI rebuild digest lock
+
+`ci-sha256.txt` records the model snapshot and both archive and extracted
+executable digests independently observed in [CI run 47522486138](https://github.com/yuga-hashimoto/and-code/actions/runs/47522486138/job/145681705893).
+The Ubuntu 24.04 x86_64 workflow builds twice at
+`$GITHUB_WORKSPACE/build/play-opencode-repro/output` and checks the pinned
+values in addition to comparing the two builds. Bun chunk identifiers include
+the build path, so a build in a different checkout location can match itself
+but need not match the CI lock. The lock does not yet select these artifacts
+for packaging.

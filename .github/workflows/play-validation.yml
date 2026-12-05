@@ -19,7 +19,7 @@ jobs:
       - name: Rebuild both candidate archives twice from fixed sources
         run: |
           mkdir -p build
-          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro"
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock
   private-report-receiver:
     runs-on: ubuntu-latest
     defaults:
