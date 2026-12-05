@@ -47,7 +47,51 @@ class ClaudePermissionHookScriptTest {
     }
 
     @Test
-    fun `a call with neither is labelled with the tool's name`() {
+    fun `an Edit or Write call is labelled with the file it changes`() {
+        assertEquals(
+            "Edit: /root/app/src/Main.kt",
+            labelFor("""{"tool_name":"Edit","tool_input":{"file_path":"/root/app/src/Main.kt","old_string":"a","new_string":"b"}}"""),
+        )
+        assertEquals(
+            "Write: /root/app/notes.md",
+            labelFor("""{"tool_name":"Write","tool_input":{"file_path":"/root/app/notes.md","content":"# Notes"}}"""),
+        )
+    }
+
+    @Test
+    fun `a WebFetch call is labelled with its URL, not the prompt it asks about the page`() {
+        val label =
+            labelFor("""{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/docs","prompt":"Summarise the page"}}""")
+
+        assertEquals("WebFetch: https://example.com/docs", label)
+    }
+
+    @Test
+    fun `a NotebookEdit call is labelled with its notebook`() {
+        val label =
+            labelFor("""{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/root/app/a.ipynb","new_source":"x = 1"}}""")
+
+        assertEquals("NotebookEdit: /root/app/a.ipynb", label)
+    }
+
+    @Test
+    fun `a search is labelled with where it looks, then with what it looks for`() {
+        assertEquals("Grep: /root/.ssh", labelFor("""{"tool_name":"Grep","tool_input":{"pattern":"TODO","path":"/root/.ssh"}}"""))
+        assertEquals("Glob: **/*.kt", labelFor("""{"tool_name":"Glob","tool_input":{"pattern":"**/*.kt"}}"""))
+    }
+
+    @Test
+    fun `a command wins over a path, and an empty or non-text value is skipped`() {
+        assertEquals("Bash: ls", labelFor("""{"tool_name":"Bash","tool_input":{"command":"ls","file_path":"/a"}}"""))
+        // The empty command and the list come before the URL in the order, so both must be passed over.
+        assertEquals(
+            "WebFetch: https://example.com",
+            labelFor("""{"tool_name":"WebFetch","tool_input":{"command":"","file_path":["x"],"url":"https://example.com"}}"""),
+        )
+    }
+
+    @Test
+    fun `a call with none of those is labelled with the tool's name`() {
         val tool = "mcp__chrome-devtools__evaluate_script"
 
         assertEquals(tool, labelFor("""{"tool_name":"$tool","tool_input":{"function":"() => 1"}}"""))
