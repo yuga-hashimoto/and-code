@@ -67,7 +67,27 @@ class ClaudePermissionHookScriptTest {
     }
 
     @Test
-    fun `a call with neither is labelled with the tool's name`() {
+    fun `a NotebookEdit call is labelled with its notebook`() {
+        val label =
+            labelFor("""{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/root/app/a.ipynb","new_source":"x = 1"}}""")
+
+        assertEquals("NotebookEdit: /root/app/a.ipynb", label)
+    }
+
+    @Test
+    fun `a search is labelled with where it looks, then with what it looks for`() {
+        assertEquals("Grep: /root/.ssh", labelFor("""{"tool_name":"Grep","tool_input":{"pattern":"TODO","path":"/root/.ssh"}}"""))
+        assertEquals("Glob: **/*.kt", labelFor("""{"tool_name":"Glob","tool_input":{"pattern":"**/*.kt"}}"""))
+    }
+
+    @Test
+    fun `a command wins over a path, and an empty or non-text value is skipped`() {
+        assertEquals("Bash: ls", labelFor("""{"tool_name":"Bash","tool_input":{"command":"ls","file_path":"/a"}}"""))
+        assertEquals("Edit: /a", labelFor("""{"tool_name":"Edit","tool_input":{"command":"","path":["x"],"file_path":"/a"}}"""))
+    }
+
+    @Test
+    fun `a call with none of those is labelled with the tool's name`() {
         val tool = "mcp__chrome-devtools__evaluate_script"
 
         assertEquals(tool, labelFor("""{"tool_name":"$tool","tool_input":{"function":"() => 1"}}"""))
