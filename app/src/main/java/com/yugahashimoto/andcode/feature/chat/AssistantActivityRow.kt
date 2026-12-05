@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -277,7 +277,7 @@ internal fun toolCategoryIcon(category: ToolCategory): ImageVector =
     when (category) {
         ToolCategory.COMMAND -> Icons.Default.Terminal
         ToolCategory.READ -> Icons.Default.Visibility
-        ToolCategory.EDIT -> Icons.Default.Description
+        ToolCategory.EDIT -> Icons.Default.Edit
         ToolCategory.SUBAGENT -> Icons.Default.Hub
         ToolCategory.OTHER -> Icons.Default.Build
     }
@@ -491,7 +491,7 @@ fun PatchCard(
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Default.Description,
+                    Icons.Default.Edit,
                     contentDescription = stringResource(R.string.cd_file_changes),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(15.dp),
