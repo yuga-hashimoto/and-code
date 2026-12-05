@@ -82,6 +82,13 @@ Do not submit the experimental Play flavor.
    passed every job. The API 28 ARM job compared the extracted loader to the audited APK
    and printed the real app-UID AArch32 sentinel directly and with both PRoot loaders.
    This verifies 4 KB execution; it does not establish 32-bit execution on 16 KB Android.
+   API 35 16 KB jobs in [run 47503223455](https://github.com/yuga-hashimoto/and-code/actions/runs/47503223455)
+   and [run 47504353986](https://github.com/yuga-hashimoto/and-code/actions/runs/47504353986)
+   showed guest low-memory kills and a native `system_server` crash; the crashes occurred around
+   boot/installation and during instrumentation, respectively. Both corresponding API 36
+   suites passed. Give API 35 the same 6 GiB guest budget as API 36, without changing any
+   instrumentation case or counting an incomplete suite as successful. The logs do not
+   establish that memory pressure caused the framework crash or that this change fixes it.
    Re-test the impact of AGP 8.11.1 on F-Droid build reproducibility separately.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.

@@ -437,7 +437,8 @@ jobs:
       matrix:
         include:
           - api: 35
-            memory_mb: 4096
+            # Runs 47503223455 and 47504353986: guest memory pressure and system_server SIGSEGV.
+            memory_mb: 6144
           - api: 36
             # CI #55: Android lowmemorykiller killed the instrumented app before tests started.
             memory_mb: 6144
