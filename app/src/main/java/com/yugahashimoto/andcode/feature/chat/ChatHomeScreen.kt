@@ -123,7 +123,10 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -164,7 +167,9 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityPermissionMode
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.SystemPromptPreset
 import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.SessionStatus
 import com.yugahashimoto.andcode.ui.components.StatusChip
+import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
@@ -515,10 +520,15 @@ fun ChatHomeScreen(
                     resolveChatProjectLabel(state, workspaces)
                 }
             val canSwitchProject = state.sessionId == null && workspaces.size > 1
+            // The chat view model is keyed by the selected runtime, so that target runs this chat.
+            val runningTarget = runtimeTargets.firstOrNull { it.id == selectedRuntimeId }
+            val agentName = runningTarget?.let { target -> target.agent?.let { stringResource(it.displayNameRes) } ?: target.displayName }
             CenterAlignedTopAppBar(
                 title = {
                     ChatTopBarTitle(
                         title = state.sessionTitle.ifBlank { stringResource(R.string.chat_home_title) },
+                        agentName = agentName,
+                        status = chatHeaderStatus(state),
                         projectLabel = projectLabel,
                         workspaces = workspaces,
                         selectedWorkspacePath = state.selectedWorkspacePath,
@@ -1070,24 +1080,34 @@ internal fun resolveChatProjectLabel(
     return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(normalized)
 }
 
+/**
+ * Whether the chat's run needs the user, is working, or is idle, for the dot in the top bar. An
+ * approval comes first: a run that is blocked on one is also still running.
+ */
+internal fun chatHeaderStatus(state: ChatUiState): SessionStatus =
+    when {
+        state.permissions.isNotEmpty() -> SessionStatus.PERMISSION
+        state.isRunning -> SessionStatus.RUNNING
+        state.isConnected -> SessionStatus.WAITING
+        else -> SessionStatus.IDLE
+    }
+
 @Composable
 private fun ChatTopBarTitle(
     title: String,
+    agentName: String?,
+    status: SessionStatus,
     projectLabel: String?,
     workspaces: List<WorkspaceRef>,
     selectedWorkspacePath: String?,
     canSwitchProject: Boolean,
     onSelectWorkspace: (String) -> Unit,
 ) {
-    var projectMenuExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(canSwitchProject) {
-        if (!canSwitchProject) projectMenuExpanded = false
-    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = title,
             style =
-                if (projectLabel != null) {
+                if (projectLabel != null || agentName != null) {
                     MaterialTheme.typography.titleMedium
                 } else {
                     MaterialTheme.typography.titleLarge
@@ -1096,99 +1116,182 @@ private fun ChatTopBarTitle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (projectLabel != null) {
-            Box {
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .then(
-                                if (canSwitchProject) {
-                                    Modifier.clickable { projectMenuExpanded = true }
-                                } else {
-                                    Modifier
-                                },
+        // One quiet line under the title: whether the run is working or needs you, which agent
+        // runs it, then the project. A glance at the top says if the run you left is still going.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (agentName != null) {
+                ChatAgentStatus(agentName = agentName, status = status)
+            }
+            if (agentName != null && projectLabel != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            if (projectLabel != null) {
+                ChatProjectLabel(
+                    projectLabel = projectLabel,
+                    workspaces = workspaces,
+                    selectedWorkspacePath = selectedWorkspacePath,
+                    canSwitchProject = canSwitchProject,
+                    onSelectWorkspace = onSelectWorkspace,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatAgentStatus(
+    agentName: String,
+    status: SessionStatus,
+) {
+    val statusLabel =
+        stringResource(
+            when (status) {
+                SessionStatus.PERMISSION -> R.string.chat_status_needs_approval
+                SessionStatus.RUNNING -> R.string.chat_status_running
+                SessionStatus.WAITING -> R.string.chat_status_connected
+                else -> R.string.chat_status_disconnected
+            },
+        )
+    Row(
+        // Read as one item, "Claude Code, Running": the dot alone says it only by its colour.
+        modifier =
+            Modifier
+                .semantics(mergeDescendants = true) { stateDescription = statusLabel }
+                .testTag("chat-agent-status"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // A fixed slot, as wide as the running spinner, so the centred line does not shift sideways
+        // as the state changes. The spinner's own progress semantics would be a second stop for
+        // TalkBack, after the row has already said "Running".
+        Box(modifier = Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            StatusDot(status = status, size = 6.dp, modifier = Modifier.clearAndSetSemantics {})
+        }
+        Text(
+            text = agentName,
+            // A remote server's name can be long; capped so that on a 360 dp phone the project
+            // beside it, which a new chat taps to switch, keeps room for its folder and a few letters.
+            modifier = Modifier.widthIn(max = 112.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ChatProjectLabel(
+    projectLabel: String,
+    workspaces: List<WorkspaceRef>,
+    selectedWorkspacePath: String?,
+    canSwitchProject: Boolean,
+    onSelectWorkspace: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(canSwitchProject) {
+        if (!canSwitchProject) projectMenuExpanded = false
+    }
+    Box(modifier = modifier) {
+        Row(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .then(
+                        if (canSwitchProject) {
+                            Modifier.clickable { projectMenuExpanded = true }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .testTag("chat-project-label"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = stringResource(R.string.cd_folder),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = projectLabel,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = CodeFontFamily,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canSwitchProject) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = stringResource(R.string.cd_expand_dropdown),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        if (canSwitchProject) {
+            DropdownMenu(
+                expanded = projectMenuExpanded,
+                onDismissRequest = { projectMenuExpanded = false },
+            ) {
+                val normalizedSelected = selectedWorkspacePath?.let(WorkspaceFolders::normalize)
+                workspaces.forEach { workspace ->
+                    val selected =
+                        normalizedSelected != null &&
+                            WorkspaceFolders.normalize(workspace.path) == normalizedSelected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = workspace.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                            .testTag("chat-project-label"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = stringResource(R.string.cd_folder),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = projectLabel,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = CodeFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (canSwitchProject) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(R.string.cd_expand_dropdown),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                if (canSwitchProject) {
-                    DropdownMenu(
-                        expanded = projectMenuExpanded,
-                        onDismissRequest = { projectMenuExpanded = false },
-                    ) {
-                        val normalizedSelected = selectedWorkspacePath?.let(WorkspaceFolders::normalize)
-                        workspaces.forEach { workspace ->
-                            val selected =
-                                normalizedSelected != null &&
-                                    WorkspaceFolders.normalize(workspace.path) == normalizedSelected
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = workspace.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Folder,
-                                        contentDescription = null,
-                                        tint =
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                trailingIcon =
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                tint =
                                     if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        null
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                onClick = {
-                                    projectMenuExpanded = false
-                                    onSelectWorkspace(workspace.path)
-                                },
+                                modifier = Modifier.size(18.dp),
                             )
-                        }
-                    }
+                        },
+                        trailingIcon =
+                            if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        onClick = {
+                            projectMenuExpanded = false
+                            onSelectWorkspace(workspace.path)
+                        },
+                    )
                 }
             }
         }
