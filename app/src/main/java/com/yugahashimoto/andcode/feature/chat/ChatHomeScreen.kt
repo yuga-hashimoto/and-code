@@ -522,15 +522,12 @@ fun ChatHomeScreen(
             val canSwitchProject = state.sessionId == null && workspaces.size > 1
             // The chat view model is keyed by the selected runtime, so that target runs this chat.
             val runningTarget = runtimeTargets.firstOrNull { it.id == selectedRuntimeId }
+            val agentName = runningTarget?.let { target -> target.agent?.let { stringResource(it.displayNameRes) } ?: target.displayName }
             CenterAlignedTopAppBar(
                 title = {
                     ChatTopBarTitle(
                         title = state.sessionTitle.ifBlank { stringResource(R.string.chat_home_title) },
-                        agentName =
-                            runningTarget?.let {
-                                    target ->
-                                target.agent?.let { stringResource(it.displayNameRes) } ?: target.displayName
-                            },
+                        agentName = agentName,
                         status = chatHeaderStatus(state),
                         projectLabel = projectLabel,
                         workspaces = workspaces,
@@ -1173,11 +1170,17 @@ private fun ChatAgentStatus(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        StatusDot(status = status, size = 6.dp)
+        // A fixed slot, as wide as the running spinner, so the centred line does not shift sideways
+        // as the state changes. The spinner's own progress semantics would be a second stop for
+        // TalkBack, after the row has already said "Running".
+        Box(modifier = Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            StatusDot(status = status, size = 6.dp, modifier = Modifier.clearAndSetSemantics {})
+        }
         Text(
             text = agentName,
-            // A remote server's name can be long; the project beside it keeps some room.
-            modifier = Modifier.widthIn(max = 160.dp),
+            // A remote server's name can be long; capped so that on a 360 dp phone the project
+            // beside it, which a new chat taps to switch, keeps room for its folder and a few letters.
+            modifier = Modifier.widthIn(max = 112.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
