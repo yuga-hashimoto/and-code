@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -76,6 +77,23 @@ class ClaudePermissionHookScriptTest {
 
         assertEquals("Bash: git status; rm -rf ~", label)
     }
+
+    @Test
+    fun `rules an older version kept do not cover what they should not`() {
+        val bridgeDir = temporaryFolder.newFolder()
+        // The previous version kept a text prefix, an empty one for an empty command.
+        File(bridgeDir, "always-rules.json").writeText(
+            """{"rules":[{"toolName":"Bash","commandPrefix":""},{"toolName":"Bash","commandPrefix":"bash -c"},""" +
+                """{"toolName":"Bash","commandPrefix":"git "}]}""",
+        )
+
+        listOf("ls", "bash -c 'rm -rf ~'", "/usr/bin/env git status", "gitk", "git status | sh").forEach { command ->
+            // labelFor fails unless the hook asks.
+            assertEquals("Bash: $command", labelFor(bashCall(command), bridgeDir))
+        }
+    }
+
+    private fun bashCall(command: String): String = """{"tool_name":"Bash","tool_input":{"command":${JsonPrimitive(command)}}}"""
 
     /** Leaves an "always allow" rule for `git status`, as the app does when the user picks it. */
     private fun rememberGitStatus(bridgeDir: File) {

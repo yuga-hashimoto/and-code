@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.UUID
 
 class ClaudePermissionBridgeTest {
@@ -161,9 +162,10 @@ class ClaudePermissionBridgeTest {
         rememberAlways(bridge, """{"command":""}""")
         rememberAlways(bridge, """{"command":{"not":"text"}}""")
 
-        // None of them left a rule behind, least of all an empty one that would cover every command.
+        // None of them left a rule behind: an empty one would cover every Bash call without a command.
+        assertFalse(bridge.isAlwaysAllowed("Bash", "{}"))
         assertFalse(bridge.isAlwaysAllowed("Bash", """{"command":"git status"}"""))
-        assertFalse(bridge.isAlwaysAllowed("Bash", """{"command":"ls"}"""))
+        assertFalse(File(folder.root, "always-rules.json").isFile)
     }
 
     @Test

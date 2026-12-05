@@ -355,7 +355,7 @@ class ClaudePermissionBridge(
     private fun coversCommand(
         prefix: String?,
         command: String?,
-    ): Boolean = if (command == null) prefix.isNullOrBlank() else !prefix.isNullOrBlank() && ShellCommandRules.matches(prefix, command)
+    ): Boolean = if (command == null) ShellCommandRules.isToolWide(prefix) else prefix != null && ShellCommandRules.matches(prefix, command)
 
     private fun loadAlwaysRules(): List<AlwaysRule> {
         if (!alwaysFile.isFile) return emptyList()

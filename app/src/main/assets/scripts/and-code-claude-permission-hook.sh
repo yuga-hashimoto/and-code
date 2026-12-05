@@ -43,23 +43,26 @@ fi
 if [ -f "$ALWAYS" ] && command -v jq >/dev/null 2>&1; then
   # A command that is not text has no rule that covers it (the app never keeps one for it).
   CMD_TYPE=$(printf '%s' "$TOOL_INPUT" | jq -r 'if type == "object" then (.command | type) else "null" end' 2>/dev/null || echo invalid)
-  CMD=$(printf '%s' "$TOOL_INPUT" | jq -r 'if type == "object" and (.command | type) == "string" then .command else empty end' 2>/dev/null || true)
+  CMD=$(printf '%s' "$TOOL_INPUT" \
+    | jq -r 'if type == "object" and (.command | type) == "string" then .command else empty end' 2>/dev/null || true)
   # Same rules as ShellCommandRules on the app side. A call without a command matches a tool-wide
   # rule. A command matches only a rule naming its first words exactly, and never when it chains,
   # pipes, substitutes or redirects, or starts with a program that runs other code (bash -c ...):
   # a text prefix would let `git status; rm -rf ~` through on a `git status` rule.
   MATCH=$(jq -r --arg t "$TOOL_NAME" --arg c "$CMD" --arg ct "$CMD_TYPE" '
-    def words: [splits("\\s+")] | map(select(length > 0));
+    def words: [splits("[ \\t\\n\\r\\x0b\\x0c]+")] | map(select(length > 0));
     def wrappers: ["bash", "sh", "zsh", "dash", "ash", "ksh", "fish", "busybox", "env", "xargs", "sudo",
       "su", "doas", "eval", "exec", "command", "time", "nohup", "timeout", "nice", "setsid", "stdbuf",
-      "python", "node", "nodejs", "npx", "bun", "deno", "perl", "ruby", "php", "lua", "awk", "gawk"];
+      "python", "node", "nodejs", "npx", "bun", "deno", "perl", "ruby", "php", "lua", "awk", "gawk",
+      "builtin", "coproc", "source", "watch", "flock", "ionice", "chrt", "taskset", "chroot", "unshare", "nsenter",
+      "runuser", "script", "strace", "proot", "pypy", "tclsh"];
     def runsother: test("[=\"\u0027]") or (split("/") | last // "" | sub("[-.0-9]+$"; "") | IN(wrappers[]));
     ($c | test("[;&|`$<>()!\\\\\n\r]")) as $unsafe |
     (($c | words)[0] // "") as $first |
     .rules[]? | select(.toolName == $t) |
     (.commandPrefix // "") as $p |
-    if $ct == "null" then (if $p == "" then "yes" else empty end)
-    elif $ct != "string" or ($c | test("^\\s*$")) or $unsafe or ($first | runsother) or ($p | words | length) == 0 then empty
+    if $ct == "null" then (if ($p | words | length) == 0 then "yes" else empty end)
+    elif $ct != "string" or ($c | words | length) == 0 or $unsafe or ($first | runsother) or ($p | words | length) == 0 then empty
     else ($p | words) as $r | ($c | words) as $w |
       if ($w | length) >= ($r | length) and $w[0:($r | length)] == $r then "yes" else empty end
     end

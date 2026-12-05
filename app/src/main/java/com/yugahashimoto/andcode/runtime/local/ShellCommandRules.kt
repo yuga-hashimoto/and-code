@@ -55,6 +55,23 @@ internal object ShellCommandRules {
             "lua",
             "awk",
             "gawk",
+            "builtin",
+            "coproc",
+            "source",
+            "watch",
+            "flock",
+            "ionice",
+            "chrt",
+            "taskset",
+            "chroot",
+            "unshare",
+            "nsenter",
+            "runuser",
+            "script",
+            "strace",
+            "proot",
+            "pypy",
+            "tclsh",
         )
 
     private val versionSuffix = Regex("[-.0-9]+$")
@@ -62,11 +79,12 @@ internal object ShellCommandRules {
     /** An environment assignment or a quoted name: the program actually run is something else. */
     private val notAProgramName = charArrayOf('=', '"', '\'')
 
-    private val whitespace = Regex("\\s+")
+    /** ASCII whitespace only, as the hook's jq splits: Kotlin's and jq's `\\s` disagree on Unicode spaces. */
+    private val whitespace = Regex("[ \\t\\n\\r\\u000B\\u000C]+")
 
     /** True when [command] is one program with its arguments and nothing that chains or redirects. */
     fun isSimple(command: String): Boolean =
-        command.isNotBlank() &&
+        words(command).isNotEmpty() &&
             command.none { it in unsafeCharacters } &&
             !runsOtherCode(words(command).firstOrNull())
 
@@ -86,6 +104,9 @@ internal object ShellCommandRules {
         val words = words(command)
         return rule.isNotEmpty() && words.size >= rule.size && words.subList(0, rule.size) == rule
     }
+
+    /** Whether a remembered rule with no words, kept for a call without a command, covers the whole tool. */
+    fun isToolWide(rule: String?): Boolean = rule == null || words(rule).isEmpty()
 
     /**
      * Whether a command's first word may run something other than itself: an environment assignment

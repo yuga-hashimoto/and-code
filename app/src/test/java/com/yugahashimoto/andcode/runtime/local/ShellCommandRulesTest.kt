@@ -70,6 +70,9 @@ class ShellCommandRulesTest {
             "sudo ls",
             "python3 -c 1",
             "node -e 1",
+            "ionice -c3 rm -rf ~",
+            "/usr/bin/strace ls",
+            "proot ls",
         ).forEach {
                 command ->
             assertFalse(command, ShellCommandRules.matches(command.substringBefore(' '), command))
@@ -81,5 +84,19 @@ class ShellCommandRulesTest {
     fun `tabs separate words and a dollar sign is refused`() {
         assertTrue(ShellCommandRules.matches("git status", "git\tstatus"))
         assertFalse(ShellCommandRules.matches("echo", "echo \$HOME"))
+    }
+
+    @Test
+    fun `only ASCII whitespace separates words, as in the hook`() {
+        assertTrue(ShellCommandRules.matches("git status", "git\u000Bstatus"))
+        // A Unicode space stays inside the word on both sides (jq's \\s would split on it, Kotlin's would not).
+        assertFalse(ShellCommandRules.matches("git status", "git\u3000status"))
+    }
+
+    @Test
+    fun `a rule without words covers the whole tool`() {
+        assertTrue(ShellCommandRules.isToolWide(null))
+        assertTrue(ShellCommandRules.isToolWide(" "))
+        assertFalse(ShellCommandRules.isToolWide("git status"))
     }
 }
