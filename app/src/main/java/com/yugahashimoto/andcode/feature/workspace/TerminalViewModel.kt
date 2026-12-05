@@ -117,6 +117,10 @@ class TerminalViewModel(
     private var columns = 0
     private var rows = 0
 
+    /** Latest size reported by the screen, guarded by [lock]; applied once the animation settles. */
+    private var pendingColumns = 0
+    private var pendingRows = 0
+
     /**
      * The screen measured itself: the first call starts the shell at that size, and later calls
      * resize it, for example when the keyboard opens or the device rotates.
@@ -130,9 +134,15 @@ class TerminalViewModel(
             return
         }
         // The same bounds the pty is sized with, so what the shell wraps to is what is drawn.
-        this.columns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
-        this.rows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
-        synchronized(lock) { emulator = AnsiTerminalEmulator(columns = this.columns, rows = this.rows) }
+        val initialColumns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
+        val initialRows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
+        synchronized(lock) {
+            this.columns = initialColumns
+            this.rows = initialRows
+            this.pendingColumns = initialColumns
+            this.pendingRows = initialRows
+            emulator = AnsiTerminalEmulator(columns = initialColumns, rows = initialRows)
+        }
         start()
     }
 
@@ -144,20 +154,38 @@ class TerminalViewModel(
     ) {
         val newColumns = columns.coerceIn(LocalTerminalLauncher.MIN_COLUMNS, LocalTerminalLauncher.MAX_COLUMNS)
         val newRows = rows.coerceIn(LocalTerminalLauncher.MIN_ROWS, LocalTerminalLauncher.MAX_ROWS)
-        if (newColumns == this.columns && newRows == this.rows) return
-        // Changed under the emulator's lock: the output thread reads the width while it scans lines.
-        publish {
-            this@TerminalViewModel.columns = newColumns
-            this@TerminalViewModel.rows = newRows
-            resize(newColumns, newRows)
+        synchronized(lock) {
+            if (newColumns == pendingColumns && newRows == pendingRows) return
+            pendingColumns = newColumns
+            pendingRows = newRows
         }
-        // The keyboard animates the screen through many sizes; the shell only needs the last one.
+        // The keyboard animates the screen through many sizes; deferring both the emulator snapshot
+        // rebuild and the pty resize until it settles keeps the UI thread free so the input bar
+        // tracks the IME without stalling.
         resizeJob?.cancel()
         resizeJob =
             viewModelScope.launch {
                 delay(RESIZE_SETTLE_MILLIS)
-                synchronized(lock) { session }?.resize(newColumns, newRows)
+                applyPendingResize()
             }
+    }
+
+    private fun applyPendingResize(forceSessionResize: Boolean = false) {
+        val (newColumns, newRows, emulatorNeedsResize) =
+            synchronized(lock) {
+                val needsEmulator = pendingColumns != columns || pendingRows != rows
+                if (!needsEmulator && !forceSessionResize) return
+                Triple(pendingColumns, pendingRows, needsEmulator)
+            }
+        if (emulatorNeedsResize) {
+            // Changed under the emulator's lock: the output thread reads the width while it scans lines.
+            publish {
+                this@TerminalViewModel.columns = newColumns
+                this@TerminalViewModel.rows = newRows
+                resize(newColumns, newRows)
+            }
+        }
+        synchronized(lock) { session }?.resize(newColumns, newRows)
     }
 
     /** Starts a fresh shell after the previous one ended or failed to start. History stays on screen. */
@@ -193,8 +221,7 @@ class TerminalViewModel(
     }
 
     private suspend fun run() {
-        val startColumns = columns
-        val startRows = rows
+        val (startColumns, startRows) = synchronized(lock) { columns to rows }
         val opened =
             try {
                 withContext(ioDispatcher) {
@@ -211,8 +238,13 @@ class TerminalViewModel(
                 return
             }
         _state.update { it.copy(status = TerminalStatus.RUNNING) }
-        // The screen may have changed size while the shell was starting.
-        if (columns != startColumns || rows != startRows) opened.resize(columns, rows)
+        // The screen may have changed size while the shell was starting (and resizeJob may already
+        // have updated the emulator while session was still null), so always sync the new PTY.
+        val changedWhileStarting = synchronized(lock) { pendingColumns != startColumns || pendingRows != startRows }
+        if (changedWhileStarting) {
+            resizeJob?.cancel()
+            applyPendingResize(forceSessionResize = true)
+        }
         try {
             withContext(ioDispatcher) { opened.output.collect(::receive) }
             // Output ends before the exit code is published by a hair; waiting for it here keeps the
@@ -421,6 +453,7 @@ class TerminalViewModel(
                 session
             }
         ending?.close()
+        resizeJob?.cancel()
         sessionJob?.cancel()
     }
 

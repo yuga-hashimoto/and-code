@@ -2,10 +2,13 @@ package com.yugahashimoto.andcode.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,12 +25,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -137,12 +145,25 @@ fun AppDrawerContent(
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
     ) {
+        val drawerScroll = rememberScrollState()
+        // Read through derivedStateOf so the keyboard's per-frame animation only recomposes the drawer
+        // when it turns visible or hidden, not on every frame.
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        var searchFieldTop by remember { mutableIntStateOf(0) }
+        // The search field sits below the projects and agents, so with the keyboard up it would be
+        // at the very bottom with its results hidden under the keyboard: scroll it to the top while
+        // typing, so the matching chats show underneath.
+        LaunchedEffect(imeVisible, searchQuery) {
+            if (imeVisible && searchQuery.isNotEmpty() && searchFieldTop > 0) drawerScroll.animateScrollTo(searchFieldTop)
+        }
         Column(modifier = Modifier.fillMaxHeight()) {
             Column(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(drawerScroll)
                         .padding(top = 6.dp),
             ) {
                 DrawerHeader()
@@ -176,16 +197,18 @@ fun AppDrawerContent(
                 InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
 
                 if (recentSessions.isNotEmpty()) {
-                    DrawerSearchField(
-                        query = searchQuery,
-                        onQueryChange = { newQuery ->
-                            searchQuery = newQuery
-                            if (selectionMode) {
-                                selectedSessionIds =
-                                    retainVisibleSelection(selectedSessionIds, recentSessions, newQuery)
-                            }
-                        },
-                    )
+                    Box(modifier = Modifier.onPlaced { searchFieldTop = it.positionInParent().y.toInt() }) {
+                        DrawerSearchField(
+                            query = searchQuery,
+                            onQueryChange = { newQuery ->
+                                searchQuery = newQuery
+                                if (selectionMode) {
+                                    selectedSessionIds =
+                                        retainVisibleSelection(selectedSessionIds, recentSessions, newQuery)
+                                }
+                            },
+                        )
+                    }
                     if (selectionMode) {
                         val singleSelected = selectedSessionIds.singleOrNull()?.let { id -> recentSessions.firstOrNull { it.id == id } }
                         SelectionActionBar(
@@ -241,41 +264,45 @@ fun AppDrawerContent(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
-            // The places you go less often share one row, so the chat list keeps the height.
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                // An equal share each, so a long label in one language cannot squeeze out the other.
-                val item = Modifier.weight(1f)
-                DrawerDestinationRow(
-                    icon = Icons.Default.Inventory2,
-                    label = stringResource(R.string.archive_title),
-                    modifier = item,
-                    onClick = { onNavigate(ROUTE_ARCHIVE) },
-                )
-                DrawerDestinationRow(
-                    icon = Icons.Default.Schedule,
-                    label = stringResource(R.string.nav_schedules),
-                    modifier = item,
-                    onClick = { onNavigate("schedules") },
-                )
-                DrawerDestinationRow(
-                    icon = Icons.Outlined.Insights,
-                    label = stringResource(R.string.usage_title),
-                    modifier = item,
-                    onClick = { onNavigate("usage") },
-                )
-                DrawerDestinationRow(
-                    icon = Icons.Default.Settings,
-                    label = stringResource(R.string.nav_settings),
-                    modifier = item,
-                    onClick = { onNavigate("settings") },
-                )
+            // With the keyboard up (searching chats) the footer would take the little room left and
+            // cover the search field and its results, so it steps aside until the keyboard closes.
+            if (!imeVisible) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
+                // The places you go less often share one row, so the chat list keeps the height.
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    // An equal share each, so a long label in one language cannot squeeze out the other.
+                    val item = Modifier.weight(1f)
+                    DrawerDestinationRow(
+                        icon = Icons.Default.Inventory2,
+                        label = stringResource(R.string.archive_title),
+                        modifier = item,
+                        onClick = { onNavigate(ROUTE_ARCHIVE) },
+                    )
+                    DrawerDestinationRow(
+                        icon = Icons.Default.Schedule,
+                        label = stringResource(R.string.nav_schedules),
+                        modifier = item,
+                        onClick = { onNavigate("schedules") },
+                    )
+                    DrawerDestinationRow(
+                        icon = Icons.Outlined.Insights,
+                        label = stringResource(R.string.usage_title),
+                        modifier = item,
+                        onClick = { onNavigate("usage") },
+                    )
+                    DrawerDestinationRow(
+                        icon = Icons.Default.Settings,
+                        label = stringResource(R.string.nav_settings),
+                        modifier = item,
+                        onClick = { onNavigate("settings") },
+                    )
+                }
             }
         }
     }

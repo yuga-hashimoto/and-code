@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -77,6 +78,8 @@ fun GuestBrowserScreen(
     }
 
     Scaffold(
+        // The window is drawn edge-to-edge (MainActivity), so it no longer shrinks for the keyboard.
+        modifier = Modifier.imePadding(),
         topBar = {
             GuestBrowserTopBar(
                 canGoBack = canGoBack,
