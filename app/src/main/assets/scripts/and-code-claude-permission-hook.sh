@@ -65,11 +65,13 @@ if [ -z "$ANDROID_SESSION" ]; then
   ANDROID_SESSION="unknown"
 fi
 
+# The command comes first: it is what runs, while a description is only the agent's own summary of
+# it and can leave out the part that matters. Tools without a command still show their description.
 LABEL="$TOOL_NAME"
 if command -v jq >/dev/null 2>&1; then
-  DESC=$(printf '%s' "$TOOL_INPUT" | jq -r '.description // .command // empty' 2>/dev/null || true)
-  if [ -n "$DESC" ]; then
-    LABEL="$TOOL_NAME: $DESC"
+  SHOWN=$(printf '%s' "$TOOL_INPUT" | jq -r '.command // .description // empty' 2>/dev/null || true)
+  if [ -n "$SHOWN" ]; then
+    LABEL="$TOOL_NAME: $SHOWN"
   fi
 fi
 
