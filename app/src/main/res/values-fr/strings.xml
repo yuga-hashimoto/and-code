@@ -129,6 +129,7 @@
     <string name="notification_complete_title">Exécution terminée</string>
     <string name="notification_complete_body">Le chat %1$s est inactif</string>
     <string name="permission_chat_confirmation">Cette conversation attend votre approbation. Choisissez ce que l’agent peut faire :</string>
+    <string name="permission_show_all">Tout afficher</string>
     <string name="permission_response_failed">L’agent n’a pas pu appliquer cette réponse d’autorisation.</string>
     <string name="notification_error_title">Erreur d’exécution</string>
     <string name="notification_error_body">Une session a échoué</string>

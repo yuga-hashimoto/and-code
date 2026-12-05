@@ -129,6 +129,7 @@
     <string name="notification_complete_title">Ejecución finalizada</string>
     <string name="notification_complete_body">El chat %1$s está inactivo</string>
     <string name="permission_chat_confirmation">Este chat espera su aprobación. Elija qué puede hacer el agente:</string>
+    <string name="permission_show_all">Mostrar todo</string>
     <string name="permission_response_failed">El agente no pudo aplicar esa respuesta de permiso.</string>
     <string name="notification_error_title">Error de ejecución</string>
     <string name="notification_error_body">Una sesión falló</string>

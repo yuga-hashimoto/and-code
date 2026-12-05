@@ -10,10 +10,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,7 +34,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,9 +43,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +80,7 @@ import com.yugahashimoto.andcode.core.ProvideSafeUriHandler
 import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.feature.browser.isLoopbackPreviewUrl
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
 import com.yugahashimoto.andcode.ui.theme.Spacing
@@ -262,62 +270,185 @@ fun PermissionCard(
     permission: PermissionRequest,
     onPermission: (String, PermissionResponse, Boolean) -> Unit,
 ) {
+    // One glance, one thumb: what the agent wants to run, in a code block, then every answer on one
+    // compact row with the one given most often, "Allow once", last, under the thumb.
     val warningColor = LocalThemeColors.current.warning
-    Card(
-        colors = CardDefaults.cardColors(containerColor = warningColor.copy(alpha = 0.10f)),
-        shape = RoundedCornerShape(18.dp),
+    val (tag, details) = remember(permission) { permissionSummary(permission) }
+    var tagCut by remember(permission.id) { mutableStateOf(false) }
+    val shown = remember(tag, details, tagCut) { detailsWithFullTag(tag, details, tagCut) }
+    Surface(
+        shape = AppShapes.lg,
+        color = warningColor.copy(alpha = 0.07f),
+        border = BorderStroke(1.dp, warningColor.copy(alpha = 0.35f)),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Security, contentDescription = stringResource(R.string.cd_permission), tint = warningColor)
-                Spacer(Modifier.padding(horizontal = 5.dp))
-                Text(stringResource(R.string.permission_required), fontWeight = FontWeight.SemiBold)
-            }
-            Text(
-                text = stringResource(R.string.permission_chat_confirmation),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = permission.permission,
-                fontFamily = CodeFontFamily,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            permission.patterns.forEach { pattern ->
+            PermissionHeader(tag, warningColor, onTagCut = { tagCut = true })
+            if (shown.isNotEmpty()) {
+                PermissionDetails(permission.id, shown)
+            } else {
                 Text(
-                    text = pattern,
-                    fontFamily = CodeFontFamily,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = stringResource(R.string.permission_chat_confirmation),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Equal shares of one row, free to wrap: "Allow once" runs long in Russian, French or Arabic,
+            // and a clipped label on the button you press most is worse. The row takes the tallest label.
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                // A full step apart: "Always allow", the broadest grant, sits next to the answer pressed most.
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
+                // Material keeps each at least 48dp tall for touch; the row is short because it is one row.
+                val buttonModifier = Modifier.weight(1f).fillMaxHeight()
+                val padding = PaddingValues(horizontal = Spacing.sm, vertical = 6.dp)
                 OutlinedButton(
                     onClick = { onPermission(permission.id, PermissionResponse.REJECT, false) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = buttonModifier,
+                    contentPadding = padding,
                 ) {
-                    Text(stringResource(R.string.reject))
+                    PermissionButtonLabel(stringResource(R.string.reject))
                 }
-                FilledTonalButton(
-                    onClick = { onPermission(permission.id, PermissionResponse.ONCE, false) },
-                    modifier = Modifier.fillMaxWidth(),
+                OutlinedButton(
+                    onClick = { onPermission(permission.id, PermissionResponse.ALWAYS, true) },
+                    modifier = buttonModifier,
+                    contentPadding = padding,
                 ) {
-                    Text(stringResource(R.string.allow_once))
+                    PermissionButtonLabel(stringResource(R.string.always_allow))
                 }
                 Button(
-                    onClick = { onPermission(permission.id, PermissionResponse.ALWAYS, true) },
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onPermission(permission.id, PermissionResponse.ONCE, false) },
+                    modifier = buttonModifier,
+                    contentPadding = padding,
                 ) {
-                    Text(stringResource(R.string.always_allow))
+                    PermissionButtonLabel(stringResource(R.string.allow_once))
                 }
             }
         }
     }
+}
+
+/** The card's title, with the tool's name in a short tag that reports when it had to be cut. */
+@Composable
+private fun PermissionHeader(
+    tag: String,
+    warningColor: Color,
+    onTagCut: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(
+            Icons.Default.Security,
+            contentDescription = stringResource(R.string.cd_permission),
+            tint = warningColor,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            stringResource(R.string.permission_required),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        // The tool's name only, kept short: the long part (the command) belongs in the box below.
+        Surface(shape = AppShapes.pill, color = warningColor.copy(alpha = 0.16f), contentColor = warningColor) {
+            Text(
+                text = tag,
+                fontFamily = CodeFontFamily,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout -> if (layout.hasVisualOverflow) onTagCut() },
+                modifier =
+                    Modifier
+                        .widthIn(max = PermissionCardSizes.TAG_MAX_WIDTH.dp)
+                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** The request in a code box, cut to a few lines with a button to show the rest. */
+@Composable
+private fun PermissionDetails(
+    permissionId: String,
+    details: List<String>,
+) {
+    var expanded by remember(permissionId) { mutableStateOf(false) }
+    var overflow by remember(permissionId) { mutableStateOf(false) }
+    Surface(
+        shape = AppShapes.sm,
+        color = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            details.forEach { detail ->
+                Text(
+                    text = detail,
+                    fontFamily = CodeFontFamily,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (expanded) Int.MAX_VALUE else PermissionCardSizes.DETAIL_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layout -> if (layout.hasVisualOverflow) overflow = true },
+                )
+            }
+            // What is approved must be readable in full first: a long command's tail can hold the part
+            // that matters.
+            if (overflow) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp),
+                ) {
+                    Text(
+                        stringResource(if (expanded) R.string.collapse else R.string.permission_show_all),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionButtonLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+}
+
+/**
+ * What the permission card shows: a short tag in its header and the details in its code box. Claude
+ * Code sends its tool as the one pattern and a label "Tool: ..." holding what it does, or only the
+ * tool's name when there is nothing to add; OpenCode and Codex send a permission type (bash, edit)
+ * and the commands or paths as patterns.
+ */
+internal fun permissionSummary(permission: PermissionRequest): Pair<String, List<String>> {
+    val only = permission.patterns.singleOrNull()
+    return when {
+        only != null && permission.permission.startsWith("$only: ") -> only to listOf(permission.permission)
+        // The one pattern only repeats the label (Claude Code's bare tool name, as for most MCP tools,
+        // or an OpenCode type with that same pattern): the tag already says all of it.
+        only != null && permission.permission == only -> only to emptyList()
+        else -> permission.permission to permission.patterns
+    }
+}
+
+/**
+ * The details with the tag put first in full when the header had to cut it short, unless a detail
+ * already starts with it. A long tool name (an MCP tool's, say) must stay readable before it is allowed.
+ */
+internal fun detailsWithFullTag(
+    tag: String,
+    details: List<String>,
+    tagCut: Boolean,
+): List<String> = if (tagCut && details.none { it.startsWith(tag) }) listOf(tag) + details else details
+
+internal object PermissionCardSizes {
+    const val TAG_MAX_WIDTH = 120
+    const val DETAIL_MAX_LINES = 6
 }
 
 @Composable

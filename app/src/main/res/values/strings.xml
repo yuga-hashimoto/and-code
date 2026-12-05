@@ -129,6 +129,7 @@
     <string name="notification_complete_title">Run finished</string>
     <string name="notification_complete_body">Chat %1$s is idle</string>
     <string name="permission_chat_confirmation">This chat is waiting for your approval. Choose what the agent may do:</string>
+    <string name="permission_show_all">Show all of it</string>
     <string name="permission_response_failed">The agent could not apply that permission response.</string>
     <string name="notification_error_title">Run error</string>
     <string name="notification_error_body">A session failed</string>
