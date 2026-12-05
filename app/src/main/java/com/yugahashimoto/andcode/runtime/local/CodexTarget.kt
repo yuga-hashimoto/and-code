@@ -409,7 +409,9 @@ class CodexTarget(
         // /workspace. A missing thread must not fail the diff, just leave it empty.
         val dir =
             directory
-                ?: runCatching { runtime.session(sessionId).directory }.getOrNull()
+                ?: withContext(Dispatchers.IO) {
+                    runCatching { runtime.session(sessionId).directory }.getOrNull()
+                }
                 ?: WORKSPACE_ROOT
         return vcsDiff(dir, mode = "unified", context = 3)
     }

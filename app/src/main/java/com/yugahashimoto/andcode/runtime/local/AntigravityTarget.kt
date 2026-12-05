@@ -366,7 +366,7 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
         directory: String?,
         messageId: String?,
     ): List<OpenCodeFileChange> {
-        val dir = directory ?: runtime.findSession(sessionId)?.workspace ?: "/workspace"
+        val dir = directory ?: runtime.findSession(sessionId)?.workspace ?: WORKSPACE_ROOT
         return vcsDiff(dir, mode = "unified", context = 3)
     }
 
@@ -378,6 +378,8 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
         }.distinctBy { it.id }
 
     private companion object {
+        const val WORKSPACE_ROOT = "/workspace"
+
         /** Shown only until the chat's first prompt names it. */
         const val DEFAULT_TITLE = "Antigravity"
         const val TITLE_LENGTH = 40
