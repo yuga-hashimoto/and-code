@@ -43,7 +43,8 @@ import com.yugahashimoto.andcode.ui.theme.Spacing
  * retry notices), the thinking chip, an error, or an approval or question waiting.
  */
 internal fun showsChatWelcome(state: ChatUiState): Boolean =
-    state.messages.isEmpty() &&
+    !state.isReadOnly &&
+        state.messages.isEmpty() &&
         !state.isRunning &&
         !state.isThinking &&
         state.error == null &&

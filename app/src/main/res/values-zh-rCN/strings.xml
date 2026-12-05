@@ -1433,4 +1433,20 @@
     <plurals name="drawer_imported_terminal_sessions">
         <item quantity="other">已导入 %1$d 个聊天：%2$s</item>
     </plurals>
+    <string name="codex_subagent_unnamed">子代理</string>
+    <string name="codex_subagent_state_started">已启动</string>
+    <string name="codex_subagent_state_finished">已完成</string>
+    <string name="codex_subagent_state_failed">失败</string>
+    <string name="codex_subagent_open_chat">打开对话</string>
+    <string name="codex_subagent_readonly_notice">子代理对话记录为只读</string>
+    <string name="codex_collab_spawn">启动子代理</string>
+    <string name="codex_collab_send_input">发送输入</string>
+    <string name="codex_collab_send_message">发送消息</string>
+    <string name="codex_collab_followup_task">继续任务</string>
+    <string name="codex_collab_resume">恢复子代理</string>
+    <string name="codex_collab_wait">等待子代理</string>
+    <string name="codex_collab_close">关闭子代理</string>
+    <string name="codex_collab_interrupt">中断子代理</string>
+    <string name="codex_collab_list">列出子代理</string>
+    <string name="codex_collab_action_fallback">子代理操作</string>
 </resources>

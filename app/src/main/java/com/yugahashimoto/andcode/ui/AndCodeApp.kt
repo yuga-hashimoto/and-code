@@ -1773,6 +1773,15 @@ fun AndCodeApp(
                                         directory = childSession?.directory,
                                     )
                                 },
+                                onOpenCodexSubagent = { threadId, title ->
+                                    pendingSession = null
+                                    chatViewModel.openSubagentSession(
+                                        sessionId = threadId,
+                                        title = title,
+                                        directory = chatState.sessionDirectory,
+                                        readOnly = true,
+                                    )
+                                },
                                 onReturnToParentSession = {
                                     pendingSession = null
                                     chatViewModel.openParentSession()
