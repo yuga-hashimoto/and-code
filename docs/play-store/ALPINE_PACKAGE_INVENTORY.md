@@ -58,6 +58,12 @@ Declared licenses: MIT
 Alpine build recipe: https://github.com/alpinelinux/aports/tree/8313352127992a9d82e2c2024494f6c38a4dffb4/main/brotli
 
 ## busybox
+Packages: busybox 1.37.0-r32, busybox-binsh 1.37.0-r32, ssl_client 1.37.0-r32
+Architectures: arm64-v8a, x86_64
+Declared licenses: GPL-2.0-only
+Alpine build recipe: https://github.com/alpinelinux/aports/tree/b52cea3aa8201f39769a614bd1a3d422eafc8a1c/main/busybox
+
+## busybox
 Packages: busybox 1.37.0-r31, busybox-binsh 1.37.0-r31, ssl_client 1.37.0-r31
 Architectures: arm64-v8a, x86_64
 Declared licenses: GPL-2.0-only
@@ -154,10 +160,10 @@ Declared licenses: BSD-3-Clause
 Alpine build recipe: https://github.com/alpinelinux/aports/tree/7c805161e588c028cdee3f19f500849fb2c75d42/main/libedit
 
 ## libffi
-Packages: libffi 3.8.1-r0
+Packages: libffi 3.8.2-r0
 Architectures: arm64-v8a, x86_64
 Declared licenses: MIT
-Alpine build recipe: https://github.com/alpinelinux/aports/tree/4dd2037b983ed2fd1ae54bd491b165ae0b2f300a/main/libffi
+Alpine build recipe: https://github.com/alpinelinux/aports/tree/984e08e9a209a4782964e2d926a3b76cf3b11908/main/libffi
 
 ## libidn2
 Packages: libidn2 2.3.8-r0
@@ -280,16 +286,16 @@ Declared licenses: SSH-OpenSSH
 Alpine build recipe: https://github.com/alpinelinux/aports/tree/384e25e6bd1f2e7b30095900e48b570d46953510/main/openssh
 
 ## openssl
-Packages: libcrypto3 3.5.9-r1, libssl3 3.5.9-r1
-Architectures: arm64-v8a, x86_64
-Declared licenses: Apache-2.0
-Alpine build recipe: https://github.com/alpinelinux/aports/tree/0f4c7e8d0f5f7cebbdc2156eca4391080b732bf2/main/openssl
-
-## openssl
 Packages: libcrypto3 3.5.7-r0, libssl3 3.5.7-r0
 Architectures: arm64-v8a, x86_64
 Declared licenses: Apache-2.0
 Alpine build recipe: https://github.com/alpinelinux/aports/tree/4a4352d83ab03720965454a8c7b30b1b6a996c84/main/openssl
+
+## openssl
+Packages: libcrypto3 3.5.10-r0, libssl3 3.5.10-r0
+Architectures: arm64-v8a, x86_64
+Declared licenses: Apache-2.0
+Alpine build recipe: https://github.com/alpinelinux/aports/tree/cfb6d6707229d0229667025f983ba271d3c02bec/main/openssl
 
 ## pax-utils
 Packages: scanelf 1.3.9-r1

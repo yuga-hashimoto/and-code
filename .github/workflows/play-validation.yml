@@ -34,6 +34,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
       - name: Cache hash-verified QEMU build packages
         uses: actions/cache@v4
         with:
@@ -151,6 +156,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
       - name: Cache hash-verified QEMU build packages
         uses: actions/cache@v4
         with:
@@ -236,6 +246,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
       - name: Cache hash-verified QEMU build packages
         uses: actions/cache@v4
         with:
@@ -413,6 +428,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Cache hash-verified Alpine build packages
+        uses: actions/cache@v4
+        with:
+          path: build/play-apk-downloads
+          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
       - name: Cache hash-verified QEMU build packages
         uses: actions/cache@v4
         with:

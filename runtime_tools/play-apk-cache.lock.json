@@ -7,7 +7,7 @@
           "cacheName": "APKINDEX.5773bea6.tar.gz",
           "file": "aarch64-main.tar.gz",
           "repository": "main",
-          "sha256": "1d1184a7eb73a709eda1c5f1ac9a96e1cca80bd22a1a2760b7bd82b64206bbcc"
+          "sha256": "312fda343c61be50d8e616f4a9665878a48c1f01e57db05b484f696472ca7257"
         },
         {
           "cacheName": "APKINDEX.3cace40b.tar.gz",
@@ -799,26 +799,26 @@
           "version": "1.2.1-r0"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "busybox-1.37.0-r31.71cffc29.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "busybox-1.37.0-r32.82d2829d.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "busybox",
           "repository": "main",
-          "sha256": "18e3490a6f024004b2b13dd4b54bd50ccd82894938023b2d4eab389a4edcba70",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "eaeb4010d202044699cf0d58dcf4359bc05091d30cc32f1697daa984a7ec1d00",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "busybox-binsh-1.37.0-r31.6b1f7722.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "busybox-binsh-1.37.0-r32.36eac88e.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "busybox-binsh",
           "repository": "main",
-          "sha256": "f3a1b2257cfa114ff20de05c665f380695385d589908bfc9af5768f39fef9ef5",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "532756e34e7416f67a49a95823a37930657edb122b59c43f4c30488558ad52c5",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/busybox-binsh-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
           "aportsCommit": "50f178d7a4c30ea44b54b7d4731ab58558c38b14",
@@ -964,15 +964,15 @@
           "version": "1.0.8-r6"
         },
         {
-          "aportsCommit": "0f4c7e8d0f5f7cebbdc2156eca4391080b732bf2",
-          "cacheName": "libcrypto3-3.5.9-r1.8f9157f3.apk",
+          "aportsCommit": "cfb6d6707229d0229667025f983ba271d3c02bec",
+          "cacheName": "libcrypto3-3.5.10-r0.397b2211.apk",
           "license": "Apache-2.0",
           "origin": "openssl",
           "package": "libcrypto3",
           "repository": "main",
-          "sha256": "58ea027d8bd64fffac7d2106a9034341d6735387298a5e01b551429c73a13c71",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.9-r1.apk",
-          "version": "3.5.9-r1"
+          "sha256": "98038bb712e8e3e9c89e892760c509c4ae2f48a8052d5a5d10973b69c0379ee2",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libcrypto3-3.5.10-r0.apk",
+          "version": "3.5.10-r0"
         },
         {
           "aportsCommit": "c65a7b3f6d6bc4b3c0a8a6fff759d8fd05a167ce",
@@ -1008,15 +1008,15 @@
           "version": "2.11.0-r0"
         },
         {
-          "aportsCommit": "4dd2037b983ed2fd1ae54bd491b165ae0b2f300a",
-          "cacheName": "libffi-3.8.1-r0.d78e148c.apk",
+          "aportsCommit": "984e08e9a209a4782964e2d926a3b76cf3b11908",
+          "cacheName": "libffi-3.8.2-r0.4998363e.apk",
           "license": "MIT",
           "origin": "libffi",
           "package": "libffi",
           "repository": "main",
-          "sha256": "f6f6de8c25f181e3c96ee9d1120880565d970a8bf5dd06acbcfb9f2df8159963",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libffi-3.8.1-r0.apk",
-          "version": "3.8.1-r0"
+          "sha256": "231d78957b26072bee17deab6cfc26c6ad3336ab52435f479ad63a2af1e6d1d4",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libffi-3.8.2-r0.apk",
+          "version": "3.8.2-r0"
         },
         {
           "aportsCommit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae",
@@ -1162,15 +1162,15 @@
           "version": "1.6.0-r0"
         },
         {
-          "aportsCommit": "0f4c7e8d0f5f7cebbdc2156eca4391080b732bf2",
-          "cacheName": "libssl3-3.5.9-r1.28d9205f.apk",
+          "aportsCommit": "cfb6d6707229d0229667025f983ba271d3c02bec",
+          "cacheName": "libssl3-3.5.10-r0.85ac31a1.apk",
           "license": "Apache-2.0",
           "origin": "openssl",
           "package": "libssl3",
           "repository": "main",
-          "sha256": "4aff30f84e7ac922b026f8b2dd574d91bb3bb01d22767a8a9a0a10c5ef64a44b",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.9-r1.apk",
-          "version": "3.5.9-r1"
+          "sha256": "48f49e5943321632c10d331fe6b27e4e5340df1573f5ee3a42fbe37b63311dc4",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libssl3-3.5.10-r0.apk",
+          "version": "3.5.10-r0"
         },
         {
           "aportsCommit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae",
@@ -1514,15 +1514,15 @@
           "version": "3.53.4-r0"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "ssl_client-1.37.0-r31.4107c3f7.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "ssl_client-1.37.0-r32.cd2fe0c1.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "ssl_client",
           "repository": "main",
-          "sha256": "fa2911d412b7922b17a07829914ee630c2cd7091ef558abd4329ffb6020f879d",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "35ae2327d35ec12592ee3e46718dbcb42cac665ec16a1b0b430c331cd4628a97",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/ssl_client-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
           "aportsCommit": "bbcfbafeadf5dac4744d065ac69338c1b58fc0d1",
@@ -1587,7 +1587,7 @@
           "cacheName": "APKINDEX.630cb808.tar.gz",
           "file": "x86_64-main.tar.gz",
           "repository": "main",
-          "sha256": "b73afc8a9610b1cab32f9541ca577e95090c7de5838f4734afc3c3851efa2347"
+          "sha256": "2453e517b4fa4d44ee493b3eec59536ed364a876a63d5dd593e453ba6f0c7f5c"
         },
         {
           "cacheName": "APKINDEX.9c5ff2cc.tar.gz",
@@ -2379,26 +2379,26 @@
           "version": "1.2.1-r0"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "busybox-1.37.0-r31.b5405ebc.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "busybox-1.37.0-r32.29af674e.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "busybox",
           "repository": "main",
-          "sha256": "0e626fa97cf937fda7bba4ed4dde8e2f2dbb5083ac34e02180cec0c4eba9351b",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "5aa726009dd00e4b0f07cc78b8ed7310c02dd628e2cc093cd8d2af577538b88b",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "busybox-binsh-1.37.0-r31.5cbd14ac.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "busybox-binsh-1.37.0-r32.be22c7f7.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "busybox-binsh",
           "repository": "main",
-          "sha256": "93f803ae5db6b729c0f66f4afba6e907ccc17d7d5f8b8c3d25bdb4636de2c48a",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "d07c503fd58968b3246c37a03084f053e58aaa81e7317a89983e603e93c30b8b",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-binsh-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
           "aportsCommit": "50f178d7a4c30ea44b54b7d4731ab58558c38b14",
@@ -2544,15 +2544,15 @@
           "version": "1.0.8-r6"
         },
         {
-          "aportsCommit": "0f4c7e8d0f5f7cebbdc2156eca4391080b732bf2",
-          "cacheName": "libcrypto3-3.5.9-r1.234e60c7.apk",
+          "aportsCommit": "cfb6d6707229d0229667025f983ba271d3c02bec",
+          "cacheName": "libcrypto3-3.5.10-r0.d83228b7.apk",
           "license": "Apache-2.0",
           "origin": "openssl",
           "package": "libcrypto3",
           "repository": "main",
-          "sha256": "042026082cc9bc7872d1baa81755c50efa70b05f03b5369fdc5f0a1303009720",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.9-r1.apk",
-          "version": "3.5.9-r1"
+          "sha256": "4d83ddbbfb98473a7a203abcef0388a1ded210d9e08d9605cc3efb1f5904c817",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libcrypto3-3.5.10-r0.apk",
+          "version": "3.5.10-r0"
         },
         {
           "aportsCommit": "c65a7b3f6d6bc4b3c0a8a6fff759d8fd05a167ce",
@@ -2588,15 +2588,15 @@
           "version": "2.11.0-r0"
         },
         {
-          "aportsCommit": "4dd2037b983ed2fd1ae54bd491b165ae0b2f300a",
-          "cacheName": "libffi-3.8.1-r0.c69b6272.apk",
+          "aportsCommit": "984e08e9a209a4782964e2d926a3b76cf3b11908",
+          "cacheName": "libffi-3.8.2-r0.6caab92d.apk",
           "license": "MIT",
           "origin": "libffi",
           "package": "libffi",
           "repository": "main",
-          "sha256": "b26d26991fb66b7b3ba0e9f38b46f7f0bc0a84dfe4c274e4ab713aed51ddaa79",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libffi-3.8.1-r0.apk",
-          "version": "3.8.1-r0"
+          "sha256": "626b8ca00072038446b7d3a369fa466e185f1d0de10125c00873768a65eeb368",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libffi-3.8.2-r0.apk",
+          "version": "3.8.2-r0"
         },
         {
           "aportsCommit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae",
@@ -2742,15 +2742,15 @@
           "version": "1.6.0-r0"
         },
         {
-          "aportsCommit": "0f4c7e8d0f5f7cebbdc2156eca4391080b732bf2",
-          "cacheName": "libssl3-3.5.9-r1.96248cc7.apk",
+          "aportsCommit": "cfb6d6707229d0229667025f983ba271d3c02bec",
+          "cacheName": "libssl3-3.5.10-r0.20514c8d.apk",
           "license": "Apache-2.0",
           "origin": "openssl",
           "package": "libssl3",
           "repository": "main",
-          "sha256": "18c5778cbe52e1991303f8531970b05d4e6e036ea08349322f7422f42a689dc7",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.9-r1.apk",
-          "version": "3.5.9-r1"
+          "sha256": "f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libssl3-3.5.10-r0.apk",
+          "version": "3.5.10-r0"
         },
         {
           "aportsCommit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae",
@@ -3094,15 +3094,15 @@
           "version": "3.53.4-r0"
         },
         {
-          "aportsCommit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
-          "cacheName": "ssl_client-1.37.0-r31.c220f4a5.apk",
+          "aportsCommit": "b52cea3aa8201f39769a614bd1a3d422eafc8a1c",
+          "cacheName": "ssl_client-1.37.0-r32.16e763e3.apk",
           "license": "GPL-2.0-only",
           "origin": "busybox",
           "package": "ssl_client",
           "repository": "main",
-          "sha256": "e578a140670e4cf9816117b0c2063632bf3754ecbe8fa593a7fd2b4039372bf0",
-          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r31.apk",
-          "version": "1.37.0-r31"
+          "sha256": "4e3079af6bfb7ff406283fca446100744543defdbae4baa61b1787028e4d7739",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/ssl_client-1.37.0-r32.apk",
+          "version": "1.37.0-r32"
         },
         {
           "aportsCommit": "bbcfbafeadf5dac4744d065ac69338c1b58fc0d1",
