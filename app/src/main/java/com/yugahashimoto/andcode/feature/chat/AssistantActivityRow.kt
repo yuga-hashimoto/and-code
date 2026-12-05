@@ -1,9 +1,12 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,16 +53,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
+import com.yugahashimoto.andcode.ui.theme.Spacing
 
 /**
  * One collapsed line standing in for a whole run of reasoning/tool calls.
@@ -88,11 +96,12 @@ fun AssistantActivityRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.md,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -123,14 +132,7 @@ fun AssistantActivityRow(
                 )
                 ToolStatusChip(running.status)
             } else {
-                Text(
-                    text = activitySummaryText(summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                ActivityCounts(summary, accent, Modifier.weight(1f))
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -196,14 +198,67 @@ fun AssistantActivitySheet(
     }
 }
 
+/**
+ * A settled run as an icon and a count per kind of step (commands, reads, edits, reasoning): quicker
+ * to scan than a sentence, and free of its "(s)" plurals. They wrap to a second line rather than
+ * squeeze on a narrow screen or at a large font size. TalkBack reads the sentence instead of the
+ * numbers, as part of the row it can tap.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun activitySummaryText(summary: ActivitySummary): String {
+private fun ActivityCounts(
+    summary: ActivitySummary,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val description = activitySummaryText(summary, alwaysIncludeReasoning = true)
+    FlowRow(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        ToolCategory.entries.forEach { category ->
+            val count = summary.counts[category] ?: return@forEach
+            ActivityCount(toolCategoryIcon(category), count, tint)
+        }
+        if (summary.reasoningCount > 0) ActivityCount(Icons.Default.Psychology, summary.reasoningCount, tint)
+    }
+}
+
+@Composable
+private fun ActivityCount(
+    icon: ImageVector,
+    count: Int,
+    tint: Color,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = CodeFontFamily,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * The run as a sentence. Reasoning is named only when no tool ran, unless [alwaysIncludeReasoning]:
+ * the row's spoken description needs it whenever its count is on screen.
+ */
+@Composable
+private fun activitySummaryText(
+    summary: ActivitySummary,
+    alwaysIncludeReasoning: Boolean = false,
+): String {
     val phrases = mutableListOf<String>()
     ToolCategory.entries.forEach { category ->
         val count = summary.counts[category] ?: return@forEach
         phrases += stringResource(category.summaryStringRes(), count)
     }
-    if (phrases.isEmpty() && summary.reasoningCount > 0) {
+    if ((alwaysIncludeReasoning || phrases.isEmpty()) && summary.reasoningCount > 0) {
         phrases += stringResource(R.string.activity_summary_reasoning, summary.reasoningCount)
     }
     return phrases.joinToString(stringResource(R.string.activity_summary_separator))
