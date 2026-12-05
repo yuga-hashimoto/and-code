@@ -43,7 +43,7 @@ case "$*" in
       exit 1
     fi
     : > "$FAKE_INSTALLED_FILE"
-    printf 'Success\\n' ;;
+    printf '%s\\n' "${FAKE_INSTALL_OUTPUT:-Success}" ;;
   *"uninstall"*)
     echo "unexpected uninstall: $*" >&2
     exit 67 ;;
@@ -264,6 +264,13 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertNotIn('logcat', calls)
         self.assertNotIn('rm -r', calls)
         self.assertEqual({}, diagnostics)
+
+    def test_install_requires_success_message_even_when_adb_returns_zero(self):
+        result, calls, diagnostics = self.run_probe(FAKE_INSTALL_OUTPUT='Failure [mock package error]')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Failure [mock package error]', diagnostics['loader32-arm-install.txt'])
+        self.assertIn('Unable to install the Play debug APK', result.stderr)
+        self.assertNotIn('run-as', calls)
 
     def test_installs_fresh_without_replace_and_never_uninstalls(self):
         result, calls, _ = self.run_probe()

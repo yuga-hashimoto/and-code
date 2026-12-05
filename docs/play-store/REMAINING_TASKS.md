@@ -72,6 +72,12 @@ Do not submit the experimental Play flavor.
    expose the hardware acceleration needed for this AArch32 test. Its isolated API 28 AOSP
    arm64 kernel has the AArch32 compat path; the CI still requires an actual app-UID guest
    sentinel and does not treat the advertised ABI list as runtime evidence.
+   In [Play CI #56](https://github.com/yuga-hashimoto/and-code/actions/runs/47481269327),
+   both 16 KB suites, the APK/AAB audits and the x86 comparison passed. ARM32 stopped after
+   APK transfer during software emulation; the guest log showed a SystemUI ANR near boot.
+   The ARM emulator now uses two virtual cores, requires three successful package-manager
+   probes after the boot property, and preserves the complete install result on failure.
+   Neither a booted device nor a successful install counts as an AArch32 test pass.
    Re-test the impact of AGP 8.11.1 on F-Droid build reproducibility separately.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.

@@ -3,7 +3,7 @@
 # unverified software TCG with the unverified `-feature -HVF` suppression
 # candidate, fail closed as soon as the emulator exits or reports an unusable
 # accelerator, and run the ARM32 guest/loader research command only after
-# sys.boot_completed=1.
+# sys.boot_completed=1 and the package manager answers repeatedly.
 #
 # This is the replacement for the emulator action's boot phase. The action
 # started the emulator in the background, did not watch its exit status or log,
@@ -96,7 +96,7 @@ fi
 [ "$#" -gt 0 ] || die 'usage: run_play_arm32_emulator.sh [--] COMMAND [ARG ...]'
 command=("$@")
 
-mkdir -p "$(dirname "$log")" "$(dirname "$experiment")"
+mkdir -p "$result_dir" "$(dirname "$log")" "$(dirname "$experiment")"
 : > "$log"
 : > "$experiment"
 
@@ -261,7 +261,7 @@ port_is_available "$((port + 1))" ||
 emulator_args=(
   -port "$port"
   -avd "$avd"
-  -cores 1
+  -cores 2
   -no-window
   -gpu swiftshader_indirect
   -no-audio
@@ -479,6 +479,8 @@ record 'startup_process_group=confirmed'
 
 fatal_pattern='failed to initialize HVF|HV_UNSUPPORTED|Software CPU emulation|HVF error'
 booted=0
+boot_prop_seen=0
+package_ready_polls=0
 console_owner_confirmed=0
 console_owner_pid=''
 console_owner_pgid=''
@@ -539,13 +541,32 @@ while :; do
         adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null)"; then
       boot_prop="$(printf '%s' "$boot_prop" | tr -d '\r')"
       if [ "$boot_prop" = 1 ]; then
-        booted=1
-        break
+        boot_prop_seen=1
+        # Boot broadcasts may fire while PackageManager/SystemUI are still busy under TCG.
+        # Require repeated successful binder queries before mutating the fresh emulator.
+        if framework_path="$(python3 "$script_dir/run_with_timeout.py" "$adb_timeout" \
+            adb -s "$serial" shell pm path android 2>/dev/null | tr -d '\r')" &&
+            [ "$framework_path" = 'package:/system/framework/framework-res.apk' ]; then
+          package_ready_polls=$((package_ready_polls + 1))
+          if [ "$package_ready_polls" -ge 3 ]; then
+            booted=1
+            break
+          fi
+        else
+          package_ready_polls=0
+        fi
+      else
+        package_ready_polls=0
       fi
+    else
+      package_ready_polls=0
     fi
   fi
   elapsed=$(( $(date +%s) - start_epoch ))
   if [ "$elapsed" -ge "$boot_timeout" ]; then
+    if [ "$boot_prop_seen" -eq 1 ]; then
+      fail "emulator booted but PackageManager did not become responsive within ${boot_timeout} second(s)"
+    fi
     fail "emulator did not finish booting within ${boot_timeout} second(s)"
   fi
   sleep "$poll_seconds"
@@ -563,6 +584,7 @@ if ! group_alive; then
   fail 'emulator exited after reporting boot completion'
 fi
 record 'boot_completed=yes'
+record "package_manager_ready_polls=$package_ready_polls"
 record "boot_elapsed_seconds=$(( $(date +%s) - start_epoch ))"
 record "hvf_request_seen=$(hvf_request_seen)"
 printf 'Emulator booted; -enable-hvf observed: %s\n' "$(hvf_request_seen)"

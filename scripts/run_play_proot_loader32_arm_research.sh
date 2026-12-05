@@ -159,7 +159,14 @@ trap cleanup EXIT
 
 # Avoid holding API 28's PackageInstaller pipe open during the large APK transfer:
 # push first and install locally on the guest. Never replace an existing package.
-adb_exec_bounded -s "$serial" install --no-streaming "$apk" >/dev/null || die 'Unable to install the Play debug APK'
+install_log="$result_dir/loader32-arm-install.txt"
+install_status=0
+adb_exec_bounded -s "$serial" install --no-streaming "$apk" > "$install_log" 2>&1 ||
+  install_status=$?
+cat "$install_log"
+if [ "$install_status" -ne 0 ] || ! tr -d '\r' < "$install_log" | grep -Fx 'Success' >/dev/null; then
+  die "Unable to install the Play debug APK (adb status $install_status; see $install_log)"
+fi
 
 appdir="$(adb_bounded -s "$serial" shell run-as "$package" pwd | tr -d '\r')" ||
   die 'Unable to resolve the app data directory'

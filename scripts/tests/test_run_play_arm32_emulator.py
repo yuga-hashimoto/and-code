@@ -24,6 +24,13 @@ if [ "$1" = devices ]; then
   exit 0
 fi
 case "$*" in
+  *"shell pm path android"*)
+    if [ "${FAKE_PACKAGE_READY:-1}" -eq 1 ]; then
+      printf 'package:/system/framework/framework-res.apk\n'
+    else
+      printf 'package service is still starting\n' >&2
+      exit 1
+    fi ;;
   *"getprop sys.boot_completed"*)
     case "${FAKE_BOOT_MODE:-value}" in
       empty) printf '\n' ;;
@@ -412,7 +419,7 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         result = outcome['result']
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
-            ['-port', '5554', '-avd', 'test', '-cores', '1', '-no-window',
+            ['-port', '5554', '-avd', 'test', '-cores', '2', '-no-window',
              '-gpu', 'swiftshader_indirect', '-no-audio', '-no-boot-anim',
              '-memory', '4096', '-no-snapshot', '-accel', 'off',
              '-feature', '-HVF', '-no-metrics', '-verbose'],
@@ -435,6 +442,8 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertIn('loader_comparison=required', outcome['experiment'])
         self.assertIn('sentinel_verification=external', outcome['experiment'])
         self.assertIn('verification_by_launcher=not-performed', outcome['experiment'])
+        self.assertIn('package_manager_ready_polls=3', outcome['experiment'])
+        self.assertEqual(3, outcome['calls'].count('shell pm path android'))
         self.assertIn('status=command-exit-ok', outcome['experiment'])
         self.assertNotIn('status=passed', outcome['experiment'])
         self.assertIn('hvf_request_seen=no', outcome['experiment'])
@@ -701,6 +710,16 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertIn('hvf_request_seen=yes', outcome['experiment'])
         for pid in outcome['pids']:
             self.assert_process_gone(pid)
+
+    def test_boot_property_alone_does_not_allow_research_without_package_manager(self):
+        outcome = self.run_launcher(
+            "printf 'booting under TCG\n'\nsleep 30\n",
+            overrides={'FAKE_PACKAGE_READY': '0', 'PLAY_ARM32_BOOT_TIMEOUT_SECONDS': '4'},
+        )
+        self.assertNotEqual(0, outcome['result'].returncode)
+        self.assertIn('PackageManager did not become responsive', outcome['result'].stderr)
+        self.assertIn('shell pm path android', outcome['calls'])
+        self.assertNotIn('status=command-exit-ok', outcome['experiment'])
 
     def test_boot_timeout_fails_with_log_and_kills_the_emulator(self):
         outcome = self.run_launcher(
