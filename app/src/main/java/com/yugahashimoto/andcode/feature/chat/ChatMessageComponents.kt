@@ -75,6 +75,7 @@ import com.yugahashimoto.andcode.feature.browser.isLoopbackPreviewUrl
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
+import com.yugahashimoto.andcode.ui.theme.Spacing
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,84 +96,84 @@ fun MessageBubble(
     // A pasted or agent-authored message can be megabytes long. Bound what Compose measures, but
     // keep `message.text` untouched: copy, edit and the transcript all need the full text.
     val boundedText = remember(displayText) { boundTextForDisplay(displayText) }
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.CenterEnd,
+    // Your own messages sit on a quiet tonal surface rather than the accent colour: in a coding
+    // chat the agent's answer is what you read, so the prompt should frame it, not shout over it.
+    // The time moves under the bubble instead of beside it. The cap keeps a long prompt readable on a
+    // tablet or an unfolded phone.
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 48.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Surface(
+            modifier = Modifier.widthIn(max = 340.dp),
+            shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
-            Text(
-                text = formatClockTime(message.timestamp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            Surface(
-                modifier = Modifier.widthIn(max = 340.dp),
-                shape = RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    // Images persist in the transcript as base64 data-URL file parts, so once the
-                    // message is recorded they render straight from the attachment and survive the
-                    // reload that follows a completed send. The transient imagePreviews bitmaps only
-                    // stand in for the optimistic echo before the message reaches the transcript, or
-                    // for runtimes whose attachment URLs are not inlineable data URLs.
-                    val imageAttachments = message.attachments.filter { it.mime.startsWith("image/") }
-                    imageAttachments.forEachIndexed { index, attachment ->
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = Spacing.md)) {
+                // Images persist in the transcript as base64 data-URL file parts, so once the
+                // message is recorded they render straight from the attachment and survive the
+                // reload that follows a completed send. The transient imagePreviews bitmaps only
+                // stand in for the optimistic echo before the message reaches the transcript, or
+                // for runtimes whose attachment URLs are not inlineable data URLs.
+                val imageAttachments = message.attachments.filter { it.mime.startsWith("image/") }
+                imageAttachments.forEachIndexed { index, attachment ->
+                    ChatImageThumbnail(
+                        source =
+                            ChatImageSource(
+                                attachment.url,
+                                attachment.mime,
+                                attachment.filename,
+                                message.imagePreviews.getOrNull(index),
+                            ),
+                        modifier = Modifier.widthIn(max = 280.dp).heightIn(max = 220.dp).padding(bottom = 8.dp),
+                        onImageClick = onImageClick,
+                    )
+                }
+                if (imageAttachments.isEmpty()) {
+                    message.imagePreviews.forEachIndexed { index, bitmap ->
+                        val source = ChatImageSource("preview:${message.id}:$index", "image/jpeg", preview = bitmap)
                         ChatImageThumbnail(
-                            source =
-                                ChatImageSource(
-                                    attachment.url,
-                                    attachment.mime,
-                                    attachment.filename,
-                                    message.imagePreviews.getOrNull(index),
-                                ),
+                            source = source,
                             modifier = Modifier.widthIn(max = 280.dp).heightIn(max = 220.dp).padding(bottom = 8.dp),
                             onImageClick = onImageClick,
                         )
                     }
-                    if (imageAttachments.isEmpty()) {
-                        message.imagePreviews.forEachIndexed { index, bitmap ->
-                            val source = ChatImageSource("preview:${message.id}:$index", "image/jpeg", preview = bitmap)
-                            ChatImageThumbnail(
-                                source = source,
-                                modifier = Modifier.widthIn(max = 280.dp).heightIn(max = 220.dp).padding(bottom = 8.dp),
-                                onImageClick = onImageClick,
-                            )
-                        }
-                    }
-                    message.attachments.forEach { attachment ->
-                        if (attachment.mime.startsWith("image/")) return@forEach
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        ) {
-                            Icon(Icons.Default.Description, contentDescription = stringResource(R.string.cd_attachment))
-                            Text(
-                                text = attachment.filename,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (boundedText.text.isNotBlank()) {
-                        LinkedText(
-                            text = boundedText.text,
-                            linkColor = MaterialTheme.colorScheme.onPrimary,
+                }
+                message.attachments.forEach { attachment ->
+                    if (attachment.mime.startsWith("image/")) return@forEach
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = stringResource(R.string.cd_attachment))
+                        Text(
+                            text = attachment.filename,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (boundedText.shortened) {
-                            ChatDisplayShortenedNote()
-                        }
+                    }
+                }
+                if (boundedText.text.isNotBlank()) {
+                    LinkedText(
+                        text = boundedText.text,
+                        linkColor = MaterialTheme.colorScheme.primary,
+                    )
+                    if (boundedText.shortened) {
+                        ChatDisplayShortenedNote()
                     }
                 }
             }
         }
+        Text(
+            text = formatClockTime(message.timestamp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = Spacing.xs),
+        )
     }
 }
 
