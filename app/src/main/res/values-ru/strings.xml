@@ -57,12 +57,42 @@
     <string name="tool_input_label">Ввод</string>
     <string name="tool_output_label">Вывод</string>
     <string name="tool_output_truncated">…вывод обрезан</string>
-    <string name="activity_summary_commands">Выполнено команд: %1$d</string>
-    <string name="activity_summary_reads">Прочитано файлов: %1$d</string>
-    <string name="activity_summary_edits">Изменено файлов: %1$d</string>
-    <string name="activity_summary_subagents">Запущено субагентов: %1$d</string>
-    <string name="activity_summary_tools">Использовано инструментов: %1$d</string>
-    <string name="activity_summary_reasoning">Размышлений: %1$d</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Выполнено команд: %1$d</item>
+        <item quantity="few">Выполнено команд: %1$d</item>
+        <item quantity="many">Выполнено команд: %1$d</item>
+        <item quantity="other">Выполнено команд: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Прочитано файлов: %1$d</item>
+        <item quantity="few">Прочитано файлов: %1$d</item>
+        <item quantity="many">Прочитано файлов: %1$d</item>
+        <item quantity="other">Прочитано файлов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Изменено файлов: %1$d</item>
+        <item quantity="few">Изменено файлов: %1$d</item>
+        <item quantity="many">Изменено файлов: %1$d</item>
+        <item quantity="other">Изменено файлов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Запущено субагентов: %1$d</item>
+        <item quantity="few">Запущено субагентов: %1$d</item>
+        <item quantity="many">Запущено субагентов: %1$d</item>
+        <item quantity="other">Запущено субагентов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Использовано инструментов: %1$d</item>
+        <item quantity="few">Использовано инструментов: %1$d</item>
+        <item quantity="many">Использовано инструментов: %1$d</item>
+        <item quantity="other">Использовано инструментов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">Размышлений: %1$d</item>
+        <item quantity="few">Размышлений: %1$d</item>
+        <item quantity="many">Размышлений: %1$d</item>
+        <item quantity="other">Размышлений: %1$d</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Действия</string>
     <string name="activity_details_open">Показать подробности действий</string>
