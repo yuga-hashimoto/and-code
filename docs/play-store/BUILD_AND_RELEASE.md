@@ -150,9 +150,9 @@ curl -fL https://codeload.github.com/anomalyco/opencode/tar.gz/f4e363c8295fa90a0
 printf '%s  %s\n' 4fe1e51fba53e229bb50cab0065aa1def7306134f0ffa8bd4876b3db51bee0d0 opencode-1.19.6-source.tar.gz | shasum -a 256 -c -
 ```
 
-The snapshot includes upstream's MIT license and source lockfile, but it is not evidence that the
-release binaries were reproducibly built from the snapshot, and does not include all build tools or
-third-party dependency source and notices. Those still require examination before distribution.
+The snapshot includes upstream's MIT license and source lockfile. The Play build independently
+rebuilds the patched executable and compares both artifact SHA-256 values; it does not reproduce
+the unrelated official upstream release binary. Third-party source and notices remain separate.
 
 The OpenCode release binary identifies Bun 1.4.4. The matching upstream Bun tag resolves to commit
 `38afee6c84fcf48c0edb2466aa4b27d287a59c30`; an upstream source snapshot downloaded from
@@ -160,3 +160,21 @@ The OpenCode release binary identifies Bun 1.4.4. The matching upstream Bun tag 
 had SHA-256 `64c0d268a6fa9f5e6e5ac40761dacb6b0825b2092f02cd07d772a9018f39e520`.
 Bun's source declares default WebKit revision `d6375c72affe0f70222cdcb45012b10f0bf3a9d5`; the
 exact revision and relinking materials for the delivered OpenCode executable still need verification.
+
+
+### Local OpenCode source evidence bundle
+
+```sh
+python3 scripts/prepare_play_opencode_sources.py --output build/play-opencode-source-evidence
+(cd build/play-opencode-source-evidence && sha256sum -c SHA256SUMS)
+```
+
+This collects the locked OpenCode, models.dev and Bun source archives, streams the exact
+pinned oven-sh/WebKit Git tree into a local archive, and includes the Play TLS patch, build
+recipe and hash evidence. It verifies the WebKit revision and Git tree before export; that
+pin refers to Bun source's WebKit default, not an attestation of the upstream binary build.
+Use `--source-dir` with predownloaded `opencode.tar.gz`, `models.tar.gz`, and `bun.tar.gz`, and
+`--webkit-repo` with a repository containing the pinned commit, to use the local copies.
+Allow several GiB of workspace for the large WebKit Git tree and its archive. It does not
+download Android source, generate relink objects, verify modified Bun/JSC on Android, or
+publish anything. Do not treat it as a complete compliance package or a public source offer.

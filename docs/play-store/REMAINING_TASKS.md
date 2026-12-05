@@ -96,15 +96,15 @@ Do not submit the experimental Play flavor.
    review submission and release are explicitly outside this task.
 11. Reduce and eventually remove the existing static-analysis baseline. Play CI now runs
     `detektPlaySources` against application code; the unrelated root task still reports `NO-SOURCE`.
-12. Verify runtime identity across start and reconnection. `LocalRuntimeManager` can still treat a
-    listening port as ready; neither that check nor the credential-free HTTP startup probe proves
-    that the expected process owns the port. A malicious local listener could be marked ready and
-    receive the Basic authentication secret in subsequent API requests. Investigate an
-    Android-compatible identity mechanism and test port occupation without disrupting an existing
-    live runtime. On the tested Android 16 KB emulator, app-UID reads of `/proc/net/tcp` and
-    `/proc/net/tcp6` were denied, so those files cannot be assumed available for this check. Android's
-    [`getConnectionOwnerUid`](https://developer.android.com/reference/android/net/ConnectivityManager#getConnectionOwnerUid(int,%20java.net.InetSocketAddress,%20java.net.InetSocketAddress))
-    is restricted to the active VPN service; it is not a general-purpose replacement for this app.
-    Direct TCP diagnostic netlink sockets are not a portable bypass: [AOSP's Android 16 SELinux
-    app policy](https://android.googlesource.com/platform/system/sepolicy/+/android16-release/prebuilts/api/202404/public/app.te)
-    explicitly forbids `netlink_tcpdiag_socket` for app domains other than the network stack.
+12. Verify runtime identity in production-like cases. Play now starts a source-built OpenCode
+    executable and pins the per-install HTTPS certificate before sending credentials. A same-version
+    installation is migrated by replacing only the digest-checked OpenCode executable; a failed bind
+    or an unverified peer does not fall back to plaintext. In [Play CI 47538149100](https://github.com/yuga-hashimoto/and-code/actions/runs/47538149100),
+    API 35 and 36 x86_64 each passed all 13 offline 16 KB cases, including migration preserving a
+    guest file, occupied-port rejection without sending application bytes, authenticated health,
+    session create/read/delete and event streaming. APK/AAB audit and both 4 KB loader probes also
+    passed. The first API 35 attempt crashed in ART JIT code while drawing the report dialog; the
+    same suite passed on a fresh retry. This is not 16 KB ARM32 support or a physical-device fleet
+    result. Verify ARM64 Play HTTPS and app/service process-death reconnect on physical devices,
+    plus adverse upgrade and old-listener cases. The certificate isolates the connection from
+    other Android UIDs; it is not an isolation boundary from processes running under the app UID.
