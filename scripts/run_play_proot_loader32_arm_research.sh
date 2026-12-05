@@ -182,7 +182,7 @@ if [[ ! "$apk_path" =~ $apk_path_pattern ]]; then
   die "Unexpected installed APK path: ${apk_path:-<empty>}"
 fi
 lib_root="${apk_path%/base.apk}/lib"
-if ! lib_entries="$(adb_bounded -s "$serial" shell run-as "$package" ls "$lib_root" 2>/dev/null | tr -d '\r')"; then
+if ! lib_entries="$(adb_exec_bounded -s "$serial" shell run-as "$package" ls -1 "$lib_root" | tr -d '\r')"; then
   die "Unable to list the native library directory: $lib_root"
 fi
 
@@ -192,9 +192,18 @@ while IFS= read -r entry; do
   [[ "$entry" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] ||
     die "Unexpected native library directory name: $entry"
   directory="$lib_root/$entry"
-  if adb_bounded -s "$serial" shell run-as "$package" test -f "$directory/libopencode_android_proot.so" >/dev/null 2>&1 &&
-     adb_bounded -s "$serial" shell run-as "$package" test -f "$directory/libopencode_android_proot_loader.so" >/dev/null 2>&1 &&
-     adb_bounded -s "$serial" shell run-as "$package" test -f "$directory/libopencode_android_proot_loader32.so" >/dev/null 2>&1; then
+  # Use one app-UID directory read under TCG instead of three separate ADB
+  # commands per candidate. A timeout or permission failure must not be
+  # misreported as an absent library.
+  if ! native_files="$(adb_exec_bounded -s "$serial" shell run-as "$package" ls -1 "$directory" | tr -d '\r')"; then
+    die "Unable to inspect extracted libraries in $directory"
+  fi
+  printf 'Extracted library entries in %s:\n%s\n' "$directory" "$native_files"
+  if grep -Fxq 'libopencode_android_proot.so' <<< "$native_files" &&
+      grep -Fxq 'libopencode_android_proot_loader.so' <<< "$native_files" &&
+      grep -Fxq 'libopencode_android_proot_loader32.so' <<< "$native_files" &&
+      grep -Fxq 'libandroid-shmem.so' <<< "$native_files" &&
+      grep -Fxq 'libtalloc.so' <<< "$native_files"; then
     [ -z "$native_dir" ] ||
       die "Multiple native library directories contain the PRoot binaries: $native_dir and $directory"
     native_dir="$directory"
@@ -208,11 +217,11 @@ case "${native_dir##*/}" in
 esac
 
 shipped="$result_dir/loader32-arm-shipped.so"
-if ! adb_bounded -s "$serial" exec-out run-as "$package" \
+if ! adb_exec_bounded -s "$serial" exec-out run-as "$package" \
     cat "$native_dir/libopencode_android_proot_loader32.so" > "$shipped"; then
   die 'Unable to read the shipped ARM32 loader from the installed APK'
 fi
-python3 "$script_dir/check_play_arm32_probe.py" --shipped "$shipped" ||
+python3 "$script_dir/check_play_arm32_probe.py" --shipped "$shipped" --apk "$apk" ||
   die 'The shipped ARM32 loader is invalid'
 
 {

@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import struct
 import sys
+from zipfile import BadZipFile, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -69,6 +70,16 @@ def verify_shipped(path):
     verify_static_arm32(read_elf(path, 'shipped loader'), 'shipped loader')
 
 
+def verify_installed_bytes(apk, shipped):
+    member = 'lib/arm64-v8a/libopencode_android_proot_loader32.so'
+    with ZipFile(apk) as archive:
+        entries = [entry for entry in archive.infolist() if entry.filename == member]
+        if len(entries) != 1 or entries[0].file_size > MAX_ELF_BYTES:
+            raise ValueError(f'APK has a missing, duplicate, or oversized {member}')
+        if archive.read(entries[0]) != shipped.read_bytes():
+            raise ValueError('Installed ARM32 loader bytes differ from the verified APK')
+
+
 def verify_guest(path):
     data = read_elf(path, 'guest fixture')
     verify_aligned_arm32(data, 'guest fixture')
@@ -81,12 +92,17 @@ def main():
     parser.add_argument('--candidate', type=Path, help='16 KB-aligned ARM32 PRoot loader candidate')
     parser.add_argument('--shipped', type=Path, help='ARM32 loader extracted from the installed APK')
     parser.add_argument('--guest', type=Path, help='16 KB-aligned ARM32 guest fixture')
+    parser.add_argument('--apk', type=Path, help='Verified APK used to install the shipped loader')
     args = parser.parse_args()
+    if args.apk and not args.shipped:
+        parser.error('--apk requires --shipped')
     if not any((args.candidate, args.shipped, args.guest)):
         parser.error('at least one input is required')
     try:
         if args.shipped:
             verify_shipped(args.shipped)
+            if args.apk:
+                verify_installed_bytes(args.apk, args.shipped)
             print(f'PASS shipped loader: {args.shipped}')
         if args.candidate:
             verify_candidate(args.candidate)
@@ -94,7 +110,7 @@ def main():
         if args.guest:
             verify_guest(args.guest)
             print(f'PASS guest fixture: {args.guest}')
-    except (OSError, ValueError) as error:
+    except (BadZipFile, OSError, ValueError) as error:
         print(f'ERROR: {error}', file=sys.stderr)
         return 1
     return 0

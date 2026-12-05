@@ -50,8 +50,15 @@ Do not submit the experimental Play flavor.
    research build stopped at KSP resolution before ARM research could start. Both research jobs
    now consume artifacts from the audited Linux Play build in the same run. The ARM probe keeps
    the exact locked native bytes and still requires direct AArch32 execution and both PRoot
-   sentinels. This is a 4 KB Android compatibility check, not proof of 32-bit guest execution
-   on 16 KB Android.
+   sentinels. [Play CI #53](https://github.com/yuga-hashimoto/and-code/actions/runs/47470391812)
+   passed the x86 comparison and installed the verified ARM probe, but stopped while locating its
+   extracted native libraries, before the AArch32 sentinel. The runner now reports listing errors
+   explicitly and matches the installed loader bytes to the verified APK before executing either
+   loader. [Play CI #54](https://github.com/yuga-hashimoto/and-code/actions/runs/47474759358)
+   stopped before API 35 instrumentation when the phone service was unavailable. On an image
+   without that service, the offline gate still requires ten consecutive reads with no default
+   network and the complete twelve-test instrumentation pass. This ARM research is a 4 KB
+   compatibility check, not proof of 32-bit guest execution on 16 KB Android.
    The API 35 and 36 x86_64 16 KB CI images do not advertise IA32, so the dedicated 16 KB
    32-bit research comparison is not runnable there. A 16 KB-aligned loader by itself does not
    fix incompatible 4 KB guest LOAD segment layouts. See `LOADER32_16K_RESEARCH.md`

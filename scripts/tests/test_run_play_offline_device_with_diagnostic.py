@@ -129,6 +129,7 @@ case "$*" in
     fi ;;
   *'pm path'*) exit 1 ;;
   *'getconf PAGE_SIZE'*) printf '16384\n' ;;
+  *'shell cmd -l') printf 'Currently running services:\n  connectivity\n  phone\n' ;;
   *'dumpsys connectivity'*) printf 'Active default network: none\n' ;;
   *'am instrument'*) printf '%s\n' "$FAKE_REPORT" ;;
   *'logcat -d'*) printf 'synthetic logcat\n' ;;

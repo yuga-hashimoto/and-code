@@ -102,16 +102,35 @@ adb_pinned install --no-streaming app/build/outputs/apk/play/debug/app-play-debu
 adb_pinned install --no-streaming app/build/outputs/apk/androidTest/play/debug/app-play-debug-androidTest.apk
 adb_pinned logcat -c
 adb_pinned shell cmd connectivity airplane-mode enable
-adb_pinned shell svc wifi disable
-adb_pinned shell svc data disable
+# Some emulator images do not publish telephony at all. Only skip the cellular
+# switch if the service list positively shows connectivity but no phone service.
+if ! services="$(adb_pinned shell cmd -l | tr -d '\r')" ||
+  ! grep -Eq '^[[:space:]]*connectivity[[:space:]]*$' <<< "$services"; then
+  die 'Unable to enumerate Android connectivity services.'
+fi
+has_phone=0
+if grep -Eq '^[[:space:]]*phone[[:space:]]*$' <<< "$services"; then
+  has_phone=1
+else
+  printf '%s\n' 'No phone service on this image; verifying connectivity directly.'
+fi
+disable_network_radios() {
+  adb_pinned shell svc wifi disable
+  if [ "$has_phone" -eq 1 ]; then
+    adb_pinned shell svc data disable
+  fi
+}
+disable_network_radios
 stable=0
 for attempt in $(seq 1 60); do
-  if adb_pinned shell dumpsys connectivity | grep -q 'Active default network: none'; then
+  if ! connectivity="$(adb_pinned shell dumpsys connectivity | tr -d '\r')"; then
+    die 'Unable to verify Android connectivity state.'
+  fi
+  if grep -Eq '^[[:space:]]*Active default network: none[[:space:]]*$' <<< "$connectivity"; then
     stable=$((stable + 1))
   else
     stable=0
-    adb_pinned shell svc wifi disable
-    adb_pinned shell svc data disable
+    disable_network_radios
   fi
   if [ "$stable" -ge 10 ]; then break; fi
   sleep 1

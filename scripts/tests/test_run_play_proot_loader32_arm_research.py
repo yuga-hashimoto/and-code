@@ -4,6 +4,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / 'scripts/run_play_proot_loader32_arm_research.sh'
@@ -68,12 +69,23 @@ case "$*" in
     fi ;;
   *"run-as com.yugahashimoto.andcode.play pwd"*) printf '%s\\n' "${FAKE_APPDIR:-/data/user/0/com.yugahashimoto.andcode.play}" ;;
   *"mktemp -d"*) printf '%s\\n' "${FAKE_RELATIVE:-cache/loader32-arm-proof.A1b2C3}" ;;
-  *"run-as com.yugahashimoto.andcode.play ls"*) printf '%s\\n' "${FAKE_LIBDIRS:-arm64}" ;;
-  *"run-as com.yugahashimoto.andcode.play test -f"*)
+  *"run-as com.yugahashimoto.andcode.play ls -1 "*"/lib")
+    printf '%s\\n' "${FAKE_LIBDIRS:-arm64}" ;;
+  *"run-as com.yugahashimoto.andcode.play ls -1 "*"/lib/"*)
+    if [ "${FAKE_LIB_READ_ERROR:-0}" = 1 ]; then
+      echo 'native library listing denied' >&2
+      exit 1
+    fi
     for directory in ${FAKE_TEST_F_DIRS:-arm64}; do
-      case "$*" in *"/lib/$directory/"*) exit 0 ;; esac
-    done
-    exit 1 ;;
+      case "$*" in
+        *"/lib/$directory")
+          printf '%s\\n' libopencode_android_proot.so libopencode_android_proot_loader.so \\
+            libopencode_android_proot_loader32.so libtalloc.so
+          if [ "${FAKE_MISSING_DEPENDENCY:-0}" != 1 ]; then
+            printf '%s\\n' libandroid-shmem.so
+          fi ;;
+      esac
+    done ;;
   *"exec-out run-as com.yugahashimoto.andcode.play cat"*) cat "$FAKE_SHIPPED" ;;
   *"shell run-as com.yugahashimoto.andcode.play "*"/root/probe32")
     if [ "${FAKE_PREREQ_SLEEP:-0}" -gt 0 ]; then
@@ -112,7 +124,7 @@ def arm_elf(entry=0x10000, alignment=16384, machine=40, kind=2, sentinel=b''):
 
 class LoaderArmResearchTest(unittest.TestCase):
     def run_probe(self, candidate=None, guest=None, shipped=None, native_dir=NATIVE_DIR,
-                  app_dir=APP_DIR, relative=RELATIVE, **overrides):
+                  app_dir=APP_DIR, relative=RELATIVE, packaged=None, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             adb = temporary / 'adb'
@@ -129,7 +141,10 @@ class LoaderArmResearchTest(unittest.TestCase):
                                                        sentinel=SENTINEL.encode() + b'\n'))
             shipped_path.write_bytes(
                 shipped if shipped is not None else arm_elf(entry=0x20000000, alignment=4096))
-            apk.write_bytes(b'apk')
+            with ZipFile(apk, 'w') as archive:
+                archive.writestr(
+                    'lib/arm64-v8a/libopencode_android_proot_loader32.so',
+                    packaged if packaged is not None else shipped_path.read_bytes())
             calls = temporary / 'calls'
             env = os.environ.copy()
             env.update(
@@ -207,7 +222,7 @@ class LoaderArmResearchTest(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn(f'native_dir={native_dir}', diagnostics['loader32-arm-research.txt'])
-        self.assertIn(f'run-as {PACKAGE} ls {lib_root}', calls)
+        self.assertIn(f'run-as {PACKAGE} ls -1 {lib_root}', calls)
 
     def test_pins_every_post_selection_adb_call_to_validated_serial(self):
         result, calls, _ = self.run_probe()
@@ -381,6 +396,25 @@ class LoaderArmResearchTest(unittest.TestCase):
                 self.assertIn('loader32-arm-original.txt', diagnostics)
                 self.assertIn('loader32-arm-candidate.txt', diagnostics)
 
+    def test_native_directory_read_error_is_not_treated_as_missing_libraries(self):
+        result, calls, _ = self.run_probe(FAKE_LIB_READ_ERROR='1')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('native library listing denied', result.stderr)
+        self.assertIn('Unable to inspect extracted libraries', result.stderr)
+        self.assertNotIn('--kill-on-exit', calls)
+
+    def test_requires_each_native_dependency(self):
+        result, calls, _ = self.run_probe(FAKE_MISSING_DEPENDENCY='1')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to derive the app native library directory', result.stderr)
+        self.assertNotIn('--kill-on-exit', calls)
+
+    def test_rejects_valid_elf_if_installed_bytes_differ_from_apk(self):
+        result, calls, _ = self.run_probe(packaged=arm_elf(entry=0x10000))
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Installed ARM32 loader bytes differ from the verified APK', result.stderr)
+        self.assertNotIn('--kill-on-exit', calls)
+
     def test_refuses_ambiguous_native_library_directories(self):
         result, calls, _ = self.run_probe(
             FAKE_LIBDIRS='arm64\nx86_64', FAKE_TEST_F_DIRS='arm64 x86_64')
@@ -436,7 +470,7 @@ class LoaderArmResearchTest(unittest.TestCase):
                 self.assertIn('Unexpected installed APK path', result.stderr)
                 self.assertNotIn(apk_path, calls)
                 self.assertNotIn(f'run-as {PACKAGE} ls', calls)
-                self.assertNotIn(' test -f ', calls)
+                self.assertNotIn(' ls -1 ', calls)
                 self.assertNotIn('--kill-on-exit', calls)
 
 

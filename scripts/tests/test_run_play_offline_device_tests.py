@@ -104,6 +104,13 @@ case "$*" in
     printf '%s\n' "$package" >> "$FAKE_INSTALLED_PACKAGES" ;;
   "logcat -c")
     printf 'cleared\n' >> "$FAKE_EMULATOR_LOGCAT" ;;
+  "shell cmd -l")
+    if [ "$FAKE_SERVICE_LIST_FAIL" -eq 1 ]; then
+      echo 'error: device offline' >&2
+      exit 1
+    fi
+    printf 'Currently running services:\r\n  connectivity\r\n'
+    if [ "$FAKE_HAS_PHONE" -eq 1 ]; then printf '  phone\r\n'; fi ;;
   "shell dumpsys connectivity")
     printf 'Active default network: %s\n' "$FAKE_NETWORK" ;;
   "shell am instrument "*)
@@ -159,7 +166,7 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
                    other_serial='physical-device', android_serial=None,
                    started_file=False, rediscovery_emulator=None,
                    disconnected_before_start=False,
-                   marker_is_directory=False):
+                   marker_is_directory=False, has_phone=True, service_list_fail=False):
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             adb = temporary / 'adb'
@@ -202,6 +209,8 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
                 'FAKE_OTHER_SERIAL': other_serial,
                 'FAKE_REPORT': report,
                 'FAKE_NETWORK': network,
+                'FAKE_HAS_PHONE': str(int(has_phone)),
+                'FAKE_SERVICE_LIST_FAIL': str(int(service_list_fail)),
                 'FAKE_QEMU': qemu,
                 'FAKE_PAGE_SIZE': page_size,
                 'FAKE_ABILIST32': 'x86',
@@ -521,6 +530,23 @@ class OfflineDeviceRunnerTest(unittest.TestCase):
         self.assertNotIn(' svc data', result.calls)
         self.assertNotIn('am instrument', result.calls)
         self.assertEqual('', result.emulator_network)
+
+    def test_no_phone_service_still_requires_stable_offline_state(self):
+        offline = self.run_script(has_phone=False)
+        self.assertEqual(0, offline.returncode, offline.stderr)
+        self.assertNotIn('svc data', offline.calls)
+        self.assertEqual(10, offline.calls.count('shell dumpsys connectivity'))
+        online = self.run_script(has_phone=False, network='123')
+        self.assertNotEqual(0, online.returncode)
+        self.assertIn('No stable offline state', online.stderr)
+        self.assertNotIn('am instrument', online.calls)
+        self.assertNotIn('svc data', online.calls)
+
+    def test_error_listing_services_is_not_treated_as_missing_phone(self):
+        result = self.run_script(service_list_fail=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to enumerate Android connectivity services', result.stderr)
+        self.assertNotIn('am instrument', result.calls)
 
     def test_fails_when_network_never_disconnects(self):
         result = self.run_script(network='100')
