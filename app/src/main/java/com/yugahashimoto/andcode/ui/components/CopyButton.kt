@@ -60,7 +60,9 @@ fun CopyButton(
             copies++
             onCopied()
         },
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        // A live region only while the check shows, so TalkBack says "Copied" once and stays quiet
+        // when the icon turns back.
+        modifier = modifier.semantics { if (copied) liveRegion = LiveRegionMode.Polite },
     ) {
         Icon(
             imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
