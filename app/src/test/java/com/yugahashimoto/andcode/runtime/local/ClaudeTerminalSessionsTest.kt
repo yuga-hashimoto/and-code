@@ -1,5 +1,9 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.feature.chat.ChatPart
+import com.yugahashimoto.andcode.feature.chat.SubagentMeta
+import com.yugahashimoto.andcode.feature.chat.SubagentState
+import com.yugahashimoto.andcode.feature.chat.toChatPart
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
@@ -630,4 +634,60 @@ class ClaudeTerminalSessionsTest {
             )
             assertNull(singleOtherImportedProject(combinedSummary, rootDir))
         }
+
+    @Test
+    fun `parseTranscript groups inline sidechain lines and disk subagent transcripts identically to live streams`() {
+        val dir = "/workspace/Projects/handoff-demo"
+        val sessionId = "sess-subagents"
+        writeTranscript(
+            directory = dir,
+            sessionId = sessionId,
+            lines =
+                listOf(
+                    """{"type":"user","uuid":"u1","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:00Z","cwd":"$dir","message":{"role":"user","content":"Run two subagents"}}""",
+                    """{"type":"assistant","uuid":"a1","parentUuid":"u1","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:01Z","cwd":"$dir","message":{"id":"m-main","role":"assistant","content":[{"type":"tool_use","id":"toolu-inline","name":"Task","input":{"subagent_type":"Explore","description":"Inline sidechain","prompt":"Check calc.py"}},{"type":"tool_use","id":"toolu-disk","name":"Agent","input":{"subagent_type":"Explore","description":"Disk subagent","prompt":"Check test_calc.py"}}]}}""",
+                    """{"type":"assistant","uuid":"sc1","isSidechain":true,"parent_tool_use_id":"toolu-inline","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:02Z","message":{"id":"m-sc1","role":"assistant","content":[{"type":"tool_use","id":"toolu-sc-read","name":"Read","input":{"file_path":"calc.py"}}]}}""",
+                    """{"type":"user","uuid":"sc2","isSidechain":true,"parent_tool_use_id":"toolu-inline","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:03Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-sc-read","content":"10 lines"}]}}""",
+                    """{"type":"user","uuid":"u2","parentUuid":"a1","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:05Z","cwd":"$dir","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-inline","content":"calc.py has 10 lines"}]}}""",
+                    """{"type":"user","uuid":"u3","parentUuid":"u2","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:06Z","cwd":"$dir","toolUseResult":{"agentId":"disk001","resolvedModel":"claude-sonnet-5"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-disk","content":"test_calc.py has 3 tests"}]}}""",
+                ),
+        )
+        // Write `<sessionId>/subagents/agent-disk001.jsonl` + `.meta.json` matching Claude Code 2.1.x layout.
+        val encoded = ClaudeTranscriptStore.encodeProjectDirectory(dir)
+        val subagentsDir = File(claudeHome(), "projects/$encoded/$sessionId/subagents").apply { mkdirs() }
+        File(subagentsDir, "agent-disk001.meta.json").writeText(
+            """{"agentType":"Explore","description":"Disk subagent","toolUseId":"toolu-disk","finished":true}""",
+        )
+        File(subagentsDir, "agent-disk001.jsonl").writeText(
+            listOf(
+                """{"type":"user","uuid":"su1","isSidechain":true,"agentId":"disk001","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:02Z","message":{"role":"user","content":"Check test_calc.py"}}""",
+                """{"type":"assistant","uuid":"sa1","parentUuid":"su1","isSidechain":true,"agentId":"disk001","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:03Z","message":{"id":"m-disk-1","role":"assistant","content":[{"type":"tool_use","id":"toolu-disk-read","name":"Read","input":{"file_path":"test_calc.py"}}]}}""",
+                """{"type":"user","uuid":"su2","parentUuid":"sa1","isSidechain":true,"agentId":"disk001","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu-disk-read","content":"def test_add(): pass"}]}}""",
+                """{"type":"assistant","uuid":"sa2","parentUuid":"su2","isSidechain":true,"agentId":"disk001","sessionId":"$sessionId","timestamp":"2026-12-01T10:00:04Z","message":{"id":"m-disk-2","role":"assistant","content":[{"type":"text","text":"Found test_add."}]}}""",
+            ).joinToString("\n") + "\n",
+        )
+
+        val runtime = newRuntime()
+        val messages = runtime.transcriptStore.parseTranscript(sessionId, dir)
+        val assistantMsg = messages.first { it.info.role == "assistant" }
+        val byId = assistantMsg.parts.associateBy { it.id }
+
+        val inlineChat = byId.getValue("toolu-inline").toChatPart("m-main") as ChatPart.Tool
+        val inlineMeta = inlineChat.subagent as SubagentMeta.ClaudeRun
+        assertEquals("Explore", inlineMeta.subagentType)
+        assertEquals("Inline sidechain", inlineMeta.description)
+        assertEquals(1, inlineMeta.tools.size)
+        assertEquals("Read", inlineMeta.tools.single().name)
+        assertEquals(SubagentState.FINISHED, inlineMeta.state)
+
+        val diskChat = byId.getValue("toolu-disk").toChatPart("m-main") as ChatPart.Tool
+        val diskMeta = diskChat.subagent as SubagentMeta.ClaudeRun
+        assertEquals("Explore", diskMeta.subagentType)
+        assertEquals("Disk subagent", diskMeta.description)
+        assertEquals("claude-sonnet-5", diskMeta.model)
+        assertEquals("disk001", diskMeta.agentId)
+        assertEquals(1, diskMeta.tools.size)
+        assertEquals("Read", diskMeta.tools.single().name)
+        assertTrue(diskMeta.parts.any { it is ChatPart.Text && it.text == "Found test_add." })
+    }
 }

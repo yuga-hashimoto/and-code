@@ -161,8 +161,8 @@ fun AssistantActivitySheet(
     autoExpandReasoning: Boolean = false,
     /** Opens the diff dialog for a tapped patch card. */
     onOpenDiff: (ChatPart.Patch) -> Unit = {},
-    /** Opens a Codex subagent thread when a subagent card is tapped. */
-    onOpenSubagentThread: (threadId: String, title: String) -> Unit = { _, _ -> },
+    /** Opens a subagent conversation in the read-only chat view when a subagent card is tapped. */
+    onOpenSubagent: (SubagentMeta) -> Unit = {},
 ) {
     val summary = summarizeActivity(parts)
     val title = if (summary.isEmpty) stringResource(R.string.activity_details_title) else activitySummaryText(summary)
@@ -193,12 +193,12 @@ fun AssistantActivitySheet(
                 when (part) {
                     is ChatPart.Reasoning -> ReasoningCard(part, autoExpand = autoExpandReasoning)
                     is ChatPart.Tool ->
-                        part.codexSubagent?.let { meta ->
-                            CodexSubagentCard(
+                        part.subagent?.let { meta ->
+                            SubagentCard(
                                 meta = meta,
-                                onOpenThread = { threadId, threadTitle ->
+                                onOpen = {
                                     onDismiss()
-                                    onOpenSubagentThread(threadId, threadTitle)
+                                    onOpenSubagent(meta)
                                 },
                             )
                         } ?: ToolCard(part)

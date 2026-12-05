@@ -87,7 +87,7 @@ sealed interface ChatPart {
         val outputTruncated: Boolean = false,
         val error: String? = null,
         val todos: List<TodoItem> = emptyList(),
-        val codexSubagent: CodexSubagentMeta? = null,
+        val subagent: SubagentMeta? = null,
     ) : ChatPart
 
     data class Patch(override val id: String, val files: List<String>, val messageId: String) : ChatPart
@@ -333,21 +333,32 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
             val truncated = rawOutput != null && rawOutput.length > MAX_TOOL_OUTPUT_CHARS
             val toolName = tool ?: "tool"
             val parsedTodos = if (toolName == "todowrite") parseTodosFromInput(stateMap["input"]) else emptyList()
-            val codexSubagent = parseCodexSubagentMeta(toolName, stateMap)
+            val status = parseToolStatus(stateMap["status"]?.jsonPrimitiveOrNull())
+            val boundedOutput = if (truncated) rawOutput?.takeLast(MAX_TOOL_OUTPUT_CHARS) else rawOutput
+            val errorText = stateMap["error"]?.jsonPrimitiveOrNull()
+            val subagent =
+                parseSubagentMeta(
+                    partId = partId,
+                    toolName = toolName,
+                    state = stateMap,
+                    status = status,
+                    output = boundedOutput,
+                    error = errorText,
+                )
             ChatPart.Tool(
                 id = partId,
                 name = toolName,
-                status = parseToolStatus(stateMap["status"]?.jsonPrimitiveOrNull()),
+                status = status,
                 title =
                     stateMap["title"]?.jsonPrimitiveOrNull()?.takeIf { it.isNotBlank() }
-                        ?: codexSubagent?.displayTitle
+                        ?: subagent?.displayTitle
                         ?: inputText?.lineSequence()?.firstOrNull(),
                 input = inputText,
-                output = if (truncated) rawOutput?.takeLast(MAX_TOOL_OUTPUT_CHARS) else rawOutput,
+                output = boundedOutput,
                 outputTruncated = truncated,
-                error = stateMap["error"]?.jsonPrimitiveOrNull(),
+                error = errorText,
                 todos = parsedTodos,
-                codexSubagent = codexSubagent,
+                subagent = subagent,
             )
         }
         "patch" -> ChatPart.Patch(partId, extractPatchFiles(stateMap), messageId)
@@ -452,7 +463,7 @@ internal fun List<ChatPart>.withMessageError(
 
 private fun JsonElement.jsonPrimitiveOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull ?: (this as? JsonPrimitive)?.content
 
-private fun parseToolStatus(value: String?): ToolStatus =
+internal fun parseToolStatus(value: String?): ToolStatus =
     when (value) {
         "pending" -> ToolStatus.PENDING
         "running" -> ToolStatus.RUNNING
@@ -698,6 +709,11 @@ class ChatViewModel(
      * the same default.
      */
     private val workspaceAttachmentNoteTemplate: String = "[Attached file available in the workspace: %s]",
+    /**
+     * Title of a Claude subagent view whose run names no description or type. Injected like
+     * [videoNotSupportedMessage] so the app shows the localized string.
+     */
+    private val subagentDefaultTitle: String = "Subagent",
     /** Persists the Codex fast-mode choice (null = follow the model default). */
     private val onCodexFastModeChanged: (Boolean?) -> Unit = {},
     /** The user's saved Codex fast-mode choice, read when the ViewModel starts. */
@@ -1190,6 +1206,7 @@ class ChatViewModel(
         }
         streamedParts.clear()
         messageRoles.clear()
+        inlineSubagentCallId = null
         // Opening the chat is an explicit act of attention, so questions the user hid earlier are
         // offered again rather than staying suppressed by a stale dismissal.
         dismissedQuestionIds.clear()
@@ -1307,6 +1324,21 @@ class ChatViewModel(
         return target.agent == null || target.agent == LocalAgent.OPEN_CODE
     }
 
+    /**
+     * Tool call id of the Claude subagent currently shown inline in read-only mode, or null when
+     * viewing a normal session or an external Codex subagent thread.
+     */
+    private var inlineSubagentCallId: String? = null
+
+    /**
+     * The parent chat's run state while a Claude subagent is shown inline: whether it was running
+     * when the subagent opened, and whether its turn ended meanwhile. The idle is held back until
+     * the parent is shown again, since its work (draining queued prompts, refreshing usage) acts
+     * on the parent and a read-only view would drop a queued prompt.
+     */
+    private var parentRunStateBeforeInline: Pair<Boolean, Boolean>? = null
+    private var parentIdledWhileInline = false
+
     /** Opens a subagent session started by the open chat, remembering the session to return to. */
     fun openSubagentSession(
         sessionId: String,
@@ -1319,10 +1351,72 @@ class ChatViewModel(
         openSession(sessionId, title, parent, directory, readOnly = readOnly)
     }
 
+    /**
+     * Opens any [SubagentMeta] card in the shared read-only subagent view: external Codex threads
+     * load via [openSubagentSession], while Claude `Task`/`Agent` runs project their grouped parts
+     * inline and stay live while the parent turn streams.
+     */
+    fun openSubagent(meta: SubagentMeta) {
+        when (meta) {
+            is SubagentMeta.CodexActivity, is SubagentMeta.CodexCollabCall -> {
+                val threadId = meta.targetThreadId ?: return
+                openSubagentSession(
+                    sessionId = threadId,
+                    title = meta.displayTitle ?: threadId,
+                    directory = _uiState.value.sessionDirectory,
+                    readOnly = true,
+                )
+            }
+            is SubagentMeta.ClaudeRun -> openInlineSubagent(meta)
+        }
+    }
+
+    /**
+     * Opens a Claude Code subagent's grouped conversation in the shared read-only chat view,
+     * showing [SubagentSessionBanner] to return to the parent chat and updating live as child
+     * events arrive on the parent session stream.
+     */
+    fun openInlineSubagent(meta: SubagentMeta.ClaudeRun) {
+        val current = _uiState.value
+        val parent =
+            current.parentSession
+                ?: current.sessionId?.let { ParentSessionRef(it, current.sessionTitle, current.sessionDirectory) }
+        if (inlineSubagentCallId == null) {
+            parentRunStateBeforeInline = current.isRunning to current.isThinking
+            parentIdledWhileInline = false
+        }
+        inlineSubagentCallId = meta.callId
+        _uiState.update {
+            it.copy(
+                sessionTitle = meta.displayTitle ?: meta.subagentType ?: subagentDefaultTitle,
+                parentSession = parent,
+                isReadOnly = true,
+                isLoadingHistory = false,
+                messages = meta.toChatMessages(),
+                isRunning = meta.state == SubagentState.STARTED,
+                isThinking = false,
+                error = null,
+            )
+        }
+    }
+
     /** Returns from a subagent session to the session that spawned it. */
     fun openParentSession() {
         val parent = _uiState.value.parentSession ?: return
+        val wasInline = inlineSubagentCallId != null
+        inlineSubagentCallId = null
+        val savedRunState = parentRunStateBeforeInline
+        val idled = parentIdledWhileInline
+        parentRunStateBeforeInline = null
+        parentIdledWhileInline = false
         openSession(parent.id, parent.title, directory = parent.directory)
+        if (!wasInline) return
+        if (idled) {
+            handleSessionIdle(parent.id)
+        } else if (savedRunState != null) {
+            // Reopening the same session keeps the subagent view's run state; put the parent's back.
+            _uiState.update { it.copy(isRunning = savedRunState.first, isThinking = savedRunState.second) }
+        }
     }
 
     /**
@@ -1397,6 +1491,7 @@ class ChatViewModel(
     fun newSession() {
         streamedParts.clear()
         messageRoles.clear()
+        inlineSubagentCallId = null
         dismissedQuestionIds.clear()
         dismissedPullRequestKeys.clear()
         pendingInterrupts.clear()
@@ -2604,7 +2699,7 @@ class ChatViewModel(
                 _uiState.update { it.copy(isConnected = true, error = null) }
                 val session = _uiState.value.sessionId
                 val currentBackend = backend
-                if (session != null && currentBackend != null) {
+                if (session != null && currentBackend != null && inlineSubagentCallId == null) {
                     viewModelScope.launch {
                         runCatching { currentBackend.listMessages(session) }
                             .onSuccess { messages ->
@@ -2640,6 +2735,20 @@ class ChatViewModel(
                 if (messageRoles[messageId] == "user") return
                 val partId = part.id ?: messageId
                 val chatPart = part.toChatPart(messageId) ?: return
+                val activeInlineCallId = inlineSubagentCallId
+                if (activeInlineCallId != null) {
+                    if (partId == activeInlineCallId) {
+                        val run = (chatPart as? ChatPart.Tool)?.subagent as? SubagentMeta.ClaudeRun ?: return
+                        _uiState.update {
+                            it.copy(
+                                messages = run.toChatMessages(),
+                                isRunning = run.state == SubagentState.STARTED,
+                                isThinking = false,
+                            )
+                        }
+                    }
+                    return
+                }
                 val messageParts = streamedParts.getOrPut(messageId) { linkedMapOf() }
                 // Deltas can arrive before the part event that introduces them (see issue #26924):
                 // they are accumulated under the same part id, and the late snapshot must not wipe
@@ -2669,6 +2778,7 @@ class ChatViewModel(
                 updateStreamingMessage(messageId, messageParts.values.toList())
             }
             is OpenCodeEvent.MessagePartDelta -> {
+                if (inlineSubagentCallId != null) return
                 // OpenCode streams both text and reasoning deltas with field="text"; the Claude
                 // bridge uses field="reasoning" for thinking deltas. Anything else carries no
                 // displayable text.
@@ -2757,6 +2867,12 @@ class ChatViewModel(
             }
             is OpenCodeEvent.SessionIdle -> {
                 if (event.sessionId != activeSession) return
+                val activeInlineCallId = inlineSubagentCallId
+                if (activeInlineCallId != null) {
+                    parentIdledWhileInline = true
+                    _uiState.update { it.copy(isRunning = false, isThinking = false) }
+                    return
+                }
                 handleSessionIdle(event.sessionId)
             }
             is OpenCodeEvent.SessionError -> {

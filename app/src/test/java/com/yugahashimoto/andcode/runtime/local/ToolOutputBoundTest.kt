@@ -151,6 +151,43 @@ class ToolOutputBoundTest {
         assertTrue(chat.outputTruncated)
     }
 
+    @Test
+    fun `nested subagent_parts tool outputs are bounded recursively`() {
+        val huge = "x".repeat(500)
+        val child =
+            kotlinx.serialization.json.buildJsonObject {
+                put("id", JsonPrimitive("child-1"))
+                put("type", JsonPrimitive("tool"))
+                put("tool", JsonPrimitive("Bash"))
+                put(
+                    "state",
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("status", JsonPrimitive("completed"))
+                        put("output", JsonPrimitive(huge))
+                    },
+                )
+            }
+        val parent =
+            OpenCodePart(
+                id = "task-1",
+                sessionId = "s1",
+                messageId = "m1",
+                type = "tool",
+                tool = "Task",
+                state =
+                    mapOf(
+                        "status" to JsonPrimitive("completed"),
+                        ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY to kotlinx.serialization.json.JsonArray(listOf(child)),
+                    ),
+            )
+
+        val bounded = message(parent).withBoundedToolOutput(maxChars = 50).parts.single()
+        val children = bounded.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY) as kotlinx.serialization.json.JsonArray
+        val boundedChild = children.single() as kotlinx.serialization.json.JsonObject
+        val childOutput = ((boundedChild["state"] as kotlinx.serialization.json.JsonObject)["output"] as JsonPrimitive).content
+        assertEquals(50, childOutput.length)
+    }
+
     private fun message(vararg parts: OpenCodePart) =
         OpenCodeMessage(
             info = OpenCodeMessageInfo(id = "m1", sessionId = "s1", role = "assistant"),

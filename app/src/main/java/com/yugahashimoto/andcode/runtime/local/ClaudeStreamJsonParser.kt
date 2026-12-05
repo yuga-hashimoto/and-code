@@ -84,26 +84,72 @@ class ClaudeStreamJsonParser(
 
     /** Tool calls that have not received a matching tool_result from Claude Code yet. */
     private val openTools = linkedMapOf<String, OpenTool>()
+
+    /**
+     * Remembers which main-thread message owns each top-level `tool_use` id even after its
+     * `tool_result` removes it from [openTools], so late subagent events and on-disk subagent
+     * transcripts still resolve their parent.
+     */
+    private val toolOriginMessageIds = linkedMapOf<String, String>()
     private val messagesById = linkedMapOf<String, OpenCodeMessage>()
+
+    /**
+     * Subagent conversations keyed by the `parent_tool_use_id` of the `Task`/`Agent` call that
+     * spawned them. Keeping one accumulator per parent call isolates parallel subagents from each
+     * other and from the main thread's [currentMessageId], [turnMessageIds], and `TodoWrite` list.
+     */
+    private val subagents = linkedMapOf<String, SubagentAccumulator>()
+
+    /** Maps a child `tool_use_id` emitted inside a subagent back to its immediate parent call id. */
+    private val childParentToolIds = linkedMapOf<String, String>()
 
     private data class OpenTool(
         val messageId: String,
         val partId: String,
     )
 
+    private class SubagentAccumulator {
+        var currentMessageId: String? = null
+
+        /** Synthetic id allocated when deltas arrive without a preceding `message_start`. */
+        var syntheticMessageId: String? = null
+        val parts = linkedMapOf<String, OpenCodePart>()
+        val openTools = linkedSetOf<String>()
+    }
+
     fun parse(line: String): Parsed {
         val root = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return Parsed()
+        val parentToolUseId = parentToolUseIdOf(root)
         return when (root.string("type")) {
             "system" ->
-                Parsed(
-                    claudeSessionId = root.string("session_id"),
-                    resolvedModel = root.string("model"),
-                    slashCommands = root.stringList("slash_commands"),
-                    skills = root.stringList("skills"),
-                )
-            "assistant" -> parseModelMessage(root, role = "assistant")
-            "user" -> parseModelMessage(root, role = "user")
-            "stream_event" -> parsePartialDelta(root)
+                if (parentToolUseId != null) {
+                    Parsed()
+                } else {
+                    Parsed(
+                        claudeSessionId = root.string("session_id"),
+                        resolvedModel = root.string("model"),
+                        slashCommands = root.stringList("slash_commands"),
+                        skills = root.stringList("skills"),
+                    )
+                }
+            "assistant" ->
+                if (parentToolUseId != null) {
+                    parseSubagentMessage(root, parentToolUseId, role = "assistant")
+                } else {
+                    parseModelMessage(root, role = "assistant")
+                }
+            "user" ->
+                if (parentToolUseId != null) {
+                    parseSubagentMessage(root, parentToolUseId, role = "user")
+                } else {
+                    parseModelMessage(root, role = "user")
+                }
+            "stream_event" ->
+                if (parentToolUseId != null) {
+                    parseSubagentPartialDelta(root, parentToolUseId)
+                } else {
+                    parsePartialDelta(root)
+                }
             "rate_limit_event" -> Parsed(rateLimit = ClaudeRateLimits.parse(root))
             "result" -> parseResult(root)
             else -> Parsed()
@@ -116,7 +162,9 @@ class ClaudeStreamJsonParser(
      *
      * Unlike `--output-format stream-json`, transcripts include real user prompts alongside tool
      * results, so non-`tool_result` user blocks keep `role = "user"` and every message keeps the
-     * entry's original [timestampMillis] instead of wall-clock `now()`.
+     * entry's original [timestampMillis] instead of wall-clock `now()`. Entries carrying a
+     * `parent_tool_use_id` / `parentToolUseId` (sidechain entries) are routed under their parent
+     * `Task`/`Agent` call identically to live streaming.
      */
     internal fun parseTranscriptLine(
         root: JsonObject,
@@ -124,6 +172,10 @@ class ClaudeStreamJsonParser(
     ): Parsed {
         val type = root.string("type")
         if (type != "assistant" && type != "user") return Parsed()
+        val parentToolUseId = parentToolUseIdOf(root)
+        if (parentToolUseId != null) {
+            return parseSubagentMessage(root, parentToolUseId, role = type)
+        }
         return parseModelMessage(
             root = root,
             role = type,
@@ -134,11 +186,26 @@ class ClaudeStreamJsonParser(
     }
 
     /**
+     * Feeds one `user` or `assistant` entry from a separate `<session>/subagents/agent-*.jsonl`
+     * transcript file under [parentToolUseId] so reopened chats render the exact same subagent
+     * conversation as live streaming.
+     */
+    internal fun parseSubagentTranscriptLine(
+        parentToolUseId: String,
+        root: JsonObject,
+    ): Parsed {
+        val type = root.string("type")
+        if (type != "assistant" && type != "user") return Parsed()
+        return parseSubagentMessage(root, parentToolUseId, role = type)
+    }
+
+    /**
      * Returns all messages assembled so far in chronological order, settling any still-running tool
      * calls to `"error"` because a static transcript has no live stream left to finish them.
      */
     internal fun finishTranscriptMessages(): List<OpenCodeMessage> {
         if (openTools.isNotEmpty()) {
+            openTools.keys.forEach { callId -> settleSubagentOpenTools(callId, "error", error = null) }
             val openByMessage = openTools.values.groupBy(OpenTool::messageId)
             openByMessage.forEach { (messageId, tools) ->
                 val original = messagesById[messageId] ?: return@forEach
@@ -148,7 +215,9 @@ class ClaudeStreamJsonParser(
                         if (part.id !in openPartIds || part.type != "tool") {
                             part
                         } else {
-                            part.copy(state = part.state.orEmpty() + ("status" to JsonPrimitive("error")))
+                            attachSubagentParts(part).let { withChildren ->
+                                withChildren.copy(state = withChildren.state.orEmpty() + ("status" to JsonPrimitive("error")))
+                            }
                         }
                     }
                 messagesById[messageId] = original.copy(parts = updatedParts)
@@ -247,7 +316,12 @@ class ClaudeStreamJsonParser(
         val originMessageId =
             if (routeToolResults) {
                 blocks.firstNotNullOfOrNull { block ->
-                    if (block.string("type") == "tool_result") openTools[block.string("tool_use_id")]?.messageId else null
+                    if (block.string("type") == "tool_result") {
+                        val toolUseId = block.string("tool_use_id")
+                        openTools[toolUseId]?.messageId ?: toolOriginMessageIds[toolUseId]
+                    } else {
+                        null
+                    }
                 }
             } else {
                 null
@@ -257,12 +331,26 @@ class ClaudeStreamJsonParser(
         val newParts =
             buildList {
                 blocks.forEachIndexed { index, block ->
-                    val part = parseContentBlock(messageId, block, index) ?: return@forEachIndexed
+                    val parsedPart = parseContentBlock(messageId, block, index) ?: return@forEachIndexed
+                    val part =
+                        if (block.string("type") == "tool_result") {
+                            enrichToolResultFromRoot(parsedPart, root)
+                        } else {
+                            parsedPart
+                        }
                     add(part)
                     val partId = part.id ?: return@forEachIndexed
                     when (block.string("type")) {
-                        "tool_use" -> openTools[partId] = OpenTool(messageId, partId)
-                        "tool_result" -> openTools.remove(block.string("tool_use_id") ?: partId)
+                        "tool_use" -> {
+                            openTools[partId] = OpenTool(messageId, partId)
+                            toolOriginMessageIds[partId] = messageId
+                        }
+                        "tool_result" -> {
+                            val callId = block.string("tool_use_id") ?: partId
+                            openTools.remove(callId)
+                            val failed = block["is_error"]?.jsonPrimitive?.contentOrNull == "true"
+                            settleSubagentOpenTools(callId, if (failed) "error" else "completed", error = null)
+                        }
                     }
                 }
             }
@@ -276,26 +364,23 @@ class ClaudeStreamJsonParser(
         val stepTokens = if (root.string("type") == "assistant" && originMessageId == null) usageOf(message["usage"]) else null
         if (stepTokens != null && messageId !in turnMessageIds) turnMessageIds += messageId
         // Merge rather than replace: a tool_result routed back onto an earlier assistant message
-        // must update that message's existing tool part in place, not wipe out its other parts.
+        // must update that message's existing tool part in place while preserving its tool name,
+        // input, and any grouped subagent parts, not wipe them out.
         val mergedParts =
             if (existing != null) {
                 val byId = linkedMapOf<String?, OpenCodePart>()
                 existing.parts.forEach { byId[it.id] = it }
-                newParts.forEach { part ->
-                    val previous = byId[part.id]
-                    byId[part.id] =
-                        if (previous != null && previous.type == "tool" && part.type == "tool") {
-                            part.copy(
-                                tool = previous.tool ?: part.tool,
-                                state = previous.state.orEmpty() + part.state.orEmpty(),
-                            )
-                        } else {
-                            part
-                        }
+                newParts.forEach { incoming ->
+                    val merged = mergePart(byId[incoming.id], incoming)
+                    byId[merged.id] = attachSubagentParts(merged)
                 }
                 byId.values.toList()
             } else {
-                newParts
+                newParts.map(::attachSubagentParts)
+            }
+        val emittedParts =
+            newParts.map { incoming ->
+                mergedParts.firstOrNull { it.id == incoming.id } ?: incoming
             }
         val baseInfo =
             if (existing != null) {
@@ -321,13 +406,270 @@ class ClaudeStreamJsonParser(
         val parsedMessage = OpenCodeMessage(info = info, parts = mergedParts)
         messagesById[messageId] = parsedMessage
         return Parsed(
-            events = newParts.map { OpenCodeEvent.MessagePartUpdated(it) },
+            events = emittedParts.map { OpenCodeEvent.MessagePartUpdated(it) },
             messages = listOf(parsedMessage),
             claudeSessionId = root.string("session_id"),
             resolvedModel = message.string("model"),
             todos = blocks.firstNotNullOfOrNull(::parseTodos),
         )
     }
+
+    /**
+     * Routes a stream-json or transcript message carrying a non-null `parent_tool_use_id` into its
+     * parent `Task`/`Agent` tool part instead of emitting it as a top-level message on the main
+     * timeline.
+     *
+     * Plain-text `user` blocks inside a subagent are the echoed prompt that the parent tool's
+     * `input.prompt` already carries, so only `tool_result` blocks are processed on subagent `user`
+     * lines.
+     */
+    private fun parseSubagentMessage(
+        root: JsonObject,
+        parentToolUseId: String,
+        role: String,
+    ): Parsed {
+        val message = root["message"] as? JsonObject ?: return Parsed()
+        val blocks = contentBlocksOf(message["content"])
+        if (blocks.isEmpty()) return Parsed()
+        val accumulator = subagents.getOrPut(parentToolUseId) { SubagentAccumulator() }
+        val realMessageId = message.string("id") ?: root.string("uuid")
+        val subMessageId = realMessageId ?: accumulator.currentMessageId ?: newMessageId()
+        if (role == "assistant") {
+            val syntheticId = accumulator.syntheticMessageId
+            if (realMessageId != null && syntheticId != null && syntheticId != realMessageId) {
+                rekeySyntheticSubagentParts(accumulator, syntheticId, realMessageId)
+                accumulator.syntheticMessageId = null
+            }
+            accumulator.currentMessageId = subMessageId
+        } else {
+            // A user turn (tool_result) separates assistant turns; clearing currentMessageId keeps
+            // the next turn's partial deltas from appending onto the prior assistant message.
+            accumulator.currentMessageId = null
+        }
+        var changed = false
+        blocks.forEachIndexed { index, block ->
+            val blockType = block.string("type")
+            if (role == "user" && blockType != "tool_result") return@forEachIndexed
+            val parsedPart = parseContentBlock(subMessageId, block, index) ?: return@forEachIndexed
+            val incoming =
+                if (blockType == "tool_result") {
+                    enrichToolResultFromRoot(parsedPart, root)
+                } else {
+                    parsedPart
+                }
+            val partId = incoming.id ?: return@forEachIndexed
+            when (blockType) {
+                "tool_use" -> {
+                    accumulator.openTools += partId
+                    childParentToolIds[partId] = parentToolUseId
+                }
+                "tool_result" -> {
+                    val callId = block.string("tool_use_id") ?: partId
+                    accumulator.openTools.remove(callId)
+                    val failed = block["is_error"]?.jsonPrimitive?.contentOrNull == "true"
+                    settleSubagentOpenTools(callId, if (failed) "error" else "completed", error = null)
+                }
+            }
+            val merged = mergePart(accumulator.parts[partId], incoming)
+            accumulator.parts[partId] = attachSubagentParts(merged)
+            changed = true
+        }
+        return if (changed) syncSubagentToParent(parentToolUseId) else Parsed()
+    }
+
+    /**
+     * Moves any text/reasoning parts accumulated under [syntheticId] (before a real message id was
+     * seen) onto [realMessageId] while preserving chronological order, so a finalized block with
+     * [realMessageId] overwrites them in place and a tool-only line does not drop them.
+     */
+    private fun rekeySyntheticSubagentParts(
+        accumulator: SubagentAccumulator,
+        syntheticId: String,
+        realMessageId: String,
+    ) {
+        val entries = accumulator.parts.entries.toList()
+        accumulator.parts.clear()
+        entries.forEach { (key, part) ->
+            when (key) {
+                "$syntheticId-text" -> {
+                    val newKey = "$realMessageId-text"
+                    accumulator.parts[newKey] = part.copy(id = newKey, messageId = realMessageId)
+                }
+                "$syntheticId-reasoning" -> {
+                    val newKey = "$realMessageId-reasoning"
+                    accumulator.parts[newKey] = part.copy(id = newKey, messageId = realMessageId)
+                }
+                else -> accumulator.parts[key] = part
+            }
+        }
+    }
+
+    private fun parseSubagentPartialDelta(
+        root: JsonObject,
+        parentToolUseId: String,
+    ): Parsed {
+        val event = root["event"] as? JsonObject ?: return Parsed()
+        val accumulator = subagents.getOrPut(parentToolUseId) { SubagentAccumulator() }
+        when (event.string("type")) {
+            "message_start" -> {
+                val messageId = (event["message"] as? JsonObject)?.string("id")
+                if (messageId != null) {
+                    accumulator.currentMessageId = messageId
+                    accumulator.syntheticMessageId = null
+                }
+                return Parsed()
+            }
+            "message_stop" -> {
+                accumulator.currentMessageId = null
+                return Parsed()
+            }
+        }
+        val delta = event["delta"] as? JsonObject ?: return Parsed()
+        val text = delta.string("text") ?: delta.string("thinking") ?: return Parsed()
+        val field = if (delta.string("type") == "thinking_delta") "reasoning" else "text"
+        val subMessageId =
+            accumulator.currentMessageId ?: newMessageId().also {
+                accumulator.currentMessageId = it
+                accumulator.syntheticMessageId = it
+            }
+        val partId = "$subMessageId-$field"
+        val existing = accumulator.parts[partId]
+        accumulator.parts[partId] =
+            if (existing != null) {
+                existing.copy(text = existing.text.orEmpty() + text)
+            } else {
+                OpenCodePart(
+                    id = partId,
+                    sessionId = sessionId,
+                    messageId = subMessageId,
+                    type = if (field == "reasoning") "reasoning" else "text",
+                    text = text,
+                )
+            }
+        return syncSubagentToParent(parentToolUseId)
+    }
+
+    /**
+     * Writes the encoded child parts of [parentToolUseId] onto its parent `Task`/`Agent` tool part
+     * and propagates upward if that parent is itself nested inside another subagent.
+     */
+    private fun syncSubagentToParent(parentToolUseId: String): Parsed {
+        val encoded = encodeSubagentParts(parentToolUseId) ?: return Parsed()
+        val grandParentId = childParentToolIds[parentToolUseId]
+        if (grandParentId != null) {
+            val grandAccumulator = subagents[grandParentId] ?: return Parsed()
+            val parentPart = grandAccumulator.parts[parentToolUseId] ?: return Parsed()
+            grandAccumulator.parts[parentToolUseId] =
+                parentPart.copy(state = parentPart.state.orEmpty() + (SUBAGENT_PARTS_STATE_KEY to encoded))
+            return syncSubagentToParent(grandParentId)
+        }
+        val originMessageId = openTools[parentToolUseId]?.messageId ?: toolOriginMessageIds[parentToolUseId] ?: return Parsed()
+        val original = messagesById[originMessageId] ?: return Parsed()
+        var updatedParentPart: OpenCodePart? = null
+        val updatedParts =
+            original.parts.map { part ->
+                if (part.id == parentToolUseId && part.type == "tool") {
+                    part.copy(state = part.state.orEmpty() + (SUBAGENT_PARTS_STATE_KEY to encoded)).also {
+                        updatedParentPart = it
+                    }
+                } else {
+                    part
+                }
+            }
+        val emitted = updatedParentPart ?: return Parsed()
+        val updatedMessage = original.copy(parts = updatedParts)
+        messagesById[originMessageId] = updatedMessage
+        return Parsed(
+            events = listOf(OpenCodeEvent.MessagePartUpdated(emitted)),
+            messages = listOf(updatedMessage),
+        )
+    }
+
+    private fun attachSubagentParts(part: OpenCodePart): OpenCodePart {
+        if (part.type != "tool") return part
+        val callId = part.id ?: return part
+        val encoded = encodeSubagentParts(callId) ?: return part
+        return part.copy(state = part.state.orEmpty() + (SUBAGENT_PARTS_STATE_KEY to encoded))
+    }
+
+    private fun encodeSubagentParts(parentToolUseId: String): JsonArray? {
+        val accumulator = subagents[parentToolUseId] ?: return null
+        if (accumulator.parts.isEmpty()) return null
+        return JsonArray(
+            accumulator.parts.values.map { child ->
+                json.encodeToJsonElement(OpenCodePart.serializer(), child)
+            },
+        )
+    }
+
+    private fun settleSubagentOpenTools(
+        parentToolUseId: String,
+        status: String,
+        error: String?,
+    ) {
+        val accumulator = subagents[parentToolUseId] ?: return
+        if (accumulator.openTools.isEmpty()) return
+        val toSettle = accumulator.openTools.toList()
+        accumulator.openTools.clear()
+        toSettle.forEach { childId ->
+            settleSubagentOpenTools(childId, status, error)
+            val child = accumulator.parts[childId] ?: return@forEach
+            if (child.type != "tool") return@forEach
+            val terminal =
+                buildMap<String, JsonElement> {
+                    put("status", JsonPrimitive(status))
+                    if (error != null) put("error", JsonPrimitive(error))
+                }
+            accumulator.parts[childId] = attachSubagentParts(child.copy(state = child.state.orEmpty() + terminal))
+        }
+    }
+
+    private fun enrichToolResultFromRoot(
+        part: OpenCodePart,
+        root: JsonObject,
+    ): OpenCodePart {
+        val toolUseResult = (root["toolUseResult"] as? JsonObject) ?: (root["tool_use_result"] as? JsonObject) ?: return part
+        val extras =
+            buildMap<String, JsonElement> {
+                toolUseResult.string("agentId")?.takeIf(String::isNotBlank)?.let {
+                    put(SUBAGENT_AGENT_ID_STATE_KEY, JsonPrimitive(it))
+                }
+                toolUseResult.string("resolvedModel")?.takeIf(String::isNotBlank)?.let {
+                    put(SUBAGENT_MODEL_STATE_KEY, JsonPrimitive(it))
+                }
+                toolUseResult.string("agentType")?.takeIf(String::isNotBlank)?.let {
+                    put(SUBAGENT_TYPE_STATE_KEY, JsonPrimitive(it))
+                }
+            }
+        if (extras.isEmpty()) return part
+        return part.copy(state = part.state.orEmpty() + extras)
+    }
+
+    private fun mergePart(
+        existing: OpenCodePart?,
+        incoming: OpenCodePart,
+    ): OpenCodePart {
+        if (existing == null) return incoming
+        if (existing.type == "tool" && incoming.type == "tool") {
+            val mergedTool = if (incoming.tool == "tool" && existing.tool != null) existing.tool else incoming.tool
+            return existing.copy(
+                tool = mergedTool,
+                callID = incoming.callID ?: existing.callID,
+                state = existing.state.orEmpty() + incoming.state.orEmpty(),
+            )
+        }
+        return incoming
+    }
+
+    private fun contentBlocksOf(content: JsonElement?): List<JsonObject> =
+        when (content) {
+            is JsonArray -> content.mapNotNull { it as? JsonObject }
+            is JsonPrimitive -> listOf(JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to content)))
+            else -> emptyList()
+        }
+
+    private fun parentToolUseIdOf(root: JsonObject): String? =
+        (root.string("parent_tool_use_id") ?: root.string("parentToolUseId"))?.takeIf(String::isNotBlank)
 
     private fun parsePartialDelta(root: JsonObject): Parsed {
         val event = root["event"]?.jsonObject ?: return Parsed()
@@ -483,6 +825,7 @@ class ClaudeStreamJsonParser(
     private fun settleOpenTools(error: String): SettledTools {
         if (openTools.isEmpty()) return SettledTools(emptyList(), emptyList())
         val settledPartIds = openTools.keys.toSet()
+        settledPartIds.forEach { callId -> settleSubagentOpenTools(callId, "error", error) }
         val openByMessage = openTools.values.groupBy(OpenTool::messageId)
         val messages =
             openByMessage.mapNotNull { (messageId, tools) ->
@@ -493,14 +836,16 @@ class ClaudeStreamJsonParser(
                         if (part.id !in openPartIds || part.type != "tool") {
                             part
                         } else {
-                            part.copy(
-                                state =
-                                    part.state.orEmpty() +
-                                        mapOf(
-                                            "status" to JsonPrimitive("error"),
-                                            "error" to JsonPrimitive(error),
-                                        ),
-                            )
+                            attachSubagentParts(part).let { withChildren ->
+                                withChildren.copy(
+                                    state =
+                                        withChildren.state.orEmpty() +
+                                            mapOf(
+                                                "status" to JsonPrimitive("error"),
+                                                "error" to JsonPrimitive(error),
+                                            ),
+                                )
+                            }
                         }
                     }
                 val updated = original.copy(parts = updatedParts)
@@ -610,15 +955,39 @@ class ClaudeStreamJsonParser(
         return OpenCodeTime(timestamp, timestamp)
     }
 
-    private companion object {
-        fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+    companion object {
+        /**
+         * Key in a `Task`/`Agent` tool part's `state` holding the JSON array of child
+         * [OpenCodePart]s streamed under its `parent_tool_use_id` or loaded from its on-disk
+         * subagent transcript. Shared by live streaming and history parsing so both produce the
+         * same persisted shape.
+         */
+        const val SUBAGENT_PARTS_STATE_KEY = "subagent_parts"
 
-        fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        /** Key in a `Task`/`Agent` tool part's `state` holding the subagent's `agentId`. */
+        const val SUBAGENT_AGENT_ID_STATE_KEY = "subagent_agent_id"
 
-        fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
+        /** Key in a `Task`/`Agent` tool part's `state` holding the subagent's resolved model id. */
+        const val SUBAGENT_MODEL_STATE_KEY = "subagent_model"
+
+        /** Key in a `Task`/`Agent` tool part's `state` holding the subagent's resolved `agentType`. */
+        const val SUBAGENT_TYPE_STATE_KEY = "subagent_type"
+
+        /**
+         * Claude Code names its subagent tool `Task` or `Agent` depending on CLI version. Compared
+         * case-sensitively: OpenCode's own subagent tool is a lowercase `task`, and parts from every
+         * runtime pass through the same card mapping.
+         */
+        fun isSubagentToolName(name: String?): Boolean = name == "Task" || name == "Agent"
+
+        private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+        private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+
+        private fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
 
         /** An Anthropic `usage` object's input and cache counts; output is filled in at the turn's end. */
-        fun usageOf(element: JsonElement?): OpenCodeSessionTokens? {
+        private fun usageOf(element: JsonElement?): OpenCodeSessionTokens? {
             val usage = element as? JsonObject ?: return null
             val input = usage.long("input_tokens") ?: return null
             return OpenCodeSessionTokens(
@@ -631,11 +1000,11 @@ class ClaudeStreamJsonParser(
             )
         }
 
-        fun JsonObject.stringList(key: String): List<String>? =
+        private fun JsonObject.stringList(key: String): List<String>? =
             (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
         /** Tool result payloads are either a string or a list of content blocks. */
-        fun JsonObject.contentText(): String =
+        private fun JsonObject.contentText(): String =
             when (val content = this["content"]) {
                 null -> ""
                 is JsonPrimitive -> content.contentOrNull.orEmpty()

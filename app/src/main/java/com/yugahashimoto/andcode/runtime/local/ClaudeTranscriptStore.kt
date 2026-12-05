@@ -138,6 +138,7 @@ internal class ClaudeTranscriptStore(
         val parentByUuid = mutableMapOf<String, String?>()
         val entriesByUuid = mutableMapOf<String, JsonObject>()
         val fallbackEntries = mutableListOf<JsonObject>()
+        val inlineSidechainEntries = mutableListOf<JsonObject>()
         var lastMainUuid: String? = null
 
         file.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
@@ -150,12 +151,20 @@ internal class ClaudeTranscriptStore(
                 }
                 val type = root.string("type")
                 if (type != "user" && type != "assistant") return@forEach
+                val isSidechain = root.boolean("isSidechain")
+                if (isSidechain) {
+                    val hasParentToolUse =
+                        !root.string("parent_tool_use_id").isNullOrBlank() ||
+                            !root.string("parentToolUseId").isNullOrBlank()
+                    if (hasParentToolUse && !root.boolean("isMeta") && !root.boolean("isCompactSummary")) {
+                        inlineSidechainEntries += root
+                    }
+                    return@forEach
+                }
                 if (uuid != null) {
                     entriesByUuid[uuid] = root
-                    if (!root.boolean("isSidechain")) {
-                        lastMainUuid = uuid
-                    }
-                } else if (!root.boolean("isSidechain")) {
+                    lastMainUuid = uuid
+                } else {
                     fallbackEntries += root
                 }
             }
@@ -176,15 +185,137 @@ internal class ClaudeTranscriptStore(
             }
 
         val parser = ClaudeStreamJsonParser(sessionId, json)
+        val agentIdByToolUseId = linkedMapOf<String, String>()
         for (entry in mainChain) {
             if (entry.boolean("isSidechain") || entry.boolean("isMeta") || entry.boolean("isCompactSummary")) {
                 continue
             }
+            recordToolUseResultAgentIds(entry, agentIdByToolUseId)
             val timestamp = parseIsoTimestamp(entry.string("timestamp"))
             runCatching { parser.parseTranscriptLine(entry, timestamp) }
                 .onFailure { error -> Log.w(TAG, "Skipping unexpected Claude transcript entry for $sessionId", error) }
         }
+        // Inline sidechain entries (older or synthetic transcripts) carry `parent_tool_use_id`
+        // directly in the main JSONL; feed them after the main chain so parent tool_use ids exist.
+        for (entry in inlineSidechainEntries) {
+            val timestamp = parseIsoTimestamp(entry.string("timestamp"))
+            runCatching { parser.parseTranscriptLine(entry, timestamp) }
+                .onFailure { error -> Log.w(TAG, "Skipping unexpected Claude sidechain entry for $sessionId", error) }
+        }
+        // Claude Code 2.1.x writes subagent transcripts under `<sessionId>/subagents/agent-<id>.jsonl`
+        // (alongside `agent-<id>.meta.json` carrying `toolUseId`). Attach them to their parent
+        // Task/Agent call so reopened chats match live streaming.
+        attachDiskSubagentTranscripts(
+            sessionId = sessionId,
+            transcriptFile = file,
+            agentIdByToolUseId = agentIdByToolUseId,
+            parser = parser,
+        )
         return parser.finishTranscriptMessages()
+    }
+
+    private fun recordToolUseResultAgentIds(
+        entry: JsonObject,
+        out: MutableMap<String, String>,
+    ) {
+        if (entry.string("type") != "user") return
+        val toolUseResult = (entry["toolUseResult"] as? JsonObject) ?: (entry["tool_use_result"] as? JsonObject) ?: return
+        val agentId = toolUseResult.string("agentId")?.takeIf(::isSafeSessionId) ?: return
+        val content = (entry["message"] as? JsonObject)?.get("content") as? JsonArray ?: return
+        val toolUseIds =
+            content.mapNotNull { element ->
+                val block = element as? JsonObject ?: return@mapNotNull null
+                if (block.string("type") == "tool_result") block.string("tool_use_id")?.takeIf(String::isNotBlank) else null
+            }
+        val onlyToolUseId = toolUseIds.singleOrNull() ?: return
+        out[onlyToolUseId] = agentId
+    }
+
+    private fun attachDiskSubagentTranscripts(
+        sessionId: String,
+        transcriptFile: File,
+        agentIdByToolUseId: Map<String, String>,
+        parser: ClaudeStreamJsonParser,
+    ) {
+        val projectFolder = transcriptFile.parentFile ?: return
+        val subagentsDir = File(File(projectFolder, sessionId), "subagents")
+        if (!subagentsDir.isDirectory) return
+
+        val resolvedMapping = linkedMapOf<String, File>()
+        // 1. Discover via `agent-*.meta.json` (`toolUseId` -> `agent-<id>.jsonl`).
+        subagentsDir
+            .listFiles { f -> f.isFile && f.name.endsWith(".meta.json") }
+            .orEmpty()
+            .forEach { metaFile ->
+                runCatching {
+                    val meta = json.parseToJsonElement(metaFile.readText()) as? JsonObject ?: return@runCatching
+                    val toolUseId = meta.string("toolUseId")?.takeIf(String::isNotBlank) ?: return@runCatching
+                    val stem = metaFile.name.removeSuffix(".meta.json")
+                    if (!isSafeSessionId(stem)) return@runCatching
+                    val jsonl = File(subagentsDir, "$stem.jsonl")
+                    if (jsonl.isFile) resolvedMapping[toolUseId] = jsonl
+                }
+            }
+        // 2. Supplement via `toolUseResult.agentId` from the main transcript.
+        agentIdByToolUseId.forEach { (toolUseId, agentId) ->
+            if (toolUseId !in resolvedMapping && isSafeSessionId(agentId)) {
+                val jsonl = File(subagentsDir, "agent-$agentId.jsonl")
+                if (jsonl.isFile) resolvedMapping[toolUseId] = jsonl
+            }
+        }
+        resolvedMapping.forEach { (toolUseId, subagentFile) ->
+            runCatching {
+                readSubagentChain(subagentFile).forEach { entry ->
+                    parser.parseSubagentTranscriptLine(toolUseId, entry)
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "Could not parse Claude subagent transcript ${subagentFile.name}", error)
+            }
+        }
+    }
+
+    /**
+     * Reads one `<sessionId>/subagents/agent-<id>.jsonl` file in chronological order. Every line in
+     * a subagent file carries `isSidechain: true`, so only `isMeta` and `isCompactSummary` are skipped.
+     */
+    private fun readSubagentChain(file: File): List<JsonObject> {
+        val parentByUuid = mutableMapOf<String, String?>()
+        val entriesByUuid = mutableMapOf<String, JsonObject>()
+        val fallbackEntries = mutableListOf<JsonObject>()
+        var lastUuid: String? = null
+
+        file.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+            lines.forEach { rawLine ->
+                if (rawLine.isBlank()) return@forEach
+                val root = runCatching { json.parseToJsonElement(rawLine) as? JsonObject }.getOrNull() ?: return@forEach
+                val uuid = root.string("uuid")?.takeIf(String::isNotBlank)
+                if (uuid != null) {
+                    parentByUuid[uuid] = root.string("parentUuid")?.takeIf(String::isNotBlank)
+                }
+                val type = root.string("type")
+                if (type != "user" && type != "assistant") return@forEach
+                if (root.boolean("isMeta") || root.boolean("isCompactSummary")) return@forEach
+                if (uuid != null) {
+                    entriesByUuid[uuid] = root
+                    lastUuid = uuid
+                } else {
+                    fallbackEntries += root
+                }
+            }
+        }
+
+        return if (lastUuid != null) {
+            val reversed = mutableListOf<JsonObject>()
+            val visited = hashSetOf<String>()
+            var current: String? = lastUuid
+            while (current != null && visited.add(current)) {
+                entriesByUuid[current]?.let(reversed::add)
+                current = parentByUuid[current]
+            }
+            reversed.asReversed()
+        } else {
+            fallbackEntries
+        }
     }
 
     private fun readMetadata(

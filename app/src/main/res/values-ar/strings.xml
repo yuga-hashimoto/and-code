@@ -1584,4 +1584,17 @@
         <item quantity="many">تم استيراد %1$d محادثة: %2$s</item>
         <item quantity="other">تم استيراد %1$d محادثة: %2$s</item>
     </plurals>
+    <string name="subagent_default_type">وكيل فرعي</string>
+    <string name="subagent_running_tool">جارٍ تشغيل %1$s</string>
+    <string name="subagent_running_tool_detail">جارٍ تشغيل %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · الأخيرة: %2$s</string>
+    <string name="subagent_working">جارٍ العمل…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="zero">%1$d أداة</item>
+        <item quantity="one">أداة واحدة (%1$d)</item>
+        <item quantity="two">أداتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات</item>
+        <item quantity="many">%1$d أداة</item>
+        <item quantity="other">%1$d أداة</item>
+    </plurals>
 </resources>

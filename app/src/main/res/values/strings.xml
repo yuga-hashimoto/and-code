@@ -1534,4 +1534,13 @@
         <item quantity="one">Imported %1$d chat: %2$s</item>
         <item quantity="other">Imported %1$d chats: %2$s</item>
     </plurals>
+    <string name="subagent_default_type">Subagent</string>
+    <string name="subagent_running_tool">Running %1$s</string>
+    <string name="subagent_running_tool_detail">Running %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · last: %2$s</string>
+    <string name="subagent_working">Working…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
 </resources>

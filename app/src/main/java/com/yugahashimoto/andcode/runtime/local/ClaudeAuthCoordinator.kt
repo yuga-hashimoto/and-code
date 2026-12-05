@@ -200,6 +200,19 @@ class ClaudeAuthCoordinator(
         stopped.cancel()
     }
 
+    /**
+     * Drops a [State.SignedIn] the CLI no longer backs, so the card offers sign-in again. Claude Code
+     * can lose its login on its own (a refused token renewal clears its stored tokens), and this
+     * state would otherwise keep saying "signed in" until the app restarts. Other states are left
+     * alone: they belong to a sign-in the user is in the middle of. Only [observed] is dropped: a
+     * sign-in that completed while the caller was asking the CLI is newer and stays.
+     */
+    fun forgetStaleSignIn(observed: State) {
+        synchronized(lock) {
+            if (observed is State.SignedIn && mutableState.value === observed) mutableState.value = State.Idle
+        }
+    }
+
     fun signOut(): LocalRuntimeCommandResult =
         runCommand("${ClaudeCodeInstaller.CLAUDE_BINARY} auth logout", timeoutSeconds = 60).also {
             mutableState.value = State.Idle

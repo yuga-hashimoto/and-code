@@ -615,6 +615,10 @@ class ClaudeCodeRuntime(
             add("stream-json")
             add("--verbose")
             add("--include-partial-messages")
+            // Without this the stream carries only a subagent's final report, so its card and its
+            // own transcript stay empty until it finishes. Older CLIs reject unknown options, hence
+            // the version check.
+            if (supportsForwardSubagentText(version())) add(FORWARD_SUBAGENT_TEXT)
             add("--permission-mode")
             add(permissionMode.cliValue)
             permissionMode.allowedTools.takeIf(List<String>::isNotEmpty)?.let { tools ->
@@ -1094,4 +1098,21 @@ class ClaudeCodeRuntime(
         /** How often a live session's parked permission requests are looked for. */
         const val BRIDGE_POLL_INTERVAL_MILLIS = 250L
     }
+}
+
+/** Streams a subagent's own text and thinking with its `parent_tool_use_id` set. */
+internal const val FORWARD_SUBAGENT_TEXT = "--forward-subagent-text"
+
+/** The oldest Claude Code release this app has seen accept [FORWARD_SUBAGENT_TEXT]. */
+private val FORWARD_SUBAGENT_TEXT_SINCE = listOf(2, 1, 332)
+
+private val SEMVER = Regex("\\d+\\.\\d+\\.\\d+")
+
+/** True when [version] (as `claude --version` prints it) is known to accept [FORWARD_SUBAGENT_TEXT]. */
+internal fun supportsForwardSubagentText(version: String?): Boolean {
+    val parts = version?.let { SEMVER.find(it)?.value }?.split('.')?.map(String::toInt) ?: return false
+    for (i in FORWARD_SUBAGENT_TEXT_SINCE.indices) {
+        if (parts[i] != FORWARD_SUBAGENT_TEXT_SINCE[i]) return parts[i] > FORWARD_SUBAGENT_TEXT_SINCE[i]
+    }
+    return true
 }
