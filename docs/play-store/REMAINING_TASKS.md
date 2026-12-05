@@ -40,9 +40,13 @@ Do not submit the experimental Play flavor.
    passed strict 16 KB native ELF alignment and the pinned loader hash checks on the Play APK/AAB,
    both x86_64 16 KB offline suites, and actual 32-bit x86 execution on the 4 KB emulator.
    The ARM research probe did not execute: the independently built macOS APK differed from the
-   release hash lock. The next run uses the exact Linux-built bytes in a small signed probe APK
-   and still requires direct AArch32 execution and both PRoot sentinels. This is a 4 KB Android
-   compatibility check, not proof of 32-bit guest execution on 16 KB Android.
+   release hash lock. [Play CI #52](https://github.com/yuga-hashimoto/and-code/actions/runs/47464155306)
+   passed the Android and Play artifact checks and both 16 KB suites, but its separate x86
+   research build stopped at KSP resolution before ARM research could start. Both research jobs
+   now consume artifacts from the audited Linux Play build in the same run. The ARM probe keeps
+   the exact locked native bytes and still requires direct AArch32 execution and both PRoot
+   sentinels. This is a 4 KB Android compatibility check, not proof of 32-bit guest execution
+   on 16 KB Android.
    The API 35 and 36 x86_64 16 KB CI images do not advertise IA32, so the dedicated 16 KB
    32-bit research comparison is not runnable there. A 16 KB-aligned loader by itself does not
    fix incompatible 4 KB guest LOAD segment layouts. See `LOADER32_16K_RESEARCH.md`

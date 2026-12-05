@@ -25,6 +25,8 @@ jobs:
       - run: npm run test:integration
 
   research-loader32-x86-4k:
+    # Exercise the exact APK that passed the Play artifact audits.
+    needs: [validate]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -33,17 +35,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Cache hash-verified Alpine build packages
-        uses: actions/cache@v4
-        with:
-          path: build/play-apk-downloads
-          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
-      - name: Cache hash-verified QEMU build packages
-        uses: actions/cache@v4
-        with:
-          path: build/play-qemu-downloads
-          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
       - name: Test research tools and build the aligned loaders
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
@@ -54,30 +45,14 @@ jobs:
           "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/i686-linux-android26-clang" \
             -static -nostdlib -Wl,--build-id=none,-e,_start \
             scripts/tests/fixtures/proot_loader32_x86.S -o build/play-loader32-research/guest32
-      - name: Build the Play debug APK
-        run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug
-      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
-        run: |
-          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
-          python3 scripts/prepare_play_arm32_probe_apk.py \
-            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
-            --output build/play-loader32-research/probe-arm64.apk \
-            --lock runtime_tools/play-native-artifacts.lock.json \
-            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
-            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
-          (cd build/play-loader32-research && sha256sum probe-arm64.apk > probe-arm64.sha256)
-      - name: Upload the verified ARM probe for the same workflow run
-        uses: actions/upload-artifact@v4
+      - name: Download the Play debug APK from the same workflow run
+        uses: actions/download-artifact@v4
         with:
-          name: play-arm32-verified-probe
-          path: |
-            build/play-loader32-research/probe-arm64.apk
-            build/play-loader32-research/probe-arm64.sha256
-          if-no-files-found: error
-          retention-days: 3
-      - name: Release build process memory before booting the emulator
-        run: ./gradlew --stop
+          name: play-loader32-verified-debug-apk
+          path: app/build/outputs/apk/play/debug
+      - name: Verify the downloaded APK
+        working-directory: app/build/outputs/apk/play/debug
+        run: sha256sum -c app-play-debug.apk.sha256
       - name: Enable KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -104,7 +79,7 @@ jobs:
   research-loader32-arm-4k:
     # Reuse the exact Linux-built Play binaries checked against the release hash lock.
     # Do not accept a separately packaged macOS variant as the shipped payload.
-    needs: [research-loader32-x86-4k]
+    needs: [validate]
     # Experimental and unverified: GitHub's arm64 macOS runners have no nested
     # virtualization, and Apple Silicon does not execute AArch32, so
     # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 28 arm64
@@ -406,13 +381,46 @@ jobs:
         run: |
           echo '::error::The strict ELF audit failed and remains a blocking failure.' >&2
           exit 1
+      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
+          python3 scripts/prepare_play_arm32_probe_apk.py \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --output build/play-loader32-research/probe-arm64.apk \
+            --lock runtime_tools/play-native-artifacts.lock.json \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+          (cd build/play-loader32-research && sha256sum probe-arm64.apk > probe-arm64.sha256)
+      - name: Upload the verified ARM probe for the same workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-arm32-verified-probe
+          path: |
+            build/play-loader32-research/probe-arm64.apk
+            build/play-loader32-research/probe-arm64.sha256
+          if-no-files-found: error
+          retention-days: 3
+      - name: Record the checksum of the audited Linux Play debug APK
+        working-directory: app/build/outputs/apk/play/debug
+        run: sha256sum app-play-debug.apk > app-play-debug.apk.sha256
+      - name: Upload the audited APK for x86 loader research
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-loader32-verified-debug-apk
+          path: |
+            app/build/outputs/apk/play/debug/app-play-debug.apk
+            app/build/outputs/apk/play/debug/app-play-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Save experimental artifacts and reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: experimental-play-validation
           path: |
-            app/build/outputs/apk/play/
+            app/build/outputs/apk/play/**/*.apk
             app/build/outputs/bundle/playRelease/
             app/build/reports/
             app/build/intermediates/merged_manifests/playDebug/
