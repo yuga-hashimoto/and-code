@@ -213,6 +213,7 @@
     <ID>NestedBlockDepth:VerifiedRuntimeDownloader.kt$VerifiedRuntimeDownloader$private fun downloadLocked( url: String, destination: File, expectedSha256: String, expectedSizeBytes: Long?, headers: Map&lt;String, String&gt;, onProgress: (Float?) -&gt; Unit, )</ID>
     <ID>NestedBlockDepth:VoskModelInstaller.kt$VoskModelInstaller$private suspend fun extract( source: InputStream, staging: File, )</ID>
     <ID>ReturnCount:AndCodeAgentContext.kt$internal fun manageablePathOrNull( rootfsCanonical: File, target: File, ): File?</ID>
+    <ID>ReturnCount:AntigravityRuntime.kt$AntigravityRuntime$fun runInWorkspace( directory: String, script: String, timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS, ): String?</ID>
     <ID>ReturnCount:AntigravityRuntime.kt$AntigravityRuntime$fun summarizeTitle(prompt: String): String?</ID>
     <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$fun editLastUserMessage()</ID>
     <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$private fun handleEvent(event: OpenCodeEvent)</ID>
@@ -225,6 +226,7 @@
     <ID>ReturnCount:ClaudeModels.kt$ClaudeModels$private fun parseResponseLine( line: String, json: Json, matchesRequestId: (String?) -&gt; Boolean, ): InitializeLineResult</ID>
     <ID>ReturnCount:CodexHistory.kt$CodexHistoryBackfill$private suspend fun listMessagesLocked(sessionId: String): List&lt;OpenCodeMessage&gt;</ID>
     <ID>ReturnCount:CodexJsonRpcClient.kt$CodexJsonRpcClient$fun receiveLine(line: String)</ID>
+    <ID>ReturnCount:CodexRuntime.kt$CodexRuntime$fun runInWorkspace( directory: String, script: String, timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS, ): String?</ID>
     <ID>ReturnCount:LocalRuntimeManager.kt$LocalRuntimeManager$private fun computeStatus(): LocalRuntimeStatus</ID>
     <ID>ReturnCount:LocalRuntimeManager.kt$LocalRuntimeManager$private suspend fun rollbackLocked(): Result&lt;LocalRuntimeStatus.Ready&gt;</ID>
     <ID>ReturnCount:LocalRuntimeManager.kt$LocalRuntimeManager$private suspend fun updateToLatestLocked(): Result&lt;LocalRuntimeStatus.Ready&gt;</ID>

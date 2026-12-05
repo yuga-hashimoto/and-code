@@ -5,10 +5,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ClaudeWorkspaceGitTest {
+class WorkspaceGitTest {
     @Test
     fun `reads the branch and the remote default branch`() {
-        val info = ClaudeWorkspaceGit.parseInfo("feature/login\nrefs/remotes/origin/main\n")
+        val info = WorkspaceGit.parseInfo("feature/login\nrefs/remotes/origin/main\n")
 
         assertEquals("feature/login", info.branch)
         assertEquals("main", info.defaultBranch)
@@ -16,7 +16,7 @@ class ClaudeWorkspaceGitTest {
 
     @Test
     fun `leaves the default branch unset when no remote head is configured`() {
-        val info = ClaudeWorkspaceGit.parseInfo("main\n\n")
+        val info = WorkspaceGit.parseInfo("main\n\n")
 
         assertEquals("main", info.branch)
         assertNull(info.defaultBranch)
@@ -24,7 +24,7 @@ class ClaudeWorkspaceGitTest {
 
     @Test
     fun `reports no branch on a detached head`() {
-        assertNull(ClaudeWorkspaceGit.parseInfo("HEAD\n").branch)
+        assertNull(WorkspaceGit.parseInfo("HEAD\n").branch)
     }
 
     @Test
@@ -38,7 +38,7 @@ class ClaudeWorkspaceGitTest {
             R  old.kt -> new.kt
             """.trimIndent()
 
-        val changes = ClaudeWorkspaceGit.parseStatus(output)
+        val changes = WorkspaceGit.parseStatus(output)
 
         assertEquals(
             listOf("app/build.gradle.kts", "app/src/main/NewFile.kt", "removed.txt", "untracked.md", "new.kt"),
@@ -52,8 +52,8 @@ class ClaudeWorkspaceGitTest {
 
     @Test
     fun `carries per-file line counts into the status list`() {
-        val counts = ClaudeWorkspaceGit.parseNumstat("2\t1\tNOTES.md\n-\t-\timage.png\n")
-        val changes = ClaudeWorkspaceGit.parseStatus(" M NOTES.md\n M image.png\n M other.txt", counts)
+        val counts = WorkspaceGit.parseNumstat("2\t1\tNOTES.md\n-\t-\timage.png\n")
+        val changes = WorkspaceGit.parseStatus(" M NOTES.md\n M image.png\n M other.txt", counts)
 
         assertEquals(listOf(2, 0, 0), changes.map { it.added })
         assertEquals(listOf(1, 0, 0), changes.map { it.removed })
@@ -63,14 +63,14 @@ class ClaudeWorkspaceGitTest {
 
     @Test
     fun `reads the new name of a renamed file from numstat`() {
-        val counts = ClaudeWorkspaceGit.parseNumstat("1\t1\told.kt => new.kt\n")
+        val counts = WorkspaceGit.parseNumstat("1\t1\told.kt => new.kt\n")
 
         assertEquals(1 to 1, counts["new.kt"])
     }
 
     @Test
     fun `ignores blank and truncated status lines`() {
-        assertTrue(ClaudeWorkspaceGit.parseStatus("\n M \n").isEmpty())
+        assertTrue(WorkspaceGit.parseStatus("\n M \n").isEmpty())
     }
 
     @Test
@@ -93,7 +93,7 @@ class ClaudeWorkspaceGitTest {
             -gone
             """.trimIndent()
 
-        val changes = ClaudeWorkspaceGit.parseDiff(output)
+        val changes = WorkspaceGit.parseDiff(output)
 
         assertEquals(listOf("one.txt", "two.txt"), changes.map { it.path })
         // The +++/--- header lines must not be counted as content changes.
@@ -107,18 +107,18 @@ class ClaudeWorkspaceGitTest {
 
     @Test
     fun `treats no output as no changes`() {
-        assertTrue(ClaudeWorkspaceGit.parseDiff("").isEmpty())
+        assertTrue(WorkspaceGit.parseDiff("").isEmpty())
     }
 
     @Test
     fun `asks git for the requested amount of context`() {
-        assertTrue(ClaudeWorkspaceGit.diffScript(8).contains("-U8"))
-        assertTrue(ClaudeWorkspaceGit.diffScript(null).contains("-U3"))
+        assertTrue(WorkspaceGit.diffScript(8).contains("-U8"))
+        assertTrue(WorkspaceGit.diffScript(null).contains("-U3"))
     }
 
     @Test
     fun `never writes to the repository`() {
-        val scripts = listOf(ClaudeWorkspaceGit.INFO_SCRIPT, ClaudeWorkspaceGit.STATUS_SCRIPT, ClaudeWorkspaceGit.diffScript(null))
+        val scripts = listOf(WorkspaceGit.INFO_SCRIPT, WorkspaceGit.STATUS_SCRIPT, WorkspaceGit.diffScript(null))
 
         scripts.forEach { script ->
             listOf("git add", "git commit", "git checkout", "git reset", "git stash").forEach { mutation ->

@@ -4,13 +4,13 @@ import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 
 /**
- * Git information for the Claude Code runtime.
+ * Git information for the on-device agents that have no VCS protocol of their own.
  *
- * OpenCode exposes this over HTTP; Claude Code has no server, so the sandbox's own `git` is asked
- * instead. Parsing lives here, apart from the process plumbing, so it can be tested without a
- * device.
+ * OpenCode exposes this over HTTP; Claude Code, Codex and Antigravity have no server, so the shared
+ * sandbox's own `git` is asked instead. Parsing lives here, apart from the process plumbing, so it
+ * can be tested without a device.
  */
-object ClaudeWorkspaceGit {
+object WorkspaceGit {
     /**
      * Current branch on the first line, the remote's default branch on the second.
      *

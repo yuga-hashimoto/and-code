@@ -36,60 +36,22 @@ Do not submit the experimental Play flavor.
    archives matched their GitHub digests), redistribution rights and authentication terms. Audit browser automation, secrets and all data transfers.
 7. Verify GitHub/F-Droid signing certificates and choose final Play ID and upload-key custody. The separate upload-key
    configuration is implemented, but no production key has been selected. Implement explicit export/import and ensure no unintentional cross-store upgrades.
-8. Resolve the 32-bit native loader alignment findings. The PR gate treats them as failures and
-   accepts unaligned x86_64 guest ELF only with verified QEMU packaging and successful 16 KB device
-   tests; this does not prove every guest or downloaded binary works. A research-only 32-bit x86
-   loader candidate passed a tiny 4 KB probe as the app UID through PRoot (see TEST_REPORT), but
-   ARM32, 16 KB 32-bit execution and production readiness remain unverified. Run regression and
-   device tests in TEST_REPORT.md. AGP 8.11.1 supports API 36; the impact of its upgrade
-   on source-built F-Droid reproducibility still needs verification.
-   The 2026-12-01 isolated research run did not close this item: the API 28 arm64
-   `google_apis` image reported 4 KB kernel pages and an empty `ro.product.cpu.abilist32`.
-   A 16 KB-aligned static ARM32 fixture was launched through pinned `emulator-5580`; the
-   launch command then remained waiting, and the emulator stopped answering a separate
-   `adb shell echo ALIVE` for at least 6 seconds. The parent Codex manually sent SIGTERM to
-   the waiting host adb process after roughly 97 seconds, so `probe_rc=143` is manual
-   termination, not a natural result or a 120-second timeout. No sentinel or conclusive
-   `execve` error was observed, and whether the launch caused the unresponsiveness is
-   unproven. The candidate loader was built, but neither it nor the original PRoot
-   loader was tested, and no app was installed. The isolated emulator and SDK/AVD were
-   removed; `emulator-5560` remains connected and disk space was restored. This image and
-   host do not establish ARM32 compatibility or 16 KB device behavior. The GitHub Actions
-   ARM research preflight at `85f1ab88` also failed in
-   [run 46555558853, job 142329592840](https://github.com/yuga-hashimoto/and-code/actions/runs/46555558853/job/142329592840)
-   at commit `3b0287df` (the same source tree as `85f1ab88`): it exited at
-   `[ "$(sysctl -n kern.hv_support 2>/dev/null || true)" != 1 ]` and logged
-   `Hypervisor.Framework is unavailable; the ARM64 emulator cannot be hardware-accelerated.`
-   The preflight therefore failed before attempting an emulator or any loader test; the logs
-   do not distinguish whether `sysctl` was absent or reported 0.
-   The API 35 and 36 16 KB x86_64 CI images report `KernelPageSize=16384` but an empty
-   `ro.product.cpu.abilist32`, so they cannot satisfy the required IA32 execution prerequisite.
-   `scripts/run_play_proot_loader32_16k_research.sh` is a fail-closed, serial-pinned comparison of
-   both x86 loaders, but it is not added to CI because the current images would fail before the
-   test. See `LOADER32_16K_RESEARCH.md`. No production loader was replaced and the strict gate is
-   unchanged. Host-side mapping analysis adds a second condition: PRoot's `enter.c` rounds guest
-   `p_vaddr`/`p_offset` with the host page size, so a 4 KB guest is placed at a skew on a 16 KB
-   host unless it is 16 KB congruent. A 16 KB-aligned loader alone is therefore necessary but not
-   sufficient; the same document records the x86/ARM reproduction and the two possible fixes.
-   The hosted `macos-15` arm64 runner is a VM without nested virtualization, so
-   `kern.hv_support` is 0 and Hypervisor.Framework is not available there. That is not the
-   only constraint: Apple Silicon does not implement AArch32, and the checked ARM64
-   Android emulator images (API 24 through 28 Google APIs, plus the API 28 AOSP image) all
-   advertise an empty `ro.product.cpu.abilist32`. Requiring HVF therefore could not have
-   satisfied this test. The ARM research job now uses explicit software TCG
-   (`ANDROID_I_WANT_MY_TCG=yes` with `-accel off`) on the same ARM64 host and the lighter
-   API 28 AOSP arm64 image. The image's `kernel-ranchu` (SHA-256
-   `92b3c23e83e4fdf2204b946ca8015d5007993615d60f5ca6e924c24a3ec0a900`) has
-   `CONFIG_COMPAT=y`, `CONFIG_COMPAT_BINFMT_ELF=y` and `CONFIG_ARM64_4K_PAGES=y`, so the
-   kernel path can execute an AArch32 ELF. The runner now proves that directly by executing
-   the static ARM32 guest as the app UID before comparing either PRoot loader; an empty
-   `abilist32` is recorded but is not treated as proof for or against execution. Every adb
-   call and both loader runs are bounded by `scripts/run_with_timeout.py`.
-   The revised job has not yet been observed in CI (no push was made in this session), so
-   TCG boot and the ARM32 loader comparison remain unverified and this blocker stays open.
-   If the direct AArch32 prerequisite or either loader sentinel fails, the job fails closed
-   without a comparison. No production loader was replaced and the strict ELF gate is
-   unchanged.
+8. Finish ARM32 execution verification. [Play CI #51](https://github.com/yuga-hashimoto/and-code/actions/runs/47454047221)
+   passed strict 16 KB native ELF alignment and the pinned loader hash checks on the Play APK/AAB,
+   both x86_64 16 KB offline suites, and actual 32-bit x86 execution on the 4 KB emulator.
+   The ARM research probe did not execute: the independently built macOS APK differed from the
+   release hash lock. The next run uses the exact Linux-built bytes in a small signed probe APK
+   and still requires direct AArch32 execution and both PRoot sentinels. This is a 4 KB Android
+   compatibility check, not proof of 32-bit guest execution on 16 KB Android.
+   The API 35 and 36 x86_64 16 KB CI images do not advertise IA32, so the dedicated 16 KB
+   32-bit research comparison is not runnable there. A 16 KB-aligned loader by itself does not
+   fix incompatible 4 KB guest LOAD segment layouts. See `LOADER32_16K_RESEARCH.md`
+   and `TEST_REPORT.md` for the device and mapping evidence.
+   The ARM research runner uses explicit software TCG because the hosted macOS VM does not
+   expose the hardware acceleration needed for this AArch32 test. Its isolated API 28 AOSP
+   arm64 kernel has the AArch32 compat path; the CI still requires an actual app-UID guest
+   sentinel and does not treat the advertised ABI list as runtime evidence.
+   Re-test the impact of AGP 8.11.1 on F-Droid build reproducibility separately.
 9. Update Play-specific privacy policy, Data safety and permissions declarations based on actual
    artifacts; fill REVIEW_GUIDE after the implementation is final.
 10. Complete required independent pre-PR review, CI, and PR workflow. Play Console registration,

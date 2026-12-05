@@ -56,6 +56,26 @@ jobs:
             scripts/tests/fixtures/proot_loader32_x86.S -o build/play-loader32-research/guest32
       - name: Build the Play debug APK
         run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug
+      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
+          python3 scripts/prepare_play_arm32_probe_apk.py \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --output build/play-loader32-research/probe-arm64.apk \
+            --lock runtime_tools/play-native-artifacts.lock.json \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+          (cd build/play-loader32-research && sha256sum probe-arm64.apk > probe-arm64.sha256)
+      - name: Upload the verified ARM probe for the same workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-arm32-verified-probe
+          path: |
+            build/play-loader32-research/probe-arm64.apk
+            build/play-loader32-research/probe-arm64.sha256
+          if-no-files-found: error
+          retention-days: 3
       - name: Release build process memory before booting the emulator
         run: ./gradlew --stop
       - name: Enable KVM access
@@ -82,6 +102,9 @@ jobs:
           if-no-files-found: ignore
 
   research-loader32-arm-4k:
+    # Reuse the exact Linux-built Play binaries checked against the release hash lock.
+    # Do not accept a separately packaged macOS variant as the shipped payload.
+    needs: [research-loader32-x86-4k]
     # Experimental and unverified: GitHub's arm64 macOS runners have no nested
     # virtualization, and Apple Silicon does not execute AArch32, so
     # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 28 arm64
@@ -155,17 +178,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Cache hash-verified Alpine build packages
-        uses: actions/cache@v4
-        with:
-          path: build/play-apk-downloads
-          key: play-alpine-apks-v1-${{ hashFiles('runtime_tools/play-apk-cache.lock.json') }}
-      - name: Cache hash-verified QEMU build packages
-        uses: actions/cache@v4
-        with:
-          path: build/play-qemu-downloads
-          key: play-qemu-debs-v1-${{ hashFiles('runtime_tools/play-qemu-experiment.lock.json') }}
       - name: Test research tools and build the aligned ARM32 loaders and guest
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_proot_loader32.py'
@@ -182,20 +194,14 @@ jobs:
           python3 scripts/check_play_arm32_probe.py \
             --candidate build/play-loader32-research/arm64-v8a/libopencode_android_proot_loader32.so \
             --guest build/play-loader32-research/guest32-arm
-      - name: Build the Play debug APK
-        run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug
-      - name: Release build process memory before booting the emulator
-        run: ./gradlew --stop
-      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
-        run: |
-          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
-          python3 scripts/prepare_play_arm32_probe_apk.py \
-            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
-            --output build/play-loader32-research/probe-arm64.apk \
-            --lock runtime_tools/play-native-artifacts.lock.json \
-            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
-            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+      - name: Download the verified probe built from the Linux Play APK
+        uses: actions/download-artifact@v4
+        with:
+          name: play-arm32-verified-probe
+          path: build/play-loader32-research
+      - name: Check the probe checksum before starting the emulator
+        working-directory: build/play-loader32-research
+        run: shasum -a 256 -c probe-arm64.sha256
       - name: Check ARM32 loader research runner syntax
         run: bash -n scripts/run_play_proot_loader32_arm_research.sh
       # Software TCG boot is slower than HVF. The runner proves AArch32 execution

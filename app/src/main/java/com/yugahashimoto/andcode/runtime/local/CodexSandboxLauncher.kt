@@ -55,6 +55,28 @@ object CodexSandboxLauncher {
             addAll(arguments)
         }
 
+    /**
+     * Runs [script] with the same mounts a Codex turn gets.
+     *
+     * Used for the questions Codex's app-server protocol has no route for - the workspace's git
+     * state, for one - which the sandbox's own tools can answer. Not a login shell: `/etc/profile.d`
+     * narrows PATH to the OpenCode set, which hides `git` among others.
+     */
+    fun shellCommand(
+        runtime: LocalRuntimeInstaller.InstalledRuntime,
+        workspaceHostDir: File,
+        workingDirectory: String,
+        script: String,
+    ): List<String> =
+        buildList {
+            addAll(prootCommandPrefix(runtime.commandSuite, runtime.rootfs, workspaceHostDir))
+            add("-w")
+            add(workingDirectory)
+            add("/bin/sh")
+            add("-c")
+            add(script)
+        }
+
     fun environment(
         runtime: LocalRuntimeInstaller.InstalledRuntime,
         tmp: File,

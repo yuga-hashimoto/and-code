@@ -171,8 +171,10 @@ internal fun compareRuntimeVersions(
 internal fun normalizeRuntimeVersion(version: String): String = parseRuntimeVersion(version).joinToString(".")
 
 private fun parseRuntimeVersion(version: String): List<Int> {
+    // OpenCode 1.x printed a bare "1.19.6" for --version; 2.x is reported to print "opencode v2.4.4".
     val normalized =
         version.trim()
+            .replace(PROGRAM_NAME_PREFIX, "")
             .removePrefix("v")
             .substringBefore('-')
             .substringBefore('+')
@@ -181,3 +183,5 @@ private fun parseRuntimeVersion(version: String): List<Int> {
 }
 
 private val VERSION = Regex("^[0-9]+(?:\\.[0-9]+){1,3}$")
+
+private val PROGRAM_NAME_PREFIX = Regex("^opencode\\s+", RegexOption.IGNORE_CASE)

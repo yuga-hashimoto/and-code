@@ -45,7 +45,10 @@ source archive using NDK 28.2.13676358 and 16 KB linker alignment. The pinned ha
 existing native runtime preparation. On a 4 KB Android 9 x86_64 emulator, prior
 [CI run 46430264973](https://github.com/yuga-hashimoto/and-code/actions/runs/46430264973)
 passed a tiny 32-bit guest as the app UID with both the original and the rebuilt loader.
-The current CI exercises the newly packaged loader and a separately built reference. A passing
+The current CI exercises the newly packaged loader and a separately built reference. The ARM
+research job uses a probe APK made from the Linux-built Play APK in the same workflow.
+Its native files must match the release hash lock before the probe is signed; the macOS job
+checks the probe checksum and still builds its own independent reference loader and guest. A passing
 ELF audit alone does not establish 32-bit guest execution on a 16 KB kernel: current API 35/36
 16 KB CI images do not advertise IA32 support, and 4 KB guest program segments can still require
 a different mapping path. The ARM32 execution prerequisites and 16 KB limits are documented in
@@ -92,7 +95,9 @@ rules with updated signatures: extracting the reporting actions reduced the merg
 main's 636 lines to 611 under Detekt's metric and cyclomatic complexity from 102 to 100. No
 Play-only file or new rule was added to the baseline. After incorporating main at
 `e0dfb52f045739bc98be64f3b56e8882e556e76a`, the five added fingerprints matched
-findings independently reproduced on that main revision. The baseline does not mean its existing
+findings independently reproduced on that main revision. At main
+`a6be1b520dc0dbe3c51044385fb6cec691931d4d`, the same comparison added only two exact main
+findings. The baseline does not mean its existing
 findings were fixed. The pre-existing root `detekt` task is
 unchanged for other workflows and currently has no application source configured.
 
