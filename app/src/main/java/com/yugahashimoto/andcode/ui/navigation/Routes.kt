@@ -49,6 +49,15 @@ const val ROUTE_SCHEDULE_EDIT = "schedule-edit"
  */
 const val SCHEDULE_EDIT_ARG_ID = "scheduleId"
 const val SCHEDULE_EDIT_ROUTE_PATTERN = "$ROUTE_SCHEDULE_EDIT?$SCHEDULE_EDIT_ARG_ID={$SCHEDULE_EDIT_ARG_ID}"
+
+internal object CodexHooksRoute {
+    private const val BASE = "codex-hooks"
+    const val DIRECTORY = "directory"
+    const val PATTERN = "$BASE/{$DIRECTORY}"
+
+    fun forDirectory(directory: String): String = "$BASE/${encodeRouteArg(directory)}"
+}
+
 const val ROUTE_CODE_VIEWER = "code-viewer"
 const val ROUTE_TERMINAL = "terminal"
 const val TERMINAL_ARG_DIRECTORY = "directory"

@@ -12,6 +12,7 @@ import com.yugahashimoto.andcode.feature.browser.GuestBrowserScreen
 import com.yugahashimoto.andcode.feature.workspace.AndroidCodeViewerMessages
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerScreen
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerViewModel
+import com.yugahashimoto.andcode.feature.workspace.CodexHooksScreen
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementScreen
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel
 import com.yugahashimoto.andcode.feature.workspace.RemoteConnectionScreen
@@ -24,6 +25,7 @@ import com.yugahashimoto.andcode.feature.workspace.WorkspacesScreen
 import com.yugahashimoto.andcode.feature.workspace.isOpenable
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.ui.ViewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -172,11 +174,29 @@ fun NavGraphBuilder.workspaceNavGraph(
                 onSearch = explorerViewModel::search,
                 onRefreshChanges = explorerViewModel::refreshChanges,
                 onOpenTerminal = { navController.navigate(terminalRoute(workspace.path)) },
+                onOpenCodexHooks =
+                    if (runtime is CodexTarget) {
+                        { navController.navigate(CodexHooksRoute.forDirectory(workspace.path)) }
+                    } else {
+                        null
+                    },
                 onOpenChange = { change ->
                     if (change.isOpenable()) {
                         navController.navigate(codeViewerRoute(runtime.id, workspace.path, change.displayPath))
                     }
                 },
+            )
+        }
+    }
+
+    composable(CodexHooksRoute.PATTERN) { backStack ->
+        val directory = backStack.arguments?.getString(CodexHooksRoute.DIRECTORY)?.let(::decodeRouteArg)
+        if (directory != null) {
+            CodexHooksScreen(
+                directory = directory,
+                loadHooks = app.codexRuntime::listHooks,
+                onBack = { navController.popBackStack() },
+                onOpenTerminal = { navController.navigate(terminalRoute(directory)) },
             )
         }
     }

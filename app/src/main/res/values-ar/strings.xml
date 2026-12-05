@@ -1479,4 +1479,17 @@
     <string name="archive_restore_failed">لم يُستعد (%1$d): %2$s</string>
     <string name="archive_delete_failed">لم يُحذف (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">لا يدعم هذا الوكيل أو إصدار الخادم ذلك</string>
+    <string name="codex_hooks_title">خطافات Codex</string>
+    <string name="codex_hooks_review_hint">شغّل %1$s في طرفية هذا المشروع واستخدم %2$s لمراجعة الخطافات أو تغيير حالة الثقة.</string>
+    <string name="codex_hooks_unavailable">لا تدعم بيئة تشغيل Codex هذه عرض قائمة الخطافات.</string>
+    <string name="codex_hooks_load_failed">تعذّر تحميل خطافات Codex. جرّب التحديث.</string>
+    <string name="codex_hooks_empty">لا توجد خطافات لهذا المشروع.</string>
+    <string name="codex_hooks_source">المصدر (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">المهلة: %1$d ث</string>
+    <string name="codex_hooks_async">غير متزامن</string>
+    <string name="codex_hooks_trust">الثقة: %1$s</string>
+    <string name="codex_hooks_trusted">موثوق</string>
+    <string name="codex_hooks_untrusted">غير موثوق</string>
+    <string name="codex_hooks_modified">معدّل</string>
+    <string name="codex_hooks_managed">مُدار</string>
 </resources>

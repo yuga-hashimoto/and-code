@@ -1444,4 +1444,17 @@
     <string name="archive_restore_failed">復元できませんでした (%1$d): %2$s</string>
     <string name="archive_delete_failed">削除できませんでした (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">このエージェントまたはサーバーのバージョンでは実行できません</string>
+    <string name="codex_hooks_title">Codex フック</string>
+    <string name="codex_hooks_review_hint">このプロジェクトのターミナルで %1$s を実行し、%2$s でフックの確認や信頼状態の変更を行ってください。</string>
+    <string name="codex_hooks_unavailable">この Codex ランタイムはフックの一覧表示に対応していません。</string>
+    <string name="codex_hooks_load_failed">Codex フックを読み込めませんでした。更新してください。</string>
+    <string name="codex_hooks_empty">このプロジェクトにはフックがありません。</string>
+    <string name="codex_hooks_source">定義元（%1$s）: %2$s</string>
+    <string name="codex_hooks_timeout">タイムアウト: %1$d 秒</string>
+    <string name="codex_hooks_async">非同期</string>
+    <string name="codex_hooks_trust">信頼状態: %1$s</string>
+    <string name="codex_hooks_trusted">信頼済み</string>
+    <string name="codex_hooks_untrusted">未信頼</string>
+    <string name="codex_hooks_modified">変更済み</string>
+    <string name="codex_hooks_managed">管理対象</string>
 </resources>
