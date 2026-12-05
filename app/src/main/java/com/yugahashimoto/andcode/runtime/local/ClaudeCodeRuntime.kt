@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
@@ -204,6 +205,14 @@ class ClaudeCodeRuntime(
         )
 
     fun events(): Flow<OpenCodeEvent> = events
+
+    /**
+     * Broadcasts a metadata change (such as a prompt-derived or summarized title) to observers
+     * like the chat header and session drawer.
+     */
+    fun notifySessionUpdated(session: OpenCodeSession) {
+        events.tryEmit(OpenCodeEvent.SessionUpdated(session))
+    }
 
     /** Alias to resolved model id, learned from run output. */
     fun resolvedModels(): StateFlow<Map<String, String>> = resolvedModels.asStateFlow()
