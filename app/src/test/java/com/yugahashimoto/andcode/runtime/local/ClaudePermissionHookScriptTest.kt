@@ -53,17 +53,65 @@ class ClaudePermissionHookScriptTest {
         assertEquals(tool, labelFor("""{"tool_name":"$tool","tool_input":{"function":"() => 1"}}"""))
     }
 
-    /** Feeds [hookInput] to the hook, reads the request it writes, then rejects it so the hook exits. */
-    private fun labelFor(hookInput: String): String {
+    @Test
+    fun `a remembered rule allows its command without asking`() {
         val bridgeDir = temporaryFolder.newFolder()
+        rememberGitStatus(bridgeDir)
+
+        val process = startHook(bridgeDir)
+        process.outputStream.use { it.write("""{"tool_name":"Bash","tool_input":{"command":"git status -s"}}""".toByteArray()) }
+        val exited = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        val output = if (exited) process.inputStream.bufferedReader().readText() else outputAfterStopping(process)
+
+        assertTrue("the hook did not allow at once; it printed: $output", exited && output.contains("AndCode always-allow rule"))
+    }
+
+    @Test
+    fun `a remembered rule does not cover a command chained after it`() {
+        val bridgeDir = temporaryFolder.newFolder()
+        rememberGitStatus(bridgeDir)
+
+        // labelFor fails unless the hook asks: the rule must not allow this on its own.
+        val label = labelFor("""{"tool_name":"Bash","tool_input":{"command":"git status; rm -rf ~"}}""", bridgeDir)
+
+        assertEquals("Bash: git status; rm -rf ~", label)
+    }
+
+    /** Leaves an "always allow" rule for `git status`, as the app does when the user picks it. */
+    private fun rememberGitStatus(bridgeDir: File) {
         val bridge = ClaudePermissionBridge(bridgeDir)
-        val process =
-            ProcessBuilder("sh", script.absolutePath)
-                .redirectErrorStream(true)
-                .apply {
-                    environment()["ANDCODE_CLAUDE_BRIDGE"] = bridgeDir.absolutePath
-                    environment()["ANDCODE_PERMISSION_TIMEOUT_SEC"] = "$TIMEOUT_SECONDS"
-                }.start()
+        val request =
+            ClaudePermissionBridge.Request(
+                requestId = "remembered",
+                androidSessionId = "session-1",
+                kind = ClaudePermissionBridge.Kind.PERMISSION,
+                toolName = "Bash",
+                toolInputJson = """{"command":"git status"}""",
+                permissionLabel = "Bash",
+            )
+        bridge.writeGuestRequest(request)
+        bridge.pollPending()
+        assertTrue(bridge.respond(request.requestId, PermissionResponse.ALWAYS, remember = true))
+        // Clear the request and the answer, as the hook does once it has read them.
+        File(bridgeDir, "pending/${request.requestId}.json").delete()
+        File(bridgeDir, "responses/${request.requestId}.json").delete()
+    }
+
+    private fun startHook(bridgeDir: File): Process =
+        ProcessBuilder("sh", script.absolutePath)
+            .redirectErrorStream(true)
+            .apply {
+                environment()["ANDCODE_CLAUDE_BRIDGE"] = bridgeDir.absolutePath
+                environment()["ANDCODE_PERMISSION_TIMEOUT_SEC"] = "$TIMEOUT_SECONDS"
+            }.start()
+
+    /** Feeds [hookInput] to the hook, reads the request it writes, then rejects it so the hook exits. */
+    private fun labelFor(
+        hookInput: String,
+        bridgeDir: File = temporaryFolder.newFolder(),
+    ): String {
+        val bridge = ClaudePermissionBridge(bridgeDir)
+        val process = startHook(bridgeDir)
         try {
             try {
                 process.outputStream.use { it.write(hookInput.toByteArray()) }

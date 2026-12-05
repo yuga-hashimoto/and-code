@@ -10,6 +10,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -248,15 +249,16 @@ class ClaudePermissionBridge(
         toolName: String,
         toolInputJson: String,
     ): Boolean {
-        val rules = loadAlwaysRules()
-        val command =
-            runCatching {
-                json.parseToJsonElement(toolInputJson).jsonObject["command"]?.jsonPrimitive?.contentOrNull
-            }.getOrNull()
-        return rules.any { rule ->
-            rule.toolName == toolName &&
-                (rule.commandPrefix.isNullOrBlank() || (command?.startsWith(rule.commandPrefix) == true))
-        }
+        // Input that is not an object has no command, as the hook reads it.
+        val element = runCatching { json.parseToJsonElement(toolInputJson).jsonObject["command"] }.getOrNull()
+        // A command that is not text has no rule that can cover it, and must not fall back to a
+        // tool-wide one.
+        if (element != null && element !is JsonNull && (element !is JsonPrimitive || !element.isString)) return false
+        val command = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // A tool-wide rule covers calls without a command; a call with one needs a rule naming its
+        // first words, matched by ShellCommandRules so `git status; rm -rf ~` is not `git status`.
+        // The hook matches the same way.
+        return loadAlwaysRules().any { rule -> rule.toolName == toolName && coversCommand(rule.commandPrefix, command) }
     }
 
     fun toPermissionRequest(request: Request): PermissionRequest =
@@ -265,6 +267,7 @@ class ClaudePermissionBridge(
             sessionId = request.androidSessionId,
             permission = request.permissionLabel.ifBlank { request.toolName },
             patterns = listOf(request.toolName),
+            canAlwaysAllow = canRemember(request.toolInputJson),
             metadata =
                 mapOf(
                     "toolName" to JsonPrimitive(request.toolName),
@@ -312,10 +315,30 @@ class ClaudePermissionBridge(
         }
     }
 
+    /**
+     * Whether "Always allow" can keep anything for a call with [toolInputJson]: a call with no
+     * command becomes a tool-wide rule, and a command only has a rule to keep when it is one program
+     * with its arguments ([ShellCommandRules.ruleFor]). One that chains, pipes, substitutes, redirects
+     * or runs other code is approved once whatever the user taps, so the button is not offered.
+     */
+    private fun canRemember(toolInputJson: String): Boolean {
+        val input = runCatching { json.parseToJsonElement(toolInputJson) }.getOrNull() as? JsonObject ?: return true
+        return when (val element = input["command"]) {
+            null, is JsonNull -> true
+            is JsonPrimitive -> element.isString && ShellCommandRules.ruleFor(element.content) != null
+            else -> false
+        }
+    }
+
     private fun rememberRule(stored: StoredRequest) {
-        val command =
-            (stored.toolInput as? JsonObject)?.get("command")?.jsonPrimitive?.contentOrNull
-        val prefix = command?.split(" ")?.take(2)?.joinToString(" ")
+        val element = (stored.toolInput as? JsonObject)?.get("command")?.takeUnless { it is JsonNull }
+        // A command that is not text is approved once and never remembered: reading it as text used
+        // to throw before the answer was written, and leaving it out would make a tool-wide rule.
+        if (element != null && (element !is JsonPrimitive || !element.isString)) return
+        val command = (element as? JsonPrimitive)?.content
+        // A command that chains, pipes or redirects is approved once but never remembered: there is
+        // no safe rule to keep for it, and an empty or partial one would cover other commands.
+        val prefix = if (command == null) null else ShellCommandRules.ruleFor(command) ?: return
         val existing = loadAlwaysRules().toMutableList()
         val rule = AlwaysRule(toolName = stored.toolName, commandPrefix = prefix)
         if (existing.none { it.toolName == rule.toolName && it.commandPrefix == rule.commandPrefix }) {
@@ -323,6 +346,16 @@ class ClaudePermissionBridge(
             alwaysFile.writeText(json.encodeToString(AlwaysRulesFile(existing)))
         }
     }
+
+    /**
+     * Whether a rule naming [prefix] covers a call with [command]. A call without a command needs a
+     * tool-wide rule; a command needs a rule naming its first words, so an empty prefix (which older
+     * versions saved for an empty command) covers no command at all.
+     */
+    private fun coversCommand(
+        prefix: String?,
+        command: String?,
+    ): Boolean = if (command == null) prefix.isNullOrBlank() else !prefix.isNullOrBlank() && ShellCommandRules.matches(prefix, command)
 
     private fun loadAlwaysRules(): List<AlwaysRule> {
         if (!alwaysFile.isFile) return emptyList()

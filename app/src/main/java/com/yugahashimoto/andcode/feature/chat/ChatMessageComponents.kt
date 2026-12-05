@@ -312,12 +312,16 @@ fun PermissionCard(
                 ) {
                     PermissionButtonLabel(stringResource(R.string.reject))
                 }
-                OutlinedButton(
-                    onClick = { onPermission(permission.id, PermissionResponse.ALWAYS, true) },
-                    modifier = buttonModifier,
-                    contentPadding = padding,
-                ) {
-                    PermissionButtonLabel(stringResource(R.string.always_allow))
+                // Only when the answer can keep something: a command that chains or redirects is
+                // approved once whatever is tapped.
+                if (permission.canAlwaysAllow) {
+                    OutlinedButton(
+                        onClick = { onPermission(permission.id, PermissionResponse.ALWAYS, true) },
+                        modifier = buttonModifier,
+                        contentPadding = padding,
+                    ) {
+                        PermissionButtonLabel(stringResource(R.string.always_allow))
+                    }
                 }
                 Button(
                     onClick = { onPermission(permission.id, PermissionResponse.ONCE, false) },
