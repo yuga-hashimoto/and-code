@@ -30,12 +30,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Source
@@ -164,7 +164,7 @@ fun WorkspaceExplorerScreen(
             }
             if (onOpenCodexHooks != null) {
                 IconButton(onClick = onOpenCodexHooks) {
-                    Icon(Icons.Default.ListAlt, contentDescription = stringResource(R.string.codex_hooks_title))
+                    Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = stringResource(R.string.codex_hooks_title))
                 }
             }
             IconButton(onClick = onOpenTerminal) {
