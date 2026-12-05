@@ -207,15 +207,15 @@
   },
   "openCodeExecutables": {
     "arm64-v8a": {
-      "archiveSha256": "45407388777dfc1894591c9727c169f202ad92c75757038950630a0fbb12ca97",
+      "archiveSha256": "ee4ac6ad63045ee7594388c329feef82e62c64fc01504ac1dc8549384ef2b95d",
       "generatedFrom": "build/generated/play-runtime-assets/play-runtime/arm64-v8a/opencode.tgz",
-      "sha256": "d906a85a0c0a9a99b4f9c486b32f23137d2e2472bb02530b8560d00b2c873fe9",
+      "sha256": "a3d6396f310cb113605d2eb687c2cf720b8a42f1e7e566934b91911f6f20917c",
       "source": "app/src/play/assets/local-runtime-manifest.json"
     },
     "x86_64": {
-      "archiveSha256": "2a22da39d0b69681272f4daeb51316244eda5c3d606d9e507d61bbf5c1b868a2",
+      "archiveSha256": "8776099093e2dcf2dad3d75af102537798371013d60a4ad0c8a68ae50f971b0f",
       "generatedFrom": "build/generated/play-runtime-assets/play-runtime/x86_64/opencode.tgz",
-      "sha256": "062ec6f3c045d34cb906e114d431b068042702609078ce3de10fc2cb4dfcb12c",
+      "sha256": "075f1104374184cef3ece8a6c52fe9636060eaeb4350cfbfcfa7bc1f312c5e9a",
       "source": "app/src/play/assets/local-runtime-manifest.json"
     }
   },

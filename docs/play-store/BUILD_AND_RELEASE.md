@@ -132,6 +132,15 @@ source availability and the actual distribution method still require review and 
 
 ### Pinned OpenCode upstream source snapshot
 
+The Play flavor requires both locally built, locked OpenCode archives. The experimental CI
+builds both from pinned source on Ubuntu 24.04 x86_64, matches the checked-in CI SHA-256 list,
+and passes their directory as `AND_CODE_PLAY_OPENCODE_SOURCE_DIR`. That path provides
+bytes only; archive and extracted executable SHA-256 values remain fixed in the checked-in
+Play manifest and native artifact lock. Use the same CI build path when reproducing it
+(`$GITHUB_WORKSPACE/build/play-opencode-repro/output` in CI); Bun identifiers are path-sensitive.
+See [the pinned build workflow](../../runtime_tools/play-opencode/README.md).
+GitHub and F-Droid builds do not use these TLS artifacts.
+
 The bundled OpenCode release reports version `1.19.6`. Its upstream `v1.19.6` tag was resolved
 on 2026-11-27 to commit `f4e363c8295fa90a03dddc451882fffe8fbce357`. The unmodified upstream source
 snapshot can be obtained and checked as follows:

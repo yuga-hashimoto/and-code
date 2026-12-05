@@ -15,13 +15,13 @@ import org.json.JSONObject
 import java.io.File
 
 class LocalRuntimeInstaller(
-    private val context: Context,
-    private val runtimeDirectory: File,
-    private val abi: String,
+    internal val context: Context,
+    internal val runtimeDirectory: File,
+    internal val abi: String,
     private val httpClient: OkHttpClient = OkHttpClient(),
-    private val manifestReader: LocalRuntimeManifestReader = LocalRuntimeManifestReader(context),
+    internal val manifestReader: LocalRuntimeManifestReader = LocalRuntimeManifestReader(context),
     private val downloader: VerifiedRuntimeDownloader = VerifiedRuntimeDownloader(httpClient),
-    private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
+    internal val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
     /**
      * The user's own addition to the shared agent context, read when the files are written.
      *
@@ -30,7 +30,7 @@ class LocalRuntimeInstaller(
      */
     private val userAgentInstructions: () -> String = { "" },
 ) {
-    private val json: Json =
+    internal val json: Json =
         Json {
             ignoreUnknownKeys = true
             isLenient = true
@@ -429,7 +429,7 @@ class LocalRuntimeInstaller(
         return AntigravityInstaller(runtimeDirectory, downloader).installInto(rootfs, onProgress, release)
     }
 
-    private fun extractOpenCode(
+    internal fun extractOpenCode(
         archive: File,
         staging: File,
         rootfs: File,

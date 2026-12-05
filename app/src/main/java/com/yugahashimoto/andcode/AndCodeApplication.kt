@@ -94,6 +94,7 @@ import com.yugahashimoto.andcode.runtime.local.SystemPromptStore
 import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
+import com.yugahashimoto.andcode.runtime.local.flavorOpenCodeSecurity
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartTrigger
@@ -331,6 +332,7 @@ class AndCodeApplication : Application() {
                 userAgentInstructions = { settings.agentInstructions },
             )
         localRuntimeInstaller = installer
+        val openCodeSecurity = flavorOpenCodeSecurity(this, abi)
         // Guest startup commands (issue #379): read from the workspace on every runtime start,
         // launched detached so they can neither block nor fail the start itself.
         val startupCommandsRunner =
@@ -342,6 +344,7 @@ class AndCodeApplication : Application() {
             LocalRuntimeProcessLauncher(
                 runtimeDirectory = runtimeDirectory,
                 portProbe = LocalRuntimeManager::defaultPortProbe,
+                openCodeSecurity = openCodeSecurity,
                 githubToken = { settings.githubToken },
                 beforeStart = { installed ->
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
@@ -508,7 +511,7 @@ class AndCodeApplication : Application() {
                 abi = abi,
                 installer = installer,
                 processLauncher = launcher,
-                updateEngine = updateEngine,
+                updateEngine = updateEngine.takeIf { openCodeSecurity == null },
                 systemPrompt = { systemPromptStore.selectedPrompt() },
                 messages = runtimeMessages,
             )

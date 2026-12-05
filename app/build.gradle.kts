@@ -422,6 +422,8 @@ android {
         buildConfig = true
     }
     sourceSets {
+        getByName("github").java.srcDir("src/nonPlay/java")
+        getByName("fdroid").java.srcDir("src/nonPlay/java")
         getByName("github").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
         getByName("fdroid").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
         getByName("play").jniLibs.srcDir(files(generatedPlayRuntimeJni).builtBy(preparePlayRuntimeJni))

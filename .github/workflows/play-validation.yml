@@ -225,7 +225,7 @@ jobs:
   validate:
     needs: [offline-runtime-x86-16k]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Require both x86_64 16 KB device tests
@@ -234,6 +234,11 @@ jobs:
           echo 'Both x86_64 16 KB device tests must pass before emulated guest ELF can be accepted.' >&2
           exit 1
       - uses: actions/checkout@v4
+      - name: Build and verify the pinned Play OpenCode archives locally
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock --retain-verified-output
+          echo "AND_CODE_PLAY_OPENCODE_SOURCE_DIR=$GITHUB_WORKSPACE/build/play-opencode-repro/verified" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -442,7 +447,7 @@ jobs:
           if-no-files-found: warn
 
   offline-runtime-x86-16k:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -456,6 +461,11 @@ jobs:
             memory_mb: 6144
     steps:
       - uses: actions/checkout@v4
+      - name: Build and verify the pinned Play OpenCode archives locally
+        run: |
+          mkdir -p build
+          bash scripts/verify_play_opencode_rebuild.sh "$GITHUB_WORKSPACE/build/play-opencode-repro" --check-ci-lock --retain-verified-output
+          echo "AND_CODE_PLAY_OPENCODE_SOURCE_DIR=$GITHUB_WORKSPACE/build/play-opencode-repro/verified" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

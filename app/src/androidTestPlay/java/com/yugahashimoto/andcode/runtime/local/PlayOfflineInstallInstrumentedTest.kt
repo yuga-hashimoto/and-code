@@ -7,7 +7,6 @@ import android.system.Os
 import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,6 +16,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +43,16 @@ class PlayOfflineInstallInstrumentedTest {
             failureLog.delete()
             var succeeded = false
             try {
-                val runtime = LocalRuntimeInstaller(context, directory, abi).install(setOf(LocalAgent.OPEN_CODE))
+                val installer = LocalRuntimeInstaller(context, directory, abi)
+                val installed = installer.install(setOf(LocalAgent.OPEN_CODE))
+                val openCode = checkNotNull(installed.openCode)
+                val pinnedDigest = RuntimeArchive.sha256(openCode)
+                // Model a prior same-version install, ensuring a binary upgrade preserves guest state.
+                val preserved = File(installed.rootfs, "root/.andcode-migration-fixture").apply { writeText("keep") }
+                openCode.writeText("old binary fixture")
+                val runtime = installer.migrateBundledOpenCode(installed)
+                assertEquals(pinnedDigest, RuntimeArchive.sha256(checkNotNull(runtime.openCode)))
+                assertEquals("keep", preserved.readText())
                 assertNotNull(runtime.openCode)
                 assertTrue(runtime.openCode!!.isFile)
                 assertTrue(File(runtime.rootfs, "usr/bin/git").isFile)
@@ -93,29 +102,29 @@ class PlayOfflineInstallInstrumentedTest {
                 val isolatedRuntime = runtime.copy(metadata = runtime.metadata.copy(port = port))
                 val password = LocalServerAuth.password(directory)
                 val authorization = Base64.getEncoder().encodeToString("opencode:$password".toByteArray())
-                val useTcpReadiness = InstrumentationRegistry.getArguments().getString("playReadiness") == "tcp"
+                val security = requireNotNull(flavorOpenCodeSecurity(context, abi))
                 val portProbe: (Int) -> Boolean = { candidate ->
                     runCatching { Socket("127.0.0.1", candidate).use { } }.isSuccess
                 }
-                val launcher =
-                    if (useTcpReadiness) {
-                        LocalRuntimeProcessLauncher(directory, portProbe = portProbe, startupHealthProbe = null)
-                    } else {
-                        LocalRuntimeProcessLauncher(directory, portProbe = portProbe)
-                    }
+                val launcher = LocalRuntimeProcessLauncher(directory, portProbe = portProbe, openCodeSecurity = security)
                 try {
+                    ServerSocket(0).use { foreign ->
+                        foreign.soTimeout = 3000
+                        val occupied = runtime.copy(metadata = runtime.metadata.copy(port = foreign.localPort))
+                        assertThrows(IllegalStateException::class.java) { launcher.start(occupied) }
+                        foreign.accept().use { connection ->
+                            connection.soTimeout = 3000
+                            assertEquals(-1, connection.getInputStream().read())
+                        }
+                        assertFalse(foreign.isClosed)
+                    }
                     val server = launcher.start(isolatedRuntime)
-                    // Use the same OkHttp settings as the app. A socket accepting connections
-                    // alone does not prove that OpenCode can answer application requests.
-                    var safeRequestHeaders = "not sent"
-                    val client =
-                        OpenCodeApiClient.defaultHttpClient().newBuilder().addNetworkInterceptor { chain ->
-                            val headers = chain.request().headers
-                            safeRequestHeaders =
-                                listOf("Host", "Connection", "Accept-Encoding", "User-Agent")
-                                    .joinToString { key -> "$key=${headers[key]}" }
-                            chain.proceed(chain.request())
-                        }.build()
+                    assertTrue("Bundled OpenCode must prove its TLS identity before auth", security.ready(port))
+                    val endpoint = security.endpoint(port)
+                    val client = endpoint.client
+                    val backend = LocalOpenCodeBackend(portProvider = { port }, passwordProvider = { password }, security = security)
+                    assertTrue(backend.health().healthy)
+                    val baseUrl = endpoint.baseUrl.trimEnd('/')
 
                     fun request(
                         method: String,
@@ -124,7 +133,7 @@ class PlayOfflineInstallInstrumentedTest {
                     ): String {
                         val requestBody = body?.toRequestBody("application/json".toMediaType())
                         val request =
-                            Request.Builder().url("http://127.0.0.1:$port$path")
+                            Request.Builder().url("$baseUrl$path")
                                 .header("Authorization", "Basic $authorization")
                                 .method(method, requestBody).build()
                         return client.newCall(request).execute().use { response ->
@@ -132,48 +141,8 @@ class PlayOfflineInstallInstrumentedTest {
                             response.body?.string().orEmpty()
                         }
                     }
-                    repeat(6) { iteration ->
-                        val health =
-                            try {
-                                request("GET", "/global/health")
-                            } catch (error: java.io.IOException) {
-                                // Report only status lines and exception types; never log auth data.
-                                val probes =
-                                    listOf("HTTP/1.0", "HTTP/1.1", "HTTP/1.1+gzip").map { variant ->
-                                        val result =
-                                            runCatching {
-                                                Socket("127.0.0.1", port).use { socket ->
-                                                    socket.soTimeout = 5000
-                                                    val version = variant.substringBefore('+')
-                                                    val gzip = if (variant.endsWith("+gzip")) "Accept-Encoding: gzip\r\n" else ""
-                                                    val headers =
-                                                        "GET /global/health $version\r\n" +
-                                                            "Host: 127.0.0.1:$port\r\n" +
-                                                            "Authorization: Basic $authorization\r\n" +
-                                                            "Connection: close\r\n" + gzip + "\r\n"
-                                                    socket.getOutputStream().write(headers.toByteArray())
-                                                    socket.getInputStream().bufferedReader().readLine() ?: "empty response"
-                                                }
-                                            }.getOrElse { it.javaClass.simpleName }
-                                        "$variant=$result"
-                                    }
-                                val retry =
-                                    runCatching {
-                                        val retryClient =
-                                            OpenCodeApiClient.defaultHttpClient().newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
-                                        val retryRequest =
-                                            Request.Builder().url("http://127.0.0.1:$port/global/health")
-                                                .header("Authorization", "Basic $authorization").build()
-                                        retryClient.newCall(retryRequest).execute().use { it.code.toString() }
-                                    }.getOrElse { it.javaClass.simpleName }
-                                error.addSuppressed(
-                                    IllegalStateException(
-                                        "Health #${iteration + 1}; raw probes: ${probes.joinToString()}; " +
-                                            "fresh OkHttp: $retry; headers: $safeRequestHeaders; server alive: ${server.isAlive}",
-                                    ),
-                                )
-                                throw error
-                            }
+                    repeat(6) {
+                        val health = request("GET", "/global/health")
                         assertTrue(health.contains("\"healthy\":true"))
                         assertTrue("OpenCode server exited during health checks", server.isAlive)
                         Thread.sleep(5000)
@@ -183,6 +152,18 @@ class PlayOfflineInstallInstrumentedTest {
                     val sessionId = created.getString("id")
                     assertEquals(sessionId, JSONObject(request("GET", "/session/$sessionId")).getString("id"))
                     assertEquals("true", request("DELETE", "/session/$sessionId").trim())
+                    val streamCall =
+                        client.newCall(
+                            Request.Builder().url("$baseUrl/global/event")
+                                .header("Authorization", "Basic $authorization").build(),
+                        )
+                    streamCall.timeout().timeout(10, TimeUnit.SECONDS)
+                    streamCall.execute().use { response ->
+                        assertEquals(200, response.code)
+                        val source = requireNotNull(response.body).source()
+                        val event = generateSequence { source.readUtf8Line() }.take(12).first { it.startsWith("data:") }
+                        assertTrue(event, event.contains("server.connected"))
+                    }
                 } finally {
                     launcher.stop()
                 }

@@ -15,8 +15,7 @@ class LocalRuntimeProcessLauncher(
     private val githubToken: () -> String? = { null },
     private val beforeStart: (LocalRuntimeInstaller.InstalledRuntime) -> Unit = {},
     private val maxLogBytes: Long = 1_048_576L,
-    private val startupHealthProbe: ((Int) -> Boolean)? =
-        if (BuildConfig.FLAVOR == "play") { port -> probeLocalRuntimeHealth(port) } else null,
+    internal val openCodeSecurity: LocalOpenCodeSecurity? = null,
 ) {
     @Volatile
     private var process: Process? = null
@@ -44,12 +43,20 @@ class LocalRuntimeProcessLauncher(
     fun start(runtime: LocalRuntimeInstaller.InstalledRuntime): Process {
         val port = runtime.metadata.port
         process?.let { current ->
-            if (current.isAlive) return current
+            if (current.isAlive) {
+                check(openCodeSecurity?.ready(port) != false) { "Running OpenCode did not establish its pinned TLS identity" }
+                return current
+            }
             terminate(current)
             process = null
         }
-        beforeStart(runtime)
         val rootfs = runtime.rootfs
+        val secureLaunch =
+            openCodeSecurity?.let { security ->
+                check(!portProbe(port)) { "Local OpenCode port is already occupied" }
+                security.prepare(rootfs, port)
+            }
+        beforeStart(runtime)
         val suite = runtime.commandSuite
         val logs = File(runtimeDirectory, "logs").apply { mkdirs() }
         val logFile = File(logs, "opencode-local.log")
@@ -58,7 +65,7 @@ class LocalRuntimeProcessLauncher(
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
 
         val command =
-            prootCommandPrefix(suite, rootfs, workspace) +
+            prootCommandPrefix(suite, rootfs, workspace) + secureLaunch?.prootArguments.orEmpty() +
                 listOf(
                     "-w",
                     "/workspace",
@@ -86,6 +93,7 @@ class LocalRuntimeProcessLauncher(
                     serverPassword = serverPassword,
                 ),
             )
+            putAll(secureLaunch?.environment.orEmpty())
         }
         val started = builder.start()
         process = started
@@ -95,7 +103,9 @@ class LocalRuntimeProcessLauncher(
         val startedPid = processId(started)
         val startedAt = startedAtMillis!!
         return try {
-            waitUntilReady(started, port, logFile, if (suite.qemu != null) 120 else 30)
+            waitUntilReady(started, port, logFile, if (suite.qemu != null) 120 else 30) {
+                secureLaunch?.ready?.invoke() ?: if (BuildConfig.FLAVOR == "play") probeLocalRuntimeHealth(port) else portProbe(port)
+            }
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
@@ -114,7 +124,7 @@ class LocalRuntimeProcessLauncher(
 
     fun isRunning(): Boolean = process?.isAlive == true
 
-    fun isHealthy(port: Int): Boolean = process?.isAlive == true && portProbe(port)
+    fun isHealthy(port: Int): Boolean = process?.isAlive == true && (openCodeSecurity?.ready(port) ?: portProbe(port))
 
     @Synchronized
     fun metrics(): LocalRuntimeProcessMetrics? {
@@ -205,13 +215,14 @@ class LocalRuntimeProcessLauncher(
         port: Int,
         logFile: File,
         timeoutSeconds: Long,
+        ready: () -> Boolean,
     ) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
         while (System.nanoTime() < deadline) {
             if (!process.isAlive) {
                 error("Local OpenCode exited during startup: ${tail(logFile)}")
             }
-            if (startupHealthProbe?.invoke(port) ?: portProbe(port)) return
+            if (ready()) return
             Thread.sleep(250)
         }
         process.destroyForcibly()

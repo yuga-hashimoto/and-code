@@ -551,6 +551,9 @@ def check_opencode_archive(payload, abi, manifest_arch, entry, root, errors,
         fail(errors, f'UNVERIFIED OpenCode executable for {abi}: '
                      f'{entry.get("unverified", "no pinned SHA-256")}')
         return
+    pinned_manifest_executable = manifest_arch.get('openCodeExecutableSha256')
+    if pinned_manifest_executable is not None and pinned_manifest_executable != digest:
+        fail(errors, f'{abi} OpenCode executable hash differs from the checked-in manifest')
     archive_digest = entry.get('archiveSha256')
     if archive_digest != expected_archive:
         fail(errors, f'OpenCode hash lock archive hash differs from the checked-in manifest for {abi}')

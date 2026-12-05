@@ -46,10 +46,12 @@ class LocalOpenCodeBackend(
     private val backendFactory: (ConnectionProfile) -> RemoteOpenCodeBackend = { profile ->
         RemoteOpenCodeBackend(profile, ProtocolDetectingOpenCodeApi(profile))
     },
+    private val security: LocalOpenCodeSecurity? = null,
 ) : OpenCodeBackend {
     constructor(runtimeManager: LocalRuntimeManager) : this(
         portProvider = runtimeManager::installedPort,
         passwordProvider = runtimeManager::localServerPassword,
+        security = runtimeManager.openCodeSecurity,
     )
 
     override val id: String = "local-android"
@@ -69,17 +71,22 @@ class LocalOpenCodeBackend(
 
         synchronized(lock) {
             cached?.takeIf { it.port == port && it.password == password }?.let { return it.backend }
-            val backend =
-                backendFactory(
-                    ConnectionProfile(
-                        id = id,
-                        name = displayName,
-                        baseUrl = "http://127.0.0.1:$port/",
-                        username = LocalServerAuth.USERNAME,
-                        password = password,
-                        allowInsecureLan = true,
-                    ),
+            val secureEndpoint = security?.endpoint(port)
+            val profile =
+                ConnectionProfile(
+                    id = id,
+                    name = displayName,
+                    baseUrl = secureEndpoint?.baseUrl ?: "http://127.0.0.1:$port/",
+                    username = LocalServerAuth.USERNAME,
+                    password = password,
+                    allowInsecureLan = secureEndpoint == null,
                 )
+            val backend =
+                if (secureEndpoint == null) {
+                    backendFactory(profile)
+                } else {
+                    RemoteOpenCodeBackend(profile, ProtocolDetectingOpenCodeApi(profile, secureEndpoint.client))
+                }
             cached = CachedDelegate(port, password, backend)
             return backend
         }

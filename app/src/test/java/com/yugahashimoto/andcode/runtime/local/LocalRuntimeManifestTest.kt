@@ -61,7 +61,7 @@ class LocalRuntimeManifestTest {
     }
 
     @Test
-    fun `play manifest uses a distinct port while keeping runtime assets in sync`() {
+    fun `play manifest pins different OpenCode executables while preserving Alpine`() {
         val json = Json { ignoreUnknownKeys = true }
         val main =
             json.decodeFromString<LocalRuntimeManifest>(
@@ -74,7 +74,18 @@ class LocalRuntimeManifestTest {
         play.validate()
         assertEquals(4107, play.port)
         assertTrue(play.port != main.port)
-        assertEquals(main, play.copy(port = main.port))
+        assertEquals(LocalRuntimeManifest.BUNDLED_TLS_SOURCE, play.openCodeSource)
+        assertEquals(null, main.openCodeSource)
+        assertEquals(main.openCodeVersion, play.openCodeVersion)
+        assertEquals(main.alpineVersion, play.alpineVersion)
+        assertEquals(main.architectures.keys, play.architectures.keys)
+        play.architectures.forEach { (abi, architecture) ->
+            val original = main.architecture(abi)
+            assertEquals(original.alpineUrl, architecture.alpineUrl)
+            assertEquals(original.alpineSha256, architecture.alpineSha256)
+            assertTrue(original.openCodeSha256 != architecture.openCodeSha256)
+            assertTrue(architecture.openCodeExecutableSha256?.length == 64)
+        }
     }
 
     @Test
