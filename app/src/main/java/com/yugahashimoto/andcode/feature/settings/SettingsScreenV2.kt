@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Psychology
@@ -135,6 +136,7 @@ fun SettingsScreenV2(
     enterToSend: Boolean = false,
     onEnterToSendChange: (Boolean) -> Unit = {},
     onOpenAgentInstructions: () -> Unit = {},
+    onOpenProjectActions: () -> Unit = {},
     autoArchiveStaleEnabled: Boolean = false,
     onAutoArchiveStaleEnabledChange: (Boolean) -> Unit = {},
     autoArchiveStaleDays: Int = 30,
@@ -303,6 +305,12 @@ fun SettingsScreenV2(
                     icon = Icons.Default.DataObject,
                     title = stringResource(R.string.agent_instructions_row),
                     onClick = onOpenAgentInstructions,
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Default.PlayArrow,
+                    title = stringResource(R.string.project_actions_settings_row),
+                    onClick = onOpenProjectActions,
                 )
             }
 

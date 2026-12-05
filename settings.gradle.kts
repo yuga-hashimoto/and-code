@@ -1,6 +1,13 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.google.devtools.ksp") {
+                requested.version?.let { useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:$it") }
+            }
+        }
+    }
     repositories {
-        // KSP's marker and implementation are both available from Central.
+        // Limit KSP resolution to its implementation's publishing repository.
         // Don't let a transient response from another repository block their resolution.
         exclusiveContent {
             forRepository { mavenCentral() }

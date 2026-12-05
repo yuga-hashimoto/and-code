@@ -85,6 +85,14 @@ class TerminalViewModel(
     private val startDirectory: String? = null,
     private val serverProbe: DevServerProbe = LoopbackDevServerProbe(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * A command to type into the first shell, as if the user had (an interactive project action).
+     * Typed rather than handed to the launcher, so it runs in the real interactive shell after its
+     * profile: it lands in the history, `Ctrl+C` stops the command but not the shell, and the shell
+     * stays open afterwards. It waits for the shell's first output (its prompt), because input that
+     * arrives before the line editor is ready is echoed twice. A restarted shell does not repeat it.
+     */
+    initialCommand: String? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TerminalUiState())
     val state: StateFlow<TerminalUiState> = _state.asStateFlow()
@@ -95,6 +103,9 @@ class TerminalViewModel(
     private var session: TerminalSession? = null
     private var closed = false
     private var sessionJob: Job? = null
+
+    /** Guarded by [lock]; cleared once typed. */
+    private var pendingInitialCommand: String? = initialCommand?.takeIf { it.isNotBlank() }
 
     /** Guarded by [lock], like the fields that follow: what the shell announced, and what answered. */
     private var tracker = DevServerTracker()
@@ -236,6 +247,17 @@ class TerminalViewModel(
 
     private fun receive(chunk: String) {
         publish { feed(chunk) }
+        typeInitialCommand()
+    }
+
+    private fun typeInitialCommand() {
+        val (command, target) =
+            synchronized(lock) {
+                val command = pendingInitialCommand ?: return
+                pendingInitialCommand = null
+                command to session
+            }
+        target?.write(command + ENTER)
     }
 
     /**

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -146,4 +147,130 @@ class ClaudeAuthCoordinatorTest {
                 coordinator.state.first { it is T } as T
             }
         }
+
+    @Test
+    fun `a code the CLI rejects ends verifying with its reply and stops the CLI`() {
+        val (coordinator, started) =
+            scriptedSignIn(
+                "echo 'Open https://claude.ai/oauth/authorize?code=true'; printf 'Paste code here > '; " +
+                    "read code; echo; echo 'OAuth error: Invalid code'; printf 'Paste code here > '; read again; sleep 30",
+            )
+
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+        coordinator.submitCode("secret-code-123")
+        val failed = awaitState(coordinator) { it is ClaudeAuthCoordinator.State.Failed } as ClaudeAuthCoordinator.State.Failed
+
+        assertEquals(ClaudeMessages.codeRejected, failed.message)
+        assertTrue(failed.transcript, failed.transcript.contains("Invalid code"))
+        assertFalse("the echoed code must not be shown", failed.transcript.contains("secret-code-123"))
+        assertTrue("the CLI should be stopped", started.single().waitFor(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `verifying that never hears back times out and stops the CLI`() {
+        val (coordinator, started) =
+            scriptedSignIn(
+                "echo 'Open https://claude.ai/oauth/authorize?code=true'; read code; echo 'Exchanging code'; sleep 30",
+                verifyTimeoutMillis = 300,
+            )
+
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+        coordinator.submitCode("abc")
+        val verifying =
+            awaitState(coordinator) {
+                it is ClaudeAuthCoordinator.State.Verifying && it.transcript.isNotEmpty()
+            } as ClaudeAuthCoordinator.State.Verifying
+        assertTrue(verifying.transcript, verifying.transcript.contains("Exchanging code"))
+
+        val failed = awaitState(coordinator) { it is ClaudeAuthCoordinator.State.Failed } as ClaudeAuthCoordinator.State.Failed
+        assertEquals(ClaudeMessages.verifyTimedOut, failed.message)
+        assertTrue("the CLI should be stopped", started.single().waitFor(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `cancelling while verifying returns to idle and stops the CLI`() {
+        val (coordinator, started) =
+            scriptedSignIn("echo 'Open https://claude.ai/oauth/authorize?code=true'; read code; sleep 30")
+
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+        coordinator.submitCode("abc")
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.Verifying }
+        coordinator.reset()
+
+        assertEquals(ClaudeAuthCoordinator.State.Idle, coordinator.state.value)
+        assertTrue("the CLI should be stopped", started.single().waitFor(5, TimeUnit.SECONDS))
+        Thread.sleep(200)
+        assertEquals(ClaudeAuthCoordinator.State.Idle, coordinator.state.value)
+    }
+
+    @Test
+    fun `a harmless line mentioning an error does not fail the sign-in`() {
+        val (coordinator, started) =
+            scriptedSignIn("echo 'Open https://claude.ai/oauth/authorize?code=true'; read code; echo 'Retrying after error'; sleep 30")
+
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+        coordinator.submitCode("abc")
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.Verifying && it.transcript.contains("Retrying") }
+        Thread.sleep(300)
+
+        assertTrue("${coordinator.state.value}", coordinator.state.value is ClaudeAuthCoordinator.State.Verifying)
+        assertTrue("the CLI must keep running", started.single().isAlive)
+        coordinator.reset()
+    }
+
+    @Test
+    fun `a timeout reports signed in when auth status says the login went through`() {
+        val (coordinator, started) =
+            scriptedSignIn(
+                "echo 'Open https://claude.ai/oauth/authorize?code=true'; read code; echo 'Press Enter to continue'; sleep 30",
+                verifyTimeoutMillis = 300,
+                account = "me@example.com",
+            )
+
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+        coordinator.submitCode("abc")
+
+        assertEquals(
+            ClaudeAuthCoordinator.State.SignedIn("me@example.com"),
+            awaitState(coordinator) { it is ClaudeAuthCoordinator.State.SignedIn || it is ClaudeAuthCoordinator.State.Failed },
+        )
+        assertTrue("the CLI should be stopped", started.single().waitFor(5, TimeUnit.SECONDS))
+    }
+
+    private fun scriptedSignIn(
+        script: String,
+        verifyTimeoutMillis: Long = 60_000,
+        account: String? = null,
+    ): Pair<ClaudeAuthCoordinator, MutableList<Process>> {
+        val started = mutableListOf<Process>()
+        val unused = folder.newFolder()
+        val runtime =
+            LocalRuntimeInstaller.InstalledRuntime(
+                metadata = LocalRuntimeMetadata(version = "test", port = 0, installedAt = 0),
+                commandSuite = EmbeddedCommandSuite.Paths(unused, unused, unused, unused, unused, unused),
+                rootfs = unused,
+                openCode = null,
+            )
+        val coordinator =
+            ClaudeAuthCoordinator(
+                runtimeDirectory = folder.root,
+                installedRuntimeProvider = { runtime },
+                verifyTimeoutMillis = verifyTimeoutMillis,
+                accountLookup = { account },
+                loginProcessFactory = {
+                    ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start().also { started += it }
+                },
+            )
+        return coordinator to started
+    }
+
+    private fun awaitState(
+        coordinator: ClaudeAuthCoordinator,
+        predicate: (ClaudeAuthCoordinator.State) -> Boolean,
+    ): ClaudeAuthCoordinator.State = runBlocking { withTimeout(10_000) { coordinator.state.first(predicate) } }
 }

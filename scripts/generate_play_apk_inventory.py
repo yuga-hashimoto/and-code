@@ -60,7 +60,12 @@ def render(lock):
 
 
 def compose_play_notice(base, alpine, bun, jsc, lgpl21):
-    return (base.rstrip() + '\n\n# Play x86_64 compatibility runtime\n\n'
+    return (base.rstrip() + '\n\n# Play PRoot compatibility loaders\n\n'
+            'The Play 32-bit PRoot loaders are built from the pinned source archive above using\n'
+            'scripts/prepare_play_proot_loader32.py and NDK 28.2.13676358, linked with 16 KB\n'
+            'alignment and stripped for packaging. The other Play PRoot and Termux native\n'
+            'runtime files still come from the corresponding pinned Termux packages.\n'
+            '\n# Play x86_64 compatibility runtime\n\n'
             'The experimental Play build includes QEMU user-mode 11.1.3 for x86_64 Android devices with\n'
             'pages larger than 4 KB, and dynamically linked dependencies from pinned Termux packages.\n'
             'Termux identifies QEMU as GPL-2.0; the full license text is bundled with the GPL notices.\n'

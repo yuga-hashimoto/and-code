@@ -25,11 +25,6 @@ BSD-3-Clause text used by `libandroid-shmem` is bundled verbatim, unmodified, in
 | `libandroid-shmem` | 0.7 | [BSD-3-Clause](THIRD_PARTY_LICENSES/BSD-3-Clause-libandroid-shmem.txt), per [`TERMUX_PKG_LICENSE`](runtime_tools/termux-packaging-recipes/libandroid-shmem.build.sh) and the project's own `LICENSE` file | Copyright (c) 2013 Sergii Pylypenko; Copyright (c) 2017 Fredrik Fornwall | Upstream source archive `v0.7.tar.gz`, SHA-256 `1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867` (from [github.com/termux/libandroid-shmem](https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz), tagged release, not `master`) |
 | `libtalloc` | 2.5.0 | [LGPL-3.0-or-later](THIRD_PARTY_LICENSES/LGPL-3.0.txt) for the actual runtime library. Termux's own packaging metadata tags the *package* `GPL-3.0` (a coarser, package-level tag), but the shared library source itself (`talloc.c`/`talloc.h`, the only files that become `libtalloc.a`/`libtalloc.so`) carries its own header: *"the following LGPL license applies to the talloc library. This does NOT imply that all of Samba is released under the LGPL"* — version 3 or later. Resolved; no longer `REQUIRES_LICENSE_REVIEW`. | Copyright (C) Andrew Tridgell 2004; Copyright (C) Stefan Metzmacher 2006 | Upstream source archive `talloc-2.5.0.tar.gz`, SHA-256 `912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007` (from [samba.org/ftp/talloc](https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz), versioned release path, not a mutable branch) |
 
-In the experimental Play flavor, the 32-bit PRoot loaders specifically are built from the pinned
-PRoot source archive above using `scripts/prepare_play_proot_loader32.py` and NDK 28.2.13676358.
-The recipe links them with 16 KB alignment and strips them for packaging. The other Play PRoot
-and Termux native runtime files still come from the corresponding pinned Termux packages.
-
 The fdroid flavor compiles all three from the pinned `TermuxPackages` commit, which can lag the
 mirror by a few versions (currently `proot` 5.1.107.94, `libtalloc` 2.4.3, `libandroid-shmem` 0.7).
 
@@ -217,6 +212,13 @@ The full GPL-2.0, GPL-3.0, LGPL-3.0, BSD-3-Clause, and OFL-1.1 license texts ref
 `assets/legal/licenses/*.txt` inside the same APK (extractable with e.g. `unzip -p app.apk
 assets/legal/licenses/GPL-2.0.txt`), and at [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) in this
 source repository.
+
+# Play PRoot compatibility loaders
+
+The Play 32-bit PRoot loaders are built from the pinned source archive above using
+scripts/prepare_play_proot_loader32.py and NDK 28.2.13676358, linked with 16 KB
+alignment and stripped for packaging. The other Play PRoot and Termux native
+runtime files still come from the corresponding pinned Termux packages.
 
 # Play x86_64 compatibility runtime
 

@@ -183,6 +183,11 @@ fun NavGraphBuilder.workspaceNavGraph(
 
     composable(TERMINAL_ROUTE_PATTERN) { backStack ->
         val directory = backStack.arguments?.getString(TERMINAL_ARG_DIRECTORY)?.let { decodeRouteArg(it) }
+        val command =
+            consumeTerminalCommand(
+                backStack.savedStateHandle,
+                backStack.arguments?.getString(TERMINAL_ARG_COMMAND)?.let { decodeRouteArg(it) },
+            )
         // Scoped to this back stack entry: each terminal screen has its own shell, and it is ended
         // when the entry is popped.
         val terminalViewModel: TerminalViewModel =
@@ -190,7 +195,7 @@ fun NavGraphBuilder.workspaceNavGraph(
                 key = "terminal",
                 factory =
                     ViewModelFactory {
-                        TerminalViewModel(app.terminalSessions, app.runtimeWork, directory)
+                        TerminalViewModel(app.terminalSessions, app.runtimeWork, directory, initialCommand = command)
                     },
             )
         val terminalState by terminalViewModel.state.collectAsState()

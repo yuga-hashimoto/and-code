@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,7 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -173,13 +175,20 @@ fun WorkspaceExplorerScreen(
             WorkspaceTabRow(tabManager)
         }
 
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
-            tabs.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    text = { Text(title) },
-                )
+        // Scrollable so a label never wraps: four equal tabs on a narrow phone with large system text
+        // left "Changes" too little width and it broke over two lines. Each tab still gets at least an
+        // equal share, so when they fit the row looks as before; it only scrolls when they do not.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val equalShare = maxWidth / tabs.size
+            PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 0.dp) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = { Text(title, maxLines = 1) },
+                        modifier = Modifier.widthIn(min = equalShare),
+                    )
+                }
             }
         }
 
@@ -633,10 +642,12 @@ private fun ChangesTab(
                                 ?: stringResource(R.string.no_git_info),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { showBranchSheet = true },
                         )
                     }
-                    Text(stringResource(R.string.item_count, state.changes.size))
+                    Text(stringResource(R.string.item_count, state.changes.size), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -834,6 +845,8 @@ private fun ChangeCard(
                 Modifier
             },
     ) {
+        // The buttons get their own row: beside the name they took most of a narrow screen and left
+        // the path and status a sliver, so "modified" printed one letter per line.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -841,28 +854,33 @@ private fun ChangeCard(
         ) {
             FileTypeIcon(fileName = change.displayPath.substringAfterLast('/'))
             Column(modifier = Modifier.weight(1f)) {
-                Text(change.displayPath, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                Text(change.displayPath, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOf(
                         stringResource(R.string.diff_stat, change.additions.toInt(), change.deletions.toInt()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
                         change.status.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                    ).filter(String::isNotBlank).joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            if (canOpen) {
-                OutlinedButton(onClick = { onOpen(change) }) {
-                    Text(stringResource(R.string.open_file))
+        }
+        if (canOpen || !change.patch.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (canOpen) {
+                    OutlinedButton(onClick = { onOpen(change) }) {
+                        Text(stringResource(R.string.open_file), maxLines = 1)
+                    }
                 }
-            }
-            if (!change.patch.isNullOrBlank()) {
-                OutlinedButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) stringResource(R.string.collapse) else stringResource(R.string.diff_label))
+                if (!change.patch.isNullOrBlank()) {
+                    OutlinedButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) stringResource(R.string.collapse) else stringResource(R.string.diff_label), maxLines = 1)
+                    }
                 }
             }
         }

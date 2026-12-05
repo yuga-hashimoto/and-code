@@ -90,7 +90,9 @@ A later refresh against main `de23148bb628b692553834630ffb10e6913a9ad0` retains 
 reproduced with the exact same fingerprints on main. The other three are existing ChatHomeScreen
 rules with updated signatures: extracting the reporting actions reduced the merged screen from
 main's 636 lines to 611 under Detekt's metric and cyclomatic complexity from 102 to 100. No
-Play-only file or new rule was added to the baseline. The baseline does not mean its existing
+Play-only file or new rule was added to the baseline. After incorporating main at
+`e0dfb52f045739bc98be64f3b56e8882e556e76a`, the five added fingerprints matched
+findings independently reproduced on that main revision. The baseline does not mean its existing
 findings were fixed. The pre-existing root `detekt` task is
 unchanged for other workflows and currently has no application source configured.
 

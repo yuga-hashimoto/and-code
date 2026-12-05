@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,12 @@ class ClaudeAuthCoordinator(
     private val githubToken: () -> String? = { null },
     private val onSignedIn: () -> Unit = {},
     private val onSignedOut: () -> Unit = {},
+    /** How long the CLI may take to accept a pasted code before sign-in is reported as failed. */
+    private val verifyTimeoutMillis: Long = VERIFY_TIMEOUT_MILLIS,
+    /** Starts `claude auth login`; replaced in tests by a scripted stand-in for the CLI. */
+    private val loginProcessFactory: ((LocalRuntimeInstaller.InstalledRuntime) -> Process)? = null,
+    /** Asks who is signed in; defaults to `claude auth status`, replaced in tests. */
+    private val accountLookup: (() -> String?)? = null,
 ) {
     sealed interface State {
         data object Idle : State
@@ -41,7 +48,12 @@ class ClaudeAuthCoordinator(
         /** The user needs to approve [url] in a browser and paste the resulting code back. */
         data class AwaitingBrowser(val url: String, val transcript: String) : State
 
-        data object Verifying : State
+        /**
+         * The code was written to the CLI and the app is waiting for it to finish. [transcript] is
+         * what the CLI has printed since, so a rejection it reports is visible instead of hidden
+         * behind a progress bar.
+         */
+        data class Verifying(val transcript: String = "") : State
 
         data class SignedIn(val account: String) : State
 
@@ -65,6 +77,19 @@ class ClaudeAuthCoordinator(
     private var process: Process? = null
     private var readerJob: Job? = null
     private val transcript = StringBuilder()
+
+    /** The code last written to the CLI; kept out of what is shown, since the terminal echoes it. */
+    private var submittedCode: String? = null
+
+    /** Where the CLI's reply to [submittedCode] starts in [transcript]. */
+    private var replyStart = 0
+    private var verifyTimeoutJob: Job? = null
+
+    /**
+     * Set once a rejection has started [failVerification]. Every later chunk of the same reply still
+     * matches, and each check runs `auth status` in the sandbox, so only the first one is started.
+     */
+    private var rejectionHandled = false
 
     /** Reports the currently signed-in account, or null when Claude Code is not authenticated. */
     fun signedInAccount(): String? {
@@ -114,8 +139,20 @@ class ClaudeAuthCoordinator(
         val (target, token) =
             synchronized(lock) {
                 val running = process ?: return
-                mutableState.value = State.Verifying
-                running to generation
+                mutableState.value = State.Verifying()
+                submittedCode = trimmed
+                rejectionHandled = false
+                replyStart = transcript.length
+                val token = generation
+                verifyTimeoutJob?.cancel()
+                // The CLI waits at its prompt again when it does not accept a code, without exiting.
+                // Without a deadline the screen would say "Verifying…" for as long as the app lives.
+                verifyTimeoutJob =
+                    scope.launch {
+                        delay(verifyTimeoutMillis)
+                        failVerification(token, messages.verifyTimedOut)
+                    }
+                running to token
             }
         val failure =
             try {
@@ -187,28 +224,7 @@ class ClaudeAuthCoordinator(
 
         val started =
             try {
-                ClaudeCodeInstaller.ensureDnsPreload(runtime.rootfs)
-                ProcessBuilder(
-                    ClaudeSandboxLauncher.command(
-                        runtime = runtime,
-                        workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() },
-                        workingDirectory = "/root",
-                        arguments = listOf("auth", "login"),
-                        pty = true,
-                    ),
-                ).directory(runtimeDirectory)
-                    .redirectErrorStream(true)
-                    .apply {
-                        environment().clear()
-                        environment().putAll(
-                            ClaudeSandboxLauncher.environment(
-                                runtime,
-                                File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
-                                githubToken(),
-                            ),
-                        )
-                    }
-                    .start()
+                loginProcessFactory?.invoke(runtime) ?: startLoginProcess(runtime)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
@@ -229,6 +245,31 @@ class ClaudeAuthCoordinator(
         if (!accepted) {
             started.takeIf(Process::isAlive)?.destroyForcibly()
         }
+    }
+
+    private fun startLoginProcess(runtime: LocalRuntimeInstaller.InstalledRuntime): Process {
+        ClaudeCodeInstaller.ensureDnsPreload(runtime.rootfs)
+        return ProcessBuilder(
+            ClaudeSandboxLauncher.command(
+                runtime = runtime,
+                workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() },
+                workingDirectory = "/root",
+                arguments = listOf("auth", "login"),
+                pty = true,
+            ),
+        ).directory(runtimeDirectory)
+            .redirectErrorStream(true)
+            .apply {
+                environment().clear()
+                environment().putAll(
+                    ClaudeSandboxLauncher.environment(
+                        runtime,
+                        File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
+                        githubToken(),
+                    ),
+                )
+            }
+            .start()
     }
 
     private suspend fun readProcess(
@@ -261,8 +302,22 @@ class ClaudeAuthCoordinator(
         synchronized(lock) {
             if (token != generation) return
             transcript.append(chunk)
-            if (transcript.length > MAX_TRANSCRIPT) transcript.delete(0, transcript.length - MAX_TRANSCRIPT)
+            if (transcript.length > MAX_TRANSCRIPT) {
+                val dropped = transcript.length - MAX_TRANSCRIPT
+                transcript.delete(0, dropped)
+                replyStart = (replyStart - dropped).coerceAtLeast(0)
+            }
             val current = mutableState.value
+            if (current is State.Verifying) {
+                val reply = verificationReplyLocked()
+                mutableState.value = State.Verifying(reply)
+                if (!rejectionHandled && CODE_REJECTED.containsMatchIn(reply)) {
+                    rejectionHandled = true
+                    // Off the reader thread: failing first asks `auth status`, which takes a while.
+                    scope.launch { failVerification(token, messages.codeRejected) }
+                }
+                return@synchronized
+            }
             val clean = transcript.toString().replace(ANSI_ESCAPE, "")
             if (current is State.Starting || current is State.AwaitingBrowser) {
                 AUTH_URL.find(clean)?.value?.let { url ->
@@ -278,6 +333,52 @@ class ClaudeAuthCoordinator(
         }
     }
 
+    /**
+     * What the CLI printed after the code was written, without escapes or the echoed code. The
+     * terminal echo can arrive in pieces or wrap, so any line that is part of the code is dropped,
+     * not only the whole code.
+     */
+    private fun verificationReplyLocked(): String {
+        val reply = transcript.substring(replyStart.coerceAtMost(transcript.length)).replace(ANSI_ESCAPE, "")
+        val code = submittedCode
+        if (code.isNullOrEmpty()) return reply.trim().takeLast(VISIBLE_TRANSCRIPT)
+        return reply
+            .replace(code, "")
+            .lineSequence()
+            .filterNot { line -> line.trim().let { it.isNotEmpty() && code.contains(it) } }
+            .joinToString("\n")
+            .trim()
+            .takeLast(VISIBLE_TRANSCRIPT)
+    }
+
+    /**
+     * Ends a verification that is still waiting, stopping the CLI so it cannot sign in later. A
+     * matching word or a slow CLI is not proof of failure, so `auth status` is asked first: if the
+     * account is signed in after all, that is what the user sees.
+     */
+    private fun failVerification(
+        token: Long,
+        message: String,
+    ) {
+        if (!isVerifying(token)) return
+        val account = runCatching { (accountLookup ?: ::signedInAccount)() }.getOrNull()
+        val stopped =
+            synchronized(lock) {
+                // The CLI may have exited meanwhile; its own exit handling then decides.
+                if (!isVerifyingLocked(token)) return
+                val reply = verificationReplyLocked()
+                val stopped = stopLocked()
+                mutableState.value = if (account != null) State.SignedIn(account) else State.Failed(message, reply)
+                stopped
+            }
+        stopped.cancel()
+        if (account != null) onSignedIn()
+    }
+
+    private fun isVerifying(token: Long): Boolean = synchronized(lock) { isVerifyingLocked(token) }
+
+    private fun isVerifyingLocked(token: Long): Boolean = token == generation && process != null && mutableState.value is State.Verifying
+
     private fun onProcessExit(
         token: Long,
         started: Process,
@@ -286,6 +387,8 @@ class ClaudeAuthCoordinator(
             synchronized(lock) {
                 if (token != generation || process !== started) return
                 process = null
+                verifyTimeoutJob?.cancel()
+                verifyTimeoutJob = null
                 transcript.toString().replace(ANSI_ESCAPE, "")
             }
         // The CLI can exit 0 having only printed help, so success is confirmed against auth status
@@ -320,10 +423,13 @@ class ClaudeAuthCoordinator(
     }
 
     private fun stopLocked(): StoppedWork {
-        val stopped = StoppedWork(process, readerJob, lookupJob)
+        val stopped = StoppedWork(process, readerJob, lookupJob, verifyTimeoutJob)
         process = null
         readerJob = null
         lookupJob = null
+        verifyTimeoutJob = null
+        submittedCode = null
+        rejectionHandled = false
         return stopped
     }
 
@@ -331,8 +437,10 @@ class ClaudeAuthCoordinator(
         val process: Process?,
         val readerJob: Job?,
         val lookupJob: Job?,
+        val verifyTimeoutJob: Job?,
     ) {
         fun cancel() {
+            verifyTimeoutJob?.cancel()
             lookupJob?.cancel()
             readerJob?.cancel()
             process?.takeIf(Process::isAlive)?.destroyForcibly()
@@ -353,6 +461,18 @@ class ClaudeAuthCoordinator(
     private companion object {
         const val MAX_TRANSCRIPT = 8_000
         const val VISIBLE_TRANSCRIPT = 1_200
+        const val VERIFY_TIMEOUT_MILLIS = 90_000L
+
+        /**
+         * How the CLI reports a code it did not accept (wrong, expired, already used, cut short when
+         * pasted). It then waits at its prompt again rather than exiting. Words specific to a
+         * rejection only: a bare "error" or "failed" also appears in harmless retries and warnings.
+         */
+        val CODE_REJECTED =
+            Regex(
+                "\\b(invalid|expired|denied|unauthori[sz]ed|bad request|try again|status code 4\\d\\d)\\b",
+                RegexOption.IGNORE_CASE,
+            )
         val ANSI_ESCAPE = Regex("\\u001B\\[[;?\\d]*[ -/]*[@-~]|\\u001B\\][^\\u0007]*\\u0007")
         val AUTH_URL = Regex("https://[\\w.-]*(?:anthropic\\.com|claude\\.(?:ai|com))/[^\\s\"'()\\[\\]]*")
         val NOT_LOGGED_IN = Regex("not\\s+(logged|signed)\\s+in|no\\s+credentials", RegexOption.IGNORE_CASE)

@@ -176,6 +176,16 @@ jobs:
         run: ./gradlew --max-workers=1 --no-parallel :app:assemblePlayDebug
       - name: Release build process memory before booting the emulator
         run: ./gradlew --stop
+      - name: Package the byte-verified ARM PRoot launcher into a small probe APK
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_prepare_play_arm32_probe_apk.py'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
+          python3 scripts/prepare_play_arm32_probe_apk.py \
+            --apk app/build/outputs/apk/play/debug/app-play-debug.apk \
+            --output build/play-loader32-research/probe-arm64.apk \
+            --lock runtime_tools/play-native-artifacts.lock.json \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
       - name: Check ARM32 loader research runner syntax
         run: bash -n scripts/run_play_proot_loader32_arm_research.sh
       # Software TCG boot is slower than HVF. The runner proves AArch32 execution
@@ -188,6 +198,7 @@ jobs:
           PLAY_ARM32_AVD: test
           PLAY_ARM32_SERIAL: emulator-5554
           PLAY_ARM32_BOOT_TIMEOUT_SECONDS: '2400'
+          PLAY_LOADER32_ARM_APK: build/play-loader32-research/probe-arm64.apk
           PLAY_ARM32_ADB_TIMEOUT_SECONDS: '60'
         run: |
           bash scripts/run_play_arm32_emulator.sh -- \

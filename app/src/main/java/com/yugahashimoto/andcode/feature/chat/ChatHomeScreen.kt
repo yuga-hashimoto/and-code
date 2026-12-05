@@ -475,7 +475,10 @@ fun ChatHomeScreen(
     BackHandler(enabled = state.parentSession != null) { onReturnToParentSession() }
     BackHandler(enabled = showSidePanel) { showSidePanel = false }
     LaunchedEffect(showSidePanel) {
-        if (showSidePanel) sessionToolsActions.onRefreshPreviewAvailability()
+        if (showSidePanel) {
+            sessionToolsActions.onRefreshPreviewAvailability()
+            sessionToolsActions.onRefreshProjectActions()
+        }
     }
 
     Box(

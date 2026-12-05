@@ -143,7 +143,7 @@ case "$*" in
   *'proot-server.sh'*) exec /bin/sleep 2 ;;
   *'install.sh'*) printf 'OK: installed\n' ;;
   *'--version'*) printf '1.19.6\n' ;;
-  *'install app/build/outputs/apk/play/debug/app-play-debug.apk'*)
+  *'install --no-streaming app/build/outputs/apk/play/debug/app-play-debug.apk'*)
     if [ -f "${PLAY_OFFLINE_STARTED_FILE:-/nonexistent}" ]; then
       printf 'MARKER_BEFORE_FIRST_MUTATION\n' >> "$log"
     else
@@ -360,7 +360,7 @@ class OfflineDeviceDiagnosticWrapperTest(unittest.TestCase):
         self.assertIn('200 OK', result.files['qemu-proot-health.txt'])
 
     def test_success_skips_diagnostic_and_cleans_marker(self):
-        result = self.run_wrapper(report='OK (11 tests)')
+        result = self.run_wrapper(report='OK (12 tests)')
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_marker_path_is_safe(result)
@@ -428,7 +428,7 @@ class OfflineDeviceDiagnosticWrapperTest(unittest.TestCase):
 
     def test_disconnect_after_first_mutation_skips_diagnostic_and_never_uses_5556(self):
         result = self.run_wrapper(
-            disconnect_after='install app/build/outputs/apk/play/debug/app-play-debug.apk')
+            disconnect_after='install --no-streaming app/build/outputs/apk/play/debug/app-play-debug.apk')
 
         self.assertNotEqual(0, result.returncode)
         self.assertIn('Unable to revalidate emulator-5554', result.stderr)

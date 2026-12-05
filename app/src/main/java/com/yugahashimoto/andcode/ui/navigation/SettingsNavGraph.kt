@@ -28,6 +28,7 @@ import com.yugahashimoto.andcode.feature.settings.GitHubSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.ModelVisibilityScreen
 import com.yugahashimoto.andcode.feature.settings.OpenCodeAgentSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.OpenCodeAgentSettingsViewModel
+import com.yugahashimoto.andcode.feature.settings.ProjectActionsSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.ProviderSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.SettingsScreenV2
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
@@ -118,6 +119,7 @@ fun NavGraphBuilder.settingsNavGraph(
             enterToSend = preferences().enterToSend,
             onEnterToSendChange = { appPreferences.setEnterToSend(it) },
             onOpenAgentInstructions = { navController.navigate(ROUTE_SETTINGS_AGENT_INSTRUCTIONS) },
+            onOpenProjectActions = { navController.navigate(ROUTE_SETTINGS_PROJECT_ACTIONS) },
             autoArchiveStaleEnabled = preferences().autoArchiveStaleEnabled,
             onAutoArchiveStaleEnabledChange = appPreferences::setAutoArchiveStaleEnabled,
             autoArchiveStaleDays = preferences().autoArchiveStaleDays,
@@ -391,6 +393,14 @@ fun NavGraphBuilder.settingsNavGraph(
         AgentInstructionsScreen(
             savedInstructions = preferences().agentInstructions,
             onSave = appPreferences::setAgentInstructions,
+            onBack = { navController.popBackStack() },
+        )
+    }
+
+    composable(ROUTE_SETTINGS_PROJECT_ACTIONS) {
+        ProjectActionsSettingsScreen(
+            savedJson = preferences().globalProjectActions,
+            onSave = appPreferences::setGlobalProjectActions,
             onBack = { navController.popBackStack() },
         )
     }
