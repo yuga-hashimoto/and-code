@@ -1457,4 +1457,17 @@
     <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
     <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
+    <string name="codex_hooks_title">Codex hooks</string>
+    <string name="codex_hooks_review_hint">Run %1$s in this project’s terminal and use %2$s to review hooks or change trust.</string>
+    <string name="codex_hooks_unavailable">This Codex runtime does not support listing hooks.</string>
+    <string name="codex_hooks_load_failed">Could not load Codex hooks. Try refreshing.</string>
+    <string name="codex_hooks_empty">There are no hooks for this project.</string>
+    <string name="codex_hooks_source">Source (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Timeout: %1$d s</string>
+    <string name="codex_hooks_async">Asynchronous</string>
+    <string name="codex_hooks_trust">Trust: %1$s</string>
+    <string name="codex_hooks_trusted">Trusted</string>
+    <string name="codex_hooks_untrusted">Untrusted</string>
+    <string name="codex_hooks_modified">Modified</string>
+    <string name="codex_hooks_managed">Managed</string>
 </resources>

@@ -1446,4 +1446,17 @@
     <string name="archive_restore_failed">Não restauradas (%1$d): %2$s</string>
     <string name="archive_delete_failed">Não excluídas (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">esta versão do agente ou do servidor não permite isso</string>
+    <string name="codex_hooks_title">Hooks do Codex</string>
+    <string name="codex_hooks_review_hint">Execute %1$s no terminal deste projeto e use %2$s para revisar os hooks ou alterar a confiança.</string>
+    <string name="codex_hooks_unavailable">Este runtime do Codex não oferece suporte à listagem de hooks.</string>
+    <string name="codex_hooks_load_failed">Não foi possível carregar os hooks do Codex. Tente atualizar.</string>
+    <string name="codex_hooks_empty">Este projeto não tem hooks.</string>
+    <string name="codex_hooks_source">Origem (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Tempo limite: %1$d s</string>
+    <string name="codex_hooks_async">Assíncrono</string>
+    <string name="codex_hooks_trust">Confiança: %1$s</string>
+    <string name="codex_hooks_trusted">Confiável</string>
+    <string name="codex_hooks_untrusted">Não confiável</string>
+    <string name="codex_hooks_modified">Alterado</string>
+    <string name="codex_hooks_managed">Gerenciado</string>
 </resources>
