@@ -22,6 +22,44 @@ object AntigravitySandboxLauncher {
         workingDirectory: String = WorkspaceFolders.WORKSPACE_ROOT,
     ): List<String> =
         buildList {
+            addAll(mounts(runtime, workspaceHostDir, workingDirectory))
+            if (pty) {
+                add("/usr/bin/script")
+                add("-qefc")
+                add(ptyShellCommand(arguments))
+                add("/dev/null")
+            } else {
+                add("/usr/local/bin/agy")
+                addAll(arguments)
+            }
+        }
+
+    /**
+     * Runs [script] with the same mounts an Antigravity turn gets.
+     *
+     * The CLI protocol has no route for the workspace's git state, but the Debian rootfs already
+     * contains `git`, so the sandbox's own tools answer it. Not a login shell: `/etc/profile.d`
+     * narrows PATH to the OpenCode set, which hides `git` among others.
+     */
+    fun shellCommand(
+        runtime: LocalRuntimeInstaller.InstalledRuntime,
+        workspaceHostDir: String,
+        workingDirectory: String,
+        script: String,
+    ): List<String> =
+        buildList {
+            addAll(mounts(runtime, workspaceHostDir, workingDirectory))
+            add("/bin/sh")
+            add("-c")
+            add(script)
+        }
+
+    private fun mounts(
+        runtime: LocalRuntimeInstaller.InstalledRuntime,
+        workspaceHostDir: String,
+        workingDirectory: String,
+    ): List<String> =
+        buildList {
             val rootfs = runtime.antigravityRootfs ?: runtime.rootfs
             add(runtime.commandSuite.proot.absolutePath)
             add("--kill-on-exit")
@@ -43,15 +81,6 @@ object AntigravitySandboxLauncher {
             addAll(DeviceStorage.bindArguments())
             add("-w")
             add(workingDirectory.ifBlank { WorkspaceFolders.WORKSPACE_ROOT })
-            if (pty) {
-                add("/usr/bin/script")
-                add("-qefc")
-                add(ptyShellCommand(arguments))
-                add("/dev/null")
-            } else {
-                add("/usr/local/bin/agy")
-                addAll(arguments)
-            }
         }
 
     /**

@@ -27,6 +27,7 @@ import java.util.Base64
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 @Serializable
 data class AntigravitySessionRecord(
@@ -129,6 +130,61 @@ class AntigravityRuntime(
     /** Kept for call sites that invalidate health after an install or update; see [version]. */
     fun invalidateVersion() {
         cachedVersion = null
+    }
+
+    /**
+     * Runs [script] in the sandbox with the workspace mounted, and returns its output.
+     *
+     * The CLI has no git protocol, but the Debian rootfs already contains `git`, so the workspace's
+     * VCS state is read from the sandbox instead. A non-zero exit yields null rather than an error:
+     * every caller has a sensible empty answer, and a workspace that is not a git repository is
+     * normal, not a failure.
+     */
+    fun runInWorkspace(
+        directory: String,
+        script: String,
+        timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS,
+    ): String? {
+        val runtime = installedRuntimeProvider() ?: return null
+        val outputFile =
+            runCatching {
+                File.createTempFile("antigravity-cmd-", ".log", File(runtimeDirectory, "logs").apply { mkdirs() })
+            }.getOrNull() ?: return null
+        return try {
+            val process =
+                runCatching {
+                    ProcessBuilder(
+                        AntigravitySandboxLauncher.shellCommand(
+                            runtime = runtime,
+                            workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() }.absolutePath,
+                            workingDirectory = directory.ifBlank { "/workspace" },
+                            script = script,
+                        ),
+                    ).directory(runtimeDirectory)
+                        .redirectErrorStream(false)
+                        .redirectOutput(ProcessBuilder.Redirect.to(outputFile))
+                        .apply {
+                            environment().clear()
+                            environment().putAll(
+                                AntigravitySandboxLauncher.environment(
+                                    runtime,
+                                    File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
+                                    githubToken(),
+                                ),
+                            )
+                        }
+                        .start()
+                }.getOrNull() ?: return null
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                return null
+            }
+            if (process.exitValue() != 0) null else outputFile.readText()
+        } catch (error: java.io.IOException) {
+            null
+        } finally {
+            outputFile.delete()
+        }
     }
 
     /**
@@ -676,6 +732,7 @@ class AntigravityRuntime(
         const val TITLE_READ_TIMEOUT_MS = 45_000L
         const val PROCESS_STARTUP_GRACE_MS = 2_500L
         const val SESSION_LOCK_WAIT_MINUTES = 30L
+        const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
         const val TITLE_PROMPT_LIMIT = 2_000
         const val TITLE_LENGTH = 40
     }

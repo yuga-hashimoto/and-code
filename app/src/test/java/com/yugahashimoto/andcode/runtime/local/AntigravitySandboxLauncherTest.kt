@@ -108,6 +108,28 @@ class AntigravitySandboxLauncherTest {
     }
 
     @Test
+    fun `shell command mounts the workspace and runs the script with sh`() {
+        val rootfs = Files.createTempDirectory("antigravity-shell-command").toFile()
+        try {
+            val runtime = mockRuntime(rootfs)
+
+            val command =
+                AntigravitySandboxLauncher.shellCommand(
+                    runtime,
+                    "/tmp/ws",
+                    "/workspace/and-code",
+                    "git status --porcelain=v1",
+                )
+
+            assertEquals("/workspace/and-code", workingDirectoryArg(command))
+            assertTrue(command.contains("/tmp/ws:/workspace"))
+            assertTrue(command.takeLast(3) == listOf("/bin/sh", "-c", "git status --porcelain=v1"))
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `resolveWorkingDirectory honors existing workspace, rootfs, and storage directories`() {
         val tempRoot = Files.createTempDirectory("antigravity-resolve-cwd").toFile()
         try {

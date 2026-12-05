@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeFileContent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileNode
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
@@ -10,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeSearchMatch
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
+import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
@@ -40,11 +42,12 @@ import java.io.File
  *
  * File browsing reuses [ClaudeWorkspaceFiles] the same way [AntigravityTarget] does: Codex shares
  * the same `/workspace` bind mount as every other local agent, so it needs no target-specific file
- * API. MCP servers, skills, commands, VCS status/diff and config editing are left at
- * `OpenCodeBackend`'s `unsupported()` defaults - the app-server protocol has equivalents for some of
- * these (`mcpServerStatus/list`, `skills/list`, `config/read`), but none were exercised against a
- * live, signed-in account (see docs/CODEX.md), so wiring them up is left for a follow-up rather than
- * guessed at.
+ * API. The same holds for VCS status/diff: rather than guess at an unverified app-server route,
+ * those are read from the sandbox's own `git`, exactly like [ClaudeCodeTarget]. MCP servers, skills,
+ * commands and config editing are left at `OpenCodeBackend`'s `unsupported()` defaults - the
+ * app-server protocol has equivalents for some of these (`mcpServerStatus/list`, `skills/list`,
+ * `config/read`), but none were exercised against a live, signed-in account (see docs/CODEX.md), so
+ * wiring them up is left for a follow-up rather than guessed at.
  */
 class CodexTarget(
     private val runtime: CodexRuntime,
@@ -63,7 +66,14 @@ class CodexTarget(
     // ClaudeStreamJsonParser does. questions stays false: item/tool/requestUserInput has no UI wired
     // up (see CodexRuntime.handleServerRequest's else branch). Each turn is a multiplexed RPC call
     // rather than a fresh process, so forcesQueue does not apply the way it does for Antigravity.
-    override val capabilities = RuntimeCapabilities(permissions = true, toolEvents = true, providerModelList = true, fileEditing = true)
+    override val capabilities =
+        RuntimeCapabilities(
+            permissions = true,
+            toolEvents = true,
+            providerModelList = true,
+            diffCapable = true,
+            fileEditing = true,
+        )
 
     /** The ChatGPT sign-in [completeProviderOAuth] is waiting on, set by [authorizeProvider]. */
     @Volatile private var activeLoginId: String? = null
@@ -352,9 +362,56 @@ class CodexTarget(
         pattern: String,
     ): List<OpenCodeSearchMatch> = withContext(Dispatchers.IO) { files.search(directory, pattern) }
 
+    // Codex has no VCS protocol, but the shared Alpine sandbox has git and the workspace is mounted
+    // into it - the same fallback [ClaudeCodeTarget] uses for the questions its protocol lacks.
+    override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo =
+        withContext(Dispatchers.IO) {
+            val output =
+                runtime.runInWorkspace(directory, WorkspaceGit.INFO_SCRIPT)
+                    ?: error("$directory is not a git repository")
+            WorkspaceGit.parseInfo(output)
+        }
+
+    override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> =
+        withContext(Dispatchers.IO) {
+            val status = runtime.runInWorkspace(directory, WorkspaceGit.STATUS_SCRIPT).orEmpty()
+            // Counts come from a second command because `git status` does not carry them; a
+            // repository with no commits has nothing to diff against, hence the empty fallback.
+            val counts =
+                WorkspaceGit.parseNumstat(runtime.runInWorkspace(directory, WorkspaceGit.NUMSTAT_SCRIPT).orEmpty())
+            WorkspaceGit.parseStatus(status, counts).map { change ->
+                // An untracked file has nothing to diff against, so git reports no counts for it.
+                // Its own length is the addition, which is what OpenCode's server reports too.
+                if (change.status != "added" || change.added > 0) return@map change
+                val lines = change.path?.let { files.countLines(directory, it) } ?: return@map change
+                change.copy(added = lines, additions = lines.toDouble())
+            }
+        }
+
+    override suspend fun vcsDiff(
+        directory: String,
+        mode: String,
+        context: Int?,
+    ): List<OpenCodeFileChange> =
+        withContext(Dispatchers.IO) {
+            WorkspaceGit.parseDiff(runtime.runInWorkspace(directory, WorkspaceGit.diffScript(context)).orEmpty())
+        }
+
+    override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = vcsStatus(directory)
+
+    override suspend fun sessionDiff(
+        sessionId: String,
+        directory: String?,
+        messageId: String?,
+    ): List<OpenCodeFileChange> {
+        return vcsDiff(directory ?: WORKSPACE_ROOT, mode = "unified", context = 3)
+    }
+
     override suspend fun listWorkspaces(): List<WorkspaceRef> = listOf(WorkspaceRef("/workspace", "workspace", "/workspace"))
 
     private companion object {
+        const val WORKSPACE_ROOT = "/workspace"
+
         /** Position of the ChatGPT sign-in in [providerAuthMethods]; the API key follows it. */
         const val CHATGPT_METHOD_INDEX = 0
     }

@@ -5,10 +5,11 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityRuntime
 import com.yugahashimoto.andcode.runtime.local.AntigravityTarget
 import com.yugahashimoto.andcode.runtime.local.ClaudeCodeRuntime
 import com.yugahashimoto.andcode.runtime.local.ClaudeCodeTarget
+import com.yugahashimoto.andcode.runtime.local.CodexRuntime
+import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.runtime.remote.RemoteRuntimeTarget
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,9 +19,9 @@ import org.junit.rules.TemporaryFolder
  * Which backends the chat's diff dialog can actually fetch a diff from
  * ([RuntimeCapabilities.diffCapable]).
  *
- * OpenCode (local and remote) and Claude Code are git-backed and answer real diffs; Antigravity has
- * no diff surface at all, so it must stay `false` rather than let the chat call a method that only
- * ever returns nothing.
+ * Every on-device agent shares a git-capable sandbox and a mounted `/workspace`, so OpenCode (local
+ * and remote), Claude Code, Codex and Antigravity all answer real diffs through their workspace's
+ * git state.
  */
 class DiffCapableTest {
     @get:Rule val folder = TemporaryFolder()
@@ -40,10 +41,17 @@ class DiffCapableTest {
     }
 
     @Test
-    fun `Antigravity is not diff-capable`() {
+    fun `Codex is diff-capable`() {
+        val target = CodexTarget(CodexRuntime(folder.root, { null }))
+
+        assertTrue(target.capabilities.diffCapable)
+    }
+
+    @Test
+    fun `Antigravity is diff-capable`() {
         val target = AntigravityTarget(AntigravityRuntime(folder.root, { null }))
 
-        assertFalse(target.capabilities.diffCapable)
+        assertTrue(target.capabilities.diffCapable)
     }
 
     /**
