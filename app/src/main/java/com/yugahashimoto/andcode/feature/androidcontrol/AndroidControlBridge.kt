@@ -341,7 +341,7 @@ class AppAndroidControlExecutor(
         filter: String?,
     ): String {
         val target = requireConnectedAdbTarget()
-        val filterArg = if (!filter.isNullOrBlank()) " -s '$filter'" else ""
+        val filterArg = if (!filter.isNullOrBlank()) " -s -- '$filter'" else ""
         val result = runAdbCommand("adb -s '$target' logcat -d -t $lines$filterArg", ADB_LOGCAT_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb logcat failed (exit ${result.exitCode})" } }
         return result.output
@@ -561,10 +561,10 @@ class AndroidControlBridge(
             }
             "uiTap" -> uiTap(args)
             "uiSwipe" -> {
-                val startX = requiredFloat(args, "startX")
-                val startY = requiredFloat(args, "startY")
-                val endX = requiredFloat(args, "endX")
-                val endY = requiredFloat(args, "endY")
+                val startX = requireNonNegativeFinite(requiredFloat(args, "startX"), "startX")
+                val startY = requireNonNegativeFinite(requiredFloat(args, "startY"), "startY")
+                val endX = requireNonNegativeFinite(requiredFloat(args, "endX"), "endX")
+                val endY = requireNonNegativeFinite(requiredFloat(args, "endY"), "endY")
                 val durationMs =
                     if (hasValue(args, "durationMs")) args.optLong("durationMs", DEFAULT_SWIPE_DURATION_MS) else DEFAULT_SWIPE_DURATION_MS
                 val performed = executor.uiSwipe(startX, startY, endX, endY, durationMs)
@@ -651,6 +651,11 @@ class AndroidControlBridge(
                 require(isSafeWorkspaceApkPath(apkPath)) {
                     "apkPath must be a .apk file under /workspace/ without path traversal or shell metacharacters"
                 }
+                val hostFile = File(workspaceDir, apkPath.removePrefix("/workspace/")).canonicalFile
+                val workspaceRoot = workspaceDir.canonicalFile
+                require(hostFile.path.startsWith(workspaceRoot.path + File.separator)) {
+                    "apkPath resolves outside /workspace"
+                }
                 val output = executor.adbInstallApk(apkPath)
                 ok("installed" to apkPath, "output" to output)
             }
@@ -670,8 +675,8 @@ class AndroidControlBridge(
     }
 
     private fun uiTap(args: JSONObject): JSONObject {
-        val x = optionalFloat(args, "x")
-        val y = optionalFloat(args, "y")
+        val x = optionalFloat(args, "x")?.let { requireNonNegativeFinite(it, "x") }
+        val y = optionalFloat(args, "y")?.let { requireNonNegativeFinite(it, "y") }
         val text = optionalString(args, "text")
         val desc = optionalString(args, "contentDescription")
         val resId = optionalString(args, "resourceId")
@@ -703,8 +708,11 @@ class AndroidControlBridge(
         now: Long,
     ) {
         responsesDir.mkdirs()
-        val target = File(responsesDir, "$requestId.json")
-        val tmp = File(responsesDir, "$requestId.json.tmp")
+        val canonicalBridge = bridgeDir.canonicalFile
+        val canonicalResponses = responsesDir.canonicalFile
+        if (!canonicalResponses.path.startsWith(canonicalBridge.path + File.separator)) return
+        val target = File(canonicalResponses, "$requestId.json")
+        val tmp = File(canonicalResponses, "$requestId.json.tmp")
         tmp.writeText(payload.put("at", now).toString())
         if (!tmp.renameTo(target)) {
             target.writeText(payload.toString())
@@ -767,6 +775,14 @@ class AndroidControlBridge(
         return (raw as? Number)?.toFloat() ?: throw IllegalArgumentException("$key must be a number")
     }
 
+    private fun requireNonNegativeFinite(
+        value: Float,
+        key: String,
+    ): Float {
+        require(value.isFinite() && value >= 0f) { "$key must be a finite non-negative number" }
+        return value
+    }
+
     private fun hasValue(
         args: JSONObject,
         key: String,
@@ -790,7 +806,7 @@ class AndroidControlBridge(
         const val DISABLED_ERROR =
             "Android device control MCP is turned off. Enable \"Let the agent control this Android device\" in AndCode Settings first."
 
-        private val LOGCAT_FILTER_PATTERN = Regex("[A-Za-z0-9_.:*-]{1,128}")
+        private val LOGCAT_FILTER_PATTERN = Regex("[A-Za-z0-9_.*][A-Za-z0-9_.:*-]{0,127}")
         private val SAFE_APK_PATH_PATTERN = Regex("/workspace/[A-Za-z0-9_./-]+\\.apk")
 
         fun isSafeWorkspaceApkPath(path: String): Boolean = SAFE_APK_PATH_PATTERN.matches(path) && !path.contains("..")

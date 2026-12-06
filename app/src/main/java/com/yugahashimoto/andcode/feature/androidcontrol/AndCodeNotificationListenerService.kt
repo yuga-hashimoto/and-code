@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 data class ActiveNotificationInfo(
@@ -23,48 +22,36 @@ data class ActiveNotificationInfo(
  * Opt-in NotificationListenerService that lets `and-code-android` read active notifications,
  * dismiss them, or reply to messaging notifications via [RemoteInput] when the user has granted
  * Notification Access in Android Settings and enabled Android device control in AndCode.
+ *
+ * Queries [getActiveNotifications] on demand instead of caching [StatusBarNotification] instances
+ * in memory (avoiding retained Bitmaps and stale entries), and filters out blocked sensitive apps.
  */
 class AndCodeNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance.set(this)
-        cache.clear()
-        runCatching {
-            activeNotifications?.forEach { sbn -> cache[sbn.key] = sbn }
-        }
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         instance.compareAndSet(this, null)
-        cache.clear()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        sbn ?: return
-        cache[sbn.key] = sbn
-    }
-
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        sbn ?: return
-        cache.remove(sbn.key)
+    override fun onDestroy() {
+        super.onDestroy()
+        instance.compareAndSet(this, null)
     }
 
     companion object {
-        private val cache = ConcurrentHashMap<String, StatusBarNotification>()
         private val instance = AtomicReference<AndCodeNotificationListenerService?>(null)
 
         fun isRunning(): Boolean = instance.get() != null
 
         fun listActive(limit: Int): List<ActiveNotificationInfo> {
             val inst = instance.get() ?: error("Notification Access is not enabled for AndCode in Android Settings")
-            val source =
-                if (cache.isNotEmpty()) {
-                    cache.values.toList()
-                } else {
-                    runCatching { inst.activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
-                }
+            val source = runCatching { inst.activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             return source
+                .filterNot { AndroidUiTreeSerializer.isPackageBlocked(it.packageName) }
                 .sortedByDescending { it.postTime }
                 .take(limit)
                 .map { sbn ->
@@ -99,9 +86,11 @@ class AndCodeNotificationListenerService : NotificationListenerService() {
         ) {
             val inst = instance.get() ?: error("Notification Access is not enabled for AndCode in Android Settings")
             val sbn =
-                cache[key]
-                    ?: runCatching { inst.activeNotifications?.firstOrNull { it.key == key } }.getOrNull()
+                runCatching { inst.activeNotifications?.firstOrNull { it.key == key } }.getOrNull()
                     ?: throw IllegalArgumentException("no active notification found for key: $key")
+            check(!AndroidUiTreeSerializer.isPackageBlocked(sbn.packageName)) {
+                "notification reply is blocked for sensitive package: ${sbn.packageName}"
+            }
             val replyAction =
                 sbn.notification.actions.orEmpty().firstOrNull { !it.remoteInputs.isNullOrEmpty() }
                     ?: throw IllegalArgumentException("notification does not support inline reply")

@@ -162,7 +162,7 @@
 
         <service
             android:name=".feature.androidcontrol.AndCodeAccessibilityService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/android_accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
@@ -175,7 +175,7 @@
 
         <service
             android:name=".feature.androidcontrol.AndCodeNotificationListenerService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/android_notification_listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

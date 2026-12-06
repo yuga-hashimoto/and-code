@@ -424,9 +424,13 @@ class AppPreferencesRepository(
     }
 
     fun markMcpOptInPrompted(mcpId: String) {
-        val updated = settings.promptedMcpOptInIds + mcpId
-        settings.promptedMcpOptInIds = updated
-        mutableState.update { it.copy(promptedMcpOptInIds = updated) }
+        setPromptedMcpOptInIds(settings.promptedMcpOptInIds + mcpId)
+    }
+
+    fun setPromptedMcpOptInIds(ids: Set<String>) {
+        val copy = ids.toSet()
+        settings.promptedMcpOptInIds = copy
+        mutableState.update { it.copy(promptedMcpOptInIds = copy) }
     }
 
     fun setLocalRuntimeIdleStopEnabled(enabled: Boolean) {

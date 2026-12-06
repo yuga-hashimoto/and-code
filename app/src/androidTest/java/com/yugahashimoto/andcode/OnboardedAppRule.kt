@@ -40,7 +40,7 @@ class OnboardedAppRule : ExternalResource() {
         if (!hadConnection) settings.deleteConnection(CONNECTION_ID)
         settings.onboardingCompleted = onboardingCompleted
         settings.githubStarPromptShown = starPromptShown
-        settings.promptedMcpOptInIds = promptedMcpOptInIds
+        app.preferences.setPromptedMcpOptInIds(promptedMcpOptInIds)
     }
 
     private companion object {

@@ -2162,7 +2162,12 @@ fun AndCodeApp(
         }
 
         val pendingMcpOptIn =
-            if (currentRoute != ROUTE_ONBOARDING && app.settings.onboardingCompleted) {
+            if (currentRoute != null &&
+                currentRoute != ROUTE_ONBOARDING &&
+                app.settings.onboardingCompleted &&
+                !showDiagnostics &&
+                !showCloneDialog
+            ) {
                 com.yugahashimoto.andcode.data.settings.BuiltInMcpOptInCatalog.nextPendingPrompt(preferences)
             } else {
                 null

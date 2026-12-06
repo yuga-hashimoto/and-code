@@ -44,7 +44,8 @@ class AndroidUiTreeSerializerTest {
                 children =
                     listOf(
                         node(text = "Sign in", clickable = true, id = "com.example.app:id/btn_login"),
-                        node(text = "super-secret-password", editable = true, isPassword = true),
+                        node(text = "super-secret-password", desc = "secret-desc", editable = true, isPassword = true),
+                        node(packageName = "com.x8bit.bitwarden", text = "Autofill Vault", clickable = true),
                     ),
             )
 
@@ -53,6 +54,8 @@ class AndroidUiTreeSerializerTest {
         assertEquals(2, json.getInt("count"))
         assertFalse(json.getBoolean("truncated"))
         assertFalse(json.toString().contains("super-secret-password"))
+        assertFalse(json.toString().contains("secret-desc"))
+        assertFalse(json.toString().contains("Autofill Vault"))
 
         val elements = json.getJSONArray("elements")
         assertEquals("Sign in", elements.getJSONObject(0).getString("text"))

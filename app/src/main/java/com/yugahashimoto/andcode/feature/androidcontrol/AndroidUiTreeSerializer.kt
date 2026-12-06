@@ -77,7 +77,7 @@ object AndroidUiTreeSerializer {
             node: UiNodeSnapshot,
             depth: Int,
         ) {
-            if (depth > maxDepth) return
+            if (depth > maxDepth || isPackageBlocked(node.packageName)) return
             if (elements.length() >= cap) {
                 truncated = true
                 return
@@ -87,7 +87,7 @@ object AndroidUiTreeSerializer {
                     node.isPassword -> REDACTED_TEXT
                     else -> node.text?.takeIf(String::isNotBlank)
                 }
-            val safeDesc = node.contentDescription?.takeIf(String::isNotBlank)
+            val safeDesc = if (node.isPassword) null else node.contentDescription?.takeIf(String::isNotBlank)
             val safeResId = node.resourceId?.takeIf(String::isNotBlank)
             val interactive = node.clickable || node.editable || node.scrollable
             val meaningful = interactive || safeText != null || safeDesc != null
