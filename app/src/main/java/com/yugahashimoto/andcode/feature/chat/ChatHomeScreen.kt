@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
@@ -82,6 +83,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -271,6 +273,8 @@ fun ChatHomeScreen(
     /** Whether reasoning/thinking cards should start expanded when the activity sheet opens. */
     autoExpandReasoning: Boolean = false,
     onSendMessage: (String) -> Unit,
+    /** Cancels a queued prompt before it is sent. */
+    onCancelQueuedMessage: (String) -> Unit = {},
     /** False for a runtime that cannot delete a message server-side, so "Edit & resend" is hidden. */
     canEditMessages: Boolean = false,
     /** Removes the last user message (and its reply) and hands its text back via [state]'s edit draft. */
@@ -828,6 +832,8 @@ fun ChatHomeScreen(
                             showSlashCommands = false
                         }
                     },
+                    queuedMessages = state.queuedMessages,
+                    onCancelQueuedMessage = onCancelQueuedMessage,
                     onAbort = onAbort,
                     onMic = onMic,
                     isListening = state.isListening,
@@ -1786,6 +1792,8 @@ private fun ChatComposer(
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
     onSend: () -> Unit,
+    queuedMessages: List<QueuedMessageUi> = emptyList(),
+    onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
     onMic: () -> Unit,
     isListening: Boolean,
@@ -1960,6 +1968,14 @@ private fun ChatComposer(
             }
         }
 
+        if (queuedMessages.isNotEmpty()) {
+            QueuedMessagesBar(
+                queuedMessages = queuedMessages,
+                onCancel = onCancelQueuedMessage,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -2099,12 +2115,15 @@ private fun ChatComposer(
                             )
                         }
                     }
-                    CompactContextButton(
-                        label = modelLabel,
-                        maxWidth = 168.dp,
-                        onClick = onModelChipClick,
-                    )
-                    Spacer(Modifier.weight(1f))
+                    // Held inside a weighted container so a long model name ellipsizes on narrow
+                    // phones instead of pushing the send and stop buttons past the right edge.
+                    Box(modifier = Modifier.weight(1f)) {
+                        CompactContextButton(
+                            label = modelLabel,
+                            maxWidth = 168.dp,
+                            onClick = onModelChipClick,
+                        )
+                    }
                     if (isListening) {
                         VolumeMeter(amplitude = 0.5f, idle = true)
                     }
@@ -2145,17 +2164,6 @@ private fun ChatComposer(
                         // the running turn instead of interrupting it, and rejecting it here left
                         // the user with no way to add to a long-running turn at all.
                         if (sendBehavior == "queue" || forcesQueue) {
-                            Surface(
-                                shape = RoundedCornerShape(100.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.status_queued),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
                             FilledIconButton(
                                 onClick = onSend,
                                 enabled = input.isNotBlank() || attachments.isNotEmpty(),
@@ -2287,6 +2295,105 @@ private fun ChatComposer(
                     selectedModelId = selectedModelId,
                     refreshing = rateLimitsRefreshing,
                     onClick = onRateLimitClick,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_VISIBLE_QUEUED_MESSAGES = 3
+
+@Composable
+private fun QueuedMessagesBar(
+    queuedMessages: List<QueuedMessageUi>,
+    onCancel: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visibleMessages = queuedMessages.take(MAX_VISIBLE_QUEUED_MESSAGES)
+    val overflowCount = (queuedMessages.size - visibleMessages.size).coerceAtLeast(0)
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("queued-messages-bar"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.queued_messages_header, queuedMessages.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            visibleMessages.forEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+                val preview =
+                    item.text
+                        .replace('\n', ' ')
+                        .trim()
+                        .ifEmpty { stringResource(R.string.queued_message_attachment_fallback) }
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${index + 1}. $preview",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color =
+                            if (index == 0) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                    IconButton(
+                        onClick = { onCancel(item.id) },
+                        modifier =
+                            Modifier
+                                .size(24.dp)
+                                .testTag("cancel-queued-message-${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.cd_cancel_queued_message),
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (overflowCount > 0) {
+                Text(
+                    text = stringResource(R.string.queued_messages_more, overflowCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
         }
@@ -2510,6 +2617,47 @@ private fun CompactTokenSpeed(tokensPerSecond: Double) {
 
 private fun formatTokenRate(tokensPerSecond: Double): String =
     if (tokensPerSecond >= 10.0) "%.0f".format(tokensPerSecond) else "%.1f".format(tokensPerSecond)
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun ChatHomeScreenQueuedPreview() {
+    AndCodeTheme {
+        ChatHomeScreen(
+            state =
+                ChatUiState(
+                    backendName = "Antigravity",
+                    isConnected = true,
+                    isRunning = true,
+                    queuedMessages =
+                        listOf(
+                            QueuedMessageUi("q1", "レイアウトも直して、停止ボタンが切れないようにして"),
+                            QueuedMessageUi("q2", "テストも実行して確認お願い"),
+                        ),
+                ),
+            providers = emptyList(),
+            agents = emptyList(),
+            selectedProviderId = null,
+            selectedModelId = null,
+            selectedAgentId = null,
+            runtimeTargets = emptyList(),
+            selectedRuntimeId = null,
+            forcesQueue = true,
+            onSelectRuntime = {},
+            onSelectModel = { _, _ -> },
+            onSelectAgent = {},
+            onSelectQuestionAnswer = { _, _, _ -> },
+            onSubmitQuestion = {},
+            onSendMessage = {},
+            onPermission = { _, _, _ -> },
+            onAbort = {},
+            onMic = {},
+            onNewChat = {},
+            onOpenLocalSetup = {},
+            onOpenRemoteSetup = {},
+            onOpenDrawer = {},
+        )
+    }
+}
 
 @Preview(showBackground = true)
 @Composable

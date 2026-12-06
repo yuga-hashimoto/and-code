@@ -1635,6 +1635,7 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.sendMessage(text)
                                 },
+                                onCancelQueuedMessage = chatViewModel::cancelQueuedMessage,
                                 canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
                                 onEditLastMessage = {
                                     // The edit hands the old prompt to the composer, which a running

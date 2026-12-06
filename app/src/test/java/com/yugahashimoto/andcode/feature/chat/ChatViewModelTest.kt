@@ -1422,6 +1422,82 @@ class ChatViewModelTest {
             assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
         }
 
+    @Test
+    fun `queuedMessages exposes waiting prompts in order and updates as each drains`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+
+            assertEquals(listOf("second", "third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("first", "second", "third"), backend.sentPrompts.map { it.second.text })
+        }
+
+    @Test
+    fun `cancelQueuedMessage drops the prompt and its optimistic bubble without affecting others`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+
+            val secondId = viewModel.uiState.value.queuedMessages.first { it.text == "second" }.id
+            viewModel.cancelQueuedMessage(secondId)
+            advanceUntilIdle()
+
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first", "third"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("first", "third"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
+    @Test
+    fun `newSession clears queuedMessages`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.newSession()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
     /**
      * A chat opened while its run is still in flight (started before this client opened it) looked
      * idle, so a send there went straight through as an interrupt. On Antigravity that kills the

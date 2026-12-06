@@ -967,7 +967,10 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">O modelo não consegue ler estes arquivos binários, então eles não foram anexados: %1$s</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">Na fila (%1$d)</string>
+    <string name="queued_messages_more">+%1$d mais</string>
+    <string name="queued_message_attachment_fallback">(Anexo)</string>
+    <string name="cd_cancel_queued_message">Cancelar mensagem na fila</string>
 
     <!-- Resume command -->
 

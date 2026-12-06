@@ -949,7 +949,10 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">模型无法读取这些二进制文件，因此未附加：%1$s</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">待发送 (%1$d)</string>
+    <string name="queued_messages_more">还有 %1$d 条</string>
+    <string name="queued_message_attachment_fallback">(附件)</string>
+    <string name="cd_cancel_queued_message">取消待发送消息</string>
 
     <!-- Resume command -->
 
