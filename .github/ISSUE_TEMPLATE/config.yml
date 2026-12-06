@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/yuga-hashimoto/and-code/security/advisories/new
+    about: Please report security issues privately through GitHub Security Advisories instead of opening a public issue.
+  - name: Documentation
+    url: https://github.com/yuga-hashimoto/and-code#documentation
+    about: Check the setup guides, runtime docs, and authentication/data-flow documentation before opening a question.
