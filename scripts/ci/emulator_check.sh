@@ -16,6 +16,13 @@ shot() {
 adb wait-for-device
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
+# A freshly booted emulator often shows "Pixel Launcher isn't responding" while it settles. That
+# system dialog sits over the app and breaks every Compose test, so hide crash and ANR dialogs,
+# give the system a moment, and close any dialog that is already up.
+adb shell settings put global hide_error_dialogs 1 || true
+sleep 20
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+adb shell input keyevent KEYCODE_HOME
 
 # The instrumented tests, all of them or the one class asked for. Run with `am instrument` on the
 # APKs the workflow already built, not through Gradle's connected-test task: that task resolves its
@@ -41,6 +48,7 @@ fi
 
 # The app as a person first sees it: a clean launch, and what is on screen.
 adb shell am force-stop "$PACKAGE"
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb logcat -c
 adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
 sleep 15
