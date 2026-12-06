@@ -431,6 +431,8 @@ class AndroidControlBridge(
     private val workspaceDir: File,
     private val isEnabled: () -> Boolean,
     private val executor: AndroidControlExecutor,
+    /** Separate user-only opt-in: `adb install` shows no confirmation on the device. */
+    private val isApkInstallEnabled: () -> Boolean = { false },
     private val pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
     private val staleAfterMillis: Long = STALE_AFTER_MILLIS,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -656,6 +658,9 @@ class AndroidControlBridge(
                 ok("path" to savedPath)
             }
             "adbInstallApk" -> {
+                check(isApkInstallEnabled()) {
+                    "APK install is turned off. The user can turn on \"Allow APK install\" under Android device control in Settings."
+                }
                 val apkPath = requiredString(args, "apkPath")
                 require(isSafeWorkspaceApkPath(apkPath)) {
                     "apkPath must be a .apk file under /workspace/ without path traversal or shell metacharacters"

@@ -1509,4 +1509,6 @@
     <string name="mcp_opt_in_keep_off">Manter desativado</string>
     <string name="mcp_opt_in_android_title">Ativar o MCP de controle do dispositivo Android?</string>
     <string name="mcp_opt_in_android_description">O AndCode inclui o servidor MCP opcional and-code-android para que agentes leiam informações do dispositivo, área de transferência, abram apps e (com permissões do sistema) automatizem a interface, notificações ou ADB sem fio. Fica desativado por padrão e pode ser alterado nas Configurações a qualquer momento.</string>
+    <string name="android_apk_install_title">Permitir instalar APK</string>
+    <string name="android_apk_install_subtitle">Permite que agentes instalem APKs neste dispositivo pela depuração sem fio. O Android não pede confirmação nessas instalações, então ative só quando precisar. Desativado por padrão.</string>
 </resources>

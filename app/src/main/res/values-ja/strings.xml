@@ -1495,4 +1495,6 @@
     <string name="mcp_opt_in_keep_off">オフのまま</string>
     <string name="mcp_opt_in_android_title">Android 端末操作 MCP を有効にしますか？</string>
     <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
+    <string name="android_apk_install_title">APKのインストールを許可</string>
+    <string name="android_apk_install_subtitle">ワイヤレスデバッグ経由でエージェントがこの端末にAPKをインストールできるようにします。この方法では Android の確認画面が出ないため、必要なときだけオンにしてください。既定はオフです。</string>
 </resources>

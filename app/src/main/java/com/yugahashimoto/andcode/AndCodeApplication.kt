@@ -689,6 +689,7 @@ class AndCodeApplication : Application() {
             AndroidControlBridge(
                 workspaceDir = File(runtimeDirectory, "workspace"),
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
+                isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
                 executor =
                     AppAndroidControlExecutor(
                         context = this,

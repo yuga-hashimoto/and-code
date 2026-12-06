@@ -1560,4 +1560,6 @@
     <string name="mcp_opt_in_keep_off">إبقاء معطّلًا</string>
     <string name="mcp_opt_in_android_title">تفعيل MCP للتحكم في جهاز Android؟</string>
     <string name="mcp_opt_in_android_description">يتضمن AndCode خادم MCP اختياريًا (and-code-android) يتيح للوكلاء قراءة معلومات الجهاز والحافظة وتشغيل التطبيقات، وعند منح أذونات النظام أيضًا أتمتة الواجهة والإشعارات وADB اللاسلكي. يكون معطّلًا افتراضيًا ويمكنك تغييره في أي وقت من الإعدادات.</string>
+    <string name="android_apk_install_title">السماح بتثبيت APK</string>
+    <string name="android_apk_install_subtitle">يسمح للوكلاء بتثبيت ملفات APK على هذا الجهاز عبر تصحيح الأخطاء اللاسلكي. لا يطلب Android تأكيدًا لهذه التثبيتات، لذا فعّله فقط عند الحاجة. معطّل افتراضيًا.</string>
 </resources>

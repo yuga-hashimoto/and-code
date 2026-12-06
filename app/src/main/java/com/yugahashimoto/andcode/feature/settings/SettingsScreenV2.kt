@@ -109,6 +109,8 @@ fun SettingsScreenV2(
     onToggleGuestBrowserAgentControl: (Boolean) -> Unit = {},
     androidDeviceControlEnabled: Boolean = false,
     onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
+    androidApkInstallEnabled: Boolean = false,
+    onToggleAndroidApkInstall: (Boolean) -> Unit = {},
     onOpenAndroidAccessibilitySettings: () -> Unit = {},
     onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
@@ -408,6 +410,14 @@ fun SettingsScreenV2(
                         icon = Icons.Default.Notifications,
                         title = stringResource(R.string.android_notification_access_settings_row),
                         onClick = onOpenAndroidNotificationAccessSettings,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Default.Build,
+                        title = stringResource(R.string.android_apk_install_title),
+                        subtitle = stringResource(R.string.android_apk_install_subtitle),
+                        checked = androidApkInstallEnabled,
+                        onCheckedChange = onToggleAndroidApkInstall,
                     )
                 }
                 SettingsDivider()

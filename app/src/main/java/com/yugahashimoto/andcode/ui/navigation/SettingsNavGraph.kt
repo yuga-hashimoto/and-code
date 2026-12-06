@@ -90,6 +90,8 @@ fun NavGraphBuilder.settingsNavGraph(
             onToggleGuestBrowserAgentControl = appPreferences::setGuestBrowserAgentControlEnabled,
             androidDeviceControlEnabled = preferences().androidDeviceControlEnabled,
             onToggleAndroidDeviceControl = appPreferences::setAndroidDeviceControlEnabled,
+            androidApkInstallEnabled = preferences().androidApkInstallEnabled,
+            onToggleAndroidApkInstall = appPreferences::setAndroidApkInstallEnabled,
             onOpenAndroidAccessibilitySettings = {
                 runCatching {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))

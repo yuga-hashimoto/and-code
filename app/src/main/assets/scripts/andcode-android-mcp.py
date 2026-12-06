@@ -262,7 +262,8 @@ TOOL_TABLE = {
         "listNotifications",
         _tool(
             "android_notifications_list",
-            "List active status bar notifications (requires Notification Access granted in Android Settings).",
+            "List active status bar notifications (requires Notification Access granted in Android Settings). "
+            "One-time codes are masked and notifications marked secret are left out.",
             {
                 "limit": {"type": "integer", "description": "Max notifications to return (default 30, max 100)."},
             },
@@ -319,7 +320,8 @@ TOOL_TABLE = {
         "adbInstallApk",
         _tool(
             "android_adb_install_apk",
-            "Install a debug APK located under /workspace/ onto this device via Wireless Debugging ADB (adb install -r).",
+            "Install a debug APK located under /workspace/ onto this device via Wireless Debugging ADB (adb install -r). "
+            "Requires the user to turn on \"Allow APK install\" in AndCode Settings.",
             {
                 "apkPath": {"type": "string", "description": "Path to a .apk file under /workspace/."},
             },

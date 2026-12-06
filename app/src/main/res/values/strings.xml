@@ -1514,4 +1514,6 @@
     <string name="mcp_opt_in_keep_off">Keep off</string>
     <string name="mcp_opt_in_android_title">Enable Android device control MCP?</string>
     <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
+    <string name="android_apk_install_title">Allow APK install</string>
+    <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
 </resources>

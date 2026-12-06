@@ -24,7 +24,9 @@ data class ActiveNotificationInfo(
  * Notification Access in Android Settings and enabled Android device control in AndCode.
  *
  * Queries [getActiveNotifications] on demand instead of caching [StatusBarNotification] instances
- * in memory (avoiding retained Bitmaps and stale entries), and filters out blocked sensitive apps.
+ * in memory (avoiding retained Bitmaps and stale entries), and filters out blocked sensitive apps
+ * and notifications their app marked [Notification.VISIBILITY_SECRET]. One-time codes in titles and
+ * text are masked by [NotificationRedaction] before an agent sees them.
  */
 class AndCodeNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
@@ -47,11 +49,15 @@ class AndCodeNotificationListenerService : NotificationListenerService() {
 
         fun isRunning(): Boolean = instance.get() != null
 
+        private fun isHiddenFromAgents(sbn: StatusBarNotification): Boolean =
+            AndroidUiTreeSerializer.isPackageBlocked(sbn.packageName) ||
+                sbn.notification.visibility == Notification.VISIBILITY_SECRET
+
         fun listActive(limit: Int): List<ActiveNotificationInfo> {
             val inst = instance.get() ?: error("Notification Access is not enabled for AndCode in Android Settings")
             val source = runCatching { inst.activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             return source
-                .filterNot { AndroidUiTreeSerializer.isPackageBlocked(it.packageName) }
+                .filterNot { isHiddenFromAgents(it) }
                 .sortedByDescending { it.postTime }
                 .take(limit)
                 .map { sbn ->
@@ -67,8 +73,8 @@ class AndCodeNotificationListenerService : NotificationListenerService() {
                     ActiveNotificationInfo(
                         key = sbn.key,
                         packageName = sbn.packageName,
-                        title = title,
-                        text = text,
+                        title = NotificationRedaction.maskOneTimeCodes(title),
+                        text = NotificationRedaction.maskOneTimeCodes(text),
                         postTime = sbn.postTime,
                         canReply = canReply,
                     )
@@ -88,8 +94,8 @@ class AndCodeNotificationListenerService : NotificationListenerService() {
             val sbn =
                 runCatching { inst.activeNotifications?.firstOrNull { it.key == key } }.getOrNull()
                     ?: throw IllegalArgumentException("no active notification found for key: $key")
-            check(!AndroidUiTreeSerializer.isPackageBlocked(sbn.packageName)) {
-                "notification reply is blocked for sensitive package: ${sbn.packageName}"
+            check(!isHiddenFromAgents(sbn)) {
+                "notification reply is blocked for sensitive package or secret notification: ${sbn.packageName}"
             }
             val replyAction =
                 sbn.notification.actions.orEmpty().firstOrNull { !it.remoteInputs.isNullOrEmpty() }

@@ -243,6 +243,7 @@ class AndroidControlBridgeTest {
                 workspaceDir = folder.root,
                 isEnabled = { true },
                 executor = executor,
+                isApkInstallEnabled = { true },
                 clock = { 2_000L },
             )
 
@@ -302,6 +303,22 @@ class AndroidControlBridgeTest {
     }
 
     @Test
+    fun `apk install is refused until the user turns it on`() {
+        val executor = FakeExecutor()
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { true },
+                executor = executor,
+                clock = { 2_000L },
+            )
+
+        val apk = callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/app-debug.apk"))
+        assertFalse(apk.getBoolean("ok"))
+        assertEquals(null, executor.lastApk)
+    }
+
+    @Test
     fun `unsafe urls apk paths logcat filters and expired requests are rejected`() {
         val executor = FakeExecutor()
         val bridge =
@@ -309,6 +326,7 @@ class AndroidControlBridgeTest {
                 workspaceDir = folder.root,
                 isEnabled = { true },
                 executor = executor,
+                isApkInstallEnabled = { true },
                 clock = { 200_000L },
             )
 
