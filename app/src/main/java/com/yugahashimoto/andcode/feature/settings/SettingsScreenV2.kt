@@ -107,6 +107,12 @@ fun SettingsScreenV2(
     onOpenGuestBrowser: () -> Unit = {},
     guestBrowserAgentControlEnabled: Boolean = false,
     onToggleGuestBrowserAgentControl: (Boolean) -> Unit = {},
+    androidDeviceControlEnabled: Boolean = false,
+    onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
+    androidApkInstallEnabled: Boolean = false,
+    onToggleAndroidApkInstall: (Boolean) -> Unit = {},
+    onOpenAndroidAccessibilitySettings: () -> Unit = {},
+    onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
     onOpenWorkspaces: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -384,6 +390,36 @@ fun SettingsScreenV2(
                     checked = guestBrowserAgentControlEnabled,
                     onCheckedChange = onToggleGuestBrowserAgentControl,
                 )
+                SettingsDivider()
+                SettingsToggleRow(
+                    icon = Icons.Default.Terminal,
+                    title = stringResource(R.string.android_device_control_title),
+                    subtitle = stringResource(R.string.android_device_control_subtitle),
+                    checked = androidDeviceControlEnabled,
+                    onCheckedChange = onToggleAndroidDeviceControl,
+                )
+                if (androidDeviceControlEnabled) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Build,
+                        title = stringResource(R.string.android_accessibility_settings_row),
+                        onClick = onOpenAndroidAccessibilitySettings,
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.android_notification_access_settings_row),
+                        onClick = onOpenAndroidNotificationAccessSettings,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Default.Build,
+                        title = stringResource(R.string.android_apk_install_title),
+                        subtitle = stringResource(R.string.android_apk_install_subtitle),
+                        checked = androidApkInstallEnabled,
+                        onCheckedChange = onToggleAndroidApkInstall,
+                    )
+                }
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Default.Router,

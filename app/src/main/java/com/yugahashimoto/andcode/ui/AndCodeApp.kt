@@ -2165,6 +2165,41 @@ fun AndCodeApp(
                     },
             )
         }
+
+        val pendingMcpOptIn =
+            if (currentRoute != null &&
+                currentRoute != ROUTE_ONBOARDING &&
+                app.settings.onboardingCompleted &&
+                lastCrash == null &&
+                !showDiagnostics &&
+                !showCloneDialog
+            ) {
+                com.yugahashimoto.andcode.data.settings.BuiltInMcpOptInCatalog.nextPendingPrompt(preferences)
+            } else {
+                null
+            }
+        if (pendingMcpOptIn != null) {
+            AlertDialog(
+                onDismissRequest = { app.preferences.markMcpOptInPrompted(pendingMcpOptIn.id) },
+                title = { Text(stringResource(pendingMcpOptIn.titleRes)) },
+                text = { Text(stringResource(pendingMcpOptIn.descriptionRes)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            pendingMcpOptIn.setEnabled(app.preferences, true)
+                            app.preferences.markMcpOptInPrompted(pendingMcpOptIn.id)
+                        },
+                    ) {
+                        Text(stringResource(R.string.mcp_opt_in_enable))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { app.preferences.markMcpOptInPrompted(pendingMcpOptIn.id) }) {
+                        Text(stringResource(R.string.mcp_opt_in_keep_off))
+                    }
+                },
+            )
+        }
     }
 }
 

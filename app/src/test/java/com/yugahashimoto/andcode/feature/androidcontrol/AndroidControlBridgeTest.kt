@@ -1,0 +1,372 @@
+package com.yugahashimoto.andcode.feature.androidcontrol
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class AndroidControlBridgeTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private class FakeExecutor : AndroidControlExecutor {
+        var calls = 0
+        var clipboard: String? = "hello"
+        var lastLaunched: String? = null
+        var lastUrl: String? = null
+        var lastShared: Pair<String, String?>? = null
+        var lastNotification: Pair<String, String>? = null
+        var lastTap: String? = null
+        var lastSwipe: String? = null
+        var lastInput: String? = null
+        var lastGlobalAction: String? = null
+        var lastReply: Pair<String, String>? = null
+        var lastDismissed: String? = null
+        var lastLogcat: Pair<Int, String?>? = null
+        var lastApk: String? = null
+
+        override fun capabilitiesStatus(): CapabilitiesStatus {
+            calls++
+            return CapabilitiesStatus(
+                accessibilityConnected = true,
+                notificationListenerConnected = true,
+                adbConnected = true,
+                adbPort = 41234,
+            )
+        }
+
+        override fun deviceInfo(): JSONObject {
+            calls++
+            return JSONObject().put("model", "Pixel").put("batteryPercent", 85)
+        }
+
+        override fun clipboardGet(): String? {
+            calls++
+            return clipboard
+        }
+
+        override fun clipboardSet(
+            text: String,
+            label: String,
+        ) {
+            calls++
+            clipboard = text
+        }
+
+        override fun listApps(
+            query: String?,
+            limit: Int,
+        ): List<LaunchableAppInfo> {
+            calls++
+            val all =
+                listOf(
+                    LaunchableAppInfo("com.android.settings", "Settings"),
+                    LaunchableAppInfo("com.example.demo", "Demo App"),
+                )
+            return all
+                .filter { query.isNullOrBlank() || it.label.contains(query, ignoreCase = true) }
+                .take(limit)
+        }
+
+        override fun launchApp(packageName: String) {
+            calls++
+            lastLaunched = packageName
+        }
+
+        override fun openUrl(url: String) {
+            calls++
+            lastUrl = url
+        }
+
+        override fun shareText(
+            text: String,
+            subject: String?,
+        ) {
+            calls++
+            lastShared = text to subject
+        }
+
+        override fun postNotification(
+            title: String,
+            body: String,
+        ): Int {
+            calls++
+            lastNotification = title to body
+            return 41001
+        }
+
+        override fun uiSnapshot(maxNodes: Int): JSONObject {
+            calls++
+            return JSONObject().put("packageName", "com.example.demo").put("count", 1)
+        }
+
+        override fun uiTap(
+            x: Float?,
+            y: Float?,
+            text: String?,
+            contentDescription: String?,
+            resourceId: String?,
+        ): Boolean {
+            calls++
+            lastTap = "$x,$y,$text,$contentDescription,$resourceId"
+            return true
+        }
+
+        override fun uiSwipe(
+            startX: Float,
+            startY: Float,
+            endX: Float,
+            endY: Float,
+            durationMs: Long,
+        ): Boolean {
+            calls++
+            lastSwipe = "$startX,$startY->$endX,$endY($durationMs)"
+            return true
+        }
+
+        override fun uiInputText(
+            text: String,
+            resourceId: String?,
+            targetText: String?,
+        ): Boolean {
+            calls++
+            lastInput = "$text|$resourceId|$targetText"
+            return true
+        }
+
+        override fun uiGlobalAction(action: String): Boolean {
+            calls++
+            lastGlobalAction = action
+            return true
+        }
+
+        override fun listNotifications(limit: Int): List<ActiveNotificationInfo> {
+            calls++
+            return listOf(
+                ActiveNotificationInfo(
+                    key = "0|com.chat|1|null|1000",
+                    packageName = "com.chat",
+                    title = "Alice",
+                    text = "Hey!",
+                    postTime = 1234L,
+                    canReply = true,
+                ),
+            ).take(limit)
+        }
+
+        override fun replyNotification(
+            key: String,
+            text: String,
+        ) {
+            calls++
+            lastReply = key to text
+        }
+
+        override fun dismissNotification(key: String) {
+            calls++
+            lastDismissed = key
+        }
+
+        override fun adbLogcat(
+            lines: Int,
+            filter: String?,
+        ): String {
+            calls++
+            lastLogcat = lines to filter
+            return "I/Demo: started"
+        }
+
+        override fun adbScreenshot(outputGuestPath: String): String {
+            calls++
+            return outputGuestPath
+        }
+
+        override fun adbInstallApk(apkGuestPath: String): String {
+            calls++
+            lastApk = apkGuestPath
+            return "Success"
+        }
+    }
+
+    private fun callBridge(
+        bridge: AndroidControlBridge,
+        op: String,
+        args: JSONObject = JSONObject(),
+        createdAtMs: Long = 1_000L,
+    ): JSONObject {
+        val pending = File(bridge.bridgeDir, "pending").apply { mkdirs() }
+        val reqFile = File(pending, "req-1.json")
+        reqFile.writeText(
+            JSONObject()
+                .put("op", op)
+                .put("args", args)
+                .put("createdAtMs", createdAtMs)
+                .toString(),
+        )
+        bridge.pollOnce()
+        assertFalse(reqFile.exists())
+        val responseFile = File(bridge.bridgeDir, "responses/req-1.json")
+        assertTrue(responseFile.isFile)
+        val response = JSONObject(responseFile.readText())
+        responseFile.delete()
+        return response
+    }
+
+    @Test
+    fun `when disabled every operation is rejected without invoking executor`() {
+        val executor = FakeExecutor()
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { false },
+                executor = executor,
+                clock = { 2_000L },
+            )
+
+        listOf("deviceInfo", "uiSnapshot", "listNotifications", "adbLogcat").forEach { op ->
+            val response = callBridge(bridge, op)
+            assertFalse(op, response.getBoolean("ok"))
+            assertEquals(AndroidControlBridge.DISABLED_ERROR, response.getString("error"))
+        }
+        assertEquals(0, executor.calls)
+    }
+
+    @Test
+    fun `when enabled phase 1 phase 2 and phase 3 operations execute cleanly`() {
+        val executor = FakeExecutor()
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { true },
+                executor = executor,
+                isApkInstallEnabled = { true },
+                clock = { 2_000L },
+            )
+
+        // Capabilities & Phase 1
+        val cap = callBridge(bridge, "capabilitiesStatus")
+        assertTrue(cap.getBoolean("ok"))
+        assertEquals(41234, cap.getJSONObject("data").getInt("adbPort"))
+
+        assertTrue(callBridge(bridge, "deviceInfo").getBoolean("ok"))
+        assertTrue(callBridge(bridge, "clipboardSet", JSONObject().put("text", "copied")).getBoolean("ok"))
+        assertEquals("copied", callBridge(bridge, "clipboardGet").getJSONObject("data").getString("text"))
+        assertEquals(1, callBridge(bridge, "listApps", JSONObject().put("query", "settings")).getJSONObject("data").getInt("count"))
+        assertTrue(callBridge(bridge, "launchApp", JSONObject().put("packageName", "com.android.settings")).getBoolean("ok"))
+        assertTrue(callBridge(bridge, "openUrl", JSONObject().put("url", "https://example.com")).getBoolean("ok"))
+        assertTrue(callBridge(bridge, "shareText", JSONObject().put("text", "hi").put("subject", "s")).getBoolean("ok"))
+        val notifRes = callBridge(bridge, "postNotification", JSONObject().put("title", "T").put("body", "B"))
+        assertEquals(41001, notifRes.getJSONObject("data").getInt("notificationId"))
+
+        // Phase 2: Accessibility & Notifications
+        val snap = callBridge(bridge, "uiSnapshot")
+        assertTrue(snap.getBoolean("ok"))
+        assertEquals("com.example.demo", snap.getJSONObject("data").getJSONObject("snapshot").getString("packageName"))
+
+        assertTrue(callBridge(bridge, "uiTap", JSONObject().put("text", "Continue")).getBoolean("ok"))
+        assertTrue(executor.lastTap!!.contains("Continue"))
+
+        assertTrue(
+            callBridge(
+                bridge,
+                "uiSwipe",
+                JSONObject().put("startX", 100).put("startY", 800).put("endX", 100).put("endY", 200),
+            ).getBoolean("ok"),
+        )
+        assertTrue(callBridge(bridge, "uiInputText", JSONObject().put("text", "hello")).getBoolean("ok"))
+        assertTrue(callBridge(bridge, "uiGlobalAction", JSONObject().put("action", "back")).getBoolean("ok"))
+        assertEquals("back", executor.lastGlobalAction)
+
+        val notifs = callBridge(bridge, "listNotifications")
+        assertEquals(1, notifs.getJSONObject("data").getInt("count"))
+        assertTrue(callBridge(bridge, "replyNotification", JSONObject().put("key", "k1").put("text", "ok")).getBoolean("ok"))
+        assertEquals("k1" to "ok", executor.lastReply)
+        assertTrue(callBridge(bridge, "dismissNotification", JSONObject().put("key", "k1")).getBoolean("ok"))
+        assertEquals("k1", executor.lastDismissed)
+
+        // Phase 3: Wireless ADB
+        val logcat = callBridge(bridge, "adbLogcat", JSONObject().put("lines", 50).put("filter", "Demo:I"))
+        assertTrue(logcat.getBoolean("ok"))
+        assertEquals(50 to "Demo:I", executor.lastLogcat)
+
+        val shot = callBridge(bridge, "adbScreenshot")
+        assertTrue(shot.getBoolean("ok"))
+        assertTrue(shot.getJSONObject("data").getString("path").startsWith("/workspace/.and-code/android-bridge/screenshots/"))
+
+        val apk = callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/app/build/outputs/apk/debug/app-debug.apk"))
+        assertTrue(apk.getBoolean("ok"))
+        assertEquals("/workspace/app/build/outputs/apk/debug/app-debug.apk", executor.lastApk)
+    }
+
+    @Test
+    fun `apk install is refused until the user turns it on`() {
+        val executor = FakeExecutor()
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { true },
+                executor = executor,
+                clock = { 2_000L },
+            )
+
+        val apk = callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/app-debug.apk"))
+        assertFalse(apk.getBoolean("ok"))
+        assertEquals(null, executor.lastApk)
+    }
+
+    @Test
+    fun `unsafe urls apk paths logcat filters and expired requests are rejected`() {
+        val executor = FakeExecutor()
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { true },
+                executor = executor,
+                isApkInstallEnabled = { true },
+                clock = { 200_000L },
+            )
+
+        val badUrl = callBridge(bridge, "openUrl", JSONObject().put("url", "file:///etc/passwd"), createdAtMs = 199_000L)
+        assertFalse(badUrl.getBoolean("ok"))
+        val traversalApk =
+            callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/../etc/evil.apk"), createdAtMs = 199_000L)
+        assertFalse(traversalApk.getBoolean("ok"))
+        val shellApk =
+            callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/a.apk;rm -rf /"), createdAtMs = 199_000L)
+        assertFalse(shellApk.getBoolean("ok"))
+        val badFilter = callBridge(bridge, "adbLogcat", JSONObject().put("filter", "Tag;id"), createdAtMs = 199_000L)
+        assertFalse(badFilter.getBoolean("ok"))
+        val flagFilter = callBridge(bridge, "adbLogcat", JSONObject().put("filter", "-c"), createdAtMs = 199_000L)
+        assertFalse(flagFilter.getBoolean("ok"))
+        val negCoord = callBridge(bridge, "uiTap", JSONObject().put("x", -10).put("y", 20), createdAtMs = 199_000L)
+        assertFalse(negCoord.getBoolean("ok"))
+        assertFalse(callBridge(bridge, "uiTap", JSONObject(), createdAtMs = 199_000L).getBoolean("ok"))
+        assertFalse(callBridge(bridge, "deviceInfo", createdAtMs = 1_000L).getBoolean("ok"))
+        assertEquals(0, executor.calls)
+    }
+
+    @Test
+    fun `symlinked pending directory outside bridge is ignored without deleting target files`() {
+        val outsideDir = folder.newFolder("outside")
+        val victim = File(outsideDir, "important.json").apply { writeText("""{"op":"deviceInfo"}""") }
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { false },
+                executor = FakeExecutor(),
+                clock = { 2_000L },
+            )
+        bridge.bridgeDir.mkdirs()
+        java.nio.file.Files.createSymbolicLink(
+            File(bridge.bridgeDir, "pending").toPath(),
+            outsideDir.toPath(),
+        )
+
+        bridge.pollOnce()
+        assertTrue(victim.exists())
+    }
+}

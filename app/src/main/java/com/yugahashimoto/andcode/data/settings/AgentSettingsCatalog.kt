@@ -376,6 +376,22 @@ object AgentSettingsCatalog {
                 protectedReason = PROTECTED_SECURITY,
             ),
             AgentSettingDescriptor(
+                key = "androidDeviceControlEnabled",
+                category = "security",
+                description = "Let agents invoke on-device Android operations through the and-code-android MCP server.",
+                type = AgentSettingType.BOOLEAN,
+                read = { it.androidDeviceControlEnabled },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
+                key = "androidApkInstallEnabled",
+                category = "security",
+                description = "Let agents install APKs on this device over Wireless Debugging (no on-device confirmation).",
+                type = AgentSettingType.BOOLEAN,
+                read = { it.androidApkInstallEnabled },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
                 key = "analyticsEnabled",
                 category = "security",
                 description = "Send anonymous usage analytics and crash reports.",

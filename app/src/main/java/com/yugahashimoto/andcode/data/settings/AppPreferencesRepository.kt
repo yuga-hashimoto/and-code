@@ -64,6 +64,9 @@ data class AppPreferences(
     /** Project actions for every project, as `.and-code/actions.json` text; see [SecureSettingsRepository.globalProjectActions]. */
     val globalProjectActions: String = "",
     val guestBrowserAgentControlEnabled: Boolean = false,
+    val androidDeviceControlEnabled: Boolean = false,
+    val androidApkInstallEnabled: Boolean = false,
+    val promptedMcpOptInIds: Set<String> = emptySet(),
     val localRuntimeIdleStopEnabled: Boolean = true,
     val autoArchiveStaleEnabled: Boolean = false,
     val autoArchiveStaleDays: Int = 30,
@@ -121,6 +124,9 @@ class AppPreferencesRepository(
                 agentInstructions = settings.agentInstructions,
                 globalProjectActions = settings.globalProjectActions,
                 guestBrowserAgentControlEnabled = settings.guestBrowserAgentControlEnabled,
+                androidDeviceControlEnabled = settings.androidDeviceControlEnabled,
+                androidApkInstallEnabled = settings.androidApkInstallEnabled,
+                promptedMcpOptInIds = settings.promptedMcpOptInIds,
                 localRuntimeIdleStopEnabled = settings.localRuntimeIdleStopEnabled,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
                 autoArchiveStaleDays = settings.autoArchiveStaleDays,
@@ -412,6 +418,26 @@ class AppPreferencesRepository(
     fun setGuestBrowserAgentControlEnabled(enabled: Boolean) {
         settings.guestBrowserAgentControlEnabled = enabled
         mutableState.update { it.copy(guestBrowserAgentControlEnabled = enabled) }
+    }
+
+    fun setAndroidDeviceControlEnabled(enabled: Boolean) {
+        settings.androidDeviceControlEnabled = enabled
+        mutableState.update { it.copy(androidDeviceControlEnabled = enabled) }
+    }
+
+    fun setAndroidApkInstallEnabled(enabled: Boolean) {
+        settings.androidApkInstallEnabled = enabled
+        mutableState.update { it.copy(androidApkInstallEnabled = enabled) }
+    }
+
+    fun markMcpOptInPrompted(mcpId: String) {
+        setPromptedMcpOptInIds(settings.promptedMcpOptInIds + mcpId)
+    }
+
+    fun setPromptedMcpOptInIds(ids: Set<String>) {
+        val copy = ids.toSet()
+        settings.promptedMcpOptInIds = copy
+        mutableState.update { it.copy(promptedMcpOptInIds = copy) }
     }
 
     fun setLocalRuntimeIdleStopEnabled(enabled: Boolean) {

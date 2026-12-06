@@ -1326,6 +1326,11 @@
     <string name="guest_browser_handoff_cancel">Cancel</string>
     <string name="guest_browser_agent_control_title">Let the agent control the Guest Browser</string>
     <string name="guest_browser_agent_control_subtitle">Exposes the browser to the in-app agent so it can click and type for you. Leave off unless you are handing it a task.</string>
+    <string name="android_device_control_title">Let the agent control this Android device</string>
+    <string name="android_device_control_subtitle">Enables the built-in and-code-android MCP server (device info, clipboard, app launch, UI automation via Accessibility, notifications, and Wireless ADB dev tools). Off by default.</string>
+    <string name="android_accessibility_service_label">AndCode Agent UI Control</string>
+    <string name="android_accessibility_service_description">Optional service used by the and-code-android MCP server to read screen layout and perform taps, swipes, or text input when Android device control is enabled in AndCode Settings.</string>
+    <string name="android_notification_listener_label">AndCode Agent Notification Access</string>
     <string name="guest_browser_webview_unavailable">The Guest Browser cannot start because the WebView on this device failed to load. Updating or re-enabling Android System WebView may fix this.</string>
     <string name="chat_preview_expand">Open in Guest Browser</string>
     <string name="chat_preview_close">Close preview</string>
@@ -1503,6 +1508,14 @@
     <string name="codex_collab_interrupt">Interrupt subagent</string>
     <string name="codex_collab_list">List subagents</string>
     <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="android_accessibility_settings_row">Android Accessibility settings (UI control)</string>
+    <string name="android_notification_access_settings_row">Android Notification access settings</string>
+    <string name="mcp_opt_in_enable">Turn on</string>
+    <string name="mcp_opt_in_keep_off">Keep off</string>
+    <string name="mcp_opt_in_android_title">Enable Android device control MCP?</string>
+    <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
+    <string name="android_apk_install_title">Allow APK install</string>
+    <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
     <string name="interrupted_run_title">A run was stopped</string>
     <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
     <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>

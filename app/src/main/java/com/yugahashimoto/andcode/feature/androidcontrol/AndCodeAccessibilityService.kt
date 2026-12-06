@@ -1,0 +1,323 @@
+package com.yugahashimoto.andcode.feature.androidcontrol
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Opt-in AccessibilityService that lets the `and-code-android` MCP server inspect the active
+ * screen and perform UI actions (tap, swipe, text input, global navigation) when the user has
+ * enabled both Android device control in AndCode Settings and this Accessibility Service in
+ * Android system settings.
+ */
+class AndCodeAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance.set(this)
+    }
+
+    override fun onInterrupt() {
+        // No-op: queries are driven on demand by AndroidControlBridge.
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // On-demand rootInActiveWindow queries avoid background CPU churn.
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        instance.compareAndSet(this, null)
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance.compareAndSet(this, null)
+    }
+
+    fun captureSnapshot(maxNodes: Int = AndroidUiTreeSerializer.DEFAULT_MAX_NODES): UiNodeSnapshot? {
+        ensureScreenAllowed()
+        val root = rootInActiveWindow ?: return null
+        return try {
+            val rawBudget = AtomicInteger(maxNodes.coerceIn(1, AndroidUiTreeSerializer.MAX_NODES_LIMIT) * RAW_NODE_BUDGET_MULTIPLIER)
+            toSnapshot(root, depth = 0, maxDepth = AndroidUiTreeSerializer.DEFAULT_MAX_DEPTH, remainingBudget = rawBudget)
+        } finally {
+            recycleCompat(root)
+        }
+    }
+
+    fun performTapAt(
+        x: Float,
+        y: Float,
+        durationMs: Long = DEFAULT_TAP_DURATION_MS,
+    ): Boolean {
+        ensureScreenAllowed()
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(MIN_GESTURE_MS, MAX_GESTURE_MS))
+        return dispatchBlocking(GestureDescription.Builder().addStroke(stroke).build())
+    }
+
+    fun performSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long = DEFAULT_SWIPE_DURATION_MS,
+    ): Boolean {
+        ensureScreenAllowed()
+        val path =
+            Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(MIN_GESTURE_MS, MAX_GESTURE_MS))
+        return dispatchBlocking(GestureDescription.Builder().addStroke(stroke).build())
+    }
+
+    fun clickNode(
+        text: String?,
+        contentDescription: String?,
+        resourceId: String?,
+    ): Boolean {
+        ensureScreenAllowed()
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val target = findNode(root, text, contentDescription, resourceId) ?: return false
+            try {
+                if (clickClickableAncestor(target)) return true
+                val rect = Rect()
+                target.getBoundsInScreen(rect)
+                val cx = rect.exactCenterX()
+                val cy = rect.exactCenterY()
+                if (rect.isEmpty || cx < 0f || cy < 0f) return false
+                performTapAt(cx, cy)
+            } finally {
+                if (target !== root) recycleCompat(target)
+            }
+        } finally {
+            recycleCompat(root)
+        }
+    }
+
+    fun inputText(
+        text: String,
+        resourceId: String?,
+        hintOrText: String?,
+    ): Boolean {
+        ensureScreenAllowed()
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val target =
+                if (!resourceId.isNullOrBlank() || !hintOrText.isNullOrBlank()) {
+                    findNode(root, hintOrText, hintOrText, resourceId)
+                } else {
+                    root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root)
+                } ?: return false
+            try {
+                if (target.isPassword || AndroidUiTreeSerializer.isPackageBlocked(target.packageName?.toString())) {
+                    return false
+                }
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+                target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                if (target !== root) recycleCompat(target)
+            }
+        } finally {
+            recycleCompat(root)
+        }
+    }
+
+    fun performGlobal(action: String): Boolean {
+        ensureScreenUnlocked()
+        val code =
+            when (action.lowercase()) {
+                "back" -> GLOBAL_ACTION_BACK
+                "home" -> GLOBAL_ACTION_HOME
+                "recents" -> GLOBAL_ACTION_RECENTS
+                "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+                "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+                else -> throw IllegalArgumentException(
+                    "unknown global action: $action (use back, home, recents, notifications, or quick_settings)",
+                )
+            }
+        return performGlobalAction(code)
+    }
+
+    private fun ensureScreenUnlocked() {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        check(keyguard?.isKeyguardLocked != true) { "UI access is blocked while the lock screen is active" }
+    }
+
+    private fun ensureScreenAllowed() {
+        ensureScreenUnlocked()
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString()
+        recycleCompat(root)
+        check(!AndroidUiTreeSerializer.isPackageBlocked(pkg)) {
+            "UI access is blocked for sensitive package: $pkg"
+        }
+    }
+
+    private fun clickClickableAncestor(target: AccessibilityNodeInfo): Boolean {
+        if (target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        var current = target.parent
+        while (current != null) {
+            val clicked = current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val next = if (clicked) null else current.parent
+            recycleCompat(current)
+            if (clicked) return true
+            current = next
+        }
+        return false
+    }
+
+    private fun dispatchBlocking(gesture: GestureDescription): Boolean {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "dispatchGesture cannot block on the main thread" }
+        val latch = CountDownLatch(1)
+        val completed = AtomicBoolean(false)
+        val dispatched =
+            dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        completed.set(true)
+                        latch.countDown()
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        completed.set(false)
+                        latch.countDown()
+                    }
+                },
+                null,
+            )
+        if (!dispatched) return false
+        latch.await(GESTURE_WAIT_SECONDS, TimeUnit.SECONDS)
+        return completed.get()
+    }
+
+    private fun toSnapshot(
+        node: AccessibilityNodeInfo,
+        depth: Int,
+        maxDepth: Int,
+        remainingBudget: AtomicInteger,
+    ): UiNodeSnapshot {
+        remainingBudget.decrementAndGet()
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        val children = mutableListOf<UiNodeSnapshot>()
+        if (depth < maxDepth && remainingBudget.get() > 0) {
+            for (i in 0 until node.childCount) {
+                if (remainingBudget.get() <= 0) break
+                val child = node.getChild(i) ?: continue
+                try {
+                    if (!AndroidUiTreeSerializer.isPackageBlocked(child.packageName?.toString())) {
+                        children.add(toSnapshot(child, depth + 1, maxDepth, remainingBudget))
+                    }
+                } finally {
+                    recycleCompat(child)
+                }
+            }
+        }
+        return UiNodeSnapshot(
+            className = node.className?.toString(),
+            packageName = node.packageName?.toString(),
+            text = if (node.isPassword) null else node.text?.toString(),
+            contentDescription = if (node.isPassword) null else node.contentDescription?.toString(),
+            resourceId = node.viewIdResourceName,
+            left = rect.left,
+            top = rect.top,
+            right = rect.right,
+            bottom = rect.bottom,
+            clickable = node.isClickable,
+            editable = node.isEditable,
+            scrollable = node.isScrollable,
+            checked = node.isChecked,
+            focused = node.isFocused,
+            isPassword = node.isPassword,
+            children = children,
+        )
+    }
+
+    private fun findNode(
+        node: AccessibilityNodeInfo,
+        text: String?,
+        contentDescription: String?,
+        resourceId: String?,
+    ): AccessibilityNodeInfo? {
+        if (AndroidUiTreeSerializer.isPackageBlocked(node.packageName?.toString())) return null
+        val idMatch =
+            !resourceId.isNullOrBlank() &&
+                node.viewIdResourceName?.endsWith(resourceId, ignoreCase = true) == true
+        // Never match text/contentDescription on password nodes to prevent character-oracle extraction.
+        val textMatch =
+            !node.isPassword &&
+                !text.isNullOrBlank() &&
+                node.text?.toString()?.contains(text, ignoreCase = true) == true
+        val descMatch =
+            !node.isPassword &&
+                !contentDescription.isNullOrBlank() &&
+                node.contentDescription?.toString()?.contains(contentDescription, ignoreCase = true) == true
+        if (idMatch || textMatch || descMatch) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findNode(child, text, contentDescription, resourceId)
+            if (found != null) {
+                if (found !== child) recycleCompat(child)
+                return found
+            }
+            recycleCompat(child)
+        }
+        return null
+    }
+
+    private fun findFirstEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (AndroidUiTreeSerializer.isPackageBlocked(node.packageName?.toString())) return null
+        if (node.isEditable && !node.isPassword) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findFirstEditable(child)
+            if (found != null) {
+                if (found !== child) recycleCompat(child)
+                return found
+            }
+            recycleCompat(child)
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun recycleCompat(node: AccessibilityNodeInfo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            runCatching { node.recycle() }
+        }
+    }
+
+    companion object {
+        private const val DEFAULT_TAP_DURATION_MS = 60L
+        private const val DEFAULT_SWIPE_DURATION_MS = 300L
+        private const val MIN_GESTURE_MS = 20L
+        private const val MAX_GESTURE_MS = 3_000L
+        private const val GESTURE_WAIT_SECONDS = 5L
+        private const val RAW_NODE_BUDGET_MULTIPLIER = 4
+
+        private val instance = AtomicReference<AndCodeAccessibilityService?>(null)
+
+        fun currentInstance(): AndCodeAccessibilityService? = instance.get()
+
+        fun isRunning(): Boolean = instance.get() != null
+    }
+}

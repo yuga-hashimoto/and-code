@@ -537,6 +537,7 @@ class LocalRuntimeInstaller(
         provisionBrowserMcp(rootfs)
         provisionScheduleMcp(rootfs)
         provisionSettingsMcp(rootfs)
+        provisionAndroidMcp(rootfs)
         require(suite.proot.isFile) { "PRoot launcher is unavailable" }
     }
 
@@ -554,6 +555,7 @@ class LocalRuntimeInstaller(
                 provisionBrowserMcp(rootfs)
                 provisionScheduleMcp(rootfs)
                 provisionSettingsMcp(rootfs)
+                provisionAndroidMcp(rootfs)
                 provisionClaudePermissionHook(rootfs)
             }
     }
@@ -576,6 +578,9 @@ class LocalRuntimeInstaller(
 
     private fun provisionSettingsMcp(rootfs: File) =
         provisionBuiltInMcp(rootfs, SETTINGS_MCP_NAME, SETTINGS_MCP_BIN, SETTINGS_MCP_TIMEOUT_MILLIS)
+
+    private fun provisionAndroidMcp(rootfs: File) =
+        provisionBuiltInMcp(rootfs, ANDROID_MCP_NAME, ANDROID_MCP_BIN, ANDROID_MCP_TIMEOUT_MILLIS)
 
     /**
      * Registers a built-in guest MCP server with every agent (OpenCode, Claude Code, Antigravity)
@@ -654,6 +659,7 @@ class LocalRuntimeInstaller(
             "andcode-browser-mcp.py" to "andcode-browser-mcp.py",
             "andcode-schedule-mcp.py" to "andcode-schedule-mcp.py",
             "andcode-settings-mcp.py" to "andcode-settings-mcp.py",
+            "andcode-android-mcp.py" to "andcode-android-mcp.py",
         ).forEach {
                 (assetName, scriptName) ->
             val scriptFile = File(binDir, scriptName)
@@ -689,6 +695,9 @@ class LocalRuntimeInstaller(
         private const val SETTINGS_MCP_NAME = "and-code-settings"
         private const val SETTINGS_MCP_BIN = "/usr/local/bin/andcode-settings-mcp.py"
         private const val SETTINGS_MCP_TIMEOUT_MILLIS = 120000
+        private const val ANDROID_MCP_NAME = "and-code-android"
+        private const val ANDROID_MCP_BIN = "/usr/local/bin/andcode-android-mcp.py"
+        private const val ANDROID_MCP_TIMEOUT_MILLIS = 120000
 
         /** Required by OpenCode and AndCode's built-in Git, MCP, and Android-device features. */
         val REQUIRED_RUNTIME_PACKAGES =
