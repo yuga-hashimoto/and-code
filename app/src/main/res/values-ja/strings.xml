@@ -903,6 +903,16 @@
     <string name="terminal_server_stopped">停止</string>
     <string name="cd_terminal_server_open">ポート %1$d で動いているアプリを開く</string>
     <string name="cd_terminal_server_stopped">ポート %1$d は停止しています</string>
+    <string name="cd_terminal_select">テキストを選択</string>
+    <string name="cd_terminal_select_done">テキスト選択を終了</string>
+    <string name="terminal_select_hint">コピーするテキストを選択</string>
+    <string name="cd_terminal_copy_all">出力をすべてコピー</string>
+    <string name="cd_terminal_paste">貼り付け</string>
+    <string name="terminal_line_copied">行をコピーしました</string>
+    <string name="terminal_output_copied">出力をコピーしました</string>
+    <string name="terminal_copied_last_lines">末尾の %1$d 行をコピーしました</string>
+    <string name="terminal_nothing_to_copy">コピーする出力がありません</string>
+    <string name="terminal_clipboard_empty">クリップボードは空です</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">エージェント</string>

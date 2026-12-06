@@ -936,6 +936,16 @@
     <string name="terminal_server_stopped">متوقف</string>
     <string name="cd_terminal_server_open">فتح التطبيق الذي يعمل على المنفذ %1$d</string>
     <string name="cd_terminal_server_stopped">المنفذ %1$d متوقف</string>
+    <string name="cd_terminal_select">تحديد النص</string>
+    <string name="cd_terminal_select_done">إنهاء تحديد النص</string>
+    <string name="terminal_select_hint">حدد النص للنسخ</string>
+    <string name="cd_terminal_copy_all">نسخ كل المخرجات</string>
+    <string name="cd_terminal_paste">لصق</string>
+    <string name="terminal_line_copied">تم نسخ السطر</string>
+    <string name="terminal_output_copied">تم نسخ المخرجات</string>
+    <string name="terminal_copied_last_lines">تم نسخ آخر %1$d سطر</string>
+    <string name="terminal_nothing_to_copy">لا يوجد ما يمكن نسخه</string>
+    <string name="terminal_clipboard_empty">الحافظة فارغة</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>

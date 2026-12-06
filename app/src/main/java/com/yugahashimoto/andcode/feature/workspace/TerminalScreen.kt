@@ -1,8 +1,10 @@
 package com.yugahashimoto.andcode.feature.workspace
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -29,9 +32,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -52,7 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,6 +90,7 @@ import com.yugahashimoto.andcode.feature.terminal.DevServerStatus
 import com.yugahashimoto.andcode.feature.terminal.StyledLine
 import com.yugahashimoto.andcode.feature.terminal.TerminalKey
 import com.yugahashimoto.andcode.feature.terminal.TerminalStyle
+import com.yugahashimoto.andcode.feature.terminal.TerminalTextCopy
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.launch
 
@@ -97,15 +109,21 @@ fun TerminalScreen(
     onInputChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onKey: (TerminalKey) -> Unit,
+    onPaste: (String) -> Unit,
     onRestart: () -> Unit,
     onClear: () -> Unit,
     /** Opens a server the shell started (its [DevServer.url]) in the in-app browser. */
     onOpenServer: (url: String) -> Unit,
 ) {
     val running = state.status == TerminalStatus.RUNNING
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     // Whoever types, presses a key or clears wants to see what happens next, wherever they had
     // scrolled to; only scrolling away by hand stops the view from following.
     var followOutput by remember { mutableStateOf(true) }
+    // Selection mode wraps the output in a SelectionContainer and freezes auto-follow so the user
+    // can drag system selection handles without new output pulling the list away.
+    var selectMode by remember { mutableStateOf(false) }
     // Paint TerminalBackground edge-to-edge first, then apply the safe-drawing insets (system bars,
     // display cutout and IME) once, so the toolbar clears the status bar and the key row + input
     // bar track the soft keyboard in one layout pass without exposing the window background.
@@ -118,8 +136,29 @@ fun TerminalScreen(
     ) {
         TerminalToolbar(
             state = state,
-            onRestart = onRestart,
+            selectMode = selectMode,
+            onToggleSelect = { selectMode = !selectMode },
+            onCopyAll = {
+                val copied = TerminalTextCopy.plainOutput(state.lines)
+                if (copied.text.isEmpty()) {
+                    Toast.makeText(context, R.string.terminal_nothing_to_copy, Toast.LENGTH_SHORT).show()
+                } else {
+                    clipboard.setText(AnnotatedString(copied.text))
+                    val message =
+                        if (copied.truncated) {
+                            context.getString(R.string.terminal_copied_last_lines, copied.lineCount)
+                        } else {
+                            context.getString(R.string.terminal_output_copied)
+                        }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRestart = {
+                selectMode = false
+                onRestart()
+            },
             onClear = {
+                selectMode = false
                 followOutput = true
                 onClear()
             },
@@ -128,15 +167,36 @@ fun TerminalScreen(
         TerminalOutput(
             state = state,
             followOutput = followOutput,
+            selectMode = selectMode,
             onFollowOutputChange = { followOutput = it },
+            onCopyLine = { line ->
+                val text = TerminalTextCopy.plainLine(line)
+                if (text.isNotEmpty()) {
+                    clipboard.setText(AnnotatedString(text))
+                    Toast.makeText(context, R.string.terminal_line_copied, Toast.LENGTH_SHORT).show()
+                }
+            },
             onOpen = onOpen,
             modifier = Modifier.weight(1f),
         )
         TerminalKeyRow(
             enabled = running,
             onKey = {
+                selectMode = false
                 followOutput = true
                 onKey(it)
+            },
+            onPaste = {
+                // Read the clipboard only when the user taps Paste: polling it on recomposition
+                // would trigger Android 12+'s clipboard-access toast on every frame.
+                val text = clipboard.getText()?.text.orEmpty()
+                if (text.isEmpty()) {
+                    Toast.makeText(context, R.string.terminal_clipboard_empty, Toast.LENGTH_SHORT).show()
+                } else {
+                    selectMode = false
+                    followOutput = true
+                    onPaste(text)
+                }
             },
         )
         TerminalInput(
@@ -144,6 +204,7 @@ fun TerminalScreen(
             enabled = running,
             onValueChange = onInputChange,
             onSubmit = {
+                selectMode = false
                 followOutput = true
                 onSubmit()
             },
@@ -154,13 +215,16 @@ fun TerminalScreen(
 @Composable
 private fun TerminalToolbar(
     state: TerminalUiState,
+    selectMode: Boolean,
+    onToggleSelect: () -> Unit,
+    onCopyAll: () -> Unit,
     onRestart: () -> Unit,
     onClear: () -> Unit,
 ) {
     val message =
         when (state.status) {
             TerminalStatus.IDLE, TerminalStatus.STARTING -> stringResource(R.string.terminal_starting)
-            TerminalStatus.RUNNING -> null
+            TerminalStatus.RUNNING -> if (selectMode) stringResource(R.string.terminal_select_hint) else null
             TerminalStatus.EXITED -> stringResource(R.string.terminal_session_ended, state.exitCode ?: 0)
             TerminalStatus.FAILED ->
                 when (state.failure) {
@@ -168,6 +232,12 @@ private fun TerminalToolbar(
                     TerminalFailure.START_FAILED, null ->
                         listOfNotNull(stringResource(R.string.terminal_start_failed), state.failureDetail).joinToString(" ")
                 }
+        }
+    val messageColor =
+        when {
+            state.status == TerminalStatus.FAILED -> ErrorColor
+            state.status == TerminalStatus.RUNNING && selectMode -> AccentColor
+            else -> SystemColor
         }
     val canRestart = state.status == TerminalStatus.EXITED || state.status == TerminalStatus.FAILED
     Row(
@@ -180,7 +250,7 @@ private fun TerminalToolbar(
         Text(
             text = message.orEmpty(),
             modifier = Modifier.weight(1f),
-            color = if (state.status == TerminalStatus.FAILED) ErrorColor else SystemColor,
+            color = messageColor,
             style = OutputTextStyle,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -189,6 +259,20 @@ private fun TerminalToolbar(
             TextButton(onClick = onRestart) {
                 Text(stringResource(R.string.terminal_restart), color = AccentColor)
             }
+        }
+        IconButton(onClick = onToggleSelect) {
+            Icon(
+                Icons.Default.SelectAll,
+                contentDescription = stringResource(if (selectMode) R.string.cd_terminal_select_done else R.string.cd_terminal_select),
+                tint = if (selectMode) AccentColor else Color.White.copy(alpha = 0.7f),
+            )
+        }
+        IconButton(onClick = onCopyAll) {
+            Icon(
+                Icons.Default.ContentCopy,
+                contentDescription = stringResource(R.string.cd_terminal_copy_all),
+                tint = Color.White.copy(alpha = 0.7f),
+            )
         }
         IconButton(onClick = onClear) {
             Icon(
@@ -259,7 +343,9 @@ private fun TerminalServerChip(
 private fun TerminalOutput(
     state: TerminalUiState,
     followOutput: Boolean,
+    selectMode: Boolean,
     onFollowOutputChange: (Boolean) -> Unit,
+    onCopyLine: (StyledLine) -> Unit,
     onOpen: (columns: Int, rows: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -296,8 +382,8 @@ private fun TerminalOutput(
             }
         }
     }
-    LaunchedEffect(state.lines, viewportHeightPx, followOutput) {
-        if (followOutput && state.lines.isNotEmpty()) listState.scrollToItem(state.lines.lastIndex)
+    LaunchedEffect(state.lines, viewportHeightPx, followOutput, selectMode) {
+        if (followOutput && !selectMode && state.lines.isNotEmpty()) listState.scrollToItem(state.lines.lastIndex)
     }
 
     Box(
@@ -317,21 +403,71 @@ private fun TerminalOutput(
                     }
                 },
     ) {
-        val cursorRow = state.cursorRow.takeIf { state.status == TerminalStatus.RUNNING }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = OutputPadding),
-            state = listState,
-        ) {
-            itemsIndexed(state.lines) { index, line ->
+        val cursorRow = state.cursorRow.takeIf { state.status == TerminalStatus.RUNNING && !selectMode }
+        if (selectMode) {
+            // SelectionContainer is only mounted in select mode so normal scrolling and long-press
+            // line copy keep working uninterrupted. The output is one Text rather than one per row:
+            // Compose joins the text of separate selectables without line breaks, so a multi-row
+            // selection would copy as a single line, and rows scrolled out of a LazyColumn would
+            // drop out of the selection. The text is plain (no styling, no cursor cell) and capped
+            // like "Copy all", so system Copy produces clean text.
+            // Captured once on entering select mode: output that keeps arriving must not shift or
+            // clear a selection being made. Leaving and re-entering select mode takes a fresh copy.
+            val plain = remember { TerminalTextCopy.plainOutput(state.lines).text }
+            val scrollState = rememberScrollState()
+            LaunchedEffect(Unit) { scrollState.scrollTo(scrollState.maxValue) }
+            SelectionContainer(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = OutputPadding),
+            ) {
                 Text(
-                    text = line.toAnnotatedString(cursorColumn = state.cursorColumn.takeIf { index == cursorRow }),
+                    text = plain,
                     style = OutputTextStyle,
                     color = OutputColor,
                     softWrap = false,
-                    maxLines = 1,
                     overflow = TextOverflow.Clip,
                 )
             }
+        } else {
+            TerminalOutputList(
+                lines = state.lines,
+                listState = listState,
+                cursorRow = cursorRow,
+                cursorColumn = state.cursorColumn,
+                onCopyLine = onCopyLine,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TerminalOutputList(
+    lines: List<StyledLine>,
+    listState: LazyListState,
+    cursorRow: Int?,
+    cursorColumn: Int,
+    onCopyLine: (StyledLine) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = OutputPadding),
+        state = listState,
+    ) {
+        itemsIndexed(lines) { index, line ->
+            Text(
+                text = line.toAnnotatedString(cursorColumn = cursorColumn.takeIf { index == cursorRow }),
+                modifier =
+                    Modifier.pointerInput(line) {
+                        detectTapGestures(onLongPress = { onCopyLine(line) })
+                    },
+                style = OutputTextStyle,
+                color = OutputColor,
+                softWrap = false,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+            )
         }
     }
 }
@@ -357,11 +493,12 @@ internal fun terminalGridSize(
 private fun TerminalKeyRow(
     enabled: Boolean,
     onKey: (TerminalKey) -> Unit,
+    onPaste: () -> Unit,
 ) {
     // Shared out evenly rather than scrolled: Ctrl+C is the key that matters most, and it must never
     // be one swipe away from where the arrows are. "Esc" and "Tab" are key caps, not words - they read
     // the same in every language - so, like "^C", they are not translated; the keys that are drawn as
-    // symbols get a spoken description.
+    // symbols get a spoken description. Paste uses an icon so 9 keys still fit on narrow screens.
     Row(
         modifier =
             Modifier
@@ -376,6 +513,19 @@ private fun TerminalKeyRow(
         TerminalKeyButton("↑", R.string.cd_terminal_key_up, enabled) { onKey(TerminalKey.UP) }
         TerminalKeyButton("↓", R.string.cd_terminal_key_down, enabled) { onKey(TerminalKey.DOWN) }
         TerminalKeyButton("→", R.string.cd_terminal_key_right, enabled) { onKey(TerminalKey.RIGHT) }
+        TextButton(
+            onClick = onPaste,
+            enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(
+                Icons.Default.ContentPaste,
+                contentDescription = stringResource(R.string.cd_terminal_paste),
+                modifier = Modifier.size(18.dp),
+                tint = if (enabled) AccentColor else AccentColor.copy(alpha = 0.4f),
+            )
+        }
     }
 }
 

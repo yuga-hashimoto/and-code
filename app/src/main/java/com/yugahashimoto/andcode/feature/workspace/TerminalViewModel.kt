@@ -437,6 +437,38 @@ class TerminalViewModel(
         running.write(key.sequence)
     }
 
+    /**
+     * Sends clipboard [text] directly to the running program without pressing Enter.
+     *
+     * When the program has enabled bracketed paste (`CSI ?2004h`), the text is wrapped in
+     * `ESC[200~` .. `ESC[201~`, with `\r\n` normalised to `\n` and every ESC character removed
+     * (as xterm does), so clipboard text can neither end the paste early - not even with nested
+     * delimiters that a single removal pass would reassemble - nor inject other control sequences.
+     * Otherwise line endings are normalised to `\r`, matching what a pty expects for Enter; like
+     * xterm, other control characters are then passed through as typed.
+     */
+    fun paste(text: String) {
+        if (text.isEmpty()) return
+        val running = runningSession() ?: return
+        val typed = _state.value.currentInput
+        if (typed.isNotEmpty()) {
+            running.write(typed)
+            _state.update { it.copy(currentInput = "") }
+        }
+        val bracketed = synchronized(lock) { emulator?.bracketedPaste == true }
+        val payload =
+            if (bracketed) {
+                val safe =
+                    text
+                        .replace("\r\n", "\n")
+                        .replace(ESC, "")
+                "$BRACKETED_PASTE_START$safe$BRACKETED_PASTE_END"
+            } else {
+                text.replace("\r\n", ENTER).replace("\n", ENTER)
+            }
+        running.write(payload)
+    }
+
     /** Empties what is drawn. The shell is untouched and keeps printing below. */
     fun clear() {
         publish { this.clear() }
@@ -473,6 +505,9 @@ class TerminalViewModel(
         private const val TAG = "TerminalViewModel"
         private const val TERMINAL_LEASE_TAG = "terminal"
         private const val ENTER = "\r"
+        private const val BRACKETED_PASTE_START = "\u001b[200~"
+        private const val BRACKETED_PASTE_END = "\u001b[201~"
+        private const val ESC = "\u001b"
     }
 }
 

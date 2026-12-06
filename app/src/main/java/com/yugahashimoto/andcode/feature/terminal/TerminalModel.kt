@@ -36,6 +36,8 @@ data class TerminalSnapshot(
     val cursorColumn: Int,
     /** Moves whenever the screen may have changed, so equal revisions mean equal snapshots. */
     val revision: Long,
+    /** Whether the running program has enabled bracketed paste (`CSI ?2004h`). */
+    val bracketedPaste: Boolean = false,
 )
 
 /**
