@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +89,7 @@ import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.Radius
 import com.yugahashimoto.andcode.ui.theme.Spacing
+import kotlin.math.ceil
 
 data class CommitInfo(
     val hash: String,
@@ -131,7 +134,7 @@ fun WorkspaceExplorerScreen(
             stringResource(R.string.tab_pr),
         )
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (workspaceDeck.size > 1) {
             WorkspaceDeckRow(workspaceDeck, state.workspace.name)
         }
@@ -461,6 +464,7 @@ private fun FileRow(
 ) {
     val isDirectory = node.type == "directory"
     val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val borderWidth = 1.dp
     val shape =
         RoundedCornerShape(
             topStart = if (first) Radius.lg else 0.dp,
@@ -470,10 +474,24 @@ private fun FileRow(
         )
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                // Each row draws its own outline, so two neighbours' borders would make the line
+                // between them twice as thick as the card's edge. Every row but the last gives
+                // back the height of its bottom border; the next row starts on that line, covers
+                // it with its own background and draws its top border there instead. This relies
+                // on the list drawing later rows over earlier ones (no reverseLayout or zIndex).
+                // The border is drawn ceil(width) pixels wide, so the overlap is rounded the same
+                // way: rounding to the nearest pixel leaves a thicker line at some densities.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val overlap = if (last) 0 else ceil(borderWidth.toPx()).toInt()
+                    layout(placeable.width, (placeable.height - overlap).coerceAtLeast(0)) { placeable.place(0, 0) }
+                },
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, outline),
+        border = BorderStroke(borderWidth, outline),
     ) {
         Row(
             // At least the 48 dp a clickable Surface reserves: shorter content leaves the row's

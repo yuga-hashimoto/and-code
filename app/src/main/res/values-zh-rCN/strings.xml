@@ -57,12 +57,24 @@
     <string name="tool_input_label">输入</string>
     <string name="tool_output_label">输出</string>
     <string name="tool_output_truncated">…输出已截断</string>
-    <string name="activity_summary_commands">执行了 %1$d 条命令</string>
-    <string name="activity_summary_reads">读取了 %1$d 个文件</string>
-    <string name="activity_summary_edits">编辑了 %1$d 个文件</string>
-    <string name="activity_summary_subagents">运行了 %1$d 个子代理</string>
-    <string name="activity_summary_tools">使用了 %1$d 个工具</string>
-    <string name="activity_summary_reasoning">思考 %1$d 次</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="other">执行了 %1$d 条命令</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="other">读取了 %1$d 个文件</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="other">编辑了 %1$d 个文件</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="other">运行了 %1$d 个子代理</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="other">使用了 %1$d 个工具</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="other">思考 %1$d 次</item>
+    </plurals>
     <string name="activity_summary_separator">、</string>
     <string name="activity_details_title">执行内容</string>
     <string name="activity_details_open">显示执行详情</string>
@@ -131,6 +143,7 @@
     <string name="notification_complete_title">运行已完成</string>
     <string name="notification_complete_body">聊天 %1$s 处于空闲状态</string>
     <string name="permission_chat_confirmation">此对话正在等待你的批准。请选择允许该智能体执行的操作：</string>
+    <string name="permission_show_all">显示全部</string>
     <string name="permission_response_failed">该智能体无法应用此权限响应。</string>
     <string name="notification_error_title">运行错误</string>
     <string name="notification_error_body">会话失败</string>
@@ -482,6 +495,10 @@
     <string name="drawer_time_days_ago">%1$d 天前</string>
 
     <string name="chat_home_title">聊天</string>
+    <string name="chat_status_needs_approval">等待批准</string>
+    <string name="chat_status_running">运行中</string>
+    <string name="chat_status_connected">已连接</string>
+    <string name="chat_status_disconnected">未连接</string>
     <string name="chat_build_headline">使用 OpenCode 构建</string>
     <string name="chat_build_subtitle">随便问什么——一起实现、修复和审查代码。</string>
     <string name="chat_message_placeholder">发送消息…</string>
@@ -837,7 +854,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -924,6 +940,8 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">已复制</string>
+    <string name="tool_copy_block">复制%1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
@@ -1426,4 +1444,20 @@
     <string name="archive_restore_failed">未恢复 (%1$d)：%2$s</string>
     <string name="archive_delete_failed">未删除 (%1$d)：%2$s</string>
     <string name="archive_reason_unsupported">该代理或服务器版本不支持此操作</string>
+    <string name="codex_subagent_unnamed">子代理</string>
+    <string name="codex_subagent_state_started">已启动</string>
+    <string name="codex_subagent_state_finished">已完成</string>
+    <string name="codex_subagent_state_failed">失败</string>
+    <string name="codex_subagent_open_chat">打开对话</string>
+    <string name="codex_subagent_readonly_notice">子代理对话记录为只读</string>
+    <string name="codex_collab_spawn">启动子代理</string>
+    <string name="codex_collab_send_input">发送输入</string>
+    <string name="codex_collab_send_message">发送消息</string>
+    <string name="codex_collab_followup_task">继续任务</string>
+    <string name="codex_collab_resume">恢复子代理</string>
+    <string name="codex_collab_wait">等待子代理</string>
+    <string name="codex_collab_close">关闭子代理</string>
+    <string name="codex_collab_interrupt">中断子代理</string>
+    <string name="codex_collab_list">列出子代理</string>
+    <string name="codex_collab_action_fallback">子代理操作</string>
 </resources>

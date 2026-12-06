@@ -48,7 +48,7 @@ class RuntimeNotificationHelper(private val context: Context) {
         val allowAlways = permissionActionIntent(request, runtimeId, PermissionResponse.ALWAYS, remember = true)
         val reject = permissionActionIntent(request, runtimeId, PermissionResponse.REJECT, remember = false)
 
-        val notification =
+        val builder =
             NotificationCompat.Builder(context, CHANNEL_APPROVALS)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(
@@ -73,9 +73,9 @@ class RuntimeNotificationHelper(private val context: Context) {
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .addAction(0, context.getString(R.string.allow_once), allowOnce)
-                .addAction(0, context.getString(R.string.always_allow), allowAlways)
-                .addAction(0, context.getString(R.string.reject), reject)
-                .build()
+        // As on the approval card: offered only when the answer can keep something.
+        if (request.canAlwaysAllow) builder.addAction(0, context.getString(R.string.always_allow), allowAlways)
+        val notification = builder.addAction(0, context.getString(R.string.reject), reject).build()
 
         safeNotify(permissionNotificationId(request.id), notification)
     }

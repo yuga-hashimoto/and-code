@@ -57,12 +57,42 @@
     <string name="tool_input_label">Ввод</string>
     <string name="tool_output_label">Вывод</string>
     <string name="tool_output_truncated">…вывод обрезан</string>
-    <string name="activity_summary_commands">Выполнено команд: %1$d</string>
-    <string name="activity_summary_reads">Прочитано файлов: %1$d</string>
-    <string name="activity_summary_edits">Изменено файлов: %1$d</string>
-    <string name="activity_summary_subagents">Запущено субагентов: %1$d</string>
-    <string name="activity_summary_tools">Использовано инструментов: %1$d</string>
-    <string name="activity_summary_reasoning">Размышлений: %1$d</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Выполнено команд: %1$d</item>
+        <item quantity="few">Выполнено команд: %1$d</item>
+        <item quantity="many">Выполнено команд: %1$d</item>
+        <item quantity="other">Выполнено команд: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Прочитано файлов: %1$d</item>
+        <item quantity="few">Прочитано файлов: %1$d</item>
+        <item quantity="many">Прочитано файлов: %1$d</item>
+        <item quantity="other">Прочитано файлов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Изменено файлов: %1$d</item>
+        <item quantity="few">Изменено файлов: %1$d</item>
+        <item quantity="many">Изменено файлов: %1$d</item>
+        <item quantity="other">Изменено файлов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Запущено субагентов: %1$d</item>
+        <item quantity="few">Запущено субагентов: %1$d</item>
+        <item quantity="many">Запущено субагентов: %1$d</item>
+        <item quantity="other">Запущено субагентов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Использовано инструментов: %1$d</item>
+        <item quantity="few">Использовано инструментов: %1$d</item>
+        <item quantity="many">Использовано инструментов: %1$d</item>
+        <item quantity="other">Использовано инструментов: %1$d</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">Размышлений: %1$d</item>
+        <item quantity="few">Размышлений: %1$d</item>
+        <item quantity="many">Размышлений: %1$d</item>
+        <item quantity="other">Размышлений: %1$d</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Действия</string>
     <string name="activity_details_open">Показать подробности действий</string>
@@ -131,6 +161,7 @@
     <string name="notification_complete_title">Выполнение завершено</string>
     <string name="notification_complete_body">Чат %1$s бездействует</string>
     <string name="permission_chat_confirmation">Этот чат ожидает вашего подтверждения. Выберите, что разрешено агенту:</string>
+    <string name="permission_show_all">Показать полностью</string>
     <string name="permission_response_failed">Агент не смог применить этот ответ о разрешении.</string>
     <string name="notification_error_title">Ошибка выполнения</string>
     <string name="notification_error_body">Сессия завершилась с ошибкой</string>
@@ -488,6 +519,10 @@
     <string name="drawer_time_days_ago">%1$d дн. назад</string>
 
     <string name="chat_home_title">Чат</string>
+    <string name="chat_status_needs_approval">Ожидание подтверждения</string>
+    <string name="chat_status_running">Выполняется</string>
+    <string name="chat_status_connected">Подключено</string>
+    <string name="chat_status_disconnected">Не подключено</string>
     <string name="chat_build_headline">Создавайте с OpenCode</string>
     <string name="chat_build_subtitle">Спрашивайте о чём угодно — реализуйте, исправляйте и проверяйте код вместе.</string>
     <string name="chat_message_placeholder">Написать сообщение…</string>
@@ -846,7 +881,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -933,6 +967,8 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">Скопировано</string>
+    <string name="tool_copy_block">Скопировать %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
@@ -1459,4 +1495,20 @@
     <string name="archive_restore_failed">Не восстановлено (%1$d): %2$s</string>
     <string name="archive_delete_failed">Не удалено (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">эта версия агента или сервера этого не поддерживает</string>
+    <string name="codex_subagent_unnamed">Субагент</string>
+    <string name="codex_subagent_state_started">Запущен</string>
+    <string name="codex_subagent_state_finished">Завершён</string>
+    <string name="codex_subagent_state_failed">Ошибка</string>
+    <string name="codex_subagent_open_chat">Открыть чат</string>
+    <string name="codex_subagent_readonly_notice">История субагента доступна только для чтения</string>
+    <string name="codex_collab_spawn">Запустить субагента</string>
+    <string name="codex_collab_send_input">Отправить ввод</string>
+    <string name="codex_collab_send_message">Отправить сообщение</string>
+    <string name="codex_collab_followup_task">Продолжить задачу</string>
+    <string name="codex_collab_resume">Возобновить субагента</string>
+    <string name="codex_collab_wait">Ожидать субагентов</string>
+    <string name="codex_collab_close">Закрыть субагента</string>
+    <string name="codex_collab_interrupt">Прервать субагента</string>
+    <string name="codex_collab_list">Список субагентов</string>
+    <string name="codex_collab_action_fallback">Действие субагента</string>
 </resources>

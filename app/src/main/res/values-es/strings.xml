@@ -57,12 +57,36 @@
     <string name="tool_input_label">Entrada</string>
     <string name="tool_output_label">Salida</string>
     <string name="tool_output_truncated">…salida truncada</string>
-    <string name="activity_summary_commands">Se ejecutaron %1$d comando(s)</string>
-    <string name="activity_summary_reads">Se leyeron %1$d archivo(s)</string>
-    <string name="activity_summary_edits">Se editaron %1$d archivo(s)</string>
-    <string name="activity_summary_subagents">Se ejecutaron %1$d subagente(s)</string>
-    <string name="activity_summary_tools">Se usaron %1$d herramienta(s)</string>
-    <string name="activity_summary_reasoning">%1$d razonamiento(s)</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Se ejecutó %1$d comando</item>
+        <item quantity="many">Se ejecutaron %1$d comandos</item>
+        <item quantity="other">Se ejecutaron %1$d comandos</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Se leyó %1$d archivo</item>
+        <item quantity="many">Se leyeron %1$d archivos</item>
+        <item quantity="other">Se leyeron %1$d archivos</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Se editó %1$d archivo</item>
+        <item quantity="many">Se editaron %1$d archivos</item>
+        <item quantity="other">Se editaron %1$d archivos</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Se ejecutó %1$d subagente</item>
+        <item quantity="many">Se ejecutaron %1$d subagentes</item>
+        <item quantity="other">Se ejecutaron %1$d subagentes</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Se usó %1$d herramienta</item>
+        <item quantity="many">Se usaron %1$d herramientas</item>
+        <item quantity="other">Se usaron %1$d herramientas</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">%1$d razonamiento</item>
+        <item quantity="many">%1$d razonamientos</item>
+        <item quantity="other">%1$d razonamientos</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Actividad</string>
     <string name="activity_details_open">Mostrar detalles de la actividad</string>
@@ -131,6 +155,7 @@
     <string name="notification_complete_title">Ejecución finalizada</string>
     <string name="notification_complete_body">El chat %1$s está inactivo</string>
     <string name="permission_chat_confirmation">Este chat espera su aprobación. Elija qué puede hacer el agente:</string>
+    <string name="permission_show_all">Mostrar todo</string>
     <string name="permission_response_failed">El agente no pudo aplicar esa respuesta de permiso.</string>
     <string name="notification_error_title">Error de ejecución</string>
     <string name="notification_error_body">Una sesión falló</string>
@@ -486,6 +511,10 @@
     <string name="drawer_time_days_ago">Hace %1$d días</string>
 
     <string name="chat_home_title">Chat</string>
+    <string name="chat_status_needs_approval">Esperando aprobación</string>
+    <string name="chat_status_running">En ejecución</string>
+    <string name="chat_status_connected">Conectado</string>
+    <string name="chat_status_disconnected">No conectado</string>
     <string name="chat_build_headline">Construye con OpenCode</string>
     <string name="chat_build_subtitle">Pregunta lo que sea — implementa, corrige y revisa código juntos.</string>
     <string name="chat_message_placeholder">Enviar un mensaje…</string>
@@ -843,7 +872,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -930,6 +958,8 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">Copiado</string>
+    <string name="tool_copy_block">Copiar %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
@@ -1448,4 +1478,20 @@
     <string name="archive_restore_failed">No restaurados (%1$d): %2$s</string>
     <string name="archive_delete_failed">No eliminados (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">esta versión del agente o del servidor no lo permite</string>
+    <string name="codex_subagent_unnamed">Subagente</string>
+    <string name="codex_subagent_state_started">Iniciado</string>
+    <string name="codex_subagent_state_finished">Finalizado</string>
+    <string name="codex_subagent_state_failed">Error</string>
+    <string name="codex_subagent_open_chat">Abrir chat</string>
+    <string name="codex_subagent_readonly_notice">El historial del subagente es de solo lectura</string>
+    <string name="codex_collab_spawn">Iniciar subagente</string>
+    <string name="codex_collab_send_input">Enviar entrada</string>
+    <string name="codex_collab_send_message">Enviar mensaje</string>
+    <string name="codex_collab_followup_task">Continuar tarea</string>
+    <string name="codex_collab_resume">Reanudar subagente</string>
+    <string name="codex_collab_wait">Esperar a los subagentes</string>
+    <string name="codex_collab_close">Cerrar subagente</string>
+    <string name="codex_collab_interrupt">Interrumpir subagente</string>
+    <string name="codex_collab_list">Listar subagentes</string>
+    <string name="codex_collab_action_fallback">Acción de subagente</string>
 </resources>

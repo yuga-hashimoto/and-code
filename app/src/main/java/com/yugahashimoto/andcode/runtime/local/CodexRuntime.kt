@@ -796,8 +796,12 @@ class CodexRuntime(
         val updatedAt = (thread["updatedAt"] as? JsonPrimitive)?.longOrNullCompat()?.times(1000) ?: createdAt
         return OpenCodeSession(
             id = id,
+            parentId = thread.string("parentThreadId")?.takeIf(String::isNotBlank),
             directory = thread.string("cwd"),
-            title = thread.string("preview")?.takeIf(String::isNotBlank) ?: DEFAULT_TITLE,
+            title =
+                thread.string("preview")?.takeIf(String::isNotBlank)
+                    ?: thread.string("agentNickname")?.takeIf(String::isNotBlank)
+                    ?: DEFAULT_TITLE,
             time = OpenCodeTime(createdAt, updatedAt),
         )
     }

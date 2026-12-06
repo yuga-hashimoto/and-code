@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.system.Os
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -10,11 +11,22 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
+/**
+ * POSIX mode `01777` (`rwxrwxrwt`): world-readable, world-writable, world-executable with the
+ * sticky bit set.
+ *
+ * Java's [File] permission API cannot set the sticky bit and previously left the guest `/tmp` at
+ * `0733`, causing tools such as Claude Code to warn that `/tmp` is world-writable without the
+ * sticky bit and disable cross-session messaging.
+ */
+internal const val GUEST_TMP_DIR_MODE = 0b1_111_111_111
+
 internal fun activateRuntimeEnvironment(
     active: File,
     staging: File,
     rollback: File,
     moveDirectory: (File, File) -> Unit = ::moveRuntimeDirectory,
+    chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
     finalizeActivation: (File) -> Unit,
 ) {
     require(staging.isDirectory) { "Runtime staging environment is missing" }
@@ -31,6 +43,7 @@ internal fun activateRuntimeEnvironment(
         }
         moveDirectory(staging, active)
         stagingActivated = true
+        ensureEnvironmentGuestTmpDirectories(active, chmod)
         finalizeActivation(active)
         deleteRecursivelyRequired(rollback)
     } catch (error: Throwable) {
@@ -46,6 +59,50 @@ internal fun activateRuntimeEnvironment(
         }
         throw error
     }
+}
+
+/**
+ * Ensures every guest rootfs present inside [environment] (`rootfs` and optional
+ * `antigravity-rootfs`) has a `/tmp` directory with mode [GUEST_TMP_DIR_MODE] (`01777`).
+ *
+ * Called both during activation and when opening an already-installed environment so existing
+ * installs created before the sticky bit fix are upgraded in place.
+ */
+internal fun ensureEnvironmentGuestTmpDirectories(
+    environment: File,
+    chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
+) {
+    if (!environment.isDirectory) return
+    listOf(File(environment, "rootfs"), File(environment, "antigravity-rootfs"))
+        .filter(File::isDirectory)
+        .forEach { rootfs -> ensureGuestTmpDirectory(rootfs, chmod) }
+}
+
+/**
+ * Creates `tmp` inside [rootfs] if missing and applies POSIX mode [GUEST_TMP_DIR_MODE] (`01777`).
+ *
+ * Uses [chmod] (defaulting to [android.system.Os.chmod]) so the sticky bit is set. Failures such
+ * as `ErrnoException` on restricted filesystems or `LinkageError` / unstubbed Android framework
+ * errors in JVM unit tests are caught and fall back to Java's [File] permission methods.
+ */
+internal fun ensureGuestTmpDirectory(
+    rootfs: File,
+    chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
+) {
+    val tmpDir = File(rootfs, "tmp").apply { mkdirs() }
+    val applied = runCatching { chmod(tmpDir, GUEST_TMP_DIR_MODE) }.isSuccess
+    if (!applied) {
+        tmpDir.setReadable(true, false)
+        tmpDir.setWritable(true, false)
+        tmpDir.setExecutable(true, false)
+    }
+}
+
+internal fun chmodWithAndroidOs(
+    path: File,
+    mode: Int,
+) {
+    Os.chmod(path.absolutePath, mode)
 }
 
 /**

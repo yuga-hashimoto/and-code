@@ -57,12 +57,30 @@
     <string name="tool_input_label">Input</string>
     <string name="tool_output_label">Output</string>
     <string name="tool_output_truncated">…output truncated</string>
-    <string name="activity_summary_commands">Ran %1$d command(s)</string>
-    <string name="activity_summary_reads">Read %1$d file(s)</string>
-    <string name="activity_summary_edits">Edited %1$d file(s)</string>
-    <string name="activity_summary_subagents">Ran %1$d subagent(s)</string>
-    <string name="activity_summary_tools">Used %1$d tool(s)</string>
-    <string name="activity_summary_reasoning">Thought %1$d time(s)</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Ran %1$d command</item>
+        <item quantity="other">Ran %1$d commands</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Read %1$d file</item>
+        <item quantity="other">Read %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Edited %1$d file</item>
+        <item quantity="other">Edited %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Ran %1$d subagent</item>
+        <item quantity="other">Ran %1$d subagents</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Used %1$d tool</item>
+        <item quantity="other">Used %1$d tools</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">Thought %1$d time</item>
+        <item quantity="other">Thought %1$d times</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Activity</string>
     <string name="activity_details_open">Show activity details</string>
@@ -131,6 +149,7 @@
     <string name="notification_complete_title">Run finished</string>
     <string name="notification_complete_body">Chat %1$s is idle</string>
     <string name="permission_chat_confirmation">This chat is waiting for your approval. Choose what the agent may do:</string>
+    <string name="permission_show_all">Show all of it</string>
     <string name="permission_response_failed">The agent could not apply that permission response.</string>
     <string name="notification_error_title">Run error</string>
     <string name="notification_error_body">A session failed</string>
@@ -472,6 +491,10 @@
 
     <!-- Redesign: chat home -->
     <string name="chat_home_title">Chat</string>
+    <string name="chat_status_needs_approval">Waiting for approval</string>
+    <string name="chat_status_running">Running</string>
+    <string name="chat_status_connected">Connected</string>
+    <string name="chat_status_disconnected">Not connected</string>
     <string name="chat_build_headline">Build with OpenCode</string>
     <string name="chat_build_subtitle">Ask anything — implement, fix, and review code together.</string>
     <string name="chat_message_placeholder">Message…</string>
@@ -841,7 +864,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -927,6 +949,8 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">Copied</string>
+    <string name="tool_copy_block">Copy %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
@@ -1459,4 +1483,20 @@
     <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
     <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
+    <string name="codex_subagent_unnamed">Subagent</string>
+    <string name="codex_subagent_state_started">Started</string>
+    <string name="codex_subagent_state_finished">Finished</string>
+    <string name="codex_subagent_state_failed">Failed</string>
+    <string name="codex_subagent_open_chat">Open chat</string>
+    <string name="codex_subagent_readonly_notice">Subagent transcript is read-only</string>
+    <string name="codex_collab_spawn">Spawn subagent</string>
+    <string name="codex_collab_send_input">Send input</string>
+    <string name="codex_collab_send_message">Send message</string>
+    <string name="codex_collab_followup_task">Follow up</string>
+    <string name="codex_collab_resume">Resume subagent</string>
+    <string name="codex_collab_wait">Wait for subagents</string>
+    <string name="codex_collab_close">Close subagent</string>
+    <string name="codex_collab_interrupt">Interrupt subagent</string>
+    <string name="codex_collab_list">List subagents</string>
+    <string name="codex_collab_action_fallback">Subagent action</string>
 </resources>

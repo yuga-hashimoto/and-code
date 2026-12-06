@@ -28,15 +28,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -92,6 +95,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -119,11 +123,15 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -166,12 +174,17 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityPermissionMode
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.SystemPromptPreset
 import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.SessionStatus
 import com.yugahashimoto.andcode.ui.components.StatusChip
+import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -287,6 +300,8 @@ fun ChatHomeScreen(
     onOpenDrawer: () -> Unit,
     subagents: List<SubagentInfo> = emptyList(),
     onSubagentClick: (String) -> Unit = {},
+    /** Opens a Codex subagent thread from a subagent activity/collab card as a read-only chat. */
+    onOpenCodexSubagent: (threadId: String, title: String) -> Unit = { _, _ -> },
     onReturnToParentSession: () -> Unit = {},
     githubRefs: List<GitHubReference> = emptyList(),
     onOpenUrl: (String) -> Unit = {},
@@ -338,6 +353,9 @@ fun ChatHomeScreen(
     val errorKind = classifyChatError(state.error)
     val runtimeNotReady = errorKind == ChatErrorKind.RUNTIME_NOT_READY && state.messages.isEmpty()
     val isAtBottom = remember { mutableStateOf(true) }
+    var scrollAnchor by remember { mutableStateOf(ChatScrollAnchor()) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(state.sessionId) { scrollAnchor = ChatScrollAnchor() }
     var showActionSheet by remember { mutableStateOf<MessageActionTarget?>(null) }
     var activityGroupId by remember { mutableStateOf<String?>(null) }
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
@@ -401,15 +419,35 @@ fun ChatHomeScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val totalItems = info.totalItemsCount
-            totalItems == 0 || lastVisible >= totalItems - 1
-        }.collect { atBottom -> isAtBottom.value = atBottom }
-    }
-
-    LaunchedEffect(timelineEntries.size, state.permissions.size, state.pendingQuestions.size) {
-        val totalItems = timelineEntries.size + state.permissions.size + state.pendingQuestions.size
-        if (totalItems > 0 && isAtBottom.value) listState.animateScrollToItem(totalItems - 1)
+            val viewport = info.toChatListViewport()
+            val atBottom = viewport.isAtBottom()
+            val userScrolling = listState.isScrollInProgress && !programmaticScroll
+            Triple(atBottom, userScrolling, info.viewportSize.height to info.totalItemsCount)
+        }.collect { (atBottom, userScrolling, layoutMetrics) ->
+            isAtBottom.value = atBottom
+            val (viewportHeightPx, totalItemsCount) = layoutMetrics
+            val afterScroll = scrollAnchor.onUserScrollChanged(isUserScrolling = userScrolling, isAtBottom = atBottom)
+            val decision =
+                afterScroll.onLayoutChanged(
+                    viewportHeightPx = viewportHeightPx,
+                    totalItemsCount = totalItemsCount,
+                    isAtBottom = atBottom,
+                )
+            scrollAnchor = decision.anchor
+            if (decision.shouldScroll && !userScrolling) {
+                programmaticScroll = true
+                try {
+                    listState.scrollToBottomOfList(animate = decision.animate)
+                } catch (_: CancellationException) {
+                    // User touch/drag interrupts animateScroll via MutatorMutex (a
+                    // CancellationException subclass). Rethrow only if this collector's own
+                    // coroutine was cancelled; otherwise keep observing scroll & IME resizes.
+                    currentCoroutineContext().ensureActive()
+                } finally {
+                    programmaticScroll = false
+                }
+            }
+        }
     }
 
     // Dictation adds to what is already in the box (typed, or dictated before the microphone was
@@ -525,10 +563,15 @@ fun ChatHomeScreen(
                     resolveChatProjectLabel(state, workspaces)
                 }
             val canSwitchProject = state.sessionId == null && workspaces.size > 1
+            // The chat view model is keyed by the selected runtime, so that target runs this chat.
+            val runningTarget = runtimeTargets.firstOrNull { it.id == selectedRuntimeId }
+            val agentName = runningTarget?.let { target -> target.agent?.let { stringResource(it.displayNameRes) } ?: target.displayName }
             CenterAlignedTopAppBar(
                 title = {
                     ChatTopBarTitle(
                         title = state.sessionTitle.ifBlank { stringResource(R.string.chat_home_title) },
+                        agentName = agentName,
+                        status = chatHeaderStatus(state),
                         projectLabel = projectLabel,
                         workspaces = workspaces,
                         selectedWorkspacePath = state.selectedWorkspacePath,
@@ -568,7 +611,12 @@ fun ChatHomeScreen(
             val showsWelcome = !state.isLoadingHistory && !runtimeNotReady && showsChatWelcome(state)
             // The transcript is gone while the welcome shows, so its scroll position no longer
             // updates: without this, a chat left scrolled up would keep its "scroll down" button.
-            LaunchedEffect(showsWelcome) { if (showsWelcome) isAtBottom.value = true }
+            LaunchedEffect(showsWelcome) {
+                if (showsWelcome) {
+                    isAtBottom.value = true
+                    scrollAnchor = ChatScrollAnchor()
+                }
+            }
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.isLoadingHistory -> LoadingState()
@@ -702,10 +750,15 @@ fun ChatHomeScreen(
                 if (!isAtBottom.value) {
                     SmallFloatingActionButton(
                         onClick = {
+                            scrollAnchor = scrollAnchor.copy(stickToBottom = true)
                             isAtBottom.value = true
                             coroutineScope.launch {
-                                val totalItems = timelineEntries.size + state.permissions.size + state.pendingQuestions.size
-                                if (totalItems > 0) listState.animateScrollToItem(totalItems - 1)
+                                programmaticScroll = true
+                                try {
+                                    listState.scrollToBottomOfList(animate = true)
+                                } finally {
+                                    programmaticScroll = false
+                                }
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -767,7 +820,9 @@ fun ChatHomeScreen(
                     }
             }
 
-            if (!runtimeNotReady) {
+            if (!runtimeNotReady && state.isReadOnly) {
+                CodexSubagentReadOnlyBar()
+            } else if (!runtimeNotReady) {
                 ChatComposer(
                     inputValue = inputValue,
                     onInputValueChange = {
@@ -967,6 +1022,10 @@ fun ChatHomeScreen(
                 autoExpandReasoning = autoExpandReasoning,
                 onDismiss = { activityGroupId = null },
                 onOpenDiff = onOpenPatchDiff,
+                onOpenSubagentThread = { threadId, title ->
+                    activityGroupId = null
+                    onOpenCodexSubagent(threadId, title)
+                },
             )
         }
     }
@@ -978,6 +1037,7 @@ fun ChatHomeScreen(
     MessageActions(
         target = showActionSheet,
         reporting = aiReporting,
+        isReadOnly = state.isReadOnly,
         onCopy = { haptics.perform(HapticEvent.TICK) },
         onEdit = onEditLastMessage,
         onDismiss = { showActionSheet = null },
@@ -1056,24 +1116,34 @@ internal fun resolveChatProjectLabel(
     return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(normalized)
 }
 
+/**
+ * Whether the chat's run needs the user, is working, or is idle, for the dot in the top bar. An
+ * approval comes first: a run that is blocked on one is also still running.
+ */
+internal fun chatHeaderStatus(state: ChatUiState): SessionStatus =
+    when {
+        state.permissions.isNotEmpty() -> SessionStatus.PERMISSION
+        state.isRunning -> SessionStatus.RUNNING
+        state.isConnected -> SessionStatus.WAITING
+        else -> SessionStatus.IDLE
+    }
+
 @Composable
 private fun ChatTopBarTitle(
     title: String,
+    agentName: String?,
+    status: SessionStatus,
     projectLabel: String?,
     workspaces: List<WorkspaceRef>,
     selectedWorkspacePath: String?,
     canSwitchProject: Boolean,
     onSelectWorkspace: (String) -> Unit,
 ) {
-    var projectMenuExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(canSwitchProject) {
-        if (!canSwitchProject) projectMenuExpanded = false
-    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = title,
             style =
-                if (projectLabel != null) {
+                if (projectLabel != null || agentName != null) {
                     MaterialTheme.typography.titleMedium
                 } else {
                     MaterialTheme.typography.titleLarge
@@ -1082,99 +1152,182 @@ private fun ChatTopBarTitle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (projectLabel != null) {
-            Box {
-                Row(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .then(
-                                if (canSwitchProject) {
-                                    Modifier.clickable { projectMenuExpanded = true }
-                                } else {
-                                    Modifier
-                                },
+        // One quiet line under the title: whether the run is working or needs you, which agent
+        // runs it, then the project. A glance at the top says if the run you left is still going.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (agentName != null) {
+                ChatAgentStatus(agentName = agentName, status = status)
+            }
+            if (agentName != null && projectLabel != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            if (projectLabel != null) {
+                ChatProjectLabel(
+                    projectLabel = projectLabel,
+                    workspaces = workspaces,
+                    selectedWorkspacePath = selectedWorkspacePath,
+                    canSwitchProject = canSwitchProject,
+                    onSelectWorkspace = onSelectWorkspace,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatAgentStatus(
+    agentName: String,
+    status: SessionStatus,
+) {
+    val statusLabel =
+        stringResource(
+            when (status) {
+                SessionStatus.PERMISSION -> R.string.chat_status_needs_approval
+                SessionStatus.RUNNING -> R.string.chat_status_running
+                SessionStatus.WAITING -> R.string.chat_status_connected
+                else -> R.string.chat_status_disconnected
+            },
+        )
+    Row(
+        // Read as one item, "Claude Code, Running": the dot alone says it only by its colour.
+        modifier =
+            Modifier
+                .semantics(mergeDescendants = true) { stateDescription = statusLabel }
+                .testTag("chat-agent-status"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // A fixed slot, as wide as the running spinner, so the centred line does not shift sideways
+        // as the state changes. The spinner's own progress semantics would be a second stop for
+        // TalkBack, after the row has already said "Running".
+        Box(modifier = Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            StatusDot(status = status, size = 6.dp, modifier = Modifier.clearAndSetSemantics {})
+        }
+        Text(
+            text = agentName,
+            // A remote server's name can be long; capped so that on a 360 dp phone the project
+            // beside it, which a new chat taps to switch, keeps room for its folder and a few letters.
+            modifier = Modifier.widthIn(max = 112.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ChatProjectLabel(
+    projectLabel: String,
+    workspaces: List<WorkspaceRef>,
+    selectedWorkspacePath: String?,
+    canSwitchProject: Boolean,
+    onSelectWorkspace: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(canSwitchProject) {
+        if (!canSwitchProject) projectMenuExpanded = false
+    }
+    Box(modifier = modifier) {
+        Row(
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .then(
+                        if (canSwitchProject) {
+                            Modifier.clickable { projectMenuExpanded = true }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .testTag("chat-project-label"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = stringResource(R.string.cd_folder),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = projectLabel,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = CodeFontFamily,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canSwitchProject) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = stringResource(R.string.cd_expand_dropdown),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        if (canSwitchProject) {
+            DropdownMenu(
+                expanded = projectMenuExpanded,
+                onDismissRequest = { projectMenuExpanded = false },
+            ) {
+                val normalizedSelected = selectedWorkspacePath?.let(WorkspaceFolders::normalize)
+                workspaces.forEach { workspace ->
+                    val selected =
+                        normalizedSelected != null &&
+                            WorkspaceFolders.normalize(workspace.path) == normalizedSelected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = workspace.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                            .testTag("chat-project-label"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = stringResource(R.string.cd_folder),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = projectLabel,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = CodeFontFamily,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (canSwitchProject) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(R.string.cd_expand_dropdown),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                if (canSwitchProject) {
-                    DropdownMenu(
-                        expanded = projectMenuExpanded,
-                        onDismissRequest = { projectMenuExpanded = false },
-                    ) {
-                        val normalizedSelected = selectedWorkspacePath?.let(WorkspaceFolders::normalize)
-                        workspaces.forEach { workspace ->
-                            val selected =
-                                normalizedSelected != null &&
-                                    WorkspaceFolders.normalize(workspace.path) == normalizedSelected
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = workspace.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Folder,
-                                        contentDescription = null,
-                                        tint =
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                trailingIcon =
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                tint =
                                     if (selected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        null
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                onClick = {
-                                    projectMenuExpanded = false
-                                    onSelectWorkspace(workspace.path)
-                                },
+                                modifier = Modifier.size(18.dp),
                             )
-                        }
-                    }
+                        },
+                        trailingIcon =
+                            if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        onClick = {
+                            projectMenuExpanded = false
+                            onSelectWorkspace(workspace.path)
+                        },
+                    )
                 }
             }
         }
@@ -1692,13 +1845,21 @@ private fun ChatComposer(
             )
         }
 
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val imeVisible by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+
+    // Union navigationBars and ime so the composer pads by max(navBar, ime) and never sums both
+    // insets when the keyboard is open. MainActivity disables decorFitsSystemWindows so adjustResize
+    // does not shrink the window a second time underneath this padding.
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 10.dp, vertical = if (imeVisible) 4.dp else 8.dp),
     ) {
         if (showSlashCommands) {
             val filtered = SlashCommandRegistry.suggestions(input, slashCommands, slashSkills)
@@ -1808,6 +1969,8 @@ private fun ChatComposer(
                             text = stringResource(R.string.chat_message_placeholder),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     // A copied screenshot is an image, which the field itself cannot paste: the
@@ -2010,7 +2173,7 @@ private fun ChatComposer(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (imeVisible) 4.dp else 6.dp))
         val runSettings =
             RunSettings(
                 agents = agents,
@@ -2428,6 +2591,7 @@ private fun ChatHomeScreenCodexFastPreview() {
 private fun MessageActions(
     target: MessageActionTarget?,
     reporting: ChatAiReporting?,
+    isReadOnly: Boolean,
     onCopy: () -> Unit,
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
@@ -2453,7 +2617,7 @@ private fun MessageActions(
                         onDismiss()
                     },
                 )
-                if (target.canEdit) {
+                if (target.canEdit && !isReadOnly) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_edit_message)) },
                         onClick = {

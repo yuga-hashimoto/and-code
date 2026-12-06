@@ -57,12 +57,54 @@
     <string name="tool_input_label">الإدخال</string>
     <string name="tool_output_label">الإخراج</string>
     <string name="tool_output_truncated">…تم اقتطاع الإخراج</string>
-    <string name="activity_summary_commands">تم تنفيذ %1$d أمر</string>
-    <string name="activity_summary_reads">تم قراءة %1$d ملف</string>
-    <string name="activity_summary_edits">تم تعديل %1$d ملف</string>
-    <string name="activity_summary_subagents">تم تشغيل %1$d وكيل فرعي</string>
-    <string name="activity_summary_tools">تم استخدام %1$d أداة</string>
-    <string name="activity_summary_reasoning">%1$d عملية تفكير</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="zero">تم تنفيذ %1$d أمر</item>
+        <item quantity="one">تم تنفيذ أمر واحد</item>
+        <item quantity="two">تم تنفيذ أمرين</item>
+        <item quantity="few">تم تنفيذ %1$d أوامر</item>
+        <item quantity="many">تم تنفيذ %1$d أمرًا</item>
+        <item quantity="other">تم تنفيذ %1$d أمر</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="zero">تمت قراءة %1$d ملف</item>
+        <item quantity="one">تمت قراءة ملف واحد</item>
+        <item quantity="two">تمت قراءة ملفين</item>
+        <item quantity="few">تمت قراءة %1$d ملفات</item>
+        <item quantity="many">تمت قراءة %1$d ملفًا</item>
+        <item quantity="other">تمت قراءة %1$d ملف</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="zero">تم تعديل %1$d ملف</item>
+        <item quantity="one">تم تعديل ملف واحد</item>
+        <item quantity="two">تم تعديل ملفين</item>
+        <item quantity="few">تم تعديل %1$d ملفات</item>
+        <item quantity="many">تم تعديل %1$d ملفًا</item>
+        <item quantity="other">تم تعديل %1$d ملف</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="zero">تم تشغيل %1$d وكيل فرعي</item>
+        <item quantity="one">تم تشغيل وكيل فرعي واحد</item>
+        <item quantity="two">تم تشغيل وكيلين فرعيين</item>
+        <item quantity="few">تم تشغيل %1$d وكلاء فرعيين</item>
+        <item quantity="many">تم تشغيل %1$d وكيلًا فرعيًا</item>
+        <item quantity="other">تم تشغيل %1$d وكيل فرعي</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="zero">تم استخدام %1$d أداة</item>
+        <item quantity="one">تم استخدام أداة واحدة</item>
+        <item quantity="two">تم استخدام أداتين</item>
+        <item quantity="few">تم استخدام %1$d أدوات</item>
+        <item quantity="many">تم استخدام %1$d أداة</item>
+        <item quantity="other">تم استخدام %1$d أداة</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="zero">%1$d عملية تفكير</item>
+        <item quantity="one">عملية تفكير واحدة</item>
+        <item quantity="two">عمليتا تفكير</item>
+        <item quantity="few">%1$d عمليات تفكير</item>
+        <item quantity="many">%1$d عملية تفكير</item>
+        <item quantity="other">%1$d عملية تفكير</item>
+    </plurals>
     <string name="activity_summary_separator">، </string>
     <string name="activity_details_title">النشاط</string>
     <string name="activity_details_open">إظهار تفاصيل النشاط</string>
@@ -131,6 +173,7 @@
     <string name="notification_complete_title">انتهى التنفيذ</string>
     <string name="notification_complete_body">المحادثة %1$s خاملة</string>
     <string name="permission_chat_confirmation">تنتظر هذه المحادثة موافقتك. اختر ما يُسمح للوكيل بفعله:</string>
+    <string name="permission_show_all">عرض الكل</string>
     <string name="permission_response_failed">تعذّر على الوكيل تطبيق استجابة الإذن هذه.</string>
     <string name="notification_error_title">خطأ في التنفيذ</string>
     <string name="notification_error_body">فشلت جلسة</string>
@@ -492,6 +535,10 @@
     <string name="drawer_time_days_ago">منذ %1$d يوم</string>
 
     <string name="chat_home_title">الدردشة</string>
+    <string name="chat_status_needs_approval">بانتظار الموافقة</string>
+    <string name="chat_status_running">قيد التشغيل</string>
+    <string name="chat_status_connected">متصل</string>
+    <string name="chat_status_disconnected">غير متصل</string>
     <string name="chat_build_headline">ابنِ مع OpenCode</string>
     <string name="chat_build_subtitle">اسأل أي شيء — نفّذ وأصلح وراجع الكود معًا.</string>
     <string name="chat_message_placeholder">أرسل رسالة…</string>
@@ -852,7 +899,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -939,6 +985,8 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">تم النسخ</string>
+    <string name="tool_copy_block">نسخ %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
@@ -1481,4 +1529,20 @@
     <string name="archive_restore_failed">لم يُستعد (%1$d): %2$s</string>
     <string name="archive_delete_failed">لم يُحذف (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">لا يدعم هذا الوكيل أو إصدار الخادم ذلك</string>
+    <string name="codex_subagent_unnamed">وكيل فرعي</string>
+    <string name="codex_subagent_state_started">بدأ</string>
+    <string name="codex_subagent_state_finished">اكتمل</string>
+    <string name="codex_subagent_state_failed">فشل</string>
+    <string name="codex_subagent_open_chat">فتح المحادثة</string>
+    <string name="codex_subagent_readonly_notice">سجل الوكيل الفرعي للقراءة فقط</string>
+    <string name="codex_collab_spawn">تشغيل وكيل فرعي</string>
+    <string name="codex_collab_send_input">إرسال إدخال</string>
+    <string name="codex_collab_send_message">إرسال رسالة</string>
+    <string name="codex_collab_followup_task">متابعة المهمة</string>
+    <string name="codex_collab_resume">استئناف الوكيل الفرعي</string>
+    <string name="codex_collab_wait">انتظار الوكلاء الفرعيين</string>
+    <string name="codex_collab_close">إغلاق الوكيل الفرعي</string>
+    <string name="codex_collab_interrupt">إيقاف الوكيل الفرعي</string>
+    <string name="codex_collab_list">عرض الوكلاء الفرعيين</string>
+    <string name="codex_collab_action_fallback">إجراء الوكيل الفرعي</string>
 </resources>

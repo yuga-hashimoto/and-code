@@ -1224,7 +1224,9 @@ fun AndCodeApp(
                 drawerState = drawerState,
                 gesturesEnabled = drawerGesturesEnabled,
                 drawerContent = {
-                    ModalDrawerSheet {
+                    // Edge-to-edge: the window no longer shrinks for the keyboard, so the drawer pads for it
+                    // itself; otherwise its search field sits behind the keyboard.
+                    ModalDrawerSheet(modifier = Modifier.imePadding()) {
                         AppDrawerContent(
                             recentSessions = recentSessions,
                             workspaces = workspaceState.workspaces,
@@ -1722,6 +1724,15 @@ fun AndCodeApp(
                                         childSessionId,
                                         childSession?.title ?: childSessionId,
                                         directory = childSession?.directory,
+                                    )
+                                },
+                                onOpenCodexSubagent = { threadId, title ->
+                                    pendingSession = null
+                                    chatViewModel.openSubagentSession(
+                                        sessionId = threadId,
+                                        title = title,
+                                        directory = chatState.sessionDirectory,
+                                        readOnly = true,
                                     )
                                 },
                                 onReturnToParentSession = {
