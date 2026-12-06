@@ -94,6 +94,11 @@ case "$*" in
     fi
     printf '%s\\n' "${FAKE_PREREQ_OUTPUT:-andcode-loader32-arm-ok}"
     exit "${FAKE_PREREQ_RC:-0}" ;;
+  "logcat -d")
+    echo 'partial logcat'
+    exit "${FAKE_LOGCAT_STATUS:-0}" ;;
+  *"rm -r "*)
+    exit "${FAKE_REMOVE_STATUS:-0}" ;;
   *--kill-on-exit*)
     case "$*" in
       *"PROOT_LOADER_32=${FAKE_CANDIDATE_LOADER}"*)
@@ -213,6 +218,27 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertEqual(SENTINEL, diagnostics['loader32-arm-prereq.txt'].strip())
         self.assertEqual(SENTINEL, diagnostics['loader32-arm-original.txt'].strip())
         self.assertEqual(SENTINEL, diagnostics['loader32-arm-candidate.txt'].strip())
+
+    def test_diagnostics_timeout_does_not_override_successful_probe_and_removal(self):
+        result, calls, diagnostics = self.run_probe(FAKE_LOGCAT_STATUS='124')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('ARM32 PRoot loader comparison passed', result.stdout)
+        self.assertIn('unable to capture complete logcat', result.stderr)
+        self.assertIn('partial logcat', diagnostics['loader32-arm-research-logcat.txt'])
+        self.assertLess(calls.index('rm -r'), calls.index('logcat -d'))
+
+    def test_real_cleanup_failure_still_fails_after_successful_probe(self):
+        for status in ('1', '124'):
+            with self.subTest(status=status):
+                result, calls, _ = self.run_probe(FAKE_REMOVE_STATUS=status)
+                self.assertNotEqual(0, result.returncode, result.stderr)
+                self.assertIn('Unable to remove', result.stderr)
+                self.assertLess(calls.index('rm -r'), calls.index('logcat -d'))
+
+    def test_diagnostics_timeout_does_not_override_probe_failure(self):
+        result, _, _ = self.run_probe(FAKE_LOGCAT_STATUS='124', FAKE_ORIGINAL_RC='1')
+        self.assertNotEqual(0, result.returncode, result.stderr)
+        self.assertIn('unable to capture complete logcat', result.stderr)
 
     def test_derives_lib_arm64_v8a_directory(self):
         native_dir = '/data/app/test==/lib/arm64-v8a'

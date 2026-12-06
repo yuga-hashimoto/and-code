@@ -145,6 +145,7 @@ import com.yugahashimoto.andcode.runtime.local.GitCloneResult
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
 import com.yugahashimoto.andcode.runtime.local.LoopbackDevServerProbe
 import com.yugahashimoto.andcode.runtime.local.RemoteAttachmentDecision
+import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
@@ -950,8 +951,8 @@ fun AndCodeApp(
         onChatDeepLinkConsumed()
         val knownSession = app.catalogRepository.allSessions.value.firstOrNull { it.session.id == link.sessionId }
         val runtimeId = link.runtimeId ?: knownSession?.runtimeId
-        if (runtimeId != null && runtimeId != selectedRuntime?.id) {
-            app.runtimeRegistry.select(runtimeId)
+        if (runtimeId != null && (runtimeId != selectedRuntime?.id || runtimeId == LOCAL_RUNTIME_ID)) {
+            app.selectRuntime(runtimeId)
         }
         app.activityRepository.markSessionRead(link.sessionId)
         val title = knownSession?.session?.title?.takeIf(String::isNotBlank) ?: link.sessionId
@@ -1000,7 +1001,7 @@ fun AndCodeApp(
         val prompt = buildHandoffPrompt(chatState.messages)
         pendingHandoffPrompt = targetRuntimeId to prompt
         handoffReady = false
-        app.runtimeRegistry.select(targetRuntimeId)
+        app.selectRuntime(targetRuntimeId)
     }
 
     val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
@@ -1218,8 +1219,8 @@ fun AndCodeApp(
     ) {
         // Nothing to open: a caller with no session would land the chat on a blank id.
         if (sessionId.isBlank()) return
-        if (runtimeId != null && runtimeId != selectedRuntime?.id) {
-            app.runtimeRegistry.select(runtimeId)
+        if (runtimeId != null && (runtimeId != selectedRuntime?.id || runtimeId == LOCAL_RUNTIME_ID)) {
+            app.selectRuntime(runtimeId)
         }
         app.activityRepository.markSessionRead(sessionId)
         pendingSession = sessionId to title
@@ -1275,8 +1276,10 @@ fun AndCodeApp(
                             onSelectAgent = { agent ->
                                 closeDrawer()
                                 if (agent.runtimeId != selectedRuntime?.id) {
-                                    app.runtimeRegistry.select(agent.runtimeId)
+                                    app.selectRuntime(agent.runtimeId)
                                     pendingSession = null
+                                } else if (agent.runtimeId == LOCAL_RUNTIME_ID) {
+                                    app.selectRuntime(agent.runtimeId)
                                 }
                                 navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
                             },
@@ -1648,8 +1651,10 @@ fun AndCodeApp(
                                         if (chatState.messages.isNotEmpty()) {
                                             onHandoff(id)
                                         } else {
-                                            app.runtimeRegistry.select(id)
+                                            app.selectRuntime(id)
                                         }
+                                    } else if (id == LOCAL_RUNTIME_ID) {
+                                        app.selectRuntime(id)
                                     }
                                 },
                                 onOpenProviderSettings = {

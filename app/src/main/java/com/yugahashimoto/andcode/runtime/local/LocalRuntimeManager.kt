@@ -152,38 +152,41 @@ class LocalRuntimeManager(
         }
 
     suspend fun ensureRunning(): Result<LocalRuntimeStatus.Ready> =
-        operationMutex.withLock {
-            // A prior update/rollback can be interrupted (app killed mid-swap) in a way recovery
-            // itself cannot repair - e.g. the expected binary for either version is simply gone.
-            // Every other recovery caller in this class wraps the attempt; left bare here, that
-            // exception used to escape ensureRunning() uncaught and crash the app on every
-            // subsequent start of the local runtime.
-            runCatching { updateEngine?.recover() }
-            val metadata =
-                readMetadata()
-                    ?: return@withLock Result.failure(IllegalStateException("Local runtime is not installed"))
-            val bundledVersion = installer?.bundledOpenCodeVersion()
-            if (updateEngine != null &&
-                bundledVersion != null &&
-                compareRuntimeVersions(metadata.version, bundledVersion) < 0
-            ) {
-                return@withLock updateToLatestLocked()
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                // A prior update/rollback can be interrupted (app killed mid-swap) in a way recovery
+                // itself cannot repair - e.g. the expected binary for either version is simply gone.
+                // Every other recovery caller in this class wraps the attempt; left bare here, that
+                // exception used to escape ensureRunning() uncaught and crash the app on every
+                // subsequent start of the local runtime.
+                runCatching { updateEngine?.recover() }
+                val metadata =
+                    readMetadata()
+                        ?: return@withLock Result.failure(IllegalStateException("Local runtime is not installed"))
+                val bundledVersion = installer?.bundledOpenCodeVersion()
+                if (updateEngine != null &&
+                    bundledVersion != null &&
+                    compareRuntimeVersions(metadata.version, bundledVersion) < 0
+                ) {
+                    val updated = updateToLatestLocked()
+                    if (updated.isSuccess || openCodeSecurity != null) return@withLock updated
+                }
+                // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
+                // live process that missed a probe is busy, and stopping it here would end whatever it
+                // was busy with.
+                if (endpointReady(metadata.port) || (openCodeSecurity == null && processAlive())) {
+                    authenticatedPort = metadata.port
+                    return@withLock Result.success(
+                        LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
+                    )
+                }
+                if (openCodeSecurity != null && processAlive()) {
+                    authenticatedPort = null
+                    return@withLock Result.failure(IllegalStateException("OpenCode is running without a verified TLS connection"))
+                }
+                if (openCodeSecurity == null) processLauncher?.stop()
+                startLocked()
             }
-            // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
-            // live process that missed a probe is busy, and stopping it here would end whatever it
-            // was busy with.
-            if (withContext(Dispatchers.IO) { endpointReady(metadata.port) } || (openCodeSecurity == null && processAlive())) {
-                authenticatedPort = metadata.port
-                return@withLock Result.success(
-                    LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
-                )
-            }
-            if (openCodeSecurity != null && processAlive()) {
-                authenticatedPort = null
-                return@withLock Result.failure(IllegalStateException("OpenCode is running without a verified TLS connection"))
-            }
-            if (openCodeSecurity == null) withContext(Dispatchers.IO) { processLauncher?.stop() }
-            startLocked()
         }
 
     suspend fun stop(): Result<LocalRuntimeStatus.Stopped> =

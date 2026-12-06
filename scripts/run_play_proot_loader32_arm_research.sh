@@ -20,7 +20,6 @@ serial=''
 appdir=''
 base=''
 emulator_validated=0
-cleanup_timed_out=0
 adb_timeout="${PLAY_LOADER32_ARM_ADB_TIMEOUT_SECONDS:-60}"
 exec_timeout="${PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS:-300}"
 
@@ -66,32 +65,30 @@ python3 "$script_dir/check_play_arm32_probe.py" --candidate "$candidate" --guest
 
 mkdir -p "$result_dir"
 cleanup() {
+  local probe_status=$? removal_status=0 log_status=0
   # Refusals before a disposable emulator is fully validated must not touch adb.
   [ "$emulator_validated" -eq 1 ] || return 0
   [ -n "$serial" ] || return 0
-  local status=0
-  adb_bounded -s "$serial" logcat -d > "$result_dir/loader32-arm-research-logcat.txt" 2>&1 ||
-    status=$?
-  if [ "$status" -ne 0 ]; then
-    if [ "$status" -eq 124 ]; then cleanup_timed_out=1; fi
-    printf 'Warning: unable to capture logcat from %s (status %s)\n' "$serial" "$status" >&2
-  fi
+  # Remove the validated probe directory before reading optional diagnostics.
+  # A slow logcat transport does not invalidate completed execution proofs.
   if [ -n "$base" ] && [ -n "$appdir" ]; then
     case "$base" in
       "$appdir"/cache/loader32-arm-proof.*)
-        status=0
         adb_bounded -s "$serial" shell run-as "$package" rm -r "$base" >/dev/null 2>&1 ||
-          status=$?
-        if [ "$status" -ne 0 ]; then
-          if [ "$status" -eq 124 ]; then cleanup_timed_out=1; fi
-          printf 'Warning: unable to remove %s from %s (status %s)\n' \
-            "$base" "$serial" "$status" >&2
+          removal_status=$?
+        if [ "$removal_status" -ne 0 ]; then
+          printf 'Unable to remove %s from %s (status %s)\n' \
+            "$base" "$serial" "$removal_status" >&2
         fi
         ;;
     esac
   fi
-  if [ "$cleanup_timed_out" -eq 1 ]; then
-    printf 'Cleanup timed out on %s; failing the run\n' "$serial" >&2
+  adb_bounded -s "$serial" logcat -d > "$result_dir/loader32-arm-research-logcat.txt" 2>&1 ||
+    log_status=$?
+  if [ "$log_status" -ne 0 ]; then
+    printf 'Warning: unable to capture complete logcat from %s (status %s)\n' "$serial" "$log_status" >&2
+  fi
+  if [ "$probe_status" -eq 0 ] && [ "$removal_status" -ne 0 ]; then
     exit 1
   fi
 }

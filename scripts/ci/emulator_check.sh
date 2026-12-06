@@ -43,6 +43,9 @@ if grep -q '^OK (' "$OUT/instrumented-tests.txt"; then
 else
   echo "::error::Instrumented tests did not all pass; see instrumented-tests.txt in the artifact."
   grep -E '^(FAILURES!!!|Tests run:|INSTRUMENTATION_(RESULT|CODE|FAILED|STATUS: stack))' "$OUT/instrumented-tests.txt" | head -20
+  # A crashed process leaves no stack in the instrumentation output; the crash buffer has it.
+  echo "Crash log:"
+  adb logcat -d -b crash | tail -80 || true
   test_status=1
 fi
 
