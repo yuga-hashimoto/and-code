@@ -57,12 +57,36 @@
     <string name="tool_input_label">Entrada</string>
     <string name="tool_output_label">Salida</string>
     <string name="tool_output_truncated">…salida truncada</string>
-    <string name="activity_summary_commands">Se ejecutaron %1$d comando(s)</string>
-    <string name="activity_summary_reads">Se leyeron %1$d archivo(s)</string>
-    <string name="activity_summary_edits">Se editaron %1$d archivo(s)</string>
-    <string name="activity_summary_subagents">Se ejecutaron %1$d subagente(s)</string>
-    <string name="activity_summary_tools">Se usaron %1$d herramienta(s)</string>
-    <string name="activity_summary_reasoning">%1$d razonamiento(s)</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Se ejecutó %1$d comando</item>
+        <item quantity="many">Se ejecutaron %1$d comandos</item>
+        <item quantity="other">Se ejecutaron %1$d comandos</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Se leyó %1$d archivo</item>
+        <item quantity="many">Se leyeron %1$d archivos</item>
+        <item quantity="other">Se leyeron %1$d archivos</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Se editó %1$d archivo</item>
+        <item quantity="many">Se editaron %1$d archivos</item>
+        <item quantity="other">Se editaron %1$d archivos</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Se ejecutó %1$d subagente</item>
+        <item quantity="many">Se ejecutaron %1$d subagentes</item>
+        <item quantity="other">Se ejecutaron %1$d subagentes</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Se usó %1$d herramienta</item>
+        <item quantity="many">Se usaron %1$d herramientas</item>
+        <item quantity="other">Se usaron %1$d herramientas</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">%1$d razonamiento</item>
+        <item quantity="many">%1$d razonamientos</item>
+        <item quantity="other">%1$d razonamientos</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Actividad</string>
     <string name="activity_details_open">Mostrar detalles de la actividad</string>
