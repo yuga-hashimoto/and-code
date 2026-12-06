@@ -1,0 +1,8 @@
+- New Archive screen: restore or delete archived chats; search can include them.
+- Per-project actions in the chat Tools panel.
+- The top bar shows the agent and whether it is working.
+- Copy a tool's output; approvals show the exact command, file or URL.
+- Finished runs summarize their activity at a glance.
+- Codex and Antigravity show workspace changes.
+- Works with OpenCode 2; tokens per second shows the real speed.
+- Fixes for Codex Stop, the keyboard, chat titles, drawer swipes and more.
