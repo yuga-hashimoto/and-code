@@ -168,4 +168,37 @@ class ChatErrorPresentationTest {
             classifyChatError("Error from provider (Console): rate limit exceeded"),
         )
     }
+
+    @Test
+    fun `classifies a region-locked model as its own kind, ahead of the 403 it carries`() {
+        // The wording OpenCode surfaced for its free default model in issue #521.
+        assertEquals(
+            ChatErrorKind.MODEL_REGION_LOCKED,
+            classifyChatError("ProviderAuthError: This model is not available in your country (HTTP 403, RegionError)"),
+        )
+        assertEquals(ChatErrorKind.MODEL_REGION_LOCKED, classifyChatError("RegionError"))
+        assertEquals(
+            ChatErrorKind.MODEL_REGION_LOCKED,
+            classifyChatError("unsupported_country_region_territory: Country, region, or territory not supported"),
+        )
+    }
+
+    @Test
+    fun `a plain 403 is still an auth error`() {
+        assertEquals(ChatErrorKind.AUTH_ERROR, classifyChatError("Forbidden (HTTP 403)"))
+    }
+
+    @Test
+    fun `explains only the kinds with a known way out`() {
+        assertEquals(
+            com.yugahashimoto.andcode.R.string.chat_error_region_locked_title,
+            guidedErrorText(ChatErrorKind.MODEL_REGION_LOCKED)?.first,
+        )
+        assertEquals(
+            com.yugahashimoto.andcode.R.string.chat_error_zen_free_tier_body,
+            guidedErrorText(ChatErrorKind.ZEN_FREE_TIER)?.second,
+        )
+        assertNull(guidedErrorText(ChatErrorKind.AUTH_ERROR))
+        assertNull(guidedErrorText(null))
+    }
 }

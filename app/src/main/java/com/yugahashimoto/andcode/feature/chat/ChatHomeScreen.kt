@@ -1592,14 +1592,15 @@ private fun ChatErrorCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            if (kind == ChatErrorKind.ZEN_FREE_TIER) {
+            val guided = guidedErrorText(kind)
+            if (guided != null) {
                 Text(
-                    text = stringResource(R.string.chat_error_zen_free_tier_title),
+                    text = stringResource(guided.first),
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.chat_error_zen_free_tier_body),
+                    text = stringResource(guided.second),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (onOpenProviderSettings != null) {
