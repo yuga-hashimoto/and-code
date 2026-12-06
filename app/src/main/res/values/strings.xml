@@ -959,7 +959,6 @@
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">The model cannot read these binary files, so they were not attached: %1$s</string>
     <string name="chat_workspace_attachment_note" translatable="false">[Attached file available in the workspace: %1$s]</string>
-    <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
 

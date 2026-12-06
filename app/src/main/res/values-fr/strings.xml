@@ -967,7 +967,6 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">Le modèle ne peut pas lire ces fichiers binaires, ils n’ont donc pas été joints : %1$s</string>
-    <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
 

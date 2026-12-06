@@ -949,7 +949,6 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">模型无法读取这些二进制文件，因此未附加：%1$s</string>
-    <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
 

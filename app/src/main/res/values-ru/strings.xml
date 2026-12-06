@@ -976,7 +976,6 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">Модель не может читать эти двоичные файлы, поэтому они не были прикреплены: %1$s</string>
-    <string name="status_queued">Queued</string>
 
     <!-- Resume command -->
 

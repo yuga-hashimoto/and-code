@@ -2050,8 +2050,8 @@ private fun ChatComposer(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // Keep the right-side action buttons pinned at their intrinsic width so showing
-                    // the queued badge alongside Send and Stop shrinks the model chip instead of
-                    // pushing the action buttons off-screen on narrow phones.
+                    // Send and Stop together shrinks the model chip instead of pushing the action
+                    // buttons off-screen on narrow phones.
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2154,19 +2154,6 @@ private fun ChatComposer(
                         // the running turn instead of interrupting it, and rejecting it here left
                         // the user with no way to add to a long-running turn at all.
                         if (sendBehavior == "queue" || forcesQueue) {
-                            Surface(
-                                shape = RoundedCornerShape(100.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.status_queued),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
                             FilledIconButton(
                                 onClick = onSend,
                                 enabled = input.isNotBlank() || attachments.isNotEmpty(),
