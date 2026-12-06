@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
@@ -128,6 +129,31 @@ internal class ClaudeTranscriptStore(
         if (sessionId in activeSessionIds() || isRecentlyModified(file, clock())) return emptyList()
         return runCatching { parseTranscriptFile(sessionId, file) }
             .onFailure { error -> Log.w(TAG, "Could not parse Claude transcript for $sessionId", error) }
+            .getOrDefault(emptyList())
+    }
+
+    /**
+     * The `<task-notification>` user entries of a running chat's transcript. Claude Code reports a
+     * finished background subagent only there, not on its stream-json output, so the runtime reads
+     * them to settle the subagent's card. Lines are matched as text first, so only those few are
+     * decoded.
+     */
+    fun readTaskNotifications(
+        sessionId: String,
+        directory: String,
+    ): List<JsonObject> {
+        if (!isSafeSessionId(sessionId)) return emptyList()
+        val file = transcriptFile(directory, directorySessionId = sessionId)
+        if (!file.isFile) return emptyList()
+        return runCatching {
+            file.useLines { lines ->
+                lines
+                    .filter { TASK_NOTIFICATION_MARKER in it }
+                    .mapNotNull { line -> runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() }
+                    .filter { it.string("type") == "user" }
+                    .toList()
+            }
+        }.onFailure { error -> Log.w(TAG, "Could not read task notifications for $sessionId", error) }
             .getOrDefault(emptyList())
     }
 
@@ -473,6 +499,7 @@ internal class ClaudeTranscriptStore(
 
     companion object {
         private const val TAG = "ClaudeTranscriptStore"
+        private const val TASK_NOTIFICATION_MARKER = "<task-notification>"
         private const val DEFAULT_TITLE = "Claude Code"
         private const val DEFAULT_DIRECTORY = "/workspace"
         private const val TITLE_LENGTH = 40

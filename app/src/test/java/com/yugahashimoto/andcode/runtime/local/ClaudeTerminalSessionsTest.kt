@@ -303,6 +303,48 @@ class ClaudeTerminalSessionsTest {
             assertEquals("Generated title", sessions.getValue("sess-ai-titled").title)
         }
 
+    private fun backgroundSubagentTranscript(dir: String): List<String> {
+        val notice =
+            "<task-notification>\\n<task-id>a16bde8b8d2c9e57f</task-id>\\n<tool-use-id>toolu_bg</tool-use-id>\\n" +
+                "<status>completed</status>\\n<summary>Agent finished</summary>\\n<result>calc.py has 42 lines.</result>\\n</task-notification>"
+        return listOf(
+            """{"type":"user","uuid":"u1","parentUuid":null,"timestamp":"2026-12-01T09:00:00Z","cwd":"$dir","message":{"role":"user","content":"Count the lines"}}""",
+            """{"type":"assistant","uuid":"a1","parentUuid":"u1","timestamp":"2026-12-01T09:00:02Z","cwd":"$dir","message":{"id":"msg-1","role":"assistant","content":[{"type":"tool_use","id":"toolu_bg","name":"Agent","input":{"description":"Count lines","prompt":"Count lines in calc.py","run_in_background":true}}]}}""",
+            """{"type":"user","uuid":"u2","parentUuid":"a1","timestamp":"2026-12-01T09:00:03Z","cwd":"$dir","toolUseResult":{"isAsync":true,"agentId":"a16bde8b8d2c9e57f"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":"Async agent launched successfully."}]}}""",
+            """{"type":"assistant","uuid":"a2","parentUuid":"u2","timestamp":"2026-12-01T09:00:04Z","cwd":"$dir","message":{"id":"msg-2","role":"assistant","content":[{"type":"text","text":"Started it."}]}}""",
+            """{"type":"user","uuid":"u3","parentUuid":"a2","timestamp":"2026-12-01T09:00:30Z","cwd":"$dir","isMeta":true,"message":{"role":"user","content":"<system-reminder>note</system-reminder>"}}""",
+            """{"type":"user","uuid":"u4","parentUuid":"u3","timestamp":"2026-12-01T09:00:30Z","cwd":"$dir","origin":{"kind":"task-notification"},"message":{"role":"user","content":"$notice"}}""",
+            """{"type":"assistant","uuid":"a3","parentUuid":"u4","timestamp":"2026-12-01T09:00:35Z","cwd":"$dir","message":{"id":"msg-3","role":"assistant","content":[{"type":"text","text":"It has 42 lines."}]}}""",
+        )
+    }
+
+    @Test
+    fun `history settles a background subagent from its task notification and hides the notification`() =
+        runBlocking {
+            val dir = "/workspace/Projects/tinydb"
+            writeTranscript(directory = dir, sessionId = "sess-bg", lines = backgroundSubagentTranscript(dir))
+
+            val messages = newRuntime().transcriptStore.parseTranscript("sess-bg", dir)
+
+            val card = messages.flatMap { it.parts }.single { it.id == "toolu_bg" }
+            assertEquals("completed", card.state?.get("status")?.jsonPrimitive?.content)
+            assertEquals("calc.py has 42 lines.", card.state?.get("output")?.jsonPrimitive?.content)
+            val texts = messages.flatMap { it.parts }.mapNotNull { it.text }
+            assertTrue(texts.none { it.contains("task-notification") || it.contains("Async agent launched") })
+            assertEquals(listOf("Count the lines", "Started it.", "It has 42 lines."), texts)
+        }
+
+    @Test
+    fun `reads only the task notification entries of a running chat's transcript`() {
+        val dir = "/workspace/Projects/tinydb"
+        writeTranscript(directory = dir, sessionId = "sess-bg", lines = backgroundSubagentTranscript(dir) + "not json <task-notification>")
+
+        val notices = newRuntime().transcriptStore.readTaskNotifications("sess-bg", dir)
+
+        assertEquals(listOf("u4"), notices.map { it["uuid"]?.jsonPrimitive?.content })
+        assertTrue(newRuntime().transcriptStore.readTaskNotifications("../escape", dir).isEmpty())
+    }
+
     @Test
     fun `parses main chain only, skips sidechain and meta, merges split assistant blocks and routes tool results`() =
         runBlocking {

@@ -755,9 +755,35 @@ class ClaudeCodeRuntime(
         parsed.rateLimit?.let { incoming ->
             mutableRateLimits.value = ClaudeRateLimits.merge(mutableRateLimits.value, incoming)
         }
+        // A background subagent's card is settled before the turn's own events go out: the chat
+        // marks itself running on any part update, so the idle that ends the turn must come last.
+        if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) messageStore.flush()
+    }
+
+    /**
+     * Claude Code tells the model that a background subagent finished in a user message that it
+     * writes to the transcript but not to stream-json, then starts a turn to handle it. So at the
+     * end of each turn, while a background subagent's card is still running, its result is looked
+     * up in the transcript.
+     */
+    private fun settleFinishedBackgroundSubagents(
+        sessionId: String,
+        parser: ClaudeStreamJsonParser,
+    ) {
+        if (!parser.hasPendingAsyncSubagents) return
+        val (directory, claudeSessionId) =
+            synchronized(this) {
+                val directory = sessions[sessionId]?.directory ?: return
+                directory to (resumeIds[sessionId] ?: sessionId)
+            }
+        transcriptStore.readTaskNotifications(claudeSessionId, directory).forEach { entry ->
+            val parsed = parser.applyTranscriptTaskNotification(entry)
+            parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
+            parsed.events.forEach(events::tryEmit)
+        }
     }
 
     /**

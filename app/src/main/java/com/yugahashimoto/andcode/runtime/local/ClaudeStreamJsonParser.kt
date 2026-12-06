@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -102,6 +103,29 @@ class ClaudeStreamJsonParser(
 
     /** Maps a child `tool_use_id` emitted inside a subagent back to its immediate parent call id. */
     private val childParentToolIds = linkedMapOf<String, String>()
+
+    /** Ids of the `Task`/`Agent` calls seen so far. */
+    private val subagentCallIds = hashSetOf<String>()
+
+    /**
+     * Background subagents (`run_in_background`) that have launched but not reported yet. Their
+     * `tool_result` only says the agent was started; the result comes later in a separate
+     * `<task-notification>` user message, which [applyTaskNotifications] uses to settle the card.
+     */
+    private val pendingAsyncSubagents = linkedSetOf<String>()
+
+    /**
+     * Background subagents by the agent id Claude Code gives them. A later notification for the
+     * same agent can name only that id (`<task-id>`), not the tool call.
+     */
+    private val asyncSubagentByAgentId = linkedMapOf<String, String>()
+
+    /** Task notifications already applied, so reading a transcript again changes nothing. */
+    private val appliedTaskNotifications = hashSetOf<TaskNotification>()
+
+    /** Whether a background subagent of this conversation is still working. */
+    val hasPendingAsyncSubagents: Boolean
+        get() = pendingAsyncSubagents.isNotEmpty()
 
     private data class OpenTool(
         val messageId: String,
@@ -224,6 +248,29 @@ class ClaudeStreamJsonParser(
             }
             openTools.clear()
         }
+        // A background subagent whose result never arrived (the chat was stopped, or the app or the
+        // CLI died while it worked) is not still running when its transcript is read back.
+        if (pendingAsyncSubagents.isNotEmpty()) {
+            pendingAsyncSubagents.forEach { callId ->
+                settleSubagentOpenTools(callId, "error", error = null)
+                val messageId = toolOriginMessageIds[callId] ?: return@forEach
+                val original = messagesById[messageId] ?: return@forEach
+                messagesById[messageId] =
+                    original.copy(
+                        parts =
+                            original.parts.map { part ->
+                                if (part.id != callId) {
+                                    part
+                                } else {
+                                    attachSubagentParts(
+                                        part,
+                                    ).let { it.copy(state = it.state.orEmpty() + ("status" to JsonPrimitive("error"))) }
+                                }
+                            },
+                    )
+            }
+            pendingAsyncSubagents.clear()
+        }
         return messagesById.values.toList()
     }
 
@@ -244,6 +291,15 @@ class ClaudeStreamJsonParser(
                 else -> emptyList()
             }
         if (blocks.isEmpty()) return Parsed()
+        // Claude Code reports a finished background task to the model as a user message. It is
+        // not something the user typed, so it never becomes a chat bubble; a subagent's result in
+        // it settles that subagent's card instead.
+        if (role == "user") {
+            taskNotificationTexts(root, blocks)?.let {
+                    texts ->
+                return applyTaskNotifications(texts.flatMap(::taskNotificationsIn))
+            }
+        }
         if (preserveUserRole && role == "user") {
             val (toolResults, userBlocks) = blocks.partition { it.string("type") == "tool_result" }
             if (toolResults.isNotEmpty() && userBlocks.isNotEmpty()) {
@@ -332,11 +388,15 @@ class ClaudeStreamJsonParser(
             buildList {
                 blocks.forEachIndexed { index, block ->
                     val parsedPart = parseContentBlock(messageId, block, index) ?: return@forEachIndexed
+                    val asyncLaunch =
+                        block.string("type") == "tool_result" &&
+                            parsedPart.id in subagentCallIds &&
+                            isAsyncSubagentLaunch(block, root)
                     val part =
-                        if (block.string("type") == "tool_result") {
-                            enrichToolResultFromRoot(parsedPart, root)
-                        } else {
-                            parsedPart
+                        when {
+                            block.string("type") != "tool_result" -> parsedPart
+                            asyncLaunch -> asAsyncLaunch(enrichToolResultFromRoot(parsedPart, root))
+                            else -> enrichToolResultFromRoot(parsedPart, root)
                         }
                     add(part)
                     val partId = part.id ?: return@forEachIndexed
@@ -344,12 +404,19 @@ class ClaudeStreamJsonParser(
                         "tool_use" -> {
                             openTools[partId] = OpenTool(messageId, partId)
                             toolOriginMessageIds[partId] = messageId
+                            if (isSubagentToolName(part.tool)) subagentCallIds += partId
                         }
                         "tool_result" -> {
                             val callId = block.string("tool_use_id") ?: partId
                             openTools.remove(callId)
-                            val failed = block["is_error"]?.jsonPrimitive?.contentOrNull == "true"
-                            settleSubagentOpenTools(callId, if (failed) "error" else "completed", error = null)
+                            if (asyncLaunch) {
+                                // The agent has only been started; it keeps working after this.
+                                pendingAsyncSubagents += callId
+                                asyncAgentIdOf(block, root)?.let { asyncSubagentByAgentId[it] = callId }
+                            } else {
+                                val failed = block["is_error"]?.jsonPrimitive?.contentOrNull == "true"
+                                settleSubagentOpenTools(callId, if (failed) "error" else "completed", error = null)
+                            }
                         }
                     }
                 }
@@ -624,6 +691,125 @@ class ClaudeStreamJsonParser(
         }
     }
 
+    /**
+     * Applies [entry] only if it is a task notification Claude Code wrote to the transcript, and
+     * nothing else: the runtime reads these lines from a running chat's transcript, and any other
+     * line (a prompt or a tool result that merely mentions the tag) has already been shown live.
+     */
+    internal fun applyTranscriptTaskNotification(entry: JsonObject): Parsed {
+        if (entry.string("type") != "user") return Parsed()
+        val message = entry["message"] as? JsonObject ?: return Parsed()
+        val blocks =
+            when (val content = message["content"]) {
+                is JsonArray -> content.mapNotNull { it as? JsonObject }
+                is JsonPrimitive -> listOf(JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to content)))
+                else -> emptyList()
+            }
+        val texts = taskNotificationTexts(entry, blocks) ?: return Parsed()
+        return applyTaskNotifications(texts.flatMap(::taskNotificationsIn))
+    }
+
+    /**
+     * The texts of a user entry that is a task notification rather than something the user typed:
+     * marked so by `origin.kind`, or, where that is missing (stream-json), made only of text that
+     * starts with the tag. Null for any other entry.
+     */
+    private fun taskNotificationTexts(
+        root: JsonObject,
+        blocks: List<JsonObject>,
+    ): List<String>? {
+        val texts = blocks.filter { it.string("type") == "text" }.map { it.string("text").orEmpty() }
+        if (texts.isEmpty() || blocks.any { it.string("type") == "tool_result" }) return null
+        val origin = (root["origin"] as? JsonObject)?.string("kind")
+        return when {
+            origin == TASK_NOTIFICATION_ORIGIN -> texts
+            origin == null && texts.all { it.trimStart().startsWith("<task-notification>") } -> texts
+            else -> null
+        }
+    }
+
+    /**
+     * Whether a subagent call's `tool_result` only reports that a background agent was started:
+     * the transcript's `toolUseResult.isAsync`, or, where the stream leaves that out, the launch
+     * notice Claude Code writes for the model.
+     */
+    private fun isAsyncSubagentLaunch(
+        block: JsonObject,
+        root: JsonObject,
+    ): Boolean {
+        val toolUseResult = (root["toolUseResult"] as? JsonObject) ?: (root["tool_use_result"] as? JsonObject)
+        if ((toolUseResult?.get("isAsync") as? JsonPrimitive)?.booleanOrNull == true) return true
+        return block.contentText().trimStart().startsWith(ASYNC_LAUNCH_NOTICE)
+    }
+
+    /** The agent id of a background launch: the transcript's `toolUseResult`, or the launch notice's `agentId:` line. */
+    private fun asyncAgentIdOf(
+        block: JsonObject,
+        root: JsonObject,
+    ): String? {
+        val toolUseResult = (root["toolUseResult"] as? JsonObject) ?: (root["tool_use_result"] as? JsonObject)
+        return toolUseResult?.string("agentId")?.takeIf(String::isNotBlank)
+            ?: LAUNCH_AGENT_ID.find(block.contentText())?.groupValues?.get(1)
+    }
+
+    /** A launched background subagent: still running, and without the launch notice as its output. */
+    private fun asAsyncLaunch(part: OpenCodePart): OpenCodePart =
+        part.copy(state = part.state.orEmpty() - "output" + ("status" to JsonPrimitive("running")))
+
+    /**
+     * Updates the cards of background subagents named in [notices], by tool call or by agent id.
+     *
+     * A subagent that started background work of its own and ended its turn is reported with a
+     * summary that it "is waiting on" that work: its card stays running and shows the interim
+     * report. The next notice for the same agent (which may name only the agent id) settles it.
+     * Notices for other background tasks, and notices already applied, change nothing.
+     */
+    private fun applyTaskNotifications(notices: List<TaskNotification>): Parsed {
+        val events = mutableListOf<OpenCodeEvent>()
+        val changed = linkedMapOf<String, OpenCodeMessage>()
+        for (notice in notices) {
+            val callId =
+                notice.toolUseId?.takeIf { it in pendingAsyncSubagents || it in asyncSubagentByAgentId.values }
+                    ?: notice.taskId?.let(asyncSubagentByAgentId::get)
+                    ?: continue
+            if (!appliedTaskNotifications.add(notice)) continue
+            val messageId = toolOriginMessageIds[callId] ?: continue
+            val message = changed[messageId] ?: messagesById[messageId] ?: continue
+            val existing = message.parts.firstOrNull { it.id == callId } ?: continue
+            // The summary reads `Agent "<description>" finished` or `... is waiting on its own background
+            // tasks`; only the text after the quoted description is read, so a description that
+            // happens to contain the phrase does not keep a finished agent running. This follows
+            // Claude Code 2.1.332's wording: if it changes, a waiting agent is shown as finished with
+            // its interim report until its final notice arrives (matched by agent id).
+            val stillWorking = notice.status == "completed" && notice.summary.substringAfterLast('"').contains(STILL_WORKING_SUMMARY)
+            val failed = !stillWorking && notice.status != "completed"
+            val status =
+                when {
+                    stillWorking -> "running"
+                    failed -> "error"
+                    else -> "completed"
+                }
+            if (stillWorking) {
+                pendingAsyncSubagents += callId
+            } else {
+                pendingAsyncSubagents.remove(callId)
+                settleSubagentOpenTools(callId, status, error = null)
+            }
+            val terminal =
+                buildMap<String, JsonElement> {
+                    put("status", JsonPrimitive(status))
+                    put("output", JsonPrimitive(notice.result))
+                    if (failed) put("error", JsonPrimitive(notice.result.ifBlank { notice.status }))
+                }
+            val updated = attachSubagentParts(existing.copy(state = existing.state.orEmpty() - "error" + terminal))
+            val updatedMessage = message.copy(parts = message.parts.map { if (it.id == callId) updated else it })
+            messagesById[messageId] = updatedMessage
+            changed[messageId] = updatedMessage
+            events += OpenCodeEvent.MessagePartUpdated(updated)
+        }
+        return Parsed(events = events, messages = changed.values.toList())
+    }
+
     private fun enrichToolResultFromRoot(
         part: OpenCodePart,
         root: JsonObject,
@@ -673,6 +859,14 @@ class ClaudeStreamJsonParser(
 
     private fun parsePartialDelta(root: JsonObject): Parsed {
         val event = root["event"]?.jsonObject ?: return Parsed()
+        // Stream the reply under the id its final `assistant` line will carry, so the two land on
+        // the same message. Without this, a turn the user did not start (Claude Code answering a
+        // background task's notification) showed its text twice: streamed under a made-up id,
+        // then again under the real one.
+        if (event.string("type") == "message_start") {
+            (event["message"] as? JsonObject)?.string("id")?.takeIf(String::isNotBlank)?.let { currentMessageId = it }
+            return Parsed()
+        }
         val delta = event["delta"]?.jsonObject ?: return Parsed()
         val text = delta.string("text") ?: delta.string("thinking") ?: return Parsed()
         val messageId = currentMessageId ?: newMessageId().also { currentMessageId = it }
@@ -980,6 +1174,43 @@ class ClaudeStreamJsonParser(
          */
         fun isSubagentToolName(name: String?): Boolean = name == "Task" || name == "Agent"
 
+        /** How Claude Code's `tool_result` for a background subagent begins. */
+        internal const val ASYNC_LAUNCH_NOTICE = "Async agent launched successfully."
+
+        /** The `agentId:` line of the launch notice, for a stream that leaves `tool_use_result` out. */
+        private val LAUNCH_AGENT_ID = Regex("""(?m)^agentId:\s*([A-Za-z0-9_-]+)""")
+
+        /** How a notice says the subagent ended its turn but its own background work goes on. */
+        private const val STILL_WORKING_SUMMARY = "is waiting on"
+
+        /** `origin.kind` of the transcript entry that reports a finished background task. */
+        private const val TASK_NOTIFICATION_ORIGIN = "task-notification"
+
+        private val TASK_NOTIFICATION = Regex("""<task-notification>(.*?)</task-notification>""", RegexOption.DOT_MATCHES_ALL)
+
+        private fun tagValue(
+            body: String,
+            tag: String,
+        ): String? = Regex("""<$tag>(.*?)</$tag>""", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1)?.trim()
+
+        /** The `<task-notification>` blocks in [text] that name a tool call. */
+        internal fun taskNotificationsIn(text: String): List<TaskNotification> {
+            if (!text.contains("<task-notification>")) return emptyList()
+            return TASK_NOTIFICATION.findAll(text).mapNotNull { match ->
+                val body = match.groupValues[1]
+                val toolUseId = tagValue(body, "tool-use-id")?.takeIf(String::isNotBlank)
+                val taskId = tagValue(body, "task-id")?.takeIf(String::isNotBlank)
+                if (toolUseId == null && taskId == null) return@mapNotNull null
+                TaskNotification(
+                    toolUseId = toolUseId,
+                    taskId = taskId,
+                    status = tagValue(body, "status").orEmpty(),
+                    summary = tagValue(body, "summary").orEmpty(),
+                    result = tagValue(body, "result").orEmpty(),
+                )
+            }.toList()
+        }
+
         private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
         private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
@@ -1017,3 +1248,15 @@ class ClaudeStreamJsonParser(
             }
     }
 }
+
+/** A background task's completion, as Claude Code reports it to the model. */
+internal data class TaskNotification(
+    /** The tool call that started the task; a later notice for the same agent may leave it out. */
+    val toolUseId: String?,
+    /** The task's id: for a subagent, its agent id. */
+    val taskId: String?,
+    /** `completed`, or how the task ended otherwise. */
+    val status: String,
+    val summary: String,
+    val result: String,
+)
