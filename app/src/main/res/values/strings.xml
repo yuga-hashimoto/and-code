@@ -1503,4 +1503,12 @@
     <string name="codex_collab_interrupt">Interrupt subagent</string>
     <string name="codex_collab_list">List subagents</string>
     <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="interrupted_run_title">A run was stopped</string>
+    <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
+    <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>
+    <string name="interrupted_run_reason_killed">Reason: Android stopped the app to free up resources.</string>
+    <string name="interrupted_run_reason_crash">Reason: the app crashed.</string>
+    <string name="interrupted_run_reason_not_responding">Reason: the app stopped responding.</string>
+    <string name="interrupted_run_tip">To avoid this, keep AndCode on screen during long runs (split screen works), especially while installing other apps, and keep it out of battery optimization and \"sleeping apps\".</string>
+    <string name="interrupted_run_ok">Got it</string>
 </resources>
