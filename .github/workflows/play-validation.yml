@@ -126,9 +126,16 @@ jobs:
             echo '::error::avdmanager is unavailable on this runner.' >&2
             exit 1
           fi
+          avd_dir="${RUNNER_TEMP:?}/play-loader32-arm.avd"
           printf 'no\n' | "$avdmanager" create avd --force --name test \
             --package 'system-images;android-28;default;arm64-v8a' \
-            --device pixel_2
+            --device pixel_2 --path "$avd_dir"
+          # GnssGeofenceProvider blocked system_server and triggered its watchdog
+          # during probe installation under TCG. This loader-only AVD does not need GPS.
+          config="$avd_dir/config.ini"
+          awk '!/^[[:space:]]*hw[.]gps[[:space:]]*=/ {print} END {print "hw.gps=no"}' \
+            "$config" > "$config.tmp"
+          mv "$config.tmp" "$config"
       - name: Verify ARM64 host and software TCG support
         run: |
           set -euo pipefail
