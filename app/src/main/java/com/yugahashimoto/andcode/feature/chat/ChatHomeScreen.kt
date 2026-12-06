@@ -2049,62 +2049,71 @@ private fun ChatComposer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box {
-                        AttachButton(onClick = { showAttachMenu = true })
-                        DropdownMenu(
-                            expanded = showAttachMenu,
-                            onDismissRequest = { showAttachMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.attach_file)) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.InsertDriveFile,
-                                        contentDescription = stringResource(R.string.cd_attach_file),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showAttachMenu = false
-                                    onAttach()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.attach_camera)) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.CameraAlt,
-                                        contentDescription = stringResource(R.string.cd_camera),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showAttachMenu = false
-                                    onCameraLaunch()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.attach_gallery)) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.PhotoLibrary,
-                                        contentDescription = stringResource(R.string.cd_gallery),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showAttachMenu = false
-                                    onGalleryLaunch()
-                                },
-                            )
+                    // Keep the right-side action buttons pinned at their intrinsic width so showing
+                    // the queued badge alongside Send and Stop shrinks the model chip instead of
+                    // pushing the action buttons off-screen on narrow phones.
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box {
+                            AttachButton(onClick = { showAttachMenu = true })
+                            DropdownMenu(
+                                expanded = showAttachMenu,
+                                onDismissRequest = { showAttachMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.attach_file)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.InsertDriveFile,
+                                            contentDescription = stringResource(R.string.cd_attach_file),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showAttachMenu = false
+                                        onAttach()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.attach_camera)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.CameraAlt,
+                                            contentDescription = stringResource(R.string.cd_camera),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showAttachMenu = false
+                                        onCameraLaunch()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.attach_gallery)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.PhotoLibrary,
+                                            contentDescription = stringResource(R.string.cd_gallery),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showAttachMenu = false
+                                        onGalleryLaunch()
+                                    },
+                                )
+                            }
                         }
+                        CompactContextButton(
+                            label = modelLabel,
+                            maxWidth = 168.dp,
+                            modifier = Modifier.weight(1f, fill = false),
+                            onClick = onModelChipClick,
+                        )
                     }
-                    CompactContextButton(
-                        label = modelLabel,
-                        maxWidth = 168.dp,
-                        onClick = onModelChipClick,
-                    )
-                    Spacer(Modifier.weight(1f))
                     if (isListening) {
                         VolumeMeter(amplitude = 0.5f, idle = true)
                     }
@@ -2154,6 +2163,8 @@ private fun ChatComposer(
                                     text = stringResource(R.string.status_queued),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             FilledIconButton(
@@ -2414,12 +2425,13 @@ private fun ProcessingStatus(modifier: Modifier = Modifier) {
 private fun CompactContextButton(
     label: String,
     maxWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Surface(
         modifier =
-            Modifier
+            modifier
                 .widthIn(max = maxWidth)
                 .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(100.dp),
