@@ -142,10 +142,13 @@ fi
 setup_android_sdk() {
   local attempts="${ANDCODE_SDK_SETUP_ATTEMPTS:-3}"
   local attempt=1
-  if ! [[ "$attempts" =~ ^[1-9][0-9]?$ ]]; then
-    echo "ANDCODE_SDK_SETUP_ATTEMPTS must be a whole number from 1 to 99 (got '$attempts')." >&2
-    return 2
-  fi
+  case "$attempts" in
+    [1-9] | [1-9][0-9]) ;;
+    *)
+      echo "ANDCODE_SDK_SETUP_ATTEMPTS must be a whole number from 1 to 99 (got '$attempts')." >&2
+      return 2
+      ;;
+  esac
   until termux_env bash "$TERMUX_PACKAGES_DIR/scripts/setup-android-sdk.sh"; do
     if [ "$attempt" -ge "$attempts" ]; then
       echo "Android SDK/NDK setup failed after $attempt attempts." >&2
