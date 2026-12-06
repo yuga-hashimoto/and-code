@@ -1418,6 +1418,7 @@
     <string name="guest_browser_control_agent_active">Агент управляет</string>
     <string name="guest_browser_control_shared_idle">Совместно с агентом</string>
     <string name="guest_browser_control_take_over">Перехватить</string>
+    <string name="guest_browser_take_control">Управлять вручную</string>
     <string name="guest_browser_control_manual_only">Только ручное управление</string>
     <string name="guest_browser_control_enable_agent">Разрешить агенту</string>
     <string name="rate_limit_ring_cd_percent">Использование подписки %1$d%%</string>

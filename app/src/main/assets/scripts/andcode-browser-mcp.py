@@ -257,7 +257,7 @@ class _PageSession:
 
 
 AGENT_CONTROL_HINT = (
-    "Open the Guest Browser first (browser_show) and turn on "
+    "Open the Guest Browser first (browser_show or browser_preview) and turn on "
     '"Let the agent control the Guest Browser" in Settings.'
 )
 
@@ -531,9 +531,11 @@ TOOLS = [
     {
         "name": "browser_preview",
         "description": (
-            "Show a page as a live, interactive preview pinned inside the AndCode chat. Loopback "
-            "URLs (localhost / 127.0.0.1) are always allowed; a public https URL is allowed only "
-            "when the user has enabled 'Let the agent control the Guest Browser' in Settings."
+            "Show a page as a live, interactive inline card pinned inside the AndCode chat. "
+            "Loopback URLs (localhost / 127.0.0.1) are always allowed; a public https URL is "
+            "allowed when the user has enabled 'Let the agent control the Guest Browser' in "
+            "Settings. Prefer this over browser_show when operating pages autonomously from chat "
+            "so the user can watch the browser card alongside your progress."
         ),
         "inputSchema": {
             "type": "object",
@@ -547,7 +549,7 @@ TOOLS = [
             "Hand the open Guest Browser to the user for a step only they can do (signing in with "
             "their own credentials, approving a prompt, solving a captcha). Waits until the user "
             "taps 'Hand back to agent' in the app, then returns so you can continue. Call "
-            "browser_show first. The page the user is on is left exactly as it is."
+            "browser_show or browser_preview first. The page the user is on is left exactly as it is."
         ),
         "inputSchema": {
             "type": "object",

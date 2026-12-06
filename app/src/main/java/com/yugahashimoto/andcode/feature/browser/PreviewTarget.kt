@@ -10,7 +10,10 @@ sealed interface PreviewTarget {
     /** Short human-readable label for bars and pickers. */
     val label: String
 
-    data class Url(val url: String) : PreviewTarget {
+    data class Url(
+        val url: String,
+        val agentControlled: Boolean = false,
+    ) : PreviewTarget {
         override val key: String get() = "url:$url"
         override val label: String get() = url.substringAfter("://")
     }
