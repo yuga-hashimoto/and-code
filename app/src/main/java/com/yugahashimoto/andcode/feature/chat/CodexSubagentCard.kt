@@ -283,35 +283,7 @@ fun CodexSubagentCard(
                     )
                 }
             }
-            if (modelLine != null || targetThreadId != null) {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (modelLine != null) {
-                        Text(
-                            text = modelLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (targetThreadId != null) {
-                        Text(
-                            text = stringResource(R.string.codex_subagent_open_chat),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
+            CodexSubagentDetails(modelLine, canOpenThread = targetThreadId != null)
             if (meta is CodexSubagentMeta.CollabCall && !meta.prompt.isNullOrBlank()) {
                 val boundedPrompt = remember(meta.prompt) { boundTextForDisplay(meta.prompt) }
                 Spacer(Modifier.height(4.dp))
@@ -324,6 +296,42 @@ fun CodexSubagentCard(
                         ),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodexSubagentDetails(
+    modelLine: String?,
+    canOpenThread: Boolean,
+) {
+    if (modelLine != null || canOpenThread) {
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (modelLine != null) {
+                Text(
+                    text = modelLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (canOpenThread) {
+                Text(
+                    text = stringResource(R.string.codex_subagent_open_chat),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }

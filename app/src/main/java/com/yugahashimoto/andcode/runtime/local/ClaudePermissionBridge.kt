@@ -253,8 +253,12 @@ class ClaudePermissionBridge(
         val element = runCatching { json.parseToJsonElement(toolInputJson).jsonObject["command"] }.getOrNull()
         // A command that is not text has no rule that can cover it, and must not fall back to a
         // tool-wide one.
-        if (element != null && element !is JsonNull && (element !is JsonPrimitive || !element.isString)) return false
-        val command = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val command =
+            when (element) {
+                null, JsonNull -> null
+                is JsonPrimitive -> if (element.isString) element.content else return false
+                else -> return false
+            }
         // A tool-wide rule covers calls without a command; a call with one needs a rule naming its
         // first words, matched by ShellCommandRules so `git status; rm -rf ~` is not `git status`.
         // The hook matches the same way.

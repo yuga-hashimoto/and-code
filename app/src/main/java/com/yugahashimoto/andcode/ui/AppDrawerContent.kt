@@ -184,14 +184,7 @@ fun AppDrawerContent(
                     onProjectQueryChange = { projectQuery = it },
                 )
 
-                // Only worth a switcher when there is something to switch between.
-                if (agents.size > 1) {
-                    DrawerAgentChips(
-                        agents = agents,
-                        selectedRuntimeId = selectedRuntimeId,
-                        onSelectAgent = onSelectAgent,
-                    )
-                }
+                DrawerAgentSwitcher(agents, selectedRuntimeId, onSelectAgent)
 
                 NewChatRow(onClick = onNewChat)
                 InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
@@ -217,24 +210,20 @@ fun AppDrawerContent(
                             onCancel = { selectedSessionIds = emptySet() },
                             onArchive = {
                                 // One chat archives straight away with Undo; a batch keeps the list action.
-                                val singleId = selectedSessionIds.singleOrNull()
-                                if (singleId != null) {
-                                    onArchiveSession(singleId)
-                                } else {
-                                    onBatchArchive(selectedSessionIds)
-                                }
+                                dispatchDrawerSelection(selectedSessionIds, onArchiveSession, onBatchArchive)
                                 selectedSessionIds = emptySet()
                             },
                             onDelete = {
-                                // One chat goes straight away, with Undo on the snackbar; a batch is
-                                // worth a question first.
-                                val singleId = selectedSessionIds.singleOrNull()
-                                if (singleId != null) {
-                                    onDeleteSession(singleId)
-                                    selectedSessionIds = emptySet()
-                                } else {
-                                    showDeleteConfirm = true
-                                }
+                                // One chat goes straight away, with Undo on the snackbar; a batch
+                                // asks for confirmation and keeps its selection until confirmed.
+                                dispatchDrawerSelection(
+                                    selectedSessionIds,
+                                    onSingle = { id ->
+                                        onDeleteSession(id)
+                                        selectedSessionIds = emptySet()
+                                    },
+                                    onBatch = { showDeleteConfirm = true },
+                                )
                             },
                             onTogglePin = { setPinnedState() },
                             onRename =
@@ -264,46 +253,8 @@ fun AppDrawerContent(
                 }
             }
 
-            // With the keyboard up (searching chats) the footer would take the little room left and
-            // cover the search field and its results, so it steps aside until the keyboard closes.
-            if (!imeVisible) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
-                // The places you go less often share one row, so the chat list keeps the height.
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    // An equal share each, so a long label in one language cannot squeeze out the other.
-                    val item = Modifier.weight(1f)
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Inventory2,
-                        label = stringResource(R.string.archive_title),
-                        modifier = item,
-                        onClick = { onNavigate(ROUTE_ARCHIVE) },
-                    )
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Schedule,
-                        label = stringResource(R.string.nav_schedules),
-                        modifier = item,
-                        onClick = { onNavigate("schedules") },
-                    )
-                    DrawerDestinationRow(
-                        icon = Icons.Outlined.Insights,
-                        label = stringResource(R.string.usage_title),
-                        modifier = item,
-                        onClick = { onNavigate("usage") },
-                    )
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Settings,
-                        label = stringResource(R.string.nav_settings),
-                        modifier = item,
-                        onClick = { onNavigate("settings") },
-                    )
-                }
-            }
+            // Keep the chat search results visible when the keyboard is up.
+            DrawerNavigationFooter(visible = !imeVisible, onNavigate = onNavigate)
         }
     }
 
@@ -328,6 +279,71 @@ fun AppDrawerContent(
                 renameTarget = null
             },
         )
+    }
+}
+
+@Composable
+private fun DrawerNavigationFooter(
+    visible: Boolean,
+    onNavigate: (String) -> Unit,
+) {
+    if (!visible) return
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
+    // The places you go less often share one row, so the chat list keeps the height.
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        // An equal share each, so a long label in one language cannot squeeze out the other.
+        val item = Modifier.weight(1f)
+        DrawerDestinationRow(
+            icon = Icons.Default.Inventory2,
+            label = stringResource(R.string.archive_title),
+            modifier = item,
+            onClick = { onNavigate(ROUTE_ARCHIVE) },
+        )
+        DrawerDestinationRow(
+            icon = Icons.Default.Schedule,
+            label = stringResource(R.string.nav_schedules),
+            modifier = item,
+            onClick = { onNavigate("schedules") },
+        )
+        DrawerDestinationRow(
+            icon = Icons.Outlined.Insights,
+            label = stringResource(R.string.usage_title),
+            modifier = item,
+            onClick = { onNavigate("usage") },
+        )
+        DrawerDestinationRow(
+            icon = Icons.Default.Settings,
+            label = stringResource(R.string.nav_settings),
+            modifier = item,
+            onClick = { onNavigate("settings") },
+        )
+    }
+}
+
+private fun dispatchDrawerSelection(
+    ids: Set<String>,
+    onSingle: (String) -> Unit,
+    onBatch: (Set<String>) -> Unit,
+) {
+    val singleId = ids.singleOrNull()
+    if (singleId != null) onSingle(singleId) else onBatch(ids)
+}
+
+@Composable
+private fun DrawerAgentSwitcher(
+    agents: List<DrawerAgent>,
+    selectedRuntimeId: String?,
+    onSelectAgent: (DrawerAgent) -> Unit,
+) {
+    // Only worth a switcher when there is something to switch between.
+    if (agents.size > 1) {
+        DrawerAgentChips(agents = agents, selectedRuntimeId = selectedRuntimeId, onSelectAgent = onSelectAgent)
     }
 }
 

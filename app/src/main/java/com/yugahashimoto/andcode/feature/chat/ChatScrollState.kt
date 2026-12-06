@@ -45,13 +45,10 @@ internal data class ChatListViewport(
      * cleanly above the composer.
      */
     fun bottomOverflowPx(): Int {
-        val lastIndex = lastVisibleItemIndex
-        val lastBottom = lastVisibleItemBottomPx
-        return if (totalItemsCount == 0 || lastIndex == null || lastBottom == null || lastIndex < totalItemsCount - 1) {
-            0
-        } else {
-            (lastBottom - contentBottomPx).coerceAtLeast(0)
-        }
+        val lastIndex = lastVisibleItemIndex ?: return 0
+        val lastBottom = lastVisibleItemBottomPx ?: return 0
+        if (totalItemsCount == 0 || lastIndex < totalItemsCount - 1) return 0
+        return (lastBottom - contentBottomPx).coerceAtLeast(0)
     }
 }
 

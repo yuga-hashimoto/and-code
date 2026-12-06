@@ -1286,52 +1286,54 @@ private fun ChatProjectLabel(
             ) {
                 val normalizedSelected = selectedWorkspacePath?.let(WorkspaceFolders::normalize)
                 workspaces.forEach { workspace ->
-                    val selected =
-                        normalizedSelected != null &&
-                            WorkspaceFolders.normalize(workspace.path) == normalizedSelected
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = workspace.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                tint =
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        trailingIcon =
-                            if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        onClick = {
-                            projectMenuExpanded = false
-                            onSelectWorkspace(workspace.path)
-                        },
-                    )
+                    val selected = normalizedSelected != null && WorkspaceFolders.normalize(workspace.path) == normalizedSelected
+                    ChatProjectMenuItem(workspace, selected) {
+                        projectMenuExpanded = false
+                        onSelectWorkspace(workspace.path)
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ChatProjectMenuItem(
+    workspace: WorkspaceRef,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = workspace.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        },
+        trailingIcon =
+            if (selected) {
+                {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else {
+                null
+            },
+        onClick = onClick,
+    )
 }
 
 /**
