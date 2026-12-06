@@ -1541,6 +1541,104 @@ class ChatViewModelTest {
             assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
         }
 
+    @Test
+    fun `readOnly subagent detour drains parent queue when parent went idle before return`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.transcript =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u1", sessionId = "s1", role = "user"),
+                        parts = listOf(OpenCodePart(id = "p1", sessionId = "s1", messageId = "u1", type = "text", text = "first")),
+                    ),
+                )
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSubagentSession("child-1", "Worker", readOnly = true)
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.openParentSession()
+            advanceUntilIdle()
+
+            assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `readOnly subagent return while parent still running restores queued bubble and allows cancel`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend, isSessionRunning = { it == "s1" })
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.transcript =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u1", sessionId = "s1", role = "user"),
+                        parts = listOf(OpenCodePart(id = "p1", sessionId = "s1", messageId = "u1", type = "text", text = "first")),
+                    ),
+                )
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSubagentSession("child-1", "Worker", readOnly = true)
+            advanceUntilIdle()
+
+            viewModel.openParentSession()
+            advanceUntilIdle()
+
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            val queuedId = viewModel.uiState.value.queuedMessages.single().id
+            viewModel.cancelQueuedMessage(queuedId)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `drainOfflineQueue preserves FIFO order when reconnecting while a turn is already running`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true), healthy = false)
+            val viewModel = ChatViewModel(backend, backend.events, isSessionRunning = { it == "s1" })
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isRunning)
+
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+            assertTrue(backend.sentPrompts.isEmpty())
+
+            backend.events.tryEmit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertTrue(backend.sentPrompts.isEmpty())
+            assertEquals(listOf("second", "third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("second"), backend.sentPrompts.map { it.second.text })
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("second", "third"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
     /**
      * A chat opened while its run is still in flight (started before this client opened it) looked
      * idle, so a send there went straight through as an interrupt. On Antigravity that kills the
@@ -2645,6 +2743,7 @@ class ChatViewModelTest {
      */
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
+        private val healthy: Boolean = true,
     ) : RuntimeTarget {
         override val id: String = "fake-runtime-target"
         override val displayName: String = "Fake runtime target"
@@ -2667,7 +2766,7 @@ class ChatViewModelTest {
 
         override suspend fun listWorkspaces(): List<com.yugahashimoto.andcode.runtime.WorkspaceRef> = emptyList()
 
-        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "test")
+        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(healthy, "test")
 
         override suspend fun listSessions(directory: String?): List<OpenCodeSession> = emptyList()
 

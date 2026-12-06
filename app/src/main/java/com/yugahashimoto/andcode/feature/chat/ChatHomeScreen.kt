@@ -2117,7 +2117,10 @@ private fun ChatComposer(
                     }
                     // Held inside a weighted container so a long model name ellipsizes on narrow
                     // phones instead of pushing the send and stop buttons past the right edge.
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         CompactContextButton(
                             label = modelLabel,
                             maxWidth = 168.dp,
@@ -2376,7 +2379,7 @@ private fun QueuedMessagesBar(
                         onClick = { onCancel(item.id) },
                         modifier =
                             Modifier
-                                .size(28.dp)
+                                .size(32.dp)
                                 .testTag("cancel-queued-message-${item.id}"),
                     ) {
                         Icon(
@@ -2630,8 +2633,8 @@ private fun ChatHomeScreenQueuedPreview() {
                     isRunning = true,
                     queuedMessages =
                         listOf(
-                            QueuedMessageUi("q1", "レイアウトも直して、停止ボタンが切れないようにして"),
-                            QueuedMessageUi("q2", "テストも実行して確認お願い"),
+                            QueuedMessageUi("q1", "Fix the layout so the stop button stays visible"),
+                            QueuedMessageUi("q2", "Run the tests to verify"),
                         ),
                 ),
             providers = emptyList(),

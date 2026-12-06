@@ -300,6 +300,7 @@ data class QueuedMessageUi(
 private data class QueuedPrompt(
     val id: String = UUID.randomUUID().toString(),
     val messageId: String? = null,
+    val optimisticMessage: ChatMessage? = null,
     val text: String,
     val previewText: String = text,
     val attachments: List<PromptAttachment>,
@@ -1172,9 +1173,10 @@ class ChatViewModel(
         // kills the one-shot process instead of cancelling anything.
         val alreadyRunning = switchingSession && isSessionRunning(sessionId)
         if (switchingSession) pendingInterrupts.clear()
+        val returningToParent = switchingSession && !readOnly && _uiState.value.parentSession?.id == sessionId
         // Drop queued prompts when navigating to a different chat, while keeping them across a
         // read-only subagent detour and return so drainQueue() can still finish the parent's queue.
-        if (switchingSession && !readOnly && _uiState.value.parentSession?.id != sessionId) {
+        if (switchingSession && !readOnly && !returningToParent) {
             updateMessageQueue { emptyList() }
         }
         // The composer is moving to another chat, so a preset chosen for the one it is leaving -
@@ -1216,16 +1218,29 @@ class ChatViewModel(
         viewModelScope.launch {
             runCatching { currentBackend.listMessages(sessionId) }
                 .onSuccess { messages ->
+                    if (_uiState.value.sessionId != sessionId) return@onSuccess
                     val selectedModel =
                         messages.asReversed()
                             .firstNotNullOfOrNull { it.info.model }
+                    val queuedOptimistic =
+                        if (returningToParent) {
+                            messageQueue.value.mapNotNull { it.optimisticMessage }
+                        } else {
+                            emptyList()
+                        }
                     _uiState.update {
+                        val existingMessages =
+                            if (queuedOptimistic.isEmpty()) {
+                                it.messages
+                            } else {
+                                (it.messages + queuedOptimistic).distinctBy { message -> message.id }
+                            }
                         it.copy(
                             isLoadingHistory = false,
                             messages =
                                 mergeReloadedMessages(
                                     messages.mapNotNull(::toUiMessage),
-                                    it.messages,
+                                    existingMessages,
                                     retainUserTexts = pendingQueuedTexts(),
                                 ),
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
@@ -1235,6 +1250,9 @@ class ChatViewModel(
                     // A transcript can name a model its provider no longer offers.
                     revalidateModelSelection()
                     refreshContextUsage(sessionId)
+                    if (returningToParent && !_uiState.value.isRunning && !_uiState.value.isReadOnly && messageQueue.value.isNotEmpty()) {
+                        drainQueue()
+                    }
                 }
                 .onFailure { error ->
                     _uiState.update {
@@ -1582,6 +1600,7 @@ class ChatViewModel(
         fromQueue: Boolean,
         queuedMessageId: String? = null,
         queuedPreviewText: String? = null,
+        queuedOptimisticMessage: ChatMessage? = null,
     ) {
         if (_uiState.value.isReadOnly) return
         val normalized = text.trim()
@@ -1620,7 +1639,7 @@ class ChatViewModel(
         // (OpenCode expands the template server-side) rather than sent as a plain prompt.
         val slashCommand = matchSlashCommand(normalized)
         if (slashCommand != null) {
-            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId)
+            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId, queuedOptimisticMessage)
             return
         }
 
@@ -1636,6 +1655,7 @@ class ChatViewModel(
                 it +
                     QueuedPrompt(
                         messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        optimisticMessage = if (fromQueue) queuedOptimisticMessage else userMessage,
                         text = outgoingText,
                         previewText = queuedPreviewText ?: normalized,
                         attachments = modelAttachments,
@@ -1674,6 +1694,7 @@ class ChatViewModel(
                 it +
                     QueuedPrompt(
                         messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        optimisticMessage = if (fromQueue) queuedOptimisticMessage else userMessage,
                         text = outgoingText,
                         previewText = queuedPreviewText ?: normalized,
                         attachments = modelAttachments,
@@ -1898,6 +1919,7 @@ class ChatViewModel(
         arguments: String,
         fromQueue: Boolean,
         queuedMessageId: String? = null,
+        queuedOptimisticMessage: ChatMessage? = null,
     ) {
         if (_uiState.value.isReadOnly) return
         val currentBackend = backend
@@ -1918,6 +1940,7 @@ class ChatViewModel(
                 it +
                     QueuedPrompt(
                         messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        optimisticMessage = if (fromQueue) queuedOptimisticMessage else userMessage,
                         text = displayText,
                         previewText = displayText,
                         attachments = emptyList(),
@@ -1946,6 +1969,7 @@ class ChatViewModel(
                 it +
                     QueuedPrompt(
                         messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        optimisticMessage = if (fromQueue) queuedOptimisticMessage else userMessage,
                         text = displayText,
                         previewText = displayText,
                         attachments = emptyList(),
@@ -2990,6 +3014,11 @@ class ChatViewModel(
         if (queued.isEmpty()) return
         offlineMessageQueue.value = emptyList()
         _uiState.update { it.copy(offlineQueue = emptyList(), isOfflineQueued = false) }
+        val mustQueue = (backend as? RuntimeTarget)?.capabilities?.forcesQueue == true
+        if (_uiState.value.isRunning && (_sendBehavior.value == "queue" || mustQueue)) {
+            updateMessageQueue { it + queued }
+            return
+        }
         updateMessageQueue { it + queued.drop(1) }
         sendQueued(queued.first())
     }
@@ -3014,6 +3043,7 @@ class ChatViewModel(
             fromQueue = true,
             queuedMessageId = queuedPrompt.messageId,
             queuedPreviewText = queuedPrompt.previewText,
+            queuedOptimisticMessage = queuedPrompt.optimisticMessage,
         )
     }
 
