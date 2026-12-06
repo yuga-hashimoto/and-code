@@ -1423,6 +1423,94 @@ class ChatViewModelTest {
         }
 
     /**
+     * The send queue is shared by every chat open in one ViewModel, so a prompt held behind chat
+     * A's running turn was drained by whichever chat went idle next - sending it into chat B.
+     * Antigravity always queues, so it hit this whenever the user queued a prompt and switched
+     * chats before the first turn finished.
+     */
+    @Test
+    fun `a prompt queued in one chat is never sent into another chat`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            // s2's turn ending must not pick up the prompt that belongs to s1.
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "first"), backend.sentPrompts.map { it.first to it.second.text })
+            assertTrue(viewModel.uiState.value.messages.none { it.isUser && it.text == "second" })
+        }
+
+    /**
+     * The flip side of scoping the queue: a prompt held for a chat whose turn ended while another
+     * chat was on screen must still be sent, and only once, when that chat is reopened.
+     */
+    @Test
+    fun `a prompt held for a chat drains when that chat is reopened after finishing away`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            // s1's turn ends while s2 is on screen; its idle is ignored for the active chat.
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "first", "s1" to "second"), backend.sentPrompts.map { it.first to it.second.text })
+            assertEquals(1, viewModel.uiState.value.messages.count { it.isUser && it.text == "second" })
+        }
+
+    /**
+     * A prompt composed while the connection was down belongs to its chat too: reconnecting must
+     * not drop it into whichever other chat happened to be open.
+     */
+    @Test
+    fun `an offline prompt is not sent into another chat on reconnect`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend(healthy = false)
+            val viewModel = ChatViewModel(backend, eventFlow = backend.events)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+            viewModel.sendMessage("offline")
+            advanceUntilIdle()
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertTrue(backend.sentPrompts.isEmpty())
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "offline"), backend.sentPrompts.map { it.first to it.second.text })
+        }
+
+    /**
      * A chat opened while its run is still in flight (started before this client opened it) looked
      * idle, so a send there went straight through as an interrupt. On Antigravity that kills the
      * one-shot process of the turn the user was watching, and both prompts are lost.
