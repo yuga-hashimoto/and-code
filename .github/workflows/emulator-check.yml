@@ -87,7 +87,5 @@ jobs:
           name: emulator-check
           path: |
             build/emulator
-            app/build/outputs/androidTest-results
-            app/build/reports/androidTests
           if-no-files-found: warn
           retention-days: 14
