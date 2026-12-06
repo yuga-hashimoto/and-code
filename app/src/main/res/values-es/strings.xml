@@ -509,6 +509,10 @@
     <string name="drawer_time_days_ago">Hace %1$d días</string>
 
     <string name="chat_home_title">Chat</string>
+    <string name="chat_status_needs_approval">Esperando aprobación</string>
+    <string name="chat_status_running">En ejecución</string>
+    <string name="chat_status_connected">Conectado</string>
+    <string name="chat_status_disconnected">No conectado</string>
     <string name="chat_build_headline">Construye con OpenCode</string>
     <string name="chat_build_subtitle">Pregunta lo que sea — implementa, corrige y revisa código juntos.</string>
     <string name="chat_message_placeholder">Enviar un mensaje…</string>

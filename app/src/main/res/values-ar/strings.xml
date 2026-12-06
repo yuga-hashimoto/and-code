@@ -533,6 +533,10 @@
     <string name="drawer_time_days_ago">منذ %1$d يوم</string>
 
     <string name="chat_home_title">الدردشة</string>
+    <string name="chat_status_needs_approval">بانتظار الموافقة</string>
+    <string name="chat_status_running">قيد التشغيل</string>
+    <string name="chat_status_connected">متصل</string>
+    <string name="chat_status_disconnected">غير متصل</string>
     <string name="chat_build_headline">ابنِ مع OpenCode</string>
     <string name="chat_build_subtitle">اسأل أي شيء — نفّذ وأصلح وراجع الكود معًا.</string>
     <string name="chat_message_placeholder">أرسل رسالة…</string>

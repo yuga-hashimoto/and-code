@@ -517,6 +517,10 @@
     <string name="drawer_time_days_ago">%1$d дн. назад</string>
 
     <string name="chat_home_title">Чат</string>
+    <string name="chat_status_needs_approval">Ожидание подтверждения</string>
+    <string name="chat_status_running">Выполняется</string>
+    <string name="chat_status_connected">Подключено</string>
+    <string name="chat_status_disconnected">Не подключено</string>
     <string name="chat_build_headline">Создавайте с OpenCode</string>
     <string name="chat_build_subtitle">Спрашивайте о чём угодно — реализуйте, исправляйте и проверяйте код вместе.</string>
     <string name="chat_message_placeholder">Написать сообщение…</string>

@@ -489,6 +489,10 @@
 
     <!-- Redesign: chat home -->
     <string name="chat_home_title">Chat</string>
+    <string name="chat_status_needs_approval">Waiting for approval</string>
+    <string name="chat_status_running">Running</string>
+    <string name="chat_status_connected">Connected</string>
+    <string name="chat_status_disconnected">Not connected</string>
     <string name="chat_build_headline">Build with OpenCode</string>
     <string name="chat_build_subtitle">Ask anything — implement, fix, and review code together.</string>
     <string name="chat_message_placeholder">Message…</string>

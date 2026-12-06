@@ -495,6 +495,10 @@
 
     <!-- Redesign: chat home -->
     <string name="chat_home_title">チャット</string>
+    <string name="chat_status_needs_approval">承認待ち</string>
+    <string name="chat_status_running">実行中</string>
+    <string name="chat_status_connected">接続済み</string>
+    <string name="chat_status_disconnected">未接続</string>
     <string name="chat_build_headline">OpenCodeで開発を進める</string>
     <string name="chat_build_subtitle">コードの実装、修正、レビューまで、何でも聞いてください。</string>
     <string name="chat_message_placeholder">メッセージを送る…</string>
