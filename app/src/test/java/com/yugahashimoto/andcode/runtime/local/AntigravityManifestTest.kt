@@ -9,12 +9,12 @@ class AntigravityManifestTest {
     @Test fun `selects pinned official assets by ABI`() {
         assertEquals("agy_cli_linux_arm64.tar.gz", AntigravityManifest.assetFor("arm64-v8a").name)
         assertEquals("agy_cli_linux_x64.tar.gz", AntigravityManifest.assetFor("x86_64").name)
-        assertEquals("36596ad8038531fd75f0e97b5ba8967a30f2fd67f8d9c61959d2e4761d7b215f", AntigravityManifest.arm64.sha256)
-        assertEquals(91_596_782L, AntigravityManifest.arm64.sizeBytes)
+        assertEquals("b0b2245872d8d1663d62567ecb8c58138c92597aca8ebaabcdfa30b03bfb9115", AntigravityManifest.arm64.sha256)
+        assertEquals(99_467_579L, AntigravityManifest.arm64.sizeBytes)
     }
 
     @Test fun `asset URLs carry the pinned version and the asset name`() {
-        assertEquals("1.5.13", AntigravityManifest.VERSION)
+        assertEquals("1.5.25", AntigravityManifest.VERSION)
         listOf(AntigravityManifest.arm64, AntigravityManifest.x64).forEach { asset ->
             assertTrue(asset.url.contains("/${AntigravityManifest.VERSION}/"))
             assertTrue(asset.url.endsWith(asset.name))
@@ -30,8 +30,8 @@ class AntigravityManifestTest {
         assertEquals(AntigravityManifest.x64, AntigravityManifest.assetFor("amd64"))
     }
 
-    @Test fun `the free space gate is at least 800 MB`() {
-        assertTrue(AntigravityManifest.MIN_FREE_BYTES >= 800L * 1024L * 1024L)
+    @Test fun `the free space gate is at least 1 GB`() {
+        assertTrue(AntigravityManifest.MIN_FREE_BYTES >= 1024L * 1024L * 1024L)
     }
 
     @Test fun `rejects unsupported ABI`() {

@@ -205,7 +205,7 @@ Versões fixadas (atualizáveis por releases do aplicativo sem alterar o agente;
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.13 (rootfs Debian Bookworm)
+- Google Antigravity CLI 1.5.25 (rootfs Debian Bookworm)
 - Arquiteturas: arm64-v8a, x86_64
 
 ## Handoff (troca de runtime no meio da conversa)
