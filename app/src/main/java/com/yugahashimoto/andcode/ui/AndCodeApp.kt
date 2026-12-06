@@ -1207,12 +1207,6 @@ fun AndCodeApp(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             ModalNavigationDrawer(
-                modifier =
-                    if (drawerGesturesEnabled) {
-                        Modifier.onlyAllowDrawerEdgeSwipe(drawerIsOpen = drawerState.isOpen)
-                    } else {
-                        Modifier
-                    },
                 drawerState = drawerState,
                 gesturesEnabled = drawerGesturesEnabled,
                 drawerContent = {
@@ -1340,7 +1334,16 @@ fun AndCodeApp(
                 // background here every screen shows the window's static (dark) windowBackground
                 // instead of the selected theme's surface - most visible switching to Light.
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (drawerGesturesEnabled) {
+                                    Modifier.onlyAllowDrawerEdgeSwipe(drawerIsOpen = drawerState.isOpen)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     NavHost(

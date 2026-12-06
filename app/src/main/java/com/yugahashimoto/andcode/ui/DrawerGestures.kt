@@ -19,6 +19,11 @@ internal fun isDrawerGestureAllowed(
 /**
  * Keeps the drawer's built-in drag behavior while limiting its gesture start area to the leading
  * edge. The drawer remains responsible for tracking the finger and settling to an anchor.
+ *
+ * Put this on the drawer's content, not on the ModalNavigationDrawer itself. Pointer events reach
+ * the inner node first in the main pass, and the drawer's own drag handler sits inside any modifier
+ * passed to the drawer, so there it ran first and a swipe from the middle still opened the drawer.
+ * On the content it runs after the content's own scrollers but before the drawer.
  */
 internal fun Modifier.onlyAllowDrawerEdgeSwipe(
     edgeWidth: Dp = DrawerEdgeWidth,
