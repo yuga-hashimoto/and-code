@@ -1217,6 +1217,7 @@ fun AndCodeApp(
                             recentSessions = recentSessions,
                             workspaces = workspaceState.workspaces,
                             selectedWorkspacePath = chatState.selectedWorkspacePath,
+                            currentSessionId = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT },
                             onNewChat = {
                                 closeDrawer()
                                 pendingSession = null
