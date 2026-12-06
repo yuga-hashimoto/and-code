@@ -1464,4 +1464,12 @@
     <string name="codex_collab_interrupt">中断子代理</string>
     <string name="codex_collab_list">列出子代理</string>
     <string name="codex_collab_action_fallback">子代理操作</string>
+    <string name="interrupted_run_title">运行已中断</string>
+    <string name="interrupted_run_body">运行期间 Android 关闭了 AndCode，因此运行已停止。对话已保存：在该聊天中发送“继续”即可从最后保存的位置恢复。</string>
+    <string name="interrupted_run_reason_low_memory">原因：设备内存不足。</string>
+    <string name="interrupted_run_reason_killed">原因：Android 为释放资源停止了应用。</string>
+    <string name="interrupted_run_reason_crash">原因：应用崩溃。</string>
+    <string name="interrupted_run_reason_not_responding">原因：应用无响应。</string>
+    <string name="interrupted_run_tip">为避免这种情况，长时间运行时请让 AndCode 保持在屏幕上（分屏也可以），尤其是在安装其他应用时，并将其排除在电池优化和“休眠应用”之外。</string>
+    <string name="interrupted_run_ok">知道了</string>
 </resources>

@@ -37,6 +37,8 @@ import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.di.appModule
 import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
+import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
+import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
 import com.yugahashimoto.andcode.feature.schedule.ScheduleBridge
 import com.yugahashimoto.andcode.feature.schedule.ScheduleManager
@@ -173,6 +175,10 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var activityRepository: RuntimeActivityRepository
+        private set
+
+    /** Explains, once, a run that the previous process died in the middle of (see #499). */
+    lateinit var interruptedRuns: InterruptedRunTracker
         private set
 
     lateinit var notifications: RuntimeNotificationHelper
@@ -663,6 +669,12 @@ class AndCodeApplication : Application() {
                 activityRepository.state.map { it.activeSessionIds.isNotEmpty() }
                     .distinctUntilChanged()
                     .debounceFalseEdge(SESSIONS_LEASE_GRACE_MILLIS),
+            scope = applicationScope,
+        )
+        // Read before anything new is recorded: whatever is stored belongs to the previous process.
+        interruptedRuns = InterruptedRunTracker(store = settings, readExitReason = { ProcessExitReasons.readLast(this) })
+        interruptedRuns.track(
+            activeSessionIds = activityRepository.state.map { it.activeSessionIds },
             scope = applicationScope,
         )
         githubStarCoordinator.refresh()

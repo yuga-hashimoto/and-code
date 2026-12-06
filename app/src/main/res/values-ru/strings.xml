@@ -1515,4 +1515,12 @@
     <string name="codex_collab_interrupt">Прервать субагента</string>
     <string name="codex_collab_list">Список субагентов</string>
     <string name="codex_collab_action_fallback">Действие субагента</string>
+    <string name="interrupted_run_title">Выполнение прервано</string>
+    <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
+    <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>
+    <string name="interrupted_run_reason_killed">Причина: Android остановил приложение, чтобы освободить ресурсы.</string>
+    <string name="interrupted_run_reason_crash">Причина: приложение аварийно завершилось.</string>
+    <string name="interrupted_run_reason_not_responding">Причина: приложение перестало отвечать.</string>
+    <string name="interrupted_run_tip">Чтобы этого избежать, держите AndCode на экране во время долгих выполнений (подойдёт разделённый экран), особенно при установке других приложений, и исключите его из оптимизации батареи и «спящих приложений».</string>
+    <string name="interrupted_run_ok">Понятно</string>
 </resources>

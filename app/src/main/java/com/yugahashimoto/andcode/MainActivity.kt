@@ -33,6 +33,7 @@ import com.yugahashimoto.andcode.core.locale.AppLanguage
 import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
 import com.yugahashimoto.andcode.feature.assistant.AndCodeVoiceInteractionService
 import com.yugahashimoto.andcode.feature.assistant.AssistantStatus
+import com.yugahashimoto.andcode.feature.chat.InterruptedRunDialog
 import com.yugahashimoto.andcode.feature.support.GitHubStarPromptDialog
 import com.yugahashimoto.andcode.feature.support.openProjectLink
 import com.yugahashimoto.andcode.ui.AndCodeApp
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
             val snapshot by app.githubStarCoordinator.snapshot.collectAsState()
             val secondPromptRequested by app.githubStarCoordinator.secondPromptRequested.collectAsState()
             val thankYouRequested by app.githubStarCoordinator.thankYouRequested.collectAsState()
+            val interruptedRun by app.interruptedRuns.notice.collectAsState()
             val snackbarHostState = remember { SnackbarHostState() }
             val thankYouMessage = stringResource(R.string.github_star_thanks_snackbar)
 
@@ -107,7 +109,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            if (showInitialStarPrompt) {
+            // Takes precedence over the star prompts: it explains why the last run ended silently.
+            val interruptedNotice = interruptedRun
+            if (interruptedNotice != null) {
+                InterruptedRunDialog(notice = interruptedNotice, onDismiss = app.interruptedRuns::dismiss)
+            } else if (showInitialStarPrompt) {
                 GitHubStarPromptDialog(
                     starCount = snapshot.stargazersCount,
                     secondPrompt = false,
@@ -123,7 +129,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            if (secondPromptRequested) {
+            if (interruptedNotice == null && secondPromptRequested) {
                 GitHubStarPromptDialog(
                     starCount = snapshot.stargazersCount,
                     secondPrompt = true,

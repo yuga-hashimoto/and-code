@@ -1498,4 +1498,12 @@
     <string name="codex_collab_interrupt">Interrumpir subagente</string>
     <string name="codex_collab_list">Listar subagentes</string>
     <string name="codex_collab_action_fallback">Acción de subagente</string>
+    <string name="interrupted_run_title">Se detuvo una ejecución</string>
+    <string name="interrupted_run_body">Android cerró AndCode mientras había una ejecución en curso, así que se detuvo. Tu conversación está guardada: envía \"continuar\" en ese chat para retomarla desde el último punto guardado.</string>
+    <string name="interrupted_run_reason_low_memory">Motivo: el dispositivo tenía poca memoria.</string>
+    <string name="interrupted_run_reason_killed">Motivo: Android detuvo la app para liberar recursos.</string>
+    <string name="interrupted_run_reason_crash">Motivo: la app falló.</string>
+    <string name="interrupted_run_reason_not_responding">Motivo: la app dejó de responder.</string>
+    <string name="interrupted_run_tip">Para evitarlo, mantén AndCode en pantalla durante las ejecuciones largas (sirve la pantalla dividida), sobre todo mientras instalas otras apps, y exclúyela de la optimización de batería y de las \"apps en suspensión\".</string>
+    <string name="interrupted_run_ok">Entendido</string>
 </resources>

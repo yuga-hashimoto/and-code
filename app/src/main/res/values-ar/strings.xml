@@ -1549,4 +1549,12 @@
     <string name="codex_collab_interrupt">إيقاف الوكيل الفرعي</string>
     <string name="codex_collab_list">عرض الوكلاء الفرعيين</string>
     <string name="codex_collab_action_fallback">إجراء الوكيل الفرعي</string>
+    <string name="interrupted_run_title">تم إيقاف تشغيل</string>
+    <string name="interrupted_run_body">أغلق Android تطبيق AndCode أثناء تشغيل جارٍ، لذلك توقف التشغيل. محادثتك محفوظة: أرسل \"تابع\" في تلك المحادثة للمتابعة من آخر نقطة محفوظة.</string>
+    <string name="interrupted_run_reason_low_memory">السبب: كانت ذاكرة الجهاز منخفضة.</string>
+    <string name="interrupted_run_reason_killed">السبب: أوقف Android التطبيق لتحرير الموارد.</string>
+    <string name="interrupted_run_reason_crash">السبب: تعطل التطبيق.</string>
+    <string name="interrupted_run_reason_not_responding">السبب: توقف التطبيق عن الاستجابة.</string>
+    <string name="interrupted_run_tip">لتجنب ذلك، أبقِ AndCode ظاهرًا على الشاشة أثناء عمليات التشغيل الطويلة (تقسيم الشاشة يفي بالغرض)، خاصة أثناء تثبيت تطبيقات أخرى، واستثنه من تحسين البطارية و\"التطبيقات الخاملة\".</string>
+    <string name="interrupted_run_ok">حسنًا</string>
 </resources>
