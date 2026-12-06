@@ -93,7 +93,7 @@ jobs:
     needs: [validate]
     # Experimental and unverified: GitHub's arm64 macOS runners have no nested
     # virtualization, and Apple Silicon does not execute AArch32, so
-    # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 28 arm64
+    # Hypervisor.Framework cannot satisfy this test. Run the 4 KB API 30 arm64
     # image under explicit, unverified software TCG on a genuine ARM64 host
     # instead. The runner starts the disposable emulator itself so it can watch
     # the process group and log, then the research command proves real AArch32
@@ -104,11 +104,12 @@ jobs:
     env:
       ANDROID_I_WANT_MY_TCG: 'yes'
       PLAY_LOADER32_ARM_ACCEL: tcg
+      PLAY_LOADER32_ARM_EXPECTED_API: '30'
       PLAY_LOADER32_ARM_ADB_TIMEOUT_SECONDS: '120'
       PLAY_LOADER32_ARM_EXEC_TIMEOUT_SECONDS: '900'
     steps:
       - uses: actions/checkout@v4
-      - name: Install the Android Emulator, platform-tools, and API 28 ARM64 image
+      - name: Install the Android Emulator, platform-tools, and API 30 ARM64 image
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$sdkmanager" ]; then
@@ -116,9 +117,9 @@ jobs:
             exit 1
           fi
           "$sdkmanager" --install 'emulator' 'platform-tools' \
-            'system-images;android-28;default;arm64-v8a'
+            "system-images;android-${PLAY_LOADER32_ARM_EXPECTED_API};default;arm64-v8a"
           printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Create the disposable API 28 ARM64 AVD
+      - name: Create the disposable API 30 ARM64 AVD
         run: |
           set -euo pipefail
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
@@ -128,10 +129,10 @@ jobs:
           fi
           avd_dir="${RUNNER_TEMP:?}/play-loader32-arm.avd"
           printf 'no\n' | "$avdmanager" create avd --force --name test \
-            --package 'system-images;android-28;default;arm64-v8a' \
+            --package "system-images;android-${PLAY_LOADER32_ARM_EXPECTED_API};default;arm64-v8a" \
             --device pixel_2 --path "$avd_dir"
-          # GnssGeofenceProvider blocked system_server and triggered its watchdog
-          # during probe installation under TCG. This loader-only AVD does not need GPS.
+          # API 28's geofence framework still tripped the watchdog with hw.gps=no.
+          # Use a newer AOSP guest, and leave GPS off for this loader-only AVD.
           config="$avd_dir/config.ini"
           awk '!/^[[:space:]]*hw[.]gps[[:space:]]*=/ {print} END {print "hw.gps=no"}' \
             "$config" > "$config.tmp"

@@ -118,6 +118,14 @@ read_prop() {
 qemu="$(read_prop ro.kernel.qemu)"
 [ "$qemu" = 1 ] ||
   die "The target $serial is not an Android emulator (ro.kernel.qemu=${qemu:-<empty>})"
+expected_api="${PLAY_LOADER32_ARM_EXPECTED_API:-}"
+api=unknown
+if [ -n "$expected_api" ]; then
+  [[ "$expected_api" =~ ^[1-9][0-9]{0,2}$ ]] || die 'Expected Android API must be a positive integer'
+  api="$(read_prop ro.build.version.sdk)"
+  [ "$api" = "$expected_api" ] ||
+    die "An Android API $expected_api emulator is required (got: ${api:-unknown})"
+fi
 abi="$(read_prop ro.product.cpu.abi)"
 [ "$abi" = arm64-v8a ] || die "An arm64-v8a emulator is required (got: ${abi:-unknown})"
 uname_m="$(adb_bounded -s "$serial" shell uname -m | tr -d '\r')" ||
@@ -157,7 +165,7 @@ play_require_fresh_package "$package" "$serial" adb_bounded -s "$serial"
 emulator_validated=1
 trap cleanup EXIT
 
-# Avoid holding API 28's PackageInstaller pipe open during the large APK transfer:
+# Avoid holding the emulator's PackageInstaller pipe open during APK transfer:
 # push first and install locally on the guest. Never replace an existing package.
 install_log="$result_dir/loader32-arm-install.txt"
 install_status=0
@@ -233,6 +241,7 @@ python3 "$script_dir/check_play_arm32_probe.py" --shipped "$shipped" --apk "$apk
 
 {
   printf 'serial=%s\n' "$serial"
+  printf 'api=%s\n' "$api"
   printf 'abi=%s\n' "$abi"
   printf 'uname=%s\n' "$uname_m"
   printf 'abilist32=%s\n' "$abilist32"

@@ -82,6 +82,13 @@ Do not submit the experimental Play flavor.
    passed every job. The API 28 ARM job compared the extracted loader to the audited APK
    and printed the real app-UID AArch32 sentinel directly and with both PRoot loaders.
    This verifies 4 KB execution; it does not establish 32-bit execution on 16 KB Android.
+   In [run 47621567480](https://github.com/yuga-hashimoto/and-code/actions/runs/47621567480),
+   the audited APK/AAB, both 16 KB x86_64 suites and the x86 4 KB comparison passed. The ARM
+   API 28 emulator still hit the Android framework's geofence watchdog before package
+   installation finished, even with the emulator log confirming GPS was disabled. The new
+   ARM job selects API 30 AOSP and checks the actual guest API and 4 KB page size. It still
+   requires byte verification, direct AArch32 execution and both app-UID PRoot sentinels.
+   The newer image is not considered a fix until that job passes.
    API 35 16 KB jobs in [run 47503223455](https://github.com/yuga-hashimoto/and-code/actions/runs/47503223455)
    and [run 47504353986](https://github.com/yuga-hashimoto/and-code/actions/runs/47504353986)
    showed guest low-memory kills and a native `system_server` crash; the crashes occurred around

@@ -30,6 +30,7 @@ fi
 shift 2
 case "$*" in
   *"KernelPageSize"*) printf '%s\\n' "${FAKE_PAGE:-4 kB}" ;;
+  *"getprop ro.build.version.sdk") printf '%s\\n' "${FAKE_API-30}" ;;
   *"getprop ro.kernel.qemu") printf '%s\\n' "${FAKE_QEMU:-1}" ;;
   *"getprop ro.product.cpu.abi") printf '%s\\n' "${FAKE_ABI:-arm64-v8a}" ;;
   *"getprop ro.product.cpu.abilist32") printf '%s\\n' "${FAKE_ABILIST32-armeabi-v7a,armeabi}" ;;
@@ -181,6 +182,17 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assertNotIn('--kill-on-exit', calls)
         self.assertNotIn('logcat', calls)
         self.assertNotIn('rm -r', calls)
+
+    def test_requires_pinned_api_before_install(self):
+        for api in ('28', '', 'bad'):
+            with self.subTest(api=api):
+                self.assert_refused_before_install(PLAY_LOADER32_ARM_EXPECTED_API='30', FAKE_API=api)
+        self.assert_refused_before_install(PLAY_LOADER32_ARM_EXPECTED_API='not-a-level')
+
+    def test_records_pinned_api_in_successful_probe(self):
+        result, _, diagnostics = self.run_probe(PLAY_LOADER32_ARM_EXPECTED_API='30')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('api=30', diagnostics['loader32-arm-research.txt'])
 
     def test_compares_both_loaders_with_lib_arm64_and_cleans_generated_directory(self):
         result, calls, diagnostics = self.run_probe()
