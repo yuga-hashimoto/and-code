@@ -53,7 +53,6 @@ class DrawerGestureInstrumentedTest {
         composeRule.setContent {
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             ModalNavigationDrawer(
-                modifier = Modifier.onlyAllowDrawerEdgeSwipe(),
                 drawerState = drawerState,
                 drawerContent = {
                     ModalDrawerSheet {
@@ -65,6 +64,7 @@ class DrawerGestureInstrumentedTest {
                     modifier =
                         Modifier
                             .fillMaxSize()
+                            .onlyAllowDrawerEdgeSwipe()
                             .testTag("screen-content"),
                 )
             }

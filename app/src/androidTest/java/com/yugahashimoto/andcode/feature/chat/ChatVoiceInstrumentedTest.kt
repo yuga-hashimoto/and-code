@@ -2,9 +2,11 @@ package com.yugahashimoto.andcode.feature.chat
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,7 +61,11 @@ class ChatVoiceInstrumentedTest {
         composeRule.onNodeWithText(context.getString(R.string.voice_state_listening)).assertIsDisplayed()
         composeRule.onNodeWithTag("chat-message-input").assertTextContains("こんにちは")
         composeRule.onNodeWithTag("chat-voice-waveform").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.voice_listening_placeholder)).assertDoesNotExist()
+        // In English the overlay's placeholder and the composer's state label are the same
+        // "Listening…", so count nodes: only the label may carry that text while a transcript shows.
+        val placeholder = context.getString(R.string.voice_listening_placeholder)
+        val label = context.getString(R.string.voice_state_listening)
+        composeRule.onAllNodesWithText(placeholder).assertCountEquals(if (placeholder == label) 1 else 0)
 
         screenState.value = ChatUiState(isSpeechProcessing = true)
 
