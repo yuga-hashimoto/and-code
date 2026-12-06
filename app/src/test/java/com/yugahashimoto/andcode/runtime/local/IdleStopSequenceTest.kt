@@ -103,4 +103,38 @@ class IdleStopSequenceTest {
 
             assertEquals(listOf("mark-true", "stop", "mark-false", "stopped"), events)
         }
+
+    @Test
+    fun `skips onStopped when a newer start superseded idle stop while stopping`() =
+        runTest {
+            val events = mutableListOf<String>()
+
+            runIdleStopSequence(
+                markInProgress = { inProgress -> events += if (inProgress) "mark-true" else "mark-false" },
+                stop = { events += "stop" },
+                onStopped = { events += "stopped" },
+                shouldFinalizeStop = { false },
+            )
+
+            assertEquals(listOf("mark-true", "stop", "mark-false"), events)
+        }
+
+    @Test
+    fun `skips onStopped and still clears in-progress flag when stop throws after superseding start`() =
+        runTest {
+            val events = mutableListOf<String>()
+
+            val thrown =
+                runCatching {
+                    runIdleStopSequence(
+                        markInProgress = { inProgress -> events += if (inProgress) "mark-true" else "mark-false" },
+                        stop = { error("stop failed") },
+                        onStopped = { events += "stopped" },
+                        shouldFinalizeStop = { false },
+                    )
+                }.exceptionOrNull()
+
+            assertEquals("stop failed", thrown?.message)
+            assertEquals(listOf("mark-true", "mark-false"), events)
+        }
 }

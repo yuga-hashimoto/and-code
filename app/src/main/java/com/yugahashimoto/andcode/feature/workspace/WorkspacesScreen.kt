@@ -257,7 +257,9 @@ fun WorkspacesScreen(
                             enabled =
                                 when (target.agent) {
                                     LocalAgent.CLAUDE_CODE -> state.claude.installed
-                                    LocalAgent.OPEN_CODE -> state.localStatus is LocalRuntimeStatus.Ready
+                                    LocalAgent.OPEN_CODE ->
+                                        state.localStatus is LocalRuntimeStatus.Ready ||
+                                            state.localStatus is LocalRuntimeStatus.Stopped
                                     LocalAgent.ANTIGRAVITY -> target.state is RuntimeState.Connected
                                     LocalAgent.CODEX -> target.state is RuntimeState.Connected
                                     null -> true
