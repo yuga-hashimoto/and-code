@@ -143,8 +143,9 @@ setup_android_sdk() {
   local attempts="${ANDCODE_SDK_SETUP_ATTEMPTS:-3}"
   local attempt=1
   case "$attempts" in
-    '' | *[!0-9]* | 0)
-      echo "ANDCODE_SDK_SETUP_ATTEMPTS must be a positive integer (got '$attempts')." >&2
+    [1-9] | [1-9][0-9]) ;;
+    *)
+      echo "ANDCODE_SDK_SETUP_ATTEMPTS must be a whole number from 1 to 99 (got '$attempts')." >&2
       return 2
       ;;
   esac
