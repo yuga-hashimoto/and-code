@@ -1520,6 +1520,14 @@
     <string name="codex_collab_action_fallback">Subagent action</string>
     <string name="android_accessibility_settings_row">Android Accessibility settings (UI control)</string>
     <string name="android_notification_access_settings_row">Android Notification access settings</string>
+    <string name="android_control_status_granted">Allowed</string>
+    <string name="android_control_status_not_granted">Not allowed</string>
+    <string name="android_control_status_connected">Connected</string>
+    <string name="android_control_status_disconnected">Not connected</string>
+    <string name="android_adb_settings_row">Wireless debugging (ADB)</string>
+    <string name="android_control_setup_title">Set up Android device control</string>
+    <string name="android_control_setup_description">Android only lets you grant these permissions yourself. Tap an item to open the matching settings screen; once allowed, the agent can use screen control and notifications, plus wireless ADB on Android 11 and later. You can change this later in Settings.</string>
+    <string name="android_control_setup_close">Close</string>
     <string name="mcp_opt_in_enable">Turn on</string>
     <string name="mcp_opt_in_keep_off">Keep off</string>
     <string name="mcp_opt_in_android_title">Enable Android device control MCP?</string>

@@ -1515,6 +1515,14 @@
     <string name="android_notification_listener_label">Acesso a notificações do agente AndCode</string>
     <string name="android_accessibility_settings_row">Configurações de Acessibilidade do Android (controle de UI)</string>
     <string name="android_notification_access_settings_row">Configurações de acesso a notificações do Android</string>
+    <string name="android_control_status_granted">Permitido</string>
+    <string name="android_control_status_not_granted">Não permitido</string>
+    <string name="android_control_status_connected">Conectado</string>
+    <string name="android_control_status_disconnected">Não conectado</string>
+    <string name="android_adb_settings_row">Depuração sem fio (ADB)</string>
+    <string name="android_control_setup_title">Configurar o controle do dispositivo Android</string>
+    <string name="android_control_setup_description">O Android só permite conceder estas permissões manualmente. Toque em um item para abrir a tela de configurações correspondente; depois de permitir, o agente poderá usar o controle de tela e as notificações, além do ADB sem fio no Android 11 ou superior. Você pode mudar isso depois nas Configurações.</string>
+    <string name="android_control_setup_close">Fechar</string>
     <string name="mcp_opt_in_enable">Ativar</string>
     <string name="mcp_opt_in_keep_off">Manter desativado</string>
     <string name="mcp_opt_in_android_title">Ativar o MCP de controle do dispositivo Android?</string>

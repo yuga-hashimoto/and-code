@@ -1566,6 +1566,14 @@
     <string name="android_notification_listener_label">الوصول إلى الإشعارات لوكيل AndCode</string>
     <string name="android_accessibility_settings_row">إعدادات إمكانية الوصول في Android (التحكم في الواجهة)</string>
     <string name="android_notification_access_settings_row">إعدادات الوصول إلى الإشعارات في Android</string>
+    <string name="android_control_status_granted">مسموح</string>
+    <string name="android_control_status_not_granted">غير مسموح</string>
+    <string name="android_control_status_connected">متصل</string>
+    <string name="android_control_status_disconnected">غير متصل</string>
+    <string name="android_adb_settings_row">التصحيح اللاسلكي (ADB)</string>
+    <string name="android_control_setup_title">إعداد التحكم في جهاز Android</string>
+    <string name="android_control_setup_description">لا يسمح Android بمنح هذه الأذونات إلا يدويًا. اضغط على أي عنصر لفتح شاشة الإعدادات المناسبة؛ وبعد السماح سيتمكن الوكيل من التحكم في الواجهة والإشعارات، بالإضافة إلى ADB اللاسلكي في Android 11 أو أحدث. يمكنك تغيير ذلك لاحقًا من الإعدادات.</string>
+    <string name="android_control_setup_close">إغلاق</string>
     <string name="mcp_opt_in_enable">تفعيل</string>
     <string name="mcp_opt_in_keep_off">إبقاء معطّلًا</string>
     <string name="mcp_opt_in_android_title">تفعيل MCP للتحكم في جهاز Android؟</string>

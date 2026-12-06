@@ -1532,6 +1532,14 @@
     <string name="android_notification_listener_label">Доступ к уведомлениям агента AndCode</string>
     <string name="android_accessibility_settings_row">Настройки спецвозможностей Android (управление UI)</string>
     <string name="android_notification_access_settings_row">Настройки доступа к уведомлениям Android</string>
+    <string name="android_control_status_granted">Разрешено</string>
+    <string name="android_control_status_not_granted">Не разрешено</string>
+    <string name="android_control_status_connected">Подключено</string>
+    <string name="android_control_status_disconnected">Не подключено</string>
+    <string name="android_adb_settings_row">Отладка по Wi-Fi (ADB)</string>
+    <string name="android_control_setup_title">Настройка управления устройством Android</string>
+    <string name="android_control_setup_description">Android позволяет предоставить эти разрешения только вручную. Нажмите на пункт, чтобы открыть нужный экран настроек; после разрешения агент сможет управлять интерфейсом и уведомлениями, а на Android 11 и новее — и беспроводным ADB. Это можно изменить в настройках.</string>
+    <string name="android_control_setup_close">Закрыть</string>
     <string name="mcp_opt_in_enable">Включить</string>
     <string name="mcp_opt_in_keep_off">Оставить выключенным</string>
     <string name="mcp_opt_in_android_title">Включить MCP управления устройством Android?</string>

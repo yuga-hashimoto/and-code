@@ -1,7 +1,9 @@
 package com.yugahashimoto.andcode.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +91,8 @@ import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsViewModel
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
+import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
+import com.yugahashimoto.andcode.feature.androidcontrol.shouldShowAndroidControlSetup
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
 import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
 import com.yugahashimoto.andcode.feature.archive.listArchivedChats
@@ -125,6 +129,7 @@ import com.yugahashimoto.andcode.feature.schedule.ScheduleRunsScreen
 import com.yugahashimoto.andcode.feature.schedule.ScheduleViewModel
 import com.yugahashimoto.andcode.feature.search.MessageSearchScreen
 import com.yugahashimoto.andcode.feature.search.MessageSearchViewModel
+import com.yugahashimoto.andcode.feature.settings.AndroidControlSetupSheet
 import com.yugahashimoto.andcode.feature.settings.CodexSignInActions
 import com.yugahashimoto.andcode.feature.settings.CodexSignInViewModel
 import com.yugahashimoto.andcode.feature.settings.DiagnosticsSheet
@@ -149,6 +154,7 @@ import com.yugahashimoto.andcode.runtime.local.summarizeImportedProjects
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
+import com.yugahashimoto.andcode.ui.navigation.LOCAL_RUNTIME_MANAGEMENT_ROUTE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
@@ -268,6 +274,18 @@ fun AndCodeApp(
     val selectedRuntime by app.runtimeRegistry.selected.collectAsState()
     val runtimeTargets by app.runtimeRegistry.targets.collectAsState()
     val preferences by app.preferences.state.collectAsState()
+    // The and-code-android MCP toggle flips from the settings screen or the built-in opt-in
+    // dialog; either way the user just said yes to device control, so that is the moment to walk
+    // them through the OS permissions Android only lets them grant themselves.
+    var showAndroidControlSetup by rememberSaveable { mutableStateOf(false) }
+    var androidControlWasEnabled by remember { mutableStateOf(preferences.androidDeviceControlEnabled) }
+    LaunchedEffect(preferences.androidDeviceControlEnabled) {
+        val enabled = preferences.androidDeviceControlEnabled
+        if (shouldShowAndroidControlSetup(enabled = enabled, wasEnabled = androidControlWasEnabled)) {
+            showAndroidControlSetup = true
+        }
+        androidControlWasEnabled = enabled
+    }
     val antigravityState by app.antigravityController.state.collectAsState()
     val codexState by app.codexController.state.collectAsState()
     val codexSignInViewModel: CodexSignInViewModel =
@@ -2278,6 +2296,25 @@ fun AndCodeApp(
                         Text(stringResource(R.string.mcp_opt_in_keep_off))
                     }
                 },
+            )
+        }
+
+        if (showAndroidControlSetup) {
+            AndroidControlSetupSheet(
+                status = rememberAndroidControlStatus(),
+                onOpenAccessibility = {
+                    showAndroidControlSetup = false
+                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                },
+                onOpenNotificationAccess = {
+                    showAndroidControlSetup = false
+                    runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                },
+                onOpenAdb = {
+                    showAndroidControlSetup = false
+                    navController.navigate(LOCAL_RUNTIME_MANAGEMENT_ROUTE) { launchSingleTop = true }
+                },
+                onDismiss = { showAndroidControlSetup = false },
             )
         }
     }

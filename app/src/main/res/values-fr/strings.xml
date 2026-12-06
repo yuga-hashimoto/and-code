@@ -1515,6 +1515,14 @@
     <string name="android_notification_listener_label">Accès aux notifications de l\'agent AndCode</string>
     <string name="android_accessibility_settings_row">Paramètres d\'accessibilité Android (contrôle UI)</string>
     <string name="android_notification_access_settings_row">Paramètres d\'accès aux notifications Android</string>
+    <string name="android_control_status_granted">Autorisé</string>
+    <string name="android_control_status_not_granted">Non autorisé</string>
+    <string name="android_control_status_connected">Connecté</string>
+    <string name="android_control_status_disconnected">Non connecté</string>
+    <string name="android_adb_settings_row">Débogage sans fil (ADB)</string>
+    <string name="android_control_setup_title">Configurer le contrôle de l\'appareil Android</string>
+    <string name="android_control_setup_description">Android ne permet d\'accorder ces autorisations que manuellement. Touchez un élément pour ouvrir l\'écran de réglages correspondant ; une fois autorisé, l\'agent pourra utiliser le contrôle de l\'écran et les notifications, ainsi qu\'ADB sans fil sous Android 11 ou version ultérieure. Modifiable à tout moment dans les Réglages.</string>
+    <string name="android_control_setup_close">Fermer</string>
     <string name="mcp_opt_in_enable">Activer</string>
     <string name="mcp_opt_in_keep_off">Laisser désactivé</string>
     <string name="mcp_opt_in_android_title">Activer le MCP de contrôle Android ?</string>
