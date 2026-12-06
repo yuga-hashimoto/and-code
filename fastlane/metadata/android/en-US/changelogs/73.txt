@@ -1,0 +1,7 @@
+- Android device control (opt-in): agents can read the screen, tap, read notifications and use Wireless ADB.
+- Terminal: copy a line, copy all, select text, and paste.
+- Import Claude Code chats started in the terminal (opt-in).
+- Claude subagents show as cards you can open.
+- If Android closes the app mid-run, it tells you why next time.
+- Inline browser card in chat; queued messages show above the composer.
+- OpenCode starts on demand; runtime size and tool checks fixed.
