@@ -388,6 +388,8 @@ fun NavGraphBuilder.settingsNavGraph(
                 UrlLauncher.openUrl(context, url)
             },
             onBack = { navController.popBackStack() },
+            importTerminalSessionsEnabled = preferences().claudeImportTerminalSessionsEnabled,
+            onToggleImportTerminalSessions = appPreferences::setClaudeImportTerminalSessionsEnabled,
         )
     }
 

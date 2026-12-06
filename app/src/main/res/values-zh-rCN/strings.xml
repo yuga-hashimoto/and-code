@@ -1495,4 +1495,13 @@
     <string name="interrupted_run_reason_not_responding">原因：应用无响应。</string>
     <string name="interrupted_run_tip">为避免这种情况，长时间运行时请让 AndCode 保持在屏幕上（分屏也可以），尤其是在安装其他应用时，并将其排除在电池优化和“休眠应用”之外。</string>
     <string name="interrupted_run_ok">知道了</string>
+    <string name="claude_import_terminal_sessions_title">导入终端会话</string>
+    <string name="claude_import_terminal_sessions_subtitle">在抽屉菜单中显示操作以导入在终端中启动的 Claude Code 聊天</string>
+    <string name="drawer_import_from_terminal">从终端导入</string>
+    <string name="drawer_import_terminal_sessions_none">没有可导入的新终端会话</string>
+    <string name="drawer_import_terminal_sessions_project_count">%2$s 中 %1$d 个</string>
+    <string name="drawer_import_terminal_sessions_switch">切换</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="other">已导入 %1$d 个聊天：%2$s</item>
+    </plurals>
 </resources>

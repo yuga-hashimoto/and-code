@@ -66,6 +66,11 @@ class ClaudeCodeRuntime(
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "claude-messages.json"), json)
+    internal var transcriptStore =
+        ClaudeTranscriptStore(
+            claudeHomeDir = File(runtimeDirectory, "$ACTIVE_ROOTFS/root/.claude"),
+            json = json,
+        )
     internal val permissionBridge =
         ClaudePermissionBridge(File(runtimeDirectory, ClaudePermissionBridge.HOST_DIR_NAME))
     private var bridgeWatchJob: Job? = null
@@ -431,12 +436,60 @@ class ClaudeCodeRuntime(
         auth.cancel()
     }
 
+    /**
+     * Records [sessionId] as already created in Claude Code's own store so the first chat turn
+     * passes `--resume` rather than `--session-id`.
+     */
     @Synchronized
-    fun listMessages(sessionId: String): List<OpenCodeMessage> {
-        if (sessions[sessionId]?.process?.isAlive != true) {
-            return messageStore.settleRunningTools(sessionId, INTERRUPTED_TOOL_ERROR)
+    fun registerResumeId(sessionId: String) {
+        if (resumeIds[sessionId] != sessionId) {
+            resumeIds[sessionId] = sessionId
+            persistResumeIds()
         }
-        return messageStore.list(sessionId)
+    }
+
+    /** Already-cached messages only, without reading any on-disk transcript (for background scans). */
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+
+    /**
+     * Messages for [sessionId], backfilling once from Claude Code's on-disk transcript when the
+     * store is empty, [directory] is known and no live app process owns the session.
+     */
+    fun listMessages(
+        sessionId: String,
+        directory: String? = null,
+    ): List<OpenCodeMessage> {
+        val existing =
+            synchronized(this) {
+                if (sessions[sessionId]?.process?.isAlive == true) {
+                    return messageStore.list(sessionId)
+                }
+                messageStore.settleRunningTools(sessionId, INTERRUPTED_TOOL_ERROR)
+            }
+        if (existing.isNotEmpty() || directory == null) {
+            return existing
+        }
+        val parsed = transcriptStore.parseTranscript(sessionId, directory)
+        if (parsed.isEmpty()) {
+            return existing
+        }
+        synchronized(this) {
+            // A live process may have started while we were reading disk; leave the transcript to it.
+            if (sessions[sessionId]?.process?.isAlive == true) {
+                return messageStore.list(sessionId)
+            }
+            val current = messageStore.list(sessionId)
+            if (current.isNotEmpty()) {
+                return current
+            }
+            parsed.forEach { message -> messageStore.upsert(sessionId, message) }
+            messageStore.flush()
+            if (resumeIds[sessionId] == null) {
+                resumeIds[sessionId] = sessionId
+                persistResumeIds()
+            }
+            return messageStore.list(sessionId)
+        }
     }
 
     @Synchronized

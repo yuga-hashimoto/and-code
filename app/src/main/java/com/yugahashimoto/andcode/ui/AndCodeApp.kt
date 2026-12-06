@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -143,6 +144,8 @@ import com.yugahashimoto.andcode.runtime.local.GitCloneResult
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
 import com.yugahashimoto.andcode.runtime.local.LoopbackDevServerProbe
 import com.yugahashimoto.andcode.runtime.local.RemoteAttachmentDecision
+import com.yugahashimoto.andcode.runtime.local.singleOtherImportedProject
+import com.yugahashimoto.andcode.runtime.local.summarizeImportedProjects
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
@@ -1231,6 +1234,7 @@ fun AndCodeApp(
     }
 
     val drawerGesturesEnabled = currentRoute in DRAWER_ROOT_ROUTES
+    var importingFromTerminal by remember { mutableStateOf(false) }
 
     AndCodeTheme(
         appTheme = AppTheme.fromKey(preferences.theme),
@@ -1359,6 +1363,85 @@ fun AndCodeApp(
                             },
                             inboxWaiting = inboxState.content.needsYou,
                             inboxRunning = inboxState.content.running.size,
+                            showImportFromTerminal = preferences.claudeImportTerminalSessionsEnabled,
+                            importingFromTerminal = importingFromTerminal,
+                            onImportFromTerminal = {
+                                if (!importingFromTerminal) {
+                                    importingFromTerminal = true
+                                    voiceScope.launch {
+                                        val imported =
+                                            try {
+                                                // Reading transcripts and writing the session list are disk work.
+                                                withContext(Dispatchers.IO) {
+                                                    app.claudeCodeTarget.importTerminalSessions()
+                                                }.also { sessions ->
+                                                    if (sessions.isNotEmpty()) {
+                                                        app.catalogRepository.refreshSessionsOnly()
+                                                    }
+                                                }
+                                            } catch (cancellation: CancellationException) {
+                                                throw cancellation
+                                            } catch (error: Exception) {
+                                                // A transcript folder the scan can't read must not take the app down.
+                                                Log.w("AndCodeApp", "Importing terminal sessions failed", error)
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        R.string.operation_failed_generic,
+                                                        context.getString(R.string.drawer_import_from_terminal),
+                                                    ),
+                                                )
+                                                emptyList()
+                                            } finally {
+                                                importingFromTerminal = false
+                                            }
+                                        if (imported.isNotEmpty()) {
+                                            val projectCounts = summarizeImportedProjects(imported)
+                                            val breakdown =
+                                                projectCounts.joinToString(", ") { entry ->
+                                                    context.getString(
+                                                        R.string.drawer_import_terminal_sessions_project_count,
+                                                        entry.count,
+                                                        entry.displayName,
+                                                    )
+                                                }
+                                            val message =
+                                                context.resources.getQuantityString(
+                                                    R.plurals.drawer_imported_terminal_sessions,
+                                                    imported.size,
+                                                    imported.size,
+                                                    breakdown,
+                                                )
+                                            val activeDir = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                                            val switchTargetDir = singleOtherImportedProject(projectCounts, activeDir)
+                                            val result =
+                                                snackbarHostState.showSnackbar(
+                                                    message = message,
+                                                    actionLabel =
+                                                        switchTargetDir?.let {
+                                                            context.getString(R.string.drawer_import_terminal_sessions_switch)
+                                                        },
+                                                    duration =
+                                                        if (switchTargetDir != null) {
+                                                            SnackbarDuration.Long
+                                                        } else {
+                                                            SnackbarDuration.Short
+                                                        },
+                                                )
+                                            if (result == SnackbarResult.ActionPerformed && switchTargetDir != null) {
+                                                closeDrawer()
+                                                pendingSession = null
+                                                chatViewModel.newSession()
+                                                chatViewModel.selectWorkspace(switchTargetDir)
+                                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                                            }
+                                        } else {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.drawer_import_terminal_sessions_none),
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             drawerOpen = drawerState.isOpen,
                         )
                     }

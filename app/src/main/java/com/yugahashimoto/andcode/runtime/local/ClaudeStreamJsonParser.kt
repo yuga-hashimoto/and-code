@@ -110,11 +110,62 @@ class ClaudeStreamJsonParser(
         }
     }
 
+    /**
+     * Feeds one `user` or `assistant` entry from an on-disk Claude Code transcript through the same
+     * block parser and tool-result routing as live streaming.
+     *
+     * Unlike `--output-format stream-json`, transcripts include real user prompts alongside tool
+     * results, so non-`tool_result` user blocks keep `role = "user"` and every message keeps the
+     * entry's original [timestampMillis] instead of wall-clock `now()`.
+     */
+    internal fun parseTranscriptLine(
+        root: JsonObject,
+        timestampMillis: Long? = null,
+    ): Parsed {
+        val type = root.string("type")
+        if (type != "assistant" && type != "user") return Parsed()
+        return parseModelMessage(
+            root = root,
+            role = type,
+            preserveUserRole = true,
+            fallbackMessageId = root.string("uuid"),
+            timestampMillis = timestampMillis,
+        )
+    }
+
+    /**
+     * Returns all messages assembled so far in chronological order, settling any still-running tool
+     * calls to `"error"` because a static transcript has no live stream left to finish them.
+     */
+    internal fun finishTranscriptMessages(): List<OpenCodeMessage> {
+        if (openTools.isNotEmpty()) {
+            val openByMessage = openTools.values.groupBy(OpenTool::messageId)
+            openByMessage.forEach { (messageId, tools) ->
+                val original = messagesById[messageId] ?: return@forEach
+                val openPartIds = tools.mapTo(mutableSetOf(), OpenTool::partId)
+                val updatedParts =
+                    original.parts.map { part ->
+                        if (part.id !in openPartIds || part.type != "tool") {
+                            part
+                        } else {
+                            part.copy(state = part.state.orEmpty() + ("status" to JsonPrimitive("error")))
+                        }
+                    }
+                messagesById[messageId] = original.copy(parts = updatedParts)
+            }
+            openTools.clear()
+        }
+        return messagesById.values.toList()
+    }
+
     private fun parseModelMessage(
         root: JsonObject,
         role: String,
+        preserveUserRole: Boolean = false,
+        fallbackMessageId: String? = null,
+        timestampMillis: Long? = null,
     ): Parsed {
-        val message = root["message"]?.jsonObject ?: return Parsed()
+        val message = root["message"] as? JsonObject ?: return Parsed()
         val content = message["content"]
         // A plain string content block is valid in the protocol for simple user turns.
         val blocks: List<JsonObject> =
@@ -123,22 +174,92 @@ class ClaudeStreamJsonParser(
                 is JsonPrimitive -> listOf(JsonObject(mapOf("type" to JsonPrimitive("text"), "text" to content)))
                 else -> emptyList()
             }
+        if (blocks.isEmpty()) return Parsed()
+        if (preserveUserRole && role == "user") {
+            val (toolResults, userBlocks) = blocks.partition { it.string("type") == "tool_result" }
+            if (toolResults.isNotEmpty() && userBlocks.isNotEmpty()) {
+                val first =
+                    applyMessageBlocks(
+                        root = root,
+                        message = message,
+                        blocks = toolResults,
+                        effectiveRole = "assistant",
+                        routeToolResults = true,
+                        fallbackMessageId = fallbackMessageId,
+                        timestampMillis = timestampMillis,
+                    )
+                val second =
+                    applyMessageBlocks(
+                        root = root,
+                        message = message,
+                        blocks = userBlocks,
+                        effectiveRole = "user",
+                        routeToolResults = false,
+                        fallbackMessageId = fallbackMessageId,
+                        timestampMillis = timestampMillis,
+                    )
+                return Parsed(
+                    events = first.events + second.events,
+                    messages = first.messages + second.messages,
+                    claudeSessionId = first.claudeSessionId ?: second.claudeSessionId,
+                    resolvedModel = first.resolvedModel ?: second.resolvedModel,
+                    todos = second.todos ?: first.todos,
+                )
+            }
+            val isToolResultOnly = toolResults.isNotEmpty()
+            return applyMessageBlocks(
+                root = root,
+                message = message,
+                blocks = blocks,
+                effectiveRole = if (isToolResultOnly) "assistant" else "user",
+                routeToolResults = isToolResultOnly,
+                fallbackMessageId = fallbackMessageId,
+                timestampMillis = timestampMillis,
+            )
+        }
+        // Tool results arrive on a "user" message; surfacing them as assistant activity keeps the
+        // transcript readable instead of interleaving fake user turns.
+        val effectiveRole = if (role == "user") "assistant" else role
+        return applyMessageBlocks(
+            root = root,
+            message = message,
+            blocks = blocks,
+            effectiveRole = effectiveRole,
+            routeToolResults = true,
+            fallbackMessageId = fallbackMessageId,
+            timestampMillis = timestampMillis,
+        )
+    }
+
+    private fun applyMessageBlocks(
+        root: JsonObject,
+        message: JsonObject,
+        blocks: List<JsonObject>,
+        effectiveRole: String,
+        routeToolResults: Boolean,
+        fallbackMessageId: String?,
+        timestampMillis: Long?,
+    ): Parsed {
         // Claude Code reports tool results on a fresh "user" message with its own (or no) id, but
         // each result belongs to the assistant message whose tool_use block it answers. Route it
         // back there so the still-running tool card is updated in place instead of being left stuck
         // while a second, orphaned "completed" copy appears elsewhere.
         val originMessageId =
-            blocks.firstNotNullOfOrNull { block ->
-                if (block.string("type") == "tool_result") openTools[block.string("tool_use_id")]?.messageId else null
+            if (routeToolResults) {
+                blocks.firstNotNullOfOrNull { block ->
+                    if (block.string("type") == "tool_result") openTools[block.string("tool_use_id")]?.messageId else null
+                }
+            } else {
+                null
             }
-        val messageId = originMessageId ?: message.string("id") ?: newMessageId()
+        val messageId = originMessageId ?: message.string("id") ?: fallbackMessageId ?: newMessageId()
         currentMessageId = messageId
         val newParts =
             buildList {
-                blocks.forEach { block ->
-                    val part = parseContentBlock(messageId, block) ?: return@forEach
+                blocks.forEachIndexed { index, block ->
+                    val part = parseContentBlock(messageId, block, index) ?: return@forEachIndexed
                     add(part)
-                    val partId = part.id ?: return@forEach
+                    val partId = part.id ?: return@forEachIndexed
                     when (block.string("type")) {
                         "tool_use" -> openTools[partId] = OpenTool(messageId, partId)
                         "tool_result" -> openTools.remove(block.string("tool_use_id") ?: partId)
@@ -146,14 +267,13 @@ class ClaudeStreamJsonParser(
                 }
             }
         if (newParts.isEmpty()) return Parsed()
-        // Tool results arrive on a "user" message; surfacing them as assistant activity keeps the
-        // transcript readable instead of interleaving fake user turns.
-        val effectiveRole = if (role == "user") "assistant" else role
         val existing = messagesById[messageId]
         // Each API response's usage, deduplicated by message id since every block of one response
         // repeats it. Input and cache counts are exact here; output is a placeholder from the
         // response's start, so it is left out and the turn's real total is added from the result.
-        val stepTokens = if (role == "assistant" && originMessageId == null) usageOf(message["usage"]) else null
+        // Check root.type rather than message.role because stream-json assistant events may omit
+        // `message.role`.
+        val stepTokens = if (root.string("type") == "assistant" && originMessageId == null) usageOf(message["usage"]) else null
         if (stepTokens != null && messageId !in turnMessageIds) turnMessageIds += messageId
         // Merge rather than replace: a tool_result routed back onto an earlier assistant message
         // must update that message's existing tool part in place, not wipe out its other parts.
@@ -161,26 +281,44 @@ class ClaudeStreamJsonParser(
             if (existing != null) {
                 val byId = linkedMapOf<String?, OpenCodePart>()
                 existing.parts.forEach { byId[it.id] = it }
-                newParts.forEach { byId[it.id] = it }
+                newParts.forEach { part ->
+                    val previous = byId[part.id]
+                    byId[part.id] =
+                        if (previous != null && previous.type == "tool" && part.type == "tool") {
+                            part.copy(
+                                tool = previous.tool ?: part.tool,
+                                state = previous.state.orEmpty() + part.state.orEmpty(),
+                            )
+                        } else {
+                            part
+                        }
+                }
                 byId.values.toList()
             } else {
                 newParts
             }
-        val parsedMessage =
-            OpenCodeMessage(
-                info =
-                    (
-                        existing?.info ?: OpenCodeMessageInfo(
-                            id = messageId,
-                            sessionId = sessionId,
-                            role = effectiveRole,
-                            time = now(),
-                            agent = "claude",
-                            model = modelReference,
-                        )
-                    ).let { info -> if (stepTokens != null) info.copy(tokens = stepTokens) else info },
-                parts = mergedParts,
-            )
+        val baseInfo =
+            if (existing != null) {
+                if (timestampMillis != null) {
+                    val prev = existing.info.time
+                    val created = minOf(prev.created, timestampMillis)
+                    val updated = maxOf(prev.updated ?: prev.created, timestampMillis)
+                    existing.info.copy(time = prev.copy(created = created, updated = updated))
+                } else {
+                    existing.info
+                }
+            } else {
+                OpenCodeMessageInfo(
+                    id = messageId,
+                    sessionId = sessionId,
+                    role = effectiveRole,
+                    time = timestampMillis?.let { OpenCodeTime(it, it) } ?: now(),
+                    agent = if (effectiveRole == "assistant") "claude" else null,
+                    model = modelReference,
+                )
+            }
+        val info = if (stepTokens != null) baseInfo.copy(tokens = stepTokens) else baseInfo
+        val parsedMessage = OpenCodeMessage(info = info, parts = mergedParts)
         messagesById[messageId] = parsedMessage
         return Parsed(
             events = newParts.map { OpenCodeEvent.MessagePartUpdated(it) },
@@ -383,6 +521,7 @@ class ClaudeStreamJsonParser(
     private fun parseContentBlock(
         messageId: String,
         block: JsonObject,
+        blockIndex: Int = 0,
     ): OpenCodePart? {
         val blockType = block.string("type") ?: return null
         return when (blockType) {
@@ -398,6 +537,20 @@ class ClaudeStreamJsonParser(
                     "reasoning",
                     text = block.string("thinking").orEmpty(),
                 )
+            "image" -> {
+                val source = block["source"] as? JsonObject ?: return null
+                if (source.string("type") != "base64") return null
+                val mediaType = source.string("media_type") ?: return null
+                val data = source.string("data") ?: return null
+                OpenCodePart(
+                    id = "$messageId-image-$blockIndex",
+                    sessionId = sessionId,
+                    messageId = messageId,
+                    type = "file",
+                    mime = mediaType,
+                    url = "data:$mediaType;base64,$data",
+                )
+            }
             "tool_use" -> {
                 val partId = block.string("id") ?: "$messageId-${UUID.randomUUID()}"
                 OpenCodePart(
