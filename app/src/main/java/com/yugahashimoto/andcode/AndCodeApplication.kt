@@ -529,6 +529,8 @@ class AndCodeApplication : Application() {
                                 rootfsHostDir = File(runtimeDirectory, "environment/rootfs"),
                                 deviceStorage = DeviceStorage::mounts,
                             ),
+                        allowPassiveAutoStart = { appForeground.foreground.value && !settings.localRuntimeStoppedByUser },
+                        onDemandStart = ::ensureLocalOpenCodeRunning,
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
             )
@@ -734,15 +736,36 @@ class AndCodeApplication : Application() {
                         idleStopInProgress = idleStopInProgress.value,
                         userStoppedRuntime = settings.localRuntimeStoppedByUser,
                     )
-                if (shouldRestore) {
-                    RuntimeAutoStartInitializer.restoreIfConfigured(
+                if (
+                    shouldRestore &&
+                    RuntimeAutoStartInitializer.shouldRestoreConfigured(
                         this@AndCodeApplication,
                         RuntimeAutoStartTrigger.AppLaunch,
                         installedMetadata,
                     )
+                ) {
+                    if (!localRuntimeController.tryStart()) {
+                        ensureLocalOpenCodeRunning(explicitUserAction = false)
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Ensures the local OpenCode server is running on demand and attaches [LocalRuntimeService]
+     * on a best-effort basis for its notification, wake lock, exit monitor, and watchdog.
+     */
+    internal suspend fun ensureLocalOpenCodeRunning(explicitUserAction: Boolean = false): Result<LocalRuntimeStatus.Ready> {
+        if (explicitUserAction) settings.localRuntimeStoppedByUser = false
+        val result =
+            runtimeWork.withLease(OPENCODE_ON_DEMAND_START_LEASE_TAG) {
+                localRuntimeManager.ensureRunning()
+            }
+        if (result.isSuccess) {
+            localRuntimeController.tryStart()
+        }
+        return result
     }
 
     /**
@@ -787,6 +810,7 @@ class AndCodeApplication : Application() {
 
     private companion object {
         private const val CODEX_KEEPALIVE_STOP_GRACE_MS = 2_000L
+        private const val OPENCODE_ON_DEMAND_START_LEASE_TAG = "opencode-on-demand-start"
 
         /**
          * How long [debounceFalseEdge] rides out a drop to "no active sessions" before releasing

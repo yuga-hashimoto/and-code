@@ -156,7 +156,8 @@ class LocalRuntimeManager(
                 bundledVersion != null &&
                 compareRuntimeVersions(metadata.version, bundledVersion) < 0
             ) {
-                return@withLock updateToLatestLocked()
+                val updated = updateToLatestLocked()
+                if (updated.isSuccess) return@withLock updated
             }
             // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
             // live process that missed a probe is busy, and stopping it here would end whatever it

@@ -129,22 +129,28 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
          * foreground return. The receiver still matters with that setting off, which is the only
          * configuration where a runtime is expected to come back without anyone opening the app.
          */
-        internal fun restoreIfConfigured(
+        internal fun shouldRestoreConfigured(
             app: AndCodeApplication,
             trigger: RuntimeAutoStartTrigger,
             installedMetadata: () -> LocalRuntimeMetadata? = app.localRuntimeInstaller::installedMetadataSnapshot,
         ): Boolean {
             syncOnboardingCompleted(app, installedMetadata)
 
-            if (
-                !shouldAutoStartLocalRuntime(
-                    onboardingCompleted = app.settings.onboardingCompleted,
-                    localRuntimeStatus = app.localRuntimeManager.status(),
-                    selectedRuntimeId = app.settings.selectedRuntimeId,
-                    trigger = trigger,
-                    localRuntimeIdleStopEnabled = app.settings.localRuntimeIdleStopEnabled,
-                )
-            ) {
+            return shouldAutoStartLocalRuntime(
+                onboardingCompleted = app.settings.onboardingCompleted,
+                localRuntimeStatus = app.localRuntimeManager.status(),
+                selectedRuntimeId = app.settings.selectedRuntimeId,
+                trigger = trigger,
+                localRuntimeIdleStopEnabled = app.settings.localRuntimeIdleStopEnabled,
+            )
+        }
+
+        internal fun restoreIfConfigured(
+            app: AndCodeApplication,
+            trigger: RuntimeAutoStartTrigger,
+            installedMetadata: () -> LocalRuntimeMetadata? = app.localRuntimeInstaller::installedMetadataSnapshot,
+        ): Boolean {
+            if (!shouldRestoreConfigured(app, trigger, installedMetadata)) {
                 return false
             }
 
