@@ -1238,7 +1238,11 @@ class ChatViewModel(
                     // idle handler, so drain its held prompts here when it is reopened - after the
                     // selection above has been restored from this chat's own transcript, so the
                     // held prompt does not go out under the model of the chat we just left.
-                    if (!readOnly && _uiState.value.isConnected && !_uiState.value.isRunning) {
+                    if (_uiState.value.sessionId == sessionId &&
+                        !readOnly &&
+                        _uiState.value.isConnected &&
+                        !_uiState.value.isRunning
+                    ) {
                         drainOfflineQueue()
                         drainQueue()
                     }
