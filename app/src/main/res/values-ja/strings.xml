@@ -1462,4 +1462,20 @@
     <string name="archive_restore_failed">復元できませんでした (%1$d): %2$s</string>
     <string name="archive_delete_failed">削除できませんでした (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">このエージェントまたはサーバーのバージョンでは実行できません</string>
+    <string name="codex_subagent_unnamed">サブエージェント</string>
+    <string name="codex_subagent_state_started">開始</string>
+    <string name="codex_subagent_state_finished">完了</string>
+    <string name="codex_subagent_state_failed">失敗</string>
+    <string name="codex_subagent_open_chat">チャットを開く</string>
+    <string name="codex_subagent_readonly_notice">サブエージェントの履歴は読み取り専用です</string>
+    <string name="codex_collab_spawn">サブエージェントを起動</string>
+    <string name="codex_collab_send_input">入力を送信</string>
+    <string name="codex_collab_send_message">メッセージを送信</string>
+    <string name="codex_collab_followup_task">タスクを続行</string>
+    <string name="codex_collab_resume">サブエージェントを再開</string>
+    <string name="codex_collab_wait">サブエージェントを待機</string>
+    <string name="codex_collab_close">サブエージェントを終了</string>
+    <string name="codex_collab_interrupt">サブエージェントを中断</string>
+    <string name="codex_collab_list">サブエージェント一覧</string>
+    <string name="codex_collab_action_fallback">サブエージェント操作</string>
 </resources>

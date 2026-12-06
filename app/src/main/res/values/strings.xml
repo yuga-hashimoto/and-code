@@ -1481,4 +1481,20 @@
     <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
     <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
+    <string name="codex_subagent_unnamed">Subagent</string>
+    <string name="codex_subagent_state_started">Started</string>
+    <string name="codex_subagent_state_finished">Finished</string>
+    <string name="codex_subagent_state_failed">Failed</string>
+    <string name="codex_subagent_open_chat">Open chat</string>
+    <string name="codex_subagent_readonly_notice">Subagent transcript is read-only</string>
+    <string name="codex_collab_spawn">Spawn subagent</string>
+    <string name="codex_collab_send_input">Send input</string>
+    <string name="codex_collab_send_message">Send message</string>
+    <string name="codex_collab_followup_task">Follow up</string>
+    <string name="codex_collab_resume">Resume subagent</string>
+    <string name="codex_collab_wait">Wait for subagents</string>
+    <string name="codex_collab_close">Close subagent</string>
+    <string name="codex_collab_interrupt">Interrupt subagent</string>
+    <string name="codex_collab_list">List subagents</string>
+    <string name="codex_collab_action_fallback">Subagent action</string>
 </resources>

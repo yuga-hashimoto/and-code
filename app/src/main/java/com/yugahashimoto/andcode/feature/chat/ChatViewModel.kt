@@ -86,6 +86,7 @@ sealed interface ChatPart {
         val outputTruncated: Boolean = false,
         val error: String? = null,
         val todos: List<TodoItem> = emptyList(),
+        val codexSubagent: CodexSubagentMeta? = null,
     ) : ChatPart
 
     data class Patch(override val id: String, val files: List<String>, val messageId: String) : ChatPart
@@ -317,18 +318,21 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
             val truncated = rawOutput != null && rawOutput.length > MAX_TOOL_OUTPUT_CHARS
             val toolName = tool ?: "tool"
             val parsedTodos = if (toolName == "todowrite") parseTodosFromInput(stateMap["input"]) else emptyList()
+            val codexSubagent = parseCodexSubagentMeta(toolName, stateMap)
             ChatPart.Tool(
                 id = partId,
                 name = toolName,
                 status = parseToolStatus(stateMap["status"]?.jsonPrimitiveOrNull()),
                 title =
                     stateMap["title"]?.jsonPrimitiveOrNull()?.takeIf { it.isNotBlank() }
+                        ?: codexSubagent?.displayTitle
                         ?: inputText?.lineSequence()?.firstOrNull(),
                 input = inputText,
                 output = if (truncated) rawOutput?.takeLast(MAX_TOOL_OUTPUT_CHARS) else rawOutput,
                 outputTruncated = truncated,
                 error = stateMap["error"]?.jsonPrimitiveOrNull(),
                 todos = parsedTodos,
+                codexSubagent = codexSubagent,
             )
         }
         "patch" -> ChatPart.Patch(partId, extractPatchFiles(stateMap), messageId)
@@ -521,6 +525,11 @@ data class ChatUiState(
     val sessionTitle: String = "",
     /** Non-null while the open session is a subagent session spawned by [ParentSessionRef.id]. */
     val parentSession: ParentSessionRef? = null,
+    /**
+     * True while viewing a read-only subagent transcript (such as a Codex subagent thread whose
+     * lifecycle is owned by its parent agent). Hides the composer and rejects sends/edits.
+     */
+    val isReadOnly: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
     val permissions: List<PermissionRequest> = emptyList(),
     val pendingQuestions: List<PendingQuestionUi> = emptyList(),
@@ -1134,6 +1143,7 @@ class ChatViewModel(
         title: String = "",
         parent: ParentSessionRef? = null,
         directory: String? = null,
+        readOnly: Boolean = false,
     ) {
         val currentBackend = backend ?: return
         // A blank id is not a session: loading it would ask the runtime for `session//message` and
@@ -1172,6 +1182,7 @@ class ChatViewModel(
                 sessionId = sessionId,
                 sessionTitle = title,
                 parentSession = parent,
+                isReadOnly = readOnly,
                 isLoadingHistory = true,
                 messages = emptyList(),
                 permissions = emptyList(),
@@ -1261,10 +1272,11 @@ class ChatViewModel(
         sessionId: String,
         title: String = "",
         directory: String? = null,
+        readOnly: Boolean = false,
     ) {
         val current = _uiState.value
         val parent = current.sessionId?.let { ParentSessionRef(it, current.sessionTitle, current.sessionDirectory) }
-        openSession(sessionId, title, parent, directory)
+        openSession(sessionId, title, parent, directory, readOnly = readOnly)
     }
 
     /** Returns from a subagent session to the session that spawned it. */
@@ -1279,6 +1291,7 @@ class ChatViewModel(
      */
     private fun resolveParentSession(sessionId: String) {
         val currentBackend = backend ?: return
+        val isCodexBackend = (currentBackend as? RuntimeTarget)?.agent == LocalAgent.CODEX
         viewModelScope.launch {
             val parentId =
                 runCatching { currentBackend.session(sessionId) }.getOrNull()?.parentId
@@ -1291,6 +1304,7 @@ class ChatViewModel(
                 } else {
                     state.copy(
                         parentSession = ParentSessionRef(parentId, parentTitle, parentSession?.directory),
+                        isReadOnly = state.isReadOnly || isCodexBackend,
                     )
                 }
             }
@@ -1354,6 +1368,7 @@ class ChatViewModel(
                 sessionId = null,
                 sessionTitle = "",
                 parentSession = null,
+                isReadOnly = false,
                 messages = emptyList(),
                 permissions = emptyList(),
                 pendingQuestions = emptyList(),
@@ -1392,7 +1407,7 @@ class ChatViewModel(
     fun editLastUserMessage() {
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
-        if (_uiState.value.isRunning) return
+        if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
         if ((currentBackend as? RuntimeTarget)?.capabilities?.editMessages != true) return
         val messages = _uiState.value.messages
         val lastUserIndex = messages.indexOfLast { it.isUser }
@@ -1549,6 +1564,7 @@ class ChatViewModel(
         text: String,
         fromQueue: Boolean,
     ) {
+        if (_uiState.value.isReadOnly) return
         val normalized = text.trim()
         val pendingAttachments = _uiState.value.attachments
         val messageIdsBeforeSend = _uiState.value.messages.map { it.id }.toSet()
@@ -1849,6 +1865,7 @@ class ChatViewModel(
         arguments: String,
         fromQueue: Boolean,
     ) {
+        if (_uiState.value.isReadOnly) return
         val currentBackend = backend
         if (currentBackend == null) {
             _uiState.update { it.copy(error = "OpenCode connection is not configured") }
@@ -2888,6 +2905,8 @@ class ChatViewModel(
     private fun pendingQueuedTexts(): Set<String> = messageQueue.value.mapTo(mutableSetOf()) { it.text }
 
     private fun drainQueue() {
+        // A read-only subagent view cannot send; the queue waits for the parent chat.
+        if (_uiState.value.isReadOnly) return
         val queued = messageQueue.value
         if (queued.isEmpty()) return
         messageQueue.value = queued.drop(1)
@@ -2895,6 +2914,8 @@ class ChatViewModel(
     }
 
     private fun drainOfflineQueue() {
+        // A read-only subagent view cannot send; the queue waits for the parent chat.
+        if (_uiState.value.isReadOnly) return
         val queued = offlineMessageQueue.value
         if (queued.isEmpty()) return
         offlineMessageQueue.value = emptyList()

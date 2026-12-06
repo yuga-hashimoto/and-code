@@ -330,11 +330,13 @@ class CodexItemParser {
                         ),
                 )
             "imageGeneration" -> imageGenerationPart(id, sessionId, messageId, item)
+            CODEX_SUBAGENT_ACTIVITY_TOOL -> subAgentActivityPart(id, sessionId, messageId, item)
+            CODEX_COLLAB_AGENT_TOOL -> collabAgentToolCallPart(id, sessionId, messageId, item)
             // userMessage is routed to handleUserMessage before this is reached; every other item
-            // type (webSearch, subAgentActivity, dynamicToolCall,
-            // collabAgentToolCall, sleep, imageView, functionCallOutput, contextCompaction,
-            // hookPrompt, enteredReviewMode, exitedReviewMode) has no dedicated rendering yet - carry
-            // it as a generic tool part with the raw item JSON rather than dropping it.
+            // type (webSearch, dynamicToolCall, sleep, imageView, functionCallOutput,
+            // contextCompaction, hookPrompt, enteredReviewMode, exitedReviewMode) has no dedicated
+            // rendering yet - carry it as a generic tool part with the raw item JSON rather than
+            // dropping it.
             else ->
                 OpenCodePart(
                     id = id,
@@ -347,6 +349,109 @@ class CodexItemParser {
                 )
         }
     }
+
+    /**
+     * A Codex 0.172 `subAgentActivity` lifecycle record (`started`, `interacted`, `interrupted`,
+     * `completed`).
+     *
+     * Each record is a point-in-time event rather than a long-running tool call (Codex emits one
+     * item on `started` and a separate item on `completed`), so `state.status` is never set to
+     * `"running"` — otherwise [CodexHistoryBackfill]'s `settleRunningTools` would rewrite historical
+     * `started` entries to `"error"` and the activity bar would spin forever after a turn ends. The
+     * UI derives the displayed Started/Finished/Failed badge from `state.kind` instead.
+     */
+    private fun subAgentActivityPart(
+        id: String,
+        sessionId: String,
+        messageId: String,
+        item: JsonObject,
+    ): OpenCodePart {
+        val kind = item.string("kind")?.takeIf(String::isNotBlank)
+        val agentPath = item.string("agentPath")?.takeIf(String::isNotBlank)
+        val agentName = codexAgentBasename(agentPath)
+        val agentThreadId = item.string("agentThreadId")?.takeIf(String::isNotBlank)
+        val model = item.string("model")?.takeIf(String::isNotBlank)
+        val reasoningEffort = item.string("reasoningEffort")?.takeIf(String::isNotBlank)
+        val status = if (kind == "interrupted" || kind == "failed" || kind == "error") "error" else "completed"
+        val state =
+            buildMap {
+                put("status", JsonPrimitive(status))
+                kind?.let { put("kind", JsonPrimitive(it)) }
+                agentPath?.let { put("agentPath", JsonPrimitive(it)) }
+                agentName?.let {
+                    put("agentName", JsonPrimitive(it))
+                    put("title", JsonPrimitive(it))
+                }
+                agentThreadId?.let { put("agentThreadId", JsonPrimitive(it)) }
+                model?.let { put("model", JsonPrimitive(it)) }
+                reasoningEffort?.let { put("reasoningEffort", JsonPrimitive(it)) }
+            }
+        return OpenCodePart(
+            id = id,
+            sessionId = sessionId,
+            messageId = messageId,
+            type = "tool",
+            tool = CODEX_SUBAGENT_ACTIVITY_TOOL,
+            callID = id,
+            state = state,
+        )
+    }
+
+    /**
+     * A Codex 0.172 `collabAgentToolCall` item (`spawnAgent`, `wait`, `sendInput`, `closeAgent`,
+     * etc.). Carries structured fields instead of the raw JSON dump so the chat renders plain-word
+     * actions and lets the user open the target subagent thread when `receiverThreadIds` is present.
+     */
+    private fun collabAgentToolCallPart(
+        id: String,
+        sessionId: String,
+        messageId: String,
+        item: JsonObject,
+    ): OpenCodePart {
+        val collabTool = item.string("tool")?.takeIf(String::isNotBlank)
+        val rawStatus = item.string("status")?.takeIf(String::isNotBlank)
+        val receivers =
+            (item["receiverThreadIds"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+                .orEmpty()
+        val prompt = item.string("prompt")?.takeIf(String::isNotBlank)
+        val model = item.string("model")?.takeIf(String::isNotBlank)
+        val reasoningEffort = item.string("reasoningEffort")?.takeIf(String::isNotBlank)
+        val agentsStates = (item["agentsStates"] as? JsonObject)?.takeIf { it.isNotEmpty() }
+        val state =
+            buildMap {
+                put("status", JsonPrimitive(mapCollabStatus(rawStatus)))
+                collabTool?.let {
+                    put("collabTool", JsonPrimitive(it))
+                    put("title", JsonPrimitive(it))
+                }
+                rawStatus?.let { put("rawStatus", JsonPrimitive(it)) }
+                if (receivers.isNotEmpty()) {
+                    put("receiverThreadIds", JsonArray(receivers.map(::JsonPrimitive)))
+                    put("agentThreadId", JsonPrimitive(receivers.first()))
+                }
+                prompt?.let { put("prompt", JsonPrimitive(it)) }
+                model?.let { put("model", JsonPrimitive(it)) }
+                reasoningEffort?.let { put("reasoningEffort", JsonPrimitive(it)) }
+                agentsStates?.let { put("agentsStates", it) }
+            }
+        return OpenCodePart(
+            id = id,
+            sessionId = sessionId,
+            messageId = messageId,
+            type = "tool",
+            tool = CODEX_COLLAB_AGENT_TOOL,
+            callID = id,
+            state = state,
+        )
+    }
+
+    private fun mapCollabStatus(status: String?): String =
+        when (status) {
+            "completed" -> "completed"
+            "failed", "interrupted", "error", "declined" -> "error"
+            else -> "running"
+        }
 
     /**
      * A generated image, shown in the chat the way other agents' generated images are: a `file` part
@@ -472,3 +577,14 @@ class CodexItemParser {
 
 /** `2/5` in Codex's `Reconnecting... 2/5`; other retry messages carry no attempt. */
 private val RETRY_ATTEMPT = Regex("(\\d+)\\s*/\\s*\\d+")
+
+internal const val CODEX_SUBAGENT_ACTIVITY_TOOL = "subAgentActivity"
+internal const val CODEX_COLLAB_AGENT_TOOL = "collabAgentToolCall"
+
+/** Extracts the display basename from a Codex `agentPath` such as `/root/greeting_one`. */
+internal fun codexAgentBasename(agentPath: String?): String? =
+    agentPath
+        ?.trim()
+        ?.trimEnd('/')
+        ?.substringAfterLast('/')
+        ?.takeIf(String::isNotBlank)

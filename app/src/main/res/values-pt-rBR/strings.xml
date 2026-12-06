@@ -1476,4 +1476,20 @@
     <string name="archive_restore_failed">Não restauradas (%1$d): %2$s</string>
     <string name="archive_delete_failed">Não excluídas (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">esta versão do agente ou do servidor não permite isso</string>
+    <string name="codex_subagent_unnamed">Subagente</string>
+    <string name="codex_subagent_state_started">Iniciado</string>
+    <string name="codex_subagent_state_finished">Concluído</string>
+    <string name="codex_subagent_state_failed">Falhou</string>
+    <string name="codex_subagent_open_chat">Abrir conversa</string>
+    <string name="codex_subagent_readonly_notice">A transcrição do subagente é somente leitura</string>
+    <string name="codex_collab_spawn">Iniciar subagente</string>
+    <string name="codex_collab_send_input">Enviar entrada</string>
+    <string name="codex_collab_send_message">Enviar mensagem</string>
+    <string name="codex_collab_followup_task">Continuar tarefa</string>
+    <string name="codex_collab_resume">Retomar subagente</string>
+    <string name="codex_collab_wait">Aguardar subagentes</string>
+    <string name="codex_collab_close">Encerrar subagente</string>
+    <string name="codex_collab_interrupt">Interromper subagente</string>
+    <string name="codex_collab_list">Listar subagentes</string>
+    <string name="codex_collab_action_fallback">Ação do subagente</string>
 </resources>

@@ -1442,4 +1442,20 @@
     <string name="archive_restore_failed">未恢复 (%1$d)：%2$s</string>
     <string name="archive_delete_failed">未删除 (%1$d)：%2$s</string>
     <string name="archive_reason_unsupported">该代理或服务器版本不支持此操作</string>
+    <string name="codex_subagent_unnamed">子代理</string>
+    <string name="codex_subagent_state_started">已启动</string>
+    <string name="codex_subagent_state_finished">已完成</string>
+    <string name="codex_subagent_state_failed">失败</string>
+    <string name="codex_subagent_open_chat">打开对话</string>
+    <string name="codex_subagent_readonly_notice">子代理对话记录为只读</string>
+    <string name="codex_collab_spawn">启动子代理</string>
+    <string name="codex_collab_send_input">发送输入</string>
+    <string name="codex_collab_send_message">发送消息</string>
+    <string name="codex_collab_followup_task">继续任务</string>
+    <string name="codex_collab_resume">恢复子代理</string>
+    <string name="codex_collab_wait">等待子代理</string>
+    <string name="codex_collab_close">关闭子代理</string>
+    <string name="codex_collab_interrupt">中断子代理</string>
+    <string name="codex_collab_list">列出子代理</string>
+    <string name="codex_collab_action_fallback">子代理操作</string>
 </resources>

@@ -289,6 +289,8 @@ fun ChatHomeScreen(
     onOpenDrawer: () -> Unit,
     subagents: List<SubagentInfo> = emptyList(),
     onSubagentClick: (String) -> Unit = {},
+    /** Opens a Codex subagent thread from a subagent activity/collab card as a read-only chat. */
+    onOpenCodexSubagent: (threadId: String, title: String) -> Unit = { _, _ -> },
     onReturnToParentSession: () -> Unit = {},
     githubRefs: List<GitHubReference> = emptyList(),
     onOpenUrl: (String) -> Unit = {},
@@ -808,7 +810,9 @@ fun ChatHomeScreen(
                     }
             }
 
-            if (!runtimeNotReady) {
+            if (!runtimeNotReady && state.isReadOnly) {
+                CodexSubagentReadOnlyBar()
+            } else if (!runtimeNotReady) {
                 ChatComposer(
                     inputValue = inputValue,
                     onInputValueChange = {
@@ -1008,6 +1012,10 @@ fun ChatHomeScreen(
                 autoExpandReasoning = autoExpandReasoning,
                 onDismiss = { activityGroupId = null },
                 onOpenDiff = onOpenPatchDiff,
+                onOpenSubagentThread = { threadId, title ->
+                    activityGroupId = null
+                    onOpenCodexSubagent(threadId, title)
+                },
             )
         }
     }
@@ -1035,7 +1043,7 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
-                if (target.canEdit) {
+                if (target.canEdit && !state.isReadOnly) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_edit_message)) },
                         onClick = {
