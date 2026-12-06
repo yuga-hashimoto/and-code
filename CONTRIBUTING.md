@@ -8,7 +8,7 @@ Thank you for your interest in contributing!
 2. Create a feature branch: `git checkout -b feat/your-feature`
 3. Install the commit-msg hook: `ln -sf ../../scripts/commit-msg-hook.sh .git/hooks/commit-msg`
 4. Make your changes
-5. Run checks: `./gradlew testGithubDebugUnitTest lintGithubDebug assembleGithubDebug`
+5. Run checks: `./gradlew detekt spotlessCheck :app:lintGithubDebug :app:testGithubDebugUnitTest :app:assembleGithubDebug`
 6. Commit with a clear message following [Conventional Commits](https://www.conventionalcommits.org/)
 7. Push and open a Pull Request against `main`
 
@@ -63,9 +63,14 @@ app/src/main/java/com/yugahashimoto/androidcode/
 
 ## Reporting Issues
 
-- Use the GitHub issue tracker
+- Use the GitHub issue tracker (with the bug report or feature request form)
 - Include device model, Android version, and app version
 - For connection issues, note whether you're using local runtime or remote
+- For security vulnerabilities, please follow [SECURITY.md](SECURITY.md) instead of opening a public issue
+
+## Code of Conduct
+
+Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

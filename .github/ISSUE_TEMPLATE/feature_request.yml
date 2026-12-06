@@ -1,0 +1,44 @@
+name: Feature Request
+description: Suggest an improvement, new agent integration, or UX enhancement for AndCode
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or pain point would this feature solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working in AndCode.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / Agent
+      options:
+        - Chat & Timeline UI
+        - On-Device Runtime / PRoot
+        - OpenCode
+        - Claude Code
+        - Google Antigravity
+        - OpenAI Codex
+        - Embedded Terminal / Inline Preview
+        - MCP / Settings / Schedules
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or references
+      description: Any workarounds you currently use, or similar features in other OSS tools.
+    validations:
+      required: false
