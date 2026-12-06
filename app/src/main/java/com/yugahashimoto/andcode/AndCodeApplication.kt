@@ -511,6 +511,7 @@ class AndCodeApplication : Application() {
                 processMetricsProvider = launcher::metrics,
                 commandExecutor = commandRunner::run,
                 fullDevelopmentToolsInstalledProvider = localRuntimeManager::fullDevelopmentToolsInstalled,
+                environmentInstalledProvider = localRuntimeManager::runtimeEnvironmentInstalled,
                 messages = runtimeMessages,
             )
         localRuntimeController = LocalRuntimeServiceController(this)

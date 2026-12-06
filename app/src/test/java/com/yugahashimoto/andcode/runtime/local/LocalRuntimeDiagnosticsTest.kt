@@ -124,6 +124,38 @@ class LocalRuntimeDiagnosticsTest {
     }
 
     @Test
+    fun `an environment set up without OpenCode still checks its tools`() {
+        val runtime = temporaryFolder.newFolder("claude-only")
+        val checked = mutableListOf<String>()
+        val collector =
+            LocalRuntimeDiagnosticsCollector(
+                runtimeDirectory = runtime,
+                abi = "arm64-v8a",
+                // What LocalRuntimeManager reports when the environment has no OpenCode.
+                statusProvider = { LocalRuntimeStatus.NotInstalled },
+                freeBytesProvider = { 0L },
+                processMetricsProvider = { null },
+                environmentInstalledProvider = { true },
+                commandExecutor = { definition ->
+                    checked += definition.id
+                    if (definition.id == "opencode") {
+                        LocalRuntimeCommandResult(127, "sh: /usr/local/bin/opencode: not found")
+                    } else {
+                        LocalRuntimeCommandResult(0, "${definition.id} 1.0")
+                    }
+                },
+            )
+
+        val tools = collector.collect().tools.associateBy { it.id }
+
+        assertEquals(LocalRuntimeDiagnosticsCollector.REQUIRED_TOOLS.map { it.id }, checked)
+        assertTrue(tools.getValue("git").available)
+        assertTrue(tools.getValue("bash").available)
+        assertFalse(tools.getValue("opencode").available)
+        assertEquals("sh: /usr/local/bin/opencode: not found", tools.getValue("opencode").detail)
+    }
+
+    @Test
     fun `full toolchain diagnostics include optional tools`() {
         val runtime = temporaryFolder.newFolder("full-toolchain")
         val collector =
