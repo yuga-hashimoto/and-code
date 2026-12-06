@@ -76,6 +76,9 @@ jobs:
           # BuildConfig.GITHUB_CLIENT_ID (app/build.gradle.kts) is baked in empty and every APK this
           # workflow publishes shows "GitHubクライアントIDが含まれていない" with no way to sign in.
           GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
+          # Retries for the Termux Android SDK/NDK download in build_android_runtime_native_debs.sh,
+          # which has come back truncated on runners and failed the v1.2.42 release run.
+          ANDCODE_SDK_SETUP_ATTEMPTS: '3'
         run: |
           if [ -z "$GITHUB_CLIENT_ID" ]; then
             echo "AND_CODE_GITHUB_CLIENT_ID repo variable is not set - the published APK would have no GitHub sign-in" >&2
