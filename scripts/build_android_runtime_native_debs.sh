@@ -136,13 +136,30 @@ if [ "$SETUP_UBUNTU" -eq 1 ]; then
   termux_env bash "$TERMUX_PACKAGES_DIR/scripts/setup-ubuntu.sh"
 fi
 
+# The SDK/NDK downloads occasionally come back truncated on CI runners ("Error reading Zip
+# content from a SeekableByteChannel"), which failed a whole release run. Retry the setup a few
+# times before giving up; ANDCODE_SDK_SETUP_ATTEMPTS overrides the count.
+setup_android_sdk() {
+  local attempts="${ANDCODE_SDK_SETUP_ATTEMPTS:-3}"
+  local attempt=1
+  until termux_env bash "$TERMUX_PACKAGES_DIR/scripts/setup-android-sdk.sh"; do
+    if [ "$attempt" -ge "$attempts" ]; then
+      echo "Android SDK/NDK setup failed after $attempt attempts." >&2
+      return 1
+    fi
+    echo "Android SDK/NDK setup failed (attempt $attempt of $attempts); retrying." >&2
+    attempt=$((attempt + 1))
+    sleep $((attempt * 10))
+  done
+}
+
 if [ "$SETUP_ANDROID" -eq 1 ]; then
-  termux_env bash "$TERMUX_PACKAGES_DIR/scripts/setup-android-sdk.sh"
+  setup_android_sdk
 fi
 
 if [ ! -d "$NDK" ] && [ "$NO_ANDROID_SETUP" -eq 0 ]; then
   echo "Android NDK not found at $NDK; installing the Termux Android SDK/NDK."
-  termux_env bash "$TERMUX_PACKAGES_DIR/scripts/setup-android-sdk.sh"
+  setup_android_sdk
 fi
 
 if [ ! -d "$NDK" ]; then
