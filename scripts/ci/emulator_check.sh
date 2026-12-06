@@ -21,8 +21,9 @@ adb shell wm dismiss-keyguard || true
 # APKs the workflow already built, not through Gradle's connected-test task: that task resolves its
 # own device-provider dependencies at run time, and a rate-limited Maven Central failed the job.
 TEST_APK=app/build/outputs/apk/androidTest/github/debug/app-github-debug-androidTest.apk
-adb install -r "$APK"
-adb install -r "$TEST_APK"
+# -g grants the runtime permissions up front, so no permission prompt sits over the app.
+adb install -r -g "$APK"
+adb install -r -g "$TEST_APK"
 instrument_args=(-w -r)
 if [ -n "${TEST_CLASS:-}" ]; then
   instrument_args+=(-e class "$TEST_CLASS")
