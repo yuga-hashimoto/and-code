@@ -99,8 +99,12 @@ fun GuestWebContent(
         update = { view ->
             if (view is WebView) {
                 WebView.setWebContentsDebuggingEnabled(agentControlEnabled)
-                view.settings.useWideViewPort = wideViewport
-                view.settings.loadWithOverviewMode = wideViewport
+                if (view.settings.useWideViewPort != wideViewport) {
+                    view.settings.useWideViewPort = wideViewport
+                }
+                if (view.settings.loadWithOverviewMode != wideViewport) {
+                    view.settings.loadWithOverviewMode = wideViewport
+                }
             }
         },
     )

@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -61,6 +62,7 @@ import com.yugahashimoto.andcode.feature.browser.BrowserHandoff
 import com.yugahashimoto.andcode.feature.browser.GuestWebContent
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.StaticAssetInterceptor
+import com.yugahashimoto.andcode.feature.browser.isLoopbackPreviewUrl
 import com.yugahashimoto.andcode.feature.browser.staticPreviewUrl
 import com.yugahashimoto.andcode.feature.browser.watchWorkspaceChanges
 import java.io.File
@@ -276,8 +278,8 @@ private fun AgentBrowserInlineCard(
                 OverlayCircleButton(
                     icon = Icons.Default.Close,
                     contentDescription = stringResource(R.string.chat_preview_close),
-                    buttonSize = 28.dp,
-                    iconSize = 16.dp,
+                    buttonSize = 34.dp,
+                    iconSize = 18.dp,
                     containerAlpha = 0.45f,
                     onClick = onClose,
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -311,8 +313,8 @@ private fun AgentBrowserInlineCard(
 private fun OverlayCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    buttonSize: androidx.compose.ui.unit.Dp,
-    iconSize: androidx.compose.ui.unit.Dp,
+    buttonSize: Dp,
+    iconSize: Dp,
     containerAlpha: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -348,6 +350,20 @@ internal fun useAgentBrowserInlineCard(
         target.agentControlled &&
         agentControlEnabled &&
         controlOwner == BrowserControlOwner.AGENT
+
+/**
+ * Builds the [PreviewTarget.Url] for an agent `browser_preview` command. Loopback URLs are
+ * dev-server previews and keep the standard toolbar/control bar; public HTTPS URLs opened while
+ * agent control is enabled use the compact AI inline card.
+ */
+internal fun agentBrowserPreviewTarget(
+    url: String,
+    agentControlEnabled: Boolean,
+): PreviewTarget.Url =
+    PreviewTarget.Url(
+        url = url,
+        agentControlled = agentControlEnabled && !isLoopbackPreviewUrl(url),
+    )
 
 private fun initialPreviewUrl(target: PreviewTarget): String =
     when (target) {

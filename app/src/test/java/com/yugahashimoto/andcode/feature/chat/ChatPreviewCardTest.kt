@@ -30,4 +30,17 @@ class ChatPreviewCardTest {
         assertFalse(useAgentBrowserInlineCard(devServerUrl, agentControlEnabled = true, BrowserControlOwner.AGENT))
         assertFalse(useAgentBrowserInlineCard(staticSite, agentControlEnabled = true, BrowserControlOwner.AGENT))
     }
+
+    @Test
+    fun `agentBrowserPreviewTarget marks only public URLs with agent control enabled as agentControlled`() {
+        val publicEnabled = agentBrowserPreviewTarget("https://colab.research.google.com", agentControlEnabled = true)
+        val publicDisabled = agentBrowserPreviewTarget("https://colab.research.google.com", agentControlEnabled = false)
+        val loopbackIp = agentBrowserPreviewTarget("http://127.0.0.1:5173", agentControlEnabled = true)
+        val loopbackHost = agentBrowserPreviewTarget("http://localhost:3000", agentControlEnabled = true)
+
+        assertTrue(publicEnabled.agentControlled)
+        assertFalse(publicDisabled.agentControlled)
+        assertFalse(loopbackIp.agentControlled)
+        assertFalse(loopbackHost.agentControlled)
+    }
 }
