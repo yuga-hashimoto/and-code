@@ -7,6 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.Paths
 
 class LocalRuntimeDiagnosticsTest {
     @get:Rule
@@ -65,6 +67,34 @@ class LocalRuntimeDiagnosticsTest {
         assertFalse(result.tools.first { it.id == "ssh" }.available)
         assertEquals("ssh: not found", result.tools.first { it.id == "ssh" }.detail)
         assertEquals(10_000L, result.collectedAtMillis)
+    }
+
+    @Test
+    fun `runtime usage counts each file once and does not follow symbolic links`() {
+        val runtime = temporaryFolder.newFolder("runtime")
+        val jdk = runtime.resolve("environment/rootfs/usr/lib/jvm/java-21-openjdk").apply { mkdirs() }
+        jdk.resolve("lib.so").writeBytes(ByteArray(100))
+        // OpenJDK's own layout: a link back to its directory, which a link-following walk descends
+        // into until the kernel's link limit.
+        Files.createSymbolicLink(jdk.resolve("jre").toPath(), Paths.get("."))
+        // A link to the JDK directory and a PRoot-style hard link (a symbolic link to the file).
+        Files.createSymbolicLink(jdk.parentFile.resolve("default-jvm").toPath(), Paths.get("java-21-openjdk"))
+        Files.createSymbolicLink(runtime.resolve("lib-link.so").toPath(), jdk.resolve("lib.so").toPath())
+        // A link out of the runtime must not pull in what it points to.
+        val outside = temporaryFolder.newFolder("shared").apply { resolve("big.bin").writeBytes(ByteArray(1_000)) }
+        Files.createSymbolicLink(runtime.resolve("storage").toPath(), outside.toPath())
+
+        val collector =
+            LocalRuntimeDiagnosticsCollector(
+                runtimeDirectory = runtime,
+                abi = "arm64-v8a",
+                statusProvider = { LocalRuntimeStatus.NotInstalled },
+                freeBytesProvider = { 0L },
+                processMetricsProvider = { null },
+                commandExecutor = { error("not installed") },
+            )
+
+        assertEquals(100L, collector.collect().runtimeBytes)
     }
 
     @Test
