@@ -946,6 +946,8 @@
     <string name="chat_error_zen_free_tier_title">Бесплатные модели OpenCode требуют входа в Zen</string>
     <string name="chat_error_zen_free_tier_body">OpenCode ограничивает бесплатные модели официальным рабочим столом и CLI, если вы не войдёте в OpenCode Zen. Подключите OpenCode в Настройки → Провайдеры или используйте другого провайдера.</string>
     <string name="chat_error_zen_free_tier_action">Открыть провайдеры</string>
+    <string name="chat_error_region_locked_title">Эта модель недоступна в вашем регионе</string>
+    <string name="chat_error_region_locked_body">Модель этого чата (или модель среды по умолчанию, если она не выбрана) недоступна там, где вы находитесь. Выберите другую модель в списке моделей или подключите провайдера в Настройки → Провайдеры.</string>
     <string name="chat_copy_code">Скопировать код</string>
     <string name="chat_code_copied">Код скопирован</string>
     <string name="chat_text_shortened_for_display">Текст сокращён для отображения</string>
@@ -976,7 +978,10 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">Модель не может читать эти двоичные файлы, поэтому они не были прикреплены: %1$s</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">В очереди (%1$d)</string>
+    <string name="queued_messages_more">ещё %1$d</string>
+    <string name="queued_message_attachment_fallback">(Вложение)</string>
+    <string name="cd_cancel_queued_message">Отменить сообщение в очереди</string>
 
     <!-- Resume command -->
 
@@ -1418,6 +1423,7 @@
     <string name="guest_browser_control_agent_active">Агент управляет</string>
     <string name="guest_browser_control_shared_idle">Совместно с агентом</string>
     <string name="guest_browser_control_take_over">Перехватить</string>
+    <string name="guest_browser_take_control">Управлять вручную</string>
     <string name="guest_browser_control_manual_only">Только ручное управление</string>
     <string name="guest_browser_control_enable_agent">Разрешить агенту</string>
     <string name="rate_limit_ring_cd_percent">Использование подписки %1$d%%</string>

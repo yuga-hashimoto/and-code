@@ -214,7 +214,7 @@ private fun ErrorPartCard(
     part: ChatPart.Error,
     onOpenProviderSettings: (() -> Unit)?,
 ) {
-    val zenFreeTier = classifyChatError(part.message) == ChatErrorKind.ZEN_FREE_TIER
+    val guided = guidedErrorText(classifyChatError(part.message))
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
@@ -232,13 +232,7 @@ private fun ErrorPartCard(
                 )
                 Text(
                     text =
-                        stringResource(
-                            if (zenFreeTier) {
-                                R.string.chat_error_zen_free_tier_title
-                            } else {
-                                R.string.error_session_failed
-                            },
-                        ),
+                        stringResource(guided?.first ?: R.string.error_session_failed),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.error,
@@ -247,15 +241,15 @@ private fun ErrorPartCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text =
-                    if (zenFreeTier) {
-                        stringResource(R.string.chat_error_zen_free_tier_body)
+                    if (guided != null) {
+                        stringResource(guided.second)
                     } else {
                         part.message
                     },
                 color = MaterialTheme.colorScheme.onSurface,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             )
-            if (zenFreeTier && onOpenProviderSettings != null) {
+            if (guided != null && onOpenProviderSettings != null) {
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onOpenProviderSettings) {
                     Text(stringResource(R.string.chat_error_zen_free_tier_action))

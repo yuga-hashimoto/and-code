@@ -928,6 +928,8 @@
     <string name="chat_error_zen_free_tier_title">OpenCode free models need a Zen login</string>
     <string name="chat_error_zen_free_tier_body">OpenCode limits its free models to the official desktop and CLI unless you sign in to OpenCode Zen. Connect OpenCode in Settings → Providers, or use another provider.</string>
     <string name="chat_error_zen_free_tier_action">Open providers</string>
+    <string name="chat_error_region_locked_title">This model isn\'t available in your region</string>
+    <string name="chat_error_region_locked_body">The model this chat used, or the runtime\'s default when none is picked, isn\'t offered where you are. Pick another model in the model picker, or connect a provider in Settings → Providers.</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_code_copied">Code copied</string>
     <string name="chat_text_shortened_for_display">Text shortened for display</string>
@@ -959,7 +961,10 @@
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">The model cannot read these binary files, so they were not attached: %1$s</string>
     <string name="chat_workspace_attachment_note" translatable="false">[Attached file available in the workspace: %1$s]</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">Queued (%1$d)</string>
+    <string name="queued_messages_more">+%1$d more</string>
+    <string name="queued_message_attachment_fallback">(Attachment)</string>
+    <string name="cd_cancel_queued_message">Cancel queued message</string>
 
     <!-- Resume command -->
 
@@ -1414,6 +1419,7 @@
     <string name="guest_browser_control_agent_active">Agent is operating</string>
     <string name="guest_browser_control_shared_idle">Shared with agent</string>
     <string name="guest_browser_control_take_over">Take over</string>
+    <string name="guest_browser_take_control">Take control</string>
     <string name="guest_browser_control_manual_only">Manual control only</string>
     <string name="guest_browser_control_enable_agent">Allow agent</string>
     <string name="rate_limit_ring_cd_percent">Subscription usage %1$d%%</string>

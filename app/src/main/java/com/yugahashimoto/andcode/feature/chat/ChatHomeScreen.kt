@@ -281,6 +281,8 @@ fun ChatHomeScreen(
     /** Whether reasoning/thinking cards should start expanded when the activity sheet opens. */
     autoExpandReasoning: Boolean = false,
     onSendMessage: (String) -> Unit,
+    /** Cancels a queued prompt before it is sent. */
+    onCancelQueuedMessage: (String) -> Unit = {},
     /** False for a runtime that cannot delete a message server-side, so "Edit & resend" is hidden. */
     canEditMessages: Boolean = false,
     /** Removes the last user message (and its reply) and hands its text back via [state]'s edit draft. */
@@ -838,6 +840,8 @@ fun ChatHomeScreen(
                             showSlashCommands = false
                         }
                     },
+                    queuedMessages = state.queuedMessages,
+                    onCancelQueuedMessage = onCancelQueuedMessage,
                     onAbort = onAbort,
                     onMic = onMic,
                     isListening = state.isListening,
@@ -1581,14 +1585,15 @@ private fun ChatErrorCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            if (kind == ChatErrorKind.ZEN_FREE_TIER) {
+            val guided = guidedErrorText(kind)
+            if (guided != null) {
                 Text(
-                    text = stringResource(R.string.chat_error_zen_free_tier_title),
+                    text = stringResource(guided.first),
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.chat_error_zen_free_tier_body),
+                    text = stringResource(guided.second),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (onOpenProviderSettings != null) {
@@ -1774,6 +1779,8 @@ private fun ChatComposer(
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
     onSend: () -> Unit,
+    queuedMessages: List<QueuedMessageUi> = emptyList(),
+    onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
     onMic: () -> Unit,
     isListening: Boolean,
@@ -1948,6 +1955,14 @@ private fun ChatComposer(
             }
         }
 
+        if (queuedMessages.isNotEmpty()) {
+            QueuedMessagesBar(
+                queuedMessages = queuedMessages,
+                onCancel = onCancelQueuedMessage,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -2087,12 +2102,18 @@ private fun ChatComposer(
                             )
                         }
                     }
-                    CompactContextButton(
-                        label = modelLabel,
-                        maxWidth = 168.dp,
-                        onClick = onModelChipClick,
-                    )
-                    Spacer(Modifier.weight(1f))
+                    // Held inside a weighted container so a long model name ellipsizes on narrow
+                    // phones instead of pushing the send and stop buttons past the right edge.
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        CompactContextButton(
+                            label = modelLabel,
+                            maxWidth = 168.dp,
+                            onClick = onModelChipClick,
+                        )
+                    }
                     if (isListening) {
                         VolumeMeter(amplitude = 0.5f, idle = true)
                     }
@@ -2133,17 +2154,6 @@ private fun ChatComposer(
                         // the running turn instead of interrupting it, and rejecting it here left
                         // the user with no way to add to a long-running turn at all.
                         if (sendBehavior == "queue" || forcesQueue) {
-                            Surface(
-                                shape = RoundedCornerShape(100.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.status_queued),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
                             FilledIconButton(
                                 onClick = onSend,
                                 enabled = input.isNotBlank() || attachments.isNotEmpty(),

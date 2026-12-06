@@ -308,8 +308,8 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 71
-        versionName = "1.2.40"
+        versionCode = 72
+        versionName = "1.2.41"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("String", "PLAY_REPORT_ENDPOINT", "\"\"")
 

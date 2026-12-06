@@ -113,7 +113,7 @@ fun GuestBrowserScreen(
                     url = startUrl,
                     modifier = Modifier.weight(1f).clipToBounds(),
                     agentControlEnabled = agentControlEnabled,
-                    onWebViewCreated = { webView = it },
+                    lifecycle = GuestWebViewLifecycle(onCreated = { webView = it }),
                     onProgress = { progress = it },
                     onNavigationStateChange = { url, back, forward ->
                         urlInput = url

@@ -89,10 +89,10 @@ class AntigravityInstallerTest {
         }
 
     @Test
-    fun `the insufficient space message reports the 800 MB gate and available bytes`() {
+    fun `the insufficient space message reports the 1024 MB gate and available bytes`() {
         val message = AntigravityInstaller.insufficientSpaceMessage(123_456_789L)
 
-        assertTrue(message.contains("800 MB"))
+        assertTrue(message.contains("1024 MB"))
         assertTrue(message.contains("123456789"))
     }
 

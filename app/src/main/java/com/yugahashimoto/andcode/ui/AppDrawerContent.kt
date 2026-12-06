@@ -72,6 +72,8 @@ fun AppDrawerContent(
     onSetPinned: (Set<String>, Boolean) -> Unit = { _, _ -> },
     collapsedSections: Set<String> = emptySet(),
     onToggleSection: (String) -> Unit = {},
+    /** The chat on screen right now, tinted in the list; null while another screen is showing. */
+    currentSessionId: String? = null,
     /** Opens the search across every chat's messages with what was typed in the drawer's search. */
     onSearchMessages: (String) -> Unit = {},
     /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
@@ -243,9 +245,9 @@ fun AppDrawerContent(
                         recentSessions = recentSessions,
                         query = searchQuery,
                         selectedSessionIds = selectedSessionIds,
-                        selectionMode = selectionMode,
                         collapsedSections = collapsedSections,
                         onToggleSection = onToggleSection,
+                        currentSessionId = currentSessionId,
                         menuActions = { session -> menuActionsFor(session) },
                         onOpenSession = { session -> onOpenSession(session.id, session.title, session.runtimeId) },
                         onToggleSelection = { id -> toggleSelection(id) },
@@ -359,13 +361,14 @@ private fun DrawerChatList(
     recentSessions: List<DrawerRecentSession>,
     query: String,
     selectedSessionIds: Set<String>,
-    selectionMode: Boolean,
     collapsedSections: Set<String>,
     onToggleSection: (String) -> Unit,
     menuActions: (DrawerRecentSession) -> DrawerChatMenuActions,
     onOpenSession: (DrawerRecentSession) -> Unit,
     onToggleSelection: (String) -> Unit,
+    currentSessionId: String? = null,
 ) {
+    val selectionMode = selectedSessionIds.isNotEmpty()
     if (query.isNotBlank()) {
         val results = searchResults(recentSessions, query)
         if (results.totalCount == 0) {
@@ -382,18 +385,12 @@ private fun DrawerChatList(
                     selectedSessionIds = selectedSessionIds,
                     selectionMode = selectionMode,
                     indented = false,
+                    currentSessionId = currentSessionId,
                     onOpenSession = onOpenSession,
                     menuActions = menuActions,
                     onToggleSelection = onToggleSelection,
                 )
-                if (results.totalCount > results.shown.size) {
-                    Text(
-                        text = stringResource(R.string.drawer_search_more, results.shown.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
+                DrawerSearchOverflow(results.totalCount, results.shown.size)
             }
         }
         return
@@ -413,6 +410,7 @@ private fun DrawerChatList(
                 selectedSessionIds = selectedSessionIds,
                 selectionMode = selectionMode,
                 indented = false,
+                currentSessionId = currentSessionId,
                 onOpenSession = onOpenSession,
                 menuActions = menuActions,
                 onToggleSelection = onToggleSelection,
@@ -443,6 +441,7 @@ private fun DrawerChatList(
                     selectedSessionIds = selectedSessionIds,
                     selectionMode = selectionMode,
                     indented = true,
+                    currentSessionId = currentSessionId,
                     onOpenSession = onOpenSession,
                     menuActions = menuActions,
                     onToggleSelection = onToggleSelection,
@@ -450,6 +449,20 @@ private fun DrawerChatList(
             }
         }
     }
+}
+
+@Composable
+private fun DrawerSearchOverflow(
+    total: Int,
+    shown: Int,
+) {
+    if (total <= shown) return
+    Text(
+        text = stringResource(R.string.drawer_search_more, shown),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Preview(showBackground = true)
@@ -477,6 +490,7 @@ private fun AppDrawerContentPreview() {
                     WorkspaceRef("/workspace/api-server", "api-server", "/workspace/api-server"),
                 ),
             selectedWorkspacePath = "/workspace/android-code",
+            currentSessionId = "2",
             onNewChat = {},
             onSelectProject = {},
             onOpenSession = { _, _, _ -> },

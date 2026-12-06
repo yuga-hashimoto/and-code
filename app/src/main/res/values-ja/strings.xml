@@ -931,6 +931,8 @@
     <string name="chat_error_zen_free_tier_title">OpenCodeの無料モデルはZenへのログインが必要です</string>
     <string name="chat_error_zen_free_tier_body">OpenCodeの無料モデルは、公式のデスクトップ/CLI以外ではZenにサインインしないと使えません。設定 → プロバイダでOpenCodeに接続するか、別のプロバイダを使ってください。</string>
     <string name="chat_error_zen_free_tier_action">プロバイダを開く</string>
+    <string name="chat_error_region_locked_title">このモデルはお住まいの地域では使えません</string>
+    <string name="chat_error_region_locked_body">このチャットのモデル（未選択ならランタイムの既定モデル）は、この地域では提供されていません。モデル選択で別のモデルを選ぶか、設定 → プロバイダでプロバイダに接続してください。</string>
     <string name="chat_copy_code">コードをコピー</string>
     <string name="chat_code_copied">コードをコピーしました</string>
     <string name="chat_text_shortened_for_display">表示用にテキストを短縮しました</string>
@@ -961,7 +963,10 @@
     <string name="attachment_load_failed">ファイルを添付できませんでした</string>
     <string name="error_video_not_supported">動画ファイルはそのまま送信できません。動画を外して画像を添付してください。</string>
     <string name="attachment_binary_not_readable">モデルはこれらのバイナリファイルを読めないため、添付されませんでした: %1$s</string>
-    <string name="status_queued">キュー済み</string>
+    <string name="queued_messages_header">送信待ち (%1$d)</string>
+    <string name="queued_messages_more">他 %1$d 件</string>
+    <string name="queued_message_attachment_fallback">(添付ファイル)</string>
+    <string name="cd_cancel_queued_message">送信待ちを取り消す</string>
 
     <!-- Resume command -->
 
@@ -1399,6 +1404,7 @@
     <string name="guest_browser_control_agent_active">AIが操作中</string>
     <string name="guest_browser_control_shared_idle">AIと共有中（待機中）</string>
     <string name="guest_browser_control_take_over">操作を引き継ぐ</string>
+    <string name="guest_browser_take_control">自分で操作する</string>
     <string name="guest_browser_control_manual_only">手動操作のみ</string>
     <string name="guest_browser_control_enable_agent">AI操作を許可</string>
     <string name="rate_limit_ring_cd_percent">利用上限 %1$d%%</string>

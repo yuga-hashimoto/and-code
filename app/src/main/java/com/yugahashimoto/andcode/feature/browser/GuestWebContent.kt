@@ -22,6 +22,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 private const val TAG = "GuestBrowser"
 
+class GuestWebViewLifecycle(
+    val onCreated: (WebView?) -> Unit = {},
+    val onDisposed: ((WebView) -> Unit)? = null,
+)
+
 /**
  * A WebView for pages served inside the guest runtime (e.g. `http://127.0.0.1:PORT/`).
  *
@@ -38,16 +43,16 @@ fun GuestWebContent(
     url: String,
     modifier: Modifier = Modifier,
     agentControlEnabled: Boolean = false,
-    onWebViewCreated: (WebView?) -> Unit = {},
-    onWebViewDisposed: ((WebView) -> Unit)? = null,
+    wideViewport: Boolean = false,
+    lifecycle: GuestWebViewLifecycle = GuestWebViewLifecycle(),
     interceptRequest: ((Uri) -> WebResourceResponse?)? = null,
     onProgress: (Int) -> Unit = {},
     onNavigationStateChange: (url: String, canGoBack: Boolean, canGoForward: Boolean) -> Unit = { _, _, _ -> },
     onUnavailable: (Throwable) -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
-    val currentOnCreated by rememberUpdatedState(onWebViewCreated)
-    val currentOnDisposed by rememberUpdatedState(onWebViewDisposed)
+    val currentOnCreated by rememberUpdatedState(lifecycle.onCreated)
+    val currentOnDisposed by rememberUpdatedState(lifecycle.onDisposed)
     val currentOnProgress by rememberUpdatedState(onProgress)
     val currentOnStateChange by rememberUpdatedState(onNavigationStateChange)
     val currentOnUnavailable by rememberUpdatedState(onUnavailable)
@@ -82,6 +87,7 @@ fun GuestWebContent(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                     configure(
+                        wideViewport = wideViewport,
                         onProgress = { currentOnProgress(it) },
                         onNavigationStateChange = { pageUrl, canGoBack, canGoForward ->
                             currentOnStateChange(pageUrl, canGoBack, canGoForward)
@@ -97,6 +103,12 @@ fun GuestWebContent(
         update = { view ->
             if (view is WebView) {
                 WebView.setWebContentsDebuggingEnabled(agentControlEnabled)
+                if (view.settings.useWideViewPort != wideViewport) {
+                    view.settings.useWideViewPort = wideViewport
+                }
+                if (view.settings.loadWithOverviewMode != wideViewport) {
+                    view.settings.loadWithOverviewMode = wideViewport
+                }
             }
         },
     )
@@ -128,6 +140,7 @@ internal fun normalizeGuestUrl(raw: String): String {
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun WebView.configure(
+    wideViewport: Boolean,
     onProgress: (Int) -> Unit,
     onNavigationStateChange: (url: String, canGoBack: Boolean, canGoForward: Boolean) -> Unit,
     interceptRequest: ((Uri) -> WebResourceResponse?)? = null,
@@ -135,6 +148,8 @@ private fun WebView.configure(
     // Guest pages (dev servers, dashboards, tool UIs) are interactive web apps that need JS.
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
+    settings.useWideViewPort = wideViewport
+    settings.loadWithOverviewMode = wideViewport
     webChromeClient =
         object : WebChromeClient() {
             override fun onProgressChanged(

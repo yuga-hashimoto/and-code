@@ -964,6 +964,8 @@
     <string name="chat_error_zen_free_tier_title">نماذج OpenCode المجانية تحتاج إلى تسجيل الدخول إلى Zen</string>
     <string name="chat_error_zen_free_tier_body">يقيّد OpenCode نماذجه المجانية على سطح المكتب وواجهة الأوامر الرسمية ما لم تسجّل الدخول إلى OpenCode Zen. وصّل OpenCode من الإعدادات ← الموفرون، أو استخدم موفرًا آخر.</string>
     <string name="chat_error_zen_free_tier_action">فتح الموفرين</string>
+    <string name="chat_error_region_locked_title">هذا النموذج غير متاح في منطقتك</string>
+    <string name="chat_error_region_locked_body">النموذج المستخدم في هذه المحادثة، أو النموذج الافتراضي لبيئة التشغيل إن لم تختر واحدًا، غير متاح في مكانك. اختر نموذجًا آخر من منتقي النماذج، أو وصّل موفرًا من الإعدادات ← الموفرون.</string>
     <string name="chat_copy_code">نسخ الكود</string>
     <string name="chat_code_copied">تم نسخ الكود</string>
     <string name="chat_text_shortened_for_display">تم اختصار النص للعرض</string>
@@ -994,7 +996,10 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">لا يمكن للنموذج قراءة هذه الملفات الثنائية، لذلك لم يتم إرفاقها: %1$s</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">في قائمة الانتظار (%1$d)</string>
+    <string name="queued_messages_more">+%1$d أخرى</string>
+    <string name="queued_message_attachment_fallback">(مرفق)</string>
+    <string name="cd_cancel_queued_message">إلغاء الرسالة في قائمة الانتظار</string>
 
     <!-- Resume command -->
 
@@ -1444,6 +1449,7 @@
     <string name="guest_browser_control_agent_active">الوكيل قيد التشغيل</string>
     <string name="guest_browser_control_shared_idle">مشترك مع الوكيل</string>
     <string name="guest_browser_control_take_over">تولي التحكم</string>
+    <string name="guest_browser_take_control">التحكم يدويًا</string>
     <string name="guest_browser_control_manual_only">تحكم يدوي فقط</string>
     <string name="guest_browser_control_enable_agent">السماح للوكيل</string>
     <string name="rate_limit_ring_cd_percent">استخدام الاشتراك %1$d%%</string>

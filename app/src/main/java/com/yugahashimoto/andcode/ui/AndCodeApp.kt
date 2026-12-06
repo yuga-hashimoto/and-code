@@ -83,6 +83,7 @@ import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
+import com.yugahashimoto.andcode.data.browser.GuestBrowserLastUrl
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
@@ -110,6 +111,7 @@ import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
 import com.yugahashimoto.andcode.feature.chat.SessionToolsUiState
 import com.yugahashimoto.andcode.feature.chat.SubagentInfo
+import com.yugahashimoto.andcode.feature.chat.agentBrowserPreviewTarget
 import com.yugahashimoto.andcode.feature.chat.buildHandoffPrompt
 import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
@@ -148,6 +150,7 @@ import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_GUEST_BROWSER
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ONBOARDING
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_REMOTE_CONNECTION
@@ -258,6 +261,7 @@ fun AndCodeApp(
     // kept after Cancel so the "Preview" chip can restart it without asking the agent again.
     var previewState by remember { mutableStateOf<PreviewUiState>(PreviewUiState.None) }
     var lastPreviewTarget by remember { mutableStateOf<PreviewTarget?>(null) }
+    var restoreAgentPreviewOnBrowserBack by remember { mutableStateOf(false) }
 
     val selectedRuntime by app.runtimeRegistry.selected.collectAsState()
     val runtimeTargets by app.runtimeRegistry.targets.collectAsState()
@@ -505,6 +509,7 @@ fun AndCodeApp(
         // preview the agent may have just requested before the session id settled.
         if (previewSessionInitialized) {
             BrowserHandoff.dismiss()
+            restoreAgentPreviewOnBrowserBack = false
             previewState = PreviewUiState.None
             lastPreviewTarget = null
             runningPreviewTargets = emptyList()
@@ -517,9 +522,9 @@ fun AndCodeApp(
         previewState = PreviewUiState.Active(target)
     }
 
-    fun collapseActivePreview() {
+    fun collapseActivePreview(targetOverride: PreviewTarget? = null) {
         (previewState as? PreviewUiState.Active)?.let {
-            previewState = PreviewUiState.Collapsed(it.target)
+            previewState = PreviewUiState.Collapsed(targetOverride ?: it.target)
         }
     }
 
@@ -967,10 +972,19 @@ fun AndCodeApp(
                 is BrowserCommand.Open -> {
                     // Tear down any inline preview WebView before opening the full-screen browser
                     // so only one WebView target is alive for CDP at a time.
+                    restoreAgentPreviewOnBrowserBack = false
                     collapseActivePreview()
                     navController.navigate(guestBrowserRoute(command.url)) { launchSingleTop = true }
                 }
-                is BrowserCommand.Preview -> showPreview(PreviewTarget.Url(command.url))
+                is BrowserCommand.Preview -> {
+                    restoreAgentPreviewOnBrowserBack = false
+                    showPreview(
+                        agentBrowserPreviewTarget(
+                            url = command.url,
+                            agentControlEnabled = preferences.guestBrowserAgentControlEnabled,
+                        ),
+                    )
+                }
                 is BrowserCommand.Handoff -> {
                     // The watcher has already recorded `awaiting_user`. A handoff never navigates:
                     // `launchSingleTop` would reuse the same entry and the WebView only loads its
@@ -1143,9 +1157,25 @@ fun AndCodeApp(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val currentRoute = backStackEntry?.destination?.route
+    // The chat on screen, or null on any other screen; the drawer tints this row.
+    val currentChatSessionId = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT }
+    var previousRoute by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(currentRoute, chatState.sessionId) {
-        visibleChatSessionId.value = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT }
+    LaunchedEffect(currentRoute) {
+        val leftGuestBrowser = previousRoute?.startsWith(ROUTE_GUEST_BROWSER) == true
+        previousRoute = currentRoute
+        if (leftGuestBrowser && currentRoute == ROUTE_CHAT && restoreAgentPreviewOnBrowserBack) {
+            restoreAgentPreviewOnBrowserBack = false
+            val collapsed = (previewState as? PreviewUiState.Collapsed)?.target as? PreviewTarget.Url
+            if (collapsed != null) {
+                val resumedUrl = GuestBrowserLastUrl.create(context).load()
+                showPreview(collapsed.copy(url = resumedUrl ?: collapsed.url))
+            }
+        }
+    }
+
+    LaunchedEffect(currentChatSessionId) {
+        visibleChatSessionId.value = currentChatSessionId
     }
 
     // Opening a chat and watching it finish counts as reading it.
@@ -1215,12 +1245,6 @@ fun AndCodeApp(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             ModalNavigationDrawer(
-                modifier =
-                    if (drawerGesturesEnabled) {
-                        Modifier.onlyAllowDrawerEdgeSwipe(drawerIsOpen = drawerState.isOpen)
-                    } else {
-                        Modifier
-                    },
                 drawerState = drawerState,
                 gesturesEnabled = drawerGesturesEnabled,
                 drawerContent = {
@@ -1231,6 +1255,7 @@ fun AndCodeApp(
                             recentSessions = recentSessions,
                             workspaces = workspaceState.workspaces,
                             selectedWorkspacePath = chatState.selectedWorkspacePath,
+                            currentSessionId = currentChatSessionId,
                             onNewChat = {
                                 closeDrawer()
                                 pendingSession = null
@@ -1348,7 +1373,16 @@ fun AndCodeApp(
                 // background here every screen shows the window's static (dark) windowBackground
                 // instead of the selected theme's surface - most visible switching to Light.
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (drawerGesturesEnabled) {
+                                    Modifier.onlyAllowDrawerEdgeSwipe(drawerIsOpen = drawerState.isOpen)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     NavHost(
@@ -1666,6 +1700,7 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.sendMessage(text)
                                 },
+                                onCancelQueuedMessage = chatViewModel::cancelQueuedMessage,
                                 canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
                                 onEditLastMessage = {
                                     // The edit hands the old prompt to the composer, which a running
@@ -1749,7 +1784,7 @@ fun AndCodeApp(
                                 agentControlEnabled = preferences.guestBrowserAgentControlEnabled,
                                 onEnableAgentControl = { app.preferences.setGuestBrowserAgentControlEnabled(true) },
                                 onPreviewRequested = { target -> showPreview(target) },
-                                onPreviewMinimize = ::collapseActivePreview,
+                                onPreviewMinimize = { collapseActivePreview() },
                                 onPreviewRestore = {
                                     (previewState as? PreviewUiState.Collapsed)?.let {
                                         previewState = PreviewUiState.Active(it.target)
@@ -1758,7 +1793,13 @@ fun AndCodeApp(
                                 onExpandPreview = { target ->
                                     when (target) {
                                         is PreviewTarget.Url -> {
-                                            collapseActivePreview()
+                                            if (target.agentControlled) {
+                                                restoreAgentPreviewOnBrowserBack = true
+                                                GuestBrowserLastUrl.create(context).save(target.url)
+                                            } else {
+                                                restoreAgentPreviewOnBrowserBack = false
+                                            }
+                                            collapseActivePreview(target)
                                             navController.navigate(guestBrowserRoute(target.url)) { launchSingleTop = true }
                                         }
                                         is PreviewTarget.Static -> Unit
@@ -1766,6 +1807,7 @@ fun AndCodeApp(
                                 },
                                 onClosePreview = {
                                     BrowserHandoff.dismiss()
+                                    restoreAgentPreviewOnBrowserBack = false
                                     previewState = PreviewUiState.None
                                 },
                                 sessionTools =

@@ -937,6 +937,8 @@
     <string name="chat_error_zen_free_tier_title">Les modèles gratuits OpenCode nécessitent une connexion Zen</string>
     <string name="chat_error_zen_free_tier_body">OpenCode réserve ses modèles gratuits au bureau et à la CLI officiels, sauf si vous vous connectez à OpenCode Zen. Connectez OpenCode dans Paramètres → Fournisseurs, ou utilisez un autre fournisseur.</string>
     <string name="chat_error_zen_free_tier_action">Ouvrir les fournisseurs</string>
+    <string name="chat_error_region_locked_title">Ce modèle n\'est pas disponible dans votre région</string>
+    <string name="chat_error_region_locked_body">Le modèle de cette discussion, ou celui du runtime par défaut si aucun n\'est choisi, n\'est pas proposé là où vous êtes. Choisissez un autre modèle dans le sélecteur de modèles, ou connectez un fournisseur dans Paramètres → Fournisseurs.</string>
     <string name="chat_copy_code">Copier le code</string>
     <string name="chat_code_copied">Code copié</string>
     <string name="chat_text_shortened_for_display">Texte raccourci pour l’affichage</string>
@@ -967,7 +969,10 @@
     <string name="attachment_load_failed">Could not attach file</string>
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">Le modèle ne peut pas lire ces fichiers binaires, ils n’ont donc pas été joints : %1$s</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">En file (%1$d)</string>
+    <string name="queued_messages_more">+%1$d de plus</string>
+    <string name="queued_message_attachment_fallback">(Pièce jointe)</string>
+    <string name="cd_cancel_queued_message">Annuler le message en file</string>
 
     <!-- Resume command -->
 
@@ -1405,6 +1410,7 @@
     <string name="guest_browser_control_agent_active">L\'agent est en train d\'opérer</string>
     <string name="guest_browser_control_shared_idle">Partagé avec l\'agent</string>
     <string name="guest_browser_control_take_over">Prendre le contrôle</string>
+    <string name="guest_browser_take_control">Prendre la main</string>
     <string name="guest_browser_control_manual_only">Contrôle manuel uniquement</string>
     <string name="guest_browser_control_enable_agent">Autoriser l\'agent</string>
     <string name="rate_limit_ring_cd_percent">Utilisation de l\'abonnement %1$d%%</string>
