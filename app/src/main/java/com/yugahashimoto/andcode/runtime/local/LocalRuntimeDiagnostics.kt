@@ -2,7 +2,13 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 data class LocalRuntimeProcessMetrics(
     val pid: Long?,
@@ -270,10 +276,41 @@ internal fun parseResidentSetBytes(statusText: String): Long? {
     return valueKb?.times(1024L)
 }
 
-private fun File.recursiveFileBytes(): Long =
-    walkTopDown()
-        .filter(File::isFile)
-        .sumOf(File::length)
+/**
+ * Bytes of the regular files under this directory. Symbolic links are neither followed nor
+ * counted. Following them over-counts badly in the guest. OpenJDK ships
+ * `jre -> .` links, which a walk that follows links descends into again and again until the
+ * kernel's link limit stops it, counting the JDK about 40 times (a 3 GB runtime showed as 36 GB).
+ * PRoot also stores hard links as symbolic links, and following those counts the file twice.
+ */
+private fun File.recursiveFileBytes(): Long {
+    var total = 0L
+    Files.walkFileTree(
+        toPath(),
+        object : SimpleFileVisitor<Path>() {
+            override fun visitFile(
+                file: Path,
+                attrs: BasicFileAttributes,
+            ): FileVisitResult {
+                if (attrs.isRegularFile) total += attrs.size()
+                return FileVisitResult.CONTINUE
+            }
+
+            // An unreadable entry is left out of the total rather than failing the whole report.
+            override fun visitFileFailed(
+                file: Path,
+                exc: IOException,
+            ): FileVisitResult = FileVisitResult.CONTINUE
+
+            // So is a directory whose listing fails part-way (the default rethrows).
+            override fun postVisitDirectory(
+                dir: Path,
+                exc: IOException?,
+            ): FileVisitResult = FileVisitResult.CONTINUE
+        },
+    )
+    return total
+}
 
 private fun LocalRuntimeStatus.versionOrNull(): String? =
     when (this) {
