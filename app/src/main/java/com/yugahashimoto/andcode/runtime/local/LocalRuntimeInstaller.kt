@@ -28,6 +28,7 @@ class LocalRuntimeInstaller(
      * runtime start without rebuilding the installer.
      */
     private val userAgentInstructions: () -> String = { "" },
+    private val chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
 ) {
     private val json: Json =
         Json {
@@ -243,6 +244,7 @@ class LocalRuntimeInstaller(
                         active = active,
                         staging = staging,
                         rollback = rollback,
+                        chmod = chmod,
                         finalizeActivation = { activated ->
                             replaceFileAtomically(
                                 source = File(activated, METADATA_FILE),
@@ -284,6 +286,7 @@ class LocalRuntimeInstaller(
         accessCoordinator.write {
             val active = File(runtimeDirectory, "environment")
             normalizeRuntimeSymlinks(active)
+            ensureEnvironmentGuestTmpDirectories(active, chmod)
             val metadataFile = File(runtimeDirectory, METADATA_FILE)
             val rootfs = File(active, "rootfs")
             if (!metadataFile.isFile || !rootfs.isDirectory) return@write null
@@ -523,30 +526,7 @@ class LocalRuntimeInstaller(
         rootfs: File,
         suite: EmbeddedCommandSuite.Paths,
     ) {
-        File(rootfs, "root").mkdirs()
-        File(rootfs, "tmp").apply {
-            mkdirs()
-            setWritable(true, false)
-            setExecutable(true, false)
-        }
-        File(rootfs, "workspace").mkdirs()
-        File(rootfs, "etc/resolv.conf").apply {
-            parentFile?.mkdirs()
-            writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
-        }
-        File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
-        File(rootfs, "etc/profile.d/android-code.sh").apply {
-            parentFile?.mkdirs()
-            writeText(
-                "export HOME=/root\n" +
-                    "export TMPDIR=/tmp\n" +
-                    "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/system/bin:/system/xbin\n" +
-                    "export JAVA_HOME=/usr/lib/jvm/java-17-openjdk\n" +
-                    "export OPENCODE_CONFIG_DIR=/root/.config/opencode\n",
-            )
-        }
-        File(rootfs, "root/.config/opencode").mkdirs()
-        File(rootfs, "root/.local/share/opencode").mkdirs()
+        configureBaseRootfsLayout(rootfs, chmod)
         // The compact Alpine archive intentionally omits a few SONAME symlinks. apk loads
         // libapk.so.3 by SONAME, so restore the link before installing agent dependencies.
         val libApk = File(rootfs, "usr/lib/libapk.so.3")
@@ -569,6 +549,7 @@ class LocalRuntimeInstaller(
         listOf(File(active, "rootfs"), File(active, "antigravity-rootfs"))
             .filter(File::isDirectory)
             .forEach { rootfs ->
+                ensureGuestTmpDirectory(rootfs, chmod)
                 installAndroidHelperScripts(rootfs)
                 provisionBrowserMcp(rootfs)
                 provisionScheduleMcp(rootfs)
@@ -755,4 +736,34 @@ class LocalRuntimeInstaller(
                 "util-linux",
             )
     }
+}
+
+/**
+ * Initializes the base directories and guest configuration files for a fresh Alpine [rootfs],
+ * ensuring `/tmp` has mode [GUEST_TMP_DIR_MODE] (`01777`, with the sticky bit set).
+ */
+internal fun configureBaseRootfsLayout(
+    rootfs: File,
+    chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
+) {
+    File(rootfs, "root").mkdirs()
+    ensureGuestTmpDirectory(rootfs, chmod)
+    File(rootfs, "workspace").mkdirs()
+    File(rootfs, "etc/resolv.conf").apply {
+        parentFile?.mkdirs()
+        writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+    }
+    File(rootfs, "etc/hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
+    File(rootfs, "etc/profile.d/android-code.sh").apply {
+        parentFile?.mkdirs()
+        writeText(
+            "export HOME=/root\n" +
+                "export TMPDIR=/tmp\n" +
+                "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/system/bin:/system/xbin\n" +
+                "export JAVA_HOME=/usr/lib/jvm/java-17-openjdk\n" +
+                "export OPENCODE_CONFIG_DIR=/root/.config/opencode\n",
+        )
+    }
+    File(rootfs, "root/.config/opencode").mkdirs()
+    File(rootfs, "root/.local/share/opencode").mkdirs()
 }
