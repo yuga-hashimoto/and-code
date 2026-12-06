@@ -242,6 +242,31 @@ class ClaudeAuthCoordinatorTest {
         assertTrue("the CLI should be stopped", started.single().waitFor(5, TimeUnit.SECONDS))
     }
 
+    @Test
+    fun `a stale signed-in state is forgotten but a sign-in in progress is kept`() {
+        val (coordinator, _) =
+            scriptedSignIn(
+                "echo 'Open https://claude.ai/oauth/authorize?code=true'; read code; echo 'Press Enter to continue'; sleep 30",
+                verifyTimeoutMillis = 300,
+                account = "me@example.com",
+            )
+        coordinator.begin()
+        awaitState(coordinator) { it is ClaudeAuthCoordinator.State.AwaitingBrowser }
+
+        coordinator.forgetStaleSignIn(coordinator.state.value)
+        assertTrue(coordinator.state.value is ClaudeAuthCoordinator.State.AwaitingBrowser)
+
+        // A check that started before the sign-in completed must not undo it.
+        val beforeSignIn = coordinator.state.value
+        coordinator.submitCode("abc")
+        val signedIn = awaitState(coordinator) { it is ClaudeAuthCoordinator.State.SignedIn }
+        coordinator.forgetStaleSignIn(beforeSignIn)
+        assertEquals(signedIn, coordinator.state.value)
+
+        coordinator.forgetStaleSignIn(signedIn)
+        assertEquals(ClaudeAuthCoordinator.State.Idle, coordinator.state.value)
+    }
+
     private fun scriptedSignIn(
         script: String,
         verifyTimeoutMillis: Long = 60_000,

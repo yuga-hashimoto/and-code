@@ -1539,4 +1539,13 @@
         <item quantity="one">%1$d discussion importée : %2$s</item>
         <item quantity="other">%1$d discussions importées : %2$s</item>
     </plurals>
+    <string name="subagent_default_type">Sous-agent</string>
+    <string name="subagent_running_tool">Exécution de %1$s</string>
+    <string name="subagent_running_tool_detail">Exécution de %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · dernier : %2$s</string>
+    <string name="subagent_working">En cours…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d outil</item>
+        <item quantity="other">%1$d outils</item>
+    </plurals>
 </resources>

@@ -45,6 +45,7 @@ val viewModelModule =
                 // 30-second loops keep polling out of sight.
                 awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
                 videoNotSupportedMessage = androidContext().getString(com.yugahashimoto.andcode.R.string.error_video_not_supported),
+                subagentDefaultTitle = androidContext().getString(com.yugahashimoto.andcode.R.string.subagent_default_type),
                 workspaceAttachmentNoteTemplate =
                     androidContext().getString(
                         com.yugahashimoto.andcode.R.string.chat_workspace_attachment_note,

@@ -615,6 +615,10 @@ class ClaudeCodeRuntime(
             add("stream-json")
             add("--verbose")
             add("--include-partial-messages")
+            // Without this the stream carries only a subagent's final report, so its card and its
+            // own transcript stay empty until it finishes. Older CLIs reject unknown options, hence
+            // the version check.
+            if (supportsForwardSubagentText(version())) add(FORWARD_SUBAGENT_TEXT)
             add("--permission-mode")
             add(permissionMode.cliValue)
             permissionMode.allowedTools.takeIf(List<String>::isNotEmpty)?.let { tools ->
@@ -751,9 +755,35 @@ class ClaudeCodeRuntime(
         parsed.rateLimit?.let { incoming ->
             mutableRateLimits.value = ClaudeRateLimits.merge(mutableRateLimits.value, incoming)
         }
+        // A background subagent's card is settled before the turn's own events go out: the chat
+        // marks itself running on any part update, so the idle that ends the turn must come last.
+        if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) messageStore.flush()
+    }
+
+    /**
+     * Claude Code tells the model that a background subagent finished in a user message that it
+     * writes to the transcript but not to stream-json, then starts a turn to handle it. So at the
+     * end of each turn, while a background subagent's card is still running, its result is looked
+     * up in the transcript.
+     */
+    private fun settleFinishedBackgroundSubagents(
+        sessionId: String,
+        parser: ClaudeStreamJsonParser,
+    ) {
+        if (!parser.hasPendingAsyncSubagents) return
+        val (directory, claudeSessionId) =
+            synchronized(this) {
+                val directory = sessions[sessionId]?.directory ?: return
+                directory to (resumeIds[sessionId] ?: sessionId)
+            }
+        transcriptStore.readTaskNotifications(claudeSessionId, directory).forEach { entry ->
+            val parsed = parser.applyTranscriptTaskNotification(entry)
+            parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
+            parsed.events.forEach(events::tryEmit)
+        }
     }
 
     /**
@@ -1094,4 +1124,21 @@ class ClaudeCodeRuntime(
         /** How often a live session's parked permission requests are looked for. */
         const val BRIDGE_POLL_INTERVAL_MILLIS = 250L
     }
+}
+
+/** Streams a subagent's own text and thinking with its `parent_tool_use_id` set. */
+internal const val FORWARD_SUBAGENT_TEXT = "--forward-subagent-text"
+
+/** The oldest Claude Code release this app has seen accept [FORWARD_SUBAGENT_TEXT]. */
+private val FORWARD_SUBAGENT_TEXT_SINCE = listOf(2, 1, 332)
+
+private val SEMVER = Regex("\\d+\\.\\d+\\.\\d+")
+
+/** True when [version] (as `claude --version` prints it) is known to accept [FORWARD_SUBAGENT_TEXT]. */
+internal fun supportsForwardSubagentText(version: String?): Boolean {
+    val parts = version?.let { SEMVER.find(it)?.value }?.split('.')?.map(String::toInt) ?: return false
+    for (i in FORWARD_SUBAGENT_TEXT_SINCE.indices) {
+        if (parts[i] != FORWARD_SUBAGENT_TEXT_SINCE[i]) return parts[i] > FORWARD_SUBAGENT_TEXT_SINCE[i]
+    }
+    return true
 }

@@ -1558,4 +1558,15 @@
         <item quantity="many">Импортировано %1$d чатов: %2$s</item>
         <item quantity="other">Импортировано чатов (%1$d): %2$s</item>
     </plurals>
+    <string name="subagent_default_type">Субагент</string>
+    <string name="subagent_running_tool">Выполняется %1$s</string>
+    <string name="subagent_running_tool_detail">Выполняется %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · последний: %2$s</string>
+    <string name="subagent_working">Выполняется…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
 </resources>
