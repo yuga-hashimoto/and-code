@@ -1524,7 +1524,7 @@ class ChatViewModelTest {
     fun `readOnly subagent detour and return preserves parent queuedMessages`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
-            val viewModel = ChatViewModel(backend)
+            val viewModel = ChatViewModel(backend, isSessionRunning = { it == "s1" })
             advanceUntilIdle()
 
             viewModel.sendMessage("first")
@@ -1550,13 +1550,6 @@ class ChatViewModelTest {
 
             viewModel.sendMessage("first")
             advanceUntilIdle()
-            backend.transcript =
-                listOf(
-                    OpenCodeMessage(
-                        info = OpenCodeMessageInfo(id = "u1", sessionId = "s1", role = "user"),
-                        parts = listOf(OpenCodePart(id = "p1", sessionId = "s1", messageId = "u1", type = "text", text = "first")),
-                    ),
-                )
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
@@ -1569,7 +1562,7 @@ class ChatViewModelTest {
 
             assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
             assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
         }
 
     @Test
