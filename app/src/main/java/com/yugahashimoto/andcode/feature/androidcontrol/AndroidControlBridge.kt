@@ -443,11 +443,20 @@ class AndroidControlBridge(
 
     fun pollOnce() {
         if (!bridgeDir.isDirectory) return
+        val canonicalBridge = bridgeDir.canonicalFile
         val pendingDir = File(bridgeDir, "pending")
         val responsesDir = File(bridgeDir, "responses")
         val now = clock()
-        for (file in pendingDir.listFiles().orEmpty().filter { it.extension == "json" }.sortedBy { it.name }) {
-            handlePending(file, responsesDir, now)
+        if (pendingDir.isDirectory) {
+            val canonicalPending = pendingDir.canonicalFile
+            if (canonicalPending.path.startsWith(canonicalBridge.path + File.separator)) {
+                val pendingPrefix = canonicalPending.path + File.separator
+                for (file in canonicalPending.listFiles().orEmpty().filter { it.extension == "json" }.sortedBy { it.name }) {
+                    if (file.canonicalFile.path.startsWith(pendingPrefix)) {
+                        handlePending(file, responsesDir, now)
+                    }
+                }
+            }
         }
         pruneStale(pendingDir, now)
         pruneStale(responsesDir, now)

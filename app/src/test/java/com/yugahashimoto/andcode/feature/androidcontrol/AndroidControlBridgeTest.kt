@@ -330,4 +330,25 @@ class AndroidControlBridgeTest {
         assertFalse(callBridge(bridge, "deviceInfo", createdAtMs = 1_000L).getBoolean("ok"))
         assertEquals(0, executor.calls)
     }
+
+    @Test
+    fun `symlinked pending directory outside bridge is ignored without deleting target files`() {
+        val outsideDir = folder.newFolder("outside")
+        val victim = File(outsideDir, "important.json").apply { writeText("""{"op":"deviceInfo"}""") }
+        val bridge =
+            AndroidControlBridge(
+                workspaceDir = folder.root,
+                isEnabled = { false },
+                executor = FakeExecutor(),
+                clock = { 2_000L },
+            )
+        bridge.bridgeDir.mkdirs()
+        java.nio.file.Files.createSymbolicLink(
+            File(bridge.bridgeDir, "pending").toPath(),
+            outsideDir.toPath(),
+        )
+
+        bridge.pollOnce()
+        assertTrue(victim.exists())
+    }
 }
