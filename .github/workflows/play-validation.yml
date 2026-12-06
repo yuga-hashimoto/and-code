@@ -302,25 +302,9 @@ jobs:
           PY
       - name: Inspect merged Play manifest
         run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          path = 'app/build/intermediates/merged_manifests/playDebug/processPlayDebugManifest/AndroidManifest.xml'
-          root = ET.parse(path).getroot()
-          android = '{http://schemas.android.com/apk/res/android}'
-          assert root.attrib['package'] == 'com.yugahashimoto.andcode.play'
-          assert int(root.find('uses-sdk').attrib[android + 'targetSdkVersion']) >= 36
-          broad_storage = {
-              'android.permission.MANAGE_EXTERNAL_STORAGE',
-              'android.permission.READ_EXTERNAL_STORAGE',
-              'android.permission.WRITE_EXTERNAL_STORAGE',
-          }
-          requested = {
-              node.get(android + 'name') for node in root
-              if node.tag.startswith('uses-permission')
-          }
-          assert not (broad_storage & requested), broad_storage & requested
-          assert android + 'requestLegacyExternalStorage' not in root.find('application').attrib
-          PY
+          python3 -m unittest discover -s scripts/tests -p 'test_check_play_manifest.py'
+          python3 scripts/check_play_manifest.py \
+            --manifest app/build/intermediates/merged_manifests/playDebug/processPlayDebugManifest/AndroidManifest.xml
           unzip -p app/build/outputs/apk/play/debug/app-play-debug.apk assets/local-runtime-manifest.json | python3 -c 'import json, sys; assert json.load(sys.stdin)["port"] == 4107'
           unzip -Z1 app/build/outputs/apk/play/debug/app-play-debug.apk > "$RUNNER_TEMP/play-apk-files.txt"
           grep -Fx 'assets/play-runtime/arm64-v8a/alpine.tgz' "$RUNNER_TEMP/play-apk-files.txt"
@@ -350,6 +334,10 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
           echo '378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  '"$RUNNER_TEMP/bundletool.jar" | sha256sum -c -
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=app/build/outputs/bundle/playRelease/app-play-release.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest \
+            --bundle=app/build/outputs/bundle/playRelease/app-play-release.aab --module=base \
+            > "$RUNNER_TEMP/play-base-manifest.xml"
+          python3 scripts/check_play_manifest.py --release --manifest "$RUNNER_TEMP/play-base-manifest.xml"
       - name: Estimate the Play base and initial download sizes
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_check_play_download_size.py'
