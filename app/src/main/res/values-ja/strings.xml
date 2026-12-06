@@ -1315,6 +1315,8 @@
     <string name="guest_browser_handoff_cancel">キャンセル</string>
     <string name="guest_browser_agent_control_title">エージェントにゲストブラウザの操作を許可</string>
     <string name="guest_browser_agent_control_subtitle">アプリ内のエージェントがブラウザを操作してクリックや入力を行えるようにします。作業を任せるとき以外はオフにしてください。</string>
+    <string name="android_device_control_title">エージェントにAndroid端末の操作を許可（MCP）</string>
+    <string name="android_device_control_subtitle">組み込みの and-code-android MCP サーバーを有効にし、端末情報の取得・クリップボード操作・アプリ起動・URLオープン・共有・通知送信を許可します。既定はオフです。</string>
     <string name="guest_browser_webview_unavailable">この端末の WebView を読み込めないため、ゲストブラウザを開けません。Android System WebView を更新するか、有効にし直すと解決する場合があります。</string>
     <string name="chat_preview_expand">ゲストブラウザで開く</string>
     <string name="chat_preview_close">プレビューを閉じる</string>

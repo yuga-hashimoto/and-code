@@ -88,6 +88,8 @@ fun NavGraphBuilder.settingsNavGraph(
             onOpenGuestBrowser = { navController.navigate(ROUTE_GUEST_BROWSER) },
             guestBrowserAgentControlEnabled = preferences().guestBrowserAgentControlEnabled,
             onToggleGuestBrowserAgentControl = appPreferences::setGuestBrowserAgentControlEnabled,
+            androidDeviceControlEnabled = preferences().androidDeviceControlEnabled,
+            onToggleAndroidDeviceControl = appPreferences::setAndroidDeviceControlEnabled,
             onOpenRemoteConnection = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
             onOpenWorkspaces = { navController.navigate(ROUTE_WORKSPACES) },
             onOpenDiagnostics = onShowDiagnostics,

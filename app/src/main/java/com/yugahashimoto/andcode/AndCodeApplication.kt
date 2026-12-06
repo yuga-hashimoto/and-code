@@ -40,6 +40,8 @@ import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
 import com.yugahashimoto.andcode.feature.schedule.ScheduleBridge
 import com.yugahashimoto.andcode.feature.schedule.ScheduleManager
+import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
+import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
 import com.yugahashimoto.andcode.feature.settings.AgentSettingsBridge
 import com.yugahashimoto.andcode.feature.settings.AppAgentSettingsStore
 import com.yugahashimoto.andcode.feature.support.GitHubStarCoordinator
@@ -682,6 +684,14 @@ class AndCodeApplication : Application() {
                 },
             )
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
+        // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
+        val androidControlBridge =
+            AndroidControlBridge(
+                workspaceDir = File(runtimeDirectory, "workspace"),
+                isEnabled = { preferences.state.value.androidDeviceControlEnabled },
+                executor = AppAndroidControlExecutor(this),
+            )
+        applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
         observeForegroundForRuntimeRestart()
         scheduleDeferredInitialization()
     }

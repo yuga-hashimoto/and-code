@@ -107,6 +107,8 @@ fun SettingsScreenV2(
     onOpenGuestBrowser: () -> Unit = {},
     guestBrowserAgentControlEnabled: Boolean = false,
     onToggleGuestBrowserAgentControl: (Boolean) -> Unit = {},
+    androidDeviceControlEnabled: Boolean = false,
+    onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
     onOpenWorkspaces: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -383,6 +385,14 @@ fun SettingsScreenV2(
                     subtitle = stringResource(R.string.guest_browser_agent_control_subtitle),
                     checked = guestBrowserAgentControlEnabled,
                     onCheckedChange = onToggleGuestBrowserAgentControl,
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    icon = Icons.Default.Terminal,
+                    title = stringResource(R.string.android_device_control_title),
+                    subtitle = stringResource(R.string.android_device_control_subtitle),
+                    checked = androidDeviceControlEnabled,
+                    onCheckedChange = onToggleAndroidDeviceControl,
                 )
                 SettingsDivider()
                 SettingsRow(

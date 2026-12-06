@@ -43,7 +43,13 @@ class AgentSettingsCatalogTest {
 
     @Test
     fun `security settings are read-only for agents`() {
-        listOf("autoAcceptPermissions", "guestBrowserAgentControlEnabled", "analyticsEnabled", "wakeWordEnabled").forEach {
+        listOf(
+            "autoAcceptPermissions",
+            "guestBrowserAgentControlEnabled",
+            "androidDeviceControlEnabled",
+            "analyticsEnabled",
+            "wakeWordEnabled",
+        ).forEach {
             assertFalse(it, AgentSettingsCatalog.find(it).writable)
         }
         assertTrue(AgentSettingsCatalog.find("theme").writable)

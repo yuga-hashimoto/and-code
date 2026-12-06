@@ -111,7 +111,9 @@ class AgentMcpConfigTest {
     fun `built-in servers can be neither replaced nor removed`() {
         val (config, _) = config("rootfs")
         assertThrows(IllegalArgumentException::class.java) { config.add(McpServerSpec(name = "and-code-settings", command = listOf("x"))) }
+        assertThrows(IllegalArgumentException::class.java) { config.add(McpServerSpec(name = "and-code-android", command = listOf("x"))) }
         assertThrows(IllegalArgumentException::class.java) { config.remove("and-code-browser", AgentMcpConfig.AGENTS) }
+        assertThrows(IllegalArgumentException::class.java) { config.remove("and-code-android", AgentMcpConfig.AGENTS) }
     }
 
     @Test
