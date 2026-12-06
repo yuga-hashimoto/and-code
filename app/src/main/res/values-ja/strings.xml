@@ -1489,4 +1489,10 @@
     <string name="codex_collab_interrupt">サブエージェントを中断</string>
     <string name="codex_collab_list">サブエージェント一覧</string>
     <string name="codex_collab_action_fallback">サブエージェント操作</string>
+    <string name="android_accessibility_settings_row">Android ユーザー補助設定（画面操作）</string>
+    <string name="android_notification_access_settings_row">Android 通知アクセス設定</string>
+    <string name="mcp_opt_in_enable">オンにする</string>
+    <string name="mcp_opt_in_keep_off">オフのまま</string>
+    <string name="mcp_opt_in_android_title">Android 端末操作 MCP を有効にしますか？</string>
+    <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
 </resources>

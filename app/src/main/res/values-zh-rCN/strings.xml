@@ -1464,4 +1464,15 @@
     <string name="codex_collab_interrupt">中断子代理</string>
     <string name="codex_collab_list">列出子代理</string>
     <string name="codex_collab_action_fallback">子代理操作</string>
+    <string name="android_device_control_title">允许智能体控制此 Android 设备（MCP）</string>
+    <string name="android_device_control_subtitle">启用内置的 and-code-android MCP 服务器（设备信息、剪贴板、启动应用、通过无障碍服务操作界面、通知及无线 ADB 开发工具）。默认关闭。</string>
+    <string name="android_accessibility_service_label">AndCode 智能体界面控制</string>
+    <string name="android_accessibility_service_description">当在 AndCode 设置中启用设备控制时，供 and-code-android MCP 服务器读取界面结构并执行点击、滑动或输入文本的可选服务。</string>
+    <string name="android_notification_listener_label">AndCode 智能体通知访问</string>
+    <string name="android_accessibility_settings_row">Android 无障碍设置（界面控制）</string>
+    <string name="android_notification_access_settings_row">Android 通知访问权限设置</string>
+    <string name="mcp_opt_in_enable">开启</string>
+    <string name="mcp_opt_in_keep_off">保持关闭</string>
+    <string name="mcp_opt_in_android_title">是否启用 Android 设备控制 MCP？</string>
+    <string name="mcp_opt_in_android_description">AndCode 内置了可选的 and-code-android MCP 服务器，启用后智能体可读取设备信息、剪贴板、启动应用，并在您另行授予系统权限后操作界面、通知和无线 ADB。默认关闭，您随时可在设置中更改。</string>
 </resources>

@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
+import com.yugahashimoto.andcode.data.settings.BuiltInMcpOptInCatalog
 import org.junit.rules.ExternalResource
 
 /**
@@ -20,15 +21,18 @@ class OnboardedAppRule : ExternalResource() {
     private var hadConnection = false
     private var onboardingCompleted = false
     private var starPromptShown = false
+    private var promptedMcpOptInIds: Set<String> = emptySet()
 
     override fun before() {
         val settings = app.settings
         hadConnection = settings.connections().any { it.id == CONNECTION_ID }
         onboardingCompleted = settings.onboardingCompleted
         starPromptShown = settings.githubStarPromptShown
+        promptedMcpOptInIds = settings.promptedMcpOptInIds
         settings.upsertConnection(ConnectionProfile(id = CONNECTION_ID, name = "Instrumented test", baseUrl = "http://127.0.0.1:9"))
         settings.onboardingCompleted = true
         settings.githubStarPromptShown = true
+        BuiltInMcpOptInCatalog.entries.forEach { app.preferences.markMcpOptInPrompted(it.id) }
     }
 
     override fun after() {
@@ -36,6 +40,7 @@ class OnboardedAppRule : ExternalResource() {
         if (!hadConnection) settings.deleteConnection(CONNECTION_ID)
         settings.onboardingCompleted = onboardingCompleted
         settings.githubStarPromptShown = starPromptShown
+        settings.promptedMcpOptInIds = promptedMcpOptInIds
     }
 
     private companion object {

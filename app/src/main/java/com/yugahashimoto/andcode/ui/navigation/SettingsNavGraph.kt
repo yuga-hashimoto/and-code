@@ -90,6 +90,16 @@ fun NavGraphBuilder.settingsNavGraph(
             onToggleGuestBrowserAgentControl = appPreferences::setGuestBrowserAgentControlEnabled,
             androidDeviceControlEnabled = preferences().androidDeviceControlEnabled,
             onToggleAndroidDeviceControl = appPreferences::setAndroidDeviceControlEnabled,
+            onOpenAndroidAccessibilitySettings = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            },
+            onOpenAndroidNotificationAccessSettings = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            },
             onOpenRemoteConnection = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
             onOpenWorkspaces = { navController.navigate(ROUTE_WORKSPACES) },
             onOpenDiagnostics = onShowDiagnostics,

@@ -258,7 +258,8 @@ class AndroidControlBridgeTest {
         assertTrue(callBridge(bridge, "launchApp", JSONObject().put("packageName", "com.android.settings")).getBoolean("ok"))
         assertTrue(callBridge(bridge, "openUrl", JSONObject().put("url", "https://example.com")).getBoolean("ok"))
         assertTrue(callBridge(bridge, "shareText", JSONObject().put("text", "hi").put("subject", "s")).getBoolean("ok"))
-        assertEquals(41001, callBridge(bridge, "postNotification", JSONObject().put("title", "T").put("body", "B")).getJSONObject("data").getInt("notificationId"))
+        val notifRes = callBridge(bridge, "postNotification", JSONObject().put("title", "T").put("body", "B"))
+        assertEquals(41001, notifRes.getJSONObject("data").getInt("notificationId"))
 
         // Phase 2: Accessibility & Notifications
         val snap = callBridge(bridge, "uiSnapshot")
@@ -311,10 +312,16 @@ class AndroidControlBridgeTest {
                 clock = { 200_000L },
             )
 
-        assertFalse(callBridge(bridge, "openUrl", JSONObject().put("url", "file:///etc/passwd"), createdAtMs = 199_000L).getBoolean("ok"))
-        assertFalse(callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/../etc/evil.apk"), createdAtMs = 199_000L).getBoolean("ok"))
-        assertFalse(callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/a.apk;rm -rf /"), createdAtMs = 199_000L).getBoolean("ok"))
-        assertFalse(callBridge(bridge, "adbLogcat", JSONObject().put("filter", "Tag;id"), createdAtMs = 199_000L).getBoolean("ok"))
+        val badUrl = callBridge(bridge, "openUrl", JSONObject().put("url", "file:///etc/passwd"), createdAtMs = 199_000L)
+        assertFalse(badUrl.getBoolean("ok"))
+        val traversalApk =
+            callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/../etc/evil.apk"), createdAtMs = 199_000L)
+        assertFalse(traversalApk.getBoolean("ok"))
+        val shellApk =
+            callBridge(bridge, "adbInstallApk", JSONObject().put("apkPath", "/workspace/a.apk;rm -rf /"), createdAtMs = 199_000L)
+        assertFalse(shellApk.getBoolean("ok"))
+        val badFilter = callBridge(bridge, "adbLogcat", JSONObject().put("filter", "Tag;id"), createdAtMs = 199_000L)
+        assertFalse(badFilter.getBoolean("ok"))
         assertFalse(callBridge(bridge, "uiTap", JSONObject(), createdAtMs = 199_000L).getBoolean("ok"))
         assertFalse(callBridge(bridge, "deviceInfo", createdAtMs = 1_000L).getBoolean("ok"))
         assertEquals(0, executor.calls)

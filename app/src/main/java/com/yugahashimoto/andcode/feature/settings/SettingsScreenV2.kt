@@ -109,6 +109,8 @@ fun SettingsScreenV2(
     onToggleGuestBrowserAgentControl: (Boolean) -> Unit = {},
     androidDeviceControlEnabled: Boolean = false,
     onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
+    onOpenAndroidAccessibilitySettings: () -> Unit = {},
+    onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
     onOpenWorkspaces: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -394,6 +396,20 @@ fun SettingsScreenV2(
                     checked = androidDeviceControlEnabled,
                     onCheckedChange = onToggleAndroidDeviceControl,
                 )
+                if (androidDeviceControlEnabled) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Build,
+                        title = stringResource(R.string.android_accessibility_settings_row),
+                        onClick = onOpenAndroidAccessibilitySettings,
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.android_notification_access_settings_row),
+                        onClick = onOpenAndroidNotificationAccessSettings,
+                    )
+                }
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Default.Router,

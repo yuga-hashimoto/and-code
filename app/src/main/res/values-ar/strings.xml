@@ -1549,4 +1549,15 @@
     <string name="codex_collab_interrupt">إيقاف الوكيل الفرعي</string>
     <string name="codex_collab_list">عرض الوكلاء الفرعيين</string>
     <string name="codex_collab_action_fallback">إجراء الوكيل الفرعي</string>
+    <string name="android_device_control_title">السماح للوكيل بالتحكم في جهاز Android هذا (MCP)</string>
+    <string name="android_device_control_subtitle">يفعّل خادم MCP المدمج and-code-android (معلومات الجهاز، الحافظة، تشغيل التطبيقات، أتمتة الواجهة عبر إمكانية الوصول، الإشعارات، وأدوات ADB اللاسلكية). معطّل افتراضيًا.</string>
+    <string name="android_accessibility_service_label">التحكم في الواجهة لوكيل AndCode</string>
+    <string name="android_accessibility_service_description">خدمة اختيارية يستخدمها خادم MCP and-code-android لقراءة تخطيط الشاشة وتنفيذ النقر أو السحب أو إدخال النص عند تفعيل التحكم في الجهاز من إعدادات AndCode.</string>
+    <string name="android_notification_listener_label">الوصول إلى الإشعارات لوكيل AndCode</string>
+    <string name="android_accessibility_settings_row">إعدادات إمكانية الوصول في Android (التحكم في الواجهة)</string>
+    <string name="android_notification_access_settings_row">إعدادات الوصول إلى الإشعارات في Android</string>
+    <string name="mcp_opt_in_enable">تفعيل</string>
+    <string name="mcp_opt_in_keep_off">إبقاء معطّلًا</string>
+    <string name="mcp_opt_in_android_title">تفعيل MCP للتحكم في جهاز Android؟</string>
+    <string name="mcp_opt_in_android_description">يتضمن AndCode خادم MCP اختياريًا (and-code-android) يتيح للوكلاء قراءة معلومات الجهاز والحافظة وتشغيل التطبيقات، وعند منح أذونات النظام أيضًا أتمتة الواجهة والإشعارات وADB اللاسلكي. يكون معطّلًا افتراضيًا ويمكنك تغييره في أي وقت من الإعدادات.</string>
 </resources>

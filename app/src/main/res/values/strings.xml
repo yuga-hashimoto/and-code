@@ -1508,4 +1508,10 @@
     <string name="codex_collab_interrupt">Interrupt subagent</string>
     <string name="codex_collab_list">List subagents</string>
     <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="android_accessibility_settings_row">Android Accessibility settings (UI control)</string>
+    <string name="android_notification_access_settings_row">Android Notification access settings</string>
+    <string name="mcp_opt_in_enable">Turn on</string>
+    <string name="mcp_opt_in_keep_off">Keep off</string>
+    <string name="mcp_opt_in_android_title">Enable Android device control MCP?</string>
+    <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
 </resources>

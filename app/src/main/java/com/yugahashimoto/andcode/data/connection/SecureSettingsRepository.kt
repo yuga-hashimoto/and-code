@@ -541,6 +541,11 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_ANDROID_DEVICE_CONTROL, false)
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_DEVICE_CONTROL, value).apply()
 
+    /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
+    var promptedMcpOptInIds: Set<String>
+        get() = preferences.getStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, emptySet()).orEmpty().toSet()
+        set(value) = preferences.edit().putStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, value.toSet()).apply()
+
     /**
      * Stopping an idle runtime is opt-out, not opt-in: it is what stops the wake lock loop from
      * draining the battery of anyone who never touches this setting.
@@ -685,6 +690,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_TRUSTED_PROJECT_ACTIONS = "trusted_project_actions"
         private const val KEY_GUEST_BROWSER_AGENT_CONTROL = "guest_browser_agent_control"
         private const val KEY_ANDROID_DEVICE_CONTROL = "android_device_control"
+        private const val KEY_PROMPTED_MCP_OPT_IN_IDS = "prompted_mcp_opt_in_ids"
         private const val KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED = "local_runtime_idle_stop_enabled"
         private const val KEY_LOCAL_RUNTIME_STOPPED_BY_USER = "local_runtime_stopped_by_user"
         private const val KEY_COLLAPSED_SIDEBAR_SECTIONS = "collapsed_sidebar_sections"

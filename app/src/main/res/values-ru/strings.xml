@@ -1515,4 +1515,15 @@
     <string name="codex_collab_interrupt">Прервать субагента</string>
     <string name="codex_collab_list">Список субагентов</string>
     <string name="codex_collab_action_fallback">Действие субагента</string>
+    <string name="android_device_control_title">Разрешить агенту управлять этим Android-устройством (MCP)</string>
+    <string name="android_device_control_subtitle">Включает встроенный MCP-сервер and-code-android (данные устройства, буфер обмена, запуск приложений, автоматизация интерфейса через Спецвозможности, уведомления и беспроводной ADB). По умолчанию выключено.</string>
+    <string name="android_accessibility_service_label">Управление интерфейсом агента AndCode</string>
+    <string name="android_accessibility_service_description">Дополнительная служба, используемая MCP-сервером and-code-android для чтения структуры экрана и выполнения нажатий, свайпов или ввода текста при включённом управлении устройством в настройках AndCode.</string>
+    <string name="android_notification_listener_label">Доступ к уведомлениям агента AndCode</string>
+    <string name="android_accessibility_settings_row">Настройки спецвозможностей Android (управление UI)</string>
+    <string name="android_notification_access_settings_row">Настройки доступа к уведомлениям Android</string>
+    <string name="mcp_opt_in_enable">Включить</string>
+    <string name="mcp_opt_in_keep_off">Оставить выключенным</string>
+    <string name="mcp_opt_in_android_title">Включить MCP управления устройством Android?</string>
+    <string name="mcp_opt_in_android_description">AndCode включает опциональный MCP-сервер and-code-android, позволяющий агентам получать данные устройства, работать с буфером обмена, запускать приложения, а при выдаче системных разрешений — управлять интерфейсом, уведомлениями и беспроводным ADB. По умолчанию отключено и меняется в настройках в любой момент.</string>
 </resources>

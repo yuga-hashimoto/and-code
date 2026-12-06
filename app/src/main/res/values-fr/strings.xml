@@ -1498,4 +1498,15 @@
     <string name="codex_collab_interrupt">Interrompre le sous-agent</string>
     <string name="codex_collab_list">Lister les sous-agents</string>
     <string name="codex_collab_action_fallback">Action du sous-agent</string>
+    <string name="android_device_control_title">Autoriser l\'agent à contrôler cet appareil Android (MCP)</string>
+    <string name="android_device_control_subtitle">Active le serveur MCP intégré and-code-android (infos appareil, presse-papiers, lancement d\'apps, automatisation UI via Accessibilité, notifications et outils ADB sans fil). Désactivé par défaut.</string>
+    <string name="android_accessibility_service_label">Contrôle UI de l\'agent AndCode</string>
+    <string name="android_accessibility_service_description">Service optionnel utilisé par le serveur MCP and-code-android pour lire l\'écran et effectuer des appuis, balayages ou saisies lorsque le contrôle Android est activé dans les paramètres d\'AndCode.</string>
+    <string name="android_notification_listener_label">Accès aux notifications de l\'agent AndCode</string>
+    <string name="android_accessibility_settings_row">Paramètres d\'accessibilité Android (contrôle UI)</string>
+    <string name="android_notification_access_settings_row">Paramètres d\'accès aux notifications Android</string>
+    <string name="mcp_opt_in_enable">Activer</string>
+    <string name="mcp_opt_in_keep_off">Laisser désactivé</string>
+    <string name="mcp_opt_in_android_title">Activer le MCP de contrôle Android ?</string>
+    <string name="mcp_opt_in_android_description">AndCode inclut le serveur MCP optionnel and-code-android permettant aux agents de lire les infos de l\'appareil, le presse-papiers, lancer des apps et (si vous accordez aussi les autorisations système) automatiser l\'interface, les notifications ou ADB sans fil. Désactivé par défaut, modifiable à tout moment dans les Paramètres.</string>
 </resources>

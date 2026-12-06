@@ -323,8 +323,7 @@ class AppAndroidControlExecutor(
 
     override fun uiGlobalAction(action: String): Boolean = requireAccessibilityService().performGlobal(action)
 
-    override fun listNotifications(limit: Int): List<ActiveNotificationInfo> =
-        AndCodeNotificationListenerService.listActive(limit)
+    override fun listNotifications(limit: Int): List<ActiveNotificationInfo> = AndCodeNotificationListenerService.listActive(limit)
 
     override fun replyNotification(
         key: String,
@@ -368,8 +367,9 @@ class AppAndroidControlExecutor(
             ?: error("AndCode Accessibility Service is not enabled. Enable it in Android Settings -> Accessibility.")
 
     private fun requireConnectedAdbTarget(): String {
-        val state = adbStateProvider() as? AdbConnectionState.Connected
-            ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in AndCode Settings first.")
+        val state =
+            adbStateProvider() as? AdbConnectionState.Connected
+                ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in AndCode Settings first.")
         return "127.0.0.1:${state.port}"
     }
 
@@ -793,7 +793,6 @@ class AndroidControlBridge(
         private val LOGCAT_FILTER_PATTERN = Regex("[A-Za-z0-9_.:*-]{1,128}")
         private val SAFE_APK_PATH_PATTERN = Regex("/workspace/[A-Za-z0-9_./-]+\\.apk")
 
-        fun isSafeWorkspaceApkPath(path: String): Boolean =
-            SAFE_APK_PATH_PATTERN.matches(path) && !path.contains("..")
+        fun isSafeWorkspaceApkPath(path: String): Boolean = SAFE_APK_PATH_PATTERN.matches(path) && !path.contains("..")
     }
 }
