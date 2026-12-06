@@ -57,6 +57,13 @@ class LocalRuntimeDiagnosticsCollector(
     private val processMetricsProvider: () -> LocalRuntimeProcessMetrics?,
     private val commandExecutor: (LocalRuntimeToolDefinition) -> LocalRuntimeCommandResult,
     private val fullDevelopmentToolsInstalledProvider: () -> Boolean = { false },
+    /**
+     * Whether the Linux environment exists, whatever the agents in it
+     * ([LocalRuntimeManager.runtimeEnvironmentInstalled]). It is checked separately from the status,
+     * which reports [LocalRuntimeStatus.NotInstalled] for an environment set up without OpenCode
+     * (for Claude Code or Codex only) because the status describes the OpenCode server.
+     */
+    private val environmentInstalledProvider: () -> Boolean = { false },
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val maxLogCharacters: Int = 12_000,
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
@@ -67,9 +74,11 @@ class LocalRuntimeDiagnosticsCollector(
 
     fun collect(): LocalRuntimeDiagnostics {
         val status = statusProvider()
+        // An environment without OpenCode still has Git, Bash and the rest: check them rather than
+        // reporting every tool as not installed.
         val installed =
-            status !is LocalRuntimeStatus.NotInstalled &&
-                status !is LocalRuntimeStatus.UnsupportedAbi
+            status !is LocalRuntimeStatus.UnsupportedAbi &&
+                (status !is LocalRuntimeStatus.NotInstalled || environmentInstalledProvider())
         val definitions =
             REQUIRED_TOOLS +
                 OPTIONAL_TOOLS.takeIf { fullDevelopmentToolsInstalledProvider() }.orEmpty()
