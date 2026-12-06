@@ -178,6 +178,26 @@ class LocalRuntimeTargetOnDemandStartTest {
         }
 
     @Test
+    fun `health does not start stopped runtime when passive auto-start is disallowed`() =
+        runBlocking {
+            val calls = mutableListOf<Boolean>()
+            val manager = installedManager { false }
+            val target =
+                target(
+                    manager = manager,
+                    allowPassiveAutoStart = { false },
+                    onDemandStart = { explicit ->
+                        calls += explicit
+                        Result.failure(AssertionError("health must respect allowPassiveAutoStart"))
+                    },
+                )
+
+            runCatching { target.health() }
+
+            assertTrue(calls.isEmpty())
+        }
+
+    @Test
     fun `listSessions never starts a stopped runtime`() =
         runBlocking {
             val calls = mutableListOf<Boolean>()

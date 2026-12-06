@@ -299,8 +299,11 @@ class LocalRuntimeService : Service() {
     private var watchdogJob: Job? = null
     private var exitMonitorJob: Job? = null
     private val commandGeneration = AtomicLong(0L)
+    private val commandLock = Any()
 
     @Volatile private var autoRestartEnabled = false
+
+    @Volatile private var watchdogStopping = false
     private lateinit var app: AndCodeApplication
     private lateinit var manager: LocalRuntimeManager
     private lateinit var runtimeWork: RuntimeWorkTracker
@@ -460,10 +463,17 @@ class LocalRuntimeService : Service() {
 
     private fun recordIncomingCommand(command: LocalRuntimeServiceCommand) {
         if (command == LocalRuntimeServiceCommand.Ignore) return
-        commandGeneration.incrementAndGet()
-        val needsWatchdog = clearsUserStoppedFlag(command) || command == LocalRuntimeServiceCommand.Restore
-        if (needsWatchdog && watchdogJob?.isActive != true) {
-            startWatchdog()
+        synchronized(commandLock) {
+            commandGeneration.incrementAndGet()
+            val startsRuntime = clearsUserStoppedFlag(command) || command == LocalRuntimeServiceCommand.Restore
+            if (startsRuntime) {
+                autoRestartEnabled = true
+                if (watchdogJob?.isActive != true || watchdogStopping) {
+                    startWatchdogLocked()
+                }
+            } else if (command == LocalRuntimeServiceCommand.Stop || command == LocalRuntimeServiceCommand.Delete) {
+                autoRestartEnabled = false
+            }
         }
     }
 
@@ -516,6 +526,11 @@ class LocalRuntimeService : Service() {
     }
 
     private fun startWatchdog() {
+        synchronized(commandLock) { startWatchdogLocked() }
+    }
+
+    private fun startWatchdogLocked() {
+        watchdogStopping = false
         watchdogJob?.cancel()
         watchdogJob =
             scope.launch(Dispatchers.IO) {
@@ -556,6 +571,7 @@ class LocalRuntimeService : Service() {
         status: LocalRuntimeStatus,
         hasActiveWork: Boolean,
     ): Boolean {
+        val observedGeneration = commandGeneration.get()
         val appInForeground = appForeground.foreground.value
         val adbConnected = app.adbConnectionManager.state.value is AdbConnectionState.Connected
         val idleNow = status is LocalRuntimeStatus.Ready && !hasActiveWork && !appInForeground && !adbConnected
@@ -565,8 +581,17 @@ class LocalRuntimeService : Service() {
         if (!shouldStopIdleRuntime(status, hasActiveWork, appInForeground, adbConnected, idleForMillis, IDLE_STOP_TIMEOUT_MILLIS)) {
             return false
         }
-        autoRestartEnabled = false
-        val stopGeneration = commandGeneration.get()
+        val shouldStop =
+            synchronized(commandLock) {
+                if (commandGeneration.get() != observedGeneration) {
+                    false
+                } else {
+                    autoRestartEnabled = false
+                    watchdogStopping = true
+                    true
+                }
+            }
+        if (!shouldStop) return false
         // Deliberately not launchOperation: this is the watchdog's own decision, not a user or
         // notification action, so it must not cancel anything already tracked in `operation`. The
         // set/clear pair for setIdleStopInProgress is extracted into runIdleStopSequence precisely so
@@ -585,13 +610,19 @@ class LocalRuntimeService : Service() {
                     stop = manager::stop,
                     onStopped = {
                         Handler(Looper.getMainLooper()).post {
-                            if (!autoRestartEnabled && commandGeneration.get() == stopGeneration) {
-                                stopForeground(STOP_FOREGROUND_REMOVE)
-                                stopSelf()
+                            synchronized(commandLock) {
+                                if (!autoRestartEnabled && commandGeneration.get() == observedGeneration) {
+                                    stopForeground(STOP_FOREGROUND_REMOVE)
+                                    stopSelf()
+                                }
                             }
                         }
                     },
-                    shouldFinalizeStop = { !autoRestartEnabled && commandGeneration.get() == stopGeneration },
+                    shouldFinalizeStop = {
+                        synchronized(commandLock) {
+                            !autoRestartEnabled && commandGeneration.get() == observedGeneration
+                        }
+                    },
                 )
             }
         }

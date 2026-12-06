@@ -93,6 +93,7 @@ import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartTrigger
+import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import com.yugahashimoto.andcode.startup.shouldRestoreOnForegroundReturn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -530,7 +531,11 @@ class AndCodeApplication : Application() {
                                 rootfsHostDir = File(runtimeDirectory, "environment/rootfs"),
                                 deviceStorage = DeviceStorage::mounts,
                             ),
-                        allowPassiveAutoStart = { appForeground.foreground.value && !settings.localRuntimeStoppedByUser },
+                        allowPassiveAutoStart = {
+                            appForeground.foreground.value &&
+                                !settings.localRuntimeStoppedByUser &&
+                                runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
+                        },
                         onDemandStart = ::ensureLocalOpenCodeRunning,
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
@@ -759,14 +764,13 @@ class AndCodeApplication : Application() {
      * demand rather than staying disconnected.
      */
     fun selectRuntime(id: String) {
-        val alreadySelected = runtimeRegistry.selected.value?.id == id
-        if (id == LOCAL_RUNTIME_ID) {
-            settings.localRuntimeStoppedByUser = false
-        }
-        runtimeRegistry.select(id)
-        if (id == LOCAL_RUNTIME_ID && alreadySelected && localRuntimeManager.state.value is LocalRuntimeStatus.Stopped) {
-            catalogRepository.refresh()
-        }
+        selectRuntimeExplicitly(
+            id = id,
+            registry = runtimeRegistry,
+            catalog = catalogRepository,
+            settings = settings,
+            localStatus = localRuntimeManager.state.value,
+        )
     }
 
     /**

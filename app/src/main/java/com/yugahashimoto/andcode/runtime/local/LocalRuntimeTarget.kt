@@ -98,30 +98,31 @@ class LocalRuntimeTarget(
             mutableState.value = it
         }
 
-    private suspend fun ensureReady(explicitUserAction: Boolean): Boolean {
-        val current = runtimeManager.status()
-        if (current is LocalRuntimeStatus.Ready) return true
-        val starter = onDemandStart
-        val canStart =
-            starter != null &&
-                (current is LocalRuntimeStatus.Stopped || current is LocalRuntimeStatus.Starting) &&
-                (explicitUserAction || allowPassiveAutoStart())
-        if (!canStart) return false
-        if (mutableState.value !is RuntimeState.Connected) {
-            mutableState.value = RuntimeState.Connecting
+    private suspend fun ensureReady(explicitUserAction: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val current = runtimeManager.status()
+            if (current is LocalRuntimeStatus.Ready) return@withContext true
+            val starter = onDemandStart
+            val canStart =
+                starter != null &&
+                    (current is LocalRuntimeStatus.Stopped || current is LocalRuntimeStatus.Starting) &&
+                    (explicitUserAction || allowPassiveAutoStart())
+            if (!canStart) return@withContext false
+            if (mutableState.value !is RuntimeState.Connected) {
+                mutableState.value = RuntimeState.Connecting
+            }
+            val started = starter.invoke(explicitUserAction).isSuccess
+            if (started) {
+                backend.invalidate()
+            } else {
+                mutableState.value = mapStatus(runtimeManager.status())
+            }
+            started
         }
-        val started = starter.invoke(explicitUserAction).isSuccess
-        if (started) {
-            backend.invalidate()
-        } else {
-            mutableState.value = mapStatus(runtimeManager.status())
-        }
-        return started
-    }
 
     override suspend fun connect(): Result<OpenCodeHealth> {
         ensureReady(explicitUserAction = false)
-        val localStatus = runtimeManager.status()
+        val localStatus = withContext(Dispatchers.IO) { runtimeManager.status() }
         if (localStatus !is LocalRuntimeStatus.Ready) {
             val state = mapStatus(localStatus)
             mutableState.value = state
@@ -223,7 +224,9 @@ class LocalRuntimeTarget(
 
     // Background scans (PR discovery, message search, usage) must never wake a stopped server.
     override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =
-        if (runtimeManager.status() is LocalRuntimeStatus.Ready) backend.listMessages(sessionId) else null
+        withContext(Dispatchers.IO) {
+            if (runtimeManager.status() is LocalRuntimeStatus.Ready) backend.listMessages(sessionId) else null
+        }
 
     override suspend fun deleteMessage(
         sessionId: String,

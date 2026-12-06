@@ -20,7 +20,7 @@ import com.yugahashimoto.andcode.runtime.local.ClaudeCodeUiState
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeManager
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
-import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
+import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -307,14 +307,13 @@ class WorkspaceViewModel(
     }
 
     fun selectRuntime(id: String) {
-        val alreadySelected = registry.selected.value?.id == id
-        if (id == LOCAL_RUNTIME_ID) {
-            settings.localRuntimeStoppedByUser = false
-        }
-        registry.select(id)
-        if (id == LOCAL_RUNTIME_ID && alreadySelected && state.value.localStatus is LocalRuntimeStatus.Stopped) {
-            catalog.refresh()
-        }
+        selectRuntimeExplicitly(
+            id = id,
+            registry = registry,
+            catalog = catalog,
+            settings = settings,
+            localStatus = state.value.localStatus,
+        )
     }
 
     /**

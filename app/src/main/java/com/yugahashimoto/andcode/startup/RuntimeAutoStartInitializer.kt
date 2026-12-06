@@ -3,9 +3,12 @@ package com.yugahashimoto.andcode.startup
 import android.content.Context
 import androidx.startup.Initializer
 import com.yugahashimoto.andcode.AndCodeApplication
+import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
+import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.hasUsableRuntimeSetup
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeMetadata
 import kotlinx.coroutines.CoroutineScope
@@ -160,5 +163,26 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
 
         private const val CATALOG_WARMUP_ATTEMPTS = 4
         private const val CATALOG_WARMUP_DELAY_MS = 2500L
+    }
+}
+
+/**
+ * Applies an explicit user runtime selection and ensures selecting local OpenCode clears any
+ * manual stop flag and refreshes the catalog if OpenCode was already selected while stopped.
+ */
+internal fun selectRuntimeExplicitly(
+    id: String,
+    registry: RuntimeRegistry,
+    catalog: RuntimeCatalogRepository,
+    settings: SecureSettingsRepository,
+    localStatus: LocalRuntimeStatus,
+) {
+    val alreadySelected = registry.selected.value?.id == id
+    if (id == LOCAL_RUNTIME_ID) {
+        settings.localRuntimeStoppedByUser = false
+    }
+    registry.select(id)
+    if (id == LOCAL_RUNTIME_ID && alreadySelected && localStatus is LocalRuntimeStatus.Stopped) {
+        catalog.refresh()
     }
 }
