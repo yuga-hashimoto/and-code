@@ -2376,7 +2376,7 @@ private fun QueuedMessagesBar(
                         onClick = { onCancel(item.id) },
                         modifier =
                             Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .testTag("cancel-queued-message-${item.id}"),
                     ) {
                         Icon(

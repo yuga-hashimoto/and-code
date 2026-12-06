@@ -1172,6 +1172,11 @@ class ChatViewModel(
         // kills the one-shot process instead of cancelling anything.
         val alreadyRunning = switchingSession && isSessionRunning(sessionId)
         if (switchingSession) pendingInterrupts.clear()
+        // Drop queued prompts when navigating to a different chat, while keeping them across a
+        // read-only subagent detour and return so drainQueue() can still finish the parent's queue.
+        if (switchingSession && !readOnly && _uiState.value.parentSession?.id != sessionId) {
+            updateMessageQueue { emptyList() }
+        }
         // The composer is moving to another chat, so a preset chosen for the one it is leaving -
         // which never got a session to record it on - stops applying here.
         _uiState.update {

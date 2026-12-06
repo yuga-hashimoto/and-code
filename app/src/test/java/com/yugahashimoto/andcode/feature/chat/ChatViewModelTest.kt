@@ -1498,6 +1498,49 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
         }
 
+    @Test
+    fun `openSession clears queuedMessages when switching to another session`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+        }
+
+    @Test
+    fun `readOnly subagent detour and return preserves parent queuedMessages`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSubagentSession("child-1", "Worker", readOnly = true)
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.openParentSession()
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+        }
+
     /**
      * A chat opened while its run is still in flight (started before this client opened it) looked
      * idle, so a send there went straight through as an interrupt. On Antigravity that kills the
