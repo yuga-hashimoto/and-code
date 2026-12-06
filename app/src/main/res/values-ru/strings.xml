@@ -1528,4 +1528,12 @@
     <string name="mcp_opt_in_android_description">AndCode включает опциональный MCP-сервер and-code-android, позволяющий агентам получать данные устройства, работать с буфером обмена, запускать приложения, а при выдаче системных разрешений — управлять интерфейсом, уведомлениями и беспроводным ADB. По умолчанию отключено и меняется в настройках в любой момент.</string>
     <string name="android_apk_install_title">Разрешить установку APK</string>
     <string name="android_apk_install_subtitle">Позволяет агентам устанавливать APK на это устройство через беспроводную отладку. Android не запрашивает подтверждение для таких установок, поэтому включайте только при необходимости. По умолчанию выключено.</string>
+    <string name="interrupted_run_title">Выполнение прервано</string>
+    <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
+    <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>
+    <string name="interrupted_run_reason_killed">Причина: Android остановил приложение, чтобы освободить ресурсы.</string>
+    <string name="interrupted_run_reason_crash">Причина: приложение аварийно завершилось.</string>
+    <string name="interrupted_run_reason_not_responding">Причина: приложение перестало отвечать.</string>
+    <string name="interrupted_run_tip">Чтобы этого избежать, держите AndCode на экране во время долгих выполнений (подойдёт разделённый экран), особенно при установке других приложений, и исключите его из оптимизации батареи и «спящих приложений».</string>
+    <string name="interrupted_run_ok">Понятно</string>
 </resources>

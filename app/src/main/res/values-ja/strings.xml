@@ -1497,4 +1497,12 @@
     <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
     <string name="android_apk_install_title">APKのインストールを許可</string>
     <string name="android_apk_install_subtitle">ワイヤレスデバッグ経由でエージェントがこの端末にAPKをインストールできるようにします。この方法では Android の確認画面が出ないため、必要なときだけオンにしてください。既定はオフです。</string>
+    <string name="interrupted_run_title">実行が中断されました</string>
+    <string name="interrupted_run_body">実行中に Android が AndCode を閉じたため、実行が止まりました。会話は保存されています。そのチャットで「続けて」と送ると、最後に保存された所から再開できます。</string>
+    <string name="interrupted_run_reason_low_memory">理由: 端末のメモリが不足していました。</string>
+    <string name="interrupted_run_reason_killed">理由: リソースを空けるために Android がアプリを停止しました。</string>
+    <string name="interrupted_run_reason_crash">理由: アプリがクラッシュしました。</string>
+    <string name="interrupted_run_reason_not_responding">理由: アプリが応答しなくなりました。</string>
+    <string name="interrupted_run_tip">防ぐには、長い実行の間は AndCode を画面に表示しておいてください（画面分割でも大丈夫です）。特に他のアプリをインストールするときは注意し、電池の最適化や「スリープ中のアプリ」の対象から外してください。</string>
+    <string name="interrupted_run_ok">OK</string>
 </resources>

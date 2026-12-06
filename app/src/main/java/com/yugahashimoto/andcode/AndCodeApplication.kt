@@ -39,6 +39,8 @@ import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
+import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
+import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
 import com.yugahashimoto.andcode.feature.schedule.ScheduleBridge
 import com.yugahashimoto.andcode.feature.schedule.ScheduleManager
@@ -92,8 +94,10 @@ import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
+import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartTrigger
+import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import com.yugahashimoto.andcode.startup.shouldRestoreOnForegroundReturn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +177,10 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var activityRepository: RuntimeActivityRepository
+        private set
+
+    /** Explains, once, a run that the previous process died in the middle of (see #499). */
+    lateinit var interruptedRuns: InterruptedRunTracker
         private set
 
     lateinit var notifications: RuntimeNotificationHelper
@@ -531,6 +539,12 @@ class AndCodeApplication : Application() {
                                 rootfsHostDir = File(runtimeDirectory, "environment/rootfs"),
                                 deviceStorage = DeviceStorage::mounts,
                             ),
+                        allowPassiveAutoStart = {
+                            appForeground.foreground.value &&
+                                !settings.localRuntimeStoppedByUser &&
+                                runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
+                        },
+                        onDemandStart = ::ensureLocalOpenCodeRunning,
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
             )
@@ -659,6 +673,12 @@ class AndCodeApplication : Application() {
                     .debounceFalseEdge(SESSIONS_LEASE_GRACE_MILLIS),
             scope = applicationScope,
         )
+        // Read before anything new is recorded: whatever is stored belongs to the previous process.
+        interruptedRuns = InterruptedRunTracker(store = settings, readExitReason = { ProcessExitReasons.readLast(this) })
+        interruptedRuns.track(
+            activeSessionIds = activityRepository.state.map { it.activeSessionIds },
+            scope = applicationScope,
+        )
         githubStarCoordinator.refresh()
         scheduleManager = ScheduleManager(this, scheduleRepository)
         // Re-arm alarms for schedules that were saved in a previous process lifetime.
@@ -750,15 +770,51 @@ class AndCodeApplication : Application() {
                         idleStopInProgress = idleStopInProgress.value,
                         userStoppedRuntime = settings.localRuntimeStoppedByUser,
                     )
-                if (shouldRestore) {
-                    RuntimeAutoStartInitializer.restoreIfConfigured(
+                if (
+                    shouldRestore &&
+                    RuntimeAutoStartInitializer.shouldRestoreConfigured(
                         this@AndCodeApplication,
                         RuntimeAutoStartTrigger.AppLaunch,
                         installedMetadata,
                     )
+                ) {
+                    if (!localRuntimeController.tryStart()) {
+                        ensureLocalOpenCodeRunning(explicitUserAction = false)
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Switches to [id] on an explicit user choice. Picking local OpenCode clears any prior manual
+     * stop and refreshes the catalog if OpenCode was already selected while stopped so it boots on
+     * demand rather than staying disconnected.
+     */
+    fun selectRuntime(id: String) {
+        selectRuntimeExplicitly(
+            id = id,
+            registry = runtimeRegistry,
+            catalog = catalogRepository,
+            settings = settings,
+            localStatus = localRuntimeManager.state.value,
+        )
+    }
+
+    /**
+     * Ensures the local OpenCode server is running on demand and attaches [LocalRuntimeService]
+     * on a best-effort basis for its notification, wake lock, exit monitor, and watchdog.
+     */
+    internal suspend fun ensureLocalOpenCodeRunning(explicitUserAction: Boolean = false): Result<LocalRuntimeStatus.Ready> {
+        if (explicitUserAction) settings.localRuntimeStoppedByUser = false
+        val result =
+            runtimeWork.withLease(OPENCODE_ON_DEMAND_START_LEASE_TAG) {
+                localRuntimeManager.ensureRunning()
+            }
+        if (result.isSuccess) {
+            localRuntimeController.tryStart()
+        }
+        return result
     }
 
     /**
@@ -803,6 +859,7 @@ class AndCodeApplication : Application() {
 
     private companion object {
         private const val CODEX_KEEPALIVE_STOP_GRACE_MS = 2_000L
+        private const val OPENCODE_ON_DEMAND_START_LEASE_TAG = "opencode-on-demand-start"
 
         /**
          * How long [debounceFalseEdge] rides out a drop to "no active sessions" before releasing

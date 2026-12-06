@@ -1477,4 +1477,12 @@
     <string name="mcp_opt_in_android_description">AndCode 内置了可选的 and-code-android MCP 服务器，启用后智能体可读取设备信息、剪贴板、启动应用，并在您另行授予系统权限后操作界面、通知和无线 ADB。默认关闭，您随时可在设置中更改。</string>
     <string name="android_apk_install_title">允许安装 APK</string>
     <string name="android_apk_install_subtitle">允许代理通过无线调试在此设备上安装 APK。此类安装 Android 不会显示确认，请仅在需要时开启。默认关闭。</string>
+    <string name="interrupted_run_title">运行已中断</string>
+    <string name="interrupted_run_body">运行期间 Android 关闭了 AndCode，因此运行已停止。对话已保存：在该聊天中发送“继续”即可从最后保存的位置恢复。</string>
+    <string name="interrupted_run_reason_low_memory">原因：设备内存不足。</string>
+    <string name="interrupted_run_reason_killed">原因：Android 为释放资源停止了应用。</string>
+    <string name="interrupted_run_reason_crash">原因：应用崩溃。</string>
+    <string name="interrupted_run_reason_not_responding">原因：应用无响应。</string>
+    <string name="interrupted_run_tip">为避免这种情况，长时间运行时请让 AndCode 保持在屏幕上（分屏也可以），尤其是在安装其他应用时，并将其排除在电池优化和“休眠应用”之外。</string>
+    <string name="interrupted_run_ok">知道了</string>
 </resources>

@@ -1511,4 +1511,12 @@
     <string name="mcp_opt_in_android_description">O AndCode inclui o servidor MCP opcional and-code-android para que agentes leiam informações do dispositivo, área de transferência, abram apps e (com permissões do sistema) automatizem a interface, notificações ou ADB sem fio. Fica desativado por padrão e pode ser alterado nas Configurações a qualquer momento.</string>
     <string name="android_apk_install_title">Permitir instalar APK</string>
     <string name="android_apk_install_subtitle">Permite que agentes instalem APKs neste dispositivo pela depuração sem fio. O Android não pede confirmação nessas instalações, então ative só quando precisar. Desativado por padrão.</string>
+    <string name="interrupted_run_title">Uma execução foi interrompida</string>
+    <string name="interrupted_run_body">O Android fechou o AndCode durante uma execução, por isso ela parou. Sua conversa está salva: envie \"continuar\" nesse chat para retomar do último ponto salvo.</string>
+    <string name="interrupted_run_reason_low_memory">Motivo: o dispositivo estava com pouca memória.</string>
+    <string name="interrupted_run_reason_killed">Motivo: o Android encerrou o app para liberar recursos.</string>
+    <string name="interrupted_run_reason_crash">Motivo: o app travou.</string>
+    <string name="interrupted_run_reason_not_responding">Motivo: o app parou de responder.</string>
+    <string name="interrupted_run_tip">Para evitar isso, mantenha o AndCode na tela durante execuções longas (a tela dividida funciona), principalmente ao instalar outros apps, e tire-o da otimização de bateria e dos \"apps em suspensão\".</string>
+    <string name="interrupted_run_ok">Entendi</string>
 </resources>

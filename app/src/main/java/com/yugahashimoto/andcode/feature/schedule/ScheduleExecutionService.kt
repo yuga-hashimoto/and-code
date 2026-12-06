@@ -428,7 +428,9 @@ class ScheduleExecutionService : Service() {
             else -> Unit
         }
 
-        app.localRuntimeController.start()
+        if (!app.localRuntimeController.tryStart()) {
+            app.localRuntimeManager.ensureRunning()
+        }
         val ready =
             withTimeoutOrNull(ScheduleRetryPolicy.LOCAL_RUNTIME_START_TIMEOUT_MS) {
                 app.localRuntimeManager.state.first { it is LocalRuntimeStatus.Ready }

@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.data.repository.decodeSessionPullRequests
 import com.yugahashimoto.andcode.data.repository.encodeSessionPullRequests
 import com.yugahashimoto.andcode.data.security.EncryptedPreferences
 import com.yugahashimoto.andcode.feature.actions.ProjectActionTrustStore
+import com.yugahashimoto.andcode.feature.chat.RunningSessionStore
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordGrammar
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionStore
@@ -18,6 +19,7 @@ import com.yugahashimoto.andcode.runtime.local.AdbConnectionStore
 class SecureSettingsRepository(context: Context) :
     RuntimeConnectionStore,
     UnreadSessionStore,
+    RunningSessionStore,
     PullRequestSessionStore,
     AdbConnectionStore,
     ProjectActionTrustStore {
@@ -364,6 +366,21 @@ class SecureSettingsRepository(context: Context) :
                 .apply()
         }
 
+    /** Chats mid-run right now, so a process killed during a run can be explained on next start. */
+    override var runningSessionIds: Set<String>
+        get() =
+            preferences
+                .getStringSet(KEY_RUNNING_SESSIONS, emptySet())
+                .orEmpty()
+                .filter { it.isNotBlank() }
+                .toSet()
+        set(value) {
+            preferences
+                .edit()
+                .putStringSet(KEY_RUNNING_SESSIONS, value.filter { it.isNotBlank() }.toSet())
+                .apply()
+        }
+
     var githubToken: String?
         get() = preferences.getString(KEY_GITHUB_TOKEN, null)
         set(value) = preferences.edit().putString(KEY_GITHUB_TOKEN, value).apply()
@@ -668,6 +685,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_HIDDEN_WORKSPACE_PATHS = "hidden_workspace_paths"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_UNREAD_SESSIONS = "unread_sessions"
+        private const val KEY_RUNNING_SESSIONS = "running_sessions"
         private const val KEY_SESSION_PULL_REQUESTS = "session_pull_requests"
         private const val KEY_GITHUB_TOKEN = "github_token"
         private const val KEY_GITHUB_LOGIN = "github_login"

@@ -1516,4 +1516,12 @@
     <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
     <string name="android_apk_install_title">Allow APK install</string>
     <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
+    <string name="interrupted_run_title">A run was stopped</string>
+    <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
+    <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>
+    <string name="interrupted_run_reason_killed">Reason: Android stopped the app to free up resources.</string>
+    <string name="interrupted_run_reason_crash">Reason: the app crashed.</string>
+    <string name="interrupted_run_reason_not_responding">Reason: the app stopped responding.</string>
+    <string name="interrupted_run_tip">To avoid this, keep AndCode on screen during long runs (split screen works), especially while installing other apps, and keep it out of battery optimization and \"sleeping apps\".</string>
+    <string name="interrupted_run_ok">Got it</string>
 </resources>

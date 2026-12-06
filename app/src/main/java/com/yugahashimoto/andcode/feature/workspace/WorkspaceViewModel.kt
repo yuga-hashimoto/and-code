@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.runtime.local.ClaudeCodeUiState
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeManager
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
+import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -306,7 +307,13 @@ class WorkspaceViewModel(
     }
 
     fun selectRuntime(id: String) {
-        registry.select(id)
+        selectRuntimeExplicitly(
+            id = id,
+            registry = registry,
+            catalog = catalog,
+            settings = settings,
+            localStatus = state.value.localStatus,
+        )
     }
 
     /**
