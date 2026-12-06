@@ -926,6 +926,8 @@
     <string name="chat_error_zen_free_tier_title">OpenCode free models need a Zen login</string>
     <string name="chat_error_zen_free_tier_body">OpenCode limits its free models to the official desktop and CLI unless you sign in to OpenCode Zen. Connect OpenCode in Settings → Providers, or use another provider.</string>
     <string name="chat_error_zen_free_tier_action">Open providers</string>
+    <string name="chat_error_region_locked_title">This model isn\'t available in your region</string>
+    <string name="chat_error_region_locked_body">The model this chat used, or the runtime\'s default when none is picked, isn\'t offered where you are. Pick another model in the model picker, or connect a provider in Settings → Providers.</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_code_copied">Code copied</string>
     <string name="chat_text_shortened_for_display">Text shortened for display</string>
