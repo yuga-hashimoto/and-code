@@ -90,6 +90,7 @@ import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
+import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartTrigger
 import com.yugahashimoto.andcode.startup.shouldRestoreOnForegroundReturn
@@ -749,6 +750,22 @@ class AndCodeApplication : Application() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Switches to [id] on an explicit user choice. Picking local OpenCode clears any prior manual
+     * stop and refreshes the catalog if OpenCode was already selected while stopped so it boots on
+     * demand rather than staying disconnected.
+     */
+    fun selectRuntime(id: String) {
+        val alreadySelected = runtimeRegistry.selected.value?.id == id
+        if (id == LOCAL_RUNTIME_ID) {
+            settings.localRuntimeStoppedByUser = false
+        }
+        runtimeRegistry.select(id)
+        if (id == LOCAL_RUNTIME_ID && alreadySelected && localRuntimeManager.state.value is LocalRuntimeStatus.Stopped) {
+            catalogRepository.refresh()
         }
     }
 
