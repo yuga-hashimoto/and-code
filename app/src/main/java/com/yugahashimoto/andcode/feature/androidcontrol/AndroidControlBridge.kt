@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.util.pollWhileActive
+import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,11 +38,22 @@ data class LaunchableAppInfo(
     val label: String,
 )
 
+data class CapabilitiesStatus(
+    val accessibilityConnected: Boolean,
+    val notificationListenerConnected: Boolean,
+    val adbConnected: Boolean,
+    val adbPort: Int?,
+)
+
 /**
- * Port that lets [AndroidControlBridge] execute Android device operations without requiring
- * the Android framework in unit tests.
+ * Port that lets [AndroidControlBridge] execute Android device operations (Phase 1 standard APIs,
+ * Phase 2 Accessibility/Notifications, Phase 3 Wireless ADB) without requiring the Android
+ * framework in unit tests.
  */
+@Suppress("TooManyFunctions")
 interface AndroidControlExecutor {
+    fun capabilitiesStatus(): CapabilitiesStatus
+
     fun deviceInfo(): JSONObject
 
     fun clipboardGet(): String?
@@ -68,15 +81,75 @@ interface AndroidControlExecutor {
         title: String,
         body: String,
     ): Int
+
+    fun uiSnapshot(maxNodes: Int): JSONObject
+
+    fun uiTap(
+        x: Float?,
+        y: Float?,
+        text: String?,
+        contentDescription: String?,
+        resourceId: String?,
+    ): Boolean
+
+    fun uiSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long,
+    ): Boolean
+
+    fun uiInputText(
+        text: String,
+        resourceId: String?,
+        targetText: String?,
+    ): Boolean
+
+    fun uiGlobalAction(action: String): Boolean
+
+    fun listNotifications(limit: Int): List<ActiveNotificationInfo>
+
+    fun replyNotification(
+        key: String,
+        text: String,
+    )
+
+    fun dismissNotification(key: String)
+
+    fun adbLogcat(
+        lines: Int,
+        filter: String?,
+    ): String
+
+    fun adbScreenshot(outputGuestPath: String): String
+
+    fun adbInstallApk(apkGuestPath: String): String
 }
 
 /**
- * Real Android implementation of [AndroidControlExecutor] using standard Android APIs and Intents.
+ * Real Android implementation of [AndroidControlExecutor] combining standard Android APIs,
+ * opt-in [AndCodeAccessibilityService], opt-in [AndCodeNotificationListenerService], and
+ * AndCode's existing Wireless Debugging [AdbShellRunner].
  */
+@Suppress("TooManyFunctions")
 class AppAndroidControlExecutor(
     private val context: Context,
+    private val adbStateProvider: () -> AdbConnectionState = { AdbConnectionState.Disconnected },
+    private val adbShellRunner: AdbShellRunner? = null,
 ) : AndroidControlExecutor {
     private val notificationIds = AtomicInteger(NOTIFICATION_ID_BASE)
+
+    override fun capabilitiesStatus(): CapabilitiesStatus {
+        val adbState = adbStateProvider()
+        val connected = adbState as? AdbConnectionState.Connected
+        return CapabilitiesStatus(
+            accessibilityConnected = AndCodeAccessibilityService.isRunning(),
+            notificationListenerConnected = AndCodeNotificationListenerService.isRunning(),
+            adbConnected = connected != null,
+            adbPort = connected?.port,
+        )
+    }
 
     override fun deviceInfo(): JSONObject {
         val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -213,6 +286,98 @@ class AppAndroidControlExecutor(
         return id
     }
 
+    override fun uiSnapshot(maxNodes: Int): JSONObject {
+        val service = requireAccessibilityService()
+        val snapshot = service.captureSnapshot(maxNodes) ?: error("no active window available")
+        return AndroidUiTreeSerializer.serialize(snapshot, maxNodes = maxNodes)
+    }
+
+    override fun uiTap(
+        x: Float?,
+        y: Float?,
+        text: String?,
+        contentDescription: String?,
+        resourceId: String?,
+    ): Boolean {
+        val service = requireAccessibilityService()
+        return if (x != null && y != null) {
+            service.performTapAt(x, y)
+        } else {
+            service.clickNode(text = text, contentDescription = contentDescription, resourceId = resourceId)
+        }
+    }
+
+    override fun uiSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long,
+    ): Boolean = requireAccessibilityService().performSwipe(startX, startY, endX, endY, durationMs)
+
+    override fun uiInputText(
+        text: String,
+        resourceId: String?,
+        targetText: String?,
+    ): Boolean = requireAccessibilityService().inputText(text = text, resourceId = resourceId, hintOrText = targetText)
+
+    override fun uiGlobalAction(action: String): Boolean = requireAccessibilityService().performGlobal(action)
+
+    override fun listNotifications(limit: Int): List<ActiveNotificationInfo> =
+        AndCodeNotificationListenerService.listActive(limit)
+
+    override fun replyNotification(
+        key: String,
+        text: String,
+    ) {
+        AndCodeNotificationListenerService.reply(key, text)
+    }
+
+    override fun dismissNotification(key: String) {
+        AndCodeNotificationListenerService.dismiss(key)
+    }
+
+    override fun adbLogcat(
+        lines: Int,
+        filter: String?,
+    ): String {
+        val target = requireConnectedAdbTarget()
+        val filterArg = if (!filter.isNullOrBlank()) " -s '$filter'" else ""
+        val result = runAdbCommand("adb -s '$target' logcat -d -t $lines$filterArg", ADB_LOGCAT_TIMEOUT_SECONDS)
+        check(result.exitCode == 0) { result.output.ifBlank { "adb logcat failed (exit ${result.exitCode})" } }
+        return result.output
+    }
+
+    override fun adbScreenshot(outputGuestPath: String): String {
+        val target = requireConnectedAdbTarget()
+        val cmd = "mkdir -p \"\$(dirname '$outputGuestPath')\" && adb -s '$target' exec-out screencap -p > '$outputGuestPath'"
+        val result = runAdbCommand(cmd, ADB_SCREENSHOT_TIMEOUT_SECONDS)
+        check(result.exitCode == 0) { result.output.ifBlank { "adb screencap failed (exit ${result.exitCode})" } }
+        return outputGuestPath
+    }
+
+    override fun adbInstallApk(apkGuestPath: String): String {
+        val target = requireConnectedAdbTarget()
+        val result = runAdbCommand("adb -s '$target' install -r '$apkGuestPath'", ADB_INSTALL_TIMEOUT_SECONDS)
+        check(result.exitCode == 0) { result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } }
+        return result.output.trim()
+    }
+
+    private fun requireAccessibilityService(): AndCodeAccessibilityService =
+        AndCodeAccessibilityService.currentInstance()
+            ?: error("AndCode Accessibility Service is not enabled. Enable it in Android Settings -> Accessibility.")
+
+    private fun requireConnectedAdbTarget(): String {
+        val state = adbStateProvider() as? AdbConnectionState.Connected
+            ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in AndCode Settings first.")
+        return "127.0.0.1:${state.port}"
+    }
+
+    private fun runAdbCommand(
+        command: String,
+        timeoutSeconds: Long,
+    ) = (adbShellRunner ?: error("ADB shell runner is unavailable")).runShell(command, timeoutSeconds)
+
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -244,6 +409,9 @@ class AppAndroidControlExecutor(
         private const val PERCENT_MAX = 100
         private const val NOTIFICATION_ID_BASE = 41_000
         private const val MAIN_THREAD_TIMEOUT_SECONDS = 5L
+        private const val ADB_LOGCAT_TIMEOUT_SECONDS = 15L
+        private const val ADB_SCREENSHOT_TIMEOUT_SECONDS = 20L
+        private const val ADB_INSTALL_TIMEOUT_SECONDS = 60L
         private const val NOTIFICATION_CHANNEL_ID = "andcode_agent_android_control"
         private const val NOTIFICATION_CHANNEL_NAME = "Agent Notifications"
     }
@@ -308,7 +476,7 @@ class AndroidControlBridge(
                 errorResponse(DISABLED_ERROR)
             } else {
                 try {
-                    execute(request)
+                    execute(request, now)
                 } catch (error: Exception) {
                     errorResponse(error.message ?: error::class.simpleName.orEmpty())
                 }
@@ -317,9 +485,25 @@ class AndroidControlBridge(
         writeResponse(responsesDir, requestId, response, now)
     }
 
-    private fun execute(request: JSONObject): JSONObject {
+    private fun execute(
+        request: JSONObject,
+        now: Long,
+    ): JSONObject {
+        val op = request.optString("op", "")
         val args = request.optJSONObject("args") ?: JSONObject()
-        return when (val op = request.optString("op", "")) {
+        return executeDeviceOp(op, args)
+            ?: executeUiOp(op, args)
+            ?: executeNotificationOp(op, args)
+            ?: executeAdbOp(op, args, now)
+            ?: throw IllegalArgumentException("unknown operation: $op")
+    }
+
+    private fun executeDeviceOp(
+        op: String,
+        args: JSONObject,
+    ): JSONObject? =
+        when (op) {
+            "capabilitiesStatus" -> capabilitiesStatus()
             "deviceInfo" -> ok("device" to executor.deviceInfo())
             "clipboardGet" -> {
                 val text = executor.clipboardGet()
@@ -358,8 +542,146 @@ class AndroidControlBridge(
                 val id = executor.postNotification(title, body)
                 ok("notificationId" to id)
             }
-            else -> throw IllegalArgumentException("unknown operation: $op")
+            else -> null
         }
+
+    private fun executeUiOp(
+        op: String,
+        args: JSONObject,
+    ): JSONObject? =
+        when (op) {
+            "uiSnapshot" -> {
+                val maxNodes =
+                    if (hasValue(args, "maxNodes")) {
+                        args.optInt("maxNodes", AndroidUiTreeSerializer.DEFAULT_MAX_NODES)
+                    } else {
+                        AndroidUiTreeSerializer.DEFAULT_MAX_NODES
+                    }.coerceIn(1, AndroidUiTreeSerializer.MAX_NODES_LIMIT)
+                ok("snapshot" to executor.uiSnapshot(maxNodes))
+            }
+            "uiTap" -> uiTap(args)
+            "uiSwipe" -> {
+                val startX = requiredFloat(args, "startX")
+                val startY = requiredFloat(args, "startY")
+                val endX = requiredFloat(args, "endX")
+                val endY = requiredFloat(args, "endY")
+                val durationMs =
+                    if (hasValue(args, "durationMs")) args.optLong("durationMs", DEFAULT_SWIPE_DURATION_MS) else DEFAULT_SWIPE_DURATION_MS
+                val performed = executor.uiSwipe(startX, startY, endX, endY, durationMs)
+                ok("performed" to performed)
+            }
+            "uiInputText" -> {
+                val text = requiredStringAllowEmpty(args, "text")
+                val resourceId = optionalString(args, "resourceId")
+                val targetText = optionalString(args, "targetText")
+                val performed = executor.uiInputText(text, resourceId, targetText)
+                ok("performed" to performed)
+            }
+            "uiGlobalAction" -> {
+                val action = requiredString(args, "action")
+                val performed = executor.uiGlobalAction(action)
+                ok("action" to action, "performed" to performed)
+            }
+            else -> null
+        }
+
+    private fun executeNotificationOp(
+        op: String,
+        args: JSONObject,
+    ): JSONObject? =
+        when (op) {
+            "listNotifications" -> {
+                val rawLimit =
+                    if (hasValue(args, "limit")) args.optInt("limit", DEFAULT_NOTIFICATION_LIMIT) else DEFAULT_NOTIFICATION_LIMIT
+                val limit = rawLimit.coerceIn(1, MAX_NOTIFICATION_LIMIT)
+                val items = executor.listNotifications(limit)
+                val array = JSONArray()
+                items.forEach { n ->
+                    array.put(
+                        JSONObject()
+                            .put("key", n.key)
+                            .put("packageName", n.packageName)
+                            .put("title", n.title)
+                            .put("text", n.text)
+                            .put("postTime", n.postTime)
+                            .put("canReply", n.canReply),
+                    )
+                }
+                ok("notifications" to array, "count" to items.size)
+            }
+            "replyNotification" -> {
+                val key = requiredString(args, "key")
+                val text = requiredString(args, "text")
+                executor.replyNotification(key, text)
+                ok("replied" to true, "key" to key)
+            }
+            "dismissNotification" -> {
+                val key = requiredString(args, "key")
+                executor.dismissNotification(key)
+                ok("dismissed" to true, "key" to key)
+            }
+            else -> null
+        }
+
+    private fun executeAdbOp(
+        op: String,
+        args: JSONObject,
+        now: Long,
+    ): JSONObject? =
+        when (op) {
+            "adbLogcat" -> {
+                val rawLines = if (hasValue(args, "lines")) args.optInt("lines", DEFAULT_LOGCAT_LINES) else DEFAULT_LOGCAT_LINES
+                val lines = rawLines.coerceIn(1, MAX_LOGCAT_LINES)
+                val filter = optionalString(args, "filter")?.trim()?.takeIf(String::isNotEmpty)
+                if (filter != null) {
+                    require(LOGCAT_FILTER_PATTERN.matches(filter)) {
+                        "filter may only contain letters, digits, '_', '.', ':', '*', and '-'"
+                    }
+                }
+                val output = executor.adbLogcat(lines, filter)
+                ok("lines" to lines, "output" to output)
+            }
+            "adbScreenshot" -> {
+                val guestPath = "/workspace/$BRIDGE_RELATIVE_PATH/screenshots/screen-$now.png"
+                val savedPath = executor.adbScreenshot(guestPath)
+                ok("path" to savedPath)
+            }
+            "adbInstallApk" -> {
+                val apkPath = requiredString(args, "apkPath")
+                require(isSafeWorkspaceApkPath(apkPath)) {
+                    "apkPath must be a .apk file under /workspace/ without path traversal or shell metacharacters"
+                }
+                val output = executor.adbInstallApk(apkPath)
+                ok("installed" to apkPath, "output" to output)
+            }
+            else -> null
+        }
+
+    private fun capabilitiesStatus(): JSONObject {
+        val status = executor.capabilitiesStatus()
+        val data =
+            JSONObject()
+                .put("masterEnabled", true)
+                .put("accessibilityConnected", status.accessibilityConnected)
+                .put("notificationListenerConnected", status.notificationListenerConnected)
+                .put("adbConnected", status.adbConnected)
+                .put("adbPort", status.adbPort ?: JSONObject.NULL)
+        return JSONObject().put("ok", true).put("data", data)
+    }
+
+    private fun uiTap(args: JSONObject): JSONObject {
+        val x = optionalFloat(args, "x")
+        val y = optionalFloat(args, "y")
+        val text = optionalString(args, "text")
+        val desc = optionalString(args, "contentDescription")
+        val resId = optionalString(args, "resourceId")
+        val hasCoords = x != null && y != null
+        val hasSelector = !text.isNullOrBlank() || !desc.isNullOrBlank() || !resId.isNullOrBlank()
+        require(hasCoords || hasSelector) {
+            "provide either (x, y) coordinates or one of text, contentDescription, resourceId"
+        }
+        val performed = executor.uiTap(x, y, text, desc, resId)
+        return ok("performed" to performed)
     }
 
     private fun listApps(args: JSONObject): JSONObject {
@@ -431,6 +753,20 @@ class AndroidControlBridge(
         return args.get(key) as? String ?: throw IllegalArgumentException("$key must be a string")
     }
 
+    private fun requiredFloat(
+        args: JSONObject,
+        key: String,
+    ): Float = optionalFloat(args, key) ?: throw IllegalArgumentException("$key is required")
+
+    private fun optionalFloat(
+        args: JSONObject,
+        key: String,
+    ): Float? {
+        if (!hasValue(args, key)) return null
+        val raw = args.get(key)
+        return (raw as? Number)?.toFloat() ?: throw IllegalArgumentException("$key must be a number")
+    }
+
     private fun hasValue(
         args: JSONObject,
         key: String,
@@ -446,7 +782,18 @@ class AndroidControlBridge(
 
         const val DEFAULT_APP_LIMIT = 50
         const val MAX_APP_LIMIT = 200
+        const val DEFAULT_NOTIFICATION_LIMIT = 30
+        const val MAX_NOTIFICATION_LIMIT = 100
+        const val DEFAULT_LOGCAT_LINES = 100
+        const val MAX_LOGCAT_LINES = 500
+        const val DEFAULT_SWIPE_DURATION_MS = 300L
         const val DISABLED_ERROR =
             "Android device control MCP is turned off. Enable \"Let the agent control this Android device\" in AndCode Settings first."
+
+        private val LOGCAT_FILTER_PATTERN = Regex("[A-Za-z0-9_.:*-]{1,128}")
+        private val SAFE_APK_PATH_PATTERN = Regex("/workspace/[A-Za-z0-9_./-]+\\.apk")
+
+        fun isSafeWorkspaceApkPath(path: String): Boolean =
+            SAFE_APK_PATH_PATTERN.matches(path) && !path.contains("..")
     }
 }

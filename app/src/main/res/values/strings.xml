@@ -1327,7 +1327,10 @@
     <string name="guest_browser_agent_control_title">Let the agent control the Guest Browser</string>
     <string name="guest_browser_agent_control_subtitle">Exposes the browser to the in-app agent so it can click and type for you. Leave off unless you are handing it a task.</string>
     <string name="android_device_control_title">Let the agent control this Android device</string>
-    <string name="android_device_control_subtitle">Enables the built-in and-code-android MCP server so agents can read device info, clipboard, launch apps, open URLs, share text, and post notifications. Off by default.</string>
+    <string name="android_device_control_subtitle">Enables the built-in and-code-android MCP server (device info, clipboard, app launch, UI automation via Accessibility, notifications, and Wireless ADB dev tools). Off by default.</string>
+    <string name="android_accessibility_service_label">AndCode Agent UI Control</string>
+    <string name="android_accessibility_service_description">Optional service used by the and-code-android MCP server to read screen layout and perform taps, swipes, or text input when Android device control is enabled in AndCode Settings.</string>
+    <string name="android_notification_listener_label">AndCode Agent Notification Access</string>
     <string name="guest_browser_webview_unavailable">The Guest Browser cannot start because the WebView on this device failed to load. Updating or re-enabling Android System WebView may fix this.</string>
     <string name="chat_preview_expand">Open in Guest Browser</string>
     <string name="chat_preview_close">Close preview</string>

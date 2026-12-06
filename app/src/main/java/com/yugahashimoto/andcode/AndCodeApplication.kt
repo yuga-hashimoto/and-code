@@ -689,7 +689,12 @@ class AndCodeApplication : Application() {
             AndroidControlBridge(
                 workspaceDir = File(runtimeDirectory, "workspace"),
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
-                executor = AppAndroidControlExecutor(this),
+                executor =
+                    AppAndroidControlExecutor(
+                        context = this,
+                        adbStateProvider = { adbConnectionManager.state.value },
+                        adbShellRunner = AdbShellRunner { command, timeoutSeconds -> commandRunner.runShell(command, timeoutSeconds) },
+                    ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
         observeForegroundForRuntimeRestart()

@@ -85,8 +85,8 @@ Each provider's own privacy policy and terms of service apply to that traffic �
 
 ## 4. MCP servers and voice services
 
-- **Built-in MCP servers.** AndCode automatically registers three Model Context Protocol (MCP)
-  servers of its own — `and-code-browser`, `and-code-schedule`, and `and-code-settings` — in the
+- **Built-in MCP servers.** AndCode automatically registers four Model Context Protocol (MCP)
+  servers of its own — `and-code-android`, `and-code-browser`, `and-code-schedule`, and `and-code-settings` — in the
   OpenCode, Claude Code, and Antigravity configurations inside the on-device runtime (not Codex's),
   when it sets up the runtime and when the local runtime starts (Antigravity gets `and-code-settings`
   only at such a start, which a setup without OpenCode may never perform). They are programs that run
@@ -95,7 +95,14 @@ Each provider's own privacy policy and terms of service apply to that traffic �
   servers. A page opened in the browser is loaded
   from its website. The browser server can also operate pages — navigate, click, type, take
   screenshots, and attach files from your device storage to them — but only if you turn on **Let the
-  agent control the Guest Browser** (off by default; the settings server cannot change it).
+  agent control the Guest Browser** (off by default; the settings server cannot change it). The
+  Android control server (`and-code-android`) lets an agent read device status or clipboard, launch
+  apps, open URLs, share text, post notifications, and — when you also grant Android Accessibility
+  Service, Notification Access, or Wireless Debugging ADB — inspect/operate the screen, read/reply
+  to notifications, capture screenshots, read `logcat`, or install workspace APKs; it is disabled by
+  default and only runs if you turn on **Let the agent control this Android device** (the settings
+  server cannot change it). Password fields are redacted and password managers are blocked during UI
+  snapshots.
 - **Other MCP servers.** If you add an MCP server (local command or remote URL) in **Settings →
   Agents → (agent) → MCP servers**, the agent CLI or OpenCode server it is added to starts or
   contacts it. An agent can also register a server through the built-in settings server, and a CLI

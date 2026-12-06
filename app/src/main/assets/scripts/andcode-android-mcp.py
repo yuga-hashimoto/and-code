@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """AndCode guest Android device control MCP server (stdlib only).
 
-Exposes opt-in Android device control tools to agents running inside the embedded Linux guest.
-Every call is routed through a request/response file bridge under the workspace
-(``/workspace/.and-code/android-bridge``). The AndCode host app polls ``pending/``, checks that
-the user-only ``androidDeviceControlEnabled`` setting is ON (default OFF), executes the requested
-operation on the Android host, and writes the reply into ``responses/``.
+Exposes opt-in Android device control tools to agents running inside the embedded Linux guest:
+- Phase 1: Standard Android APIs & Intents (device info, clipboard, app list/launch, URLs, share, local notifications)
+- Phase 2: AccessibilityService & NotificationListener (compact UI hierarchy snapshot with password redaction,
+  tap, swipe, text input, global navigation, active notification list/reply/dismiss)
+- Phase 3: Wireless ADB dev/QA tools (capabilities status, logcat, screenshot capture, debug APK install)
 
-Speaks MCP over stdio (newline-delimited JSON-RPC) with no third-party deps so it runs on the
-bare runtime rootfs python3.
+Every call is routed through `/workspace/.and-code/android-bridge`. The AndCode host app enforces
+the user-only `androidDeviceControlEnabled` master toggle (default OFF) before executing anything.
 """
 
 import json
@@ -85,12 +85,22 @@ def _tool(
 
 
 TOOL_TABLE = {
+    "android_capabilities_status": (
+        "capabilitiesStatus",
+        _tool(
+            "android_capabilities_status",
+            "Check which Android control capabilities are currently ready (Accessibility Service, "
+            "Notification Access, and Wireless Debugging ADB connection).",
+            {},
+            read_only=True,
+        ),
+    ),
     "android_device_info": (
         "deviceInfo",
         _tool(
             "android_device_info",
             "Read basic Android device status: OS version, model, battery percentage/charging, "
-            "network transport, and screen interactive state. Requires Android device control to be enabled in Settings.",
+            "network transport, and screen interactive state.",
             {},
             read_only=True,
         ),
@@ -143,7 +153,7 @@ TOOL_TABLE = {
         "openUrl",
         _tool(
             "android_open_url",
-            "Open an http(s) URL or deep link on the Android device via ACTION_VIEW.",
+            "Open an http(s) URL on the Android device via ACTION_VIEW.",
             {
                 "url": {"type": "string", "description": "URL to open (http:// or https://)."},
             },
@@ -172,6 +182,149 @@ TOOL_TABLE = {
                 "body": {"type": "string", "description": "Notification body text."},
             },
             ["title", "body"],
+        ),
+    ),
+    "android_ui_snapshot": (
+        "uiSnapshot",
+        _tool(
+            "android_ui_snapshot",
+            "Capture a compact structured UI hierarchy snapshot of the active screen via Accessibility Service. "
+            "Password fields are redacted and password managers/lock screens are blocked.",
+            {
+                "maxNodes": {"type": "integer", "description": "Max UI elements to include (default 120, max 300)."},
+            },
+            read_only=True,
+        ),
+    ),
+    "android_ui_tap": (
+        "uiTap",
+        _tool(
+            "android_ui_tap",
+            "Tap a UI element via Accessibility Service by (x, y) coordinates OR by text / contentDescription / resourceId.",
+            {
+                "x": {"type": "number", "description": "Screen X coordinate in pixels."},
+                "y": {"type": "number", "description": "Screen Y coordinate in pixels."},
+                "text": {"type": "string", "description": "Case-insensitive text substring to match."},
+                "contentDescription": {"type": "string", "description": "Case-insensitive contentDescription substring to match."},
+                "resourceId": {"type": "string", "description": "View resource ID suffix to match."},
+            },
+            destructive=True,
+        ),
+    ),
+    "android_ui_swipe": (
+        "uiSwipe",
+        _tool(
+            "android_ui_swipe",
+            "Perform a swipe gesture on screen via Accessibility Service.",
+            {
+                "startX": {"type": "number", "description": "Start X coordinate in pixels."},
+                "startY": {"type": "number", "description": "Start Y coordinate in pixels."},
+                "endX": {"type": "number", "description": "End X coordinate in pixels."},
+                "endY": {"type": "number", "description": "End Y coordinate in pixels."},
+                "durationMs": {"type": "integer", "description": "Gesture duration in milliseconds (default 300)."},
+            },
+            ["startX", "startY", "endX", "endY"],
+            destructive=True,
+        ),
+    ),
+    "android_ui_input_text": (
+        "uiInputText",
+        _tool(
+            "android_ui_input_text",
+            "Set text on the currently focused editable field (or one matching resourceId/targetText) via Accessibility Service. "
+            "Refuses password fields.",
+            {
+                "text": {"type": "string", "description": "Text to enter."},
+                "resourceId": {"type": "string", "description": "Optional target view resource ID suffix."},
+                "targetText": {"type": "string", "description": "Optional target view text/description substring."},
+            },
+            ["text"],
+            destructive=True,
+        ),
+    ),
+    "android_ui_global_action": (
+        "uiGlobalAction",
+        _tool(
+            "android_ui_global_action",
+            "Perform an Android global navigation action via Accessibility Service.",
+            {
+                "action": {
+                    "type": "string",
+                    "enum": ["back", "home", "recents", "notifications", "quick_settings"],
+                    "description": "Global action to trigger.",
+                },
+            },
+            ["action"],
+            destructive=True,
+        ),
+    ),
+    "android_notifications_list": (
+        "listNotifications",
+        _tool(
+            "android_notifications_list",
+            "List active status bar notifications (requires Notification Access granted in Android Settings).",
+            {
+                "limit": {"type": "integer", "description": "Max notifications to return (default 30, max 100)."},
+            },
+            read_only=True,
+        ),
+    ),
+    "android_notification_reply": (
+        "replyNotification",
+        _tool(
+            "android_notification_reply",
+            "Send an inline RemoteInput reply to an active messaging notification by key.",
+            {
+                "key": {"type": "string", "description": "Notification key from android_notifications_list."},
+                "text": {"type": "string", "description": "Reply text to send."},
+            },
+            ["key", "text"],
+            destructive=True,
+        ),
+    ),
+    "android_notification_dismiss": (
+        "dismissNotification",
+        _tool(
+            "android_notification_dismiss",
+            "Dismiss an active notification by key.",
+            {
+                "key": {"type": "string", "description": "Notification key from android_notifications_list."},
+            },
+            ["key"],
+            destructive=True,
+        ),
+    ),
+    "android_adb_logcat": (
+        "adbLogcat",
+        _tool(
+            "android_adb_logcat",
+            "Read recent Android logcat lines over AndCode's paired Wireless Debugging ADB connection.",
+            {
+                "lines": {"type": "integer", "description": "Number of recent lines (default 100, max 500)."},
+                "filter": {"type": "string", "description": "Optional logcat filter spec, e.g. MyTag:D."},
+            },
+            read_only=True,
+        ),
+    ),
+    "android_adb_screenshot": (
+        "adbScreenshot",
+        _tool(
+            "android_adb_screenshot",
+            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/.",
+            {},
+            read_only=True,
+        ),
+    ),
+    "android_adb_install_apk": (
+        "adbInstallApk",
+        _tool(
+            "android_adb_install_apk",
+            "Install a debug APK located under /workspace/ onto this device via Wireless Debugging ADB (adb install -r).",
+            {
+                "apkPath": {"type": "string", "description": "Path to a .apk file under /workspace/."},
+            },
+            ["apkPath"],
+            destructive=True,
         ),
     ),
 }
