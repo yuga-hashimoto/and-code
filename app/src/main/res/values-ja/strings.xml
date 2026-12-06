@@ -1399,6 +1399,7 @@
     <string name="guest_browser_control_agent_active">AIが操作中</string>
     <string name="guest_browser_control_shared_idle">AIと共有中（待機中）</string>
     <string name="guest_browser_control_take_over">操作を引き継ぐ</string>
+    <string name="guest_browser_take_control">自分で操作する</string>
     <string name="guest_browser_control_manual_only">手動操作のみ</string>
     <string name="guest_browser_control_enable_agent">AI操作を許可</string>
     <string name="rate_limit_ring_cd_percent">利用上限 %1$d%%</string>

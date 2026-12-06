@@ -1405,6 +1405,7 @@
     <string name="guest_browser_control_agent_active">L\'agent est en train d\'opérer</string>
     <string name="guest_browser_control_shared_idle">Partagé avec l\'agent</string>
     <string name="guest_browser_control_take_over">Prendre le contrôle</string>
+    <string name="guest_browser_take_control">Prendre la main</string>
     <string name="guest_browser_control_manual_only">Contrôle manuel uniquement</string>
     <string name="guest_browser_control_enable_agent">Autoriser l\'agent</string>
     <string name="rate_limit_ring_cd_percent">Utilisation de l\'abonnement %1$d%%</string>

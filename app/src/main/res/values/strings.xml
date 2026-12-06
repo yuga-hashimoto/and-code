@@ -1414,6 +1414,7 @@
     <string name="guest_browser_control_agent_active">Agent is operating</string>
     <string name="guest_browser_control_shared_idle">Shared with agent</string>
     <string name="guest_browser_control_take_over">Take over</string>
+    <string name="guest_browser_take_control">Take control</string>
     <string name="guest_browser_control_manual_only">Manual control only</string>
     <string name="guest_browser_control_enable_agent">Allow agent</string>
     <string name="rate_limit_ring_cd_percent">Subscription usage %1$d%%</string>

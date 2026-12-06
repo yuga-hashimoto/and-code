@@ -531,9 +531,11 @@ TOOLS = [
     {
         "name": "browser_preview",
         "description": (
-            "Show a page as a live, interactive preview pinned inside the AndCode chat. Loopback "
-            "URLs (localhost / 127.0.0.1) are always allowed; a public https URL is allowed only "
-            "when the user has enabled 'Let the agent control the Guest Browser' in Settings."
+            "Show a page as a live, interactive inline card pinned inside the AndCode chat. "
+            "Loopback URLs (localhost / 127.0.0.1) are always allowed; a public https URL is "
+            "allowed when the user has enabled 'Let the agent control the Guest Browser' in "
+            "Settings. Prefer this over browser_show when operating pages autonomously from chat "
+            "so the user can watch the browser card alongside your progress."
         ),
         "inputSchema": {
             "type": "object",

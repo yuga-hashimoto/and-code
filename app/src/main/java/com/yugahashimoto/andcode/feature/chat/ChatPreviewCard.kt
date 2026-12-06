@@ -1,16 +1,20 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -37,7 +41,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +53,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.feature.browser.BrowserControlBar
+import com.yugahashimoto.andcode.feature.browser.BrowserControlOwner
+import com.yugahashimoto.andcode.feature.browser.BrowserHandoff
 import com.yugahashimoto.andcode.feature.browser.GuestWebContent
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.StaticAssetInterceptor
@@ -128,6 +136,21 @@ fun ChatPreviewCard(
                 }
             }
         }
+    } else if (useAgentBrowserInlineCard(target, agentControlEnabled, BrowserHandoff.controlOwner)) {
+        AgentBrowserInlineCard(
+            target = target,
+            url = currentUrl,
+            onReload = { webView?.reload() },
+            onClose = onClose,
+            onTakeControl = {
+                BrowserHandoff.takeOver()
+                onExpand(PreviewTarget.Url(currentUrl, agentControlled = true))
+            },
+            onNavigationUrlChange = { currentUrl = it },
+            onWebViewCreated = onCreated,
+            onWebViewDisposed = onDisposed,
+            modifier = modifier,
+        )
     } else {
         Surface(
             modifier = modifier.fillMaxWidth().testTag("chat-preview-card"),
@@ -142,7 +165,7 @@ fun ChatPreviewCard(
                     onExpand = {
                         when (target) {
                             is PreviewTarget.Static -> fullscreen = true
-                            is PreviewTarget.Url -> onExpand(PreviewTarget.Url(currentUrl))
+                            is PreviewTarget.Url -> onExpand(PreviewTarget.Url(currentUrl, agentControlled = target.agentControlled))
                         }
                     },
                     onReload = { webView?.reload() },
@@ -165,6 +188,116 @@ fun ChatPreviewCard(
         }
     }
 }
+
+@Composable
+private fun AgentBrowserInlineCard(
+    target: PreviewTarget,
+    url: String,
+    onReload: () -> Unit,
+    onClose: () -> Unit,
+    onTakeControl: () -> Unit,
+    onNavigationUrlChange: (String) -> Unit,
+    onWebViewCreated: (WebView?) -> Unit,
+    onWebViewDisposed: (WebView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewportShape = RoundedCornerShape(12.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("chat-preview-card"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(viewportShape)
+                        .border(
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
+                            viewportShape,
+                        ),
+            ) {
+                PreviewBody(
+                    target = target,
+                    url = url,
+                    modifier = Modifier.fillMaxSize(),
+                    agentControlEnabled = true,
+                    wideViewport = true,
+                    onNavigationUrlChange = onNavigationUrlChange,
+                    onWebViewCreated = onWebViewCreated,
+                    onWebViewDisposed = onWebViewDisposed,
+                )
+                Surface(
+                    onClick = onReload,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).size(34.dp),
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    contentColor = Color.White,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.guest_browser_reload),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onClose,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp),
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                    contentColor = Color.White,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.chat_preview_close),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    onClick = onTakeControl,
+                    modifier = Modifier.testTag("chat-preview-take-control"),
+                    shape = RoundedCornerShape(100.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Text(
+                        text = stringResource(R.string.guest_browser_take_control),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shows the compact AI-controlled inline card only while the agent owns an explicit agent-launched
+ * URL preview with agent control enabled; dev-server previews and active user/handoff states keep
+ * the toolbar and [BrowserControlBar].
+ */
+internal fun useAgentBrowserInlineCard(
+    target: PreviewTarget,
+    agentControlEnabled: Boolean,
+    controlOwner: BrowserControlOwner,
+): Boolean =
+    target is PreviewTarget.Url &&
+        target.agentControlled &&
+        agentControlEnabled &&
+        controlOwner == BrowserControlOwner.AGENT
 
 private fun initialPreviewUrl(target: PreviewTarget): String =
     when (target) {
@@ -229,6 +362,7 @@ private fun PreviewBody(
     url: String,
     modifier: Modifier,
     agentControlEnabled: Boolean,
+    wideViewport: Boolean = false,
     onNavigationUrlChange: (String) -> Unit,
     onWebViewCreated: (WebView?) -> Unit,
     onWebViewDisposed: (WebView) -> Unit,
@@ -236,35 +370,41 @@ private fun PreviewBody(
     var progress by remember(target) { mutableIntStateOf(0) }
     var unavailable by remember(target) { mutableStateOf(false) }
 
-    if (unavailable) {
-        Text(
-            text = stringResource(R.string.chat_preview_unavailable),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
-        return
-    }
-    if (progress in 1..99) {
-        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-    }
-    val interceptor =
-        remember(target) {
-            (target as? PreviewTarget.Static)?.let { StaticAssetInterceptor(File(it.rootDir), it.entry) }
+    Box(modifier = modifier) {
+        if (unavailable) {
+            Text(
+                text = stringResource(R.string.chat_preview_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
+            return@Box
         }
-    GuestWebContent(
-        url = url,
-        modifier = modifier,
-        agentControlEnabled = agentControlEnabled,
-        onWebViewCreated = onWebViewCreated,
-        onWebViewDisposed = onWebViewDisposed,
-        interceptRequest = interceptor?.let { it::intercept },
-        onProgress = { progress = it },
-        onNavigationStateChange = { pageUrl, _, _ ->
-            if (pageUrl.isNotBlank()) onNavigationUrlChange(pageUrl)
-        },
-        onUnavailable = { unavailable = true },
-    )
+        val interceptor =
+            remember(target) {
+                (target as? PreviewTarget.Static)?.let { StaticAssetInterceptor(File(it.rootDir), it.entry) }
+            }
+        GuestWebContent(
+            url = url,
+            modifier = Modifier.fillMaxSize(),
+            agentControlEnabled = agentControlEnabled,
+            wideViewport = wideViewport,
+            onWebViewCreated = onWebViewCreated,
+            onWebViewDisposed = onWebViewDisposed,
+            interceptRequest = interceptor?.let { it::intercept },
+            onProgress = { progress = it },
+            onNavigationStateChange = { pageUrl, _, _ ->
+                if (pageUrl.isNotBlank()) onNavigationUrlChange(pageUrl)
+            },
+            onUnavailable = { unavailable = true },
+        )
+        if (progress in 1..99) {
+            LinearProgressIndicator(
+                progress = { progress / 100f },
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+            )
+        }
+    }
 }
 
 /** Opens a loopback link found in an assistant message in the pinned preview. */

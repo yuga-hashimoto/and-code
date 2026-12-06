@@ -962,7 +962,13 @@ fun AndCodeApp(
                     collapseActivePreview()
                     navController.navigate(guestBrowserRoute(command.url)) { launchSingleTop = true }
                 }
-                is BrowserCommand.Preview -> showPreview(PreviewTarget.Url(command.url))
+                is BrowserCommand.Preview ->
+                    showPreview(
+                        PreviewTarget.Url(
+                            command.url,
+                            agentControlled = preferences.guestBrowserAgentControlEnabled,
+                        ),
+                    )
                 is BrowserCommand.Handoff -> {
                     // The watcher has already recorded `awaiting_user`. A handoff never navigates:
                     // `launchSingleTop` would reuse the same entry and the WebView only loads its
