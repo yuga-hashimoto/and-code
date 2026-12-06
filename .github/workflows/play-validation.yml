@@ -208,6 +208,7 @@ jobs:
           PLAY_ARM32_AVD: test
           PLAY_ARM32_SERIAL: emulator-5554
           PLAY_ARM32_BOOT_TIMEOUT_SECONDS: '2400'
+          PLAY_ARM32_FRAMEWORK_STABLE_SECONDS: '90'
           PLAY_LOADER32_ARM_APK: build/play-loader32-research/probe-arm64.apk
           PLAY_ARM32_ADB_TIMEOUT_SECONDS: '60'
         run: |

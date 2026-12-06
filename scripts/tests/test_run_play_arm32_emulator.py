@@ -24,6 +24,8 @@ if [ "$1" = devices ]; then
   exit 0
 fi
 case "$*" in
+  *"shell am get-started-user-state 0"*) printf '%s\n' "${FAKE_USER_STATE:-RUNNING_UNLOCKED}" ;;
+  *"shell pidof system_server"*) printf '%s\n' "${FAKE_FRAMEWORK_PID-123}" ;;
   *"shell pm path android"*)
     if [ "${FAKE_PACKAGE_READY:-1}" -eq 1 ]; then
       printf 'package:/system/framework/framework-res.apk\n'
@@ -720,6 +722,28 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertIn('PackageManager did not become responsive', outcome['result'].stderr)
         self.assertIn('shell pm path android', outcome['calls'])
         self.assertNotIn('status=command-exit-ok', outcome['experiment'])
+
+    def test_unlocked_guest_with_stable_framework_can_run(self):
+        outcome = self.run_launcher(
+            "printf 'booting under TCG\\n'\nsleep 30\n",
+            overrides={'PLAY_ARM32_FRAMEWORK_STABLE_SECONDS': '1'},
+        )
+        self.assertEqual(0, outcome['result'].returncode, outcome['result'].stderr)
+        self.assertIn('user_0_state=RUNNING_UNLOCKED', outcome['experiment'])
+        self.assertIn('framework_pid=123', outcome['experiment'])
+        self.assertGreaterEqual(outcome['calls'].count('shell pidof system_server'), 3)
+
+    def test_stability_gate_refuses_before_research_when_boot_state_is_uncertain(self):
+        for overrides in ({'FAKE_USER_STATE': 'RUNNING_UNLOCKING'}, {'FAKE_FRAMEWORK_PID': '123 456'}):
+            with self.subTest(overrides=overrides):
+                outcome = self.run_launcher(
+                    "printf 'booting under TCG\\n'\nsleep 30\n",
+                    overrides={**overrides, 'PLAY_ARM32_FRAMEWORK_STABLE_SECONDS': '1',
+                               'PLAY_ARM32_BOOT_TIMEOUT_SECONDS': '4'},
+                )
+                self.assertNotEqual(0, outcome['result'].returncode)
+                self.assertIn('did not stay ready', outcome['result'].stderr)
+                self.assertNotIn('status=command-exit-ok', outcome['experiment'])
 
     def test_boot_timeout_fails_with_log_and_kills_the_emulator(self):
         outcome = self.run_launcher(

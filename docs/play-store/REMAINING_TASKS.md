@@ -89,6 +89,12 @@ Do not submit the experimental Play flavor.
    ARM job selects API 30 AOSP and checks the actual guest API and 4 KB page size. It still
    requires byte verification, direct AArch32 execution and both app-UID PRoot sentinels.
    The newer image is not considered a fix until that job passes.
+   [Run 47627132376](https://github.com/yuga-hashimoto/and-code/actions/runs/47627132376)
+   also stopped at package installation: API 30 had reported boot complete while user
+   storage initialization was still running, and `system_server` subsequently exited.
+   Require user 0 to be `RUNNING_UNLOCKED` and PackageManager to stay responsive for at
+   least 90 seconds on the same framework PID before attempting installation. This only
+   changes runner readiness; the actual guest and loader checks are still mandatory.
    API 35 16 KB jobs in [run 47503223455](https://github.com/yuga-hashimoto/and-code/actions/runs/47503223455)
    and [run 47504353986](https://github.com/yuga-hashimoto/and-code/actions/runs/47504353986)
    showed guest low-memory kills and a native `system_server` crash; the crashes occurred around

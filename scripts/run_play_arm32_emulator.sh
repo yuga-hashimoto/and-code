@@ -40,6 +40,7 @@ boot_timeout="${PLAY_ARM32_BOOT_TIMEOUT_SECONDS:-2400}"
 poll_seconds="${PLAY_ARM32_POLL_SECONDS:-2}"
 adb_timeout="${PLAY_ARM32_ADB_TIMEOUT_SECONDS:-15}"
 ready_timeout="${PLAY_ARM32_READY_TIMEOUT_SECONDS:-15}"
+stable_seconds="${PLAY_ARM32_FRAMEWORK_STABLE_SECONDS:-0}"
 accel="${PLAY_LOADER32_ARM_ACCEL:-tcg}"
 
 # Bounded cleanup constants. The launcher never waits on a process that could
@@ -65,6 +66,11 @@ validate_timeout PLAY_ARM32_BOOT_TIMEOUT_SECONDS "$boot_timeout" 3600
 validate_timeout PLAY_ARM32_POLL_SECONDS "$poll_seconds" 60
 validate_timeout PLAY_ARM32_ADB_TIMEOUT_SECONDS "$adb_timeout" 60
 validate_timeout PLAY_ARM32_READY_TIMEOUT_SECONDS "$ready_timeout" 60
+if [ "$stable_seconds" != 0 ]; then
+  validate_timeout PLAY_ARM32_FRAMEWORK_STABLE_SECONDS "$stable_seconds" 300
+  [ "$stable_seconds" -lt "$boot_timeout" ] ||
+    die 'Framework stability window must be shorter than the boot timeout'
+fi
 
 [[ "$serial" =~ ^emulator-([0-9]{4})$ ]] ||
   die "PLAY_ARM32_SERIAL must match emulator-NNNN (got: ${serial:-<empty>})"
@@ -481,6 +487,26 @@ fatal_pattern='failed to initialize HVF|HV_UNSUPPORTED|Software CPU emulation|HV
 booted=0
 boot_prop_seen=0
 package_ready_polls=0
+ready_pid=''
+steady_since=0
+
+# API 30 circulated boot-completed/PackageManager responses before user 0 had
+# finished unlocking, then restarted system_server. Only a stable, unlocked
+# framework should reach the trial install on this disposable emulator.
+read_ready_framework_pid() {
+  local expected_state pid
+  if [ "$stable_seconds" -eq 0 ]; then
+    printf '%s' unchecked
+    return 0
+  fi
+  expected_state="$(python3 "$script_dir/run_with_timeout.py" "$adb_timeout" \
+    adb -s "$serial" shell am get-started-user-state 0 2>/dev/null | tr -d '\r')" || return 1
+  [ "$expected_state" = RUNNING_UNLOCKED ] || return 1
+  pid="$(python3 "$script_dir/run_with_timeout.py" "$adb_timeout" \
+    adb -s "$serial" shell pidof system_server 2>/dev/null | tr -d '\r')" || return 1
+  [[ "$pid" =~ ^[1-9][0-9]{0,7}$ ]] || return 1
+  printf '%s' "$pid"
+}
 console_owner_confirmed=0
 console_owner_pid=''
 console_owner_pgid=''
@@ -546,9 +572,15 @@ while :; do
         # Require repeated successful binder queries before mutating the fresh emulator.
         if framework_path="$(python3 "$script_dir/run_with_timeout.py" "$adb_timeout" \
             adb -s "$serial" shell pm path android 2>/dev/null | tr -d '\r')" &&
-            [ "$framework_path" = 'package:/system/framework/framework-res.apk' ]; then
+            [ "$framework_path" = 'package:/system/framework/framework-res.apk' ] &&
+            observed_pid="$(read_ready_framework_pid)"; then
+          if [ "$package_ready_polls" -eq 0 ] || [ "$observed_pid" != "$ready_pid" ]; then
+            ready_pid="$observed_pid"
+            steady_since="$SECONDS"
+            package_ready_polls=0
+          fi
           package_ready_polls=$((package_ready_polls + 1))
-          if [ "$package_ready_polls" -ge 3 ]; then
+          if [ "$package_ready_polls" -ge 3 ] && [ "$((SECONDS - steady_since))" -ge "$stable_seconds" ]; then
             booted=1
             break
           fi
@@ -565,6 +597,9 @@ while :; do
   elapsed=$(( $(date +%s) - start_epoch ))
   if [ "$elapsed" -ge "$boot_timeout" ]; then
     if [ "$boot_prop_seen" -eq 1 ]; then
+      if [ "$stable_seconds" -gt 0 ]; then
+        fail "emulator booted but user 0 and the framework did not stay ready for ${stable_seconds} second(s)"
+      fi
       fail "emulator booted but PackageManager did not become responsive within ${boot_timeout} second(s)"
     fi
     fail "emulator did not finish booting within ${boot_timeout} second(s)"
@@ -585,6 +620,11 @@ if ! group_alive; then
 fi
 record 'boot_completed=yes'
 record "package_manager_ready_polls=$package_ready_polls"
+if [ "$stable_seconds" -gt 0 ]; then
+  record 'user_0_state=RUNNING_UNLOCKED'
+  record "framework_stable_seconds=$((SECONDS - steady_since))"
+  record "framework_pid=$ready_pid"
+fi
 record "boot_elapsed_seconds=$(( $(date +%s) - start_epoch ))"
 record "hvf_request_seen=$(hvf_request_seen)"
 printf 'Emulator booted; -enable-hvf observed: %s\n' "$(hvf_request_seen)"
