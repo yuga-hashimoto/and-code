@@ -7,20 +7,20 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,6 +43,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -104,13 +106,15 @@ fun TerminalScreen(
     // Whoever types, presses a key or clears wants to see what happens next, wherever they had
     // scrolled to; only scrolling away by hand stops the view from following.
     var followOutput by remember { mutableStateOf(true) }
+    // Paint TerminalBackground edge-to-edge first, then apply the safe-drawing insets (system bars,
+    // display cutout and IME) once, so the toolbar clears the status bar and the key row + input
+    // bar track the soft keyboard in one layout pass without exposing the window background.
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(TerminalBackground)
-                .navigationBarsPadding()
-                .imePadding(),
+                .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         TerminalToolbar(
             state = state,
@@ -263,38 +267,56 @@ private fun TerminalOutput(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val cell = remember(density) { measurer.measure("M", OutputTextStyle).size }
+    val horizontalPaddingPx = with(density) { OutputPadding.toPx() } * 2
+    var gridSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val horizontalPaddingPx = with(density) { OutputPadding.toPx() } * 2
-        // The shell is told this size when it starts and whenever it changes, so what it wraps lines
-        // to matches the number of characters that fit across the screen.
-        val columns = ((constraints.maxWidth - horizontalPaddingPx) / cell.width).toInt()
-        val rows = constraints.maxHeight / cell.height
-        LaunchedEffect(columns, rows) {
-            if (columns > 0 && rows > 0) onOpen(columns, rows)
+    // The shell is told this size when it starts and whenever it changes, so what it wraps lines
+    // to matches the number of characters that fit across the screen. Using onSizeChanged instead
+    // of BoxWithConstraints avoids subcomposing the output list on every frame of the IME animation.
+    LaunchedEffect(gridSize) {
+        val (columns, rows) = gridSize ?: return@LaunchedEffect
+        onOpen(columns, rows)
+    }
+
+    // Follow the output until the reader scrolls away from the end, and again once they scroll
+    // back to it. Only a drag changes this: the viewport also shrinks when the keyboard opens, and
+    // new lines arrive below the fold before they are scrolled to, and neither of those means the
+    // reader left the end - judging by "can scroll forward" at those moments would stop following
+    // exactly when the keyboard comes up to type the next command.
+    LaunchedEffect(listState) {
+        var dragging = false
+        launch {
+            listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragging = true }
         }
-
-        // Follow the output until the reader scrolls away from the end, and again once they scroll
-        // back to it. Only a drag changes this: the viewport also shrinks when the keyboard opens, and
-        // new lines arrive below the fold before they are scrolled to, and neither of those means the
-        // reader left the end - judging by "can scroll forward" at those moments would stop following
-        // exactly when the keyboard comes up to type the next command.
-        LaunchedEffect(listState) {
-            var dragging = false
-            launch {
-                listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragging = true }
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling && dragging) {
+                dragging = false
+                onFollowOutputChange(!listState.canScrollForward)
             }
-            snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-                if (!scrolling && dragging) {
-                    dragging = false
-                    onFollowOutputChange(!listState.canScrollForward)
-                }
-            }
         }
-        LaunchedEffect(state.lines, constraints.maxHeight, followOutput) {
-            if (followOutput) listState.scrollToItem(state.lines.lastIndex)
-        }
+    }
+    LaunchedEffect(state.lines, viewportHeightPx, followOutput) {
+        if (followOutput && state.lines.isNotEmpty()) listState.scrollToItem(state.lines.lastIndex)
+    }
 
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .onSizeChanged { size ->
+                    viewportHeightPx = size.height
+                    terminalGridSize(
+                        widthPx = size.width,
+                        heightPx = size.height,
+                        horizontalPaddingPx = horizontalPaddingPx,
+                        cellWidthPx = cell.width,
+                        cellHeightPx = cell.height,
+                    )?.let { measured ->
+                        if (measured != gridSize) gridSize = measured
+                    }
+                },
+    ) {
         val cursorRow = state.cursorRow.takeIf { state.status == TerminalStatus.RUNNING }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = OutputPadding),
@@ -312,6 +334,23 @@ private fun TerminalOutput(
             }
         }
     }
+}
+
+/**
+ * Computes the terminal character grid `(columns, rows)` that fits inside a viewport of
+ * [widthPx] by [heightPx], or `null` when the viewport or cell dimensions cannot fit even one cell.
+ */
+internal fun terminalGridSize(
+    widthPx: Int,
+    heightPx: Int,
+    horizontalPaddingPx: Float,
+    cellWidthPx: Int,
+    cellHeightPx: Int,
+): Pair<Int, Int>? {
+    if (cellWidthPx <= 0 || cellHeightPx <= 0) return null
+    val columns = ((widthPx - horizontalPaddingPx) / cellWidthPx).toInt()
+    val rows = heightPx / cellHeightPx
+    return if (columns > 0 && rows > 0) columns to rows else null
 }
 
 @Composable
