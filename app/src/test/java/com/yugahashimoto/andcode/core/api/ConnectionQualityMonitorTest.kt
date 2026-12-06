@@ -60,4 +60,52 @@ class ConnectionQualityMonitorTest {
                 scope.cancel()
             }
         }
+
+    @Test
+    fun `estimates tokens from the delta's text, not one per delta`() {
+        assertEquals(0, ConnectionQualityMonitor.estimateTokens(""))
+        assertEquals(1, ConnectionQualityMonitor.estimateTokens("a"))
+        assertEquals(1, ConnectionQualityMonitor.estimateTokens("abcd"))
+        assertEquals(2, ConnectionQualityMonitor.estimateTokens("abcde"))
+        assertEquals(25, ConnectionQualityMonitor.estimateTokens("x".repeat(100)))
+        assertEquals(5, ConnectionQualityMonitor.estimateTokens("こんにちは"))
+    }
+
+    @Test
+    fun `rate counts the tokens a delta holds, so batched deltas read at the real speed`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var now = 0L
+            val monitor = ConnectionQualityMonitor(scope = scope, nanoTime = { now })
+            try {
+                // Three deltas of 200 Latin characters (50 tokens each) across one second: the
+                // window closes at 150 tokens per second, not 3 deltas per second.
+                monitor.recordStreamText("x".repeat(200))
+                now = 500_000_000L
+                monitor.recordStreamText("x".repeat(200))
+                now = 1_000_000_000L
+                monitor.recordStreamText("x".repeat(200))
+
+                assertEquals(150.0, monitor.quality.value.tokensPerSecond, 0.001)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `an empty delta is not counted`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var now = 0L
+            val monitor = ConnectionQualityMonitor(scope = scope, nanoTime = { now })
+            try {
+                monitor.recordStreamText("")
+                now = 2_000_000_000L
+                monitor.recordStreamText("")
+
+                assertEquals(0.0, monitor.quality.value.tokensPerSecond, 0.0)
+            } finally {
+                scope.cancel()
+            }
+        }
 }
