@@ -468,6 +468,7 @@ private fun AppDrawerContentPreview() {
                     WorkspaceRef("/workspace/api-server", "api-server", "/workspace/api-server"),
                 ),
             selectedWorkspacePath = "/workspace/android-code",
+            currentSessionId = "2",
             onNewChat = {},
             onSelectProject = {},
             onOpenSession = { _, _, _ -> },

@@ -1135,9 +1135,11 @@ fun AndCodeApp(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val currentRoute = backStackEntry?.destination?.route
+    // The chat on screen, or null on any other screen; the drawer tints this row.
+    val currentChatSessionId = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT }
 
-    LaunchedEffect(currentRoute, chatState.sessionId) {
-        visibleChatSessionId.value = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT }
+    LaunchedEffect(currentChatSessionId) {
+        visibleChatSessionId.value = currentChatSessionId
     }
 
     // Opening a chat and watching it finish counts as reading it.
@@ -1217,7 +1219,7 @@ fun AndCodeApp(
                             recentSessions = recentSessions,
                             workspaces = workspaceState.workspaces,
                             selectedWorkspacePath = chatState.selectedWorkspacePath,
-                            currentSessionId = chatState.sessionId?.takeIf { currentRoute == ROUTE_CHAT },
+                            currentSessionId = currentChatSessionId,
                             onNewChat = {
                                 closeDrawer()
                                 pendingSession = null
