@@ -257,7 +257,7 @@ class _PageSession:
 
 
 AGENT_CONTROL_HINT = (
-    "Open the Guest Browser first (browser_show) and turn on "
+    "Open the Guest Browser first (browser_show or browser_preview) and turn on "
     '"Let the agent control the Guest Browser" in Settings.'
 )
 
@@ -549,7 +549,7 @@ TOOLS = [
             "Hand the open Guest Browser to the user for a step only they can do (signing in with "
             "their own credentials, approving a prompt, solving a captcha). Waits until the user "
             "taps 'Hand back to agent' in the app, then returns so you can continue. Call "
-            "browser_show first. The page the user is on is left exactly as it is."
+            "browser_show or browser_preview first. The page the user is on is left exactly as it is."
         ),
         "inputSchema": {
             "type": "object",

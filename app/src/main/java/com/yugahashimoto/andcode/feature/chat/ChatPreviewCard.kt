@@ -35,15 +35,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +88,7 @@ fun ChatPreviewCard(
     var fullscreen by remember(target) { mutableStateOf(false) }
     var webView by remember(target) { mutableStateOf<WebView?>(null) }
     var currentUrl by remember(target) { mutableStateOf(initialPreviewUrl(target)) }
+    val currentAgentControlEnabled by rememberUpdatedState(agentControlEnabled)
 
     val reloadRoot =
         when (target) {
@@ -105,100 +109,140 @@ fun ChatPreviewCard(
     val onCreated: (WebView?) -> Unit = { webView = it }
     val onDisposed: (WebView) -> Unit = { disposed -> if (webView === disposed) webView = null }
 
-    if (fullscreen) {
-        Dialog(
-            onDismissRequest = { fullscreen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            Surface(modifier = Modifier.fillMaxSize().testTag("chat-preview-card")) {
-                Column(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
-                    PreviewToolbar(
-                        target = target,
-                        isFullscreen = true,
-                        onMinimize = null,
-                        onExpand = { fullscreen = false },
-                        onReload = { webView?.reload() },
-                        onClose = onClose,
-                    )
-                    BrowserControlBar(
-                        agentControlEnabled = agentControlEnabled,
-                        onEnableAgentControl = onEnableAgentControl,
-                    )
-                    PreviewBody(
-                        target = target,
-                        url = currentUrl,
-                        modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
-                        agentControlEnabled = agentControlEnabled,
-                        onNavigationUrlChange = { currentUrl = it },
-                        onWebViewCreated = onCreated,
-                        onWebViewDisposed = onDisposed,
-                    )
-                }
-            }
-        }
-    } else if (useAgentBrowserInlineCard(target, agentControlEnabled, BrowserHandoff.controlOwner)) {
-        AgentBrowserInlineCard(
-            target = target,
-            url = currentUrl,
-            onReload = { webView?.reload() },
-            onClose = onClose,
-            onTakeControl = {
-                BrowserHandoff.takeOver()
-                onExpand(PreviewTarget.Url(currentUrl, agentControlled = true))
-            },
-            onNavigationUrlChange = { currentUrl = it },
-            onWebViewCreated = onCreated,
-            onWebViewDisposed = onDisposed,
-            modifier = modifier,
-        )
-    } else {
-        Surface(
-            modifier = modifier.fillMaxWidth().testTag("chat-preview-card"),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        ) {
-            Column {
-                PreviewToolbar(
-                    target = target,
-                    isFullscreen = false,
-                    onMinimize = onMinimize,
-                    onExpand = {
-                        when (target) {
-                            is PreviewTarget.Static -> fullscreen = true
-                            is PreviewTarget.Url -> onExpand(PreviewTarget.Url(currentUrl, agentControlled = target.agentControlled))
-                        }
-                    },
-                    onReload = { webView?.reload() },
-                    onClose = onClose,
-                )
-                BrowserControlBar(
-                    agentControlEnabled = agentControlEnabled,
-                    onEnableAgentControl = onEnableAgentControl,
-                )
+    // Keep one live WebView slot across card layout switches (e.g. AGENT <-> AGENT_HANDOFF)
+    // so handoff and takeover preserve SPA, form, and sign-in state without reloading.
+    val sharedBody =
+        remember(target) {
+            movableContentOf { bodyModifier: Modifier, wideViewport: Boolean ->
                 PreviewBody(
                     target = target,
                     url = currentUrl,
-                    modifier = Modifier.fillMaxWidth().height(280.dp).clipToBounds(),
-                    agentControlEnabled = agentControlEnabled,
+                    modifier = bodyModifier,
+                    agentControlEnabled = currentAgentControlEnabled,
+                    wideViewport = wideViewport,
                     onNavigationUrlChange = { currentUrl = it },
                     onWebViewCreated = onCreated,
                     onWebViewDisposed = onDisposed,
                 )
             }
         }
+
+    if (fullscreen) {
+        FullscreenPreviewDialog(
+            target = target,
+            agentControlEnabled = agentControlEnabled,
+            onEnableAgentControl = onEnableAgentControl,
+            onDismiss = { fullscreen = false },
+            onReload = { webView?.reload() },
+            onClose = onClose,
+            body = { bodyModifier -> sharedBody(bodyModifier, false) },
+        )
+    } else if (useAgentBrowserInlineCard(target, agentControlEnabled, BrowserHandoff.controlOwner)) {
+        AgentBrowserInlineCard(
+            onReload = { webView?.reload() },
+            onClose = onClose,
+            onTakeControl = {
+                BrowserHandoff.takeOver()
+                onExpand(PreviewTarget.Url(currentUrl, agentControlled = true))
+            },
+            body = { bodyModifier -> sharedBody(bodyModifier, true) },
+            modifier = modifier,
+        )
+    } else {
+        StandardPreviewCard(
+            target = target,
+            agentControlEnabled = agentControlEnabled,
+            onEnableAgentControl = onEnableAgentControl,
+            onMinimize = onMinimize,
+            onExpand = {
+                when (target) {
+                    is PreviewTarget.Static -> fullscreen = true
+                    is PreviewTarget.Url -> onExpand(PreviewTarget.Url(currentUrl, agentControlled = target.agentControlled))
+                }
+            },
+            onReload = { webView?.reload() },
+            onClose = onClose,
+            body = { bodyModifier -> sharedBody(bodyModifier, false) },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun FullscreenPreviewDialog(
+    target: PreviewTarget,
+    agentControlEnabled: Boolean,
+    onEnableAgentControl: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    onReload: () -> Unit,
+    onClose: () -> Unit,
+    body: @Composable (Modifier) -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize().testTag("chat-preview-card")) {
+            Column(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
+                PreviewToolbar(
+                    target = target,
+                    isFullscreen = true,
+                    onMinimize = null,
+                    onExpand = onDismiss,
+                    onReload = onReload,
+                    onClose = onClose,
+                )
+                BrowserControlBar(
+                    agentControlEnabled = agentControlEnabled,
+                    onEnableAgentControl = onEnableAgentControl,
+                )
+                body(Modifier.weight(1f).fillMaxWidth().clipToBounds())
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandardPreviewCard(
+    target: PreviewTarget,
+    agentControlEnabled: Boolean,
+    onEnableAgentControl: (() -> Unit)?,
+    onMinimize: () -> Unit,
+    onExpand: () -> Unit,
+    onReload: () -> Unit,
+    onClose: () -> Unit,
+    body: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("chat-preview-card"),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+    ) {
+        Column {
+            PreviewToolbar(
+                target = target,
+                isFullscreen = false,
+                onMinimize = onMinimize,
+                onExpand = onExpand,
+                onReload = onReload,
+                onClose = onClose,
+            )
+            BrowserControlBar(
+                agentControlEnabled = agentControlEnabled,
+                onEnableAgentControl = onEnableAgentControl,
+            )
+            body(Modifier.fillMaxWidth().height(280.dp).clipToBounds())
+        }
     }
 }
 
 @Composable
 private fun AgentBrowserInlineCard(
-    target: PreviewTarget,
-    url: String,
     onReload: () -> Unit,
     onClose: () -> Unit,
     onTakeControl: () -> Unit,
-    onNavigationUrlChange: (String) -> Unit,
-    onWebViewCreated: (WebView?) -> Unit,
-    onWebViewDisposed: (WebView) -> Unit,
+    body: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewportShape = RoundedCornerShape(12.dp)
@@ -219,46 +263,25 @@ private fun AgentBrowserInlineCard(
                             viewportShape,
                         ),
             ) {
-                PreviewBody(
-                    target = target,
-                    url = url,
-                    modifier = Modifier.fillMaxSize(),
-                    agentControlEnabled = true,
-                    wideViewport = true,
-                    onNavigationUrlChange = onNavigationUrlChange,
-                    onWebViewCreated = onWebViewCreated,
-                    onWebViewDisposed = onWebViewDisposed,
-                )
-                Surface(
+                body(Modifier.fillMaxSize())
+                OverlayCircleButton(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = stringResource(R.string.guest_browser_reload),
+                    buttonSize = 34.dp,
+                    iconSize = 18.dp,
+                    containerAlpha = 0.55f,
                     onClick = onReload,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).size(34.dp),
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.55f),
-                    contentColor = Color.White,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.guest_browser_reload),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Surface(
+                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                )
+                OverlayCircleButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.chat_preview_close),
+                    buttonSize = 28.dp,
+                    iconSize = 16.dp,
+                    containerAlpha = 0.45f,
                     onClick = onClose,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp),
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    contentColor = Color.White,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.chat_preview_close),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
             }
             Spacer(Modifier.height(10.dp))
             Box(
@@ -280,6 +303,33 @@ private fun AgentBrowserInlineCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OverlayCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    buttonSize: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    containerAlpha: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(buttonSize),
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = containerAlpha),
+        contentColor = Color.White,
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(iconSize),
+            )
         }
     }
 }
