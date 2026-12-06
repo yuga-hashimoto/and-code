@@ -724,7 +724,11 @@ class AndroidControlBridge(
         dir: File,
         now: Long,
     ) {
-        for (file in dir.listFiles().orEmpty().filter { it.name.endsWith(".json") || it.name.endsWith(".json.tmp") }) {
+        if (!dir.isDirectory) return
+        val canonicalBridge = bridgeDir.canonicalFile
+        val canonicalDir = dir.canonicalFile
+        if (!canonicalDir.path.startsWith(canonicalBridge.path + File.separator)) return
+        for (file in canonicalDir.listFiles().orEmpty().filter { it.name.endsWith(".json") || it.name.endsWith(".json.tmp") }) {
             if (now - file.lastModified() > staleAfterMillis) file.delete()
         }
     }

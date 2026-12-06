@@ -100,7 +100,10 @@ class AndCodeAccessibilityService : AccessibilityService() {
                 if (clickClickableAncestor(target)) return true
                 val rect = Rect()
                 target.getBoundsInScreen(rect)
-                performTapAt(rect.exactCenterX(), rect.exactCenterY())
+                val cx = rect.exactCenterX()
+                val cy = rect.exactCenterY()
+                if (rect.isEmpty || cx < 0f || cy < 0f) return false
+                performTapAt(cx, cy)
             } finally {
                 if (target !== root) recycleCompat(target)
             }
@@ -124,7 +127,9 @@ class AndCodeAccessibilityService : AccessibilityService() {
                     root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root)
                 } ?: return false
             try {
-                if (target.isPassword) return false
+                if (target.isPassword || AndroidUiTreeSerializer.isPackageBlocked(target.packageName?.toString())) {
+                    return false
+                }
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
                 target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             } finally {
@@ -136,6 +141,7 @@ class AndCodeAccessibilityService : AccessibilityService() {
     }
 
     fun performGlobal(action: String): Boolean {
+        ensureScreenUnlocked()
         val code =
             when (action.lowercase()) {
                 "back" -> GLOBAL_ACTION_BACK
@@ -150,9 +156,13 @@ class AndCodeAccessibilityService : AccessibilityService() {
         return performGlobalAction(code)
     }
 
-    private fun ensureScreenAllowed() {
+    private fun ensureScreenUnlocked() {
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         check(keyguard?.isKeyguardLocked != true) { "UI access is blocked while the lock screen is active" }
+    }
+
+    private fun ensureScreenAllowed() {
+        ensureScreenUnlocked()
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
         recycleCompat(root)

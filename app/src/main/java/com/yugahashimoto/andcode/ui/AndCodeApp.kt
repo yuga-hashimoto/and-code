@@ -2165,6 +2165,7 @@ fun AndCodeApp(
             if (currentRoute != null &&
                 currentRoute != ROUTE_ONBOARDING &&
                 app.settings.onboardingCompleted &&
+                lastCrash == null &&
                 !showDiagnostics &&
                 !showCloneDialog
             ) {
