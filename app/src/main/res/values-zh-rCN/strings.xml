@@ -1382,6 +1382,7 @@
     <string name="guest_browser_control_agent_active">智能体正在操作</string>
     <string name="guest_browser_control_shared_idle">与智能体共享</string>
     <string name="guest_browser_control_take_over">接管操作</string>
+    <string name="guest_browser_take_control">手动操作</string>
     <string name="guest_browser_control_manual_only">仅手动操作</string>
     <string name="guest_browser_control_enable_agent">允许智能体</string>
     <string name="rate_limit_ring_cd_percent">订阅用量 %1$d%%</string>

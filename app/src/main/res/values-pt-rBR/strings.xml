@@ -1408,6 +1408,7 @@
     <string name="guest_browser_control_agent_active">O agente está operando</string>
     <string name="guest_browser_control_shared_idle">Compartilhado com o agente</string>
     <string name="guest_browser_control_take_over">Assumir o controle</string>
+    <string name="guest_browser_take_control">Controlar manualmente</string>
     <string name="guest_browser_control_manual_only">Somente controle manual</string>
     <string name="guest_browser_control_enable_agent">Permitir agente</string>
     <string name="rate_limit_ring_cd_percent">Uso da assinatura %1$d%%</string>

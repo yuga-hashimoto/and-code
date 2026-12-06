@@ -38,6 +38,7 @@ fun GuestWebContent(
     url: String,
     modifier: Modifier = Modifier,
     agentControlEnabled: Boolean = false,
+    wideViewport: Boolean = false,
     onWebViewCreated: (WebView?) -> Unit = {},
     onWebViewDisposed: ((WebView) -> Unit)? = null,
     interceptRequest: ((Uri) -> WebResourceResponse?)? = null,
@@ -82,6 +83,7 @@ fun GuestWebContent(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                     configure(
+                        wideViewport = wideViewport,
                         onProgress = { currentOnProgress(it) },
                         onNavigationStateChange = { pageUrl, canGoBack, canGoForward ->
                             currentOnStateChange(pageUrl, canGoBack, canGoForward)
@@ -97,6 +99,12 @@ fun GuestWebContent(
         update = { view ->
             if (view is WebView) {
                 WebView.setWebContentsDebuggingEnabled(agentControlEnabled)
+                if (view.settings.useWideViewPort != wideViewport) {
+                    view.settings.useWideViewPort = wideViewport
+                }
+                if (view.settings.loadWithOverviewMode != wideViewport) {
+                    view.settings.loadWithOverviewMode = wideViewport
+                }
             }
         },
     )
@@ -128,6 +136,7 @@ internal fun normalizeGuestUrl(raw: String): String {
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun WebView.configure(
+    wideViewport: Boolean,
     onProgress: (Int) -> Unit,
     onNavigationStateChange: (url: String, canGoBack: Boolean, canGoForward: Boolean) -> Unit,
     interceptRequest: ((Uri) -> WebResourceResponse?)? = null,
@@ -135,6 +144,8 @@ private fun WebView.configure(
     // Guest pages (dev servers, dashboards, tool UIs) are interactive web apps that need JS.
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
+    settings.useWideViewPort = wideViewport
+    settings.loadWithOverviewMode = wideViewport
     webChromeClient =
         object : WebChromeClient() {
             override fun onProgressChanged(

@@ -1447,6 +1447,7 @@
     <string name="guest_browser_control_agent_active">الوكيل قيد التشغيل</string>
     <string name="guest_browser_control_shared_idle">مشترك مع الوكيل</string>
     <string name="guest_browser_control_take_over">تولي التحكم</string>
+    <string name="guest_browser_take_control">التحكم يدويًا</string>
     <string name="guest_browser_control_manual_only">تحكم يدوي فقط</string>
     <string name="guest_browser_control_enable_agent">السماح للوكيل</string>
     <string name="rate_limit_ring_cd_percent">استخدام الاشتراك %1$d%%</string>
