@@ -379,6 +379,8 @@ internal fun DrawerChatRow(
     status: SessionStatus = SessionStatus.IDLE,
     hasAttention: Boolean = false,
     isActive: Boolean = false,
+    /** The chat the user is looking at right now; its row is tinted to anchor the drawer. */
+    isCurrent: Boolean = false,
     hasUnread: Boolean = false,
     isSelected: Boolean = false,
     selectionMode: Boolean = false,
@@ -405,7 +407,7 @@ internal fun DrawerChatRow(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 1.dp),
             shape = RoundedCornerShape(12.dp),
-            color = if (isActive || isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+            color = if (isCurrent || isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Row(
@@ -626,6 +628,7 @@ internal fun DrawerChatRows(
     menuActions: (DrawerRecentSession) -> DrawerChatMenuActions,
     onOpenSession: (DrawerRecentSession) -> Unit,
     onToggleSelection: (String) -> Unit,
+    currentSessionId: String? = null,
 ) {
     Column {
         sessions.forEach { session ->
@@ -636,6 +639,7 @@ internal fun DrawerChatRows(
                     status = session.status,
                     hasAttention = session.hasAttention,
                     isActive = session.isActive,
+                    isCurrent = session.id == currentSessionId,
                     hasUnread = session.hasUnread,
                     isSelected = session.id in selectedSessionIds,
                     selectionMode = selectionMode,

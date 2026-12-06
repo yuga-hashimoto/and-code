@@ -72,6 +72,8 @@ fun AppDrawerContent(
     onSetPinned: (Set<String>, Boolean) -> Unit = { _, _ -> },
     collapsedSections: Set<String> = emptySet(),
     onToggleSection: (String) -> Unit = {},
+    /** The chat on screen right now, tinted in the list; null while another screen is showing. */
+    currentSessionId: String? = null,
     /** Opens the search across every chat's messages with what was typed in the drawer's search. */
     onSearchMessages: (String) -> Unit = {},
     /** Chats waiting on an answer or finished unread, and chats running, as the inbox counts them. */
@@ -257,6 +259,7 @@ fun AppDrawerContent(
                         selectionMode = selectionMode,
                         collapsedSections = collapsedSections,
                         onToggleSection = onToggleSection,
+                        currentSessionId = currentSessionId,
                         menuActions = { session -> menuActionsFor(session) },
                         onOpenSession = { session -> onOpenSession(session.id, session.title, session.runtimeId) },
                         onToggleSelection = { id -> toggleSelection(id) },
@@ -349,6 +352,7 @@ private fun DrawerChatList(
     menuActions: (DrawerRecentSession) -> DrawerChatMenuActions,
     onOpenSession: (DrawerRecentSession) -> Unit,
     onToggleSelection: (String) -> Unit,
+    currentSessionId: String? = null,
 ) {
     if (query.isNotBlank()) {
         val results = searchResults(recentSessions, query)
@@ -366,6 +370,7 @@ private fun DrawerChatList(
                     selectedSessionIds = selectedSessionIds,
                     selectionMode = selectionMode,
                     indented = false,
+                    currentSessionId = currentSessionId,
                     onOpenSession = onOpenSession,
                     menuActions = menuActions,
                     onToggleSelection = onToggleSelection,
@@ -397,6 +402,7 @@ private fun DrawerChatList(
                 selectedSessionIds = selectedSessionIds,
                 selectionMode = selectionMode,
                 indented = false,
+                currentSessionId = currentSessionId,
                 onOpenSession = onOpenSession,
                 menuActions = menuActions,
                 onToggleSelection = onToggleSelection,
@@ -427,6 +433,7 @@ private fun DrawerChatList(
                     selectedSessionIds = selectedSessionIds,
                     selectionMode = selectionMode,
                     indented = true,
+                    currentSessionId = currentSessionId,
                     onOpenSession = onOpenSession,
                     menuActions = menuActions,
                     onToggleSelection = onToggleSelection,
@@ -461,6 +468,7 @@ private fun AppDrawerContentPreview() {
                     WorkspaceRef("/workspace/api-server", "api-server", "/workspace/api-server"),
                 ),
             selectedWorkspacePath = "/workspace/android-code",
+            currentSessionId = "2",
             onNewChat = {},
             onSelectProject = {},
             onOpenSession = { _, _, _ -> },
