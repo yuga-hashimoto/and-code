@@ -15,6 +15,13 @@ fails closed instead of falling back to inventory-only ownership. `--skip-payloa
 only the generated-payload mapping and reports it as SKIP/UNVERIFIED; it is not a PASS for the
 QEMU mapping and does not relax the deb ownership check.
 
+For a cold build, the download script tries the primary Termux repository, then a fixed
+[Termux-listed mirror](https://github.com/termux/termux-tools) if the primary package is unavailable.
+Both use HTTPS and same-host redirects only. Every archive still has to match the original SHA-256;
+a bad response or cache entry cannot substitute different package bytes. A December 6, 2026
+cold-cache run retrieved and verified all 22 locked packages without changing versions or hashes.
+This is a retrieval check, not a build of the debs from source and not an archival guarantee.
+
 The recipe commit below is a candidate snapshot whose package versions match the lock. It is
 not proof that this snapshot built the exact shipped binaries; patches, compiler, build
 environment and the actual Termux package build revision still need verification.

@@ -5,7 +5,9 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
+from urllib.error import HTTPError
+from urllib.request import Request
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('experiment', ROOT / 'scripts/prepare_play_qemu_experiment.py')
@@ -38,6 +40,39 @@ class QemuExperimentExtractionTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     experiment.prepare(lock, output)
             self.assertFalse(output.exists())
+
+    def test_missing_primary_uses_only_listed_mirror_and_pinned_hash(self):
+        payload = b'archive at the mirror'
+        entry = {'filename': 'pool/main/s/sample/sample.deb',
+                 'sha256': hashlib.sha256(payload).hexdigest()}
+        uri = experiment.BASE + entry['filename']
+        with patch.object(experiment, 'read_package', side_effect=[
+                HTTPError(uri, 404, 'not found', {}, None), payload]) as fetch:
+            self.assertEqual(payload, experiment.download_package(entry))
+        self.assertEqual([
+            call(entry['filename'], experiment.BASE),
+            call(entry['filename'], experiment.FALLBACK_BASE),
+        ], fetch.call_args_list)
+
+    def test_bad_bytes_are_not_cached_or_retried(self):
+        entry = {'filename': 'pool/main/s/sample/sample.deb', 'sha256': '0' * 64}
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(experiment, 'read_package', return_value=b'wrong') as fetch:
+                with self.assertRaisesRegex(ValueError, 'integrity failure'):
+                    experiment.download_package(entry, Path(tmp))
+            fetch.assert_called_once_with(entry['filename'], experiment.BASE)
+            self.assertEqual([], list(Path(tmp).iterdir()))
+
+    def test_mirror_redirects_remain_https_and_same_host(self):
+        request = Request(experiment.FALLBACK_BASE + 'sample.deb')
+        policy = experiment.Redirects(experiment.FALLBACK_BASE)
+        for url in (experiment.BASE + 'sample.deb', 'http://mirrors.sau.edu.cn/sample.deb',
+                    'https://mirrors.sau.edu.cn:444/sample.deb',
+                    'https://user@mirrors.sau.edu.cn/sample.deb'):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'Unexpected package redirect'):
+                policy.redirect_request(request, None, 302, '', {}, url)
+        good = 'https://mirrors.sau.edu.cn/termux/other.deb'
+        self.assertEqual(good, policy.redirect_request(request, None, 302, '', {}, good).full_url)
 
     def test_extracts_only_runtime_files_and_flattens_library_links(self):
         with tempfile.TemporaryDirectory() as tmp:

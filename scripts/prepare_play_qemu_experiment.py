@@ -12,6 +12,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -20,6 +21,9 @@ sys.path.insert(0, str(ROOT / 'runtime_tools'))
 from termux_assets import load_data_tar_bytes_from_deb  # noqa: E402
 
 BASE = 'https://packages.termux.dev/apt/termux-main/'
+# Listed by termux/termux-tools. Only try this static mirror on an unavailable
+# primary package; neither source can override the exact checked-in digest.
+FALLBACK_BASE = 'https://mirrors.sau.edu.cn/termux/apt/termux-main/'
 PREFIX = 'data/data/com.termux/files/usr/'
 NAME = re.compile(r'^[A-Za-z0-9_.+@-]+$')
 
@@ -72,12 +76,31 @@ def materialize_links(root, links):
 
 
 class Redirects(HTTPRedirectHandler):
+    def __init__(self, base):
+        self.host = urlsplit(base).hostname
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urlsplit(newurl)
-        if parsed.scheme != 'https' or parsed.hostname != 'packages.termux.dev' or parsed.username or parsed.password:
+        if (parsed.scheme != 'https' or parsed.hostname != self.host
+                or parsed.port not in (None, 443) or parsed.username or parsed.password):
             raise ValueError('Unexpected package redirect')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
+
+def read_package(name, base):
+    with build_opener(Redirects(base)).open(base + name, timeout=60) as response:
+        return response.read(128 * 1024 * 1024 + 1)
+
+
+def fetch_package_bytes(name):
+    try:
+        return read_package(name, BASE)
+    except HTTPError as error:
+        if error.code not in (404, 410, 429) and not 500 <= error.code <= 599:
+            raise
+    except (URLError, TimeoutError):
+        pass
+    return read_package(name, FALLBACK_BASE)
 
 def download_package(entry, cache=None):
     name, digest = entry['filename'], entry['sha256']
@@ -90,8 +113,7 @@ def download_package(entry, cache=None):
         data = cached.read_bytes()
         if len(data) <= 128 * 1024 * 1024 and hashlib.sha256(data).hexdigest() == digest:
             return data
-    with build_opener(Redirects()).open(BASE + name, timeout=60) as response:
-        data = response.read(128 * 1024 * 1024 + 1)
+    data = fetch_package_bytes(name)
     if len(data) > 128 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError('Package integrity failure')
     if cached:
