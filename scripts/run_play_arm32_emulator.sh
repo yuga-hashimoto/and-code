@@ -269,7 +269,8 @@ emulator_args=(
   -avd "$avd"
   -cores 2
   -no-window
-  -gpu swiftshader_indirect
+  # Use the supported SwiftShader mode instead of the deprecated indirect path.
+  -gpu swiftshader
   -no-audio
   -no-boot-anim
   -memory 4096
@@ -277,6 +278,7 @@ emulator_args=(
   -accel off
   -feature -HVF
   -no-metrics
+  -show-kernel
   -verbose
 )
 emulator_argv="$(printf '%q ' "$emulator" "${emulator_args[@]}")"
@@ -285,10 +287,10 @@ emulator_argv="$(printf '%q ' "$emulator" "${emulator_args[@]}")"
 # checks in run_play_proot_loader32_arm_research.sh remain the only proof that
 # an AArch32 guest actually executed and that both loaders ran.
 {
-  printf 'experiment=disable-hvf-feature-under-software-tcg\n'
+  printf 'experiment=direct-swiftshader-under-software-tcg\n'
   printf 'status=started\n'
   printf 'unverified=true\n'
-  printf 'candidate=%s\n' '-feature -HVF'
+  printf 'candidate=%s\n' '-gpu swiftshader; kernel console enabled'
   printf 'hvf_suppression=not-proven\n'
   printf 'tcg_opt_in=%s\n' "${ANDROID_I_WANT_MY_TCG:-<unset>}"
   printf 'requested_accel=%s\n' "$accel"
@@ -307,10 +309,10 @@ emulator_argv="$(printf '%q ' "$emulator" "${emulator_args[@]}")"
   printf 'isolation_assumption=%s\n' 'dedicated-ci-runner'
   printf 'residual_toctou=%s\n' 'owner-check-not-atomic-with-adb-or-research'
   printf 'hypothesis=%s\n' \
-    'Disabling the HVF feature under -accel off prevents the arm64-v8a path from adding -enable-hvf so QEMU can use TCG; not yet observed in CI.'
+    'Compare framework readiness using supported SwiftShader under the same TCG and guest profile; the prior boot timeout does not identify the graphics backend as the cause.'
 } > "$experiment"
 
-printf 'Starting unverified TCG/HVF experiment: %s\n' "$emulator_argv"
+printf 'Starting unverified ARM32 boot experiment: %s\n' "$emulator_argv"
 printf 'Experiment record: %s\n' "$experiment"
 
 record() {

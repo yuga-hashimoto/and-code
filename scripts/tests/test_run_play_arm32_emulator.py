@@ -415,16 +415,16 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
             return
         self.fail(f'process {pid} survived the watchdog cleanup')
 
-    def test_boots_with_explicit_tcg_and_records_unverified_hvf_experiment(self):
+    def test_boots_with_explicit_tcg_and_records_unverified_graphics_experiment(self):
         outcome = self.run_launcher(
             "printf 'emulator: starting\\n'\nsleep 30\n")
         result = outcome['result']
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
             ['-port', '5554', '-avd', 'test', '-cores', '2', '-no-window',
-             '-gpu', 'swiftshader_indirect', '-no-audio', '-no-boot-anim',
+             '-gpu', 'swiftshader', '-no-audio', '-no-boot-anim',
              '-memory', '4096', '-no-snapshot', '-accel', 'off',
-             '-feature', '-HVF', '-no-metrics', '-verbose'],
+             '-feature', '-HVF', '-no-metrics', '-show-kernel', '-verbose'],
             outcome['args'])
         self.assertEqual('emulator-5554', outcome['marker'])
         self.assertIn('startup_process_group=confirmed', outcome['experiment'])
@@ -438,7 +438,8 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertIn('console_owner_verified_at=immediately before the research command',
                       outcome['experiment'])
         self.assertIn('unverified=true', outcome['experiment'])
-        self.assertIn('candidate=-feature -HVF', outcome['experiment'])
+        self.assertIn('candidate=-gpu swiftshader; kernel console enabled',
+                      outcome['experiment'])
         self.assertIn('hvf_suppression=not-proven', outcome['experiment'])
         self.assertIn('aarch32_prerequisite=required', outcome['experiment'])
         self.assertIn('loader_comparison=required', outcome['experiment'])
