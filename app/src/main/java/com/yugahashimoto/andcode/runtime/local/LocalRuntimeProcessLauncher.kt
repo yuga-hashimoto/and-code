@@ -49,9 +49,10 @@ class LocalRuntimeProcessLauncher(
         // A server left over from an earlier app process still holds the port and the previous
         // secret. Stop it (and only it) so the new process can bind, then rotate the secret: a
         // value that leaked to whatever answered on this port while our server was down must not
-        // work against the server we are about to start.
+        // work against the server we are about to start. Clients keep getting the old value until
+        // the new server is listening, so the new one is never sent to a port someone else holds.
         stopResidualOpenCodeServers(port)
-        val serverPassword = LocalServerAuth.rotate(runtimeDirectory)
+        val serverPassword = LocalServerAuth.beginRotation(runtimeDirectory)
         val rootfs = runtime.rootfs
         val suite = runtime.commandSuite
         val logs = File(runtimeDirectory, "logs").apply { mkdirs() }
@@ -89,7 +90,13 @@ class LocalRuntimeProcessLauncher(
                 ),
             )
         }
-        val started = builder.start()
+        val started =
+            try {
+                builder.start()
+            } catch (error: Throwable) {
+                LocalServerAuth.abortRotation(runtimeDirectory)
+                throw error
+            }
         process = started
         startedAtMillis = nowMillis()
         generation++
@@ -98,9 +105,11 @@ class LocalRuntimeProcessLauncher(
         val startedAt = startedAtMillis!!
         return try {
             waitUntilReady(started, port, logFile)
+            LocalServerAuth.commitRotation(runtimeDirectory, serverPassword)
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
+            LocalServerAuth.abortRotation(runtimeDirectory)
             process = null
             startedAtMillis = null
             throw error

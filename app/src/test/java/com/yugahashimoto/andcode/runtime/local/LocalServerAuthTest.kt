@@ -34,25 +34,43 @@ class LocalServerAuthTest {
     }
 
     @Test
-    fun `rotate replaces the secret and later reads return the new value`() {
+    fun `a staged secret stays hidden until the rotation is committed`() {
         val runtime = temporaryFolder.newFolder("runtime")
         val original = LocalServerAuth.password(runtime)
 
-        val rotated = LocalServerAuth.rotate(runtime)
+        val staged = LocalServerAuth.beginRotation(runtime)
 
-        assertNotEquals(original, rotated)
-        assertEquals(rotated, LocalServerAuth.password(runtime))
-        assertEquals(rotated, File(runtime, "server-password").readText().trim())
-        assertFalse(File(runtime, "server-password.tmp").exists())
+        assertNotEquals(original, staged)
+        assertEquals(original, LocalServerAuth.password(runtime))
+
+        LocalServerAuth.commitRotation(runtime, staged)
+
+        assertEquals(staged, LocalServerAuth.password(runtime))
+        assertEquals(staged, File(runtime, "server-password").readText().trim())
+        assertFalse(File(runtime, "server-password.pending").exists())
     }
 
     @Test
-    fun `rotate works before any secret exists`() {
-        val runtime = File(temporaryFolder.root, "not-yet-created")
+    fun `an aborted rotation keeps the published secret`() {
+        val runtime = temporaryFolder.newFolder("runtime")
+        val original = LocalServerAuth.password(runtime)
 
-        val rotated = LocalServerAuth.rotate(runtime)
+        LocalServerAuth.beginRotation(runtime)
+        LocalServerAuth.abortRotation(runtime)
 
-        assertTrue(rotated.isNotBlank())
-        assertEquals(rotated, LocalServerAuth.password(runtime))
+        assertEquals(original, LocalServerAuth.password(runtime))
+        assertFalse(File(runtime, "server-password.pending").exists())
+    }
+
+    @Test
+    fun `a secret staged by a process that died is adopted`() {
+        val runtime = temporaryFolder.newFolder("runtime")
+        LocalServerAuth.password(runtime)
+        // What an earlier app process leaves behind when it dies while its server is starting.
+        File(runtime, "server-password.pending").writeText("staged-by-dead-process")
+
+        assertEquals("staged-by-dead-process", LocalServerAuth.password(runtime))
+        assertEquals("staged-by-dead-process", File(runtime, "server-password").readText().trim())
+        assertFalse(File(runtime, "server-password.pending").exists())
     }
 }
