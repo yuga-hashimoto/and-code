@@ -24,6 +24,9 @@ if [ "$1" = devices ]; then
   exit 0
 fi
 case "$*" in
+  *"logcat -d -t 3000"*)
+    printf 'partial diagnostic\n'
+    exit "${FAKE_BOOT_LOGCAT_STATUS:-0}" ;;
   *"shell am get-started-user-state 0"*) printf '%s\n' "${FAKE_USER_STATE:-RUNNING_UNLOCKED}" ;;
   *"shell pidof system_server"*) printf '%s\n' "${FAKE_FRAMEWORK_PID-123}" ;;
   *"shell pm path android"*)
@@ -758,8 +761,37 @@ class Arm32EmulatorWatchdogTest(unittest.TestCase):
         self.assertIn('booting under TCG', result.stderr)
         self.assertIsNone(outcome['marker'])
         self.assertIn('failure=emulator did not finish booting', outcome['experiment'])
+        self.assertIn('boot_prop_seen=0', outcome['experiment'])
+        self.assertIn('boot_logcat_exit=0', outcome['experiment'])
+        self.assertIn('-s emulator-5554 logcat -d -t 3000', outcome['calls'])
         for pid in outcome['pids']:
             self.assert_process_gone(pid)
+
+    def test_boot_logcat_timeout_keeps_boot_failure(self):
+        outcome = self.run_launcher(
+            "printf 'booting under TCG\n'\nsleep 30\n",
+            overrides={
+                'FAKE_BOOT_LOGCAT_STATUS': '124',
+                'FAKE_PACKAGE_READY': '0',
+                'PLAY_ARM32_BOOT_TIMEOUT_SECONDS': '4',
+            },
+        )
+        self.assertNotEqual(0, outcome['result'].returncode)
+        self.assertIn('PackageManager did not become responsive', outcome['result'].stderr)
+        self.assertIn('boot_prop_seen=1', outcome['experiment'])
+        self.assertIn('boot_logcat_exit=124', outcome['experiment'])
+        self.assertIsNone(outcome['marker'])
+
+    def test_boot_timeout_does_not_read_logcat_after_console_owner_switches(self):
+        outcome = self.run_launcher(
+            "printf 'booting under TCG\n'\nsleep 30\n",
+            overrides={'FAKE_PACKAGE_READY': '0', 'PLAY_ARM32_BOOT_TIMEOUT_SECONDS': '4'},
+            owner_takeover_after_boot=True,
+        )
+        self.assertNotEqual(0, outcome['result'].returncode)
+        self.assertNotIn('logcat', outcome['calls'])
+        self.assertIn('boot_logcat=skipped-unverified-owner', outcome['experiment'])
+        self.assertIsNone(outcome['marker'])
 
     def test_forked_emulator_is_not_mistaken_for_an_immediate_exit(self):
         # The fake launcher exits after forking qemu. The forked child, not the

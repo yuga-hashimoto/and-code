@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Research only. Boot the disposable API 28 arm64 emulator under explicit,
+# Research only. Boot the disposable arm64 emulator under explicit,
 # unverified software TCG with the unverified `-feature -HVF` suppression
 # candidate, fail closed as soon as the emulator exits or reports an unusable
 # accelerator, and run the ARM32 guest/loader research command only after
@@ -509,6 +509,22 @@ read_ready_framework_pid() {
   [[ "$pid" =~ ^[1-9][0-9]{0,7}$ ]] || return 1
   printf '%s' "$pid"
 }
+# At the boot deadline, snapshot recent guest logs before terminating our own
+# emulator. Never let a stuck transport delay the job without bound or use adb
+# when the serial's console cannot still be tied to our fresh process group.
+capture_boot_timeout() {
+  local owner status=0
+  if [ "$console_owner_confirmed" -ne 1 ] ||
+      ! owner="$(console_listener_state)" || [[ "$owner" != owned:* ]]; then
+    record 'boot_logcat=skipped-unverified-owner'
+    return 0
+  fi
+  python3 "$script_dir/run_with_timeout.py" "$adb_timeout" \
+    adb -s "$serial" logcat -d -t 3000 -b main -b system -b crash \
+    > "$result_dir/loader32-arm-emulator-boot-logcat.txt" 2>&1 || status=$?
+  record "boot_logcat_exit=$status"
+}
+
 console_owner_confirmed=0
 console_owner_pid=''
 console_owner_pgid=''
@@ -598,6 +614,9 @@ while :; do
   fi
   elapsed=$(( $(date +%s) - start_epoch ))
   if [ "$elapsed" -ge "$boot_timeout" ]; then
+    record "boot_prop_seen=$boot_prop_seen"
+    record "last_package_ready_polls=$package_ready_polls"
+    capture_boot_timeout
     if [ "$boot_prop_seen" -eq 1 ]; then
       if [ "$stable_seconds" -gt 0 ]; then
         fail "emulator booted but user 0 and the framework did not stay ready for ${stable_seconds} second(s)"

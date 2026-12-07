@@ -227,6 +227,7 @@ jobs:
           path: |
             ${{ runner.temp }}/loader32-arm-emulator.log
             ${{ runner.temp }}/loader32-arm-emulator-experiment.txt
+            ${{ runner.temp }}/loader32-arm-emulator-boot-logcat.txt
             ${{ runner.temp }}/loader32-arm-research-logcat.txt
             ${{ runner.temp }}/loader32-arm-research.txt
             ${{ runner.temp }}/loader32-arm-install.txt
