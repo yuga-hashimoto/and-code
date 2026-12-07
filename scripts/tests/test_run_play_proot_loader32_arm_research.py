@@ -152,10 +152,14 @@ class LoaderArmResearchTest(unittest.TestCase):
                     'lib/arm64-v8a/libopencode_android_proot_loader32.so',
                     packaged if packaged is not None else shipped_path.read_bytes())
             calls = temporary / 'calls'
-            env = os.environ.copy()
+            # The same suite also runs inside a CI job configured for a real
+            # emulator. Keep those probe settings out of this mock fixture.
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith('PLAY_LOADER32_ARM_')}
             env.update(
                 PATH=str(temporary) + os.pathsep + env['PATH'],
                 RUNNER_TEMP=str(temporary),
+                FAKE_API='30',
                 FAKE_CALLS=str(calls),
                 FAKE_INSTALLED_FILE=str(temporary / 'installed'),
                 FAKE_SHIPPED=str(shipped_path),
@@ -195,9 +199,12 @@ class LoaderArmResearchTest(unittest.TestCase):
         self.assert_refused_before_install(PLAY_LOADER32_ARM_EXPECTED_API='not-a-level')
 
     def test_records_pinned_api_in_successful_probe(self):
-        result, _, diagnostics = self.run_probe(PLAY_LOADER32_ARM_EXPECTED_API='30')
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn('api=30', diagnostics['loader32-arm-research.txt'])
+        for api in ('29', '30'):
+            with self.subTest(api=api):
+                result, _, diagnostics = self.run_probe(
+                    PLAY_LOADER32_ARM_EXPECTED_API=api, FAKE_API=api)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f'api={api}', diagnostics['loader32-arm-research.txt'])
 
     def test_compares_both_loaders_with_lib_arm64_and_cleans_generated_directory(self):
         result, calls, diagnostics = self.run_probe()
