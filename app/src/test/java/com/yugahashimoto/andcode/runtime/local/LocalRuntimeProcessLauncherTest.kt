@@ -500,6 +500,52 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
+    fun `finds only the residual opencode server on the runtime port`() {
+        val procRoot = temporaryFolder.newFolder("proc")
+        val runtimeDirectory = File("/data/user/0/com.yugahashimoto.andcode/files/runtime")
+        val proot = EmbeddedCommandSuite.PROOT_LIBRARY_NAME
+        val rootfs = runtimeDirectory.resolve("environment/rootfs").path
+
+        fun process(
+            pid: Int,
+            vararg arguments: String,
+        ) {
+            procRoot.resolve("$pid/cmdline").apply {
+                parentFile.mkdirs()
+                writeText(arguments.joinToString("\u0000", postfix = "\u0000"))
+            }
+        }
+        // The server the launcher builds, on the runtime port.
+        process(
+            100,
+            proot,
+            "-r",
+            rootfs,
+            "-w",
+            "/workspace",
+            "/usr/local/bin/opencode",
+            "serve",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "4097",
+        )
+        // Same server command on another port.
+        process(101, proot, "-r", rootfs, "/usr/local/bin/opencode", "serve", "--port", "40970")
+        // A terminal or agent session in the same sandbox.
+        process(102, proot, "-r", rootfs, "/bin/bash", "-l")
+        // Something that only mentions opencode serve, outside the sandbox.
+        process(103, "/usr/local/bin/opencode", "serve", "--port", "4097")
+        // The guest process under PRoot, which has no runtime marker of its own.
+        process(104, "/usr/local/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4097")
+
+        assertEquals(
+            listOf(100L),
+            findResidualOpenCodeServerPids(runtimeDirectory, 4097, procRoot),
+        )
+    }
+
+    @Test
     fun `exit record starts null and restart count starts at zero`() {
         val launcher =
             LocalRuntimeProcessLauncher(

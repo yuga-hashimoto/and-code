@@ -11,9 +11,12 @@ import java.security.SecureRandom
  * That would let another app drive sessions, run shell commands inside the sandbox, and read the
  * credentials exported into the runtime's environment.
  *
- * The secret is persisted in the app-private runtime directory rather than generated per launch, so
- * the server (which can outlive our process and is restarted on boot) and this client keep agreeing
- * on it. App-private storage is unreadable by other apps, so the value never leaves the device.
+ * The secret is persisted in the app-private runtime directory, so a server that outlives our process
+ * and this client keep agreeing on it. App-private storage is unreadable by other apps.
+ *
+ * The client sends the secret to whatever listens on the loopback port, and while our server is down
+ * another app can bind that port and receive it. So the launcher calls [rotate] every time it spawns
+ * a server: a value captured that way never works against the server that starts afterwards.
  */
 object LocalServerAuth {
     /** Matches OpenCode's default basic-auth username. */
@@ -40,6 +43,25 @@ object LocalServerAuth {
             }
         }
     }
+
+    /**
+     * Replaces the secret with a fresh one and returns it. Called right before a new server process
+     * is spawned. The file is replaced atomically so a concurrent [password] read sees either the
+     * old or the new value, never a partial one.
+     */
+    fun rotate(runtimeDirectory: File): String =
+        synchronized(this) {
+            val secret = generate()
+            runtimeDirectory.mkdirs()
+            val target = File(runtimeDirectory, FILE_NAME)
+            val staging = File(runtimeDirectory, "$FILE_NAME.tmp")
+            staging.writeText(secret)
+            if (!staging.renameTo(target)) {
+                staging.delete()
+                target.writeText(secret)
+            }
+            secret
+        }
 
     private fun read(file: File): String? =
         runCatching { file.takeIf(File::isFile)?.readText()?.trim() }
