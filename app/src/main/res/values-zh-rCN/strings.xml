@@ -1481,6 +1481,14 @@
     <string name="android_notification_listener_label">AndCode 智能体通知访问</string>
     <string name="android_accessibility_settings_row">Android 无障碍设置（界面控制）</string>
     <string name="android_notification_access_settings_row">Android 通知访问权限设置</string>
+    <string name="android_control_status_granted">已允许</string>
+    <string name="android_control_status_not_granted">未允许</string>
+    <string name="android_control_status_connected">已连接</string>
+    <string name="android_control_status_disconnected">未连接</string>
+    <string name="android_adb_settings_row">无线调试（ADB）</string>
+    <string name="android_control_setup_title">设置 Android 设备控制</string>
+    <string name="android_control_setup_description">由于 Android 的限制，应用无法自动授予这些权限。点按任一项目可打开对应的设置页面；允许后智能体即可操作界面和通知，Android 11 及以上还可使用无线 ADB。之后可随时在设置中更改。</string>
+    <string name="android_control_setup_close">关闭</string>
     <string name="mcp_opt_in_enable">开启</string>
     <string name="mcp_opt_in_keep_off">保持关闭</string>
     <string name="mcp_opt_in_android_title">是否启用 Android 设备控制 MCP？</string>

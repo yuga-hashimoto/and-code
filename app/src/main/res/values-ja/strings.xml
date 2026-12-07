@@ -1501,6 +1501,14 @@
     <string name="codex_collab_action_fallback">サブエージェント操作</string>
     <string name="android_accessibility_settings_row">Android ユーザー補助設定（画面操作）</string>
     <string name="android_notification_access_settings_row">Android 通知アクセス設定</string>
+    <string name="android_control_status_granted">許可済み</string>
+    <string name="android_control_status_not_granted">未許可</string>
+    <string name="android_control_status_connected">接続済み</string>
+    <string name="android_control_status_disconnected">未接続</string>
+    <string name="android_adb_settings_row">ワイヤレスデバッグ（ADB）</string>
+    <string name="android_control_setup_title">Android 端末操作のセットアップ</string>
+    <string name="android_control_setup_description">Android の仕様上、権限はアプリから自動では付与できません。項目をタップすると該当の設定画面が開きます。許可すると、エージェントが画面操作・通知（Android 11 以降はワイヤレスADBも）を利用できるようになります。設定からいつでも変更できます。</string>
+    <string name="android_control_setup_close">閉じる</string>
     <string name="mcp_opt_in_enable">オンにする</string>
     <string name="mcp_opt_in_keep_off">オフのまま</string>
     <string name="mcp_opt_in_android_title">Android 端末操作 MCP を有効にしますか？</string>

@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.settings
 
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.AppTheme
@@ -399,19 +401,67 @@ fun SettingsScreenV2(
                     onCheckedChange = onToggleAndroidDeviceControl,
                 )
                 if (androidDeviceControlEnabled) {
+                    val androidControlStatus = rememberAndroidControlStatus()
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Default.Build,
                         title = stringResource(R.string.android_accessibility_settings_row),
+                        trailing = {
+                            StatusPill(
+                                text =
+                                    stringResource(
+                                        if (androidControlStatus.accessibilityGranted) {
+                                            R.string.android_control_status_granted
+                                        } else {
+                                            R.string.android_control_status_not_granted
+                                        },
+                                    ),
+                                active = androidControlStatus.accessibilityGranted,
+                            )
+                        },
                         onClick = onOpenAndroidAccessibilitySettings,
                     )
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Default.Notifications,
                         title = stringResource(R.string.android_notification_access_settings_row),
+                        trailing = {
+                            StatusPill(
+                                text =
+                                    stringResource(
+                                        if (androidControlStatus.notificationAccessGranted) {
+                                            R.string.android_control_status_granted
+                                        } else {
+                                            R.string.android_control_status_not_granted
+                                        },
+                                    ),
+                                active = androidControlStatus.notificationAccessGranted,
+                            )
+                        },
                         onClick = onOpenAndroidNotificationAccessSettings,
                     )
                     SettingsDivider()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        SettingsRow(
+                            icon = Icons.Default.Terminal,
+                            title = stringResource(R.string.android_adb_settings_row),
+                            trailing = {
+                                StatusPill(
+                                    text =
+                                        stringResource(
+                                            if (androidControlStatus.adbConnected) {
+                                                R.string.android_control_status_connected
+                                            } else {
+                                                R.string.android_control_status_disconnected
+                                            },
+                                        ),
+                                    active = androidControlStatus.adbConnected,
+                                )
+                            },
+                            onClick = onOpenLocalRuntime,
+                        )
+                        SettingsDivider()
+                    }
                     SettingsToggleRow(
                         icon = Icons.Default.Build,
                         title = stringResource(R.string.android_apk_install_title),
@@ -987,7 +1037,7 @@ internal object SettingsRowDefaults {
 }
 
 @Composable
-private fun StatusPill(
+internal fun StatusPill(
     text: String,
     active: Boolean,
 ) {
