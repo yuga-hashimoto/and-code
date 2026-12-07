@@ -815,93 +815,93 @@
     <string name="subagent_return_to_parent">Вернуться к основному агенту: %1$s</string>
     <string name="subagent_parent_untitled">Основная сессия</string>
     <!-- Content descriptions -->
-    <string name="cd_folder">Folder</string>
-    <string name="cd_expand_dropdown">Expand dropdown</string>
-    <string name="cd_expand_collapse">Expand or collapse</string>
-    <string name="cd_search">Search</string>
+    <string name="cd_folder">Папка</string>
+    <string name="cd_expand_dropdown">Раскрыть список</string>
+    <string name="cd_expand_collapse">Развернуть или свернуть</string>
+    <string name="cd_search">Поиск</string>
     <string name="cd_app_logo">AndCode</string>
-    <string name="cd_permission">Permission</string>
-    <string name="cd_runtime_type">Runtime type</string>
-    <string name="cd_setting">Setting</string>
-    <string name="cd_server_url">Server URL</string>
-    <string name="cd_password">Password</string>
-    <string name="cd_test_connection">Test connection</string>
-    <string name="cd_scan_qr">Scan QR code</string>
-    <string name="cd_lan_discovery">Discover on LAN</string>
-    <string name="cd_clear_search">Clear search</string>
-    <string name="cd_repair">Repair</string>
-    <string name="cd_session">Session</string>
-    <string name="cd_attachment">Attachment</string>
-    <string name="cd_image_preview">Image preview</string>
-    <string name="cd_close_image">Close image</string>
-    <string name="cd_download_image">Download image</string>
+    <string name="cd_permission">Разрешение</string>
+    <string name="cd_runtime_type">Тип среды</string>
+    <string name="cd_setting">Настройка</string>
+    <string name="cd_server_url">URL сервера</string>
+    <string name="cd_password">Пароль</string>
+    <string name="cd_test_connection">Проверить подключение</string>
+    <string name="cd_scan_qr">Сканировать QR-код</string>
+    <string name="cd_lan_discovery">Поиск в локальной сети</string>
+    <string name="cd_clear_search">Очистить поиск</string>
+    <string name="cd_repair">Восстановить</string>
+    <string name="cd_session">Сессия</string>
+    <string name="cd_attachment">Вложение</string>
+    <string name="cd_image_preview">Предпросмотр изображения</string>
+    <string name="cd_close_image">Закрыть изображение</string>
+    <string name="cd_download_image">Скачать изображение</string>
     <string name="image_loading">Loading image...</string>
-    <string name="image_load_failed">Could not load image</string>
-    <string name="image_saved">Image saved to Pictures/AndCode</string>
-    <string name="image_save_failed">Could not save image</string>
-    <string name="cd_reasoning">Reasoning</string>
-    <string name="cd_tool">Tool</string>
-    <string name="cd_file_changes">File changes</string>
-    <string name="cd_setup">Setup</string>
-    <string name="cd_start">Start</string>
-    <string name="cd_stop">Stop</string>
-    <string name="cd_diagnostics">Diagnostics</string>
-    <string name="cd_connection_error">Connection error</string>
-    <string name="cd_import_folder">Import folder</string>
-    <string name="cd_clone_github">Clone from GitHub</string>
-    <string name="cd_scroll_to_bottom">Scroll to bottom</string>
-    <string name="cd_attached_image">Attached image</string>
-    <string name="cd_remove_image">Remove image</string>
-    <string name="cd_attach_file">Attach file</string>
-    <string name="cd_camera">Camera</string>
-    <string name="cd_gallery">Gallery</string>
-    <string name="cd_thinking">Thinking</string>
+    <string name="image_load_failed">Не удалось загрузить изображение</string>
+    <string name="image_saved">Изображение сохранено в Pictures/AndCode</string>
+    <string name="image_save_failed">Не удалось сохранить изображение</string>
+    <string name="cd_reasoning">Рассуждение</string>
+    <string name="cd_tool">Инструмент</string>
+    <string name="cd_file_changes">Изменения файлов</string>
+    <string name="cd_setup">Настройка</string>
+    <string name="cd_start">Запустить</string>
+    <string name="cd_stop">Остановить</string>
+    <string name="cd_diagnostics">Диагностика</string>
+    <string name="cd_connection_error">Ошибка подключения</string>
+    <string name="cd_import_folder">Импортировать папку</string>
+    <string name="cd_clone_github">Клонировать с GitHub</string>
+    <string name="cd_scroll_to_bottom">Прокрутить вниз</string>
+    <string name="cd_attached_image">Прикреплённое изображение</string>
+    <string name="cd_remove_image">Удалить изображение</string>
+    <string name="cd_attach_file">Прикрепить файл</string>
+    <string name="cd_camera">Камера</string>
+    <string name="cd_gallery">Галерея</string>
+    <string name="cd_thinking">Размышление</string>
     <string name="cd_fast_mode">Быстрый режим</string>
     <string name="cd_system_prompt">Системный промпт</string>
-    <string name="cd_updating">Updating</string>
-    <string name="cd_operation_result">Operation result</string>
-    <string name="cd_check_update">Check for update</string>
-    <string name="cd_up_to_date">Up to date</string>
-    <string name="cd_update">Update</string>
-    <string name="cd_rollback">Rollback</string>
-    <string name="cd_tool_status">Tool status</string>
-    <string name="cd_delete_runtime">Delete runtime</string>
-    <string name="cd_workspace">Workspace</string>
-    <string name="cd_navigate">Navigate</string>
-    <string name="cd_cancel">Cancel</string>
-    <string name="cd_accept">Accept</string>
-    <string name="cd_send">Send</string>
-    <string name="cd_task_status">Task status</string>
-    <string name="cd_disconnect">Disconnect</string>
-    <string name="cd_connect">Connect</string>
-    <string name="cd_favorite">Toggle favorite</string>
-    <string name="cd_microphone">Microphone</string>
-    <string name="cd_file_type">File</string>
-    <string name="cd_repository">Repository</string>
-    <string name="cd_settings_section">Settings section</string>
-    <string name="cd_toggle_password">Toggle password visibility</string>
-    <string name="cd_info">Info</string>
-    <string name="cd_add_project">Add project</string>
-    <string name="cd_file">File</string>
-    <string name="cd_code_match">Code match</string>
+    <string name="cd_updating">Обновление</string>
+    <string name="cd_operation_result">Результат операции</string>
+    <string name="cd_check_update">Проверить обновления</string>
+    <string name="cd_up_to_date">Актуальная версия</string>
+    <string name="cd_update">Обновить</string>
+    <string name="cd_rollback">Откатить</string>
+    <string name="cd_tool_status">Статус инструмента</string>
+    <string name="cd_delete_runtime">Удалить среду</string>
+    <string name="cd_workspace">Рабочая область</string>
+    <string name="cd_navigate">Перейти</string>
+    <string name="cd_cancel">Отмена</string>
+    <string name="cd_accept">Принять</string>
+    <string name="cd_send">Отправить</string>
+    <string name="cd_task_status">Статус задачи</string>
+    <string name="cd_disconnect">Отключить</string>
+    <string name="cd_connect">Подключить</string>
+    <string name="cd_favorite">Добавить или убрать из избранного</string>
+    <string name="cd_microphone">Микрофон</string>
+    <string name="cd_file_type">Файл</string>
+    <string name="cd_repository">Репозиторий</string>
+    <string name="cd_settings_section">Раздел настроек</string>
+    <string name="cd_toggle_password">Показать или скрыть пароль</string>
+    <string name="cd_info">Информация</string>
+    <string name="cd_add_project">Добавить проект</string>
+    <string name="cd_file">Файл</string>
+    <string name="cd_code_match">Совпадение в коде</string>
     <string name="cd_git">Git</string>
-    <string name="cd_current_branch">Current branch</string>
-    <string name="cd_new_branch">New branch</string>
-    <string name="cd_step_completed">Step completed</string>
-    <string name="cd_error">Error</string>
-    <string name="cd_runtime_ready">Runtime ready</string>
-    <string name="cd_workspaces">Workspaces</string>
-    <string name="cd_terminal">Terminal</string>
-    <string name="cd_add_tab">Add tab</string>
-    <string name="cd_back">Back</string>
-    <string name="cd_toggle_wrap">Toggle wrap</string>
-    <string name="cd_next_match">Next match</string>
-    <string name="cd_clear_terminal">Clear terminal</string>
-    <string name="cd_send_command">Send command</string>
-    <string name="cd_delete">Delete</string>
+    <string name="cd_current_branch">Текущая ветка</string>
+    <string name="cd_new_branch">Новая ветка</string>
+    <string name="cd_step_completed">Шаг выполнен</string>
+    <string name="cd_error">Ошибка</string>
+    <string name="cd_runtime_ready">Среда готова</string>
+    <string name="cd_workspaces">Рабочие области</string>
+    <string name="cd_terminal">Терминал</string>
+    <string name="cd_add_tab">Добавить вкладку</string>
+    <string name="cd_back">Назад</string>
+    <string name="cd_toggle_wrap">Переключить перенос строк</string>
+    <string name="cd_next_match">Следующее совпадение</string>
+    <string name="cd_clear_terminal">Очистить терминал</string>
+    <string name="cd_send_command">Отправить команду</string>
+    <string name="cd_delete">Удалить</string>
 
     <!-- Command palette & search -->
-    <string name="search_label">Search</string>
+    <string name="search_label">Поиск</string>
     <!-- Terminal -->
     <string name="terminal_starting">Запуск терминала…</string>
     <string name="terminal_session_ended">Сеанс завершён (код выхода %1$d)</string>
@@ -930,16 +930,16 @@
     <string name="terminal_clipboard_empty">Буфер обмена пуст</string>
 
     <!-- Workspace explorer tabs -->
-    <string name="tab_type_agent">Agent</string>
-    <string name="tab_new_default">New</string>
-    <string name="tab_type_terminal">Terminal</string>
-    <string name="tab_close">Close</string>
-    <string name="tab_close_others">Close Others</string>
-    <string name="tab_content_placeholder">Tab content</string>
+    <string name="tab_type_agent">Агент</string>
+    <string name="tab_new_default">Новая</string>
+    <string name="tab_type_terminal">Терминал</string>
+    <string name="tab_close">Закрыть</string>
+    <string name="tab_close_others">Закрыть остальные</string>
+    <string name="tab_content_placeholder">Содержимое вкладки</string>
     <string name="git_label">Git</string>
 
     <!-- Code viewer -->
-    <string name="code_no_matches">No matches</string>
+    <string name="code_no_matches">Совпадений не найдено</string>
     <string name="code_match_counter">%1$d / %2$d</string>
 
     <!-- Chat screen -->
@@ -947,8 +947,8 @@
     <!-- Chat errors -->
     <string name="error_opencode_operation">Операция не выполнена</string>
     <string name="error_no_connection">Подключение к среде не настроено</string>
-    <string name="session_title_attachment">Attachment</string>
-    <string name="error_answer_required">Answer required</string>
+    <string name="session_title_attachment">Вложение</string>
+    <string name="error_answer_required">Требуется ответ</string>
     <string name="error_question_failed">Не удалось обработать вопрос</string>
     <string name="error_session_failed">Ошибка сессии</string>
     <string name="chat_error_zen_free_tier_title">Бесплатные модели OpenCode требуют входа в Zen</string>
@@ -962,29 +962,29 @@
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
-    <string name="connection_test_failed">Connection failed</string>
+    <string name="connection_test_failed">Ошибка подключения</string>
 
     <!-- Slash commands -->
-    <string name="slash_desc_new">Start a new session</string>
-    <string name="slash_desc_clear">Clear current conversation</string>
-    <string name="slash_desc_model">Switch model</string>
-    <string name="slash_desc_agent">Switch agent</string>
-    <string name="slash_desc_attach">Attach a file</string>
-    <string name="slash_desc_help">Show help</string>
+    <string name="slash_desc_new">Начать новую сессию</string>
+    <string name="slash_desc_clear">Очистить текущий диалог</string>
+    <string name="slash_desc_model">Сменить модель</string>
+    <string name="slash_desc_agent">Сменить агента</string>
+    <string name="slash_desc_attach">Прикрепить файл</string>
+    <string name="slash_desc_help">Показать справку</string>
 
     <!-- Chat home -->
-    <string name="side_panel_files_title">Files</string>
-    <string name="side_panel_files_desc">File explorer</string>
-    <string name="action_copy">Copy</string>
-    <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="side_panel_files_title">Файлы</string>
+    <string name="side_panel_files_desc">Проводник файлов</string>
+    <string name="action_copy">Копировать</string>
+    <string name="action_copy_markdown">Копировать как Markdown</string>
     <string name="action_copied">Скопировано</string>
     <string name="tool_copy_block">Скопировать %1$s</string>
-    <string name="action_edit_message">Edit &amp; resend</string>
-    <string name="attach_file">File</string>
-    <string name="attach_camera">Camera</string>
-    <string name="attach_gallery">Gallery</string>
-    <string name="attachment_load_failed">Could not attach file</string>
-    <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="action_edit_message">Изменить и отправить снова</string>
+    <string name="attach_file">Файл</string>
+    <string name="attach_camera">Камера</string>
+    <string name="attach_gallery">Галерея</string>
+    <string name="attachment_load_failed">Не удалось прикрепить файл</string>
+    <string name="error_video_not_supported">Видеофайлы нельзя отправлять напрямую. Удалите видео и прикрепите изображения.</string>
     <string name="attachment_binary_not_readable">Модель не может читать эти двоичные файлы, поэтому они не были прикреплены: %1$s</string>
     <string name="queued_messages_header">В очереди (%1$d)</string>
     <string name="queued_messages_more">ещё %1$d</string>
@@ -994,54 +994,54 @@
     <!-- Resume command -->
 
     <!-- Voice -->
-    <string name="voice_listening_placeholder">Listening…</string>
+    <string name="voice_listening_placeholder">Слушаю…</string>
 
     <!-- Drawer grouping -->
-    <string name="grouping_project">Project</string>
-    <string name="grouping_status">Status</string>
-    <string name="status_group_running">Running</string>
-    <string name="status_group_waiting">Waiting</string>
-    <string name="status_group_done">Done</string>
-    <string name="status_group_error">Error</string>
+    <string name="grouping_project">Проект</string>
+    <string name="grouping_status">Статус</string>
+    <string name="status_group_running">Выполняется</string>
+    <string name="status_group_waiting">Ожидание</string>
+    <string name="status_group_done">Готово</string>
+    <string name="status_group_error">Ошибка</string>
 
     <!-- Quick input widget -->
-    <string name="toast_permission_granted">Permission granted. Tap mic again.</string>
-    <string name="toast_mic_permission_required">Microphone permission required</string>
-    <string name="widget_no_runtime">No runtime connected</string>
-    <string name="widget_sending">Sending…</string>
+    <string name="toast_permission_granted">Разрешение предоставлено. Нажмите на микрофон ещё раз.</string>
+    <string name="toast_mic_permission_required">Требуется разрешение на микрофон</string>
+    <string name="widget_no_runtime">Среда не подключена</string>
+    <string name="widget_sending">Отправка…</string>
     <string name="widget_session_title">Widget: %1$s</string>
-    <string name="widget_sent">Sent!</string>
-    <string name="widget_error">Error: %1$s</string>
-    <string name="widget_listening">Listening…</string>
-    <string name="widget_processing">Processing…</string>
-    <string name="widget_voice_error">Voice error</string>
-    <string name="widget_no_speech">No speech detected</string>
+    <string name="widget_sent">Отправлено!</string>
+    <string name="widget_error">Ошибка: %1$s</string>
+    <string name="widget_listening">Слушаю…</string>
+    <string name="widget_processing">Обработка…</string>
+    <string name="widget_voice_error">Ошибка распознавания речи</string>
+    <string name="widget_no_speech">Речь не распознана</string>
 
     <!-- Diagnostics sheet -->
-    <string name="diagnostics_title">Diagnostics</string>
-    <string name="diagnostics_section_app">App</string>
-    <string name="diagnostics_version">Version</string>
-    <string name="diagnostics_build_type">Build type</string>
-    <string name="diagnostics_section_connection">Connection</string>
-    <string name="diagnostics_status">Status</string>
+    <string name="diagnostics_title">Диагностика</string>
+    <string name="diagnostics_section_app">Приложение</string>
+    <string name="diagnostics_version">Версия</string>
+    <string name="diagnostics_build_type">Тип сборки</string>
+    <string name="diagnostics_section_connection">Подключение</string>
+    <string name="diagnostics_status">Статус</string>
     <string name="diagnostics_runtime">Runtime</string>
-    <string name="diagnostics_section_memory">Memory</string>
-    <string name="diagnostics_total">Total</string>
-    <string name="diagnostics_free">Free</string>
-    <string name="diagnostics_max">Max</string>
-    <string name="diagnostics_section_storage">Storage</string>
-    <string name="diagnostics_available">Available</string>
-    <string name="diagnostics_copy_button">Copy Diagnostics</string>
+    <string name="diagnostics_section_memory">Память</string>
+    <string name="diagnostics_total">Всего</string>
+    <string name="diagnostics_free">Свободно</string>
+    <string name="diagnostics_max">Максимум</string>
+    <string name="diagnostics_section_storage">Хранилище</string>
+    <string name="diagnostics_available">Доступно</string>
+    <string name="diagnostics_copy_button">Копировать диагностику</string>
 
     <!-- Session detail -->
 
-    <string name="runtime_diagnostics_failed">Failed to diagnose the local runtime</string>
-    <string name="runtime_update_check_failed">Failed to check for OpenCode updates</string>
-    <string name="runtime_repair_start_failed">Cannot start local runtime repair</string>
-    <string name="runtime_update_start_failed">Cannot start OpenCode update</string>
-    <string name="runtime_rollback_start_failed">Cannot start OpenCode rollback</string>
-    <string name="runtime_delete_failed">Cannot delete the local runtime</string>
-    <string name="runtime_delete_timeout">Runtime deletion timed out</string>
+    <string name="runtime_diagnostics_failed">Не удалось выполнить диагностику локальной среды</string>
+    <string name="runtime_update_check_failed">Не удалось проверить обновления OpenCode</string>
+    <string name="runtime_repair_start_failed">Не удалось запустить восстановление локальной среды</string>
+    <string name="runtime_update_start_failed">Не удалось запустить обновление OpenCode</string>
+    <string name="runtime_rollback_start_failed">Не удалось запустить откат OpenCode</string>
+    <string name="runtime_delete_failed">Не удалось удалить локальную среду</string>
+    <string name="runtime_delete_timeout">Превышено время ожидания удаления среды</string>
 
     <!-- Claude Code agent and agent selection -->
     <string name="agent_opencode_name">OpenCode</string>
@@ -1197,8 +1197,8 @@
     <string name="risk_warning_schedule_title">Запуск по расписанию и в фоновом режиме</string>
     <string name="risk_warning_schedule_body">Запланированные промпты выполняются без присмотра, с тем режимом разрешений, который установлен у агента на этот момент. Перед включением повторяющегося расписания проверьте промпт и режим разрешений.</string>
     <string name="risk_warning_understood">Понятно, продолжить</string>
-    <string name="chat_response_duration">%1$d min</string>
-    <string name="chat_response_duration_under_minute">&lt;1 min</string>
+    <string name="chat_response_duration">%1$d мин</string>
+    <string name="chat_response_duration_under_minute">&lt;1 мин</string>
     <string name="nav_schedules">Расписания</string>
     <string name="schedule_new">Новое расписание</string>
     <string name="schedule_edit">Изменить расписание</string>

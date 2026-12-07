@@ -352,7 +352,7 @@
     <string name="delete_runtime_completely_button">ランタイムを完全削除</string>
     <string name="delete_runtime_note">Linux環境、ダウンロードキャッシュ、ログ、ローカル作業領域をすべて削除します。</string>
     <string name="adb_setup_title">Android Debug Bridge (ADB)</string>
-    <string name="adb_setup_description">無線デバッグでこのデバイスに接続し、画面キャプチャ、UI自動操作、アプリインストール、インストゥルメンテーションテストを有効にします。</string>
+    <string name="adb_setup_description">ワイヤレスデバッグでこの端末に接続し、画面キャプチャ、UI自動操作、アプリのインストール、計装テストを有効にします。</string>
     <string name="adb_status_disconnected">未接続</string>
     <string name="adb_status_discovered">無線デバッグを検出（ポート %1$d）</string>
     <string name="adb_status_connected">接続済み（ポート %1$d）</string>
@@ -530,7 +530,7 @@
     <string name="github_not_connected">未接続</string>
     <string name="github_connect">GitHubに接続</string>
     <string name="github_screen_title">GitHub / Git操作</string>
-    <string name="github_intro">リポジトリ、Git、プルリクエスト、Actionsワークフローの操作のためにGitHubを接続します。</string>
+    <string name="github_intro">リポジトリ、Git、プルリクエスト、Actionsワークフローを操作するためにGitHubを接続します。</string>
     <string name="github_client_id_missing">このビルドにはGitHubクライアントIDが含まれていないため、サインインを開始できません。GITHUB_CLIENT_IDを指定してビルドし直してください。</string>
     <string name="github_disconnect">GitHubの接続を解除</string>
     <string name="github_verification_code">認証コード: %1$s</string>
@@ -1319,7 +1319,7 @@
     <string name="guest_browser_back">戻る</string>
     <string name="guest_browser_forward">進む</string>
     <string name="guest_browser_reload">再読み込み</string>
-    <string name="guest_browser_handoff_title">あなたが操作中です</string>
+    <string name="guest_browser_handoff_title">手動操作中です</string>
     <string name="guest_browser_handoff_body">エージェントにはできない手順（サインインなど）をここで済ませてから、ブラウザをエージェントに戻してください。</string>
     <string name="guest_browser_handoff_done">エージェントに戻す</string>
     <string name="guest_browser_handoff_cancel">キャンセル</string>
@@ -1413,7 +1413,7 @@
     </plurals>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>
-    <string name="guest_browser_control_user">あなたが操作中</string>
+    <string name="guest_browser_control_user">手動操作中</string>
     <string name="guest_browser_control_agent_active">AIが操作中</string>
     <string name="guest_browser_control_shared_idle">AIと共有中（待機中）</string>
     <string name="guest_browser_control_take_over">操作を引き継ぐ</string>
@@ -1433,7 +1433,7 @@
         <item quantity="other">%2$d 件中 %1$d 件のチャットを検索済み</item>
     </plurals>
     <string name="drawer_search_messages">メッセージから「%1$s」を検索</string>
-    <string name="message_search_empty_body">あなたとエージェントが書いた内容から、すべてのエージェントのチャットを対象に単語を探します（タイトルだけではありません）。</string>
+    <string name="message_search_empty_body">自分とエージェントのメッセージから、すべてのエージェントのチャットを横断して検索します（タイトルだけではありません）。</string>
     <string name="message_search_empty_title">すべてのチャットを検索</string>
     <string name="message_search_hint">すべてのチャットを検索</string>
     <string name="message_search_include_archived">アーカイブ済みを含める</string>

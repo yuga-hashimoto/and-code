@@ -806,93 +806,93 @@
     <string name="subagent_return_to_parent">Retour à l’agent principal : %1$s</string>
     <string name="subagent_parent_untitled">Session principale</string>
     <!-- Content descriptions -->
-    <string name="cd_folder">Folder</string>
-    <string name="cd_expand_dropdown">Expand dropdown</string>
-    <string name="cd_expand_collapse">Expand or collapse</string>
-    <string name="cd_search">Search</string>
+    <string name="cd_folder">Dossier</string>
+    <string name="cd_expand_dropdown">Développer le menu</string>
+    <string name="cd_expand_collapse">Développer ou réduire</string>
+    <string name="cd_search">Rechercher</string>
     <string name="cd_app_logo">AndCode</string>
-    <string name="cd_permission">Permission</string>
-    <string name="cd_runtime_type">Runtime type</string>
-    <string name="cd_setting">Setting</string>
-    <string name="cd_server_url">Server URL</string>
-    <string name="cd_password">Password</string>
-    <string name="cd_test_connection">Test connection</string>
-    <string name="cd_scan_qr">Scan QR code</string>
-    <string name="cd_lan_discovery">Discover on LAN</string>
-    <string name="cd_clear_search">Clear search</string>
-    <string name="cd_repair">Repair</string>
+    <string name="cd_permission">Autorisation</string>
+    <string name="cd_runtime_type">Type d\'environnement</string>
+    <string name="cd_setting">Paramètre</string>
+    <string name="cd_server_url">URL du serveur</string>
+    <string name="cd_password">Mot de passe</string>
+    <string name="cd_test_connection">Tester la connexion</string>
+    <string name="cd_scan_qr">Scanner le code QR</string>
+    <string name="cd_lan_discovery">Découvrir sur le réseau local</string>
+    <string name="cd_clear_search">Effacer la recherche</string>
+    <string name="cd_repair">Réparer</string>
     <string name="cd_session">Session</string>
-    <string name="cd_attachment">Attachment</string>
-    <string name="cd_image_preview">Image preview</string>
+    <string name="cd_attachment">Pièce jointe</string>
+    <string name="cd_image_preview">Aperçu de l\'image</string>
     <string name="cd_close_image">Fermer l\'image</string>
     <string name="cd_download_image">Telecharger l\'image</string>
     <string name="image_loading">Chargement de l\'image...</string>
     <string name="image_load_failed">Impossible de charger l\'image</string>
     <string name="image_saved">Image enregistree dans Pictures/AndCode</string>
     <string name="image_save_failed">Impossible d\'enregistrer l\'image</string>
-    <string name="cd_reasoning">Reasoning</string>
-    <string name="cd_tool">Tool</string>
-    <string name="cd_file_changes">File changes</string>
-    <string name="cd_setup">Setup</string>
-    <string name="cd_start">Start</string>
-    <string name="cd_stop">Stop</string>
+    <string name="cd_reasoning">Raisonnement</string>
+    <string name="cd_tool">Outil</string>
+    <string name="cd_file_changes">Modifications de fichiers</string>
+    <string name="cd_setup">Configuration</string>
+    <string name="cd_start">Démarrer</string>
+    <string name="cd_stop">Arrêter</string>
     <string name="cd_diagnostics">Diagnostics</string>
-    <string name="cd_connection_error">Connection error</string>
-    <string name="cd_import_folder">Import folder</string>
-    <string name="cd_clone_github">Clone from GitHub</string>
-    <string name="cd_scroll_to_bottom">Scroll to bottom</string>
-    <string name="cd_attached_image">Attached image</string>
-    <string name="cd_remove_image">Remove image</string>
-    <string name="cd_attach_file">Attach file</string>
-    <string name="cd_camera">Camera</string>
-    <string name="cd_gallery">Gallery</string>
-    <string name="cd_thinking">Thinking</string>
+    <string name="cd_connection_error">Erreur de connexion</string>
+    <string name="cd_import_folder">Importer un dossier</string>
+    <string name="cd_clone_github">Cloner depuis GitHub</string>
+    <string name="cd_scroll_to_bottom">Défiler vers le bas</string>
+    <string name="cd_attached_image">Image jointe</string>
+    <string name="cd_remove_image">Supprimer l\'image</string>
+    <string name="cd_attach_file">Joindre un fichier</string>
+    <string name="cd_camera">Appareil photo</string>
+    <string name="cd_gallery">Galerie</string>
+    <string name="cd_thinking">Réflexion</string>
     <string name="cd_fast_mode">Mode rapide</string>
     <string name="cd_system_prompt">Invite système</string>
-    <string name="cd_updating">Updating</string>
-    <string name="cd_operation_result">Operation result</string>
-    <string name="cd_check_update">Check for update</string>
-    <string name="cd_up_to_date">Up to date</string>
-    <string name="cd_update">Update</string>
-    <string name="cd_rollback">Rollback</string>
-    <string name="cd_tool_status">Tool status</string>
-    <string name="cd_delete_runtime">Delete runtime</string>
-    <string name="cd_workspace">Workspace</string>
-    <string name="cd_navigate">Navigate</string>
-    <string name="cd_cancel">Cancel</string>
-    <string name="cd_accept">Accept</string>
-    <string name="cd_send">Send</string>
-    <string name="cd_task_status">Task status</string>
-    <string name="cd_disconnect">Disconnect</string>
-    <string name="cd_connect">Connect</string>
-    <string name="cd_favorite">Toggle favorite</string>
+    <string name="cd_updating">Mise à jour en cours</string>
+    <string name="cd_operation_result">Résultat de l\'opération</string>
+    <string name="cd_check_update">Vérifier les mises à jour</string>
+    <string name="cd_up_to_date">À jour</string>
+    <string name="cd_update">Mettre à jour</string>
+    <string name="cd_rollback">Restaurer</string>
+    <string name="cd_tool_status">Statut de l\'outil</string>
+    <string name="cd_delete_runtime">Supprimer l\'environnement</string>
+    <string name="cd_workspace">Espace de travail</string>
+    <string name="cd_navigate">Naviguer</string>
+    <string name="cd_cancel">Annuler</string>
+    <string name="cd_accept">Accepter</string>
+    <string name="cd_send">Envoyer</string>
+    <string name="cd_task_status">Statut de la tâche</string>
+    <string name="cd_disconnect">Déconnecter</string>
+    <string name="cd_connect">Connecter</string>
+    <string name="cd_favorite">Ajouter ou retirer des favoris</string>
     <string name="cd_microphone">Microphone</string>
-    <string name="cd_file_type">File</string>
-    <string name="cd_repository">Repository</string>
-    <string name="cd_settings_section">Settings section</string>
-    <string name="cd_toggle_password">Toggle password visibility</string>
-    <string name="cd_info">Info</string>
-    <string name="cd_add_project">Add project</string>
-    <string name="cd_file">File</string>
-    <string name="cd_code_match">Code match</string>
+    <string name="cd_file_type">Fichier</string>
+    <string name="cd_repository">Dépôt</string>
+    <string name="cd_settings_section">Section des paramètres</string>
+    <string name="cd_toggle_password">Afficher ou masquer le mot de passe</string>
+    <string name="cd_info">Informations</string>
+    <string name="cd_add_project">Ajouter un projet</string>
+    <string name="cd_file">Fichier</string>
+    <string name="cd_code_match">Occurrence dans le code</string>
     <string name="cd_git">Git</string>
-    <string name="cd_current_branch">Current branch</string>
-    <string name="cd_new_branch">New branch</string>
-    <string name="cd_step_completed">Step completed</string>
-    <string name="cd_error">Error</string>
-    <string name="cd_runtime_ready">Runtime ready</string>
-    <string name="cd_workspaces">Workspaces</string>
+    <string name="cd_current_branch">Branche actuelle</string>
+    <string name="cd_new_branch">Nouvelle branche</string>
+    <string name="cd_step_completed">Étape terminée</string>
+    <string name="cd_error">Erreur</string>
+    <string name="cd_runtime_ready">Environnement prêt</string>
+    <string name="cd_workspaces">Espaces de travail</string>
     <string name="cd_terminal">Terminal</string>
-    <string name="cd_add_tab">Add tab</string>
-    <string name="cd_back">Back</string>
-    <string name="cd_toggle_wrap">Toggle wrap</string>
-    <string name="cd_next_match">Next match</string>
-    <string name="cd_clear_terminal">Clear terminal</string>
-    <string name="cd_send_command">Send command</string>
-    <string name="cd_delete">Delete</string>
+    <string name="cd_add_tab">Ajouter un onglet</string>
+    <string name="cd_back">Retour</string>
+    <string name="cd_toggle_wrap">Activer ou désactiver le retour à la ligne</string>
+    <string name="cd_next_match">Résultat suivant</string>
+    <string name="cd_clear_terminal">Effacer le terminal</string>
+    <string name="cd_send_command">Envoyer la commande</string>
+    <string name="cd_delete">Supprimer</string>
 
     <!-- Command palette & search -->
-    <string name="search_label">Search</string>
+    <string name="search_label">Rechercher</string>
     <!-- Terminal -->
     <string name="terminal_starting">Démarrage du terminal…</string>
     <string name="terminal_session_ended">Session terminée (code de sortie %1$d)</string>
@@ -922,15 +922,15 @@
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>
-    <string name="tab_new_default">New</string>
+    <string name="tab_new_default">Nouveau</string>
     <string name="tab_type_terminal">Terminal</string>
-    <string name="tab_close">Close</string>
-    <string name="tab_close_others">Close Others</string>
-    <string name="tab_content_placeholder">Tab content</string>
+    <string name="tab_close">Fermer</string>
+    <string name="tab_close_others">Fermer les autres</string>
+    <string name="tab_content_placeholder">Contenu de l\'onglet</string>
     <string name="git_label">Git</string>
 
     <!-- Code viewer -->
-    <string name="code_no_matches">No matches</string>
+    <string name="code_no_matches">Aucun résultat</string>
     <string name="code_match_counter">%1$d / %2$d</string>
 
     <!-- Chat screen -->
@@ -938,8 +938,8 @@
     <!-- Chat errors -->
     <string name="error_opencode_operation">L’opération a échoué</string>
     <string name="error_no_connection">Aucune connexion d’environnement n’est configurée</string>
-    <string name="session_title_attachment">Attachment</string>
-    <string name="error_answer_required">Answer required</string>
+    <string name="session_title_attachment">Pièce jointe</string>
+    <string name="error_answer_required">Réponse requise</string>
     <string name="error_question_failed">La question a échoué</string>
     <string name="error_session_failed">La session a échoué</string>
     <string name="chat_error_zen_free_tier_title">Les modèles gratuits OpenCode nécessitent une connexion Zen</string>
@@ -953,29 +953,29 @@
 
     <!-- Connection dialog -->
     <string name="connection_test_success">OpenCode %1$s</string>
-    <string name="connection_test_failed">Connection failed</string>
+    <string name="connection_test_failed">Échec de la connexion</string>
 
     <!-- Slash commands -->
-    <string name="slash_desc_new">Start a new session</string>
-    <string name="slash_desc_clear">Clear current conversation</string>
-    <string name="slash_desc_model">Switch model</string>
-    <string name="slash_desc_agent">Switch agent</string>
-    <string name="slash_desc_attach">Attach a file</string>
-    <string name="slash_desc_help">Show help</string>
+    <string name="slash_desc_new">Démarrer une nouvelle session</string>
+    <string name="slash_desc_clear">Effacer la conversation actuelle</string>
+    <string name="slash_desc_model">Changer de modèle</string>
+    <string name="slash_desc_agent">Changer d\'agent</string>
+    <string name="slash_desc_attach">Joindre un fichier</string>
+    <string name="slash_desc_help">Afficher l\'aide</string>
 
     <!-- Chat home -->
-    <string name="side_panel_files_title">Files</string>
-    <string name="side_panel_files_desc">File explorer</string>
-    <string name="action_copy">Copy</string>
-    <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="side_panel_files_title">Fichiers</string>
+    <string name="side_panel_files_desc">Explorateur de fichiers</string>
+    <string name="action_copy">Copier</string>
+    <string name="action_copy_markdown">Copier en Markdown</string>
     <string name="action_copied">Copié</string>
     <string name="tool_copy_block">Copier %1$s</string>
-    <string name="action_edit_message">Edit &amp; resend</string>
-    <string name="attach_file">File</string>
-    <string name="attach_camera">Camera</string>
-    <string name="attach_gallery">Gallery</string>
-    <string name="attachment_load_failed">Could not attach file</string>
-    <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
+    <string name="action_edit_message">Modifier et renvoyer</string>
+    <string name="attach_file">Fichier</string>
+    <string name="attach_camera">Appareil photo</string>
+    <string name="attach_gallery">Galerie</string>
+    <string name="attachment_load_failed">Impossible de joindre le fichier</string>
+    <string name="error_video_not_supported">Les fichiers vidéo ne peuvent pas être envoyés directement. Supprimez la vidéo et joignez des images à la place.</string>
     <string name="attachment_binary_not_readable">Le modèle ne peut pas lire ces fichiers binaires, ils n’ont donc pas été joints : %1$s</string>
     <string name="queued_messages_header">En file (%1$d)</string>
     <string name="queued_messages_more">+%1$d de plus</string>
@@ -985,54 +985,54 @@
     <!-- Resume command -->
 
     <!-- Voice -->
-    <string name="voice_listening_placeholder">Listening…</string>
+    <string name="voice_listening_placeholder">Écoute en cours…</string>
 
     <!-- Drawer grouping -->
-    <string name="grouping_project">Project</string>
-    <string name="grouping_status">Status</string>
-    <string name="status_group_running">Running</string>
-    <string name="status_group_waiting">Waiting</string>
-    <string name="status_group_done">Done</string>
-    <string name="status_group_error">Error</string>
+    <string name="grouping_project">Projet</string>
+    <string name="grouping_status">Statut</string>
+    <string name="status_group_running">En cours</string>
+    <string name="status_group_waiting">En attente</string>
+    <string name="status_group_done">Terminé</string>
+    <string name="status_group_error">Erreur</string>
 
     <!-- Quick input widget -->
-    <string name="toast_permission_granted">Permission granted. Tap mic again.</string>
-    <string name="toast_mic_permission_required">Microphone permission required</string>
-    <string name="widget_no_runtime">No runtime connected</string>
-    <string name="widget_sending">Sending…</string>
+    <string name="toast_permission_granted">Autorisation accordée. Appuyez de nouveau sur le micro.</string>
+    <string name="toast_mic_permission_required">Autorisation du micro requise</string>
+    <string name="widget_no_runtime">Aucun environnement connecté</string>
+    <string name="widget_sending">Envoi en cours…</string>
     <string name="widget_session_title">Widget: %1$s</string>
-    <string name="widget_sent">Sent!</string>
-    <string name="widget_error">Error: %1$s</string>
-    <string name="widget_listening">Listening…</string>
-    <string name="widget_processing">Processing…</string>
-    <string name="widget_voice_error">Voice error</string>
-    <string name="widget_no_speech">No speech detected</string>
+    <string name="widget_sent">Envoyé !</string>
+    <string name="widget_error">Erreur : %1$s</string>
+    <string name="widget_listening">Écoute en cours…</string>
+    <string name="widget_processing">Traitement…</string>
+    <string name="widget_voice_error">Erreur vocale</string>
+    <string name="widget_no_speech">Aucune voix détectée</string>
 
     <!-- Diagnostics sheet -->
     <string name="diagnostics_title">Diagnostics</string>
-    <string name="diagnostics_section_app">App</string>
+    <string name="diagnostics_section_app">Application</string>
     <string name="diagnostics_version">Version</string>
-    <string name="diagnostics_build_type">Build type</string>
-    <string name="diagnostics_section_connection">Connection</string>
-    <string name="diagnostics_status">Status</string>
+    <string name="diagnostics_build_type">Type de build</string>
+    <string name="diagnostics_section_connection">Connexion</string>
+    <string name="diagnostics_status">Statut</string>
     <string name="diagnostics_runtime">Runtime</string>
-    <string name="diagnostics_section_memory">Memory</string>
+    <string name="diagnostics_section_memory">Mémoire</string>
     <string name="diagnostics_total">Total</string>
-    <string name="diagnostics_free">Free</string>
-    <string name="diagnostics_max">Max</string>
-    <string name="diagnostics_section_storage">Storage</string>
-    <string name="diagnostics_available">Available</string>
-    <string name="diagnostics_copy_button">Copy Diagnostics</string>
+    <string name="diagnostics_free">Libre</string>
+    <string name="diagnostics_max">Maximum</string>
+    <string name="diagnostics_section_storage">Stockage</string>
+    <string name="diagnostics_available">Disponible</string>
+    <string name="diagnostics_copy_button">Copier les diagnostics</string>
 
     <!-- Session detail -->
 
-    <string name="runtime_diagnostics_failed">Failed to diagnose the local runtime</string>
-    <string name="runtime_update_check_failed">Failed to check for OpenCode updates</string>
-    <string name="runtime_repair_start_failed">Cannot start local runtime repair</string>
-    <string name="runtime_update_start_failed">Cannot start OpenCode update</string>
-    <string name="runtime_rollback_start_failed">Cannot start OpenCode rollback</string>
-    <string name="runtime_delete_failed">Cannot delete the local runtime</string>
-    <string name="runtime_delete_timeout">Runtime deletion timed out</string>
+    <string name="runtime_diagnostics_failed">Échec du diagnostic de l\'environnement local</string>
+    <string name="runtime_update_check_failed">Échec de la vérification des mises à jour d\'OpenCode</string>
+    <string name="runtime_repair_start_failed">Impossible de démarrer la réparation de l\'environnement local</string>
+    <string name="runtime_update_start_failed">Impossible de démarrer la mise à jour d\'OpenCode</string>
+    <string name="runtime_rollback_start_failed">Impossible de démarrer la restauration d\'OpenCode</string>
+    <string name="runtime_delete_failed">Impossible de supprimer l\'environnement local</string>
+    <string name="runtime_delete_timeout">Délai dépassé lors de la suppression de l\'environnement</string>
 
     <!-- Claude Code agent and agent selection -->
     <string name="agent_opencode_name">OpenCode</string>
