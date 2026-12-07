@@ -369,4 +369,21 @@ class AndroidControlBridgeTest {
         bridge.pollOnce()
         assertTrue(victim.exists())
     }
+
+    @Test
+    fun `screenshot command pulls the image from a device-side file`() {
+        val command = adbScreenshotCommand("127.0.0.1:5555", "/workspace/.and-code/shot.png")
+
+        assertTrue(command.contains("shell screencap -p /data/local/tmp/andcode-screenshot-\$\$.png"))
+        assertTrue(
+            command.contains(
+                "exec-out cat /data/local/tmp/andcode-screenshot-\$\$.png > '/workspace/.and-code/shot.png'",
+            ),
+        )
+        // screencap's stdout carries a display warning on Android 17, so the image must never be
+        // redirected from it directly.
+        assertFalse(command.contains("exec-out screencap"))
+        assertTrue(command.contains("; status=\$?;"))
+        assertTrue(command.trimEnd().endsWith("exit \$status"))
+    }
 }

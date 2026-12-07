@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.core.runtime.RuntimeWorkTracker
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import com.yugahashimoto.andcode.core.util.debounceFalseEdge
+import com.yugahashimoto.andcode.core.util.localIpv4Address
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeActivityMessages
@@ -520,6 +521,7 @@ class AndCodeApplication : Application() {
                 shellRunner = AdbShellRunner { command, timeoutSeconds -> commandRunner.runShell(command, timeoutSeconds) },
                 connectionStore = settings,
                 nsdManagerProvider = { getSystemService(Context.NSD_SERVICE) as? NsdManager },
+                localAddressProvider = { localIpv4Address(this) },
                 runtimeWork = runtimeWork,
                 messages = runtimeMessages,
             )

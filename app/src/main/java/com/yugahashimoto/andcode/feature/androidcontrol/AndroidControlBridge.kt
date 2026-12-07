@@ -349,8 +349,7 @@ class AppAndroidControlExecutor(
 
     override fun adbScreenshot(outputGuestPath: String): String {
         val target = requireConnectedAdbTarget()
-        val cmd = "mkdir -p \"\$(dirname '$outputGuestPath')\" && adb -s '$target' exec-out screencap -p > '$outputGuestPath'"
-        val result = runAdbCommand(cmd, ADB_SCREENSHOT_TIMEOUT_SECONDS)
+        val result = runAdbCommand(adbScreenshotCommand(target, outputGuestPath), ADB_SCREENSHOT_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb screencap failed (exit ${result.exitCode})" } }
         return outputGuestPath
     }
@@ -410,7 +409,7 @@ class AppAndroidControlExecutor(
         private const val NOTIFICATION_ID_BASE = 41_000
         private const val MAIN_THREAD_TIMEOUT_SECONDS = 5L
         private const val ADB_LOGCAT_TIMEOUT_SECONDS = 15L
-        private const val ADB_SCREENSHOT_TIMEOUT_SECONDS = 20L
+        private const val ADB_SCREENSHOT_TIMEOUT_SECONDS = 30L
         private const val ADB_INSTALL_TIMEOUT_SECONDS = 60L
         private const val NOTIFICATION_CHANNEL_ID = "andcode_agent_android_control"
         private const val NOTIFICATION_CHANNEL_NAME = "Agent Notifications"
@@ -829,4 +828,24 @@ class AndroidControlBridge(
 
         fun isSafeWorkspaceApkPath(path: String): Boolean = SAFE_APK_PATH_PATTERN.matches(path) && !path.contains("..")
     }
+}
+
+/**
+ * Shell command behind [AndroidControlExecutor.adbScreenshot].
+ *
+ * screencap on Android 17 prints a "multiple displays" warning to stdout, which lands in front of
+ * the PNG and corrupts it when stdout is redirected straight to the output file. Writing to a
+ * device-side file and pulling it with `exec-out cat` keeps the image clean on every version. The
+ * name carries the shell's PID so concurrent calls cannot overwrite each other, and cleanup runs
+ * even when the pull fails, so a failed capture does not leave a file behind.
+ */
+internal fun adbScreenshotCommand(
+    target: String,
+    outputGuestPath: String,
+): String {
+    val remotePath = "/data/local/tmp/andcode-screenshot-\$\$.png"
+    return "mkdir -p \"\$(dirname '$outputGuestPath')\" && " +
+        "adb -s '$target' shell screencap -p $remotePath && " +
+        "adb -s '$target' exec-out cat $remotePath > '$outputGuestPath'; " +
+        "status=\$?; adb -s '$target' shell rm -f $remotePath; exit \$status"
 }

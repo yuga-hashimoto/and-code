@@ -40,11 +40,97 @@ class AdbConnectionManagerTest {
     }
 
     @Test
+    fun `pair goes to the LAN address instead of loopback`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    InMemoryAdbConnectionStore(),
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { PAIRING_HOST },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
+
+            val result = manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(result.isSuccess)
+            assertTrue(runner.commands.any { it.contains(LAN_PAIR_COMMAND) })
+            assertFalse(runner.commands.any { it.contains(LOOPBACK_PAIR_COMMAND) })
+        }
+
+    /**
+     * Android 11 devices that do answer on loopback still need the old command, and a device with no
+     * usable IPv4 address (airplane mode, IPv6-only network) must not make pairing unreachable.
+     */
+    @Test
+    fun `pair falls back to loopback when no LAN address is known`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    InMemoryAdbConnectionStore(),
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
+
+            manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(runner.commands.any { it.contains(LOOPBACK_PAIR_COMMAND) })
+        }
+
+    @Test
+    fun `pair falls back to loopback when the address provider is blank`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    InMemoryAdbConnectionStore(),
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { "" },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
+
+            manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(runner.commands.any { it.contains(LOOPBACK_PAIR_COMMAND) })
+        }
+
+    @Test
+    fun `pair falls back to loopback when the address provider throws`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    InMemoryAdbConnectionStore(),
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { error("no network") },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
+
+            val result = manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(result.isSuccess)
+            assertTrue(runner.commands.any { it.contains(LOOPBACK_PAIR_COMMAND) })
+        }
+
+    @Test
     fun `connect persists port and sets connected state`() =
         runTest {
             val store = InMemoryAdbConnectionStore()
             val runner = FakeShellRunner()
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             val result = manager.connect(5555)
 
@@ -59,7 +145,14 @@ class AdbConnectionManagerTest {
         runTest {
             val store = InMemoryAdbConnectionStore()
             val runner = FakeShellRunner().apply { connectOk = false }
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             val result = manager.connect(5555)
 
@@ -73,7 +166,14 @@ class AdbConnectionManagerTest {
         runTest {
             val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
             val runner = FakeShellRunner()
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             manager.disconnect()
 
@@ -86,7 +186,14 @@ class AdbConnectionManagerTest {
         runTest {
             val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
             val runner = FakeShellRunner()
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             val restored = manager.restoreAndReconnect()
 
@@ -99,7 +206,14 @@ class AdbConnectionManagerTest {
         runTest {
             val store = InMemoryAdbConnectionStore()
             val runner = FakeShellRunner()
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             val restored = manager.restoreAndReconnect()
 
@@ -112,7 +226,14 @@ class AdbConnectionManagerTest {
         runTest {
             val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
             val runner = FakeShellRunner()
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
 
             val connected = manager.checkConnection()
 
@@ -137,7 +258,14 @@ class AdbConnectionManagerTest {
                     leaseHeldDuringCommand = runtimeWork.active.value
                     LocalRuntimeCommandResult(0, "connected to localhost:5555")
                 }
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = runtimeWork)
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = runtimeWork,
+                )
 
             manager.connect(5555)
 
@@ -156,7 +284,14 @@ class AdbConnectionManagerTest {
                     leaseHeldDuringCommand = runtimeWork.active.value
                     LocalRuntimeCommandResult(0, "device")
                 }
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = runtimeWork)
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = runtimeWork,
+                )
 
             manager.checkConnection()
 
@@ -173,7 +308,14 @@ class AdbConnectionManagerTest {
                     deviceConnected = false
                     connectOk = true
                 }
-            val manager = AdbConnectionManager(runner, store, nsdManagerProvider = { null }, runtimeWork = RuntimeWorkTracker())
+            val manager =
+                AdbConnectionManager(
+                    runner,
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 manager.startAutoReconnect(scope, intervalMs = 10)
@@ -186,6 +328,14 @@ class AdbConnectionManagerTest {
                 scope.cancel()
             }
         }
+
+    private companion object {
+        private const val PAIRING_HOST = "192.168.0.2"
+        private const val PAIRING_PORT = 43210
+        private const val PAIRING_CODE = "123456"
+        private const val LAN_PAIR_COMMAND = "echo '$PAIRING_CODE' | adb pair $PAIRING_HOST:$PAIRING_PORT"
+        private const val LOOPBACK_PAIR_COMMAND = "echo '$PAIRING_CODE' | adb pair localhost:$PAIRING_PORT"
+    }
 }
 
 private class FakeShellRunner : AdbShellRunner {
