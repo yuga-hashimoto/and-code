@@ -1009,7 +1009,7 @@
     <string name="toast_mic_permission_required">Требуется разрешение на микрофон</string>
     <string name="widget_no_runtime">Среда не подключена</string>
     <string name="widget_sending">Отправка…</string>
-    <string name="widget_session_title">Виджет: %1$s</string>
+    <string name="widget_session_title">Widget: %1$s</string>
     <string name="widget_sent">Отправлено!</string>
     <string name="widget_error">Ошибка: %1$s</string>
     <string name="widget_listening">Слушаю…</string>
@@ -1024,7 +1024,7 @@
     <string name="diagnostics_build_type">Тип сборки</string>
     <string name="diagnostics_section_connection">Подключение</string>
     <string name="diagnostics_status">Статус</string>
-    <string name="diagnostics_runtime">Среда выполнения</string>
+    <string name="diagnostics_runtime">Runtime</string>
     <string name="diagnostics_section_memory">Память</string>
     <string name="diagnostics_total">Всего</string>
     <string name="diagnostics_free">Свободно</string>

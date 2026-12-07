@@ -1027,7 +1027,7 @@
     <string name="toast_mic_permission_required">يلزم إذن الميكروفون</string>
     <string name="widget_no_runtime">لا توجد بيئة تشغيل متصلة</string>
     <string name="widget_sending">جارٍ الإرسال…</string>
-    <string name="widget_session_title">الأداة: %1$s</string>
+    <string name="widget_session_title">Widget: %1$s</string>
     <string name="widget_sent">تم الإرسال!</string>
     <string name="widget_error">خطأ: %1$s</string>
     <string name="widget_listening">جارٍ الاستماع…</string>
@@ -1042,7 +1042,7 @@
     <string name="diagnostics_build_type">نوع البناء</string>
     <string name="diagnostics_section_connection">الاتصال</string>
     <string name="diagnostics_status">الحالة</string>
-    <string name="diagnostics_runtime">بيئة التشغيل</string>
+    <string name="diagnostics_runtime">Runtime</string>
     <string name="diagnostics_section_memory">الذاكرة</string>
     <string name="diagnostics_total">الإجمالي</string>
     <string name="diagnostics_free">المتاح</string>

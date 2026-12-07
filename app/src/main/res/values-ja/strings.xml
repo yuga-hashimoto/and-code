@@ -88,9 +88,9 @@
     <string name="workspace_clone_title">GitHubリポジトリをClone</string>
     <string name="workspace_clone_url_label">リポジトリURL</string>
     <string name="workspace_clone_url_placeholder">https://github.com/owner/repo</string>
-    <string name="workspace_clone_action">クローン</string>
+    <string name="workspace_clone_action">Clone</string>
     <string name="workspace_clone_running">リポジトリをClone中…</string>
-    <string name="workspace_clone_requires_auth">プライベートリポジトリをクローンするには、設定からGitHubを接続してください。</string>
+    <string name="workspace_clone_requires_auth">プライベートリポジトリをCloneするには設定でGitHubを接続してください。</string>
     <string name="workspace_clone_my_repos">マイリポジトリ</string>
     <string name="workspace_clone_url_tab">URL</string>
     <string name="workspace_clone_search">リポジトリを検索</string>

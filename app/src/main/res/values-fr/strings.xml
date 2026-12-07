@@ -1000,7 +1000,7 @@
     <string name="toast_mic_permission_required">Autorisation du micro requise</string>
     <string name="widget_no_runtime">Aucun environnement connecté</string>
     <string name="widget_sending">Envoi en cours…</string>
-    <string name="widget_session_title">Widget : %1$s</string>
+    <string name="widget_session_title">Widget: %1$s</string>
     <string name="widget_sent">Envoyé !</string>
     <string name="widget_error">Erreur : %1$s</string>
     <string name="widget_listening">Écoute en cours…</string>
@@ -1015,7 +1015,7 @@
     <string name="diagnostics_build_type">Type de build</string>
     <string name="diagnostics_section_connection">Connexion</string>
     <string name="diagnostics_status">Statut</string>
-    <string name="diagnostics_runtime">Environnement</string>
+    <string name="diagnostics_runtime">Runtime</string>
     <string name="diagnostics_section_memory">Mémoire</string>
     <string name="diagnostics_total">Total</string>
     <string name="diagnostics_free">Libre</string>

@@ -1015,7 +1015,7 @@
     <string name="diagnostics_build_type">Tipo de compilación</string>
     <string name="diagnostics_section_connection">Conexión</string>
     <string name="diagnostics_status">Estado</string>
-    <string name="diagnostics_runtime">Entorno de ejecución</string>
+    <string name="diagnostics_runtime">Runtime</string>
     <string name="diagnostics_section_memory">Memoria</string>
     <string name="diagnostics_total">Total</string>
     <string name="diagnostics_free">Libre</string>
