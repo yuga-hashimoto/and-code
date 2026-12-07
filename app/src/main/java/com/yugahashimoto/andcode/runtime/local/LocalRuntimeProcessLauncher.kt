@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class LocalRuntimeProcessLauncher(
@@ -93,7 +94,7 @@ class LocalRuntimeProcessLauncher(
         val started =
             try {
                 builder.start()
-            } catch (error: Throwable) {
+            } catch (error: IOException) {
                 LocalServerAuth.abortRotation(runtimeDirectory)
                 throw error
             }
