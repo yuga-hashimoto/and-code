@@ -22,9 +22,40 @@ a bad response or cache entry cannot substitute different package bytes. A Decem
 cold-cache run retrieved and verified all 22 locked packages without changing versions or hashes.
 This is a retrieval check, not a build of the debs from source and not an archival guarantee.
 
-The recipe commit below is a candidate snapshot whose package versions match the lock. It is
-not proof that this snapshot built the exact shipped binaries; patches, compiler, build
-environment and the actual Termux package build revision still need verification.
+## Verified QEMU package origin
+
+The locked x86_64 `qemu-user-x86-64_1:11.1.3_x86_64.deb` was checked against the
+[Termux production build](https://github.com/termux/termux-packages/actions/runs/41238703377/job/124647829006)
+at `cdab6476f68404ef5217ba8effdf4a4cb946fd2a`. The build's
+[checksum artifact](https://github.com/termux/termux-packages/actions/runs/41238703377/artifacts/13056359492)
+ZIP matched the workflow-reported SHA-256
+`f6310278881dea6918890f4cbe728b53684154245c52f44eb939100417f3796b`. Its checksum
+entry and the downloaded DEB both matched the repository lock:
+`7f72dcec852bb19fe273897127dfada565980f874119d5c53885396ee4c6c076`. The original
+extracted `qemu-x86_64` SHA-256 was
+`9f6b0f0d3770a78714e11ffb60fb10fcdbcbdbe54323b6443c8d414884bb71e2`.
+
+The [upstream QEMU 11.1.3 source tarball](https://download.qemu.org/qemu-11.1.3.tar.xz)
+matched the [production recipe](https://github.com/termux/termux-packages/tree/cdab6476f68404ef5217ba8effdf4a4cb946fd2a/packages/qemu-system-x86-64-headless)
+checksum `5a8289c7940dc77d3873c81a6c29ba3afe1446fc9d36e77fa1658cdbecb84b22`. All
+43 package-directory entries, including the patch and helper tree object IDs, match the
+QEMU recipe at the inventory snapshot below. This identifies a source and recipe for the
+binary but does not reconstruct the historical build environment or rebuild QEMU.
+
+Three original dependency ELFs were independently reproduced from source twice each and
+compared byte-for-byte against the corresponding hash-locked archives, before AndCode's
+SONAME and dependency rewriting:
+
+| Original ELF | SHA-256 reproduced |
+|---|---|
+| `libffi.so` | `bddc95f154de69e920d668320c5a3389816866d9fc811ccbb33169f1372f1b08` |
+| `liblzma.so.5.8.4` | `1323ac033c459467b6365adea8eeee3af52d84f4b9a397dcc5e5cbfdc426e04c` |
+| `libpixman-1.so` | `77c7a6bd71f17bc9ab4bd240a526d5e2afb1111fdf749796afe3d7f4ec151c14` |
+
+This is evidence for those three ELFs, not exact DEB reproduction, an independent
+rebuild of QEMU and its full dependency set, or a complete corresponding-source offer.
+
+## Locked package inventory
 
 The linked recipes are from one immutable Termux tree snapshot and declare versions matching
 the locked package versions, including package revisions. The
@@ -33,8 +64,8 @@ uses the `libelf` parent recipe; the
 [`qemu-user-x86-64` subpackage](https://github.com/termux/termux-packages/blob/1dc30cb612ec83c50f8679c0322deae0c304e758/packages/qemu-system-x86-64-headless/qemu-user-x86-64.subpackage.sh)
 uses the QEMU parent recipe.
 The license column is **recipe metadata for the package**, not a legal determination for the
-specific ELF. Some recipes cover multiple components or offer multiple licenses. The snapshot is
-a candidate recipe, not evidence that it built these exact binaries: patches, compiler and build
+specific ELF. Some recipes cover multiple components or offer multiple licenses. For dependencies
+not verified above, the snapshot's recipes remain candidates; patches, compiler and build
 provenance still need verification. In particular, `libandroid-support` uses two source archives;
 a single source URL or license file would be incomplete. The package SHA-256 in the lock protects
 binary integrity but does not prove corresponding source.
