@@ -46,11 +46,9 @@ Three original dependency ELFs were independently reproduced from source twice e
 compared byte-for-byte against the corresponding hash-locked archives, before AndCode's
 SONAME and dependency rewriting:
 
-| Original ELF | SHA-256 reproduced |
-|---|---|
-| `libffi.so` | `bddc95f154de69e920d668320c5a3389816866d9fc811ccbb33169f1372f1b08` |
-| `liblzma.so.5.8.4` | `1323ac033c459467b6365adea8eeee3af52d84f4b9a397dcc5e5cbfdc426e04c` |
-| `libpixman-1.so` | `77c7a6bd71f17bc9ab4bd240a526d5e2afb1111fdf749796afe3d7f4ec151c14` |
+- `libffi.so`: `bddc95f154de69e920d668320c5a3389816866d9fc811ccbb33169f1372f1b08`
+- `liblzma.so.5.8.4`: `1323ac033c459467b6365adea8eeee3af52d84f4b9a397dcc5e5cbfdc426e04c`
+- `libpixman-1.so`: `77c7a6bd71f17bc9ab4bd240a526d5e2afb1111fdf749796afe3d7f4ec151c14`
 
 This is evidence for those three ELFs, not exact DEB reproduction, an independent
 rebuild of QEMU and its full dependency set, or a complete corresponding-source offer.
