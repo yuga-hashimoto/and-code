@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class LocalRuntimeProcessLauncher(
@@ -46,6 +47,13 @@ class LocalRuntimeProcessLauncher(
             process = null
         }
         beforeStart(runtime)
+        // A server left over from an earlier app process still holds the port and the previous
+        // secret. Stop it (and only it) so the new process can bind, then rotate the secret: a
+        // value that leaked to whatever answered on this port while our server was down must not
+        // work against the server we are about to start. Clients keep getting the old value until
+        // the new server is listening, so the new one is never sent to a port someone else holds.
+        stopResidualOpenCodeServers(port)
+        val serverPassword = LocalServerAuth.beginRotation(runtimeDirectory)
         val rootfs = runtime.rootfs
         val suite = runtime.commandSuite
         val logs = File(runtimeDirectory, "logs").apply { mkdirs() }
@@ -79,11 +87,17 @@ class LocalRuntimeProcessLauncher(
                     suiteEnvironment = suite.environment(),
                     prootTmp = prootTmp,
                     githubToken = githubToken(),
-                    serverPassword = LocalServerAuth.password(runtimeDirectory),
+                    serverPassword = serverPassword,
                 ),
             )
         }
-        val started = builder.start()
+        val started =
+            try {
+                builder.start()
+            } catch (error: IOException) {
+                LocalServerAuth.abortRotation(runtimeDirectory)
+                throw error
+            }
         process = started
         startedAtMillis = nowMillis()
         generation++
@@ -92,9 +106,11 @@ class LocalRuntimeProcessLauncher(
         val startedAt = startedAtMillis!!
         return try {
             waitUntilReady(started, port, logFile)
+            LocalServerAuth.commitRotation(runtimeDirectory, serverPassword)
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
+            LocalServerAuth.abortRotation(runtimeDirectory)
             process = null
             startedAtMillis = null
             throw error
@@ -196,6 +212,26 @@ class LocalRuntimeProcessLauncher(
             .forEach { pid -> runCatching { processSignal(pid) } }
     }
 
+    /**
+     * Stops an `opencode serve` on [port] that this launcher did not start, typically one that
+     * outlived an earlier app process. Other sandbox processes (Claude Code, Codex, terminals) share
+     * the runtime directory and are left running.
+     */
+    private fun stopResidualOpenCodeServers(port: Int) {
+        val roots = findResidualOpenCodeServerPids(runtimeDirectory, port, procRoot)
+        if (roots.isEmpty()) return
+        roots
+            .flatMap { rootPid ->
+                processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
+            }
+            .distinct()
+            .forEach { pid -> runCatching { processSignal(pid) } }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RESIDUAL_STOP_TIMEOUT_SECONDS)
+        while (portProbe(port) && System.nanoTime() < deadline) {
+            Thread.sleep(100)
+        }
+    }
+
     private fun waitUntilReady(
         process: Process,
         port: Int,
@@ -277,6 +313,53 @@ internal fun findManagedRuntimeRootPids(
             pid.takeIf {
                 commandLine.contains(prootMarker) &&
                     commandLine.contains(runtimeMarker)
+            }
+        }
+        .sorted()
+        .toList()
+}
+
+private const val RESIDUAL_STOP_TIMEOUT_SECONDS = 3L
+
+private const val OPENCODE_BINARY = "/usr/local/bin/opencode"
+
+/**
+ * PIDs of PRoot roots running `opencode serve --port <port>` inside [runtimeDirectory].
+ *
+ * Narrower than [findManagedRuntimeRootPids], which matches every sandbox process: this one only
+ * matches the server command line the launcher itself builds, so a residual server can be replaced
+ * without ending the user's Claude Code, Codex or terminal sessions.
+ */
+internal fun findResidualOpenCodeServerPids(
+    runtimeDirectory: File,
+    port: Int,
+    procRoot: File = File("/proc"),
+    prootMarker: String = EmbeddedCommandSuite.PROOT_LIBRARY_NAME,
+): List<Long> {
+    val runtimeMarker = runtimeDirectory.absolutePath
+    val portArgument = port.toString()
+    return procRoot.listFiles()
+        .orEmpty()
+        .asSequence()
+        .filter(File::isDirectory)
+        .mapNotNull { directory ->
+            val pid = directory.name.toLongOrNull() ?: return@mapNotNull null
+            val arguments =
+                runCatching {
+                    File(directory, "cmdline")
+                        .readBytes()
+                        .toString(Charsets.UTF_8)
+                        .split('\u0000')
+                }.getOrNull() ?: return@mapNotNull null
+            val binaryIndex = arguments.indexOf(OPENCODE_BINARY)
+            val portIndex = arguments.indexOf("--port")
+            pid.takeIf {
+                arguments.any { it.contains(prootMarker) } &&
+                    arguments.any { it.contains(runtimeMarker) } &&
+                    binaryIndex >= 0 &&
+                    arguments.getOrNull(binaryIndex + 1) == "serve" &&
+                    portIndex > binaryIndex &&
+                    arguments.getOrNull(portIndex + 1) == portArgument
             }
         }
         .sorted()
