@@ -4,6 +4,10 @@ name: Experimental Play validation
 on:
   pull_request:
   workflow_dispatch:
+  # Temporary diagnostic run while the draft conflicts with main.
+  # Remove once the ordinary pull_request check can run again.
+  push:
+    branches: [codex/play-store-readiness]
 
 permissions:
   contents: read
