@@ -128,6 +128,17 @@ class OpenCodeV2ApiClient(
         return postData<V2SessionInfo>(SESSIONS_PATH, body).toSession()
     }
 
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession {
+        val body =
+            buildJsonObject {
+                messageId?.takeIf { it.isNotBlank() }?.let { put("messageID", it) }
+            }
+        return postData<V2SessionInfo>("$SESSIONS_PATH/${encodePath(sessionId)}/fork", body).toSession()
+    }
+
     override suspend fun messages(sessionId: String): List<OpenCodeMessage> =
         messagePages(sessionId)
             .mapNotNull { it as? JsonObject }

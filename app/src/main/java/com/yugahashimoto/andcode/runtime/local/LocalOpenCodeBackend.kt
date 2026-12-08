@@ -126,6 +126,11 @@ class LocalOpenCodeBackend(
         messageId: String,
     ): Boolean = backend().deleteMessage(sessionId, messageId)
 
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = backend().forkSession(sessionId, messageId)
+
     override suspend fun listProviders(): ProviderCatalog = backend().listProviders()
 
     override suspend fun listAgents(): List<OpenCodeAgent> = backend().listAgents()

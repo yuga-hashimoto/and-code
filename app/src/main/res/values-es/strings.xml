@@ -971,6 +971,7 @@
     <string name="action_copied">Copiado</string>
     <string name="tool_copy_block">Copiar %1$s</string>
     <string name="action_edit_message">Editar y reenviar</string>
+    <string name="action_fork_session">Bifurcar sesión</string>
     <string name="attach_file">Archivo</string>
     <string name="attach_camera">Cámara</string>
     <string name="attach_gallery">Galería</string>

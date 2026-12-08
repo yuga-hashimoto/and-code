@@ -71,6 +71,11 @@ class RemoteOpenCodeBackend(
         messageId: String,
     ): Boolean = client.deleteMessage(sessionId, messageId)
 
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = client.forkSession(sessionId, messageId)
+
     override suspend fun listProviders(): ProviderCatalog = client.providers()
 
     override suspend fun listAgents(): List<OpenCodeAgent> = client.agents()

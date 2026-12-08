@@ -965,6 +965,7 @@
     <string name="action_copied">コピーしました</string>
     <string name="tool_copy_block">%1$sをコピー</string>
     <string name="action_edit_message">編集して再送信</string>
+    <string name="action_fork_session">ここからセッションを分岐</string>
     <string name="attach_file">ファイル</string>
     <string name="attach_camera">カメラ</string>
     <string name="attach_gallery">ギャラリー</string>

@@ -962,6 +962,7 @@
     <string name="action_copied">Copied</string>
     <string name="tool_copy_block">Copy %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
+    <string name="action_fork_session">Fork session</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
     <string name="attach_gallery">Gallery</string>

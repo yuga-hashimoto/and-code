@@ -55,6 +55,7 @@ class RemoteRuntimeTarget(
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
                 editMessages = backend.protocol != OpenCodeProtocol.V2,
+                forkSessions = true,
                 diffCapable = true,
                 // V1 accepts config patches; V2 does not, so its config entry points stay hidden.
                 configEditing = backend.protocol != OpenCodeProtocol.V2,
@@ -150,6 +151,11 @@ class RemoteRuntimeTarget(
         sessionId: String,
         messageId: String,
     ): Boolean = backend.deleteMessage(sessionId, messageId)
+
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = backend.forkSession(sessionId, messageId)
 
     override suspend fun listProviders(): ProviderCatalog = backend.listProviders()
 

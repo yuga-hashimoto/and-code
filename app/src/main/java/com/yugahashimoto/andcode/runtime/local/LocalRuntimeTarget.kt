@@ -72,6 +72,7 @@ class LocalRuntimeTarget(
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
                 editMessages = backend.protocol != OpenCodeProtocol.V2,
+                forkSessions = true,
                 diffCapable = true,
                 configEditing = backend.protocol != OpenCodeProtocol.V2,
                 mcpOAuth = backend.protocol != OpenCodeProtocol.V2,
@@ -232,6 +233,11 @@ class LocalRuntimeTarget(
         sessionId: String,
         messageId: String,
     ): Boolean = backend.deleteMessage(sessionId, messageId)
+
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = backend.forkSession(sessionId, messageId)
 
     override suspend fun listProviders(): ProviderCatalog {
         ensureReady(explicitUserAction = false)

@@ -998,6 +998,7 @@
     <string name="action_copied">تم النسخ</string>
     <string name="tool_copy_block">نسخ %1$s</string>
     <string name="action_edit_message">تعديل وإعادة الإرسال</string>
+    <string name="action_fork_session">تفريع الجلسة</string>
     <string name="attach_file">ملف</string>
     <string name="attach_camera">الكاميرا</string>
     <string name="attach_gallery">المعرض</string>

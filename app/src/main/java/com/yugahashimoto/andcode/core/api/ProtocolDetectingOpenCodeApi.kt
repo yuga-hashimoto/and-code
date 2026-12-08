@@ -87,6 +87,11 @@ class ProtocolDetectingOpenCodeApi(
         messageId: String,
     ): Boolean = current().deleteMessage(sessionId, messageId)
 
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = current().forkSession(sessionId, messageId)
+
     override suspend fun providers(): ProviderCatalog = current().providers()
 
     override suspend fun agents(): List<OpenCodeAgent> = current().agents()
