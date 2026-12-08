@@ -198,7 +198,7 @@ private data class MessageActionTarget(
 
 private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
 
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatHomeScreen(
