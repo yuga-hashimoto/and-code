@@ -1606,33 +1606,61 @@ class ChatViewModel(
     /**
      * Forks the active session into a new chat that ends with [messageId], and opens it.
      *
-     * Gated on [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] and an idle,
-     * writable session so the user cannot fork mid-turn or out of a read-only subagent view.
+     * Backends with [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] (OpenCode)
+     * perform a native server-side fork. Other agents (Claude Code, Codex, Antigravity) create a
+     * new session in the same workspace and pre-fill the composer with the transcript up to
+     * [messageId] so the user can continue the branched conversation seamlessly.
      */
     fun forkSessionAt(messageId: String) {
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
         if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
-        if ((currentBackend as? RuntimeTarget)?.capabilities?.forkSessions != true) return
-        val boundary = forkBoundaryAfter(_uiState.value.messages, messageId)
+        val nativeFork = (currentBackend as? RuntimeTarget)?.capabilities?.forkSessions == true
+        val snapshotMessages = _uiState.value.messages
         val generation = _uiState.value.chatGeneration
+        val currentTitle = _uiState.value.sessionTitle
+        val currentDirectory = _uiState.value.sessionDirectory ?: _uiState.value.selectedWorkspacePath
         viewModelScope.launch {
-            runCatching { currentBackend.forkSession(sessionId, boundary) }
-                .onSuccess { forked ->
-                    onSessionCreated()
-                    // The user may have opened another chat while the fork was in flight; the new
-                    // chat still appears in the list, but it must not replace what they are reading.
-                    if (_uiState.value.chatGeneration != generation) return@onSuccess
-                    openSession(
-                        sessionId = forked.id,
-                        title = forked.title.orEmpty(),
-                        directory = forked.directory,
-                    )
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    reportError(error)
-                }
+            if (nativeFork) {
+                val boundary = forkBoundaryAfter(snapshotMessages, messageId)
+                runCatching { currentBackend.forkSession(sessionId, boundary) }
+                    .onSuccess { forked ->
+                        onSessionCreated()
+                        // The user may have opened another chat while the fork was in flight; the new
+                        // chat still appears in the list, but it must not replace what they are reading.
+                        if (_uiState.value.chatGeneration != generation) return@onSuccess
+                        openSession(
+                            sessionId = forked.id,
+                            title = forked.title.orEmpty(),
+                            directory = forked.directory,
+                        )
+                    }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        reportError(error)
+                    }
+            } else {
+                val targetMessageId = messageId.takeIf { it.isNotBlank() }
+                val forkedTitle = currentTitle.takeIf(String::isNotBlank)?.let { "$it (Fork)" }
+                val contextPrompt = buildForkContextPrompt(snapshotMessages, targetMessageId)
+                runCatching { currentBackend.createSession(title = forkedTitle, directory = currentDirectory) }
+                    .onSuccess { created ->
+                        onSessionCreated()
+                        if (_uiState.value.chatGeneration != generation) return@onSuccess
+                        openSession(
+                            sessionId = created.id,
+                            title = created.title.orEmpty(),
+                            directory = created.directory,
+                        )
+                        if (contextPrompt.isNotBlank()) {
+                            _uiState.update { it.copy(editDraft = contextPrompt) }
+                        }
+                    }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        reportError(error)
+                    }
+            }: extend session fork to Claude Code, Codex, and Antigravity)
         }
     }
 

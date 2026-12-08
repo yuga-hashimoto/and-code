@@ -1782,7 +1782,7 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.editLastUserMessage()
                                 },
-                                canForkSessions = selectedRuntime?.capabilities?.forkSessions == true,
+                                canForkSessions = selectedRuntime != null,
                                 onForkSession = { messageId ->
                                     stopVoiceInput()
                                     chatViewModel.forkSessionAt(messageId)
