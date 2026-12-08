@@ -188,11 +188,7 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        val completed = process.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)
-        if (!completed) {
-            process.destroyForcibly()
-            error("Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT")
-        }
+        awaitInstall(process, installLog) { "Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT" }
         require(process.exitValue() == 0) {
             // Same shape as LocalRuntimeInstaller: hint before the log tail, which is the only part
             // long enough to push it out of view.
@@ -200,6 +196,43 @@ class DebianRootfsInstaller(
                 "Last log lines:\n${installLog.readText().takeLast(4000)}"
         }
         if ("gh" in packages) installGitHubCli(rootfs, suite, prootTmp, aptCache)
+    }
+
+    /**
+     * Waits for an apt run, failing only when its log stops growing (or the overall cap is hit).
+     *
+     * On failure, and on any exception such as the install being cancelled, the whole guest process
+     * tree is stopped and reaped before returning, because the caller then deletes the staging
+     * rootfs: with dpkg still running inside it, that produced a flood of "cannot access archive".
+     */
+    private fun awaitInstall(
+        process: Process,
+        installLog: File,
+        timeoutMessage: () -> String,
+    ) {
+        try {
+            val result = process.waitWhileProgressing(progress = { installLog.length() })
+            if (result != InactivityWaitResult.FINISHED) {
+                terminateProcessTree(process)
+                error(timeoutMessage())
+            }
+        } finally {
+            if (process.isAlive) terminateProcessTree(process)
+        }
+    }
+
+    /**
+     * Stops PRoot and every guest process under it, then waits for PRoot to exit.
+     *
+     * `destroyForcibly()` alone only signals the PRoot launcher; dpkg keeps running in the guest.
+     * `--kill-on-exit` does not help because it is not a reaction to PRoot being killed from
+     * outside. [killProcessTree] walks `/proc` and works on API 26, unlike `ProcessHandle`, which
+     * needs API 33.
+     */
+    private fun terminateProcessTree(process: Process) {
+        runCatching { killProcessTree(process) }
+        process.destroyForcibly()
+        process.waitFor(TERMINATION_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     private fun installGitHubCli(
@@ -252,11 +285,7 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        val completed = process.waitFor(5, java.util.concurrent.TimeUnit.MINUTES)
-        if (!completed) {
-            process.destroyForcibly()
-            error("GitHub CLI installation timed out")
-        }
+        awaitInstall(process, installLog) { "GitHub CLI installation timed out" }
         require(process.exitValue() == 0) {
             "Unable to install GitHub CLI: ${installLog.readText().takeLast(4000)}"
         }
@@ -279,6 +308,8 @@ class DebianRootfsInstaller(
     }
 
     internal companion object {
+        private const val TERMINATION_WAIT_SECONDS = 15L
+
         val REQUIRED_RUNTIME_PACKAGES =
             listOf(
                 "git",

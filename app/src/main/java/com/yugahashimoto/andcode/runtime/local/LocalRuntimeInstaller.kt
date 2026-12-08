@@ -85,6 +85,9 @@ class LocalRuntimeInstaller(
             // adding another agent must not silently remove it by rebuilding a smaller rootfs.
             val includeFullDevelopmentTools =
                 installFullDevelopmentTools || existingMetadata?.fullDevelopmentToolsInstalled == true
+            // The Debian rootfs is a separate environment with its own flag. Reusing the Alpine one
+            // forced the ~430-package toolchain onto users who only added Antigravity.
+            val includeFullDebianDevelopmentTools = includeFullDebianDevelopmentTools(installFullDevelopmentTools, existingMetadata)
             require(requestedAgents.isNotEmpty()) { "At least one agent must be selected" }
             val commandSuite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
             val manifest = manifestReader.read()
@@ -143,7 +146,7 @@ class LocalRuntimeInstaller(
                         onAntigravity(0.90f, context.getString(R.string.install_step_preparing_antigravity_rootfs))
                         DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, commandSuite).installInto(
                             File(staging, "antigravity-rootfs"),
-                            installFullDevelopmentTools = includeFullDevelopmentTools,
+                            installFullDevelopmentTools = includeFullDebianDevelopmentTools,
                         ) { progress ->
                             onAntigravity(0.90f + progress * 0.03f, context.getString(R.string.install_step_preparing_antigravity_rootfs))
                         }
@@ -235,7 +238,7 @@ class LocalRuntimeInstaller(
                         abi = abi,
                         components = requestedAgents.map(LocalAgent::id).toSet(),
                         fullDevelopmentToolsInstalled = includeFullDevelopmentTools,
-                        fullDebianDevelopmentToolsInstalled = includeFullDevelopmentTools && antigravityRootfs != null,
+                        fullDebianDevelopmentToolsInstalled = includeFullDebianDevelopmentTools && antigravityRootfs != null,
                     )
                 File(staging, METADATA_FILE).writeText(json.encodeToString(metadata))
                 onShared(0.96f, context.getString(R.string.install_step_activating_runtime))
@@ -746,6 +749,15 @@ class LocalRuntimeInstaller(
             )
     }
 }
+
+/**
+ * Whether a rebuilt Debian (Antigravity) rootfs gets the full toolchain: only when asked for, or
+ * when the current one already has it so a reinstall does not shrink it.
+ */
+internal fun includeFullDebianDevelopmentTools(
+    requested: Boolean,
+    existing: LocalRuntimeMetadata?,
+): Boolean = requested || existing?.fullDebianDevelopmentToolsInstalled == true
 
 /**
  * Initializes the base directories and guest configuration files for a fresh Alpine [rootfs],
