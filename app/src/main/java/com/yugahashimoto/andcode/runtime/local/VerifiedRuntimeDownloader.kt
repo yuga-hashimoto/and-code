@@ -22,6 +22,8 @@ class VerifiedRuntimeDownloader(
         expectedSizeBytes: Long? = null,
         headers: Map<String, String> = emptyMap(),
         onProgress: (Float?) -> Unit = {},
+        /** Bytes on disk so far and the total when known, for showing size and speed. */
+        onBytes: (done: Long, total: Long?) -> Unit = { _, _ -> },
     ) = operationMutex.withLock {
         withContext(Dispatchers.IO) {
             downloadLocked(
@@ -31,6 +33,7 @@ class VerifiedRuntimeDownloader(
                 expectedSizeBytes = expectedSizeBytes,
                 headers = headers,
                 onProgress = onProgress,
+                onBytes = onBytes,
             )
         }
     }
@@ -42,6 +45,7 @@ class VerifiedRuntimeDownloader(
         expectedSizeBytes: Long?,
         headers: Map<String, String>,
         onProgress: (Float?) -> Unit,
+        onBytes: (Long, Long?) -> Unit,
     ) {
         val parsedUrl = url.toHttpUrl()
         require(parsedUrl.isHttps || parsedUrl.host in LOOPBACK_HOSTS) {
@@ -94,6 +98,7 @@ class VerifiedRuntimeDownloader(
                             expectedSizeBytes = expectedSizeBytes,
                             headers = headers,
                             onProgress = onProgress,
+                            onBytes = onBytes,
                         )
                     }
                     require(response.isSuccessful) {
@@ -111,6 +116,11 @@ class VerifiedRuntimeDownloader(
                         validationFailed = false
                     }
                     if (!append) downloaded = 0L
+                    // Without a pinned size, fall back to what the server announced. For a resumed
+                    // 206 that length covers only the remainder.
+                    val totalBytes =
+                        expectedSizeBytes
+                            ?: body.contentLength().takeIf { it > 0L }?.let { it + if (append) downloaded else 0L }
                     FileOutputStream(partial, append).buffered().use { output ->
                         body.byteStream().use { input ->
                             val buffer = ByteArray(64 * 1024)
@@ -120,6 +130,7 @@ class VerifiedRuntimeDownloader(
                                 output.write(buffer, 0, count)
                                 downloaded += count
                                 onProgress(expectedSizeBytes?.let { downloaded.toFloat() / it })
+                                onBytes(downloaded, totalBytes)
                             }
                         }
                     }

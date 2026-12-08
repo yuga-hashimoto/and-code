@@ -56,6 +56,7 @@ object CodexInstaller {
         accessCoordinator: LocalRuntimeAccessCoordinator,
         httpClient: OkHttpClient = OkHttpClient(),
         releaseClient: CodexReleaseClient = CodexReleaseClient(httpClient),
+        onBytes: (done: Long, total: Long?) -> Unit = { _, _ -> },
     ): String =
         withContext(Dispatchers.IO) {
             val targetTriple = requireNotNull(TARGET_TRIPLE_BY_ABI[abi]) { "Unsupported Android ABI for Codex: $abi" }
@@ -70,7 +71,7 @@ object CodexInstaller {
                 // Alpine rootfs holds (ClaudeCodeInstaller's package install, LocalRuntimeInstaller's
                 // environment activation) so a concurrent base-runtime update cannot swap or remove
                 // `environment/rootfs` out from under this extraction.
-                downloadTo(httpClient, release.tarballUrl, downloadFile)
+                downloadTo(httpClient, release.tarballUrl, downloadFile, onBytes)
                 verifySha512(downloadFile, release.integrity)
 
                 accessCoordinator.write {
@@ -93,13 +94,32 @@ object CodexInstaller {
         httpClient: OkHttpClient,
         url: String,
         destination: File,
+        onBytes: (Long, Long?) -> Unit,
     ) {
         val request = Request.Builder().url(url).header("User-Agent", "AndCode").get().build()
         httpClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Codex download failed with HTTP ${response.code}" }
             val body = checkNotNull(response.body) { "Codex download response had no body" }
-            body.byteStream().use { input ->
-                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            val total = body.contentLength().takeIf { it > 0L }
+            FileOutputStream(destination).use { output -> copyReporting(body.byteStream(), output, total, onBytes) }
+        }
+    }
+
+    private fun copyReporting(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        total: Long?,
+        onBytes: (Long, Long?) -> Unit,
+    ) {
+        val buffer = ByteArray(64 * 1024)
+        var done = 0L
+        input.use {
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                done += count
+                onBytes(done, total)
             }
         }
     }

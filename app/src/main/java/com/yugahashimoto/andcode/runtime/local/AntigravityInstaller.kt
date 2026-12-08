@@ -36,9 +36,14 @@ class AntigravityInstaller(
             // for this one (the SHA-256 check would catch it, but only after a wasted re-download).
             val cache = File(runtimeDirectory, "cache").apply { mkdirs() }
             val archive = File(cache, "agy-${release.version}-${asset.name}")
-            downloader.download(asset.url, archive, asset.sha256, asset.sizeBytes) { progress ->
-                progress?.let { onProgress(it * 0.75f) }
-            }
+            downloader.download(
+                asset.url,
+                archive,
+                asset.sha256,
+                asset.sizeBytes,
+                onProgress = { progress -> progress?.let { onProgress(it * 0.75f) } },
+                onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
+            )
             val extraction = File(runtimeDirectory, "antigravity-extract-${System.nanoTime()}").apply { mkdirs() }
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extraction) }

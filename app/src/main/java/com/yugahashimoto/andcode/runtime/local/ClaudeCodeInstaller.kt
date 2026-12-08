@@ -226,6 +226,7 @@ object ClaudeCodeInstaller {
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(log)
         onStep(Step.DOWNLOADING_PACKAGE)
         val exitCode = runInRootfs(INSTALL_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
         onStep(Step.VERIFYING)
@@ -273,6 +274,7 @@ object ClaudeCodeInstaller {
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(log)
         val exitCode = runInRootfs(UPDATE_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
         if (exitCode != 0) {
             collectDiagnostics(UPDATE_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
