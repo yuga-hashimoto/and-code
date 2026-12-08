@@ -704,6 +704,7 @@
     <string name="language_french">Français</string>
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
+    <string name="language_bengali">বাংলা</string>
     <string name="ui_font_size_row">حجم خط الواجهة</string>
     <string name="code_font_size_row">حجم خط الكود</string>
     <string name="section_chat_settings">الدردشة</string>
