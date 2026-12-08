@@ -265,6 +265,10 @@ class AndCodeApplication : Application() {
 
     lateinit var pullRequestStatusRepository: PullRequestStatusRepository
         private set
+    internal lateinit var httpClient: OkHttpClient
+        private set
+    internal lateinit var publicHttpClient: OkHttpClient
+        private set
 
     /** Searches the text of every chat's messages; see [MessageSearchRepository]. */
     lateinit var messageSearch: MessageSearchRepository
@@ -309,9 +313,14 @@ class AndCodeApplication : Application() {
         notifications = RuntimeNotificationHelper(this)
         providerCredentials = LocalProviderCredentialStore(settings)
         customProviders = CustomProviderStore(settings)
-        val httpClient =
-            OkHttpClient.Builder()
-                .cache(Cache(File(cacheDir, "http-cache"), HTTP_CACHE_SIZE_BYTES))
+        // Keep the shared default client uncached so authenticated requests (GitHub tokens, custom
+        // provider keys) and multi-MB runtime downloads never write secrets or archives to disk.
+        httpClient = OkHttpClient()
+        // Dedicated cached child client (single DiskLruCache owner per process) for public,
+        // unauthenticated metadata endpoints such as GitHub release checks.
+        publicHttpClient =
+            httpClient.newBuilder()
+                .cache(Cache(File(cacheDir, "public-http-cache"), HTTP_CACHE_SIZE_BYTES))
                 .build()
         // Application-scoped so that navigating away from voice settings does not abandon a model
         // download half-written.
@@ -476,7 +485,7 @@ class AndCodeApplication : Application() {
             )
         val updateEngine =
             DefaultLocalRuntimeUpdateEngine(
-                releaseClient = LocalRuntimeReleaseClient(httpClient),
+                releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
                 updater = updater,
             )
         localRuntimeManager =

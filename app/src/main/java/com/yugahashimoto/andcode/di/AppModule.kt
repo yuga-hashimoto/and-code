@@ -42,13 +42,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
-import okhttp3.Cache
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 import java.io.File
-
-private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024L * 1024L
 
 val appModule =
     module {
@@ -75,11 +72,7 @@ val appModule =
 
         single { VoskModelStore(androidContext(), get(), get()) }
 
-        single {
-            OkHttpClient.Builder()
-                .cache(Cache(File(androidContext().cacheDir, "http-cache"), HTTP_CACHE_SIZE_BYTES))
-                .build()
-        }
+        single { (androidContext().applicationContext as AndCodeApplication).httpClient }
 
         single { LocalRuntimeAccessCoordinator() }
 
@@ -172,9 +165,10 @@ val appModule =
                     accessCoordinator = get(),
                     messages = get(),
                 )
+            val publicHttpClient = (androidContext().applicationContext as AndCodeApplication).publicHttpClient
             val updateEngine =
                 DefaultLocalRuntimeUpdateEngine(
-                    releaseClient = LocalRuntimeReleaseClient(httpClient),
+                    releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
                     updater = updater,
                 )
             LocalRuntimeManager(

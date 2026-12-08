@@ -417,6 +417,8 @@ internal fun localRuntimeEnvironment(
         put("OPENCODE_CONFIG_DIR", "/root/.config/opencode")
         put("OPENCODE_CONFIG_CONTENT", AND_CODE_OPENCODE_CONFIG_CONTENT)
         put("OPENCODE_DISABLE_AUTOUPDATE", "true")
+        // Avoids downloading the ~4 MB models.dev/api.json on every cold start; OpenCode falls back
+        // to the snapshot bundled in the binary (custom providers still load from opencode.json).
         put("OPENCODE_DISABLE_MODELS_FETCH", "true")
         put("USE_BUILTIN_RIPGREP", "0")
         githubToken?.takeIf(String::isNotBlank)?.let {
