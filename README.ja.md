@@ -263,7 +263,7 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 
 ## テスト
 
-このプロジェクトは BrowserStack でテストされています。
+このプロジェクトはBrowserStackでテストされています。
 
 ## コントリビューション
 
