@@ -1596,7 +1596,7 @@ class ChatViewModel(
     }
 
     /**
-     * Forks the active session from [messageId] into a new chat and opens it.
+     * Forks the active session into a new chat that ends with [messageId], and opens it.
      *
      * Gated on [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] and an idle,
      * writable session so the user cannot fork mid-turn or out of a read-only subagent view.
@@ -1606,11 +1606,15 @@ class ChatViewModel(
         val sessionId = _uiState.value.sessionId ?: return
         if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
         if ((currentBackend as? RuntimeTarget)?.capabilities?.forkSessions != true) return
-        val targetMessageId = messageId.takeIf { it.isNotBlank() }
+        val boundary = forkBoundaryAfter(_uiState.value.messages, messageId)
+        val generation = _uiState.value.chatGeneration
         viewModelScope.launch {
-            runCatching { currentBackend.forkSession(sessionId, targetMessageId) }
+            runCatching { currentBackend.forkSession(sessionId, boundary) }
                 .onSuccess { forked ->
                     onSessionCreated()
+                    // The user may have opened another chat while the fork was in flight; the new
+                    // chat still appears in the list, but it must not replace what they are reading.
+                    if (_uiState.value.chatGeneration != generation) return@onSuccess
                     openSession(
                         sessionId = forked.id,
                         title = forked.title.orEmpty(),
@@ -3418,4 +3422,21 @@ private fun sanitizeQuestionAnswer(
             ?: fallback?.let(::listOf)
             ?: emptyList()
     }
+}
+
+/**
+ * The `messageID` to send to OpenCode's fork endpoint so the fork keeps [messageId] itself.
+ *
+ * OpenCode copies only the messages strictly before the given boundary, so forking "at" a response
+ * means passing the id of the message after it. Null (copy everything) when [messageId] is the last
+ * message; [messageId] itself when it is not in [messages], which keeps the server's own behaviour.
+ */
+internal fun forkBoundaryAfter(
+    messages: List<ChatMessage>,
+    messageId: String,
+): String? {
+    if (messageId.isBlank()) return null
+    val index = messages.indexOfFirst { it.id == messageId }
+    if (index < 0) return messageId
+    return messages.getOrNull(index + 1)?.id
 }
