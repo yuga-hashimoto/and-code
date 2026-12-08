@@ -16,6 +16,7 @@ matching section in each translation in the same pull request.
 | [`README.pt-BR.md`](../README.pt-BR.md) | Portuguese (Brazil) |
 | [`README.ru.md`](../README.ru.md) | Russian |
 | [`README.ar.md`](../README.ar.md) | Arabic |
+| [`README.bn.md`](../README.bn.md) | Bengali |
 
 Keep the language switcher line near the top of every README identical, and keep relative links
 (e.g. `docs/CI.md`, `LICENSE`) unchanged so they resolve from the repository root. Headings may be
