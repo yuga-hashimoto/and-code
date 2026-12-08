@@ -26,6 +26,10 @@ AndCode — это нативное Android-приложение с графич
 
 ### Скриншоты
 
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="Демо AndCode: навигация, выбор модели, чат с репозиторием, генерация изображений и расписание">
+</p>
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Боковая панель с агентами, проектами и недавними чатами"><br><em>Боковая панель</em></td>

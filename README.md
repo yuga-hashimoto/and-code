@@ -26,6 +26,10 @@ AndCode is a native Android GUI app that brings AI coding agents to your phone. 
 
 ### Screenshots
 
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="AndCode mobile demo: navigation, model picker, repository chat, image generation, and schedules">
+</p>
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Navigation drawer with agents, projects, and recent chats"><br><em>Navigation drawer</em></td>

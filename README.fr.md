@@ -26,6 +26,10 @@ AndCode est une application Android native avec interface graphique qui amène l
 
 ### Captures d'écran
 
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="Démo AndCode : navigation, sélecteur de modèles, chat de dépôt, génération d'images et tâches planifiées">
+</p>
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Tiroir de navigation avec les agents, les projets et les conversations récentes"><br><em>Tiroir de navigation</em></td>
