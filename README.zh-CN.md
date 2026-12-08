@@ -26,6 +26,10 @@ AndCode 是一款原生 Android 图形界面应用，将 AI 编程智能体带�
 
 ### 截图
 
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="AndCode 演示：导航、模型选择、仓库聊天、图像生成与定时任务">
+</p>
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="包含智能体、项目和最近对话的导航抽屉"><br><em>导航抽屉</em></td>

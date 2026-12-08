@@ -26,6 +26,10 @@ AndCode es una app Android nativa con GUI que lleva los agentes de programación
 
 ### Capturas de pantalla
 
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="Demo de AndCode: navegación, selector de modelos, chat de repositorio, generación de imágenes y tareas programadas">
+</p>
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Panel de navegación con agentes, proyectos y chats recientes"><br><em>Panel de navegación</em></td>
