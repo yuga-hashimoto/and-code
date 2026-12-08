@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.core.runtime.RuntimeWorkTracker
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.core.storage.DeviceStorageAccess
 import com.yugahashimoto.andcode.core.util.debounceFalseEdge
+import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.core.util.localIpv4Address
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
@@ -322,6 +323,7 @@ class AndCodeApplication : Application() {
                 api = GitHubApiClient(token = { settings.githubToken }, client = httpClient),
                 scope = applicationScope,
                 sessionStore = settings,
+                isMeteredNetwork = { isActiveNetworkMetered(this) },
             )
         // The registry is read when a search runs, by which time it is set.
         messageSearch = MessageSearchRepository(targets = { runtimeRegistry.targets.value })
