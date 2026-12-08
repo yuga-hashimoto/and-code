@@ -1660,7 +1660,7 @@ class ChatViewModel(
                         if (error is CancellationException) throw error
                         reportError(error)
                     }
-            }: extend session fork to Claude Code, Codex, and Antigravity)
+            }
         }
     }
 
