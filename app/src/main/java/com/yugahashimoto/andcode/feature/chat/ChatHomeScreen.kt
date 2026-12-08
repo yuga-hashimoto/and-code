@@ -280,7 +280,7 @@ fun ChatHomeScreen(
     canEditMessages: Boolean = false,
     /** Removes the last user message (and its reply) and hands its text back via [state]'s edit draft. */
     onEditLastMessage: () -> Unit = {},
-    /** False for a runtime that cannot fork a session server-side, so "Fork session" is hidden. */
+    /** True when an active runtime is selected so the "Fork session" action is offered. */
     canForkSessions: Boolean = false,
     /** Forks the active session at the tapped message id into a new chat. */
     onForkSession: (String) -> Unit = {},

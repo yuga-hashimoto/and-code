@@ -815,6 +815,9 @@ class ChatViewModel(
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
 
+    /** Guards against double-tapping Fork creating duplicate sessions while in flight. */
+    private var isForking = false
+
     /** When the runtime was last asked about a quiet run, so the watchdog can space its probes. */
     private var lastStallProbeAt: Long = 0L
 
@@ -1179,12 +1182,14 @@ class ChatViewModel(
      * (subagent drill-in). When null the parent is resolved from the backend so a subagent session
      * opened from anywhere else still offers a way back to the main agent.
      */
+    @Suppress("LongMethod")
     fun openSession(
         sessionId: String,
         title: String = "",
         parent: ParentSessionRef? = null,
         directory: String? = null,
         readOnly: Boolean = false,
+        initialDraft: String? = null,
     ) {
         val currentBackend = backend ?: return
         // A blank id is not a session: loading it would ask the runtime for `session//message` and
@@ -1240,6 +1245,7 @@ class ChatViewModel(
                 isRunning = if (switchingSession) alreadyRunning else it.isRunning,
                 isThinking = if (switchingSession) alreadyRunning else it.isThinking,
                 dismissedTodoBarId = null,
+                editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
                 error = null,
             )
         }
@@ -1606,33 +1612,65 @@ class ChatViewModel(
     /**
      * Forks the active session into a new chat that ends with [messageId], and opens it.
      *
-     * Gated on [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] and an idle,
-     * writable session so the user cannot fork mid-turn or out of a read-only subagent view.
+     * Backends with [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] (OpenCode)
+     * perform a native server-side fork. Other agents (Claude Code, Codex, Antigravity) create a
+     * new session in the same workspace and pre-fill the composer with the transcript up to
+     * [messageId] so the user can continue the branched conversation seamlessly.
      */
     fun forkSessionAt(messageId: String) {
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
-        if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
-        if ((currentBackend as? RuntimeTarget)?.capabilities?.forkSessions != true) return
-        val boundary = forkBoundaryAfter(_uiState.value.messages, messageId)
+        if (_uiState.value.isRunning || _uiState.value.isReadOnly || isForking) return
+        val nativeFork = (currentBackend as? RuntimeTarget)?.capabilities?.forkSessions == true
+        val snapshotMessages = _uiState.value.messages
         val generation = _uiState.value.chatGeneration
+        val currentTitle = _uiState.value.sessionTitle
+        val currentDirectory = _uiState.value.sessionDirectory ?: _uiState.value.selectedWorkspacePath
+        isForking = true
         viewModelScope.launch {
-            runCatching { currentBackend.forkSession(sessionId, boundary) }
-                .onSuccess { forked ->
-                    onSessionCreated()
-                    // The user may have opened another chat while the fork was in flight; the new
-                    // chat still appears in the list, but it must not replace what they are reading.
-                    if (_uiState.value.chatGeneration != generation) return@onSuccess
-                    openSession(
-                        sessionId = forked.id,
-                        title = forked.title.orEmpty(),
-                        directory = forked.directory,
-                    )
+            try {
+                if (nativeFork) {
+                    val boundary = forkBoundaryAfter(snapshotMessages, messageId)
+                    runCatching { currentBackend.forkSession(sessionId, boundary) }
+                        .onSuccess { forked ->
+                            onSessionCreated()
+                            // The user may have opened another chat while the fork was in flight;
+                            // the new chat still appears in the list, but it must not replace what
+                            // they are reading.
+                            if (_uiState.value.chatGeneration != generation) return@onSuccess
+                            openSession(
+                                sessionId = forked.id,
+                                title = forked.title.orEmpty(),
+                                directory = forked.directory,
+                            )
+                        }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            reportError(error)
+                        }
+                } else {
+                    val targetMessageId = messageId.takeIf { it.isNotBlank() }
+                    val forkedTitle = formatForkedTitle(currentTitle)
+                    val contextPrompt = buildForkContextPrompt(snapshotMessages, targetMessageId)
+                    runCatching { currentBackend.createSession(title = forkedTitle, directory = currentDirectory) }
+                        .onSuccess { created ->
+                            onSessionCreated()
+                            if (_uiState.value.chatGeneration != generation) return@onSuccess
+                            openSession(
+                                sessionId = created.id,
+                                title = created.title.orEmpty(),
+                                directory = created.directory,
+                                initialDraft = contextPrompt.takeIf(String::isNotBlank),
+                            )
+                        }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            reportError(error)
+                        }
                 }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    reportError(error)
-                }
+            } finally {
+                isForking = false
+            }
         }
     }
 
