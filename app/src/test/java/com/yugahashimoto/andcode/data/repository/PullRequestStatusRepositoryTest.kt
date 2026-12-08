@@ -16,12 +16,14 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
 
 private const val AWAIT_TIMEOUT_MS = 5_000L
+private const val NO_REQUEST_WAIT_MS = 500L
 
 class PullRequestStatusRepositoryTest {
     private lateinit var server: MockWebServer
@@ -120,14 +122,41 @@ class PullRequestStatusRepositoryTest {
         runBlocking {
             repository.track(listOf(ref))
             awaitStatus(repository)
-            now += 61_000L
+            takeRequest()
+
+            // Stale on Wi-Fi (one minute) and just short of the metered five minutes: no request.
+            now += 299_000L
             repository.track(listOf(ref))
-            assertEquals(1, server.requestCount)
-            now += 4 * 60_000L
+            assertNoRequest()
+
+            now += 2_000L
             repository.track(listOf(ref))
-            withTimeout(AWAIT_TIMEOUT_MS) {
-                repository.statuses.first { it[ref.key]?.state == PullRequestState.MERGED }
-            }
+            awaitState(repository, PullRequestState.MERGED)
+        }
+
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `a settled pull request is refetched only every thirty minutes on a metered network`() {
+        server.enqueue(pullResponse(state = "closed", merged = true))
+        server.enqueue(pullResponse())
+        metered = true
+        val repository = repository()
+
+        runBlocking {
+            repository.track(listOf(ref))
+            awaitState(repository, PullRequestState.MERGED)
+            takeRequest()
+
+            // Past the Wi-Fi ten minutes for a settled pull request, short of the metered thirty.
+            now += 29 * 60_000L
+            repository.track(listOf(ref))
+            assertNoRequest()
+
+            now += 2 * 60_000L
+            repository.track(listOf(ref))
+            awaitState(repository, PullRequestState.OPEN)
         }
 
         assertEquals(2, server.requestCount)
@@ -146,9 +175,7 @@ class PullRequestStatusRepositoryTest {
             metered = false
             now += 61_000L
             repository.track(listOf(ref))
-            withTimeout(AWAIT_TIMEOUT_MS) {
-                repository.statuses.first { it[ref.key]?.state == PullRequestState.MERGED }
-            }
+            awaitState(repository, PullRequestState.MERGED)
         }
 
         assertEquals(2, server.requestCount)
@@ -230,6 +257,18 @@ class PullRequestStatusRepositoryTest {
         withTimeout(AWAIT_TIMEOUT_MS) {
             repository.statuses.first { it.containsKey(ref.key) }.getValue(ref.key)
         }
+
+    private suspend fun awaitState(
+        repository: PullRequestStatusRepository,
+        state: PullRequestState,
+    ) = withTimeout(AWAIT_TIMEOUT_MS) {
+        repository.statuses.first { it[ref.key]?.state == state }
+    }
+
+    private fun takeRequest() = assertNotNull(server.takeRequest(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+    /** A fetch runs on another thread, so give a wrongly started one time to reach the server. */
+    private fun assertNoRequest() = assertNull(server.takeRequest(NO_REQUEST_WAIT_MS, TimeUnit.MILLISECONDS))
 
     private fun repository(
         token: String? = null,
