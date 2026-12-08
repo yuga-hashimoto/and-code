@@ -859,6 +859,7 @@
     <string name="action_copied">কপি হয়েছে</string>
     <string name="tool_copy_block">%1$s কপি করুন</string>
     <string name="action_edit_message">সম্পাদনা করে আবার পাঠান</string>
+    <string name="action_fork_session">সেশন ফর্ক করুন</string>
     <string name="attach_file">ফাইল</string>
     <string name="attach_camera">ক্যামেরা</string>
     <string name="attach_gallery">গ্যালারি</string>
