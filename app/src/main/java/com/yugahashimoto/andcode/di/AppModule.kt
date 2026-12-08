@@ -4,6 +4,7 @@ import android.os.Build
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.api.GitHubApiClient
 import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
+import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeActivityMessages
@@ -206,7 +207,12 @@ val appModule =
         single<PullRequestSessionStore> { get<SecureSettingsRepository>() }
 
         single {
-            PullRequestStatusRepository(api = get(), scope = get(), sessionStore = get())
+            PullRequestStatusRepository(
+                api = get(),
+                scope = get(),
+                sessionStore = get(),
+                isMeteredNetwork = { isActiveNetworkMetered(androidContext()) },
+            )
         }
 
         single {

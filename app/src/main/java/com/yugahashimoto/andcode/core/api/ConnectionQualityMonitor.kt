@@ -48,6 +48,8 @@ class ConnectionQualityMonitor(
     private val awaitForeground: suspend () -> Unit = {},
     /** The monotonic clock the token rate is measured against; replaced in tests. */
     private val nanoTime: () -> Long = System::nanoTime,
+    /** Returns true on metered (cellular) networks so probes back off to conserve mobile data. */
+    private val isMeteredNetwork: () -> Boolean = { false },
 ) {
     private val _quality = MutableStateFlow(ConnectionQuality())
     val quality: StateFlow<ConnectionQuality> = _quality.asStateFlow()
@@ -65,7 +67,8 @@ class ConnectionQualityMonitor(
             while (isActive) {
                 awaitForeground()
                 probe(healthCheck)
-                delay(MONITOR_INTERVAL_MS)
+                val intervalMs = if (isMeteredNetwork()) METERED_MONITOR_INTERVAL_MS else MONITOR_INTERVAL_MS
+                delay(intervalMs)
             }
         }
     }
@@ -157,6 +160,7 @@ class ConnectionQualityMonitor(
         private const val LATIN_LIMIT = 0x0250
         private const val CHARS_PER_LATIN_TOKEN = 4
         private const val MONITOR_INTERVAL_MS = 30_000L
+        private const val METERED_MONITOR_INTERVAL_MS = 120_000L
         private const val DEFAULT_SMOOTHING_FACTOR = 0.3
         private const val TOKEN_RATE_WINDOW_SECONDS = 1.0
         private const val NANOS_PER_SECOND = 1_000_000_000.0

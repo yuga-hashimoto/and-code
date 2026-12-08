@@ -448,6 +448,7 @@ fun AndCodeApp(
                         // backgrounded - neither loop's result is visible to anyone until it is
                         // foreground again.
                         awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
+                        isMeteredNetwork = { com.yugahashimoto.andcode.core.util.isActiveNetworkMetered(app) },
                         videoNotSupportedMessage = context.getString(R.string.error_video_not_supported),
                         subagentDefaultTitle = context.getString(R.string.subagent_default_type),
                         workspaceAttachmentNoteTemplate = context.getString(R.string.chat_workspace_attachment_note),

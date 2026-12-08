@@ -694,6 +694,8 @@ class ChatViewModel(
      * would otherwise never return from a real wait - running unattended.
      */
     private val awaitForeground: suspend () -> Unit = {},
+    /** Returns true on metered (cellular) networks so background probes back off. */
+    private val isMeteredNetwork: () -> Boolean = { false },
     /**
      * Shown when a video attachment reaches the send path. Videos are converted to image
      * frames at attach time, so this only fires for stale or queued attachments that slipped
@@ -795,7 +797,12 @@ class ChatViewModel(
      * they are still open server-side, so without this every refetch would put the card back.
      */
     private val dismissedQuestionIds = mutableSetOf<String>()
-    private val connectionMonitor = ConnectionQualityMonitor(viewModelScope, awaitForeground = awaitForeground)
+    private val connectionMonitor =
+        ConnectionQualityMonitor(
+            scope = viewModelScope,
+            awaitForeground = awaitForeground,
+            isMeteredNetwork = isMeteredNetwork,
+        )
 
     // The three fields below are read and written only from the main thread: every writer is either
     // a viewModelScope coroutine (main-dispatched) or a UI callback, and [checkForStall] is called
