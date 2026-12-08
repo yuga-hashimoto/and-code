@@ -385,6 +385,41 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `reconnect that runs out of attempts says so and can be retried by hand`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            backend.failCreateSession = true
+            backend.healthFailuresRemaining = Int.MAX_VALUE
+
+            viewModel.sendMessage("Hello")
+            advanceTimeBy(TRANSIENT_RECOVERY_DELAY_MS)
+            runCurrent()
+            // Still inside the automatic attempts: the card keeps showing that it is reconnecting.
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+
+            // #578: once every automatic attempt has failed, the card must stop claiming it is
+            // reconnecting, instead of spinning forever with nothing left running.
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.reconnectStalled)
+            assertEquals(
+                ChatErrorKind.TRANSIENT_CONNECTION,
+                classifyChatError(viewModel.uiState.value.error),
+            )
+
+            backend.healthFailuresRemaining = 0
+            backend.failCreateSession = false
+            viewModel.retryReconnect()
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.error)
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+            assertTrue(viewModel.uiState.value.isConnected)
+        }
+
+    @Test
     fun `sending attachments without text creates a prompt`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

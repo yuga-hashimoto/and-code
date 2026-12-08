@@ -1791,6 +1791,7 @@ fun AndCodeApp(
                                 onPermission = chatViewModel::respondToPermission,
                                 onAbort = chatViewModel::abort,
                                 onRecheckStall = chatViewModel::checkForStall,
+                                onRetryReconnect = chatViewModel::retryReconnect,
                                 rateLimit = activeRateLimit,
                                 supportsRateLimits = selectedRuntime?.supportsRateLimits == true,
                                 canRefreshRateLimits = selectedRuntime?.canRefreshRateLimits == true,

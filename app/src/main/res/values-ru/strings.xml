@@ -35,6 +35,8 @@
     <string name="stop_run">Остановить</string>
     <string name="thinking">Размышление…</string>
     <string name="chat_reconnecting">Соединение со средой прервано. Переподключение…</string>
+    <string name="chat_reconnect_stalled">Не удалось переподключиться к среде.</string>
+    <string name="chat_reconnect_retry">Повторить</string>
     <string name="chat_welcome_title">Над чем поработаем?</string>
     <string name="chat_welcome_subtitle">Спросите о коде, исправьте ошибку или начните что-то новое.</string>
     <string name="chat_suggest_explain">Объясни, как устроен этот проект</string>

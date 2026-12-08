@@ -35,6 +35,8 @@
     <string name="stop_run">停止</string>
     <string name="thinking">思考中…</string>
     <string name="chat_reconnecting">与运行时的连接已中断，正在重新连接…</string>
+    <string name="chat_reconnect_stalled">无法重新连接到运行时。</string>
+    <string name="chat_reconnect_retry">重试</string>
     <string name="chat_welcome_title">我们要做什么？</string>
     <string name="chat_welcome_subtitle">询问代码、修复错误，或开始新的工作。</string>
     <string name="chat_suggest_explain">解释这个项目的结构</string>
