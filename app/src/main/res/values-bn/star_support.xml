@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="github_star_prompt_title">AndCode-কে সমর্থন করবেন?</string>
+    <string name="github_star_prompt_body">AndCode ওপেন সোর্স। কাজে লাগলে একটি GitHub Star দিয়েই এর বিকাশে সমর্থন জানাতে পারেন।</string>
+    <string name="github_star_second_prompt_title">AndCode কাজে লেগেছে?</string>
+    <string name="github_star_second_prompt_body">প্রথম কাজটি ভালোভাবে হলে, একটি GitHub Star দিয়ে AndCode-কে সমর্থন করার কথা ভাবুন।</string>
+    <string name="github_star_count">%1$dটি GitHub Star</string>
+    <string name="github_star_action">GitHub-এ Star দিন</string>
+    <string name="github_star_later">পরে দেখব</string>
+    <string name="github_star_not_now">এখন নয়</string>
+    <string name="github_star_verified">AndCode-কে Star দেওয়ার জন্য ধন্যবাদ!</string>
+    <string name="github_star_thanks_snackbar">GitHub Star-এর জন্য ধন্যবাদ! এতে AndCode আরও ভালো হতে পারবে।</string>
+    <string name="github_support_button">সমর্থন</string>
+    <string name="github_support_title">AndCode-কে সমর্থন করুন</string>
+    <string name="github_support_body">AndCode একটি ওপেন-সোর্স প্রজেক্ট। রিপোজিটরিতে Star দিন, সোর্স দেখুন, বা একটি issue জানান।</string>
+    <string name="github_repo_action">GitHub রিপোজিটরি</string>
+    <string name="github_issue_action">সমস্যা জানান</string>
+    <string name="github_license_action">লাইসেন্স</string>
+    <string name="github_version_label">সংস্করণ</string>
+</resources>
