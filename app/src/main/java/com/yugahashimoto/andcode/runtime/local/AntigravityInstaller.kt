@@ -44,6 +44,8 @@ class AntigravityInstaller(
                 onProgress = { progress -> progress?.let { onProgress(it * 0.75f) } },
                 onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
             )
+            // Extraction writes no log; leaving the finished download's bytes up would read as a stall.
+            InstallDetailsTracker.clear()
             val extraction = File(runtimeDirectory, "antigravity-extract-${System.nanoTime()}").apply { mkdirs() }
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extraction) }

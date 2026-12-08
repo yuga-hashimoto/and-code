@@ -227,17 +227,23 @@ object ClaudeCodeInstaller {
                 delete()
             }
         InstallDetailsTracker.showLog(log)
-        onStep(Step.DOWNLOADING_PACKAGE)
-        val exitCode = runInRootfs(INSTALL_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
-        onStep(Step.VERIFYING)
-        if (exitCode != 0) {
-            collectDiagnostics(INSTALL_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+        // Cleared on the way out, success or not: otherwise the next install's details panel
+        // (another agent's update, say) keeps showing this log until its own first step.
+        try {
+            onStep(Step.DOWNLOADING_PACKAGE)
+            val exitCode = runInRootfs(INSTALL_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            onStep(Step.VERIFYING)
+            if (exitCode != 0) {
+                collectDiagnostics(INSTALL_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            }
+            check(exitCode == 0) { failureMessage("installation", exitCode, log) }
+            check(File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile) {
+                "Claude Code reported success but $CLAUDE_BINARY is missing"
+            }
+            ensureDnsPreload(rootfs)
+        } finally {
+            InstallDetailsTracker.clear()
         }
-        check(exitCode == 0) { failureMessage("installation", exitCode, log) }
-        check(File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile) {
-            "Claude Code reported success but $CLAUDE_BINARY is missing"
-        }
-        ensureDnsPreload(rootfs)
     }
 
     /**
@@ -275,11 +281,15 @@ object ClaudeCodeInstaller {
                 delete()
             }
         InstallDetailsTracker.showLog(log)
-        val exitCode = runInRootfs(UPDATE_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
-        if (exitCode != 0) {
-            collectDiagnostics(UPDATE_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+        try {
+            val exitCode = runInRootfs(UPDATE_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            if (exitCode != 0) {
+                collectDiagnostics(UPDATE_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            }
+            check(exitCode == 0) { failureMessage("update", exitCode, log) }
+        } finally {
+            InstallDetailsTracker.clear()
         }
-        check(exitCode == 0) { failureMessage("update", exitCode, log) }
     }
 
     fun isInstalledIn(rootfs: File): Boolean = File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile
