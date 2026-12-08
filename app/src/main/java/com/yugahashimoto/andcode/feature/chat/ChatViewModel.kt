@@ -1182,6 +1182,7 @@ class ChatViewModel(
      * (subagent drill-in). When null the parent is resolved from the backend so a subagent session
      * opened from anywhere else still offers a way back to the main agent.
      */
+    @Suppress("LongMethod")
     fun openSession(
         sessionId: String,
         title: String = "",
