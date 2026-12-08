@@ -117,6 +117,17 @@ class OpenCodeApiClient(
         )
     }
 
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession {
+        val body =
+            buildJsonObject {
+                messageId?.takeIf { it.isNotBlank() }?.let { put("messageID", it) }
+            }
+        return post("session/${encodePath(sessionId)}/fork", body)
+    }
+
     override suspend fun messages(sessionId: String): List<OpenCodeMessage> = getList("session/${encodePath(sessionId)}/message")
 
     /**

@@ -980,6 +980,7 @@
     <string name="action_copied">Скопировано</string>
     <string name="tool_copy_block">Скопировать %1$s</string>
     <string name="action_edit_message">Изменить и отправить снова</string>
+    <string name="action_fork_session">Разветвить сессию</string>
     <string name="attach_file">Файл</string>
     <string name="attach_camera">Камера</string>
     <string name="attach_gallery">Галерея</string>

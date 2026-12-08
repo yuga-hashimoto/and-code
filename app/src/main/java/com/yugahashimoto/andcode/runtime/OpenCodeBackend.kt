@@ -64,6 +64,15 @@ interface OpenCodeBackend {
         directory: String? = null,
     ): OpenCodeSession
 
+    /**
+     * Forks [sessionId] into a new session branched at [messageId] (or the latest message if null).
+     * See [RuntimeCapabilities.forkSessions] for which backends support this.
+     */
+    suspend fun forkSession(
+        sessionId: String,
+        messageId: String? = null,
+    ): OpenCodeSession = unsupported("session fork")
+
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage>
 
     /**

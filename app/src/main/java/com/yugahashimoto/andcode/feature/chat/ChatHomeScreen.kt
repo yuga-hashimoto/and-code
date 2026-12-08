@@ -279,6 +279,10 @@ fun ChatHomeScreen(
     canEditMessages: Boolean = false,
     /** Removes the last user message (and its reply) and hands its text back via [state]'s edit draft. */
     onEditLastMessage: () -> Unit = {},
+    /** False for a runtime that cannot fork a session server-side, so "Fork session" is hidden. */
+    canForkSessions: Boolean = false,
+    /** Forks the active session at the tapped message id into a new chat. */
+    onForkSession: (String) -> Unit = {},
     onEditDraftConsumed: () -> Unit = {},
     onPermission: (String, PermissionResponse, Boolean) -> Unit,
     onAbort: () -> Unit,
@@ -1051,6 +1055,16 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
+                if (canForkSessions && !state.isReadOnly && !state.isRunning) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_fork_session)) },
+                        onClick = {
+                            onForkSession(target.id)
+                            haptics.perform(HapticEvent.TICK)
+                            showActionSheet = null
+                        },
+                    )
+                }
                 if (target.canEdit && !state.isReadOnly) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_edit_message)) },

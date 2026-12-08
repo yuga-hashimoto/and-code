@@ -1781,6 +1781,11 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.editLastUserMessage()
                                 },
+                                canForkSessions = selectedRuntime?.capabilities?.forkSessions == true,
+                                onForkSession = { messageId ->
+                                    stopVoiceInput()
+                                    chatViewModel.forkSessionAt(messageId)
+                                },
                                 onEditDraftConsumed = chatViewModel::consumeEditDraft,
                                 onPermission = chatViewModel::respondToPermission,
                                 onAbort = chatViewModel::abort,

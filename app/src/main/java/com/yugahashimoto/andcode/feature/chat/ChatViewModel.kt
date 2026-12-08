@@ -1596,6 +1596,35 @@ class ChatViewModel(
     }
 
     /**
+     * Forks the active session from [messageId] into a new chat and opens it.
+     *
+     * Gated on [com.yugahashimoto.andcode.runtime.RuntimeCapabilities.forkSessions] and an idle,
+     * writable session so the user cannot fork mid-turn or out of a read-only subagent view.
+     */
+    fun forkSessionAt(messageId: String) {
+        val currentBackend = backend ?: return
+        val sessionId = _uiState.value.sessionId ?: return
+        if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
+        if ((currentBackend as? RuntimeTarget)?.capabilities?.forkSessions != true) return
+        val targetMessageId = messageId.takeIf { it.isNotBlank() }
+        viewModelScope.launch {
+            runCatching { currentBackend.forkSession(sessionId, targetMessageId) }
+                .onSuccess { forked ->
+                    onSessionCreated()
+                    openSession(
+                        sessionId = forked.id,
+                        title = forked.title.orEmpty(),
+                        directory = forked.directory,
+                    )
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    reportError(error)
+                }
+        }
+    }
+
+    /**
      * Fetches and shows the diff for a tapped [ChatPart.Patch] card, or the "diff unavailable"
      * state straight away when the backend cannot produce one at all
      * ([com.yugahashimoto.andcode.runtime.RuntimeCapabilities.diffCapable]) — a backend that cannot

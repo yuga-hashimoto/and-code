@@ -39,6 +39,8 @@ data class RuntimeCapabilities(
      * runtime actually ran.
      */
     val editMessages: Boolean = false,
+    /** Whether the backend can fork an existing session into a new chat via [OpenCodeBackend.forkSession]. */
+    val forkSessions: Boolean = false,
     /**
      * True when [com.yugahashimoto.andcode.runtime.OpenCodeBackend.sessionDiff] can return real diff
      * content for this backend, so the chat UI can fetch and render one when a turn changes files.

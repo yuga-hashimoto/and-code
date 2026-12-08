@@ -953,6 +953,7 @@
     <string name="action_copied">已复制</string>
     <string name="tool_copy_block">复制%1$s</string>
     <string name="action_edit_message">编辑并重发</string>
+    <string name="action_fork_session">从此分支会话</string>
     <string name="attach_file">文件</string>
     <string name="attach_camera">相机</string>
     <string name="attach_gallery">图库</string>
