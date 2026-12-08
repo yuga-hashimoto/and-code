@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -41,11 +42,17 @@ class AntigravityStreamJsonParser(
         val finalText: String? = null,
         val turnFinished: Boolean = false,
         val errorMessage: String? = null,
+        /**
+         * `invoke_subagent` cards launched or updated by this line. A part carrying a transcript path
+         * is one the runtime should tail: the step itself ends in under a second while the child runs on.
+         */
+        val subagentParts: List<OpenCodePart> = emptyList(),
     )
 
     private var messageId: String? = null
     private val text = StringBuilder()
     private val toolParts = linkedMapOf<Int, OpenCodePart>()
+    private val subagentParts = linkedMapOf<String, OpenCodePart>()
     private var conversationId: String? = null
 
     fun parse(line: String): Parsed {
@@ -63,6 +70,7 @@ class AntigravityStreamJsonParser(
         when (step.string("step_type")) {
             "agent_response" -> parseAgentResponse(step)
             "tool" -> parseTool(step)
+            "subagent" -> parseSubagent(step)
             // user_input, checkpoint and the CLI's internal "unknown" step carry no displayable part.
             else -> Parsed(conversationId = conversationId)
         }
@@ -119,6 +127,62 @@ class AntigravityStreamJsonParser(
         return Parsed(events = listOf(OpenCodeEvent.MessagePartUpdated(part)), conversationId = conversationId)
     }
 
+    /**
+     * One card per entry of `subagent_info.subagents`: several can be launched by one step. The
+     * step is first `ACTIVE` without the child's `conversation_id` and `log_uri`, then `DONE` with
+     * both, so the second line updates the same part instead of adding another. `DONE` only means
+     * the launch finished, so the card stays running until the transcript says the child is done.
+     */
+    private fun parseSubagent(step: JsonObject): Parsed {
+        val entries = (step["subagent_info"] as? JsonObject)?.get("subagents") as? JsonArray
+        if (entries.isNullOrEmpty()) return Parsed(conversationId = conversationId)
+        val index = step.int("step_index") ?: subagentParts.size
+        val id = stableMessageId()
+        val updated =
+            entries.mapIndexedNotNull { entryIndex, element ->
+                val entry = element as? JsonObject ?: return@mapIndexedNotNull null
+                val partId = "$id-subagent-$index-$entryIndex"
+                val previous = subagentParts[partId]?.state.orEmpty()
+                val childId =
+                    entry.string(
+                        "conversation_id",
+                    ) ?: (previous[ClaudeStreamJsonParser.SUBAGENT_AGENT_ID_STATE_KEY] as? JsonPrimitive)?.contentOrNull
+                val logUri = entry.string("log_uri") ?: (previous[ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY] as? JsonPrimitive)?.contentOrNull
+                val state =
+                    buildMap {
+                        put("status", JsonPrimitive("running"))
+                        // The keys the shared Claude-run card reads: kind is `type_name`, the title is the role.
+                        put(
+                            "input",
+                            JsonObject(
+                                buildMap {
+                                    entry.string("type_name")?.let { put("subagent_type", JsonPrimitive(it)) }
+                                    entry.string("role")?.let { put("description", JsonPrimitive(it)) }
+                                    entry.string("initial_prompt")?.let { put("prompt", JsonPrimitive(it)) }
+                                },
+                            ),
+                        )
+                        entry.string("type_name")?.let { put(ClaudeStreamJsonParser.SUBAGENT_TYPE_STATE_KEY, JsonPrimitive(it)) }
+                        childId?.let { put(ClaudeStreamJsonParser.SUBAGENT_AGENT_ID_STATE_KEY, JsonPrimitive(it)) }
+                        logUri?.let { put(ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY, JsonPrimitive(it)) }
+                    }
+                OpenCodePart(
+                    id = partId,
+                    sessionId = sessionId,
+                    messageId = id,
+                    type = "tool",
+                    tool = ANTIGRAVITY_SUBAGENT_TOOL,
+                    callID = partId,
+                    state = state,
+                ).also { subagentParts[partId] = it }
+            }
+        return Parsed(
+            events = updated.map { OpenCodeEvent.MessagePartUpdated(it) },
+            conversationId = conversationId,
+            subagentParts = updated,
+        )
+    }
+
     private fun parseResult(result: JsonObject): Parsed {
         val status = result.string("status")
         if (status != null && status != "SUCCESS") {
@@ -142,7 +206,7 @@ class AntigravityStreamJsonParser(
         val message =
             OpenCodeMessage(
                 OpenCodeMessageInfo(id, sessionId, "assistant", OpenCodeTime(now, now, now), agent = "antigravity"),
-                listOf(textPart) + toolParts.values,
+                listOf(textPart) + toolParts.values + settledSubagentParts(),
             )
         return Parsed(
             events = listOf(OpenCodeEvent.MessagePartUpdated(textPart), OpenCodeEvent.SessionIdle(sessionId)),
@@ -152,6 +216,16 @@ class AntigravityStreamJsonParser(
             turnFinished = true,
         )
     }
+
+    /**
+     * A launch that never got a transcript path (no `DONE` line arrived) cannot be tailed, so it
+     * is settled here rather than left spinning forever. One with a path stays running: the
+     * runtime's tailer decides when that child is done, which is usually after this turn.
+     */
+    private fun settledSubagentParts(): List<OpenCodePart> =
+        subagentParts.values.map { part ->
+            if (AntigravitySubagentTranscript.logUri(part) == null) AntigravitySubagentTranscript.settled(part, "completed") else part
+        }
 
     private fun toolError(info: JsonObject?): String? {
         val error = info?.get("error") ?: return null

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.runtime.local.ANTIGRAVITY_SUBAGENT_TOOL
 import com.yugahashimoto.andcode.runtime.local.CODEX_COLLAB_AGENT_TOOL
 import com.yugahashimoto.andcode.runtime.local.CODEX_SUBAGENT_ACTIVITY_TOOL
 import com.yugahashimoto.andcode.runtime.local.ClaudeStreamJsonParser
@@ -70,7 +71,8 @@ enum class SubagentCollabAction {
 /**
  * Unified structured representation of a subagent invocation across runtimes:
  * - Codex `subAgentActivity` and `collabAgentToolCall` items;
- * - Claude Code `Task` / `Agent` tool calls with grouped `parent_tool_use_id` / sidechain parts.
+ * - Claude Code `Task` / `Agent` tool calls with grouped `parent_tool_use_id` / sidechain parts;
+ * - Antigravity `invoke_subagent` steps, with the child's transcript steps as the grouped parts.
  *
  * Carried on [ChatPart.Tool.subagent] rather than as separate parallel fields or new [ChatPart]
  * subtypes so persistence, activity grouping, and [ToolCategory.SUBAGENT] summaries share one path.
@@ -187,7 +189,8 @@ internal fun parseSubagentMeta(
     when {
         toolName == CODEX_SUBAGENT_ACTIVITY_TOOL -> parseCodexActivityMeta(state)
         toolName == CODEX_COLLAB_AGENT_TOOL -> parseCodexCollabCallMeta(state)
-        ClaudeStreamJsonParser.isSubagentToolName(toolName) ->
+        // Antigravity maps onto the Claude run: it likewise groups the child's parts under the card.
+        ClaudeStreamJsonParser.isSubagentToolName(toolName) || toolName == ANTIGRAVITY_SUBAGENT_TOOL ->
             parseClaudeRunMeta(partId, state, status, output, error)
         else -> null
     }
