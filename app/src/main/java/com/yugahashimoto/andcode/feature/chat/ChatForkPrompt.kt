@@ -4,6 +4,9 @@ private const val MAX_FORK_CONTEXT_CHARS = 4_000
 private const val FORK_TITLE_SUFFIX = " (Fork)"
 private const val CODE_FENCE = "```"
 
+/** How far the cut may move forward to start on a whole line before it gives up and cuts mid-line. */
+private const val MAX_LINE_SNAP_CHARS = 200
+
 internal fun formatForkedTitle(title: String): String? {
     val trimmed = title.trim()
     if (trimmed.isEmpty()) return null
@@ -85,7 +88,7 @@ private fun safeTakeLast(
     }
     val newlineIndex = text.indexOf('\n', start)
     val snapped =
-        if (newlineIndex in start until text.length - 1) {
+        if (newlineIndex in start until text.length - 1 && newlineIndex - start <= MAX_LINE_SNAP_CHARS) {
             newlineIndex + 1
         } else {
             start

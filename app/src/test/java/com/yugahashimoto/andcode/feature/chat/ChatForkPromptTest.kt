@@ -11,9 +11,9 @@ class ChatForkPromptTest {
     fun `slices transcript up to target message id and wraps in forked_context`() {
         val messages =
             listOf(
-                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text("First question"))),
-                ChatMessage(id = "m2", isUser = false, parts = listOf(ChatPart.Text("First answer"))),
-                ChatMessage(id = "m3", isUser = true, parts = listOf(ChatPart.Text("Later question"))),
+                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text("p1", "First question"))),
+                ChatMessage(id = "m2", isUser = false, parts = listOf(ChatPart.Text("p2", "First answer"))),
+                ChatMessage(id = "m3", isUser = true, parts = listOf(ChatPart.Text("p3", "Later question"))),
             )
 
         val prompt = buildForkContextPrompt(messages, "m2")
@@ -30,13 +30,13 @@ class ChatForkPromptTest {
 
         val messages =
             listOf(
-                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text("Hello"))),
+                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text("p4", "Hello"))),
             )
         assertEquals("", buildForkContextPrompt(messages, "missing-id"))
 
         val nonTextOnly =
             listOf(
-                ChatMessage(id = "m1", isUser = false, parts = listOf(ChatPart.Reasoning("thinking"))),
+                ChatMessage(id = "m1", isUser = false, parts = listOf(ChatPart.Reasoning("p5", "thinking"))),
             )
         assertEquals("", buildForkContextPrompt(nonTextOnly, "m1"))
     }
@@ -47,8 +47,8 @@ class ChatForkPromptTest {
         val recentText = "B".repeat(2_500)
         val messages =
             listOf(
-                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text(oldText))),
-                ChatMessage(id = "m2", isUser = false, parts = listOf(ChatPart.Text(recentText))),
+                ChatMessage(id = "m1", isUser = true, parts = listOf(ChatPart.Text("p6", oldText))),
+                ChatMessage(id = "m2", isUser = false, parts = listOf(ChatPart.Text("p7", recentText))),
             )
 
         val prompt = buildForkContextPrompt(messages, "m2")
@@ -62,13 +62,26 @@ class ChatForkPromptTest {
         val oversized = "$prefix\n```kotlin\nval x = 1\n```\n"
         val messages =
             listOf(
-                ChatMessage(id = "m1", isUser = false, parts = listOf(ChatPart.Text(oversized))),
+                ChatMessage(id = "m1", isUser = false, parts = listOf(ChatPart.Text("p8", oversized))),
             )
 
         val prompt = buildForkContextPrompt(messages, "m1")
         assertFalse(prompt.any { Character.isLowSurrogate(it) && prompt.indexOf(it) == 0 })
         val fenceCount = Regex("(?m)^\\s*```").findAll(prompt).count()
         assertEquals(0, fenceCount % 2)
+    }
+
+    @Test
+    fun `an oversized message keeps most of its tail when the next line break is far away`() {
+        val longLine = "x".repeat(5_000)
+        val messages =
+            listOf(
+                ChatMessage(id = "m1", isUser = false, parts = listOf(ChatPart.Text("p9", "$longLine\nend"))),
+            )
+
+        val prompt = buildForkContextPrompt(messages, "m1")
+        assertTrue(prompt.count { it == 'x' } > 3_900)
+        assertTrue(prompt.contains("end"))
     }
 
     @Test
