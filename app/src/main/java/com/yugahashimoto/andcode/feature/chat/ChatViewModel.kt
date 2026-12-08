@@ -648,6 +648,7 @@ internal fun codexServiceTier(
     }
 }
 
+@Suppress("LongParameterList")
 class ChatViewModel(
     private val backend: OpenCodeBackend? = null,
     private val eventFlow: Flow<OpenCodeEvent>? = null,
