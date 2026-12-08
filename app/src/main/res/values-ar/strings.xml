@@ -35,6 +35,8 @@
     <string name="stop_run">إيقاف</string>
     <string name="thinking">جارٍ التفكير…</string>
     <string name="chat_reconnecting">انقطع الاتصال ببيئة التشغيل. جارٍ إعادة الاتصال…</string>
+    <string name="chat_reconnect_stalled">تعذّرت إعادة الاتصال ببيئة التشغيل.</string>
+    <string name="chat_reconnect_retry">إعادة المحاولة</string>
     <string name="chat_welcome_title">على ماذا نعمل؟</string>
     <string name="chat_welcome_subtitle">اسأل عن الشيفرة، أو أصلح خطأً، أو ابدأ شيئًا جديدًا.</string>
     <string name="chat_suggest_explain">اشرح هيكلة هذا المشروع</string>

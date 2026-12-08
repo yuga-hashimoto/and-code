@@ -35,6 +35,8 @@
     <string name="stop_run">Parar</string>
     <string name="thinking">Pensando…</string>
     <string name="chat_reconnecting">A conexão com o ambiente foi interrompida. Reconectando…</string>
+    <string name="chat_reconnect_stalled">Não foi possível reconectar ao ambiente.</string>
+    <string name="chat_reconnect_retry">Tentar novamente</string>
     <string name="chat_welcome_title">No que vamos trabalhar?</string>
     <string name="chat_welcome_subtitle">Pergunte sobre o código, corrija um bug ou comece algo novo.</string>
     <string name="chat_suggest_explain">Explique como este projeto está estruturado</string>

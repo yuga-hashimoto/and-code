@@ -263,8 +263,8 @@ internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
 private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 internal const val TRANSIENT_RECOVERY_DELAY_MS = 5000L
 internal const val TRANSIENT_RECOVERY_RETRY_DELAY_MS = 3000L
-private const val TRANSIENT_RECOVERY_MAX_BACKOFF_MS = 30_000L
-private const val TRANSIENT_RECOVERY_MAX_ATTEMPTS = 20
+internal const val TRANSIENT_RECOVERY_MAX_BACKOFF_MS = 30_000L
+internal const val TRANSIENT_RECOVERY_MAX_ATTEMPTS = 20
 private const val HEALTH_CHECK_ATTEMPTS = 15
 private const val HEALTH_CHECK_DELAY_MS = 2000L
 private const val PENDING_QUESTION_REFRESH_ATTEMPTS = 3
@@ -619,6 +619,12 @@ data class ChatUiState(
      */
     val retry: RunRetry? = null,
     val error: String? = null,
+    /**
+     * True once the automatic reconnect attempts for a transient [error] have all failed (#578).
+     * The card then stops claiming it is reconnecting and offers a manual retry instead: before
+     * this, the spinner stayed up forever after the loop had quietly given up.
+     */
+    val reconnectStalled: Boolean = false,
     /**
      * Set by [ChatViewModel.editLastUserMessage] to the text of the message it just removed, so the
      * composer can drop it back into the input for editing. One-shot: the screen clears it with
@@ -3334,16 +3340,26 @@ class ChatViewModel(
      * back any later was never noticed: the "reconnecting" card stayed up forever even though no
      * reconnection was happening.
      */
-    private fun scheduleTransientRecovery() {
+    /**
+     * Starts the reconnect loop again after it gave up ([ChatUiState.reconnectStalled]). For the
+     * on-device runtime the first health probe also starts the server if it is down.
+     */
+    fun retryReconnect() {
+        if (!stillDisconnected()) return
+        scheduleTransientRecovery(initialDelayMs = 0L)
+    }
+
+    private fun scheduleTransientRecovery(initialDelayMs: Long = TRANSIENT_RECOVERY_DELAY_MS) {
         if (recoveringTransiently) return
         recoveringTransiently = true
+        _uiState.update { it.copy(reconnectStalled = false) }
         viewModelScope.launch {
             try {
-                delay(TRANSIENT_RECOVERY_DELAY_MS)
+                delay(initialDelayMs)
                 val currentBackend = backend ?: return@launch
                 if (!stillDisconnected()) return@launch
                 var backoffMs = TRANSIENT_RECOVERY_RETRY_DELAY_MS
-                repeat(TRANSIENT_RECOVERY_MAX_ATTEMPTS) {
+                repeat(TRANSIENT_RECOVERY_MAX_ATTEMPTS) { attempt ->
                     val recovered =
                         runCatching { currentBackend.health() }.getOrNull()?.healthy == true &&
                             restoreConnection(currentBackend)
@@ -3351,6 +3367,11 @@ class ChatViewModel(
                     // A successful stream reconnect (ServerConnected), a fresh send, or a non
                     // transient error superseding the failure all mean the recovery is over.
                     if (!stillDisconnected()) return@launch
+                    if (attempt == TRANSIENT_RECOVERY_MAX_ATTEMPTS - 1) {
+                        // Out of attempts: say so rather than leave the spinner up for good.
+                        _uiState.update { it.copy(reconnectStalled = true) }
+                        return@launch
+                    }
                     delay(backoffMs)
                     backoffMs = (backoffMs * 2).coerceAtMost(TRANSIENT_RECOVERY_MAX_BACKOFF_MS)
                 }
@@ -3401,7 +3422,7 @@ class ChatViewModel(
                 true
             }
         if (refreshed) {
-            _uiState.update { it.copy(error = null, isConnected = true) }
+            _uiState.update { it.copy(error = null, isConnected = true, reconnectStalled = false) }
             drainOfflineQueue()
         }
         return refreshed

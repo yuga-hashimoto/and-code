@@ -35,6 +35,8 @@
     <string name="stop_run">停止</string>
     <string name="thinking">考え中…</string>
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
+    <string name="chat_reconnect_stalled">ランタイムに再接続できませんでした。</string>
+    <string name="chat_reconnect_retry">再試行</string>
     <string name="chat_welcome_title">何に取り組みますか？</string>
     <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
     <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>

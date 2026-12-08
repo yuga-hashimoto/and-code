@@ -289,6 +289,8 @@ fun ChatHomeScreen(
     onAbort: () -> Unit,
     /** Probes the quiet run again now, rather than waiting for the next scheduled check. */
     onRecheckStall: () -> Unit = {},
+    /** Starts reconnecting again after the automatic attempts gave up. */
+    onRetryReconnect: () -> Unit = {},
     onMic: () -> Unit,
     onNewChat: () -> Unit,
     onOpenLocalSetup: () -> Unit,
@@ -738,6 +740,8 @@ fun ChatHomeScreen(
                                     ChatErrorCard(
                                         error = error,
                                         kind = errorKind ?: ChatErrorKind.GENERIC,
+                                        reconnectStalled = state.reconnectStalled,
+                                        onRetryReconnect = onRetryReconnect,
                                         onOpenLocalSetup = onOpenLocalSetup,
                                         onOpenRemoteSetup = onOpenRemoteSetup,
                                         onOpenProviderSettings = onOpenProviderSettings,
@@ -1605,6 +1609,8 @@ private fun OpenCodeMark() {
 private fun ChatErrorCard(
     error: String,
     kind: ChatErrorKind,
+    reconnectStalled: Boolean,
+    onRetryReconnect: () -> Unit,
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
     onOpenProviderSettings: (() -> Unit)?,
@@ -1650,6 +1656,15 @@ private fun ChatErrorCard(
                     OutlinedButton(onClick = onOpenRemoteSetup) {
                         Text(stringResource(R.string.connect_short_action))
                     }
+                }
+            } else if (kind == ChatErrorKind.TRANSIENT_CONNECTION && reconnectStalled) {
+                Text(
+                    text = stringResource(R.string.chat_reconnect_stalled),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onRetryReconnect) {
+                    Text(stringResource(R.string.chat_reconnect_retry))
                 }
             } else if (kind == ChatErrorKind.TRANSIENT_CONNECTION) {
                 Row(
