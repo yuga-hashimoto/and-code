@@ -61,6 +61,7 @@ AndCodeはAIコーディングエージェントをスマートフォンで使�
 - [OpenCode Desktopとの接続](#opencode-desktopとの接続)
 - [ビルド](#ビルド)
 - [ドキュメント](#ドキュメント)
+- [テスト](#テスト)
 - [コントリビューション](#コントリビューション)
 - [法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)
 - [ライセンス](#ライセンス)
@@ -259,6 +260,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [リリースガイド](docs/RELEASE.md)
 - [翻訳ガイド](docs/TRANSLATION.md)
 - [デバイス検証マトリクス](docs/device-matrix.md)
+
+## テスト
+
+このプロジェクトはBrowserStackでテストされています。
 
 ## コントリビューション
 

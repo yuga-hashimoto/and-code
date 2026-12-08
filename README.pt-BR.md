@@ -61,6 +61,7 @@ AndCode é um aplicativo Android nativo com interface gráfica que leva agentes 
 - [Conexão com o OpenCode Desktop](#conexão-com-o-opencode-desktop)
 - [Compilar a partir do código-fonte](#compilar-a-partir-do-código-fonte)
 - [Documentação](#documentação)
+- [Testes](#testes)
 - [Contribuindo](#contribuindo)
 - [Legal e software de terceiros](#legal-e-software-de-terceiros)
 - [Licença](#licença)
@@ -259,6 +260,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [Guia de release](docs/RELEASE.md)
 - [Guia de tradução](docs/TRANSLATION.md)
 - [Matriz de validação de dispositivos](docs/device-matrix.md)
+
+## Testes
+
+Este projeto é testado com o BrowserStack.
 
 ## Contribuindo
 

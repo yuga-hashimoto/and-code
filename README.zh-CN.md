@@ -61,6 +61,7 @@ AndCode 是一款原生 Android 图形界面应用，将 AI 编程智能体带�
 - [连接 OpenCode Desktop](#连接-opencode-desktop)
 - [从源码构建](#从源码构建)
 - [文档](#文档)
+- [测试](#测试)
 - [贡献](#贡献)
 - [法律与第三方软件](#法律与第三方软件)
 - [许可证](#许可证)
@@ -259,6 +260,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [发布指南](docs/RELEASE.md)
 - [翻译指南](docs/TRANSLATION.md)
 - [设备验证矩阵](docs/device-matrix.md)
+
+## 测试
+
+本项目使用 BrowserStack 进行测试。
 
 ## 贡献
 

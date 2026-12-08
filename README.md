@@ -61,6 +61,7 @@ AndCode is a native Android GUI app that brings AI coding agents to your phone. 
 - [Connecting to OpenCode Desktop](#connecting-to-opencode-desktop)
 - [Building from Source](#building-from-source)
 - [Documentation](#documentation)
+- [Testing](#testing)
 - [Contributing](#contributing)
 - [Legal & Third-Party Software](#legal--third-party-software)
 - [License](#license)
@@ -262,6 +263,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [Release Guide](docs/RELEASE.md)
 - [Translation Guide](docs/TRANSLATION.md)
 - [Device Validation Matrix](docs/device-matrix.md)
+
+## Testing
+
+This project is tested with BrowserStack.
 
 ## Contributing
 
