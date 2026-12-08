@@ -43,6 +43,7 @@ class AcpStdioClientTest {
             val serverJob =
                 async(Dispatchers.IO) {
                     val serverReader = BufferedReader(InputStreamReader(clientToServerIn, Charsets.UTF_8))
+
                     fun send(line: String) {
                         serverToClientOut.write((line + "\n").toByteArray(Charsets.UTF_8))
                         serverToClientOut.flush()
@@ -124,6 +125,7 @@ class AcpStdioClientTest {
             val serverJob =
                 async(Dispatchers.IO) {
                     val serverReader = BufferedReader(InputStreamReader(clientToServerIn, Charsets.UTF_8))
+
                     fun send(line: String) {
                         serverToClientOut.write((line + "\n").toByteArray(Charsets.UTF_8))
                         serverToClientOut.flush()
