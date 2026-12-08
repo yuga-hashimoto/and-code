@@ -263,8 +263,8 @@ internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
 private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 internal const val TRANSIENT_RECOVERY_DELAY_MS = 5000L
 internal const val TRANSIENT_RECOVERY_RETRY_DELAY_MS = 3000L
-internal const val TRANSIENT_RECOVERY_MAX_BACKOFF_MS = 30_000L
-internal const val TRANSIENT_RECOVERY_MAX_ATTEMPTS = 20
+private const val TRANSIENT_RECOVERY_MAX_BACKOFF_MS = 30_000L
+private const val TRANSIENT_RECOVERY_MAX_ATTEMPTS = 20
 private const val HEALTH_CHECK_ATTEMPTS = 15
 private const val HEALTH_CHECK_DELAY_MS = 2000L
 private const val PENDING_QUESTION_REFRESH_ATTEMPTS = 3
@@ -3335,12 +3335,6 @@ class ChatViewModel(
     }
 
     /**
-     * Keeps probing the runtime until it is reachable again. The previous implementation ran a
-     * single health check five seconds after the failure and then stopped, so a runtime that came
-     * back any later was never noticed: the "reconnecting" card stayed up forever even though no
-     * reconnection was happening.
-     */
-    /**
      * Starts the reconnect loop again after it gave up ([ChatUiState.reconnectStalled]). For the
      * on-device runtime the first health probe also starts the server if it is down.
      */
@@ -3349,6 +3343,13 @@ class ChatViewModel(
         scheduleTransientRecovery(initialDelayMs = 0L)
     }
 
+    /**
+     * Keeps probing the runtime until it is reachable again. The previous implementation ran a
+     * single health check five seconds after the failure and then stopped, so a runtime that came
+     * back any later was never noticed: the "reconnecting" card stayed up forever even though no
+     * reconnection was happening. After [TRANSIENT_RECOVERY_MAX_ATTEMPTS] failed probes it stops
+     * and sets [ChatUiState.reconnectStalled], so the card can offer [retryReconnect] instead.
+     */
     private fun scheduleTransientRecovery(initialDelayMs: Long = TRANSIENT_RECOVERY_DELAY_MS) {
         if (recoveringTransiently) return
         recoveringTransiently = true
