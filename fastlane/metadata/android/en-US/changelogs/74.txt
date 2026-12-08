@@ -1,0 +1,5 @@
+- Fork a chat from any message, now for OpenCode, Claude Code, Codex and Antigravity.
+- Uses less mobile data: slower background refresh and no model catalog or language server downloads on a metered network.
+- "Reconnecting" no longer spins forever; when it gives up you get a Try again button.
+- Wireless ADB pairing and discovery fixed; Android control walks you through the permissions it needs.
+- Bengali translation.
