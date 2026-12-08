@@ -56,35 +56,36 @@ class AcpProtocolCodecTest {
 
     @Test
     fun `parses agent message, thought, tool call, and unknown session updates`() {
-        val msgFrame =
-            codec.decodeLine(
-                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hi"}}}}""",
-            ) as AcpInboundFrame.Notification
+        val msgJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hi"}}}}"""
+        val msgFrame = codec.decodeLine(msgJson) as AcpInboundFrame.Notification
         val msgUpdate = codec.parseSessionUpdate(msgFrame.params!!)
         assertEquals(AcpSessionUpdate.AgentMessageChunk("s1", "Hi"), msgUpdate)
 
-        val thoughtFrame =
-            codec.decodeLine(
-                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Thinking"}}}}""",
-            ) as AcpInboundFrame.Notification
+        val thoughtJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Thinking"}}}}"""
+        val thoughtFrame = codec.decodeLine(thoughtJson) as AcpInboundFrame.Notification
         assertEquals(
             AcpSessionUpdate.AgentThoughtChunk("s1", "Thinking"),
             codec.parseSessionUpdate(thoughtFrame.params!!),
         )
 
-        val toolFrame =
-            codec.decodeLine(
-                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Read file","status":"in_progress","kind":"read"}}}""",
-            ) as AcpInboundFrame.Notification
+        val toolJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"tool_call","toolCallId":"t1",""" +
+                """"title":"Read file","status":"in_progress","kind":"read"}}}"""
+        val toolFrame = codec.decodeLine(toolJson) as AcpInboundFrame.Notification
         assertEquals(
             AcpSessionUpdate.ToolCall("s1", "t1", "Read file", "in_progress", "read"),
             codec.parseSessionUpdate(toolFrame.params!!),
         )
 
-        val unknownFrame =
-            codec.decodeLine(
-                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"future_event"}}}""",
-            ) as AcpInboundFrame.Notification
+        val unknownJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"future_event"}}}"""
+        val unknownFrame = codec.decodeLine(unknownJson) as AcpInboundFrame.Notification
         assertEquals(
             AcpSessionUpdate.Unknown("s1", "future_event"),
             codec.parseSessionUpdate(unknownFrame.params!!),

@@ -128,49 +128,43 @@ class AcpProtocolCodec(
     }
 
     fun parseSessionUpdate(params: JsonObject): AcpSessionUpdate? {
-        val sessionId = params["sessionId"]?.jsonPrimitive?.contentOrNull ?: return null
-        val update = params["update"] as? JsonObject ?: return null
-        val type = update["sessionUpdate"]?.jsonPrimitive?.contentOrNull ?: return null
+        val sessionId = params["sessionId"]?.jsonPrimitive?.contentOrNull
+        val update = params["update"] as? JsonObject
+        val type = update?.get("sessionUpdate")?.jsonPrimitive?.contentOrNull
+        if (sessionId == null || update == null || type == null) return null
 
         return when (type) {
-            "agent_message_chunk" -> {
-                val text = extractChunkText(update) ?: return null
-                AcpSessionUpdate.AgentMessageChunk(sessionId = sessionId, text = text)
-            }
+            "agent_message_chunk" ->
+                extractChunkText(update)?.let { AcpSessionUpdate.AgentMessageChunk(sessionId, it) }
 
-            "agent_thought_chunk" -> {
-                val text = extractChunkText(update) ?: return null
-                AcpSessionUpdate.AgentThoughtChunk(sessionId = sessionId, text = text)
-            }
+            "agent_thought_chunk" ->
+                extractChunkText(update)?.let { AcpSessionUpdate.AgentThoughtChunk(sessionId, it) }
 
-            "tool_call" -> {
-                val toolCallId = update["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return null
-                val title = update["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val status = update["status"]?.jsonPrimitive?.contentOrNull ?: "pending"
-                val kind = update["kind"]?.jsonPrimitive?.contentOrNull
-                AcpSessionUpdate.ToolCall(
-                    sessionId = sessionId,
-                    toolCallId = toolCallId,
-                    title = title,
-                    status = status,
-                    kind = kind,
-                )
-            }
+            "tool_call" ->
+                update["toolCallId"]?.jsonPrimitive?.contentOrNull?.let { toolCallId ->
+                    AcpSessionUpdate.ToolCall(
+                        sessionId = sessionId,
+                        toolCallId = toolCallId,
+                        title = update["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        status = update["status"]?.jsonPrimitive?.contentOrNull ?: "pending",
+                        kind = update["kind"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }
 
-            "tool_call_update" -> {
-                val toolCallId = update["toolCallId"]?.jsonPrimitive?.contentOrNull ?: return null
-                AcpSessionUpdate.ToolCallUpdate(
-                    sessionId = sessionId,
-                    toolCallId = toolCallId,
-                    status = update["status"]?.jsonPrimitive?.contentOrNull,
-                    title = update["title"]?.jsonPrimitive?.contentOrNull,
-                )
-            }
+            "tool_call_update" ->
+                update["toolCallId"]?.jsonPrimitive?.contentOrNull?.let { toolCallId ->
+                    AcpSessionUpdate.ToolCallUpdate(
+                        sessionId = sessionId,
+                        toolCallId = toolCallId,
+                        status = update["status"]?.jsonPrimitive?.contentOrNull,
+                        title = update["title"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }
 
-            "current_mode_update" -> {
-                val modeId = update["currentModeId"]?.jsonPrimitive?.contentOrNull ?: return null
-                AcpSessionUpdate.ModeChanged(sessionId = sessionId, modeId = modeId)
-            }
+            "current_mode_update" ->
+                update["currentModeId"]?.jsonPrimitive?.contentOrNull?.let { modeId ->
+                    AcpSessionUpdate.ModeChanged(sessionId = sessionId, modeId = modeId)
+                }
 
             else -> AcpSessionUpdate.Unknown(sessionId = sessionId, updateType = type)
         }
