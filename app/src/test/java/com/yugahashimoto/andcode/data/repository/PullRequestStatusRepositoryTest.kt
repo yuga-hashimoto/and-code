@@ -27,6 +27,7 @@ class PullRequestStatusRepositoryTest {
     private lateinit var server: MockWebServer
     private val ref = PullRequestRef("yuga-hashimoto", "and-code", 170)
     private var now = 1_000L
+    private var metered = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Before
@@ -106,6 +107,50 @@ class PullRequestStatusRepositoryTest {
             }
 
         assertEquals(PullRequestState.MERGED, merged[ref.key]?.state)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `an open pull request is refetched only every five minutes on a metered network`() {
+        server.enqueue(pullResponse())
+        server.enqueue(pullResponse(state = "closed", merged = true))
+        metered = true
+        val repository = repository()
+
+        runBlocking {
+            repository.track(listOf(ref))
+            awaitStatus(repository)
+            now += 61_000L
+            repository.track(listOf(ref))
+            assertEquals(1, server.requestCount)
+            now += 4 * 60_000L
+            repository.track(listOf(ref))
+            withTimeout(AWAIT_TIMEOUT_MS) {
+                repository.statuses.first { it[ref.key]?.state == PullRequestState.MERGED }
+            }
+        }
+
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `leaving the metered network restores the normal refresh interval`() {
+        server.enqueue(pullResponse())
+        server.enqueue(pullResponse(state = "closed", merged = true))
+        metered = true
+        val repository = repository()
+
+        runBlocking {
+            repository.track(listOf(ref))
+            awaitStatus(repository)
+            metered = false
+            now += 61_000L
+            repository.track(listOf(ref))
+            withTimeout(AWAIT_TIMEOUT_MS) {
+                repository.statuses.first { it[ref.key]?.state == PullRequestState.MERGED }
+            }
+        }
+
         assertEquals(2, server.requestCount)
     }
 
@@ -199,6 +244,7 @@ class PullRequestStatusRepositoryTest {
         scope = scope,
         clock = { now },
         sessionStore = store,
+        isMeteredNetwork = { metered },
     )
 
     private class FakeStore(
