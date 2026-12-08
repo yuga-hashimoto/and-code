@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.core.acp
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -51,7 +52,7 @@ class AcpProtocolCodecTest {
                 """{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"s1"}}""",
             )
         assertTrue(req is AcpInboundFrame.ServerRequest)
-        assertEquals(9L, (req as AcpInboundFrame.ServerRequest).id)
+        assertEquals(JsonPrimitive(9), (req as AcpInboundFrame.ServerRequest).id)
     }
 
     @Test
@@ -94,15 +95,42 @@ class AcpProtocolCodecTest {
 
     @Test
     fun `encodes permission selection and cancellation responses`() {
-        val selected = json.parseToJsonElement(codec.encodePermissionResponse(7L, "allow_once")).jsonObject
+        val selected = json.parseToJsonElement(codec.encodePermissionResponse(JsonPrimitive(7), "allow_once")).jsonObject
         assertEquals("7", selected["id"]?.jsonPrimitive?.content)
         val outcome = selected["result"]!!.jsonObject["outcome"]!!.jsonObject
         assertEquals("selected", outcome["outcome"]?.jsonPrimitive?.content)
         assertEquals("allow_once", outcome["optionId"]?.jsonPrimitive?.content)
 
-        val cancelled = json.parseToJsonElement(codec.encodePermissionResponse(8L, null)).jsonObject
+        val cancelled = json.parseToJsonElement(codec.encodePermissionResponse(JsonPrimitive(8), null)).jsonObject
         val cancelOutcome = cancelled["result"]!!.jsonObject["outcome"]!!.jsonObject
         assertEquals("cancelled", cancelOutcome["outcome"]?.jsonPrimitive?.content)
         assertNull(cancelOutcome["optionId"])
+    }
+
+    @Test
+    fun `a permission request with a string id is answered with the same id`() {
+        val line =
+            """{"jsonrpc":"2.0","id":"req-1","method":"session/request_permission",""" +
+                """"params":{"sessionId":"s1"}}"""
+        val request = codec.decodeLine(line) as AcpInboundFrame.ServerRequest
+        assertEquals(JsonPrimitive("req-1"), request.id)
+
+        val reply = json.parseToJsonElement(codec.encodePermissionResponse(request.id, "allow_once")).jsonObject
+        assertEquals(JsonPrimitive("req-1"), reply["id"])
+    }
+
+    @Test
+    fun `updates with non-string fields are skipped instead of throwing`() {
+        val badSession =
+            json.parseToJsonElement(
+                """{"sessionId":{},"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"hi"}}}""",
+            ).jsonObject
+        assertNull(codec.parseSessionUpdate(badSession))
+
+        val badText =
+            json.parseToJsonElement(
+                """{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"text":[]}}}""",
+            ).jsonObject
+        assertNull(codec.parseSessionUpdate(badText))
     }
 }

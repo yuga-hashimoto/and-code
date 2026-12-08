@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Wire models for the Agent Client Protocol (ACP) over newline-delimited JSON-RPC 2.0 stdio.
@@ -123,7 +124,8 @@ sealed interface AcpInboundFrame {
     ) : AcpInboundFrame
 
     data class ServerRequest(
-        val id: Long,
+        /** Kept as sent (number or string): JSON-RPC requires the reply to echo it unchanged. */
+        val id: JsonPrimitive,
         val method: String,
         val params: JsonObject?,
     ) : AcpInboundFrame

@@ -2,14 +2,13 @@ package com.yugahashimoto.andcode.core.acp
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -76,7 +75,7 @@ class AcpProtocolCodec(
     }
 
     fun encodePermissionResponse(
-        id: Long,
+        id: JsonPrimitive,
         optionId: String?,
     ): String {
         val outcome =
@@ -98,13 +97,15 @@ class AcpProtocolCodec(
         val trimmed = line.trim()
         if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
         val obj = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return null
-        val id = (obj["id"] as? JsonPrimitive)?.longOrNull
-        val method = (obj["method"] as? JsonPrimitive)?.contentOrNull
+        val rawId = (obj["id"] as? JsonPrimitive)?.takeUnless { it is JsonNull }
+        // Replies to our own requests carry the numeric ids we sent.
+        val id = rawId?.longOrNull
+        val method = obj.string("method")
 
         return when {
-            id != null && method != null ->
+            rawId != null && method != null ->
                 AcpInboundFrame.ServerRequest(
-                    id = id,
+                    id = rawId,
                     method = method,
                     params = obj["params"] as? JsonObject,
                 )
@@ -128,9 +129,9 @@ class AcpProtocolCodec(
     }
 
     fun parseSessionUpdate(params: JsonObject): AcpSessionUpdate? {
-        val sessionId = params["sessionId"]?.jsonPrimitive?.contentOrNull
+        val sessionId = params.string("sessionId")
         val update = params["update"] as? JsonObject
-        val type = update?.get("sessionUpdate")?.jsonPrimitive?.contentOrNull
+        val type = update?.string("sessionUpdate")
         if (sessionId == null || update == null || type == null) return null
 
         return when (type) {
@@ -141,28 +142,28 @@ class AcpProtocolCodec(
                 extractChunkText(update)?.let { AcpSessionUpdate.AgentThoughtChunk(sessionId, it) }
 
             "tool_call" ->
-                update["toolCallId"]?.jsonPrimitive?.contentOrNull?.let { toolCallId ->
+                update.string("toolCallId")?.let { toolCallId ->
                     AcpSessionUpdate.ToolCall(
                         sessionId = sessionId,
                         toolCallId = toolCallId,
-                        title = update["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        status = update["status"]?.jsonPrimitive?.contentOrNull ?: "pending",
-                        kind = update["kind"]?.jsonPrimitive?.contentOrNull,
+                        title = update.string("title").orEmpty(),
+                        status = update.string("status") ?: "pending",
+                        kind = update.string("kind"),
                     )
                 }
 
             "tool_call_update" ->
-                update["toolCallId"]?.jsonPrimitive?.contentOrNull?.let { toolCallId ->
+                update.string("toolCallId")?.let { toolCallId ->
                     AcpSessionUpdate.ToolCallUpdate(
                         sessionId = sessionId,
                         toolCallId = toolCallId,
-                        status = update["status"]?.jsonPrimitive?.contentOrNull,
-                        title = update["title"]?.jsonPrimitive?.contentOrNull,
+                        status = update.string("status"),
+                        title = update.string("title"),
                     )
                 }
 
             "current_mode_update" ->
-                update["currentModeId"]?.jsonPrimitive?.contentOrNull?.let { modeId ->
+                update.string("currentModeId")?.let { modeId ->
                     AcpSessionUpdate.ModeChanged(sessionId = sessionId, modeId = modeId)
                 }
 
@@ -172,7 +173,7 @@ class AcpProtocolCodec(
 
     private fun extractChunkText(update: JsonObject): String? {
         val content = update["content"] as? JsonObject ?: return null
-        return content["text"]?.jsonPrimitive?.contentOrNull
+        return content.string("text")
     }
 
     private fun encodeRequest(
@@ -199,3 +200,6 @@ class AcpProtocolCodec(
         const val METHOD_SESSION_REQUEST_PERMISSION = "session/request_permission"
     }
 }
+
+/** The string value at [key], or null when it is absent or not a JSON string (an object, array or number). */
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
