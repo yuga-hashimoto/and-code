@@ -815,6 +815,9 @@ class ChatViewModel(
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
 
+    /** Guards against double-tapping Fork creating duplicate sessions while in flight. */
+    private var isForking = false
+
     /** When the runtime was last asked about a quiet run, so the watchdog can space its probes. */
     private var lastStallProbeAt: Long = 0L
 
@@ -1185,6 +1188,7 @@ class ChatViewModel(
         parent: ParentSessionRef? = null,
         directory: String? = null,
         readOnly: Boolean = false,
+        initialDraft: String? = null,
     ) {
         val currentBackend = backend ?: return
         // A blank id is not a session: loading it would ask the runtime for `session//message` and
@@ -1240,6 +1244,7 @@ class ChatViewModel(
                 isRunning = if (switchingSession) alreadyRunning else it.isRunning,
                 isThinking = if (switchingSession) alreadyRunning else it.isThinking,
                 dismissedTodoBarId = null,
+                editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
                 error = null,
             )
         }
@@ -1614,52 +1619,56 @@ class ChatViewModel(
     fun forkSessionAt(messageId: String) {
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
-        if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
+        if (_uiState.value.isRunning || _uiState.value.isReadOnly || isForking) return
         val nativeFork = (currentBackend as? RuntimeTarget)?.capabilities?.forkSessions == true
         val snapshotMessages = _uiState.value.messages
         val generation = _uiState.value.chatGeneration
         val currentTitle = _uiState.value.sessionTitle
         val currentDirectory = _uiState.value.sessionDirectory ?: _uiState.value.selectedWorkspacePath
+        isForking = true
         viewModelScope.launch {
-            if (nativeFork) {
-                val boundary = forkBoundaryAfter(snapshotMessages, messageId)
-                runCatching { currentBackend.forkSession(sessionId, boundary) }
-                    .onSuccess { forked ->
-                        onSessionCreated()
-                        // The user may have opened another chat while the fork was in flight; the new
-                        // chat still appears in the list, but it must not replace what they are reading.
-                        if (_uiState.value.chatGeneration != generation) return@onSuccess
-                        openSession(
-                            sessionId = forked.id,
-                            title = forked.title.orEmpty(),
-                            directory = forked.directory,
-                        )
-                    }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        reportError(error)
-                    }
-            } else {
-                val targetMessageId = messageId.takeIf { it.isNotBlank() }
-                val forkedTitle = currentTitle.takeIf(String::isNotBlank)?.let { "$it (Fork)" }
-                val contextPrompt = buildForkContextPrompt(snapshotMessages, targetMessageId)
-                runCatching { currentBackend.createSession(title = forkedTitle, directory = currentDirectory) }
-                    .onSuccess { created ->
-                        onSessionCreated()
-                        if (_uiState.value.chatGeneration != generation) return@onSuccess
-                        openSession(
-                            sessionId = created.id,
-                            title = created.title.orEmpty(),
-                            directory = created.directory,
-                        )
-                        if (contextPrompt.isNotBlank()) {
-                            _uiState.update { it.copy(editDraft = contextPrompt) }
+            try {
+                if (nativeFork) {
+                    val boundary = forkBoundaryAfter(snapshotMessages, messageId)
+                    runCatching { currentBackend.forkSession(sessionId, boundary) }
+                        .onSuccess { forked ->
+                            onSessionCreated()
+                            // The user may have opened another chat while the fork was in flight;
+                            // the new chat still appears in the list, but it must not replace what
+                            // they are reading.
+                            if (_uiState.value.chatGeneration != generation) return@onSuccess
+                            openSession(
+                                sessionId = forked.id,
+                                title = forked.title.orEmpty(),
+                                directory = forked.directory,
+                            )
                         }
-                    }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        reportError(error)
-                    }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            reportError(error)
+                        }
+                } else {
+                    val targetMessageId = messageId.takeIf { it.isNotBlank() }
+                    val forkedTitle = formatForkedTitle(currentTitle)
+                    val contextPrompt = buildForkContextPrompt(snapshotMessages, targetMessageId)
+                    runCatching { currentBackend.createSession(title = forkedTitle, directory = currentDirectory) }
+                        .onSuccess { created ->
+                            onSessionCreated()
+                            if (_uiState.value.chatGeneration != generation) return@onSuccess
+                            openSession(
+                                sessionId = created.id,
+                                title = created.title.orEmpty(),
+                                directory = created.directory,
+                                initialDraft = contextPrompt.takeIf(String::isNotBlank),
+                            )
+                        }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            reportError(error)
+                        }
+                }
+            } finally {
+                isForking = false
             }
         }
     }
