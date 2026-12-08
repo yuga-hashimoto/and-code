@@ -14,6 +14,8 @@ class LocalRuntimeProcessLauncher(
     },
     private val githubToken: () -> String? = { null },
     private val beforeStart: (LocalRuntimeInstaller.InstalledRuntime) -> Unit = {},
+    /** Read at each start: on a metered network OpenCode skips its models.dev catalog download. */
+    private val isMeteredNetwork: () -> Boolean = { false },
     private val maxLogBytes: Long = 1_048_576L,
 ) {
     @Volatile
@@ -88,6 +90,7 @@ class LocalRuntimeProcessLauncher(
                     prootTmp = prootTmp,
                     githubToken = githubToken(),
                     serverPassword = serverPassword,
+                    disableModelsFetch = isMeteredNetwork(),
                 ),
             )
         }
@@ -399,6 +402,7 @@ internal fun localRuntimeEnvironment(
     prootTmp: File,
     githubToken: String? = null,
     serverPassword: String? = null,
+    disableModelsFetch: Boolean = false,
 ): Map<String, String> =
     buildMap {
         putAll(suiteEnvironment)
@@ -417,9 +421,10 @@ internal fun localRuntimeEnvironment(
         put("OPENCODE_CONFIG_DIR", "/root/.config/opencode")
         put("OPENCODE_CONFIG_CONTENT", AND_CODE_OPENCODE_CONFIG_CONTENT)
         put("OPENCODE_DISABLE_AUTOUPDATE", "true")
-        // Avoids downloading the ~4 MB models.dev/api.json on every cold start; OpenCode falls back
-        // to the snapshot bundled in the binary (custom providers still load from opencode.json).
-        put("OPENCODE_DISABLE_MODELS_FETCH", "true")
+        // Only on a metered network: OpenCode then skips downloading models.dev/api.json at start
+        // and uses its cached copy (or the snapshot in the binary). On Wi-Fi the fetch stays on so
+        // newly released models still show up without an OpenCode update.
+        if (disableModelsFetch) put("OPENCODE_DISABLE_MODELS_FETCH", "true")
         put("USE_BUILTIN_RIPGREP", "0")
         githubToken?.takeIf(String::isNotBlank)?.let {
             put("OPENCODE_GITHUB_TOKEN", it)

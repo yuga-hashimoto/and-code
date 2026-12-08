@@ -14,6 +14,18 @@ class LocalRuntimeProcessLauncherTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun `a metered network turns off the models catalog download`() {
+        val environment =
+            localRuntimeEnvironment(
+                suiteEnvironment = emptyMap(),
+                prootTmp = File("/android/proot-tmp"),
+                disableModelsFetch = true,
+            )
+
+        assertEquals("true", environment["OPENCODE_DISABLE_MODELS_FETCH"])
+    }
+
+    @Test
     fun `guest environment exposes Alpine tools and root home`() {
         val environment =
             localRuntimeEnvironment(
@@ -37,7 +49,8 @@ class LocalRuntimeProcessLauncherTest {
         assertEquals("/android/proot-tmp", environment["PROOT_TMP_DIR"])
         assertEquals("/native/lib", environment["LD_LIBRARY_PATH"])
         assertTrue(environment["OPENCODE_DISABLE_AUTOUPDATE"] == "true")
-        assertTrue(environment["OPENCODE_DISABLE_MODELS_FETCH"] == "true")
+        // Off by default (Wi-Fi), so OpenCode still refreshes its model catalog.
+        assertFalse(environment.containsKey("OPENCODE_DISABLE_MODELS_FETCH"))
         // The second path is the selected system-prompt preset. Only the path is fixed here, at
         // launch; OpenCode re-reads the file's content per turn, which is what lets a preset switch
         // take effect without a restart - see applyOpenCodeSystemPrompt.
