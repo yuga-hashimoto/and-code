@@ -1,0 +1,107 @@
+package com.yugahashimoto.andcode.core.acp
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AcpProtocolCodecTest {
+    private val codec = AcpProtocolCodec()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun `encodes initialize request with JSON-RPC 2_0 fields`() {
+        val encoded = codec.encodeInitialize(id = 1L, clientVersion = "1.2.42")
+        val obj = json.parseToJsonElement(encoded).jsonObject
+        assertEquals("2.0", obj["jsonrpc"]?.jsonPrimitive?.content)
+        assertEquals("1", obj["id"]?.jsonPrimitive?.content)
+        assertEquals("initialize", obj["method"]?.jsonPrimitive?.content)
+        val params = obj["params"]!!.jsonObject
+        assertEquals("1", params["protocolVersion"]?.jsonPrimitive?.content)
+        assertEquals("1.2.42", params["clientInfo"]!!.jsonObject["version"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `encodes session prompt and cancel frames`() {
+        val prompt = json.parseToJsonElement(codec.encodePrompt(2L, "sess-1", "Hello ACP")).jsonObject
+        assertEquals("session/prompt", prompt["method"]?.jsonPrimitive?.content)
+        assertEquals("sess-1", prompt["params"]!!.jsonObject["sessionId"]?.jsonPrimitive?.content)
+
+        val cancel = json.parseToJsonElement(codec.encodeCancel("sess-1")).jsonObject
+        assertEquals("session/cancel", cancel["method"]?.jsonPrimitive?.content)
+        assertNull(cancel["id"])
+    }
+
+    @Test
+    fun `decodes response, notification, and server request frames`() {
+        val resp = codec.decodeLine("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}""")
+        assertTrue(resp is AcpInboundFrame.Response)
+        assertEquals(1L, (resp as AcpInboundFrame.Response).id)
+        assertNull(resp.error)
+
+        val notif = codec.decodeLine("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1"}}""")
+        assertTrue(notif is AcpInboundFrame.Notification)
+        assertEquals("session/update", (notif as AcpInboundFrame.Notification).method)
+
+        val req =
+            codec.decodeLine(
+                """{"jsonrpc":"2.0","id":9,"method":"session/request_permission","params":{"sessionId":"s1"}}""",
+            )
+        assertTrue(req is AcpInboundFrame.ServerRequest)
+        assertEquals(9L, (req as AcpInboundFrame.ServerRequest).id)
+    }
+
+    @Test
+    fun `parses agent message, thought, tool call, and unknown session updates`() {
+        val msgFrame =
+            codec.decodeLine(
+                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hi"}}}}""",
+            ) as AcpInboundFrame.Notification
+        val msgUpdate = codec.parseSessionUpdate(msgFrame.params!!)
+        assertEquals(AcpSessionUpdate.AgentMessageChunk("s1", "Hi"), msgUpdate)
+
+        val thoughtFrame =
+            codec.decodeLine(
+                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Thinking"}}}}""",
+            ) as AcpInboundFrame.Notification
+        assertEquals(
+            AcpSessionUpdate.AgentThoughtChunk("s1", "Thinking"),
+            codec.parseSessionUpdate(thoughtFrame.params!!),
+        )
+
+        val toolFrame =
+            codec.decodeLine(
+                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Read file","status":"in_progress","kind":"read"}}}""",
+            ) as AcpInboundFrame.Notification
+        assertEquals(
+            AcpSessionUpdate.ToolCall("s1", "t1", "Read file", "in_progress", "read"),
+            codec.parseSessionUpdate(toolFrame.params!!),
+        )
+
+        val unknownFrame =
+            codec.decodeLine(
+                """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"future_event"}}}""",
+            ) as AcpInboundFrame.Notification
+        assertEquals(
+            AcpSessionUpdate.Unknown("s1", "future_event"),
+            codec.parseSessionUpdate(unknownFrame.params!!),
+        )
+    }
+
+    @Test
+    fun `encodes permission selection and cancellation responses`() {
+        val selected = json.parseToJsonElement(codec.encodePermissionResponse(7L, "allow_once")).jsonObject
+        assertEquals("7", selected["id"]?.jsonPrimitive?.content)
+        val outcome = selected["result"]!!.jsonObject["outcome"]!!.jsonObject
+        assertEquals("selected", outcome["outcome"]?.jsonPrimitive?.content)
+        assertEquals("allow_once", outcome["optionId"]?.jsonPrimitive?.content)
+
+        val cancelled = json.parseToJsonElement(codec.encodePermissionResponse(8L, null)).jsonObject
+        val cancelOutcome = cancelled["result"]!!.jsonObject["outcome"]!!.jsonObject
+        assertEquals("cancelled", cancelOutcome["outcome"]?.jsonPrimitive?.content)
+        assertNull(cancelOutcome["optionId"])
+    }
+}
