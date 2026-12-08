@@ -72,7 +72,7 @@ val appModule =
 
         single { VoskModelStore(androidContext(), get(), get()) }
 
-        single { OkHttpClient() }
+        single { (androidContext().applicationContext as AndCodeApplication).httpClient }
 
         single { LocalRuntimeAccessCoordinator() }
 
@@ -107,6 +107,7 @@ val appModule =
                 runtimeDirectory = runtimeDirectory,
                 portProbe = LocalRuntimeManager::defaultPortProbe,
                 githubToken = { settings.githubToken },
+                isMeteredNetwork = { isActiveNetworkMetered(androidContext()) },
                 beforeStart = { installed ->
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
                     runCatching { customProviders.syncToRuntime(installed.rootfs) }
@@ -165,9 +166,10 @@ val appModule =
                     accessCoordinator = get(),
                     messages = get(),
                 )
+            val publicHttpClient = (androidContext().applicationContext as AndCodeApplication).publicHttpClient
             val updateEngine =
                 DefaultLocalRuntimeUpdateEngine(
-                    releaseClient = LocalRuntimeReleaseClient(httpClient),
+                    releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
                     updater = updater,
                 )
             LocalRuntimeManager(

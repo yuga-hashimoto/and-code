@@ -116,6 +116,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import okhttp3.Cache
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -264,6 +265,10 @@ class AndCodeApplication : Application() {
 
     lateinit var pullRequestStatusRepository: PullRequestStatusRepository
         private set
+    internal lateinit var httpClient: OkHttpClient
+        private set
+    internal lateinit var publicHttpClient: OkHttpClient
+        private set
 
     /** Searches the text of every chat's messages; see [MessageSearchRepository]. */
     lateinit var messageSearch: MessageSearchRepository
@@ -308,7 +313,15 @@ class AndCodeApplication : Application() {
         notifications = RuntimeNotificationHelper(this)
         providerCredentials = LocalProviderCredentialStore(settings)
         customProviders = CustomProviderStore(settings)
-        val httpClient = OkHttpClient()
+        // Keep the shared default client uncached so authenticated requests (GitHub tokens, custom
+        // provider keys) and multi-MB runtime downloads never write secrets or archives to disk.
+        httpClient = OkHttpClient()
+        // Dedicated cached child client (single DiskLruCache owner per process) for public,
+        // unauthenticated metadata endpoints such as GitHub release checks.
+        publicHttpClient =
+            httpClient.newBuilder()
+                .cache(Cache(File(cacheDir, "public-http-cache"), HTTP_CACHE_SIZE_BYTES))
+                .build()
         // Application-scoped so that navigating away from voice settings does not abandon a model
         // download half-written.
         voskModels = VoskModelStore(this, applicationScope, httpClient)
@@ -351,6 +364,7 @@ class AndCodeApplication : Application() {
                 runtimeDirectory = runtimeDirectory,
                 portProbe = LocalRuntimeManager::defaultPortProbe,
                 githubToken = { settings.githubToken },
+                isMeteredNetwork = { isActiveNetworkMetered(this) },
                 beforeStart = { installed ->
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
                     runCatching { customProviders.syncToRuntime(installed.rootfs) }
@@ -472,7 +486,7 @@ class AndCodeApplication : Application() {
             )
         val updateEngine =
             DefaultLocalRuntimeUpdateEngine(
-                releaseClient = LocalRuntimeReleaseClient(httpClient),
+                releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
                 updater = updater,
             )
         localRuntimeManager =
@@ -871,6 +885,7 @@ class AndCodeApplication : Application() {
     private companion object {
         private const val CODEX_KEEPALIVE_STOP_GRACE_MS = 2_000L
         private const val OPENCODE_ON_DEMAND_START_LEASE_TAG = "opencode-on-demand-start"
+        private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024L * 1024L
 
         /**
          * How long [debounceFalseEdge] rides out a drop to "no active sessions" before releasing
