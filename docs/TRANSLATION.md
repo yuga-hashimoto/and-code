@@ -52,6 +52,7 @@ The easiest way to contribute translations is through our [Weblate instance](htt
 app/src/main/res/
 ├── values/strings.xml          # Source (English)
 ├── values-ar/strings.xml       # Arabic
+├── values-bn/strings.xml       # Bengali
 ├── values-es/strings.xml       # Spanish
 ├── values-fr/strings.xml       # French
 ├── values-ja/strings.xml       # Japanese
@@ -66,6 +67,7 @@ app/src/main/res/
 |-----------|-----------------------|
 | en        | English (source)      |
 | ar        | Arabic                |
+| bn        | Bengali               |
 | es        | Spanish               |
 | fr        | French                |
 | ja        | Japanese              |
