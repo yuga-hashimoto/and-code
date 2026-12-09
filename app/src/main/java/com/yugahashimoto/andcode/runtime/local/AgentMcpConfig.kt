@@ -146,16 +146,19 @@ class AgentMcpConfig(
         if (url.isNotEmpty()) {
             return McpServerSpec(name = name, url = url, headers = raw.optJSONObject("headers").toStringMap(), agents = setOf(agent))
         }
-        val command =
-            when (val value = raw.opt("command")) {
-                is JSONArray -> (0 until value.length()).map { value.optString(it) }
-                is String -> listOf(value) + raw.optJSONArray("args")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-                else -> return null
-            }
-        if (command.isEmpty()) return null
         val env = (raw.optJSONObject("environment") ?: raw.optJSONObject("env")).toStringMap()
-        return McpServerSpec(name = name, command = command, env = env, agents = setOf(agent))
+        return commandOf(raw)
+            .takeIf { it.isNotEmpty() }
+            ?.let { McpServerSpec(name = name, command = it, env = env, agents = setOf(agent)) }
     }
+
+    /** OpenCode keeps the command as one array; the other agents split it into `command` and `args`. */
+    private fun commandOf(raw: JSONObject): List<String> =
+        when (val value = raw.opt("command")) {
+            is JSONArray -> (0 until value.length()).map { value.optString(it) }
+            is String -> listOf(value) + raw.optJSONArray("args")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            else -> emptyList()
+        }
 
     private fun JSONObject?.toStringMap(): Map<String, String> =
         this?.keys()?.asSequence()?.associateWith { optString(it) }.orEmpty()

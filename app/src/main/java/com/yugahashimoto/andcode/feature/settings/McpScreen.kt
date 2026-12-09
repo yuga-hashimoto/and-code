@@ -135,9 +135,15 @@ fun McpScreen(
                         supportsConnectToggle = state.supportsConnectToggle,
                         supportsOAuth = state.supportsOAuth,
                         isAuthenticating = state.isAuthenticating,
-                        isSaved = server.name in state.savedServers,
-                        onEdit = { viewModel.startEdit(server.name) },
-                        onRemove = { pendingRemoval = server.name },
+                        savedActions =
+                            if (server.name in state.savedServers) {
+                                McpSavedServerActions(
+                                    onEdit = { viewModel.startEdit(server.name) },
+                                    onRemove = { pendingRemoval = server.name },
+                                )
+                            } else {
+                                null
+                            },
                     )
                 }
             }
@@ -216,9 +222,7 @@ private fun McpServerCard(
     supportsConnectToggle: Boolean,
     supportsOAuth: Boolean,
     isAuthenticating: Boolean,
-    isSaved: Boolean = false,
-    onEdit: () -> Unit = {},
-    onRemove: () -> Unit = {},
+    savedActions: McpSavedServerActions? = null,
 ) {
     val isConnected = server.status == "connected" || server.status == "running"
     Surface(
@@ -267,64 +271,94 @@ private fun McpServerCard(
             }
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                // An agent that always connects to what it is configured with has nothing to toggle;
-                // it offers removal instead, so the label matches what the button really does.
-                if (supportsOAuth && server.status == "needs_auth") {
-                    OutlinedButton(onClick = onAuthenticate, enabled = !isAuthenticating) {
-                        Text(stringResource(R.string.mcp_authenticate))
-                    }
-                } else if (!supportsConnectToggle) {
-                    OutlinedButton(onClick = onDisconnect) {
-                        Icon(
-                            Icons.Default.LinkOff,
-                            contentDescription = stringResource(R.string.cd_disconnect),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(stringResource(R.string.mcp_remove_server))
-                    }
-                } else if (isConnected) {
-                    OutlinedButton(onClick = onDisconnect) {
-                        Icon(
-                            Icons.Default.LinkOff,
-                            contentDescription = stringResource(R.string.cd_disconnect),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(stringResource(R.string.mcp_disconnect))
-                    }
-                } else {
-                    OutlinedButton(onClick = onConnect) {
-                        Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_connect), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(stringResource(R.string.mcp_connect))
-                    }
-                }
+                McpConnectionButton(
+                    server = server,
+                    isConnected = isConnected,
+                    supportsConnectToggle = supportsConnectToggle,
+                    supportsOAuth = supportsOAuth,
+                    isAuthenticating = isAuthenticating,
+                    onConnect = onConnect,
+                    onDisconnect = onDisconnect,
+                    onAuthenticate = onAuthenticate,
+                )
                 if (supportsOAuth) {
                     OutlinedButton(onClick = onRemoveAuth, enabled = !isAuthenticating) {
                         Text(stringResource(R.string.mcp_remove_auth))
                     }
                 }
-                // Only servers the app saved can be edited or deleted: anything else is not in the
-                // config the app writes, so a removal here would not stick.
-                if (isSaved) {
-                    OutlinedButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(stringResource(R.string.mcp_edit_server))
-                    }
-                    TextButton(onClick = onRemove) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
-                    }
-                }
+                savedActions?.let { McpSavedServerButtons(it) }
             }
+        }
+    }
+}
+
+/** Edit and Remove, offered only for a server the app saved. */
+private class McpSavedServerActions(
+    val onEdit: () -> Unit,
+    val onRemove: () -> Unit,
+)
+
+@Composable
+private fun McpSavedServerButtons(actions: McpSavedServerActions) {
+    OutlinedButton(onClick = actions.onEdit) {
+        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(Spacing.xs))
+        Text(stringResource(R.string.mcp_edit_server))
+    }
+    TextButton(onClick = actions.onRemove) {
+        Icon(
+            Icons.Default.Delete,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.size(Spacing.xs))
+        Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun McpConnectionButton(
+    server: McpServer,
+    isConnected: Boolean,
+    supportsConnectToggle: Boolean,
+    supportsOAuth: Boolean,
+    isAuthenticating: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onAuthenticate: () -> Unit,
+) {
+    // An agent that always connects to what it is configured with has nothing to toggle;
+    // it offers removal instead, so the label matches what the button really does.
+    if (supportsOAuth && server.status == "needs_auth") {
+        OutlinedButton(onClick = onAuthenticate, enabled = !isAuthenticating) {
+            Text(stringResource(R.string.mcp_authenticate))
+        }
+    } else if (!supportsConnectToggle) {
+        OutlinedButton(onClick = onDisconnect) {
+            Icon(
+                Icons.Default.LinkOff,
+                contentDescription = stringResource(R.string.cd_disconnect),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(Spacing.xs))
+            Text(stringResource(R.string.mcp_remove_server))
+        }
+    } else if (isConnected) {
+        OutlinedButton(onClick = onDisconnect) {
+            Icon(
+                Icons.Default.LinkOff,
+                contentDescription = stringResource(R.string.cd_disconnect),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(Spacing.xs))
+            Text(stringResource(R.string.mcp_disconnect))
+        }
+    } else {
+        OutlinedButton(onClick = onConnect) {
+            Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_connect), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(Spacing.xs))
+            Text(stringResource(R.string.mcp_connect))
         }
     }
 }

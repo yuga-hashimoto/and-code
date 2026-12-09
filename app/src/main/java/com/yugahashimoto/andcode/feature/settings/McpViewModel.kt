@@ -378,7 +378,7 @@ class McpViewModel(
     /** The inverse of [commandParts]: quotes only the arguments that need it. */
     private fun joinCommand(parts: List<String>): String =
         parts.joinToString(" ") { part ->
-            if (part.isNotEmpty() && part.none { it.isWhitespace() || it == '"' || it == '\'' || it == '\\' }) {
+            if (part.isNotEmpty() && part.none { it.isWhitespace() || it in SHELL_QUOTES }) {
                 part
             } else {
                 "'" + part.replace("'", "'\"'\"'") + "'"
@@ -414,5 +414,10 @@ class McpViewModel(
         if (escaped) current.append('\\')
         finishPart()
         return parts
+    }
+
+    private companion object {
+        /** Characters [commandParts] treats specially, so an argument holding one must be quoted. */
+        const val SHELL_QUOTES = "\"'\\"
     }
 }
