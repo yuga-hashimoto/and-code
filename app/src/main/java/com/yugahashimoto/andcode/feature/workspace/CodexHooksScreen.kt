@@ -59,13 +59,12 @@ internal fun CodexHooksScreen(
     val state by produceState<HooksState>(HooksState.Loading, directory, refresh) {
         value = HooksState.Loading
         value =
-            try {
-                loadHooks(directory)?.let { HooksState.Loaded(it) } ?: HooksState.Unavailable
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                HooksState.Failed
-            }
+            runCatching { loadHooks(directory) }
+                .onFailure { if (it is CancellationException) throw it }
+                .fold(
+                    onSuccess = { listing -> listing?.let { HooksState.Loaded(it) } ?: HooksState.Unavailable },
+                    onFailure = { HooksState.Failed },
+                )
     }
     Scaffold(
         topBar = {

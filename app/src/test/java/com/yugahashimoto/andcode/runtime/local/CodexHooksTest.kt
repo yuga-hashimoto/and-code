@@ -15,34 +15,36 @@ class CodexHooksTest {
     fun `lists effective hooks for the requested directory`() =
         runTest {
             val listing =
-                listCodexHooks("/workspace/my project") { method, params ->
-                    assertEquals("hooks/list", method)
-                    assertEquals(json("""{"cwds":["/workspace/my project"]}"""), params)
-                    json(
-                        """
-                        {
-                          "data": [{
-                            "cwd": "/workspace/my project",
-                            "hooks": [
-                              {
-                                "eventName": "userPromptSubmit", "handlerType": "command", "source": "project",
-                                "sourcePath": "/workspace/my project/.codex/hooks.json", "timeoutSec": 7,
-                                "trustStatus": "modified", "command": "example-hook", "async": true,
-                                "key": "key", "currentHash": "sha256:example"
-                              },
-                              {
-                                "eventName": "preToolUse", "handlerType": "mcpTool", "source": "plugin",
-                                "sourcePath": "/plugins/hooks.json", "timeoutSec": 3,
-                                "server": "files", "tool": "list"
-                              }
-                            ],
-                            "warnings": ["One hook configuration warning"],
-                            "errors": [{"path": "/invalid/hooks.json", "message": "Invalid definition"}]
-                          }]
-                        }
-                        """.trimIndent(),
-                    )
-                }!!
+                requireNotNull(
+                    listCodexHooks("/workspace/my project") { method, params ->
+                        assertEquals("hooks/list", method)
+                        assertEquals(json("""{"cwds":["/workspace/my project"]}"""), params)
+                        json(
+                            """
+                            {
+                              "data": [{
+                                "cwd": "/workspace/my project",
+                                "hooks": [
+                                  {
+                                    "eventName": "userPromptSubmit", "handlerType": "command", "source": "project",
+                                    "sourcePath": "/workspace/my project/.codex/hooks.json", "timeoutSec": 7,
+                                    "trustStatus": "modified", "command": "example-hook", "async": true,
+                                    "key": "key", "currentHash": "sha256:example"
+                                  },
+                                  {
+                                    "eventName": "preToolUse", "handlerType": "mcpTool", "source": "plugin",
+                                    "sourcePath": "/plugins/hooks.json", "timeoutSec": 3,
+                                    "server": "files", "tool": "list"
+                                  }
+                                ],
+                                "warnings": ["One hook configuration warning"],
+                                "errors": [{"path": "/invalid/hooks.json", "message": "Invalid definition"}]
+                              }]
+                            }
+                            """.trimIndent(),
+                        )
+                    },
+                )
 
             val (command, mcpTool) = listing.hooks
             assertEquals("example-hook", command.command)
@@ -62,7 +64,7 @@ class CodexHooksTest {
     @Test
     fun `an empty list is a successful response`() =
         runTest {
-            val listing = listCodexHooks("/workspace") { _, _ -> json("""{"data":[{"hooks":[]}]}""") }
+            val listing = listCodexHooks(TEST_WORKSPACE) { _, _ -> json("""{"data":[{"hooks":[]}]}""") }
 
             assertEquals(CodexHooksListing(emptyList()), listing)
         }
@@ -71,7 +73,7 @@ class CodexHooksTest {
     fun `a missing method is unavailable`() =
         runTest {
             val listing =
-                listCodexHooks("/workspace") { _, _ ->
+                listCodexHooks(TEST_WORKSPACE) { _, _ ->
                     throw CodexJsonRpcClient.RpcError(-32601L, "Method not found")
                 }
 
@@ -82,7 +84,7 @@ class CodexHooksTest {
     fun `an unknown request variant is unavailable`() =
         runTest {
             val listing =
-                listCodexHooks("/workspace") { _, _ ->
+                listCodexHooks(TEST_WORKSPACE) { _, _ ->
                     throw CodexJsonRpcClient.RpcError(-32600L, "Invalid request: unknown variant `hooks/list`, expected one of …")
                 }
 
@@ -94,7 +96,7 @@ class CodexHooksTest {
         runTest {
             val failure = CodexJsonRpcClient.RpcError(-32600L, "Invalid request: missing field `cwds`")
             try {
-                listCodexHooks("/workspace") { _, _ -> throw failure }
+                listCodexHooks(TEST_WORKSPACE) { _, _ -> throw failure }
                 fail("Expected the RPC error")
             } catch (error: CodexJsonRpcClient.RpcError) {
                 assertSame(failure, error)
@@ -102,4 +104,8 @@ class CodexHooksTest {
         }
 
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+
+    private companion object {
+        private const val TEST_WORKSPACE = "/workspace"
+    }
 }
