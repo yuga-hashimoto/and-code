@@ -174,28 +174,7 @@ object CodexInstaller {
                             null
                         }
                     if (matchedName != null) {
-                        val destination = File(canonicalBinDir, matchedName).canonicalFile
-                        val temporary = File(canonicalBinDir, "$matchedName.download").canonicalFile
-                        require(
-                            destination.canonicalPath.startsWith(canonicalBinDirPrefix) &&
-                                temporary.canonicalPath.startsWith(canonicalBinDirPrefix),
-                        ) {
-                            "Refusing to extract binary outside $canonicalBinDir: $matchedName"
-                        }
-                        try {
-                            FileOutputStream(temporary).use { output ->
-                                tar.copyTo(output)
-                                output.fd.sync()
-                            }
-                            Files.move(
-                                temporary.toPath(),
-                                destination.toPath(),
-                                StandardCopyOption.ATOMIC_MOVE,
-                                StandardCopyOption.REPLACE_EXISTING,
-                            )
-                        } finally {
-                            temporary.delete()
-                        }
+                        extractSingleBinary(tar, canonicalBinDir, canonicalBinDirPrefix, matchedName)
                         pending -= matchedName
                     }
                     entry = tar.nextEntry
@@ -203,5 +182,35 @@ object CodexInstaller {
             }
         }
         check(pending.isEmpty()) { "Codex tarball does not contain ${pending.joinToString { "$prefix$it" }}" }
+    }
+
+    private fun extractSingleBinary(
+        tar: TarArchiveInputStream,
+        canonicalBinDir: File,
+        canonicalBinDirPrefix: String,
+        binaryName: String,
+    ) {
+        val destination = File(canonicalBinDir, binaryName).canonicalFile
+        val temporary = File(canonicalBinDir, "$binaryName.download").canonicalFile
+        require(
+            destination.canonicalPath.startsWith(canonicalBinDirPrefix) &&
+                temporary.canonicalPath.startsWith(canonicalBinDirPrefix),
+        ) {
+            "Refusing to extract binary outside $canonicalBinDir: $binaryName"
+        }
+        try {
+            FileOutputStream(temporary).use { output ->
+                tar.copyTo(output)
+                output.fd.sync()
+            }
+            Files.move(
+                temporary.toPath(),
+                destination.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            temporary.delete()
+        }
     }
 }
