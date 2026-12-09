@@ -587,6 +587,19 @@ class CodexRuntime(
         scope.launch { stopServer() }
     }
 
+    /**
+     * Stops the app-server, then runs [removal], which deletes the binaries it runs from (#602). The
+     * cached version is dropped either way, so the next read asks the sandbox again.
+     */
+    suspend fun uninstall(removal: () -> Unit) {
+        stopServer()
+        try {
+            removal()
+        } finally {
+            cachedVersion = null
+        }
+    }
+
     private suspend fun stopServer() = serverLock.withLock { stopServerLocked() }
 
     /** Assumes [serverLock] is already held - [ensureServer] calls this directly to avoid deadlocking on its own lock. */

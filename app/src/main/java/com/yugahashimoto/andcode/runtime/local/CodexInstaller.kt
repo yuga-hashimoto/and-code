@@ -45,6 +45,13 @@ object CodexInstaller {
     /** Both binaries: an install that predates the code-mode host counts as not installed, so it is redone. */
     fun isInstalledIn(rootfs: File): Boolean = INSTALLED_BINARIES.all { File(rootfs, "$BIN_DIR/$it").isFile }
 
+    /** Removes the installed binaries from [rootfs] (#602); `/root/.codex` (sign-in, history) stays. */
+    fun uninstallFrom(rootfs: File) {
+        val binDir = File(rootfs, BIN_DIR)
+        INSTALLED_BINARIES.forEach { name -> File(binDir, name).delete() }
+        check(INSTALLED_BINARIES.none { File(binDir, it).exists() }) { "Could not remove the Codex binaries" }
+    }
+
     /**
      * Downloads the release for [abi], verifies it against the npm registry's own recorded SHA-512
      * integrity, and installs the extracted [INSTALLED_BINARIES] into [rootfs].

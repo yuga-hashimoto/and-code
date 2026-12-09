@@ -268,6 +268,16 @@ class AntigravityAuthCoordinator(
         mutableState.value = State.Idle
     }
 
+    /**
+     * Drops the in-memory sign-in after the environment holding the token was deleted (#602). Unlike
+     * [logout] it touches no files: there are none left to clear.
+     */
+    @Synchronized
+    fun forgetSignIn() {
+        abandonCurrent()
+        mutableState.value = State.Idle
+    }
+
     /** True when the guest token store already satisfies the official CLI. */
     fun isSignedIn(): Boolean = verifyModels()
 

@@ -1582,4 +1582,11 @@
     <string name="file_save_failed">Não foi possível salvar o arquivo</string>
     <string name="file_share_failed">Não foi possível compartilhar o arquivo</string>
     <string name="file_unavailable">Este arquivo não pode ser compartilhado nem salvo</string>
+    <string name="agent_remove_button">Remover %1$s</string>
+    <string name="agent_removing">Removendo %1$s…</string>
+    <string name="agent_remove_title">Remover %1$s?</string>
+    <string name="agent_remove_message_keeps_sign_in">%1$s é removido deste dispositivo. O login e as conversas são mantidos, então ao instalar de novo você continua de onde parou.</string>
+    <string name="agent_remove_message_antigravity">O Antigravity e seu ambiente Linux são removidos deste dispositivo, incluindo o login. Os arquivos dos seus espaços de trabalho são mantidos.</string>
+    <string name="agent_remove_confirm">Remover</string>
+    <string name="agent_remove_failed">Não foi possível remover: %1$s</string>
 </resources>
