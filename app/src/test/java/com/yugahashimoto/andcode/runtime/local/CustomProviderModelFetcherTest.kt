@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -151,7 +152,9 @@ class CustomProviderModelFetcherTest {
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     requestReceived.countDown()
-                    return MockResponse().setHeadersDelay(10, TimeUnit.SECONDS).setBody("""{"data":[]}""")
+                    // Never answer, but keep the socket open: shutdown() closes it at once, where a
+                    // long headers delay would keep the server thread asleep past shutdown's wait.
+                    return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
                 }
             }
 
