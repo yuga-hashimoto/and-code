@@ -41,6 +41,9 @@ import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplaySession
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayStatusProvider
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
@@ -234,6 +237,10 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var adbConnectionManager: AdbConnectionManager
+        private set
+
+    /** Keeps the agent's invisible display alive while the setting is on; see [AgentDisplaySession]. */
+    lateinit var agentDisplaySession: AgentDisplaySession
         private set
 
     lateinit var antigravityRuntime: AntigravityRuntime
@@ -738,6 +745,15 @@ class AndCodeApplication : Application() {
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
         // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
         val androidControlWorkspace = File(runtimeDirectory, "workspace")
+        agentDisplaySession =
+            createAgentDisplaySession(
+                this,
+                applicationScope,
+                preferences.state,
+                adbConnectionManager,
+                commandRunner,
+                androidControlWorkspace,
+            )
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,
@@ -755,6 +771,7 @@ class AndCodeApplication : Application() {
                                 commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
                             },
                         apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
+                        agentDisplayStatus = agentDisplayStatusProvider(agentDisplaySession, preferences.state),
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }

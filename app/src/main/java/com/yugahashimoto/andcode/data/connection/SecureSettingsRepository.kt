@@ -580,6 +580,14 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_ANDROID_APK_INSTALL, false)
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_APK_INSTALL, value).apply()
 
+    /**
+     * Runs the apps the agent opens on an invisible display instead of the user's screen. A separate
+     * user-only opt-in (default OFF) on top of [androidDeviceControlEnabled]; agents cannot change it.
+     */
+    var androidAgentDisplayEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ANDROID_AGENT_DISPLAY, false)
+        set(value) = preferences.edit().putBoolean(KEY_ANDROID_AGENT_DISPLAY, value).apply()
+
     /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
     var promptedMcpOptInIds: Set<String>
         get() = preferences.getStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, emptySet()).orEmpty().toSet()
@@ -740,6 +748,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_GUEST_BROWSER_AGENT_CONTROL = "guest_browser_agent_control"
         private const val KEY_ANDROID_DEVICE_CONTROL = "android_device_control"
         private const val KEY_ANDROID_APK_INSTALL = "android_apk_install"
+        private const val KEY_ANDROID_AGENT_DISPLAY = "android_agent_display"
         private const val KEY_PROMPTED_MCP_OPT_IN_IDS = "prompted_mcp_opt_in_ids"
         private const val KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED = "local_runtime_idle_stop_enabled"
         private const val KEY_LOCAL_RUNTIME_STOPPED_BY_USER = "local_runtime_stopped_by_user"

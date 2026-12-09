@@ -1540,6 +1540,11 @@
     <string name="mcp_opt_in_android_description">AndCode inclut le serveur MCP optionnel and-code-android permettant aux agents de lire les infos de l\'appareil, le presse-papiers, lancer des apps et (si vous accordez aussi les autorisations système) automatiser l\'interface, les notifications ou ADB sans fil. Désactivé par défaut, modifiable à tout moment dans les Paramètres.</string>
     <string name="android_apk_install_title">Autoriser l\'installation d\'APK</string>
     <string name="android_apk_install_subtitle">Permet aux agents d\'installer des APK sur cet appareil via le débogage sans fil. Android ne demande aucune confirmation pour ces installations : activez-le seulement quand vous en avez besoin. Désactivé par défaut.</string>
+    <string name="android_agent_display_title">Exécuter les applis de l\'agent en arrière-plan</string>
+    <string name="android_agent_display_subtitle">Les applis que l\'agent ouvre s\'exécutent sur un écran invisible, ce qui vous permet de continuer à utiliser votre écran. Nécessite le débogage sans fil et Android 11 ou version ultérieure. Désactivé par défaut.</string>
+    <string name="android_agent_display_needs_control">Activez d\'abord le contrôle de l\'appareil Android.</string>
+    <string name="android_agent_display_needs_android_11">Nécessite Android 11 ou version ultérieure.</string>
+    <string name="android_agent_display_needs_adb">Connectez d\'abord le débogage sans fil.</string>
     <string name="interrupted_run_title">Une exécution a été interrompue</string>
     <string name="interrupted_run_body">Android a fermé AndCode pendant une exécution, qui s\'est donc arrêtée. Votre conversation est enregistrée : envoyez \"continue\" dans cette discussion pour reprendre au dernier point enregistré.</string>
     <string name="interrupted_run_reason_low_memory">Raison : l\'appareil manquait de mémoire.</string>

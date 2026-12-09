@@ -1540,6 +1540,11 @@
     <string name="mcp_opt_in_android_description">AndCode incluye el servidor MCP opcional and-code-android para que los agentes lean información del dispositivo, portapapeles, abran apps y (si también concedes permisos del sistema) automaticen la interfaz, notificaciones o ADB inalámbrico. Está desactivado por defecto y puedes cambiarlo en Ajustes en cualquier momento.</string>
     <string name="android_apk_install_title">Permitir instalar APK</string>
     <string name="android_apk_install_subtitle">Permite que los agentes instalen APK en este dispositivo mediante la depuración inalámbrica. Android no pide confirmación para estas instalaciones, así que actívalo solo cuando lo necesites. Desactivado por defecto.</string>
+    <string name="android_agent_display_title">Ejecutar las apps del agente en segundo plano</string>
+    <string name="android_agent_display_subtitle">Las apps que abre el agente se ejecutan en una pantalla invisible, así que puedes seguir usando tu pantalla. Requiere la depuración inalámbrica y Android 11 o posterior. Desactivado por defecto.</string>
+    <string name="android_agent_display_needs_control">Activa primero el control del dispositivo Android.</string>
+    <string name="android_agent_display_needs_android_11">Requiere Android 11 o posterior.</string>
+    <string name="android_agent_display_needs_adb">Conecta primero la depuración inalámbrica.</string>
     <string name="interrupted_run_title">Se detuvo una ejecución</string>
     <string name="interrupted_run_body">Android cerró AndCode mientras había una ejecución en curso, así que se detuvo. Tu conversación está guardada: envía \"continuar\" en ese chat para retomarla desde el último punto guardado.</string>
     <string name="interrupted_run_reason_low_memory">Motivo: el dispositivo tenía poca memoria.</string>

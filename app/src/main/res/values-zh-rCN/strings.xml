@@ -1506,6 +1506,11 @@
     <string name="mcp_opt_in_android_description">AndCode 内置了可选的 and-code-android MCP 服务器，启用后智能体可读取设备信息、剪贴板、启动应用，并在您另行授予系统权限后操作界面、通知和无线 ADB。默认关闭，您随时可在设置中更改。</string>
     <string name="android_apk_install_title">允许安装 APK</string>
     <string name="android_apk_install_subtitle">允许代理通过无线调试在此设备上安装 APK。此类安装 Android 不会显示确认，请仅在需要时开启。默认关闭。</string>
+    <string name="android_agent_display_title">在后台运行智能体的应用</string>
+    <string name="android_agent_display_subtitle">智能体打开的应用会在不可见的显示屏上运行，因此你可以继续正常使用屏幕。需要无线调试和 Android 11 或更高版本。默认关闭。</string>
+    <string name="android_agent_display_needs_control">请先开启 Android 设备控制。</string>
+    <string name="android_agent_display_needs_android_11">需要 Android 11 或更高版本。</string>
+    <string name="android_agent_display_needs_adb">请先连接无线调试。</string>
     <string name="interrupted_run_title">运行已中断</string>
     <string name="interrupted_run_body">运行期间 Android 关闭了 AndCode，因此运行已停止。对话已保存：在该聊天中发送“继续”即可从最后保存的位置恢复。</string>
     <string name="interrupted_run_reason_low_memory">原因：设备内存不足。</string>

@@ -1385,6 +1385,11 @@
     <string name="mcp_opt_in_android_description">AndCode-এ ঐচ্ছিক and-code-android MCP সার্ভার থাকে, যাতে কোডিং এজেন্টরা ডিভাইসের তথ্য ও ক্লিপবোর্ড দেখতে, অ্যাপ চালু করতে এবং (OS অনুমতিও দিলে) UI, নোটিফিকেশন বা ওয়্যারলেস ADB অটোমেট করতে পারে। এটি ডিফল্টে বন্ধ এবং সেটিংসে যেকোনো সময় বদলানো যায়।</string>
     <string name="android_apk_install_title">APK ইনস্টল করার অনুমতি দিন</string>
     <string name="android_apk_install_subtitle">ওয়্যারলেস ডিবাগিংয়ের মাধ্যমে এজেন্টদের এই ডিভাইসে APK ইনস্টল করতে দেয়। এই ইনস্টলগুলোতে Android কোনো নিশ্চিতকরণ দেখায় না, তাই যতক্ষণ দরকার ততক্ষণই এটি চালু রাখুন। ডিফল্টে বন্ধ।</string>
+    <string name="android_agent_display_title">এজেন্টের অ্যাপ ব্যাকগ্রাউন্ডে চালান</string>
+    <string name="android_agent_display_subtitle">এজেন্ট যে অ্যাপগুলো খোলে সেগুলো একটি অদৃশ্য ডিসপ্লেতে চলে, তাই আপনি নিজের স্ক্রিন ব্যবহার চালিয়ে যেতে পারবেন। ওয়্যারলেস ডিবাগিং এবং Android 11 বা তার পরের সংস্করণ লাগবে। ডিফল্টভাবে বন্ধ।</string>
+    <string name="android_agent_display_needs_control">আগে Android ডিভাইস নিয়ন্ত্রণ চালু করুন।</string>
+    <string name="android_agent_display_needs_android_11">Android 11 বা তার পরের সংস্করণ লাগবে।</string>
+    <string name="android_agent_display_needs_adb">আগে ওয়্যারলেস ডিবাগিং সংযুক্ত করুন।</string>
     <string name="interrupted_run_title">একটি রান থামানো হয়েছে</string>
     <string name="interrupted_run_body">রান চলার সময় Android AndCode বন্ধ করেছে, তাই রানটি থেমে গেছে। আপনার কথোপকথন সেভ আছে: শেষ সেভ হওয়া জায়গা থেকে শুরু করতে সেই চ্যাটে \"continue\" পাঠান।</string>
     <string name="interrupted_run_reason_low_memory">কারণ: ডিভাইসে মেমরি কম ছিল।</string>
