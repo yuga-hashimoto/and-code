@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayState
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayUnavailable
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayUnavailableReason
 
@@ -33,17 +34,17 @@ internal fun AgentDisplaySettingsRow(
     val preferences by app.preferences.state.collectAsState()
     val checked = preferences.androidAgentDisplayEnabled
     val unavailable = agentDisplayUnavailableReason(androidControlEnabled, Build.VERSION.SDK_INT, adbConnected)
+    val displayState by app.agentDisplaySession.state.collectAsState()
     val description = stringResource(R.string.android_agent_display_subtitle)
-    val subtitle =
+    val reason =
         when (unavailable) {
-            null -> description
-            AgentDisplayUnavailable.ANDROID_CONTROL_OFF ->
-                description + "\n" + stringResource(R.string.android_agent_display_needs_control)
-            AgentDisplayUnavailable.ANDROID_TOO_OLD ->
-                description + "\n" + stringResource(R.string.android_agent_display_needs_android_11)
-            AgentDisplayUnavailable.ADB_NOT_CONNECTED ->
-                description + "\n" + stringResource(R.string.android_agent_display_needs_adb)
+            null -> null
+            AgentDisplayUnavailable.ANDROID_CONTROL_OFF -> stringResource(R.string.android_agent_display_needs_control)
+            AgentDisplayUnavailable.ANDROID_TOO_OLD -> stringResource(R.string.android_agent_display_needs_android_11)
+            AgentDisplayUnavailable.ADB_NOT_CONNECTED -> stringResource(R.string.android_agent_display_needs_adb)
         }
+    val status = if (checked) agentDisplayStatusText(displayState) else null
+    val subtitle = listOfNotNull(description, reason, status).joinToString("\n")
     SettingsToggleRow(
         icon = Icons.Default.Smartphone,
         title = stringResource(R.string.android_agent_display_title),
@@ -53,3 +54,13 @@ internal fun AgentDisplaySettingsRow(
         enabled = unavailable == null || checked,
     )
 }
+
+/** The line under the switch while the setting is on, or null when there is nothing to say. */
+@Composable
+private fun agentDisplayStatusText(state: AgentDisplayState): String? =
+    when (state) {
+        AgentDisplayState.Off -> null
+        AgentDisplayState.Starting -> stringResource(R.string.android_agent_display_status_starting)
+        is AgentDisplayState.Ready -> stringResource(R.string.android_agent_display_status_running, state.displayId)
+        is AgentDisplayState.Lost -> stringResource(R.string.android_agent_display_status_lost, state.reason)
+    }

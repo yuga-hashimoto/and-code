@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 
 import android.os.Build
+import android.util.Log
 import com.yugahashimoto.andcode.feature.androidcontrol.withAdbConnect
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
@@ -68,6 +69,20 @@ class AgentDisplaySession(
     /** True from the moment a helper may have been started until it has been told to stop. */
     private var helperMayBeRunning = false
 
+    /** The staged helper, kept once copied: every command that runs it checks its hash. */
+    private var stagedHelper: StagedHelper? = null
+
+    private fun setState(newState: AgentDisplayState) {
+        val old = mutableState.value
+        mutableState.value = newState
+        if (old != newState) {
+            when (newState) {
+                is AgentDisplayState.Lost -> Log.w(TAG, "$old -> $newState")
+                else -> Log.i(TAG, "$old -> $newState")
+            }
+        }
+    }
+
     private class StartFailure(
         message: String,
     ) : Exception(message)
@@ -90,37 +105,57 @@ class AgentDisplaySession(
         when {
             !inputs.wanted || sdkInt < MIN_SDK -> turnOff(port)
             port == null -> loseIfRunning(REASON_ADB_DISCONNECTED)
-            else -> runSession("127.0.0.1:$port")
+            else -> keepRunning("127.0.0.1:$port")
+        }
+    }
+
+    /**
+     * Starts the display and, whenever it is lost while the inputs stay the same, starts it again
+     * after a growing pause (see [retryDelayMillis]). Without this, a first attempt that failed
+     * early - the guest runtime still starting, say - would leave the session lost for good, since
+     * the inputs (wanted, Connected) never change again to restart [handle]. A change of the inputs
+     * cancels this loop and starts a new one with the pause reset.
+     */
+    private suspend fun keepRunning(target: String) {
+        var attempt = 0
+        while (true) {
+            runSession(target)
+            val pause = retryDelayMillis(attempt++)
+            Log.i(TAG, "retrying in ${pause / MILLIS_PER_SECOND} s")
+            delay(pause)
         }
     }
 
     private suspend fun turnOff(port: Int?) {
         if (helperMayBeRunning && port != null) {
+            val target = "127.0.0.1:$port"
             // A failure here is fine: the helper's watchdog ends the display within 30 seconds.
-            exec("127.0.0.1:$port", AgentDisplayCommands.stop("127.0.0.1:$port"), SHORT_TIMEOUT_SECONDS)
+            val staged = stagedHelper ?: runCatching { stageHelper() }.getOrNull()
+            if (staged != null) exec(target, AgentDisplayCommands.stop(target, staged.sha256), SHORT_TIMEOUT_SECONDS)
         }
         helperMayBeRunning = false
-        mutableState.value = AgentDisplayState.Off
+        setState(AgentDisplayState.Off)
     }
 
     private fun loseIfRunning(reason: String) {
         val current = mutableState.value
         if (current is AgentDisplayState.Starting || current is AgentDisplayState.Ready) {
-            mutableState.value = AgentDisplayState.Lost(reason)
+            setState(AgentDisplayState.Lost(reason))
         }
     }
 
+    /** One attempt: returns when the display is lost, after setting the state to [AgentDisplayState.Lost]. */
     private suspend fun runSession(target: String) {
-        mutableState.value = AgentDisplayState.Starting
+        setState(AgentDisplayState.Starting)
         helperMayBeRunning = true
         val displayId =
             try {
                 startOrAdopt(target)
             } catch (failure: StartFailure) {
-                mutableState.value = AgentDisplayState.Lost(failure.message.orEmpty())
+                setState(AgentDisplayState.Lost(failure.message.orEmpty()))
                 return
             }
-        mutableState.value = AgentDisplayState.Ready(displayId)
+        setState(AgentDisplayState.Ready(displayId))
         pingWhileReady(target)
     }
 
@@ -131,7 +166,7 @@ class AgentDisplaySession(
             if (isAnswering(target)) {
                 failures = 0
             } else if (++failures >= PING_FAILURES_BEFORE_LOST) {
-                mutableState.value = AgentDisplayState.Lost(REASON_PING_FAILED)
+                setState(AgentDisplayState.Lost(REASON_PING_FAILED))
                 return
             }
         }
@@ -139,9 +174,10 @@ class AgentDisplaySession(
 
     /** A helper left by an earlier app process is adopted, not replaced: it holds the socket name. */
     private suspend fun startOrAdopt(target: String): Int {
+        val staged = stageHelper()
         if (!isAnswering(target)) {
             try {
-                installAndStart(target)
+                installAndStart(target, staged)
             } catch (e: IllegalStateException) {
                 throw StartFailure(e.message.orEmpty())
             }
@@ -149,18 +185,24 @@ class AgentDisplaySession(
         return waitForDisplayId(target)
     }
 
-    private suspend fun installAndStart(target: String) {
-        val staged = stageHelper()
+    private suspend fun installAndStart(
+        target: String,
+        staged: StagedHelper,
+    ) {
         pushIfChanged(target, staged)
-        startHelper(target)
+        startHelper(target, staged)
     }
 
-    private suspend fun stageHelper(): StagedHelper =
-        try {
-            withContext(ioDispatcher) { helperApk.stage() }
-        } catch (e: IOException) {
-            throw StartFailure("Could not prepare the agent display helper: ${e.message}")
-        }
+    private suspend fun stageHelper(): StagedHelper {
+        val staged =
+            try {
+                withContext(ioDispatcher) { helperApk.stage() }
+            } catch (e: IOException) {
+                throw StartFailure("Could not prepare the agent display helper: ${e.message}")
+            }
+        stagedHelper = staged
+        return staged
+    }
 
     /** The push is skipped when the device already holds this exact APK. */
     private suspend fun pushIfChanged(
@@ -172,12 +214,15 @@ class AgentDisplaySession(
         check(push.exitCode == 0) { "Could not copy the agent display helper to the device: ${push.output.trim()}" }
     }
 
-    private suspend fun startHelper(target: String) {
+    private suspend fun startHelper(
+        target: String,
+        staged: StagedHelper,
+    ) {
         val size = displaySize()
         val start =
             exec(
                 target,
-                AgentDisplayCommands.start(target, size.width, size.height, size.densityDpi),
+                AgentDisplayCommands.start(target, size.width, size.height, size.densityDpi, staged.sha256),
                 SHORT_TIMEOUT_SECONDS,
             )
         check(start.exitCode == 0) { "Could not start the agent display helper: ${start.output.trim()}" }
@@ -212,7 +257,8 @@ class AgentDisplaySession(
     }
 
     private suspend fun isAnswering(target: String): Boolean {
-        val result = exec(target, AgentDisplayCommands.ping(target), SHORT_TIMEOUT_SECONDS)
+        val sha256 = stagedHelper?.sha256 ?: return false
+        val result = exec(target, AgentDisplayCommands.ping(target, sha256), SHORT_TIMEOUT_SECONDS)
         return result.exitCode == 0 && result.output.lines().any { it.trim() == "ok" }
     }
 
@@ -240,11 +286,18 @@ class AgentDisplaySession(
         const val POLL_INTERVAL_MILLIS = 500L
         const val REASON_ADB_DISCONNECTED = "Wireless Debugging disconnected"
         const val REASON_PING_FAILED = "The agent display stopped answering."
+        private const val TAG = "AgentDisplay"
+        private const val MILLIS_PER_SECOND = 1_000L
         private const val SHORT_TIMEOUT_SECONDS = 20L
         private const val PUSH_TIMEOUT_SECONDS = 60L
         private const val EXEC_FAILED = -1
     }
 }
+
+/** Pause before retry number [attempt] (0 is the first): 5 s, 15 s, 30 s, then every 60 s. */
+internal fun retryDelayMillis(attempt: Int): Long = RETRY_STEPS_MILLIS[attempt.coerceIn(0, RETRY_STEPS_MILLIS.lastIndex)]
+
+private val RETRY_STEPS_MILLIS = longArrayOf(5_000L, 15_000L, 30_000L, 60_000L)
 
 /** The display ID in the helper's `state.json`, or null when [json] is not (yet) a complete state file. */
 internal fun parseDisplayId(json: String): Int? =

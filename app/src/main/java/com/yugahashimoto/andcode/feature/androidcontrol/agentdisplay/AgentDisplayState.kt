@@ -5,8 +5,8 @@ import org.json.JSONObject
 /**
  * Where the agent display is in its life, as [AgentDisplaySession] sees it.
  *
- * [Lost] is not final: the session starts again when the setting is switched off and on, or when
- * Wireless Debugging comes back while the setting is still on.
+ * [Lost] is not final: while the setting stays on and Wireless Debugging is connected the session
+ * retries with a growing pause, and it starts afresh when either input changes.
  */
 sealed interface AgentDisplayState {
     /** Nothing running, nothing asked for. */

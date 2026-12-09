@@ -1511,6 +1511,9 @@
     <string name="android_agent_display_needs_control">请先开启 Android 设备控制。</string>
     <string name="android_agent_display_needs_android_11">需要 Android 11 或更高版本。</string>
     <string name="android_agent_display_needs_adb">请先连接无线调试。</string>
+    <string name="android_agent_display_status_running">运行中（显示屏 %1$d）</string>
+    <string name="android_agent_display_status_starting">正在启动…</string>
+    <string name="android_agent_display_status_lost">未运行：%1$s</string>
     <string name="interrupted_run_title">运行已中断</string>
     <string name="interrupted_run_body">运行期间 Android 关闭了 AndCode，因此运行已停止。对话已保存：在该聊天中发送“继续”即可从最后保存的位置恢复。</string>
     <string name="interrupted_run_reason_low_memory">原因：设备内存不足。</string>

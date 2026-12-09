@@ -1596,6 +1596,9 @@
     <string name="android_agent_display_needs_control">فعّل التحكم في جهاز Android أولًا.</string>
     <string name="android_agent_display_needs_android_11">يتطلب Android 11 أو أحدث.</string>
     <string name="android_agent_display_needs_adb">اتصل بالتصحيح اللاسلكي أولًا.</string>
+    <string name="android_agent_display_status_running">قيد التشغيل (الشاشة %1$d)</string>
+    <string name="android_agent_display_status_starting">جارٍ البدء…</string>
+    <string name="android_agent_display_status_lost">غير قيد التشغيل: %1$s</string>
     <string name="interrupted_run_title">تم إيقاف تشغيل</string>
     <string name="interrupted_run_body">أغلق Android تطبيق AndCode أثناء تشغيل جارٍ، لذلك توقف التشغيل. محادثتك محفوظة: أرسل \"تابع\" في تلك المحادثة للمتابعة من آخر نقطة محفوظة.</string>
     <string name="interrupted_run_reason_low_memory">السبب: كانت ذاكرة الجهاز منخفضة.</string>

@@ -1545,6 +1545,9 @@
     <string name="android_agent_display_needs_control">Activez d\'abord le contrôle de l\'appareil Android.</string>
     <string name="android_agent_display_needs_android_11">Nécessite Android 11 ou version ultérieure.</string>
     <string name="android_agent_display_needs_adb">Connectez d\'abord le débogage sans fil.</string>
+    <string name="android_agent_display_status_running">En cours (écran %1$d)</string>
+    <string name="android_agent_display_status_starting">Démarrage…</string>
+    <string name="android_agent_display_status_lost">Arrêté : %1$s</string>
     <string name="interrupted_run_title">Une exécution a été interrompue</string>
     <string name="interrupted_run_body">Android a fermé AndCode pendant une exécution, qui s\'est donc arrêtée. Votre conversation est enregistrée : envoyez \"continue\" dans cette discussion pour reprendre au dernier point enregistré.</string>
     <string name="interrupted_run_reason_low_memory">Raison : l\'appareil manquait de mémoire.</string>

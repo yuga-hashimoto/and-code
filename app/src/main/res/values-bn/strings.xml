@@ -1390,6 +1390,9 @@
     <string name="android_agent_display_needs_control">আগে Android ডিভাইস নিয়ন্ত্রণ চালু করুন।</string>
     <string name="android_agent_display_needs_android_11">Android 11 বা তার পরের সংস্করণ লাগবে।</string>
     <string name="android_agent_display_needs_adb">আগে ওয়্যারলেস ডিবাগিং সংযুক্ত করুন।</string>
+    <string name="android_agent_display_status_running">চলছে (ডিসপ্লে %1$d)</string>
+    <string name="android_agent_display_status_starting">শুরু হচ্ছে…</string>
+    <string name="android_agent_display_status_lost">চলছে না: %1$s</string>
     <string name="interrupted_run_title">একটি রান থামানো হয়েছে</string>
     <string name="interrupted_run_body">রান চলার সময় Android AndCode বন্ধ করেছে, তাই রানটি থেমে গেছে। আপনার কথোপকথন সেভ আছে: শেষ সেভ হওয়া জায়গা থেকে শুরু করতে সেই চ্যাটে \"continue\" পাঠান।</string>
     <string name="interrupted_run_reason_low_memory">কারণ: ডিভাইসে মেমরি কম ছিল।</string>

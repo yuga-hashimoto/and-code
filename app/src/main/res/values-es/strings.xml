@@ -1545,6 +1545,9 @@
     <string name="android_agent_display_needs_control">Activa primero el control del dispositivo Android.</string>
     <string name="android_agent_display_needs_android_11">Requiere Android 11 o posterior.</string>
     <string name="android_agent_display_needs_adb">Conecta primero la depuración inalámbrica.</string>
+    <string name="android_agent_display_status_running">En ejecución (pantalla %1$d)</string>
+    <string name="android_agent_display_status_starting">Iniciando…</string>
+    <string name="android_agent_display_status_lost">No se está ejecutando: %1$s</string>
     <string name="interrupted_run_title">Se detuvo una ejecución</string>
     <string name="interrupted_run_body">Android cerró AndCode mientras había una ejecución en curso, así que se detuvo. Tu conversación está guardada: envía \"continuar\" en ese chat para retomarla desde el último punto guardado.</string>
     <string name="interrupted_run_reason_low_memory">Motivo: el dispositivo tenía poca memoria.</string>

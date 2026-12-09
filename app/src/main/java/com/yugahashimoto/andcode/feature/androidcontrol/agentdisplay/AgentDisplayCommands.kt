@@ -6,8 +6,9 @@ package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
  * reconnects the wireless link inside the same guest shell.
  *
  * Everything on the device lives under [DEVICE_DIRECTORY] or at [DEVICE_APK], both in
- * `/data/local/tmp`, which `shell` may write and apps cannot read. The helper is never run from
- * shared storage.
+ * `/data/local/tmp`. That directory is `drwxrwx--x`: apps cannot list it but can reach a file in it
+ * by path, so the file modes (600 and 700) and the hash checks below are what keep other apps from
+ * replacing the helper or planting a state file. The helper is never run from shared storage.
  */
 internal object AgentDisplayCommands {
     const val HELPER_MAIN_CLASS = "com.yugahashimoto.andcode.agentdisplay.Main"
@@ -22,26 +23,37 @@ internal object AgentDisplayCommands {
     /** Hash of the copy already on the device. Fails, with no output, when there is none. */
     fun sha256(target: String): String = "adb -s '$target' shell sha256sum $DEVICE_APK"
 
+    /**
+     * Copies the staged helper, then makes it readable and writable by `shell` only. `adb push`
+     * keeps the source's mode, and an earlier build left the file world-writable: any app can reach
+     * `/data/local/tmp` by path, so a writable APK would let it run code as `shell`.
+     */
     fun push(
         target: String,
         guestApkPath: String = GUEST_STAGED_APK,
-    ): String = "adb -s '$target' push '$guestApkPath' $DEVICE_APK"
+    ): String = "adb -s '$target' push '$guestApkPath' $DEVICE_APK && adb -s '$target' shell chmod 600 $DEVICE_APK"
 
     /**
      * Starts the helper detached, so it outlives this short adb shell: its own session, no hangup,
      * all three standard streams redirected.
      *
-     * Before that, the directory is created (the redirect to the log needs it before the helper
-     * runs) and any state file left by a helper that was killed is removed, so a stale display ID
-     * is never mistaken for a fresh one.
+     * Everything it writes must be private to `shell`, so:
+     * - `umask 077` makes every file the helper and the log redirect create mode 600;
+     * - the directory is created and then chmod-ed to 700 before anything is written (it may exist
+     *   from an earlier build with wider rights), and the old state file and log are removed, so no
+     *   old file keeps its old mode and a stale display ID is never mistaken for a fresh one;
+     * - the APK is chmod-ed to 600 and its SHA-256 is checked against [sha256] before `app_process`
+     *   runs it. On a mismatch nothing runs: it prints [HASH_MISMATCH_MESSAGE] and exits 3.
      */
     fun start(
         target: String,
         width: Int,
         height: Int,
         densityDpi: Int,
+        sha256: String,
     ): String =
-        "adb -s '$target' shell \"mkdir -p $DEVICE_DIRECTORY; rm -f $DEVICE_STATE_FILE; " +
+        "adb -s '$target' shell \"umask 077; mkdir -p $DEVICE_DIRECTORY; chmod 700 $DEVICE_DIRECTORY; " +
+            "rm -f $DEVICE_STATE_FILE $DEVICE_LOG_FILE; chmod 600 $DEVICE_APK; ${verifyApk(sha256)}; " +
             "CLASSPATH=$DEVICE_APK setsid nohup app_process / $HELPER_MAIN_CLASS server $width $height $densityDpi " +
             "> $DEVICE_LOG_FILE 2>&1 < /dev/null &\""
 
@@ -50,12 +62,34 @@ internal object AgentDisplayCommands {
     fun readLogTail(target: String): String = "adb -s '$target' shell tail -n 3 $DEVICE_LOG_FILE"
 
     /** Answers `ok` (exit 0) while a helper is running. Also the probe that finds one left by an earlier app process. */
-    fun ping(target: String): String = client(target, "ping")
+    fun ping(
+        target: String,
+        sha256: String,
+    ): String = client(target, "ping", sha256)
 
-    fun stop(target: String): String = client(target, "stop")
+    fun stop(
+        target: String,
+        sha256: String,
+    ): String = client(target, "stop", sha256)
 
+    /**
+     * The client commands run `app_process` from the same APK, so they check its hash too, rather
+     * than trusting a file another app might have replaced while it was still world-writable.
+     * (Mode 600 alone would cover files written from now on, not one left by an earlier build.)
+     */
     private fun client(
         target: String,
         command: String,
-    ): String = "adb -s '$target' shell \"CLASSPATH=$DEVICE_APK app_process / $HELPER_MAIN_CLASS client $command\""
+        sha256: String,
+    ): String =
+        "adb -s '$target' shell \"${verifyApk(sha256)}; " +
+            "CLASSPATH=$DEVICE_APK app_process / $HELPER_MAIN_CLASS client $command\""
+
+    private fun verifyApk(sha256: String): String {
+        require(SHA256_HEX.matches(sha256)) { "not a SHA-256: $sha256" }
+        return "sha256sum $DEVICE_APK | grep -q '^$sha256 ' || { echo '$HASH_MISMATCH_MESSAGE'; exit 3; }"
+    }
+
+    const val HASH_MISMATCH_MESSAGE = "agent display helper does not match the expected hash, not running it"
+    private val SHA256_HEX = Regex("[0-9a-f]{64}")
 }

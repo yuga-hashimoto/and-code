@@ -1562,6 +1562,9 @@
     <string name="android_agent_display_needs_control">Сначала включите управление устройством Android.</string>
     <string name="android_agent_display_needs_android_11">Требуется Android 11 или новее.</string>
     <string name="android_agent_display_needs_adb">Сначала подключите беспроводную отладку.</string>
+    <string name="android_agent_display_status_running">Работает (дисплей %1$d)</string>
+    <string name="android_agent_display_status_starting">Запуск…</string>
+    <string name="android_agent_display_status_lost">Не работает: %1$s</string>
     <string name="interrupted_run_title">Выполнение прервано</string>
     <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
     <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>

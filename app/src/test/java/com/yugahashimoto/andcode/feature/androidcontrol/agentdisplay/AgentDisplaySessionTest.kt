@@ -20,7 +20,7 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentDisplaySessionTest {
     private val target = "127.0.0.1:37123"
-    private val hash = "abc123"
+    private val hash = "ab".repeat(32)
 
     /** Answers by the exact command, and records which commands ran, without the reconnect prefix. */
     private class FakeShell(
@@ -29,6 +29,9 @@ class AgentDisplaySessionTest {
         val calls = mutableListOf<String>()
         val answers = mutableMapOf<String, () -> LocalRuntimeCommandResult>()
         var rawCommands = emptyList<String>()
+
+        /** What a command with no scripted answer returns, e.g. 127 while the guest runtime is not ready. */
+        var unscripted = LocalRuntimeCommandResult(1, "")
 
         fun answer(
             command: String,
@@ -50,7 +53,7 @@ class AgentDisplaySessionTest {
         ): LocalRuntimeCommandResult {
             val raw = rawCommands.firstOrNull { command == withAdbConnect(target, it) }
             calls += raw ?: "UNEXPECTED: $command"
-            return raw?.let { answers.getValue(it)() } ?: LocalRuntimeCommandResult(1, "")
+            return raw?.let { answers.getValue(it)() } ?: unscripted
         }
 
         fun count(command: String) = calls.count { it == command }
@@ -80,12 +83,12 @@ class AgentDisplaySessionTest {
 
         /** The helper is not running, has no copy of the APK, and answers `state.json` with display 7. */
         fun freshDevice(displayId: Int = 7) {
-            shell.answer(AgentDisplayCommands.ping(target), 1)
+            shell.answer(AgentDisplayCommands.ping(target, hash), 1)
             shell.answer(AgentDisplayCommands.sha256(target), 1)
             shell.answer(AgentDisplayCommands.push(target), 0, "1 file pushed")
-            shell.answer(AgentDisplayCommands.start(target, 1080, 2400, 210), 0)
+            shell.answer(AgentDisplayCommands.start(target, 1080, 2400, 210, hash), 0)
             shell.answer(AgentDisplayCommands.readState(target), 0, "{\"displayId\":$displayId,\"pid\":99,\"version\":1}")
-            shell.answer(AgentDisplayCommands.stop(target), 0, "ok")
+            shell.answer(AgentDisplayCommands.stop(target, hash), 0, "ok")
         }
 
         fun startIn(scope: TestScope) {
@@ -104,10 +107,10 @@ class AgentDisplaySessionTest {
             assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
             assertEquals(
                 listOf(
-                    AgentDisplayCommands.ping(target),
+                    AgentDisplayCommands.ping(target, hash),
                     AgentDisplayCommands.sha256(target),
                     AgentDisplayCommands.push(target),
-                    AgentDisplayCommands.start(target, 1080, 2400, 210),
+                    AgentDisplayCommands.start(target, 1080, 2400, 210, hash),
                     AgentDisplayCommands.readState(target),
                 ),
                 f.shell.calls,
@@ -124,7 +127,7 @@ class AgentDisplaySessionTest {
 
             assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
             assertEquals(0, f.shell.count(AgentDisplayCommands.push(target)))
-            assertEquals(1, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210)))
+            assertEquals(1, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210, hash)))
         }
 
     @Test
@@ -143,12 +146,12 @@ class AgentDisplaySessionTest {
         runTest {
             val f = Fixture(this)
             f.freshDevice(displayId = 12)
-            f.shell.answer(AgentDisplayCommands.ping(target), 0, "ok")
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 0, "ok")
             f.startIn(this)
 
             assertEquals(AgentDisplayState.Ready(12), f.session.state.value)
             assertEquals(0, f.shell.count(AgentDisplayCommands.push(target)))
-            assertEquals(0, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210)))
+            assertEquals(0, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210, hash)))
         }
 
     @Test
@@ -181,11 +184,11 @@ class AgentDisplaySessionTest {
             runCurrent()
 
             assertEquals(AgentDisplayState.Off, f.session.state.value)
-            assertEquals(1, f.shell.count(AgentDisplayCommands.stop(target)))
+            assertEquals(1, f.shell.count(AgentDisplayCommands.stop(target, hash)))
             // No pings after the stop.
-            val pingsAtStop = f.shell.count(AgentDisplayCommands.ping(target))
+            val pingsAtStop = f.shell.count(AgentDisplayCommands.ping(target, hash))
             advanceTimeBy(60_000)
-            assertEquals(pingsAtStop, f.shell.count(AgentDisplayCommands.ping(target)))
+            assertEquals(pingsAtStop, f.shell.count(AgentDisplayCommands.ping(target, hash)))
         }
 
     @Test
@@ -194,12 +197,12 @@ class AgentDisplaySessionTest {
             val f = Fixture(this)
             f.freshDevice()
             f.startIn(this)
-            f.shell.answer(AgentDisplayCommands.ping(target), 0, "ok")
-            val before = f.shell.count(AgentDisplayCommands.ping(target))
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 0, "ok")
+            val before = f.shell.count(AgentDisplayCommands.ping(target, hash))
 
             advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS * 3 + 1)
 
-            assertEquals(before + 3, f.shell.count(AgentDisplayCommands.ping(target)))
+            assertEquals(before + 3, f.shell.count(AgentDisplayCommands.ping(target, hash)))
             assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
         }
 
@@ -214,7 +217,7 @@ class AgentDisplaySessionTest {
             runCurrent()
             assertEquals(AgentDisplayState.Lost("Wireless Debugging disconnected"), f.session.state.value)
             // Nothing can be sent over a dead link; the helper's watchdog does the cleanup.
-            assertEquals(0, f.shell.count(AgentDisplayCommands.stop(target)))
+            assertEquals(0, f.shell.count(AgentDisplayCommands.stop(target, hash)))
 
             f.adbFlow.value = AdbConnectionState.Connected(37123)
             runCurrent()
@@ -234,7 +237,7 @@ class AgentDisplaySessionTest {
             runCurrent()
 
             assertEquals(AgentDisplayState.Off, f.session.state.value)
-            assertEquals(0, f.shell.count(AgentDisplayCommands.stop(target)))
+            assertEquals(0, f.shell.count(AgentDisplayCommands.stop(target, hash)))
         }
 
     @Test
@@ -275,7 +278,7 @@ class AgentDisplaySessionTest {
             val f = Fixture(this)
             f.freshDevice()
             f.startIn(this)
-            f.shell.answer(AgentDisplayCommands.ping(target), 1)
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 1)
 
             advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS + 1)
             assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
@@ -291,7 +294,7 @@ class AgentDisplaySessionTest {
             f.freshDevice()
             f.startIn(this)
             val results = ArrayDeque(listOf(1, 0, 1, 0))
-            f.shell.answer(AgentDisplayCommands.ping(target)) {
+            f.shell.answer(AgentDisplayCommands.ping(target, hash)) {
                 val code = results.removeFirst()
                 LocalRuntimeCommandResult(code, if (code == 0) "ok" else "")
             }
@@ -307,7 +310,7 @@ class AgentDisplaySessionTest {
             val f = Fixture(this)
             f.freshDevice()
             f.startIn(this)
-            f.shell.answer(AgentDisplayCommands.ping(target), 0, "error unknown command")
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 0, "error unknown command")
 
             advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS * 2 + 1)
 
@@ -326,7 +329,7 @@ class AgentDisplaySessionTest {
                 AgentDisplayState.Lost("Could not copy the agent display helper to the device: adb: error: no space left on device"),
                 f.session.state.value,
             )
-            assertEquals(0, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210)))
+            assertEquals(0, f.shell.count(AgentDisplayCommands.start(target, 1080, 2400, 210, hash)))
         }
 
     @Test
@@ -398,7 +401,99 @@ class AgentDisplaySessionTest {
 
             assertTrue(commands.isNotEmpty())
             assertTrue(commands.all { it.startsWith("adb connect '$target' >/dev/null 2>&1; ") })
-            assertEquals(withAdbConnect(target, AgentDisplayCommands.ping(target)), commands.first())
+            assertEquals(withAdbConnect(target, AgentDisplayCommands.ping(target, hash)), commands.first())
+        }
+
+    @Test
+    fun `retry delays grow from five seconds to a minute and stay there`() {
+        assertEquals(listOf(5_000L, 15_000L, 30_000L, 60_000L, 60_000L, 60_000L), (0..5).map(::retryDelayMillis))
+    }
+
+    @Test
+    fun `a first start while the runtime is not ready is retried until it works`() =
+        runTest {
+            val f = Fixture(this)
+            f.shell.unscripted = LocalRuntimeCommandResult(127, "Linux runtime is not installed")
+            f.startIn(this)
+
+            assertTrue(f.session.state.value is AgentDisplayState.Lost)
+
+            // The inputs never change; the runtime simply becomes ready.
+            f.freshDevice()
+            advanceTimeBy(5_000)
+            runCurrent()
+
+            assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
+        }
+
+    @Test
+    fun `retries back off while the start keeps failing`() =
+        runTest {
+            val f = Fixture(this)
+            f.shell.unscripted = LocalRuntimeCommandResult(127, "not installed")
+            f.shell.answer(AgentDisplayCommands.sha256(target), 127, "not installed")
+            f.startIn(this)
+            assertEquals(1, f.shell.count(AgentDisplayCommands.sha256(target)))
+
+            advanceTimeBy(4_999)
+            assertEquals(1, f.shell.count(AgentDisplayCommands.sha256(target)))
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, f.shell.count(AgentDisplayCommands.sha256(target)))
+            // Next pause is 15 s.
+            advanceTimeBy(14_999)
+            assertEquals(2, f.shell.count(AgentDisplayCommands.sha256(target)))
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(3, f.shell.count(AgentDisplayCommands.sha256(target)))
+        }
+
+    @Test
+    fun `a ping failure that loses the display is followed by a retry that recovers`() =
+        runTest {
+            val f = Fixture(this)
+            f.freshDevice()
+            f.startIn(this)
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 1)
+
+            advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS * 2 + 1)
+            assertEquals(AgentDisplayState.Lost(AgentDisplaySession.REASON_PING_FAILED), f.session.state.value)
+
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 0, "ok")
+            advanceTimeBy(5_000)
+            runCurrent()
+
+            assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
+        }
+
+    @Test
+    fun `turning the setting off ends the retries`() =
+        runTest {
+            val f = Fixture(this)
+            f.shell.unscripted = LocalRuntimeCommandResult(127, "not installed")
+            f.startIn(this)
+
+            f.wantedFlow.value = false
+            runCurrent()
+            val callsAfterOff = f.shell.calls.size
+            advanceTimeBy(300_000)
+
+            assertEquals(AgentDisplayState.Off, f.session.state.value)
+            assertEquals(callsAfterOff, f.shell.calls.size)
+        }
+
+    @Test
+    fun `a helper that fails the hash check is lost with that reason`() =
+        runTest {
+            val f = Fixture(this)
+            f.freshDevice()
+            f.shell.answer(AgentDisplayCommands.start(target, 1080, 2400, 210, hash), 3, AgentDisplayCommands.HASH_MISMATCH_MESSAGE)
+            f.startIn(this)
+
+            assertEquals(
+                AgentDisplayState.Lost("Could not start the agent display helper: ${AgentDisplayCommands.HASH_MISMATCH_MESSAGE}"),
+                f.session.state.value,
+            )
         }
 
     @Test
