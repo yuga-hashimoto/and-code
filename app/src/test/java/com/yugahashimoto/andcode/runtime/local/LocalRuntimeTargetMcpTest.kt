@@ -28,13 +28,12 @@ class LocalRuntimeTargetMcpTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
-    private lateinit var server: MockWebServer
-    private lateinit var runtimeDir: File
+    private val server = MockWebServer()
+    private val runtimeDir: File by lazy { temporaryFolder.newFolder() }
     private val targets = mutableListOf<LocalRuntimeTarget>()
 
     @Before
     fun setUp() {
-        server = MockWebServer()
         server.dispatcher = QueueDispatcher().apply { setFailFast(MockResponse().setResponseCode(503)) }
         server.start()
     }
@@ -113,7 +112,6 @@ class LocalRuntimeTargetMcpTest {
     private fun openCodeConfig() = File(runtimeDir, "environment/rootfs/root/.config/opencode/opencode.json")
 
     private fun target(): LocalRuntimeTarget {
-        runtimeDir = temporaryFolder.newFolder()
         runtimeDir.resolve("environment/rootfs/usr/local/bin/opencode").apply {
             parentFile.mkdirs()
             writeText("binary")
