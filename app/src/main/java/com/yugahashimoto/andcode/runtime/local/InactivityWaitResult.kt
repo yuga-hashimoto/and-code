@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 internal enum class InactivityWaitResult {
@@ -24,6 +25,7 @@ internal enum class InactivityWaitResult {
  * after [overallCapMs].
  *
  * @param awaitFinished blocks for at most the given milliseconds and returns true once the work is done.
+ * @param isActive checked before and after each poll so cancelling the caller aborts promptly.
  */
 internal fun waitWhileProgressing(
     awaitFinished: (pollMs: Long) -> Boolean,
@@ -32,12 +34,15 @@ internal fun waitWhileProgressing(
     inactivityLimitMs: Long,
     overallCapMs: Long,
     pollMs: Long = DEFAULT_POLL_MS,
+    isActive: () -> Boolean = { true },
 ): InactivityWaitResult {
     val start = nowMs()
     var lastProgress = progress()
     var lastProgressAt = start
     while (true) {
+        if (!isActive()) throw CancellationException(WAIT_CANCELLED_MESSAGE)
         if (awaitFinished(pollMs)) return InactivityWaitResult.FINISHED
+        if (!isActive()) throw CancellationException(WAIT_CANCELLED_MESSAGE)
         val now = nowMs()
         val current = progress()
         if (current != lastProgress) {
@@ -54,6 +59,7 @@ internal fun Process.waitWhileProgressing(
     progress: () -> Long,
     inactivityLimitMs: Long = INSTALL_INACTIVITY_LIMIT_MS,
     overallCapMs: Long = INSTALL_OVERALL_CAP_MS,
+    isActive: () -> Boolean = { true },
 ): InactivityWaitResult =
     waitWhileProgressing(
         awaitFinished = { pollMs -> waitFor(pollMs, TimeUnit.MILLISECONDS) },
@@ -61,8 +67,10 @@ internal fun Process.waitWhileProgressing(
         nowMs = { System.nanoTime() / 1_000_000L },
         inactivityLimitMs = inactivityLimitMs,
         overallCapMs = overallCapMs,
+        isActive = isActive,
     )
 
 private const val DEFAULT_POLL_MS = 1_000L
+private const val WAIT_CANCELLED_MESSAGE = "Wait cancelled"
 internal const val INSTALL_INACTIVITY_LIMIT_MS = 10L * 60_000L
 internal const val INSTALL_OVERALL_CAP_MS = 90L * 60_000L

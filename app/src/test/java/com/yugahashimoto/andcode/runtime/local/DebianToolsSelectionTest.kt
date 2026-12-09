@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.runtime.LocalAgent
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,5 +39,29 @@ class DebianToolsSelectionTest {
     @Test
     fun `a fresh minimal install stays minimal`() {
         assertFalse(includeFullDebianDevelopmentTools(false, null))
+    }
+
+    @Test
+    fun `reinstall preserves Alpine full without forcing full Debian tools`() {
+        val options = reinstallInstallOptions(metadata(alpineFull = true, debianFull = false))
+        assertTrue(options.installFullDevelopmentTools)
+        assertFalse(options.installFullDebianDevelopmentTools)
+        assertFalse(includeFullDebianDevelopmentTools(options.installFullDebianDevelopmentTools, null))
+    }
+
+    @Test
+    fun `reinstall preserves both Alpine and Debian full flags when both are installed`() {
+        val options = reinstallInstallOptions(metadata(alpineFull = true, debianFull = true))
+        assertTrue(options.installFullDevelopmentTools)
+        assertTrue(options.installFullDebianDevelopmentTools)
+        assertTrue(includeFullDebianDevelopmentTools(options.installFullDebianDevelopmentTools, null))
+    }
+
+    @Test
+    fun `reinstall defaults to minimal OpenCode when previous metadata is missing`() {
+        val options = reinstallInstallOptions(null)
+        assertEquals(setOf(LocalAgent.OPEN_CODE), options.agents)
+        assertFalse(options.installFullDevelopmentTools)
+        assertFalse(options.installFullDebianDevelopmentTools)
     }
 }

@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -44,6 +46,7 @@ class DebianRootfsInstaller(
                 ensureGlibcLoader(extracted)
                 installPtyUtility(extracted)
                 resetAlternatives(extracted)
+                val isActive: () -> Boolean = currentCoroutineContext().job::isActive
                 installPackages(
                     extracted,
                     if (installFullDevelopmentTools) {
@@ -51,6 +54,7 @@ class DebianRootfsInstaller(
                     } else {
                         REQUIRED_RUNTIME_PACKAGES
                     },
+                    isActive = isActive,
                 )
                 destination.deleteRecursively()
                 require(extracted.renameTo(destination)) { "Unable to activate Debian Antigravity rootfs" }
@@ -118,15 +122,23 @@ class DebianRootfsInstaller(
     }
 
     /** Adds the optional toolchain to an already active Antigravity rootfs. */
-    fun installFullDevelopmentTools(rootfs: File) {
+    fun installFullDevelopmentTools(
+        rootfs: File,
+        isActive: () -> Boolean = { true },
+    ) {
         // Older runtimes predate the required adb/Python support packages. Installing the union
         // makes this migration safe as well as adding the optional toolchain.
-        installPackages(rootfs, REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES)
+        installPackages(
+            rootfs,
+            REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES,
+            isActive = isActive,
+        )
     }
 
     private fun installPackages(
         rootfs: File,
         packages: List<String>,
+        isActive: () -> Boolean = { true },
     ) {
         val suite = commandSuite ?: return
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
@@ -188,14 +200,14 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        awaitInstall(process, installLog) { "Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT" }
+        awaitInstall(process, installLog, isActive) { "Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT" }
         require(process.exitValue() == 0) {
             // Same shape as LocalRuntimeInstaller: hint before the log tail, which is the only part
             // long enough to push it out of view.
             "Unable to install Debian runtime packages. $PACKAGE_INSTALL_RETRY_HINT\n\n" +
                 "Last log lines:\n${installLog.readText().takeLast(4000)}"
         }
-        if ("gh" in packages) installGitHubCli(rootfs, suite, prootTmp, aptCache)
+        if ("gh" in packages) installGitHubCli(rootfs, suite, prootTmp, aptCache, isActive)
     }
 
     /**
@@ -208,10 +220,11 @@ class DebianRootfsInstaller(
     private fun awaitInstall(
         process: Process,
         installLog: File,
+        isActive: () -> Boolean,
         timeoutMessage: () -> String,
     ) {
         try {
-            val result = process.waitWhileProgressing(progress = { installLog.length() })
+            val result = process.waitWhileProgressing(progress = { installLog.length() }, isActive = isActive)
             if (result != InactivityWaitResult.FINISHED) {
                 terminateProcessTree(process)
                 error(timeoutMessage())
@@ -240,6 +253,7 @@ class DebianRootfsInstaller(
         suite: EmbeddedCommandSuite.Paths,
         prootTmp: File,
         aptCache: File,
+        isActive: () -> Boolean,
     ) {
         val arch = if (abi == "arm64-v8a") "arm64" else "amd64"
         val command =
@@ -285,7 +299,7 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        awaitInstall(process, installLog) { "GitHub CLI installation timed out" }
+        awaitInstall(process, installLog, isActive) { "GitHub CLI installation timed out" }
         require(process.exitValue() == 0) {
             "Unable to install GitHub CLI: ${installLog.readText().takeLast(4000)}"
         }

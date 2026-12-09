@@ -5,6 +5,8 @@ import android.system.Os
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -57,6 +59,7 @@ class LocalRuntimeInstaller(
     suspend fun install(
         agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
         installFullDevelopmentTools: Boolean = false,
+        installFullDebianDevelopmentTools: Boolean = installFullDevelopmentTools,
         /**
          * Progress, the step to show, and which agent that step belongs to - null for the shared
          * Alpine environment every agent runs in. One install provisions the whole selection, so
@@ -87,7 +90,8 @@ class LocalRuntimeInstaller(
                 installFullDevelopmentTools || existingMetadata?.fullDevelopmentToolsInstalled == true
             // The Debian rootfs is a separate environment with its own flag. Reusing the Alpine one
             // forced the ~430-package toolchain onto users who only added Antigravity.
-            val includeFullDebianDevelopmentTools = includeFullDebianDevelopmentTools(installFullDevelopmentTools, existingMetadata)
+            val includeFullDebianDevelopmentTools =
+                includeFullDebianDevelopmentTools(installFullDebianDevelopmentTools, existingMetadata)
             require(requestedAgents.isNotEmpty()) { "At least one agent must be selected" }
             val commandSuite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
             val manifest = manifestReader.read()
@@ -347,6 +351,7 @@ class LocalRuntimeInstaller(
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
         withContext(Dispatchers.IO) {
+            val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             accessCoordinator.write {
                 val active = File(runtimeDirectory, "environment")
                 val rootfs = File(active, "rootfs")
@@ -365,7 +370,7 @@ class LocalRuntimeInstaller(
                     val antigravityRootfs = File(active, "antigravity-rootfs")
                     require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
                     DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
-                        .installFullDevelopmentTools(antigravityRootfs)
+                        .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
                 }
 
                 val updated =
