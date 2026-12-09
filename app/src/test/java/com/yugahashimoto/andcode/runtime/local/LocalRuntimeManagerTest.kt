@@ -296,7 +296,7 @@ class LocalRuntimeManagerTest {
     fun `restart stops the runtime before starting it again`() =
         runBlocking {
             val events = mutableListOf<String>()
-            val metadata = LocalRuntimeMetadata(version = "2.4.6", port = 4097, installedAt = 123)
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
@@ -320,7 +320,7 @@ class LocalRuntimeManagerTest {
 
             assertTrue(result.isSuccess)
             assertEquals(listOf("stop", "start"), events)
-            assertEquals(LocalRuntimeStatus.Ready("2.4.6", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready(V2_TEST_VERSION, 4097), result.getOrNull())
         }
 
     @Test
@@ -363,7 +363,7 @@ class LocalRuntimeManagerTest {
                 }
             val callerDispatcher = executor.asCoroutineDispatcher()
             val observedThreads = mutableListOf<String>()
-            val metadata = LocalRuntimeMetadata(version = "2.4.6", port = 4097, installedAt = 123)
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
@@ -404,5 +404,9 @@ class LocalRuntimeManagerTest {
         val binary = temporaryFolder.root.resolve("environment/rootfs/usr/local/bin/opencode")
         binary.parentFile.mkdirs()
         binary.writeText("binary")
+    }
+
+    private companion object {
+        const val V2_TEST_VERSION = "2.4.6"
     }
 }

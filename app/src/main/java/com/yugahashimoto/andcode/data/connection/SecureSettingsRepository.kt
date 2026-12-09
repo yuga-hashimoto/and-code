@@ -276,6 +276,20 @@ class SecureSettingsRepository(context: Context) :
                 .apply()
         }
 
+    var syncedCustomProviderModelIds: Map<String, Set<String>>
+        get() =
+            com.yugahashimoto.andcode.runtime.local.CustomProviderStore.decodeSyncedModels(
+                preferences.getString(KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS, null),
+            )
+        set(value) {
+            preferences.edit()
+                .putString(
+                    KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS,
+                    com.yugahashimoto.andcode.runtime.local.CustomProviderStore.encodeSyncedModels(value),
+                )
+                .apply()
+        }
+
     var assistantRuntimeId: String?
         get() = preferences.getString(KEY_ASSISTANT_RUNTIME_ID, null)
         set(value) = preferences.edit().putString(KEY_ASSISTANT_RUNTIME_ID, value).apply()
@@ -684,6 +698,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_MANAGED_PROVIDER_API_KEY_IDS = "managed_provider_api_key_ids"
         private const val KEY_CUSTOM_PROVIDERS = "custom_providers"
         private const val KEY_SYNCED_CUSTOM_PROVIDER_IDS = "synced_custom_provider_ids"
+        private const val KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS = "synced_custom_provider_model_ids"
         private const val KEY_ASSISTANT_RUNTIME_ID = "assistant_runtime_id"
         private const val KEY_ASSISTANT_WORKSPACE_PATH = "assistant_workspace_path"
         private const val KEY_ASSISTANT_PROVIDER_ID = "assistant_provider_id"

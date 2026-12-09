@@ -95,11 +95,11 @@ class SettingsViewModelCustomProviderTest {
             advanceUntilIdle()
 
             f.viewModel.openAddCustomProvider()
-            f.viewModel.updateCustomProviderId("freepi")
-            f.viewModel.updateCustomProviderName("Freepi")
-            f.viewModel.updateCustomProviderBaseUrl("https://inference.freepi.ai/v1")
-            f.viewModel.updateCustomProviderModels("deepseek-v4.1-flash")
-            f.viewModel.updateCustomProviderApiKey("sk-test")
+            f.viewModel.updateCustomProviderId(PROVIDER_ID)
+            f.viewModel.updateCustomProviderName(PROVIDER_NAME)
+            f.viewModel.updateCustomProviderBaseUrl(PROVIDER_BASE_URL)
+            f.viewModel.updateCustomProviderModels(MODEL_FLASH)
+            f.viewModel.updateCustomProviderApiKey(API_KEY_TEST)
             f.viewModel.submitCustomProvider()
             advanceUntilIdle()
 
@@ -107,13 +107,13 @@ class SettingsViewModelCustomProviderTest {
             assertEquals(1, target.applyLocalConfigCalls)
             assertEquals(0, extraRestarts)
             assertEquals(
-                listOf(CustomProviderDefinition("freepi", "Freepi", "https://inference.freepi.ai/v1", listOf("deepseek-v4.1-flash"))),
+                listOf(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_FLASH))),
                 f.customProviders.definitions(),
             )
             assertNull(f.viewModel.state.value.customProviderDialog)
             val authDialog = requireNotNull(f.viewModel.state.value.providerAuthDialog)
-            assertEquals("freepi", authDialog.providerId)
-            assertEquals("sk-test", authDialog.apiKey)
+            assertEquals(PROVIDER_ID, authDialog.providerId)
+            assertEquals(API_KEY_TEST, authDialog.apiKey)
         }
 
     @Test
@@ -121,21 +121,21 @@ class SettingsViewModelCustomProviderTest {
         runTest(dispatcher) {
             val target = FakeProviderTarget.localV2()
             val f = fixture(target = target)
-            val original = CustomProviderDefinition("freepi", "Freepi", "https://inference.freepi.ai/v1", listOf("m1"))
+            val original = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE))
             f.customProviders.upsert(original)
-            f.credentials.setCredential("freepi", "sk-stored")
+            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
             var extraRestarts = 0
             f.viewModel.onLocalRuntimeRestartNeeded = { extraRestarts++ }
             advanceUntilIdle()
 
-            f.viewModel.openEditCustomProvider("freepi")
-            f.viewModel.updateCustomProviderModels("m1, m2")
+            f.viewModel.openEditCustomProvider(PROVIDER_ID)
+            f.viewModel.updateCustomProviderModels("$MODEL_ONE, $MODEL_TWO")
             f.viewModel.submitCustomProvider()
             advanceUntilIdle()
 
             assertEquals(1, target.applyLocalConfigCalls)
             assertEquals(0, extraRestarts)
-            assertEquals(listOf("m1", "m2"), f.customProviders.definitions().single().models)
+            assertEquals(listOf(MODEL_ONE, MODEL_TWO), f.customProviders.definitions().single().models)
             assertNull(f.viewModel.state.value.providerAuthDialog)
         }
 
@@ -144,11 +144,11 @@ class SettingsViewModelCustomProviderTest {
         runTest(dispatcher) {
             val target = FakeProviderTarget.localV2().apply { failApplyLocalConfig = true }
             val f = fixture(target = target)
-            val existing = CustomProviderDefinition("freepi", "Freepi", "https://old.example/v1", listOf("old-model"))
+            val existing = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, "https://old.example/v1", listOf("old-model"))
             f.customProviders.upsert(existing)
             advanceUntilIdle()
 
-            f.viewModel.openEditCustomProvider("freepi")
+            f.viewModel.openEditCustomProvider(PROVIDER_ID)
             f.viewModel.updateCustomProviderBaseUrl("https://new.example/v1")
             f.viewModel.submitCustomProvider()
             advanceUntilIdle()
@@ -156,7 +156,7 @@ class SettingsViewModelCustomProviderTest {
             assertEquals(listOf(existing), f.customProviders.definitions())
             val dialog = requireNotNull(f.viewModel.state.value.customProviderDialog)
             assertFalse(dialog.isSubmitting)
-            assertEquals("restart failed", dialog.error)
+            assertEquals(RESTART_FAILED_MESSAGE, dialog.error)
         }
 
     @Test
@@ -164,17 +164,17 @@ class SettingsViewModelCustomProviderTest {
         runTest(dispatcher) {
             val target = FakeProviderTarget.localV2()
             val f = fixture(target = target)
-            f.customProviders.upsert(CustomProviderDefinition("freepi", "Freepi", "https://inference.freepi.ai/v1", listOf("m1")))
-            f.credentials.setCredential("freepi", "sk-stored")
+            f.customProviders.upsert(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE)))
+            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
             advanceUntilIdle()
 
-            f.viewModel.removeCustomProvider("freepi")
+            f.viewModel.removeCustomProvider(PROVIDER_ID)
             advanceUntilIdle()
 
             assertEquals(1, target.applyLocalConfigCalls)
-            assertEquals(listOf("freepi"), target.removedAuthIds)
+            assertEquals(listOf(PROVIDER_ID), target.removedAuthIds)
             assertTrue(f.customProviders.definitions().isEmpty())
-            assertFalse(f.credentials.hasCredential("freepi"))
+            assertFalse(f.credentials.hasCredential(PROVIDER_ID))
             assertEquals(ProviderAuthNotice.DISCONNECTED, f.viewModel.state.value.providerAuthNotice)
         }
 
@@ -183,17 +183,17 @@ class SettingsViewModelCustomProviderTest {
         runTest(dispatcher) {
             val target = FakeProviderTarget.localV2().apply { failApplyLocalConfig = true }
             val f = fixture(target = target)
-            val existing = CustomProviderDefinition("freepi", "Freepi", "https://inference.freepi.ai/v1", listOf("m1"))
+            val existing = CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE))
             f.customProviders.upsert(existing)
-            f.credentials.setCredential("freepi", "sk-stored")
+            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
             advanceUntilIdle()
 
-            f.viewModel.removeCustomProvider("freepi")
+            f.viewModel.removeCustomProvider(PROVIDER_ID)
             advanceUntilIdle()
 
             assertEquals(listOf(existing), f.customProviders.definitions())
-            assertTrue(f.credentials.hasCredential("freepi"))
-            assertEquals("restart failed", f.viewModel.state.value.oauthMessage)
+            assertTrue(f.credentials.hasCredential(PROVIDER_ID))
+            assertEquals(RESTART_FAILED_MESSAGE, f.viewModel.state.value.oauthMessage)
         }
 
     @Test
@@ -201,19 +201,19 @@ class SettingsViewModelCustomProviderTest {
         runTest(dispatcher) {
             val target = FakeProviderTarget.remoteV2()
             val f = fixture(target = target)
-            f.customProviders.upsert(CustomProviderDefinition("freepi", "Freepi", "https://inference.freepi.ai/v1", listOf("m1")))
+            f.customProviders.upsert(CustomProviderDefinition(PROVIDER_ID, PROVIDER_NAME, PROVIDER_BASE_URL, listOf(MODEL_ONE)))
             advanceUntilIdle()
 
             assertFalse(f.viewModel.state.value.customProvidersEditable)
 
             f.viewModel.openAddCustomProvider()
-            f.viewModel.openEditCustomProvider("freepi")
-            f.viewModel.removeCustomProvider("freepi")
+            f.viewModel.openEditCustomProvider(PROVIDER_ID)
+            f.viewModel.removeCustomProvider(PROVIDER_ID)
             advanceUntilIdle()
 
             assertNull(f.viewModel.state.value.customProviderDialog)
             assertEquals(0, target.applyLocalConfigCalls)
-            assertEquals(listOf("freepi"), f.customProviders.definitions().map { it.id })
+            assertEquals(listOf(PROVIDER_ID), f.customProviders.definitions().map { it.id })
         }
 
     private class Fixture(
@@ -278,17 +278,17 @@ class SettingsViewModelCustomProviderTest {
         override val capabilities: RuntimeCapabilities,
     ) : RuntimeTarget {
         override val displayName: String = id
-        override val state = MutableStateFlow<RuntimeState>(RuntimeState.Connected("2.4.6"))
+        override val state = MutableStateFlow<RuntimeState>(RuntimeState.Connected(V2_VERSION))
         var updateConfigCalls = 0
         var applyLocalConfigCalls = 0
         var failApplyLocalConfig = false
         val removedAuthIds = mutableListOf<String>()
 
-        override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "2.4.6"))
+        override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, V2_VERSION))
 
         override fun disconnect() = Unit
 
-        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "2.4.6")
+        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, V2_VERSION)
 
         override suspend fun listSessions(directory: String?): List<OpenCodeSession> = emptyList()
 
@@ -306,7 +306,7 @@ class SettingsViewModelCustomProviderTest {
         override suspend fun listWorkspaces(): List<WorkspaceRef> = emptyList()
 
         override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> =
-            mapOf("freepi" to listOf(ProviderAuthMethod(type = "api", label = "API key")))
+            mapOf(PROVIDER_ID to listOf(ProviderAuthMethod(type = "api", label = "API key")))
 
         override suspend fun removeProviderAuth(providerId: String): Boolean {
             removedAuthIds += providerId
@@ -320,7 +320,7 @@ class SettingsViewModelCustomProviderTest {
 
         override suspend fun applyLocalConfigChange() {
             applyLocalConfigCalls++
-            if (failApplyLocalConfig) error("restart failed")
+            if (failApplyLocalConfig) error(RESTART_FAILED_MESSAGE)
         }
 
         override suspend fun sendMessage(
@@ -366,5 +366,18 @@ class SettingsViewModelCustomProviderTest {
                         ),
                 )
         }
+    }
+
+    private companion object {
+        const val PROVIDER_ID = "freepi"
+        const val PROVIDER_NAME = "Freepi"
+        const val PROVIDER_BASE_URL = "https://inference.freepi.ai/v1"
+        const val MODEL_FLASH = "deepseek-v4.1-flash"
+        const val MODEL_ONE = "m1"
+        const val MODEL_TWO = "m2"
+        const val API_KEY_TEST = "sk-test"
+        const val API_KEY_STORED = "sk-stored"
+        const val RESTART_FAILED_MESSAGE = "restart failed"
+        const val V2_VERSION = "2.4.6"
     }
 }
