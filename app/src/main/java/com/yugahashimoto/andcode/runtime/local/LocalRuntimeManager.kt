@@ -234,15 +234,12 @@ class LocalRuntimeManager(
                 installer
                     ?: return@withLock Result.failure(IllegalStateException("Local runtime installer is not configured"))
             runCatching {
+                val options = reinstallInstallOptions(previousMetadata)
                 val installed =
                     configuredInstaller.install(
-                        agents =
-                            previousMetadata?.components
-                                ?.mapNotNull(LocalAgent::fromId)
-                                ?.toSet()
-                                ?.takeIf(Set<LocalAgent>::isNotEmpty)
-                                ?: setOf(LocalAgent.OPEN_CODE),
-                        installFullDevelopmentTools = previousMetadata?.fullDevelopmentToolsInstalled == true,
+                        agents = options.agents,
+                        installFullDevelopmentTools = options.installFullDevelopmentTools,
+                        installFullDebianDevelopmentTools = options.installFullDebianDevelopmentTools,
                     ) { progress, step, agent ->
                         mutableState.value = LocalRuntimeStatus.Installing(progress, step, agent)
                     }
@@ -691,3 +688,21 @@ class LocalRuntimeManager(
             }.getOrDefault(false)
     }
 }
+
+internal data class ReinstallInstallOptions(
+    val agents: Set<LocalAgent>,
+    val installFullDevelopmentTools: Boolean,
+    val installFullDebianDevelopmentTools: Boolean,
+)
+
+internal fun reinstallInstallOptions(previousMetadata: LocalRuntimeMetadata?): ReinstallInstallOptions =
+    ReinstallInstallOptions(
+        agents =
+            previousMetadata?.components
+                ?.mapNotNull(LocalAgent::fromId)
+                ?.toSet()
+                ?.takeIf(Set<LocalAgent>::isNotEmpty)
+                ?: setOf(LocalAgent.OPEN_CODE),
+        installFullDevelopmentTools = previousMetadata?.fullDevelopmentToolsInstalled == true,
+        installFullDebianDevelopmentTools = previousMetadata?.fullDebianDevelopmentToolsInstalled == true,
+    )
