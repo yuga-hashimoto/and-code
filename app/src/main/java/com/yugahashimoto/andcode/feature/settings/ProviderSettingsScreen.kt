@@ -144,7 +144,7 @@ fun ProviderSettingsScreen(
                                 stringResource(R.string.setup_provider_api_key_only)
                             },
                         connected = connected,
-                        isCustom = provider.id in state.customProviderIds,
+                        isCustom = state.customProvidersEditable && provider.id in state.customProviderIds,
                         onConnect = { onOpenProviderAuth(provider.id) },
                         onDisconnect = { onDisconnectProvider(provider.id) },
                         onRemove = { onRemoveCustomProvider(provider.id) },

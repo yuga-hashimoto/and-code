@@ -187,6 +187,23 @@ class LocalRuntimeManager(
             }
         }
 
+    suspend fun restart(): Result<LocalRuntimeStatus.Ready> =
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                runCatching {
+                    stopForOperation()
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    mutableState.value =
+                        LocalRuntimeStatus.Broken(
+                            error.message ?: messages.stopFailed,
+                        )
+                    return@withLock Result.failure(error)
+                }
+                startLocked()
+            }
+        }
+
     suspend fun deleteRuntime(): Result<LocalRuntimeStatus.NotInstalled> =
         operationMutex.withLock {
             runCatching {
@@ -573,6 +590,7 @@ class LocalRuntimeManager(
                     ?: error("Local runtime is not installed")
             startInstalled(installed)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             mutableState.value =
                 LocalRuntimeStatus.Broken(
                     error.message ?: messages.startFailed,
