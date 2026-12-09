@@ -1573,4 +1573,13 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
     <string name="install_details_no_log">Aún no hay salida de registro</string>
+    <string name="file_actions">Acciones del archivo</string>
+    <string name="file_action_share">Compartir</string>
+    <string name="file_action_save">Guardar en el dispositivo</string>
+    <string name="file_delete_title">¿Eliminar %1$s?</string>
+    <string name="file_delete_message">El archivo se elimina de esta carpeta. No se puede deshacer.</string>
+    <string name="file_saved">Archivo guardado</string>
+    <string name="file_save_failed">No se pudo guardar el archivo</string>
+    <string name="file_share_failed">No se pudo compartir el archivo</string>
+    <string name="file_unavailable">Este archivo no se puede compartir ni guardar</string>
 </resources>

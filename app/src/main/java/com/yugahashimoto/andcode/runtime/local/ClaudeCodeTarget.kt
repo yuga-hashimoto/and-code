@@ -716,6 +716,16 @@ class ClaudeCodeTarget(
         expectedContent: String?,
     ) = withContext(Dispatchers.IO) { files.write(directory, path, content, expectedContent) }
 
+    override suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? = withContext(Dispatchers.IO) { files.localFile(directory, path) }
+
+    override suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) = withContext(Dispatchers.IO) { files.delete(directory, path) }
+
     override suspend fun findFiles(
         directory: String,
         query: String,

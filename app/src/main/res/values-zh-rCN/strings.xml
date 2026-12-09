@@ -1537,4 +1537,13 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
     <string name="install_details_no_log">暂无日志输出</string>
+    <string name="file_actions">文件操作</string>
+    <string name="file_action_share">分享</string>
+    <string name="file_action_save">保存到设备</string>
+    <string name="file_delete_title">删除 %1$s？</string>
+    <string name="file_delete_message">文件将从此文件夹中删除，且无法撤销。</string>
+    <string name="file_saved">文件已保存</string>
+    <string name="file_save_failed">无法保存文件</string>
+    <string name="file_share_failed">无法分享文件</string>
+    <string name="file_unavailable">无法分享或保存此文件</string>
 </resources>

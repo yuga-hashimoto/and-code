@@ -1594,4 +1594,13 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/с</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/с</string>
     <string name="install_details_no_log">Вывода журнала пока нет</string>
+    <string name="file_actions">Действия с файлом</string>
+    <string name="file_action_share">Поделиться</string>
+    <string name="file_action_save">Сохранить на устройство</string>
+    <string name="file_delete_title">Удалить %1$s?</string>
+    <string name="file_delete_message">Файл будет удалён из этой папки. Это нельзя отменить.</string>
+    <string name="file_saved">Файл сохранён</string>
+    <string name="file_save_failed">Не удалось сохранить файл</string>
+    <string name="file_share_failed">Не удалось поделиться файлом</string>
+    <string name="file_unavailable">Этим файлом нельзя поделиться или сохранить его</string>
 </resources>

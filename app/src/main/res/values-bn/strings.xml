@@ -1486,4 +1486,13 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/সে</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/সে</string>
     <string name="install_details_no_log">এখনও কোনো লগ আউটপুট নেই</string>
+    <string name="file_actions">ফাইলের কাজ</string>
+    <string name="file_action_share">শেয়ার করুন</string>
+    <string name="file_action_save">ডিভাইসে সংরক্ষণ করুন</string>
+    <string name="file_delete_title">%1$s মুছবেন?</string>
+    <string name="file_delete_message">ফাইলটি এই ফোল্ডার থেকে মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।</string>
+    <string name="file_saved">ফাইল সংরক্ষিত হয়েছে</string>
+    <string name="file_save_failed">ফাইলটি সংরক্ষণ করা যায়নি</string>
+    <string name="file_share_failed">ফাইলটি শেয়ার করা যায়নি</string>
+    <string name="file_unavailable">এই ফাইলটি শেয়ার বা সংরক্ষণ করা যাবে না</string>
 </resources>

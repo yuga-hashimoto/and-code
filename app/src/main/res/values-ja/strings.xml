@@ -1557,4 +1557,13 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
     <string name="install_details_no_log">ログ出力はまだありません</string>
+    <string name="file_actions">ファイルの操作</string>
+    <string name="file_action_share">共有</string>
+    <string name="file_action_save">端末に保存</string>
+    <string name="file_delete_title">%1$sを削除しますか？</string>
+    <string name="file_delete_message">ファイルはこのフォルダから削除されます。元に戻せません。</string>
+    <string name="file_saved">ファイルを保存しました</string>
+    <string name="file_save_failed">ファイルを保存できませんでした</string>
+    <string name="file_share_failed">ファイルを共有できませんでした</string>
+    <string name="file_unavailable">このファイルは共有も保存もできません</string>
 </resources>
