@@ -128,9 +128,40 @@ final class ControlServer {
                 reply(out, Command.REPLY_OK);
                 requestStop("stop command");
                 break;
+            case FOCUSED:
+                reply(out, focusedReply());
+                break;
+            case REFOCUS:
+                reply(out, refocusReply(command.taskId()));
+                break;
             default:
                 reply(out, Command.REPLY_UNKNOWN);
                 break;
+        }
+    }
+
+    /** {@code ok <rootTaskId> <displayId>}, or {@code ok <rootTaskId>} when the display is unknown. */
+    private static String focusedReply() {
+        try {
+            TaskFocus.Focused focused = TaskFocus.focused();
+            return Command.REPLY_OK + " " + focused.taskId + (focused.displayId >= 0 ? " " + focused.displayId : "");
+        } catch (NoSuchMethodException | ClassNotFoundException | NoSuchFieldException e) {
+            return Command.REPLY_UNSUPPORTED;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            log("focused failed: " + e);
+            return Command.REPLY_FAILED;
+        }
+    }
+
+    private static String refocusReply(int taskId) {
+        try {
+            TaskFocus.setFocused(taskId);
+            return Command.REPLY_OK;
+        } catch (NoSuchMethodException | ClassNotFoundException e) {
+            return Command.REPLY_UNSUPPORTED;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            log("refocus failed: " + e);
+            return Command.REPLY_FAILED;
         }
     }
 

@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
  *   <li>{@code server <width> <height> <densityDpi>} keeps a virtual display alive (see
  *       {@link ControlServer}). It logs to stdout and stderr; the caller redirects both to a file.
  *   <li>{@code client <command>} sends one line to the running server, prints the reply and exits
- *       with 0 for {@code ok} and 1 otherwise, so AndCode needs no other binary to talk to it.
+ *       with 0 for {@code ok} (or {@code ok <values>}) and 1 otherwise, so AndCode needs no other binary to talk to it.
  * </ul>
  */
 public final class Main {
@@ -60,7 +60,7 @@ public final class Main {
                 return 1;
             }
             System.out.println(reply);
-            return Command.REPLY_OK.equals(reply) ? 0 : 1;
+            return Command.isOk(reply) ? 0 : 1;
         } catch (IOException e) {
             System.out.println("error " + e.getMessage());
             return 1;

@@ -33,6 +33,7 @@ class AgentDisplayRoutingExecutorTest {
     private class RecordingTools : AgentDisplayTools {
         val calls = mutableListOf<String>()
         var focusedPackage: String? = null
+        var urlHandler: String? = null
 
         override fun launchApp(
             displayId: Int,
@@ -98,6 +99,8 @@ class AgentDisplayRoutingExecutorTest {
             return true
         }
 
+        override fun urlHandlerPackage(url: String): String? = urlHandler
+
         override fun mainScreenFocusedPackage(): String? = focusedPackage
     }
 
@@ -157,7 +160,9 @@ class AgentDisplayRoutingExecutorTest {
         val bridge = bridge(AgentDisplayRoute.AgentDisplay(7))
 
         uiRequests.forEach { (op, args) ->
-            assertTrue(op, call(bridge, op, args).getBoolean("ok"))
+            val ok = call(bridge, op, args).getBoolean("ok")
+            // Home has no meaning on the agent display and is refused.
+            assertEquals(op + args, args.optString("action") != "home", ok)
         }
         assertEquals(
             listOf(
@@ -169,7 +174,6 @@ class AgentDisplayRoutingExecutorTest {
                 "uiSwipe 7",
                 "uiInputText 7 hi",
                 "keyEvent 7 4",
-                "keyEvent 7 3",
             ),
             tools.calls,
         )
@@ -198,6 +202,57 @@ class AgentDisplayRoutingExecutorTest {
             baseCalls,
         )
         assertTrue(tools.calls.toString(), tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `home is refused on the agent display with an explanation and sends nothing`() {
+        val bridge = bridge(AgentDisplayRoute.AgentDisplay(7))
+
+        val response = call(bridge, "uiGlobalAction", JSONObject().put("action", "home"))
+        assertFalse(response.getBoolean("ok"))
+        assertEquals(AgentDisplayMessages.NO_HOME, response.getString("error"))
+        assertTrue(tools.calls.toString(), tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `launching the app that is open on the main screen is refused`() {
+        val bridge = bridge(AgentDisplayRoute.AgentDisplay(7))
+        tools.focusedPackage = "com.android.settings"
+
+        val response = call(bridge, "launchApp", JSONObject().put("packageName", "com.android.settings"))
+        assertFalse(response.getBoolean("ok"))
+        assertEquals(AgentDisplayMessages.openOnYourScreen("com.android.settings"), response.getString("error"))
+        assertTrue(tools.calls.toString(), tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `opening a url whose handler is open on the main screen is refused`() {
+        val bridge = bridge(AgentDisplayRoute.AgentDisplay(7))
+        tools.focusedPackage = "org.browser"
+        tools.urlHandler = "org.browser"
+
+        val response = call(bridge, "openUrl", JSONObject().put("url", "https://example.com"))
+        assertFalse(response.getBoolean("ok"))
+        assertEquals(AgentDisplayMessages.openOnYourScreen("org.browser"), response.getString("error"))
+        assertTrue(tools.calls.toString(), tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `an app that is not in front on the main screen may be launched`() {
+        val bridge = bridge(AgentDisplayRoute.AgentDisplay(7))
+        tools.focusedPackage = "com.android.settings"
+
+        assertTrue(call(bridge, "launchApp", JSONObject().put("packageName", "com.example.hello")).getBoolean("ok"))
+        assertEquals(listOf("launchApp 7 com.example.hello"), tools.calls)
+    }
+
+    @Test
+    fun `with the setting off a launch is not checked against the main screen`() {
+        val bridge = bridge(AgentDisplayRoute.MainScreen)
+        tools.focusedPackage = "com.android.settings"
+
+        assertTrue(call(bridge, "launchApp", JSONObject().put("packageName", "com.android.settings")).getBoolean("ok"))
+        assertEquals(listOf("launchApp"), baseCalls)
     }
 
     @Test

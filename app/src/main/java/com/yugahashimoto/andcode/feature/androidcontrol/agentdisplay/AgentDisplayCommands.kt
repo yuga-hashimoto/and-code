@@ -72,6 +72,19 @@ internal object AgentDisplayCommands {
         sha256: String,
     ): String = client(target, "stop", sha256)
 
+    /** Prints `ok <rootTaskId> <displayId>` for the task that has focus now. */
+    fun focused(
+        target: String,
+        sha256: String,
+    ): String = client(target, "focused", sha256)
+
+    /** Gives focus back to [rootTaskId]; see [AgentDisplayFocus]. */
+    fun refocus(
+        target: String,
+        sha256: String,
+        rootTaskId: Int,
+    ): String = client(target, "refocus $rootTaskId", sha256)
+
     /**
      * The client commands run `app_process` from the same APK, so they check its hash too, rather
      * than trusting a file another app might have replaced while it was still world-writable.
@@ -103,7 +116,7 @@ internal object AgentDisplayCommands {
         url: String,
     ): String = adbShell(target, "am start --display $displayId -a android.intent.action.VIEW -d ${shellQuote(url)}")
 
-    /** Sends one key (see [KEYCODE_HOME], [KEYCODE_BACK]) to the agent display only. */
+    /** Sends one key (only [KEYCODE_BACK] is used) to the agent display only. */
     fun keyEvent(
         target: String,
         displayId: Int,
@@ -120,7 +133,6 @@ internal object AgentDisplayCommands {
         deviceCommand: String,
     ): String = "adb -s '$target' shell ${shellQuote(deviceCommand)}"
 
-    const val KEYCODE_HOME = 3
     const val KEYCODE_BACK = 4
 
     private fun verifyApk(sha256: String): String {

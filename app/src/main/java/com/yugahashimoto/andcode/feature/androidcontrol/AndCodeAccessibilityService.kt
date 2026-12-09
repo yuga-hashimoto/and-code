@@ -200,13 +200,15 @@ class AndCodeAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * The checks before a UI tool touches the screen. On the agent display they do not apply: the
-     * lock screen and the foreground app belong to the user's screen, which these calls never read.
-     * What stays is the sensitive-package check on each node and root, done where they are read.
+     * The checks before a UI tool touches the screen. The lock screen check applies everywhere: the
+     * agent acting while the phone is locked is not something the user has agreed to. The
+     * foreground-app check is about the user's screen (display 0) and is skipped for the agent
+     * display; there the sensitive-package check is made on each window root
+     * ([AgentDisplayWindowReader.roots]) and, for gestures, on the topmost window.
      */
     private fun ensureScreenAllowed(displayId: Int? = null) {
-        if (displayId != null) return
         ensureScreenUnlocked()
+        if (displayId != null) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
         recycleCompat(root)
@@ -238,7 +240,7 @@ class AndCodeAccessibilityService : AccessibilityService() {
         val builder = GestureDescription.Builder().addStroke(stroke)
         if (displayId != null) {
             // Fail on an empty display rather than let Android pick another one.
-            displayWindows.requireWindows(displayId)
+            displayWindows.requireGestureAllowed(displayId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 builder.setDisplayId(displayId)
             } else {

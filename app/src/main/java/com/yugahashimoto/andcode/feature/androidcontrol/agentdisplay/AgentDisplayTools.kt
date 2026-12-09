@@ -54,6 +54,9 @@ interface AgentDisplayTools {
         keyCode: Int,
     ): Boolean
 
+    /** Package of the app that would open [url] by default, to tell whether it is the one open on the user's screen. */
+    fun urlHandlerPackage(url: String): String? = null
+
     /** Package of the window that has focus on the user's screen, and nothing else about it. Null when unknown. */
     fun mainScreenFocusedPackage(): String?
 }
@@ -79,12 +82,24 @@ class AgentDisplayRoutingExecutor(
             is AgentDisplayRoute.Unavailable -> throw IllegalStateException(current.message)
         }
 
+    /**
+     * `am start --display` moves an app's existing task, so an app the user has in front on their
+     * screen must not be launched here. Only package names are compared.
+     */
+    private fun refuseIfOpenOnMainScreen(packageName: String?) {
+        launchRefusal(packageName, tools.mainScreenFocusedPackage())?.let { throw IllegalStateException(it) }
+    }
+
     override fun launchApp(packageName: String) {
-        displayId()?.let { tools.launchApp(it, packageName) } ?: base.launchApp(packageName)
+        val id = displayId()
+        if (id != null) refuseIfOpenOnMainScreen(packageName)
+        id?.let { tools.launchApp(it, packageName) } ?: base.launchApp(packageName)
     }
 
     override fun openUrl(url: String) {
-        displayId()?.let { tools.openUrl(it, url) } ?: base.openUrl(url)
+        val id = displayId()
+        if (id != null) refuseIfOpenOnMainScreen(tools.urlHandlerPackage(url))
+        id?.let { tools.openUrl(it, url) } ?: base.openUrl(url)
     }
 
     override fun uiSnapshot(maxNodes: Int): JSONObject {

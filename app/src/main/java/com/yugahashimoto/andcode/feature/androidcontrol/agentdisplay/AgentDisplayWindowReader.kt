@@ -18,22 +18,47 @@ import com.yugahashimoto.andcode.feature.androidcontrol.UiNodeSnapshot
 class AgentDisplayWindowReader(
     private val windowsOnAllDisplays: () -> SparseArray<List<AccessibilityWindowInfo>>,
 ) {
-    /** Throws [IllegalStateException] unless display [displayId] has at least one window. */
-    fun requireWindows(displayId: Int) {
-        windows(displayId).forEach(::recycle)
+    /**
+     * Throws [IllegalStateException] unless display [displayId] has a window and its topmost
+     * readable window is not a sensitive app (see [AgentDisplayPolicy.gestureAllowed]). A gesture
+     * goes to whatever is on top, so this is the check before every one.
+     */
+    fun requireGestureAllowed(displayId: Int) {
+        val roots = allRoots(displayId)
+        try {
+            val topmost = roots.firstOrNull()?.packageName?.toString()
+            check(roots.isNotEmpty()) { UNREADABLE }
+            check(AgentDisplayPolicy.gestureAllowed(topmost)) { blockedMessage(topmost) }
+        } finally {
+            roots.forEach(::recycle)
+        }
     }
 
-    /** Roots of the windows of display [displayId]. The caller recycles them. Throws when there are none. */
+    /**
+     * Roots of the windows of display [displayId], without the sensitive apps' (so no operation
+     * built on this can read or click inside one). The caller recycles them. Throws when there are
+     * none, or when every window is a sensitive app's.
+     */
     fun roots(displayId: Int): List<AccessibilityNodeInfo> {
+        val all = allRoots(displayId)
+        check(all.isNotEmpty()) { UNREADABLE }
+        val firstPackage = all.first().packageName?.toString()
+        val allowed = AgentDisplayPolicy.dropBlocked(all) { it.packageName?.toString() }
+        all.filterNot { it in allowed }.forEach(::recycle)
+        check(allowed.isNotEmpty()) { blockedMessage(firstPackage) }
+        return allowed
+    }
+
+    private fun allRoots(displayId: Int): List<AccessibilityNodeInfo> {
         val windows = windows(displayId)
         try {
-            val roots = windows.mapNotNull { it.root }
-            check(roots.isNotEmpty()) { "The agent display has windows, but none can be read yet. Try again in a moment." }
-            return roots
+            return windows.mapNotNull { it.root }
         } finally {
             windows.forEach(::recycle)
         }
     }
+
+    private fun blockedMessage(packageName: String?) = "UI access is blocked for sensitive package on the agent display: $packageName"
 
     /**
      * The package of the window with focus on the user's screen, to tell whether a permission
@@ -86,6 +111,8 @@ class AgentDisplayWindowReader(
     }
 
     companion object {
+        private const val UNREADABLE = "The agent display has windows, but none can be read yet. Try again in a moment."
+
         /** One node holding the roots of several windows, so a snapshot can carry all of them. */
         fun windowsContainer(windows: List<UiNodeSnapshot>): UiNodeSnapshot =
             UiNodeSnapshot(

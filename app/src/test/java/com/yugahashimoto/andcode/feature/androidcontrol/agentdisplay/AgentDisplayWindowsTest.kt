@@ -35,4 +35,18 @@ class AgentDisplayWindowsTest {
     fun `a window filed under the agent display but belonging to another is dropped`() {
         assertEquals(listOf(agentLow), AgentDisplayWindows.select(mapOf(7 to listOf(main1, agentLow)), 7))
     }
+
+    @Test
+    fun `blocked packages are dropped from the roots, whatever the operation`() {
+        val roots = listOf("com.example.app", "com.x8bit.bitwarden", null, "com.lastpass.lpandroid")
+        assertEquals(listOf("com.example.app", null), AgentDisplayPolicy.dropBlocked(roots) { it })
+        assertTrue(AgentDisplayPolicy.dropBlocked(listOf("com.agilebits.onepassword")) { it }.isEmpty())
+    }
+
+    @Test
+    fun `a gesture is refused when the topmost window is a blocked app`() {
+        assertEquals(false, AgentDisplayPolicy.gestureAllowed("com.x8bit.bitwarden"))
+        assertEquals(true, AgentDisplayPolicy.gestureAllowed("com.example.app"))
+        assertEquals(true, AgentDisplayPolicy.gestureAllowed(null))
+    }
 }

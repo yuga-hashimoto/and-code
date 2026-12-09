@@ -72,6 +72,9 @@ class AgentDisplaySession(
     /** The staged helper, kept once copied: every command that runs it checks its hash. */
     private var stagedHelper: StagedHelper? = null
 
+    /** SHA-256 of the helper APK on the device, once staged; the client commands check it. */
+    val helperSha256: String? get() = stagedHelper?.sha256
+
     private fun setState(newState: AgentDisplayState) {
         val old = mutableState.value
         mutableState.value = newState

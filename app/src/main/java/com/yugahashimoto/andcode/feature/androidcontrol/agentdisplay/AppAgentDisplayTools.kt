@@ -1,6 +1,9 @@
 package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import com.yugahashimoto.andcode.feature.androidcontrol.AndCodeAccessibilityService
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidUiTreeSerializer
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
@@ -18,6 +21,7 @@ class AppAgentDisplayTools(
     private val context: Context,
     private val adbStateProvider: () -> AdbConnectionState,
     private val adbShellRunner: AdbShellRunner,
+    private val focus: AgentDisplayFocus = AgentDisplayFocus.NONE,
     private val serviceProvider: () -> AndCodeAccessibilityService? = AndCodeAccessibilityService::currentInstance,
 ) : AgentDisplayTools {
     override fun launchApp(
@@ -59,10 +63,12 @@ class AppAgentDisplayTools(
         resourceId: String?,
     ): Boolean {
         val service = requireService()
-        return if (x != null && y != null) {
-            service.performTapAt(x, y, displayId = displayId)
-        } else {
-            service.clickNode(text, contentDescription, resourceId, displayId)
+        return focus.keepingUserFocus(displayId) {
+            if (x != null && y != null) {
+                service.performTapAt(x, y, displayId = displayId)
+            } else {
+                service.clickNode(text, contentDescription, resourceId, displayId)
+            }
         }
     }
 
@@ -73,7 +79,10 @@ class AppAgentDisplayTools(
         endX: Float,
         endY: Float,
         durationMs: Long,
-    ): Boolean = requireService().performSwipe(startX, startY, endX, endY, durationMs, displayId)
+    ): Boolean {
+        val service = requireService()
+        return focus.keepingUserFocus(displayId) { service.performSwipe(startX, startY, endX, endY, durationMs, displayId) }
+    }
 
     override fun uiInputText(
         displayId: Int,
@@ -86,9 +95,17 @@ class AppAgentDisplayTools(
         displayId: Int,
         keyCode: Int,
     ): Boolean {
-        val result = runShell(AgentDisplayCommands.keyEvent(connectedTarget(), displayId, keyCode))
-        return result.exitCode == 0
+        val command = AgentDisplayCommands.keyEvent(connectedTarget(), displayId, keyCode)
+        return focus.keepingUserFocus(displayId) { runShell(command).exitCode == 0 }
     }
+
+    override fun urlHandlerPackage(url: String): String? =
+        runCatching {
+            context.packageManager
+                .resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)), PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo
+                ?.packageName
+        }.getOrNull()
 
     override fun mainScreenFocusedPackage(): String? = serviceProvider()?.displayWindows?.mainScreenFocusedPackage()
 

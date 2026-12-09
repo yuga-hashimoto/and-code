@@ -64,9 +64,26 @@ class AgentDisplayRoutingTest {
     }
 
     @Test
-    fun `back and home map to their key codes`() {
+    fun `back maps to its key code`() {
         assertEquals(4, AgentDisplayGlobalActions.keyCode("back"))
-        assertEquals(3, AgentDisplayGlobalActions.keyCode("HOME"))
+        assertEquals(4, AgentDisplayGlobalActions.keyCode("BACK"))
+    }
+
+    @Test
+    fun `home is refused because the agent display has no home screen`() {
+        val error = assertThrows(IllegalArgumentException::class.java) { AgentDisplayGlobalActions.keyCode("home") }
+        assertEquals("There is no home screen on the agent display. Use back, or launch another app.", error.message)
+    }
+
+    @Test
+    fun `a launch is refused only for the app in front on the main screen`() {
+        assertEquals(
+            "com.android.settings is open on your screen. Close it there first, or turn off \"Run agent apps in the background\".",
+            launchRefusal("com.android.settings", "com.android.settings"),
+        )
+        assertEquals(null, launchRefusal("com.android.settings", "com.example.other"))
+        assertEquals(null, launchRefusal("com.android.settings", null))
+        assertEquals(null, launchRefusal(null, null))
     }
 
     @Test

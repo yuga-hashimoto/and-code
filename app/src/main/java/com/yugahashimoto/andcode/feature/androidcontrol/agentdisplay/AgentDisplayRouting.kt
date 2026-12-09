@@ -56,25 +56,30 @@ internal object AgentDisplayMessages {
         "The agent display has no windows. The app probably moved to the main screen, because Android keeps one task per " +
             "app and the user opened the same app there. Ask the user to leave it, then launch it again."
 
+    const val NO_HOME = "There is no home screen on the agent display. Use back, or launch another app."
+
+    fun openOnYourScreen(packageName: String): String =
+        "$packageName is open on your screen. Close it there first, or turn off \"$SETTING_NAME\"."
+
     fun notRunning(reason: String): String =
         "The agent display is not running ($reason). Turn it on again in Settings, or turn off \"$SETTING_NAME\" " +
             "to use the main screen."
 
     fun globalActionRefused(action: String): String =
         "$action is not available on the agent display, because it only exists on the user's screen. " +
-            "Only back and home work there. Turn off \"$SETTING_NAME\" to use $action on the main screen."
+            "Only back works there. Turn off \"$SETTING_NAME\" to use $action on the main screen."
 
     const val PERMISSION_NOTE =
         "The app may be waiting for a permission dialog on the main screen, which the agent cannot see. Ask the user to answer it."
 }
 
-/** Global actions on the agent display: only the two that `input -d` can send. */
+/** Global actions on the agent display: only back, which `input -d` can send. */
 internal object AgentDisplayGlobalActions {
     /** The key code to send, or an error for an action the agent display cannot do. */
     fun keyCode(action: String): Int =
         when (action.lowercase()) {
             "back" -> AgentDisplayCommands.KEYCODE_BACK
-            "home" -> AgentDisplayCommands.KEYCODE_HOME
+            "home" -> throw IllegalArgumentException(AgentDisplayMessages.NO_HOME)
             "recents", "notifications", "quick_settings" ->
                 throw IllegalArgumentException(AgentDisplayMessages.globalActionRefused(action))
             else -> throw IllegalArgumentException(
@@ -86,3 +91,18 @@ internal object AgentDisplayGlobalActions {
 /** Packages whose dialog on the main screen can leave an app on the agent display waiting. */
 internal fun isPermissionDialogPackage(packageName: String?): Boolean =
     packageName == "com.android.permissioncontroller" || packageName == "com.google.android.permissioncontroller"
+
+/**
+ * Why a launch on the agent display must be refused, or null. `am start --display` moves an app's
+ * existing task, so launching the app the user has in front on their screen would pull it away.
+ * Only package names are compared; a background task on the main screen may be moved.
+ */
+internal fun launchRefusal(
+    packageName: String?,
+    frontPackageOnMainScreen: String?,
+): String? =
+    if (packageName != null && packageName == frontPackageOnMainScreen) {
+        AgentDisplayMessages.openOnYourScreen(packageName)
+    } else {
+        null
+    }

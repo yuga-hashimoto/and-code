@@ -143,7 +143,8 @@ TOOL_TABLE = {
         _tool(
             "android_launch_app",
             "Launch an installed Android app by its package name (use android_list_apps to discover package names)."
-            " When background mode is on, this acts on the agent's invisible display.",
+            " When background mode is on, this acts on the agent's invisible display: the app opens there, and if it is already "
+            "open in the background it moves to the agent display. An app that is open on the user's screen is refused.",
             {
                 "packageName": {"type": "string", "description": "Android application package name, e.g. com.android.settings."},
             },
@@ -253,7 +254,7 @@ TOOL_TABLE = {
         _tool(
             "android_ui_global_action",
             "Perform an Android global navigation action via Accessibility Service."
-            " When background mode is on, this acts on the agent's invisible display. Only back and home work there.",
+            " When background mode is on, this acts on the agent's invisible display. Only back works there (there is no home screen).",
             {
                 "action": {
                     "type": "string",
