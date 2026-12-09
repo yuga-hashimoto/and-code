@@ -213,6 +213,16 @@ android {
                     .dir("src/main/assets/scripts")
                     .withPropertyName("guestScripts")
                     .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+                // LegalDisclosureComplianceTest and the license tests read these repository files
+                // directly: without them as inputs, a README-only change keeps a cached pass.
+                test.inputs
+                    .files(
+                        rootProject.files("README.md", "README.ja.md", "pages/index.html", "THIRD_PARTY_NOTICES.md"),
+                        rootProject.fileTree("THIRD_PARTY_LICENSES"),
+                        fileTree("src/main/assets/legal"),
+                        fileTree("src/main/assets/wakeword"),
+                    ).withPropertyName("repositoryDocs")
+                    .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
             }
         }
     }
