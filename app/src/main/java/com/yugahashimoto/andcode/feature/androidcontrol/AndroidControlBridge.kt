@@ -461,7 +461,7 @@ class AppAndroidControlExecutor(
         private const val INSTALL_FAILURE_HINT =
             "\nThe install may still finish: Google Play Protect can hold an unknown app until the user answers " +
                 "its prompt on the device. Check with android_list_apps before installing again."
-        private val PACKAGE_NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+        internal val PACKAGE_NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         private const val NOTIFICATION_CHANNEL_ID = "andcode_agent_android_control"
         private const val NOTIFICATION_CHANNEL_NAME = "Agent Notifications"
     }

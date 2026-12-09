@@ -85,6 +85,44 @@ internal object AgentDisplayCommands {
         "adb -s '$target' shell \"${verifyApk(sha256)}; " +
             "CLASSPATH=$DEVICE_APK app_process / $HELPER_MAIN_CLASS client $command\""
 
+    /**
+     * Launches [component] (`package/class`) on the agent display. Activity Manager only starts an
+     * activity on a display the caller does not own when it runs as `shell`, which is why this goes
+     * through adb rather than the app's own `startActivity`.
+     */
+    fun startApp(
+        target: String,
+        displayId: Int,
+        component: String,
+    ): String = adbShell(target, "am start --display $displayId -n ${shellQuote(component)}")
+
+    /** Opens [url] with `ACTION_VIEW` on the agent display. */
+    fun startUrl(
+        target: String,
+        displayId: Int,
+        url: String,
+    ): String = adbShell(target, "am start --display $displayId -a android.intent.action.VIEW -d ${shellQuote(url)}")
+
+    /** Sends one key (see [KEYCODE_HOME], [KEYCODE_BACK]) to the agent display only. */
+    fun keyEvent(
+        target: String,
+        displayId: Int,
+        keyCode: Int,
+    ): String = "adb -s '$target' shell input -d $displayId keyevent $keyCode"
+
+    /**
+     * `adb shell` joins its arguments and hands them to a second shell on the device, so a value
+     * is parsed twice: once by the guest shell and once by the device's. Quoting the whole device
+     * command as one argument, with [shellQuote] inside it for each value, survives both.
+     */
+    private fun adbShell(
+        target: String,
+        deviceCommand: String,
+    ): String = "adb -s '$target' shell ${shellQuote(deviceCommand)}"
+
+    const val KEYCODE_HOME = 3
+    const val KEYCODE_BACK = 4
+
     private fun verifyApk(sha256: String): String {
         require(SHA256_HEX.matches(sha256)) { "not a SHA-256: $sha256" }
         return "sha256sum $DEVICE_APK | grep -q '^$sha256 ' || { echo '$HASH_MISMATCH_MESSAGE'; exit 3; }"
@@ -93,3 +131,6 @@ internal object AgentDisplayCommands {
     const val HASH_MISMATCH_MESSAGE = "agent display helper does not match the expected hash, not running it"
     private val SHA256_HEX = Regex("[0-9a-f]{64}")
 }
+
+/** [value] as one POSIX shell word: single-quoted, with each embedded quote written as `'\''`. */
+internal fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
