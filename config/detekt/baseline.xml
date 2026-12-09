@@ -487,14 +487,14 @@
     <ID>ThrowsCount:ScheduleBridge.kt$ScheduleBridge$private fun execute(request: JSONObject): JSONObject</ID>
     <ID>TooManyFunctions:AnsiTerminalEmulator.kt$AnsiTerminalEmulator</ID>
     <ID>TooManyFunctions:AntigravityRuntime.kt$AntigravityRuntime</ID>
-    <ID>TooManyFunctions:AntigravityTarget.kt$AntigravityTarget : RuntimeTarget</ID>
+    <ID>TooManyFunctions:AntigravityTarget.kt$AntigravityTarget : RuntimeTarget, DeviceWorkspaceFileActions</ID>
     <ID>TooManyFunctions:AppPreferencesRepository.kt$AppPreferencesRepository</ID>
     <ID>TooManyFunctions:ChatViewModel.kt$ChatViewModel : ViewModel</ID>
     <ID>TooManyFunctions:ClaudeCodeRuntime.kt$ClaudeCodeRuntime</ID>
-    <ID>TooManyFunctions:ClaudeCodeTarget.kt$ClaudeCodeTarget : RuntimeTarget</ID>
+    <ID>TooManyFunctions:ClaudeCodeTarget.kt$ClaudeCodeTarget : RuntimeTarget, DeviceWorkspaceFileActions</ID>
     <ID>TooManyFunctions:ClaudeStreamJsonParser.kt$ClaudeStreamJsonParser</ID>
     <ID>TooManyFunctions:CodexRuntime.kt$CodexRuntime</ID>
-    <ID>TooManyFunctions:CodexTarget.kt$CodexTarget : RuntimeTarget</ID>
+    <ID>TooManyFunctions:CodexTarget.kt$CodexTarget : RuntimeTarget, DeviceWorkspaceFileActions</ID>
     <ID>TooManyFunctions:LocalOpenCodeBackend.kt$LocalOpenCodeBackend : OpenCodeBackend</ID>
     <ID>TooManyFunctions:LocalRuntimeInstaller.kt$LocalRuntimeInstaller</ID>
     <ID>TooManyFunctions:LocalRuntimeManager.kt$LocalRuntimeManager</ID>
