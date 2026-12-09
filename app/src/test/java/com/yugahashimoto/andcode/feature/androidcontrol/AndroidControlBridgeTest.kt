@@ -460,7 +460,30 @@ class AndroidControlBridgeTest {
 
         val error = runCatching { executor.adbInstallApk("/workspace/app.apk") }.exceptionOrNull()
 
-        assertEquals("The check timed out", error?.message)
+        assertTrue(error?.message.orEmpty(), error?.message.orEmpty().startsWith("The check timed out\nThe install may still finish"))
+        // The install, then one check per attempt.
+        assertEquals(1 + 5, commands.size)
+    }
+
+    @Test
+    fun `an install committed a moment after adb gave up is still found`() {
+        val commands = mutableListOf<String>()
+        var checks = 0
+        val executor =
+            installExecutor(commands, checkOutput = "") { _ ->
+                checks++
+                // Not there on the first two checks, then updated.
+                if (checks < 3) {
+                    "package:com.example.hello\n    lastUpdateTime=2026-12-09 17:00:00\n"
+                } else {
+                    "package:com.example.hello\n    lastUpdateTime=2026-12-09 18:39:51\n"
+                }
+            }
+
+        val output = executor.adbInstallApk("/workspace/app.apk")
+
+        assertTrue(output, output.startsWith("Installed com.example.hello."))
+        assertEquals(3, checks)
     }
 
     @Test
@@ -480,6 +503,7 @@ class AndroidControlBridgeTest {
     private fun installExecutor(
         commands: MutableList<String>,
         checkOutput: String,
+        check: (String) -> String = { checkOutput },
     ) = AppAndroidControlExecutor(
         context = ContextWrapper(null),
         adbStateProvider = { AdbConnectionState.Connected(40097) },
@@ -489,10 +513,11 @@ class AndroidControlBridgeTest {
                 if (command.contains(" install -r ")) {
                     LocalRuntimeCommandResult(exitCode = 124, output = "The check timed out")
                 } else {
-                    LocalRuntimeCommandResult(exitCode = 0, output = checkOutput)
+                    LocalRuntimeCommandResult(exitCode = 0, output = check(command))
                 }
             },
         apkPackageName = { "com.example.hello" },
         clock = { java.time.LocalDateTime.of(2026, 12, 9, 18, 39, 49).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() },
+        sleep = {},
     )
 }

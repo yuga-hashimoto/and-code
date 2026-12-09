@@ -143,6 +143,7 @@ class AppAndroidControlExecutor(
     /** Package name inside the APK at a `/workspace` path, or null when it cannot be read. */
     private val apkPackageName: (apkGuestPath: String) -> String? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val sleep: (Long) -> Unit = Thread::sleep,
 ) : AndroidControlExecutor {
     private val notificationIds = AtomicInteger(NOTIFICATION_ID_BASE)
 
@@ -365,10 +366,18 @@ class AppAndroidControlExecutor(
         val startedAtMillis = clock()
         val result = runAdbCommand(target, "adb -s '$target' install -r '$apkGuestPath'", ADB_INSTALL_TIMEOUT_SECONDS)
         if (result.exitCode == 0) return result.output.trim()
-        // `adb install` can fail or hang after the package manager has already installed the APK
-        // (seen on a Samsung phone over both USB and wireless debugging), so check before failing.
-        val confirmation = confirmInstalledSince(target, apkGuestPath, startedAtMillis)
-        check(confirmation != null) { result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } }
+        // `adb install` can fail or hang although the package manager installs the APK: on a
+        // Samsung phone (over both USB and wireless debugging) the install was committed a second or
+        // two after the stuck adb client was stopped. Check a few times before reporting a failure.
+        var confirmation: String? = null
+        for (attempt in 1..INSTALL_CHECK_ATTEMPTS) {
+            confirmation = confirmInstalledSince(target, apkGuestPath, startedAtMillis)
+            if (confirmation != null || attempt == INSTALL_CHECK_ATTEMPTS) break
+            sleep(INSTALL_CHECK_INTERVAL_MILLIS)
+        }
+        check(confirmation != null) {
+            result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } + INSTALL_FAILURE_HINT
+        }
         return confirmation
     }
 
@@ -442,6 +451,11 @@ class AppAndroidControlExecutor(
         private const val ADB_SCREENSHOT_TIMEOUT_SECONDS = 30L
         private const val ADB_INSTALL_TIMEOUT_SECONDS = 60L
         private const val ADB_INSTALL_CHECK_TIMEOUT_SECONDS = 20L
+        private const val INSTALL_CHECK_ATTEMPTS = 5
+        private const val INSTALL_CHECK_INTERVAL_MILLIS = 2_000L
+        private const val INSTALL_FAILURE_HINT =
+            "\nThe install may still finish: Google Play Protect can hold an unknown app until the user answers " +
+                "its prompt on the device. Check with android_list_apps before installing again."
         private val PACKAGE_NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         private const val NOTIFICATION_CHANNEL_ID = "andcode_agent_android_control"
         private const val NOTIFICATION_CHANNEL_NAME = "Agent Notifications"
