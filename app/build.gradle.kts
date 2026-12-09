@@ -259,6 +259,15 @@ tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
 }
 
+// AGP's ART profile compiler (profgen) produces non-deterministic assets/dexopt/baseline.prof
+// binaries across build environments when R8 optimization is enabled, causing F-Droid's
+// Reproducible Build verification to fail even when classes*.dex and all other APK entries match
+// byte-for-byte. Skip ART profile compilation for the fdroid flavor while keeping it enabled for
+// github releases.
+tasks.matching { it.name.contains("Fdroid") && it.name.contains("ArtProfile") }.configureEach {
+    enabled = false
+}
+
 dependencies {
     // Core Android
     implementation("androidx.core:core-ktx:1.15.0")
