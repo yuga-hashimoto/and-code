@@ -56,6 +56,7 @@ final class FocusGuard implements Runnable {
             try {
                 Thread.sleep(POLL_MILLIS);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return;
             }
         }
