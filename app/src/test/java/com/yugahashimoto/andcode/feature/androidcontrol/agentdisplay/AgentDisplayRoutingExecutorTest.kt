@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlExecutor
 import com.yugahashimoto.andcode.feature.androidcontrol.CapabilitiesStatus
+import com.yugahashimoto.andcode.feature.androidcontrol.ScreenshotResult
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +27,7 @@ class AgentDisplayRoutingExecutorTest {
                 java.lang.Boolean.TYPE -> true
                 JSONObject::class.java -> JSONObject()
                 CapabilitiesStatus::class.java -> CapabilitiesStatus(false, false, false, null)
+                String::class.java -> "/workspace/main-screen.png"
                 else -> null
             }
         } as AndroidControlExecutor
@@ -34,6 +36,7 @@ class AgentDisplayRoutingExecutorTest {
         val calls = mutableListOf<String>()
         var focusedPackage: String? = null
         var urlHandler: String? = null
+        var screenshotNote: String? = null
 
         override fun launchApp(
             displayId: Int,
@@ -97,6 +100,14 @@ class AgentDisplayRoutingExecutorTest {
         ): Boolean {
             calls += "keyEvent $displayId $keyCode"
             return true
+        }
+
+        override fun screenshot(
+            displayId: Int,
+            outputGuestPath: String,
+        ): ScreenshotResult {
+            calls += "screenshot $displayId $outputGuestPath"
+            return ScreenshotResult(outputGuestPath, screenshotNote)
         }
 
         override fun urlHandlerPackage(url: String): String? = urlHandler
@@ -289,5 +300,55 @@ class AgentDisplayRoutingExecutorTest {
         tools.focusedPackage = "com.example.other"
         val without = call(bridge, "uiSnapshot").getJSONObject("data").getJSONObject("snapshot")
         assertFalse(without.has("note"))
+    }
+
+    private val shotPath = "/workspace/.and-code/android-bridge/screenshots/screen-2000.png"
+
+    @Test
+    fun `with the setting off the screenshot is the main screen one, unchanged`() {
+        val response = call(bridge(AgentDisplayRoute.MainScreen), "adbScreenshot")
+
+        assertTrue(response.getBoolean("ok"))
+        assertEquals("/workspace/main-screen.png", response.getJSONObject("data").getString("path"))
+        assertFalse(response.getJSONObject("data").has("note"))
+        assertEquals(listOf("adbScreenshot"), baseCalls)
+        assertTrue(tools.calls.toString(), tools.calls.isEmpty())
+    }
+
+    @Test
+    fun `with the display ready the screenshot is taken from it and the main screen is not touched`() {
+        val response = call(bridge(AgentDisplayRoute.AgentDisplay(7)), "adbScreenshot")
+
+        assertTrue(response.getBoolean("ok"))
+        assertEquals(shotPath, response.getJSONObject("data").getString("path"))
+        assertFalse(response.getJSONObject("data").has("note"))
+        assertEquals(listOf("screenshot 7 $shotPath"), tools.calls)
+        assertTrue(baseCalls.toString(), baseCalls.isEmpty())
+    }
+
+    @Test
+    fun `a black frame note reaches the agent`() {
+        tools.screenshotNote = AgentDisplayMessages.BLACK_FRAME
+
+        val response = call(bridge(AgentDisplayRoute.AgentDisplay(7)), "adbScreenshot")
+
+        assertTrue(response.getBoolean("ok"))
+        assertEquals(shotPath, response.getJSONObject("data").getString("path"))
+        assertEquals(
+            "The frame is black. The app may use FLAG_SECURE, or nothing has drawn yet.",
+            response.getJSONObject("data").getString("note"),
+        )
+    }
+
+    @Test
+    fun `with the display lost the screenshot fails and neither screencap nor the capture is reached`() {
+        val message = AgentDisplayMessages.notRunning("Wireless Debugging disconnected")
+
+        val response = call(bridge(AgentDisplayRoute.Unavailable(message)), "adbScreenshot")
+
+        assertFalse(response.getBoolean("ok"))
+        assertEquals(message, response.getString("error"))
+        assertTrue(baseCalls.toString(), baseCalls.isEmpty())
+        assertTrue(tools.calls.toString(), tools.calls.isEmpty())
     }
 }

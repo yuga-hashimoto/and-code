@@ -70,6 +70,25 @@ internal object AgentDisplayMessages {
         "$action is not available on the agent display, because it only exists on the user's screen. " +
             "Only back works there. Turn off \"$SETTING_NAME\" to use $action on the main screen."
 
+    fun blockedPackage(packageName: String?): String = "UI access is blocked for sensitive package on the agent display: $packageName"
+
+    const val LOCKED = "UI access is blocked while the lock screen is active"
+
+    const val DISPLAY_GONE = "Android says the agent display no longer exists. Turn the background mode off and on again in Settings."
+
+    const val SECURE_WINDOW =
+        "The app on the agent display has secure content (FLAG_SECURE), which Android will not capture, so there is no picture."
+
+    const val CAPTURE_TIMEOUT = "Android did not return a picture of the agent display in time. Try again."
+
+    const val CAPTURE_UNSUPPORTED = "Screenshots of the agent display need Android 11."
+
+    fun captureFailed(code: Int): String =
+        "Android could not capture the agent display (error $code). Make sure the AndCode accessibility service is " +
+            "enabled, turn it off and on again if it was just updated, then try again."
+
+    const val BLACK_FRAME = "The frame is black. The app may use FLAG_SECURE, or nothing has drawn yet."
+
     const val PERMISSION_NOTE =
         "The app may be waiting for a permission dialog on the main screen, which the agent cannot see. Ask the user to answer it."
 }

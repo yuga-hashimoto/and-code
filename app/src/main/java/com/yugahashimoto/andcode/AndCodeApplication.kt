@@ -784,6 +784,7 @@ class AndCodeApplication : Application() {
                         preferences = preferences.state,
                         adbStateProvider = androidAdbState,
                         adbShellRunner = androidAdbShell,
+                        workspaceDir = androidControlWorkspace,
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }

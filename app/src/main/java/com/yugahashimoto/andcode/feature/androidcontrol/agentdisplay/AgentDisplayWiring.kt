@@ -60,11 +60,12 @@ internal fun withAgentDisplay(
     preferences: StateFlow<AppPreferences>,
     adbStateProvider: () -> AdbConnectionState,
     adbShellRunner: AdbShellRunner,
+    workspaceDir: File,
 ): AndroidControlExecutor =
     AgentDisplayRoutingExecutor(
         base = base,
         route = { routeUiTools(preferences.value.androidAgentDisplayEnabled, session.state.value, Build.VERSION.SDK_INT) },
-        tools = AppAgentDisplayTools(context, adbStateProvider, adbShellRunner),
+        tools = AppAgentDisplayTools(context, adbStateProvider, adbShellRunner, workspaceDir = workspaceDir),
     )
 
 /** What `android_capabilities_status` reports for [session], with the user's setting. */
