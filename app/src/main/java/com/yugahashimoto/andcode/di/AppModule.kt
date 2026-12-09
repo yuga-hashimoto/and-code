@@ -187,7 +187,12 @@ val appModule =
         single {
             RuntimeRegistry(
                 store = get(),
-                localTarget = LocalRuntimeTarget(get(), messages = get()),
+                localTarget =
+                    LocalRuntimeTarget(
+                        get(),
+                        messages = get(),
+                        onAfterLocalRestart = { get<LocalRuntimeServiceController>().tryStart() },
+                    ),
                 additionalTargets =
                     listOf(
                         AntigravityTarget(

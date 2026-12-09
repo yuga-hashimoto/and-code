@@ -54,6 +54,7 @@ class RemoteRuntimeTargetCapabilitiesTest {
             val capabilities = target.capabilities
             assertTrue(capabilities.editMessages)
             assertTrue(capabilities.configEditing)
+            assertTrue(capabilities.customProviders)
             assertTrue(capabilities.mcpOAuth)
         }
 
@@ -80,6 +81,7 @@ class RemoteRuntimeTargetCapabilitiesTest {
             val capabilities = target.capabilities
             assertFalse(capabilities.editMessages)
             assertFalse(capabilities.configEditing)
+            assertFalse(capabilities.customProviders)
             assertFalse(capabilities.mcpOAuth)
             // What V2 does support is unchanged.
             assertTrue(capabilities.permissions)
