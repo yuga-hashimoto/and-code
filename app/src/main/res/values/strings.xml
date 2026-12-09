@@ -762,6 +762,13 @@
     <string name="mcp_command_hint">Command (local server)</string>
     <string name="mcp_url_hint">URL (remote server)</string>
     <string name="mcp_add_help">Enter a command for a local server or a URL for a remote server.</string>
+    <string name="mcp_edit_server">Edit</string>
+    <string name="mcp_edit_title">Edit server</string>
+    <string name="mcp_save_server">Save</string>
+    <string name="mcp_headers_hint">Headers (one per line, Name: value)</string>
+    <string name="mcp_invalid_header">Each header needs a name and a value, like Authorization: Bearer abc123. Check this line: %1$s</string>
+    <string name="mcp_remove_confirm_title">Remove %1$s?</string>
+    <string name="mcp_remove_confirm_body">AndCode deletes it from OpenCode\'s settings, so it won\'t come back after a restart.</string>
     <string name="mcp_settings_row">MCP servers</string>
 
     <!-- Server info -->

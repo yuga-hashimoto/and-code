@@ -683,6 +683,13 @@
     <string name="mcp_command_hint">কমান্ড (লোকাল সার্ভার)</string>
     <string name="mcp_url_hint">URL (রিমোট সার্ভার)</string>
     <string name="mcp_add_help">লোকাল সার্ভারের জন্য কমান্ড বা রিমোট সার্ভারের জন্য URL দিন।</string>
+    <string name="mcp_edit_server">সম্পাদনা</string>
+    <string name="mcp_edit_title">সার্ভার সম্পাদনা</string>
+    <string name="mcp_save_server">সংরক্ষণ</string>
+    <string name="mcp_headers_hint">হেডার (প্রতি লাইনে একটি, নাম: মান)</string>
+    <string name="mcp_invalid_header">প্রতিটি হেডারের একটি নাম ও মান দরকার, যেমন Authorization: Bearer abc123। এই লাইনটি দেখুন: %1$s</string>
+    <string name="mcp_remove_confirm_title">%1$s সরাবেন?</string>
+    <string name="mcp_remove_confirm_body">AndCode এটি OpenCode-এর সেটিংস থেকে মুছে দেয়, তাই রিস্টার্টের পরেও এটি ফিরে আসবে না।</string>
     <string name="mcp_settings_row">MCP সার্ভার</string>
     <string name="server_info_title">সার্ভারের তথ্য</string>
     <string name="server_info_config_saved">কনফিগ সেভ হয়েছে</string>

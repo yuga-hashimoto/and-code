@@ -571,6 +571,8 @@ class AndCodeApplication : Application() {
                         },
                         onDemandStart = ::ensureLocalOpenCodeRunning,
                         onAfterLocalRestart = { localRuntimeController.tryStart() },
+                        // Saves servers added from the MCP screen, so they survive a restart or update.
+                        mcpConfig = AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) },
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
             )

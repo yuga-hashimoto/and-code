@@ -19,6 +19,7 @@ import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
+import com.yugahashimoto.andcode.runtime.local.AgentMcpConfig
 import com.yugahashimoto.andcode.runtime.local.AndroidLocalRuntimeMessages
 import com.yugahashimoto.andcode.runtime.local.AntigravityRuntime
 import com.yugahashimoto.andcode.runtime.local.AntigravityTarget
@@ -192,6 +193,10 @@ val appModule =
                         get(),
                         messages = get(),
                         onAfterLocalRestart = { get<LocalRuntimeServiceController>().tryStart() },
+                        mcpConfig =
+                            get<File>().let { runtimeDirectory ->
+                                AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) }
+                            },
                     ),
                 additionalTargets =
                     listOf(
