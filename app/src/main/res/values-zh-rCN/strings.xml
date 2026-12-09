@@ -1544,4 +1544,9 @@
     <string name="agent_remove_message_antigravity">将从此设备移除 Antigravity 及其 Linux 环境，登录信息也会一并移除。工作区中的文件会保留。</string>
     <string name="agent_remove_confirm">移除</string>
     <string name="agent_remove_failed">无法移除：%1$s</string>
+    <string name="diagnostics_section_device">设备</string>
+    <string name="diagnostics_model">型号</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">分享诊断信息</string>
+    <string name="diagnostics_share_subject">AndCode 诊断信息</string>
 </resources>

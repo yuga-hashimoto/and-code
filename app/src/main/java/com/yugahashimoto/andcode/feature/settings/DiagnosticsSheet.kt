@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.feature.settings
 
+import android.content.Intent
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -53,6 +56,10 @@ fun DiagnosticsSheet(
     // The dialog shown at launch is easy to close by accident, so the record stays reachable here
     // until it has been copied.
     val lastCrash = remember { CrashLog.read(context) }
+    // What a bug report otherwise asks the reporter to type in by hand (#615).
+    val deviceModel = remember { deviceModelName() }
+    val androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+    val shareSubject = stringResource(R.string.diagnostics_share_subject)
 
     val markdown =
         buildString {
@@ -61,6 +68,10 @@ fun DiagnosticsSheet(
             appendLine("## App")
             appendLine("- Version: $appVersion")
             appendLine("- Build type: $buildType")
+            appendLine()
+            appendLine("## Device")
+            appendLine("- Model: $deviceModel")
+            appendLine("- Android: $androidVersion")
             appendLine()
             appendLine("## Connection")
             appendLine("- Status: $connectionStatus")
@@ -102,6 +113,14 @@ fun DiagnosticsSheet(
                     DiagnosticsSectionHeader(stringResource(R.string.diagnostics_section_app))
                     LabelValueRow(label = stringResource(R.string.diagnostics_version), value = appVersion)
                     LabelValueRow(label = stringResource(R.string.diagnostics_build_type), value = buildType)
+                }
+            }
+
+            SectionCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DiagnosticsSectionHeader(stringResource(R.string.diagnostics_section_device))
+                    LabelValueRow(label = stringResource(R.string.diagnostics_model), value = deviceModel)
+                    LabelValueRow(label = stringResource(R.string.diagnostics_android), value = androidVersion)
                 }
             }
 
@@ -154,6 +173,23 @@ fun DiagnosticsSheet(
                 Text(stringResource(R.string.diagnostics_copy_button))
             }
 
+            // The share sheet lets the user pick where the report goes (mail, a chat, a file), so
+            // nothing is sent anywhere without them choosing it.
+            OutlinedButton(
+                onClick = {
+                    val send =
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                            putExtra(Intent.EXTRA_TEXT, markdown)
+                        }
+                    runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.diagnostics_share_button))
+            }
+
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -172,6 +208,17 @@ private fun DiagnosticsSectionHeader(title: String) {
 // The report's header is eight lines (including the blank one before the stack), so this leaves
 // roughly the same amount of the stack visible as before the version and heap rows were added.
 private const val CRASH_PREVIEW_LINES = 14
+
+/** "Google Pixel 8" rather than "Google Google Pixel 8" when the model already names the maker. */
+internal fun deviceModelName(
+    manufacturer: String = Build.MANUFACTURER.orEmpty(),
+    model: String = Build.MODEL.orEmpty(),
+): String =
+    when {
+        model.isBlank() -> manufacturer.ifBlank { "Unknown" }
+        manufacturer.isBlank() || model.startsWith(manufacturer, ignoreCase = true) -> model
+        else -> "${manufacturer.replaceFirstChar(Char::uppercaseChar)} $model"
+    }
 
 private fun formatBytes(bytes: Long): String {
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)
