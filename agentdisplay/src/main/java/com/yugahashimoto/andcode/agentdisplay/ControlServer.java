@@ -2,6 +2,10 @@ package com.yugahashimoto.andcode.agentdisplay;
 
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
+import android.net.LocalSocketAddress;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.os.Process;
 import android.os.SystemClock;
 
@@ -18,7 +22,13 @@ import java.nio.charset.StandardCharsets;
  * shuts everything down on {@code stop}, on silence (see {@link Watchdog}) or on a signal.
  *
  * <p>The socket is bound first. If another helper already owns the name this one exits at once,
- * without creating a second display. Only uid 2000 (shell) and uid 0 may talk to it: abstract
+ * without creating a second display.
+ *
+ * <p>Stopping is deliberately not left to the accept loop: on Android 12 a watchdog stop that only
+ * closed the socket left {@code main} blocked in {@code accept()} and the display alive for ever.
+ * See {@link #requestStop} and {@link StopCoordinator}.
+ *
+ * <p>Only uid 2000 (shell) and uid 0 may talk to it: abstract
  * sockets have no file permissions, so any app on the phone could otherwise connect and stop it.
  */
 final class ControlServer {
@@ -26,13 +36,13 @@ final class ControlServer {
     private static final int ROOT_UID = 0;
     private static final int READ_TIMEOUT_MILLIS = 2_000;
     private static final long WATCHDOG_CHECK_MILLIS = 1_000L;
+    private static final long BACKSTOP_CHECK_MILLIS = 100L;
 
     private final LocalServerSocket server;
     private final DisplayHost display;
     private final StateFile state;
     private final Watchdog watchdog;
-    private volatile boolean stopping;
-    private volatile String stopReason = "";
+    private final StopCoordinator stop = new StopCoordinator(StopCoordinator.DEFAULT_GRACE_MILLIS);
 
     private ControlServer(LocalServerSocket server, DisplayHost display, StateFile state, Watchdog watchdog) {
         this.server = server;
@@ -64,7 +74,13 @@ final class ControlServer {
     }
 
     private int serve(LaunchArgs launch) {
-        Runtime.getRuntime().addShutdownHook(new Thread(this::cleanUp));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            // SIGTERM (kill) and System.exit both land here; log the reason once, then release.
+            if (stop.request("signal or exit", now())) {
+                log("stopping: signal or exit");
+            }
+            cleanUp();
+        }));
         try {
             state.write(StateFile.toJson(display.displayId(), Process.myPid(), Main.VERSION));
         } catch (IOException e) {
@@ -77,17 +93,16 @@ final class ControlServer {
         watcher.setDaemon(true);
         watcher.start();
         acceptLoop();
-        log("stopping: " + stopReason);
         cleanUp();
         return 0;
     }
 
     private void acceptLoop() {
-        while (!stopping) {
+        while (!stop.isStopping()) {
             try (LocalSocket client = server.accept()) {
                 handle(client);
             } catch (IOException e) {
-                if (!stopping) {
+                if (!stop.isStopping()) {
                     log("accept failed: " + e.getMessage());
                 }
             }
@@ -120,7 +135,7 @@ final class ControlServer {
     }
 
     private void watch() {
-        while (!stopping) {
+        while (!stop.isStopping()) {
             if (watchdog.isExpired(now())) {
                 requestStop("no ping for " + Watchdog.DEFAULT_TIMEOUT_MILLIS / 1000 + " seconds");
                 return;
@@ -133,19 +148,53 @@ final class ControlServer {
         }
     }
 
-    private synchronized void requestStop(String reason) {
-        if (stopping) {
+    /**
+     * Starts the stop, once. It logs the reason first, so every path leaves the same line, then
+     * wakes the accept loop itself and arms the backstop: on Android 12 closing the server socket
+     * alone leaves {@code accept()} blocked forever (see {@link StopCoordinator}).
+     */
+    private void requestStop(String reason) {
+        if (!stop.request(reason, now())) {
             return;
         }
-        stopReason = reason;
-        stopping = true;
-        // Closing the server socket is what wakes the accept loop.
+        log("stopping: " + reason);
+        wakeAccept();
+        Thread backstop = new Thread(this::forceExitWhenDue, "agent-display-backstop");
+        backstop.setDaemon(true);
+        backstop.start();
+    }
+
+    /** Several ways, because each has failed somewhere: shut the socket down, connect to it, then close it. */
+    private void wakeAccept() {
+        try {
+            Os.shutdown(server.getFileDescriptor(), OsConstants.SHUT_RDWR);
+        } catch (ErrnoException | RuntimeException e) {
+            log("could not shut the server socket down: " + e);
+        }
+        try (LocalSocket wake = new LocalSocket()) {
+            wake.connect(new LocalSocketAddress(Main.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT));
+        } catch (IOException e) {
+            // Nothing is listening any more, which is what was wanted.
+        }
         closeQuietly(server);
     }
 
-    /** Safe to call twice (shutdown hook and normal exit): releasing and deleting are both idempotent. */
+    /** If the process is still here after the grace time, release the display and halt without waiting for anyone. */
+    private void forceExitWhenDue() {
+        while (!stop.forceExitDue(now())) {
+            try {
+                Thread.sleep(BACKSTOP_CHECK_MILLIS);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+        log("stopping: still running " + stop.graceMillis() + " ms after the request, forcing exit");
+        cleanUp();
+        Runtime.getRuntime().halt(0);
+    }
+
+    /** Safe to call from several threads and twice: releasing and deleting are idempotent. */
     private synchronized void cleanUp() {
-        stopping = true;
         closeQuietly(server);
         try {
             display.release();
