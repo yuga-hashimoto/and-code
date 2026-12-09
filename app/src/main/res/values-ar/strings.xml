@@ -1632,4 +1632,11 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/ث</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/ث</string>
     <string name="install_details_no_log">لا يوجد ناتج في السجل بعد</string>
+    <string name="agent_remove_button">إزالة %1$s</string>
+    <string name="agent_removing">جارٍ إزالة %1$s…</string>
+    <string name="agent_remove_title">إزالة %1$s؟</string>
+    <string name="agent_remove_message_keeps_sign_in">ستتم إزالة %1$s من هذا الجهاز. يُحتفَظ بتسجيل الدخول والمحادثات، لذا يمكنك المتابعة من حيث توقفت عند تثبيته مرة أخرى.</string>
+    <string name="agent_remove_message_antigravity">ستتم إزالة Antigravity وبيئة Linux الخاصة به من هذا الجهاز، بما في ذلك تسجيل الدخول. يُحتفَظ بملفات مساحات العمل.</string>
+    <string name="agent_remove_confirm">إزالة</string>
+    <string name="agent_remove_failed">تعذرت الإزالة: %1$s</string>
 </resources>

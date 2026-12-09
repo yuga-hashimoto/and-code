@@ -437,6 +437,19 @@ class ClaudeCodeRuntime(
     }
 
     /**
+     * Stops every Claude process, then runs [removal], which takes the package out of the sandbox
+     * (#602). The cached version is dropped either way, so the next read asks the sandbox again.
+     */
+    fun uninstall(removal: () -> Unit) {
+        stopAll()
+        try {
+            removal()
+        } finally {
+            cachedVersion = null
+        }
+    }
+
+    /**
      * Records [sessionId] as already created in Claude Code's own store so the first chat turn
      * passes `--resume` rather than `--session-id`.
      */

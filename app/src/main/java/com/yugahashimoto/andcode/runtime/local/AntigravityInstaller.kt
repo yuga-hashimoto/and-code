@@ -97,6 +97,15 @@ class AntigravityInstaller(
          */
         private const val VERSION_MARKER = "usr/local/share/and-code/antigravity-version"
 
+        /**
+         * Removes an `agy` binary and its version marker from [rootfs]: what an install that predates
+         * the separate Antigravity environment put into the shared one.
+         */
+        internal fun uninstallFrom(rootfs: File) {
+            File(rootfs, "usr/local/bin/agy").delete()
+            File(rootfs, VERSION_MARKER).delete()
+        }
+
         internal fun writeInstalledVersion(
             rootfs: File,
             version: String,

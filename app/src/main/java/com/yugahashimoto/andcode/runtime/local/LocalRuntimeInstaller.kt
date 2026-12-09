@@ -370,6 +370,48 @@ class LocalRuntimeInstaller(
         }
     }
 
+    /**
+     * Removes [agent] from the active environment and from the record of installed agents, so a later
+     * install that rebuilds the environment does not bring it back (#602).
+     *
+     * The caller stops the agent's processes first. OpenCode is not removed here: it is the Linux
+     * environment's own agent, and that environment is deleted from the local runtime screen. The
+     * record is changed only once the files are gone, so a removal that fails leaves the agent
+     * installed and recorded as it was.
+     */
+    fun removeAgent(agent: LocalAgent) {
+        require(agent != LocalAgent.OPEN_CODE) { "OpenCode is removed together with the Linux environment" }
+        accessCoordinator.write {
+            val active = File(runtimeDirectory, "environment")
+            val rootfs = File(active, "rootfs")
+            when (agent) {
+                LocalAgent.CLAUDE_CODE -> {
+                    val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
+                    ClaudeCodeInstaller.uninstallFrom(rootfs, suite, runtimeDirectory)
+                }
+                LocalAgent.CODEX -> CodexInstaller.uninstallFrom(rootfs)
+                LocalAgent.ANTIGRAVITY -> {
+                    // Antigravity has a Debian environment of its own, which nothing else uses.
+                    check(deleteTreeWithoutFollowingLinks(File(active, "antigravity-rootfs"))) {
+                        "Could not remove the Antigravity environment"
+                    }
+                    AntigravityInstaller.uninstallFrom(rootfs)
+                }
+                LocalAgent.OPEN_CODE -> Unit
+            }
+            val metadataFile = File(runtimeDirectory, METADATA_FILE)
+            val metadata =
+                runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull()
+                    ?: return@write
+            val updated =
+                metadata.without(agent).let {
+                    // The Debian toolchain lived in the environment that was just deleted.
+                    if (agent == LocalAgent.ANTIGRAVITY) it.copy(fullDebianDevelopmentToolsInstalled = false) else it
+                }
+            metadataFile.writeText(json.encodeToString(updated))
+        }
+    }
+
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
         withContext(Dispatchers.IO) {
