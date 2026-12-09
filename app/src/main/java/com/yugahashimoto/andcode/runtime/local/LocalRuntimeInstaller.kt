@@ -190,8 +190,7 @@ class LocalRuntimeInstaller(
                     // to agy's Debian tool runner as well. The scripts still fail closed when adb
                     // or Pillow is not installed; they are never silently replaced by a fork.
                     installAndroidHelperScripts(antigravityRootfs)
-                    provisionBrowserMcp(antigravityRootfs)
-                    provisionScheduleMcp(antigravityRootfs)
+                    provisionBuiltInMcps(antigravityRootfs)
                 }
                 // Credentials and agent config live under /root inside the rootfs. Activation swaps
                 // the whole environment directory, so without this the user is signed out of every
@@ -199,6 +198,10 @@ class LocalRuntimeInstaller(
                 // configureRootfs so the user's own files win over the fresh ones, and before the
                 // agent context so that lands on top of the carried files.
                 carryOverAlpineHome(File(active, "rootfs"), rootfs)
+                // The carried configs replace the ones configureRootfs wrote, so a built-in server added
+                // since this home was created would be missing (#609). Register them again; the merge
+                // keeps the user's own servers.
+                provisionBuiltInMcps(rootfs)
                 ensureAndCodeAgentContext(rootfs, context, userAgentInstructions())
                 onShared(
                     0.91f,
@@ -568,17 +571,18 @@ class LocalRuntimeInstaller(
             Os.symlink("libapk.so.3.0.0", libApk.absolutePath)
         }
         installAndroidHelperScripts(rootfs)
-        provisionBrowserMcp(rootfs)
-        provisionScheduleMcp(rootfs)
-        provisionSettingsMcp(rootfs)
-        provisionAndroidMcp(rootfs)
+        provisionBuiltInMcps(rootfs)
         require(suite.proot.isFile) { "PRoot launcher is unavailable" }
     }
 
     /**
-     * Re-seeds the guest MCP servers (browser + schedule + settings) and agent registrations on runtimes that
-     * were installed before the provisioning existed. Idempotent and safe to call on every start.
+     * Re-seeds the guest MCP servers (browser, schedule, settings, Android) and agent registrations on
+     * runtimes that were installed before the provisioning existed. Idempotent and safe to call on
+     * every start. Called on app start as well as on the OpenCode start, because a runtime without
+     * OpenCode never starts the latter (#609). Synchronized so the two calls never interleave their
+     * read-modify-write of the same config file.
      */
+    @Synchronized
     fun provisionGuestCapabilitiesForExistingInstall() {
         val active = File(runtimeDirectory, "environment")
         listOf(File(active, "rootfs"), File(active, "antigravity-rootfs"))
@@ -586,10 +590,7 @@ class LocalRuntimeInstaller(
             .forEach { rootfs ->
                 ensureGuestTmpDirectory(rootfs, chmod)
                 installAndroidHelperScripts(rootfs)
-                provisionBrowserMcp(rootfs)
-                provisionScheduleMcp(rootfs)
-                provisionSettingsMcp(rootfs)
-                provisionAndroidMcp(rootfs)
+                provisionBuiltInMcps(rootfs)
                 provisionClaudePermissionHook(rootfs)
             }
     }
@@ -602,6 +603,14 @@ class LocalRuntimeInstaller(
                 context.assets.open("scripts/and-code-claude-permission-hook.sh").bufferedReader().use { it.readText() }
             ClaudePermissionHooks.installInto(rootfs, script)
         }
+    }
+
+    /** Registers every built-in guest MCP server with every agent in [rootfs]. */
+    private fun provisionBuiltInMcps(rootfs: File) {
+        provisionBrowserMcp(rootfs)
+        provisionScheduleMcp(rootfs)
+        provisionSettingsMcp(rootfs)
+        provisionAndroidMcp(rootfs)
     }
 
     private fun provisionBrowserMcp(rootfs: File) =
@@ -666,20 +675,7 @@ class LocalRuntimeInstaller(
     private fun mergeJsonConfig(
         file: File,
         mutate: (JSONObject) -> Unit,
-    ) {
-        file.parentFile?.mkdirs()
-        val root =
-            if (file.isFile) {
-                runCatching { JSONObject(file.readText()) }.getOrNull() ?: JSONObject()
-            } else {
-                JSONObject()
-            }
-        val before = root.toString()
-        mutate(root)
-        if (root.toString() != before) {
-            file.writeText(root.toString(2) + "\n")
-        }
-    }
+    ) = mergeGuestJsonConfig(file, mutate)
 
     private fun installAndroidHelperScripts(rootfs: File) {
         val binDir = File(rootfs, "usr/local/bin").apply { mkdirs() }
