@@ -1773,6 +1773,8 @@ class ChatViewModel(
     ) {
         val messages = currentBackend.listMessages(sessionId)
         val reloaded = messages.mapNotNull(::toUiMessage)
+        // Read outside the update below: it also drops prompts that are no longer waiting.
+        val retainUserTexts = pendingQueuedTexts(sessionId)
         _uiState.update { state ->
             if (state.sessionId != sessionId) {
                 state
@@ -1782,7 +1784,7 @@ class ChatViewModel(
                         mergeReloadedMessages(
                             reloaded,
                             state.messages,
-                            retainUserTexts = pendingQueuedTexts(sessionId),
+                            retainUserTexts = retainUserTexts,
                         ),
                 )
             }
@@ -3557,6 +3559,8 @@ class ChatViewModel(
         val retainedIds = streamedParts.keys.toSet()
         streamedParts.clear()
         val reloaded = messages.mapNotNull(::toUiMessage)
+        // Read outside the update below: it also drops prompts that are no longer waiting.
+        val retainUserTexts = pendingQueuedTexts(session)
         _uiState.update { state ->
             if (state.sessionId != session) {
                 state
@@ -3567,7 +3571,7 @@ class ChatViewModel(
                             reloaded,
                             state.messages,
                             retainIds = retainedIds,
-                            retainUserTexts = pendingQueuedTexts(session),
+                            retainUserTexts = retainUserTexts,
                         ),
                 )
             }
