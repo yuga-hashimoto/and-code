@@ -143,6 +143,7 @@ final class ControlServer {
             try {
                 Thread.sleep(Math.min(WATCHDOG_CHECK_MILLIS, Math.max(1L, watchdog.remainingMillis(now()))));
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return;
             }
         }
@@ -185,6 +186,7 @@ final class ControlServer {
             try {
                 Thread.sleep(BACKSTOP_CHECK_MILLIS);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return;
             }
         }

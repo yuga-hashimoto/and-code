@@ -18,8 +18,14 @@ public class LaunchArgsTest {
 
     @Test
     public void acceptsTheBoundaries() {
-        LaunchArgs.parse(new String[] {"server", "200", "200", "72"});
-        LaunchArgs.parse(new String[] {"server", "4096", "4096", "640"});
+        LaunchArgs low = LaunchArgs.parse(new String[] {"server", "200", "200", "72"});
+        assertEquals(200, low.width);
+        assertEquals(200, low.height);
+        assertEquals(72, low.densityDpi);
+        LaunchArgs high = LaunchArgs.parse(new String[] {"server", "4096", "4096", "640"});
+        assertEquals(4096, high.width);
+        assertEquals(4096, high.height);
+        assertEquals(640, high.densityDpi);
     }
 
     @Test

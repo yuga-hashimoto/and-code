@@ -85,7 +85,8 @@ class AgentDisplaySession(
 
     private class StartFailure(
         message: String,
-    ) : Exception(message)
+        cause: Throwable? = null,
+    ) : Exception(message, cause)
 
     private data class Inputs(
         val wanted: Boolean,
@@ -179,7 +180,7 @@ class AgentDisplaySession(
             try {
                 installAndStart(target, staged)
             } catch (e: IllegalStateException) {
-                throw StartFailure(e.message.orEmpty())
+                throw StartFailure(e.message.orEmpty(), e)
             }
         }
         return waitForDisplayId(target)
@@ -198,7 +199,7 @@ class AgentDisplaySession(
             try {
                 withContext(ioDispatcher) { helperApk.stage() }
             } catch (e: IOException) {
-                throw StartFailure("Could not prepare the agent display helper: ${e.message}")
+                throw StartFailure("Could not prepare the agent display helper: ${e.message}", e)
             }
         stagedHelper = staged
         return staged
