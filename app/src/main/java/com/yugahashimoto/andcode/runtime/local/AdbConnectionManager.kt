@@ -4,6 +4,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.yugahashimoto.andcode.core.runtime.RuntimeWorkTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,8 +42,10 @@ sealed interface AdbConnectionState {
         val port: Int,
     ) : AdbConnectionState
 
+    /** [retryPort] is a wireless-debugging port to offer Connect for, when one is known. */
     data class Error(
         val message: String,
+        val retryPort: Int? = null,
     ) : AdbConnectionState
 }
 
@@ -174,17 +177,23 @@ class AdbConnectionManager(
         }
     }
 
-    private fun publishDiscovered(
+    /**
+     * Records a wireless-debugging port found over mDNS. Only an idle card turns into Discovered:
+     * replacing Pairing would hide a pair in progress, and replacing Error would hide why the last
+     * pair or connect failed, so an error only gains the port to offer Connect for.
+     */
+    @VisibleForTesting
+    internal fun publishDiscovered(
         port: Int,
         serviceName: String?,
     ) {
         discoveredPort = port
         discoveredServiceName = serviceName
         mutableState.update { current ->
-            if (current is AdbConnectionState.Connected) {
-                current
-            } else {
-                AdbConnectionState.Discovered(port, serviceName.orEmpty())
+            when (current) {
+                is AdbConnectionState.Connected, is AdbConnectionState.Pairing -> current
+                is AdbConnectionState.Error -> current.copy(retryPort = port)
+                else -> AdbConnectionState.Discovered(port, serviceName.orEmpty())
             }
         }
     }
@@ -239,9 +248,18 @@ class AdbConnectionManager(
                     )
                 }
             if (result.exitCode == 0) {
+                // Paired: leave Pairing. Connect right away when wireless debugging has been seen;
+                // otherwise discovery moves the card on to Discovered when it finds the port.
+                val port = discoveredPort
+                if (port != null) {
+                    connect(port)
+                } else {
+                    mutableState.value = AdbConnectionState.Disconnected
+                }
                 Result.success(Unit)
             } else {
-                mutableState.value = AdbConnectionState.Error(result.output.ifBlank { messages.adbPairFailed })
+                mutableState.value =
+                    AdbConnectionState.Error(result.output.ifBlank { messages.adbPairFailed }, retryPort = discoveredPort)
                 Result.failure(RuntimeException(result.output))
             }
         }
@@ -260,7 +278,7 @@ class AdbConnectionManager(
                 mutableState.value = AdbConnectionState.Connected(port)
                 Result.success(Unit)
             } else {
-                mutableState.value = AdbConnectionState.Error(result.output.ifBlank { messages.adbConnectFailed })
+                mutableState.value = AdbConnectionState.Error(result.output.ifBlank { messages.adbConnectFailed }, retryPort = port)
                 Result.failure(RuntimeException(result.output))
             }
         }

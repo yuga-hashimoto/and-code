@@ -187,6 +187,7 @@ fun LocalRuntimeManagementScreen(
     if (state.showAdbPairDialog) {
         AdbPairDialog(
             isPairing = state.isAdbPairing,
+            error = state.adbPairError,
             onDismiss = onDismissAdbPairDialog,
             onPair = onAdbPair,
         )
@@ -498,21 +499,21 @@ private fun AdbSetupCard(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (adbState) {
-                is AdbConnectionState.Disconnected, is AdbConnectionState.Error -> {
-                    OutlinedButton(onClick = onShowPairDialog, enabled = !isPairing) {
-                        Text(stringResource(R.string.adb_pair_button))
-                    }
-                }
-                is AdbConnectionState.Discovered -> {
-                    Button(
-                        onClick = { onConnect(adbState.port) },
-                        enabled = !isConnecting,
-                    ) {
-                        if (isConnecting) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.size(6.dp))
+                is AdbConnectionState.Disconnected, is AdbConnectionState.Error, is AdbConnectionState.Discovered -> {
+                    val connectPort =
+                        (adbState as? AdbConnectionState.Discovered)?.port
+                            ?: (adbState as? AdbConnectionState.Error)?.retryPort
+                    if (connectPort != null) {
+                        Button(
+                            onClick = { onConnect(connectPort) },
+                            enabled = !isConnecting,
+                        ) {
+                            if (isConnecting) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.size(6.dp))
+                            }
+                            Text(stringResource(R.string.adb_connect_button))
                         }
-                        Text(stringResource(R.string.adb_connect_button))
                     }
                     OutlinedButton(onClick = onShowPairDialog, enabled = !isPairing) {
                         Text(stringResource(R.string.adb_pair_button))
@@ -534,6 +535,7 @@ private fun AdbSetupCard(
 @Composable
 private fun AdbPairDialog(
     isPairing: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onPair: (Int, String) -> Unit,
 ) {
@@ -574,6 +576,13 @@ private fun AdbPairDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.adb_pairing_in_progress), style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                if (error != null && !isPairing) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },

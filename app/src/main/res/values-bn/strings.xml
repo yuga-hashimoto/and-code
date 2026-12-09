@@ -1024,6 +1024,7 @@
     <string name="adb_discovery_failed">ডিসকভারি শুরু করা যায়নি</string>
     <string name="adb_discovery_start_failed">ডিসকভারি শুরু করা যায়নি (কোড %1$d)</string>
     <string name="adb_pair_failed">পেয়ারিং ব্যর্থ</string>
+    <string name="adb_pair_code_expired_hint">পেয়ারিং কোডটির মেয়াদ সম্ভবত শেষ হয়ে গেছে: সেটিংসের পেয়ারিং ডায়ালগ বন্ধ হলেই Android এটি বন্ধ করে দেয়। স্প্লিট স্ক্রিন বা পপ-আপ উইন্ডো ব্যবহার করুন যাতে সেটিংস ডায়ালগ খোলা থাকে, তারপর নতুন কোডটি লিখুন।</string>
     <string name="adb_connect_failed">সংযোগ ব্যর্থ</string>
     <string name="diagnostics_tool_available">উপলব্ধ</string>
     <string name="diagnostics_tool_exit_code">এক্সিট কোড %1$d</string>

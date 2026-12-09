@@ -1296,6 +1296,7 @@
     <string name="adb_discovery_failed">Não foi possível iniciar a descoberta</string>
     <string name="adb_discovery_start_failed">Não foi possível iniciar a descoberta (código %1$d)</string>
     <string name="adb_pair_failed">Falha ao parear</string>
+    <string name="adb_pair_code_expired_hint">O código de pareamento provavelmente expirou: o Android o encerra assim que a caixa de diálogo de pareamento das Configurações é fechada. Use a tela dividida ou uma janela pop-up para manter a caixa das Configurações aberta e digite o novo código.</string>
     <string name="adb_connect_failed">Falha na conexão</string>
     <string name="diagnostics_tool_available">Disponível</string>
     <string name="diagnostics_tool_exit_code">Código de saída %1$d</string>

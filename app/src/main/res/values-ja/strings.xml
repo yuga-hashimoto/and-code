@@ -1146,6 +1146,7 @@
     <string name="adb_discovery_failed">デバイスの探索を開始できませんでした</string>
     <string name="adb_discovery_start_failed">デバイスの探索を開始できませんでした（コード %1$d）</string>
     <string name="adb_pair_failed">ペアリングに失敗しました</string>
+    <string name="adb_pair_code_expired_hint">ペア設定コードの有効期限が切れた可能性があります。設定のペア設定ダイアログを閉じると、Android はすぐにコードを無効にします。分割画面またはポップアップ ウィンドウで設定のダイアログを開いたままにして、新しいコードを入力してください。</string>
     <string name="adb_connect_failed">接続に失敗しました</string>
     <string name="diagnostics_tool_available">利用可能</string>
     <string name="diagnostics_tool_exit_code">終了コード %1$d</string>

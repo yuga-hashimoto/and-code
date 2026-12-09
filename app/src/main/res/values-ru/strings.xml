@@ -1305,6 +1305,7 @@
     <string name="adb_discovery_failed">Не удалось начать обнаружение</string>
     <string name="adb_discovery_start_failed">Не удалось начать обнаружение (код %1$d)</string>
     <string name="adb_pair_failed">Не удалось выполнить сопряжение</string>
+    <string name="adb_pair_code_expired_hint">Вероятно, срок действия кода сопряжения истёк: Android отключает его, как только закрывается окно сопряжения в настройках. Используйте разделённый экран или всплывающее окно, чтобы окно настроек оставалось открытым, и введите новый код.</string>
     <string name="adb_connect_failed">Не удалось подключиться</string>
     <string name="diagnostics_tool_available">Доступно</string>
     <string name="diagnostics_tool_exit_code">Код выхода %1$d</string>

@@ -28,6 +28,8 @@ data class LocalRuntimeManagementUiState(
     val error: String? = null,
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
     val showAdbPairDialog: Boolean = false,
+    /** Why the last pair attempt failed, shown inside the pair dialog where the user is looking. */
+    val adbPairError: String? = null,
     val isAdbPairing: Boolean = false,
     val isAdbConnecting: Boolean = false,
 )
@@ -196,11 +198,11 @@ class LocalRuntimeManagementViewModel(
 
     fun showAdbPairDialog() {
         adbStartDiscovery?.invoke()
-        mutableState.update { it.copy(showAdbPairDialog = true) }
+        mutableState.update { it.copy(showAdbPairDialog = true, adbPairError = null) }
     }
 
     fun dismissAdbPairDialog() {
-        mutableState.update { it.copy(showAdbPairDialog = false) }
+        mutableState.update { it.copy(showAdbPairDialog = false, adbPairError = null) }
     }
 
     fun adbPair(
@@ -208,19 +210,29 @@ class LocalRuntimeManagementViewModel(
         pairingCode: String,
     ) {
         val action = adbPairAction ?: return
-        mutableState.update { it.copy(isAdbPairing = true) }
+        mutableState.update { it.copy(isAdbPairing = true, adbPairError = null) }
         viewModelScope.launch {
             action(pairingPort, pairingCode)
                 .onSuccess {
                     mutableState.update { it.copy(isAdbPairing = false, showAdbPairDialog = false) }
                 }.onFailure { error ->
                     mutableState.update {
-                        it.copy(
-                            isAdbPairing = false,
-                            error = error.message?.takeIf(String::isNotBlank) ?: getString(R.string.adb_pair_failed),
-                        )
+                        it.copy(isAdbPairing = false, adbPairError = adbPairErrorMessage(error.message))
                     }
                 }
+        }
+    }
+
+    /**
+     * adb reports an expired or closed pairing session only as a protocol fault, which happens when
+     * the Settings pairing dialog is closed (for example by switching back here), so say that plainly.
+     */
+    private fun adbPairErrorMessage(raw: String?): String {
+        val message = raw?.trim()?.takeIf(String::isNotBlank) ?: return getString(R.string.adb_pair_failed)
+        return if (message.contains("protocol fault", ignoreCase = true)) {
+            message + "\n\n" + getString(R.string.adb_pair_code_expired_hint)
+        } else {
+            message
         }
     }
 
