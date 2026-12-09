@@ -1,10 +1,14 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.nio.file.Files
 
 class LocalRuntimeCommandRunnerTest {
     @get:Rule
@@ -38,4 +42,41 @@ class LocalRuntimeCommandRunnerTest {
             runner.runShell("true", timeoutSeconds = 0L)
         }
     }
+
+    @Test
+    fun `binds the workspace only when one is given`() {
+        val rootfs = Files.createTempDirectory("command-runner-shell").toFile()
+        try {
+            val runtime = runtime(rootfs)
+            val workspace = File(rootfs, "workspace")
+
+            val withWorkspace =
+                LocalRuntimeCommandRunner(rootfs, { runtime }, workspaceDirectory = workspace)
+                    .shellCommand(runtime, "adb install -r /workspace/app.apk")
+            val withoutWorkspace = LocalRuntimeCommandRunner(rootfs, { runtime }).shellCommand(runtime, "true")
+
+            assertTrue(withWorkspace.contains("${workspace.absolutePath}:/workspace"))
+            assertEquals(listOf("/bin/sh", "-lc", "adb install -r /workspace/app.apk"), withWorkspace.takeLast(3))
+            assertFalse(withoutWorkspace.any { it.endsWith(":/workspace") })
+        } finally {
+            rootfs.deleteRecursively()
+        }
+    }
+
+    private fun runtime(rootfs: File): LocalRuntimeInstaller.InstalledRuntime =
+        LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = "test", port = 0, installedAt = 0),
+            commandSuite =
+                EmbeddedCommandSuite.Paths(
+                    home = rootfs,
+                    tmp = rootfs,
+                    nativeLibraryDirectory = rootfs,
+                    proot = rootfs,
+                    loader = rootfs,
+                    loader32 = rootfs,
+                ),
+            rootfs = rootfs,
+            openCode = null,
+            antigravityRootfs = rootfs,
+        )
 }

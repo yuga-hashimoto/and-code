@@ -10,6 +10,11 @@ class LocalRuntimeCommandRunner(
     private val timeoutSeconds: Long = 15L,
     private val maxOutputCharacters: Int = 4_000,
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
+    /**
+     * Host directory bound at `/workspace`, as the agents see it. Leave it null for commands that
+     * never touch the workspace; set it when a command reads or writes agent-visible paths there.
+     */
+    private val workspaceDirectory: File? = null,
 ) {
     init {
         require(timeoutSeconds > 0)
@@ -31,15 +36,7 @@ class LocalRuntimeCommandRunner(
             val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
             val outputFile = File.createTempFile("diagnostic-", ".log", File(runtimeDirectory, "logs").apply { mkdirs() })
             try {
-                val command =
-                    prootCommandPrefix(runtime.commandSuite, runtime.rootfs) +
-                        listOf(
-                            "-w",
-                            "/root",
-                            "/bin/sh",
-                            "-lc",
-                            commandText,
-                        )
+                val command = shellCommand(runtime, commandText)
                 val process =
                     ProcessBuilder(command)
                         .redirectErrorStream(true)
@@ -64,4 +61,17 @@ class LocalRuntimeCommandRunner(
                 outputFile.delete()
             }
         }
+
+    internal fun shellCommand(
+        runtime: LocalRuntimeInstaller.InstalledRuntime,
+        commandText: String,
+    ): List<String> =
+        prootCommandPrefix(runtime.commandSuite, runtime.rootfs, workspaceDirectory) +
+            listOf(
+                "-w",
+                "/root",
+                "/bin/sh",
+                "-lc",
+                commandText,
+            )
 }

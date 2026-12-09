@@ -745,12 +745,33 @@ class AndCodeApplication : Application() {
                     AppAndroidControlExecutor(
                         context = this,
                         adbStateProvider = { adbConnectionManager.state.value },
-                        adbShellRunner = AdbShellRunner { command, timeoutSeconds -> commandRunner.runShell(command, timeoutSeconds) },
+                        adbShellRunner = workspaceAdbShellRunner(runtimeDirectory, installer, accessCoordinator),
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
         observeForegroundForRuntimeRestart()
         scheduleDeferredInitialization()
+    }
+
+    /**
+     * Shell for the Android-control ADB tools. They take and write `/workspace` paths the agent
+     * chose (the APK to install, the screenshot to save), so unlike the diagnostics runner this one
+     * binds the agents' workspace there.
+     */
+    private fun workspaceAdbShellRunner(
+        runtimeDirectory: File,
+        installer: LocalRuntimeInstaller,
+        accessCoordinator: LocalRuntimeAccessCoordinator,
+    ): AdbShellRunner {
+        val runner =
+            LocalRuntimeCommandRunner(
+                runtimeDirectory = runtimeDirectory,
+                installedRuntimeProvider = installer::installedRuntime,
+                accessCoordinator = accessCoordinator,
+                messages = AndroidLocalRuntimeMessages(this),
+                workspaceDirectory = File(runtimeDirectory, "workspace"),
+            )
+        return AdbShellRunner { command, timeoutSeconds -> runner.runShell(command, timeoutSeconds) }
     }
 
     /**
