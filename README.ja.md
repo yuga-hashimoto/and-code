@@ -14,7 +14,10 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 
 <p align="center">
   <a href="https://f-droid.org/packages/com.yugahashimoto.andcode/"><img src="https://f-droid.org/badge/get-it-on-ja.png" alt="F-Droidで手に入れよう" height="72" /></a>
-  &nbsp;&nbsp;
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.yugahashimoto.andcode%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fyuga-hashimoto%2Fand-code%22%2C%22author%22%3A%22yuga-hashimoto%22%2C%22name%22%3A%22AndCode%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eand-code-v%5B0-9.%5D%2B-release%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D"><img src="docs/badges/badge_obtainium.png" alt="Obtainiumで手に入れる" height="72" /></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/yuga-hashimoto/and-code/releases/latest"><strong>APKダウンロード (GitHub Releases)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://yuga-hashimoto.github.io/and-code/"><strong>公式サイト</strong></a>
