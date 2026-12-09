@@ -98,17 +98,23 @@ internal object AntigravitySubagentTranscript {
      * last record is a completed `PLANNER_RESPONSE` with content and no `tool_calls`. A child that
      * reports with `send_message` and then keeps working is therefore not cut short.
      */
+    private data class ParseContext(
+        val partId: String,
+        val sessionId: String,
+        val childMessageId: String,
+    )
+
     fun parse(
         records: List<JsonObject>,
         partId: String,
         sessionId: String,
     ): Snapshot {
-        val childMessageId = "$partId-child"
+        val context = ParseContext(partId = partId, sessionId = sessionId, childMessageId = "$partId-child")
         val parts = mutableListOf<OpenCodePart>()
         for (i in records.indices) {
             val record = records[i]
             if (record.string(KEY_TYPE) == PLANNER) {
-                appendPlannerStep(records, i, record, partId, sessionId, childMessageId, parts)
+                appendPlannerStep(records, i, record, context, parts)
             }
         }
         val reply = extractFinalReply(records)
@@ -119,14 +125,12 @@ internal object AntigravitySubagentTranscript {
         records: List<JsonObject>,
         index: Int,
         record: JsonObject,
-        partId: String,
-        sessionId: String,
-        childMessageId: String,
+        context: ParseContext,
         parts: MutableList<OpenCodePart>,
     ) {
         val step = record.string("step_index") ?: index.toString()
         record.string(KEY_CONTENT)?.takeIf { it.isNotBlank() }?.let { text ->
-            parts += OpenCodePart("$partId-c$step-text", sessionId, childMessageId, type = "text", text = text)
+            parts += OpenCodePart("${context.partId}-c$step-text", context.sessionId, context.childMessageId, type = "text", text = text)
         }
         var next = index + 1
         val outputs = mutableListOf<JsonObject>()
@@ -142,9 +146,8 @@ internal object AntigravitySubagentTranscript {
                     call = call,
                     output = outputs.getOrNull(k),
                     laterStep = laterStep,
-                    toolId = "$partId-c$step-tool-$k",
-                    sessionId = sessionId,
-                    childMessageId = childMessageId,
+                    toolId = "${context.partId}-c$step-tool-$k",
+                    context = context,
                 )
         }
     }
@@ -154,14 +157,13 @@ internal object AntigravitySubagentTranscript {
         output: JsonObject?,
         laterStep: Boolean,
         toolId: String,
-        sessionId: String,
-        childMessageId: String,
+        context: ParseContext,
     ): OpenCodePart {
         val done = laterStep || (output != null && (output.string(KEY_STATUS) ?: STATUS_DONE) == STATUS_DONE)
         return OpenCodePart(
             id = toolId,
-            sessionId = sessionId,
-            messageId = childMessageId,
+            sessionId = context.sessionId,
+            messageId = context.childMessageId,
             type = "tool",
             tool = call.string("name") ?: "tool",
             callID = toolId,

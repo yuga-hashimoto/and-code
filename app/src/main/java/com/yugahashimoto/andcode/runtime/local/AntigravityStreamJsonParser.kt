@@ -98,7 +98,7 @@ class AntigravityStreamJsonParser(
         val state =
             buildMap {
                 put(
-                    "status",
+                    KEY_STATUS,
                     JsonPrimitive(
                         if (!done) {
                             "running"
@@ -150,7 +150,7 @@ class AntigravityStreamJsonParser(
                 val logUri = entry.string("log_uri") ?: (previous[ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY] as? JsonPrimitive)?.contentOrNull
                 val state =
                     buildMap {
-                        put("status", JsonPrimitive("running"))
+                        put(KEY_STATUS, JsonPrimitive("running"))
                         // The keys the shared Claude-run card reads: kind is `type_name`, the title is the role.
                         put(
                             "input",
@@ -184,7 +184,7 @@ class AntigravityStreamJsonParser(
     }
 
     private fun parseResult(result: JsonObject): Parsed {
-        val status = result.string("status")
+        val status = result.string(KEY_STATUS)
         if (status != null && status != "SUCCESS") {
             val message = result.string("error") ?: result.string("response")?.takeIf { it.isNotBlank() } ?: status
             return Parsed(
@@ -237,6 +237,8 @@ class AntigravityStreamJsonParser(
     private fun stableMessageId(): String = messageId ?: "agy-${UUID.randomUUID()}".also { messageId = it }
 
     private companion object {
+        private const val KEY_STATUS = "status"
+
         fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
         fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
