@@ -592,16 +592,24 @@ class SettingsViewModel(
                 runCatching { target.removeProviderAuth(providerId) }
                     .onSuccess { removed ->
                         if (removed) {
-                            if (target.kind == BackendKind.LOCAL) {
+                            val local = target.kind == BackendKind.LOCAL
+                            if (local) {
                                 credentials.clearCredential(providerId)
                             }
+                            // Without a key, OpenCode's own provider falls back to its free models
+                            // (#614). Hiding it here would hide those too, and keep asking for a key.
+                            val keepsFreeTier = local && providerId == OPENCODE_PROVIDER_ID
                             oauthState.update {
                                 it.copy(
                                     locallyConnected = it.locallyConnected - providerId,
-                                    locallyDisconnected = it.locallyDisconnected + providerId,
+                                    locallyDisconnected =
+                                        if (keepsFreeTier) it.locallyDisconnected else it.locallyDisconnected + providerId,
                                 )
                             }
                             finishProviderAuth(ProviderAuthNotice.DISCONNECTED)
+                            // OpenCode works out which models it offers when it starts, with the key
+                            // it had then, so restart it to bring the free models back.
+                            if (keepsFreeTier) onLocalRuntimeRestartNeeded?.invoke()
                         } else {
                             oauthState.update { it.copy(message = providerDisconnectRejectedMessage) }
                         }
@@ -1052,5 +1060,8 @@ class SettingsViewModel(
         const val TAG = "SettingsVM"
         const val AUTO_OAUTH_TIMEOUT_MS = 6 * 60 * 1000L
         const val AUTO_OAUTH_POLL_MS = 3000L
+
+        /** OpenCode's own provider, which offers free models when no key is set. */
+        const val OPENCODE_PROVIDER_ID = "opencode"
     }
 }
