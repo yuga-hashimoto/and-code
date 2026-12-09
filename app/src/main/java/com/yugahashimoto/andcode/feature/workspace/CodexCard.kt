@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexUiState
 import com.yugahashimoto.andcode.runtime.local.CodexUpdateResult
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 
 /**
  * Install and sign-in controls for the Android-local Codex agent.
@@ -48,13 +48,7 @@ fun CodexCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (val install = codex.install) {
             is CodexInstallStatus.Installing -> {
-                Text(install.step ?: stringResource(R.string.codex_installing), style = MaterialTheme.typography.bodySmall)
-                val progress = install.progress
-                if (progress != null) {
-                    LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
+                InstallStepDetails(install.step ?: stringResource(R.string.codex_installing), install.progress)
             }
             is CodexInstallStatus.Failed -> {
                 SelectionContainer {

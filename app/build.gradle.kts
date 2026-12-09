@@ -133,8 +133,8 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 74
-        versionName = "1.2.43"
+        versionCode = 75
+        versionName = "1.2.44"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
@@ -213,6 +213,16 @@ android {
                     .dir("src/main/assets/scripts")
                     .withPropertyName("guestScripts")
                     .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+                // LegalDisclosureComplianceTest and the license tests read these repository files
+                // directly: without them as inputs, a README-only change keeps a cached pass.
+                test.inputs
+                    .files(
+                        rootProject.files("README.md", "README.ja.md", "pages/index.html", "THIRD_PARTY_NOTICES.md"),
+                        rootProject.fileTree("THIRD_PARTY_LICENSES"),
+                        fileTree("src/main/assets/legal"),
+                        fileTree("src/main/assets/wakeword"),
+                    ).withPropertyName("repositoryDocs")
+                    .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
             }
         }
     }
@@ -257,6 +267,15 @@ android {
 
 tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
+}
+
+// AGP's ART profile compiler (profgen) produces non-deterministic assets/dexopt/baseline.prof
+// binaries across build environments when R8 optimization is enabled, causing F-Droid's
+// Reproducible Build verification to fail even when classes*.dex and all other APK entries match
+// byte-for-byte. Skip ART profile compilation for the fdroid flavor while keeping it enabled for
+// github releases.
+tasks.matching { it.name.contains("Fdroid") && it.name.contains("ArtProfile") }.configureEach {
+    enabled = false
 }
 
 dependencies {

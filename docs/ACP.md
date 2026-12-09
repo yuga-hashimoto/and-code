@@ -6,6 +6,9 @@ AndCode is adding support for the [Agent Client Protocol (ACP)](https://agentcli
 
 - **`AcpModels.kt`**: Typed JSON-RPC 2.0 and ACP payloads (`initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/update`, `session/request_permission`).
 - **`AcpProtocolCodec.kt`**: Newline-delimited JSON-RPC 2.0 encoder/decoder and `session/update` parser handling `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `current_mode_update`, and forward-compatible `Unknown` events.
+- **`AcpStdioClient.kt`**: Bidirectional JSON-RPC 2.0 over stdio transport with serialized writes, request-ID correlation (`CompletableDeferred`), `session/update` dispatch, `session/request_permission` callbacks, automatic `-32601` fallback for unsupported server requests, and clean EOF failure propagation.
+- **`AcpEventTranslator.kt`**: Translates ACP `session/update` notifications and permission requests directly into AndCode's native `OpenCodeEvent` stream (`MessageUpdated`, `MessagePartUpdated`, `PermissionAsked`, `SessionIdle`).
+- **`AcpAgentConfig.kt`**: Serializable configuration model for registering arbitrary ACP-compliant CLIs (`fx`, `grok-build`, `kimi`, `gemini`, `goose`, etc.) inside PRoot.
 
 ## Lifecycle
 

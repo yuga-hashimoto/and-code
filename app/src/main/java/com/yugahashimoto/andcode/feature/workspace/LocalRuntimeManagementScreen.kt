@@ -50,6 +50,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 import com.yugahashimoto.andcode.ui.components.RuntimeOperationResultCard
 import com.yugahashimoto.andcode.ui.components.RuntimeUpdateProgressCard
 import com.yugahashimoto.andcode.ui.components.SectionCard
@@ -113,6 +114,16 @@ fun LocalRuntimeManagementScreen(
 
             (state.runtimeStatus as? LocalRuntimeStatus.Updating)?.let { status ->
                 RuntimeUpdateProgressCard(status)
+            }
+            (state.runtimeStatus as? LocalRuntimeStatus.Installing)?.let { status ->
+                SectionCard {
+                    InstallStepDetails(
+                        step = status.step,
+                        overallProgress = status.progress,
+                        headingStyle = MaterialTheme.typography.bodyLarge,
+                        headingWeight = FontWeight.Medium,
+                    )
+                }
             }
             state.lastOperation?.let { operation ->
                 RuntimeOperationResultCard(operation)

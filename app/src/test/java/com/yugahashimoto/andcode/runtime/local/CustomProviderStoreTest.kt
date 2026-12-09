@@ -191,9 +191,54 @@ class CustomProviderStoreTest {
         assertEquals(after, Json.parseToJsonElement(configFile.readText()).jsonObject)
     }
 
+    @Test
+    fun `sync removes models previously written by this store when an edit drops them while keeping manual models`() {
+        val rootfs = temp.newFolder("prune-models-rootfs")
+        val configFile =
+            File(rootfs, "root/.config/opencode/opencode.json").apply {
+                parentFile.mkdirs()
+                writeText(
+                    """
+                    {
+                      "provider": {
+                        "acme": {
+                          "models": {
+                            "manual": {"name": "Manual model"}
+                          }
+                        }
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            }
+        val acmeId = "acme"
+        val initial = CustomProviderDefinition(acmeId, "Acme", "https://acme.example/v1", listOf("m1", "m2"))
+        val memory = memoryStore()
+        memory.store.upsert(initial)
+        memory.store.syncToRuntime(rootfs)
+
+        memory.store.upsert(initial.copy(models = listOf("m2")))
+        memory.store.syncToRuntime(rootfs)
+
+        val after = Json.parseToJsonElement(configFile.readText()).jsonObject
+        val models = after["provider"]!!.jsonObject[acmeId]!!.jsonObject["models"]!!.jsonObject
+        assertEquals(setOf("m2", "manual"), models.keys)
+        assertEquals(mapOf(acmeId to setOf("m2")), memory.syncedModels)
+    }
+
+    @Test
+    fun `encodeSyncedModels and decodeSyncedModels round trip and tolerate malformed payloads`() {
+        val original = mapOf("provider-a" to setOf("model-1", "model-2"))
+        val encoded = CustomProviderStore.encodeSyncedModels(original)
+        assertEquals(original, CustomProviderStore.decodeSyncedModels(encoded))
+        assertEquals(emptyMap<String, Set<String>>(), CustomProviderStore.decodeSyncedModels("not-json"))
+        assertEquals(emptyMap<String, Set<String>>(), CustomProviderStore.decodeSyncedModels(null))
+    }
+
     private fun memoryStore(): MemoryProviderStore {
         val definitions = mutableListOf<CustomProviderDefinition>()
         val syncedIds = mutableSetOf<String>()
+        val syncedModels = mutableMapOf<String, Set<String>>()
         val store =
             CustomProviderStore(
                 load = { definitions.toList() },
@@ -206,12 +251,18 @@ class CustomProviderStoreTest {
                     syncedIds.clear()
                     syncedIds.addAll(it)
                 },
+                loadSyncedModelIds = { syncedModels.toMap() },
+                saveSyncedModelIds = {
+                    syncedModels.clear()
+                    syncedModels.putAll(it)
+                },
             )
-        return MemoryProviderStore(store, syncedIds)
+        return MemoryProviderStore(store, syncedIds, syncedModels)
     }
 
     private data class MemoryProviderStore(
         val store: CustomProviderStore,
         val syncedIds: MutableSet<String>,
+        val syncedModels: MutableMap<String, Set<String>>,
     )
 }

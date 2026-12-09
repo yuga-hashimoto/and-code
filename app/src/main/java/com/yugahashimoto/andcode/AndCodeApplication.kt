@@ -570,6 +570,7 @@ class AndCodeApplication : Application() {
                                 runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
                         },
                         onDemandStart = ::ensureLocalOpenCodeRunning,
+                        onAfterLocalRestart = { localRuntimeController.tryStart() },
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
             )

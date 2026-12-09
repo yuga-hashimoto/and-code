@@ -116,6 +116,13 @@ interface RuntimeTarget : OpenCodeBackend {
     /** Refreshes [rateLimits] on demand when supported; no-op otherwise. */
     suspend fun refreshRateLimits() {}
 
+    /**
+     * Applies changes written to the target's local configuration store when the server cannot
+     * take general config patches over HTTP (e.g. an on-device OpenCode V2 runtime).
+     * Targets that apply changes over [updateConfig] do nothing here.
+     */
+    suspend fun applyLocalConfigChange() {}
+
     suspend fun connect(): Result<OpenCodeHealth>
 
     fun disconnect()
