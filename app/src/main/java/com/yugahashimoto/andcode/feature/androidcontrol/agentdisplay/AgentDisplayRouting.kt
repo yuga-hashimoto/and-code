@@ -53,8 +53,9 @@ internal object AgentDisplayMessages {
     const val STARTING = "The agent display is still starting. Try again in a few seconds."
 
     const val APP_MOVED =
-        "The agent display has no windows. The app probably moved to the main screen, because Android keeps one task per " +
-            "app and the user opened the same app there. Ask the user to leave it, then launch it again."
+        "Nothing is open on the agent display. Launch an app there first with android_launch_app. If you had launched " +
+            "one, it moved to the main screen, because Android keeps one task per app and the user opened the same app " +
+            "there: ask the user to leave it, then launch it again."
 
     const val NO_HOME = "There is no home screen on the agent display. Use back, or launch another app."
 
