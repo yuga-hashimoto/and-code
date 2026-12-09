@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No components on purpose: this APK is only a container for classes.dex, loaded by app_process. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="AndCode agent display helper" />
+</manifest>
