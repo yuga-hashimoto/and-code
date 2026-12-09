@@ -1,0 +1,3 @@
+- MCP servers added from the app are saved, so they are no longer lost after restarting or updating OpenCode.
+- Saved MCP servers can be edited and removed, and remote servers can send request headers.
+- Antigravity subagent runs appear as cards with live status.
