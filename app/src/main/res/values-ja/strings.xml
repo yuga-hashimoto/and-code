@@ -1544,4 +1544,10 @@
     <plurals name="subagent_tools_count">
         <item quantity="other">ツール %1$d 件</item>
     </plurals>
+    <string name="install_details_show">詳細を表示</string>
+    <string name="install_details_hide">詳細を非表示</string>
+    <string name="install_details_package">パッケージ %1$d / %2$d</string>
+    <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
+    <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
+    <string name="install_details_no_log">ログ出力はまだありません</string>
 </resources>

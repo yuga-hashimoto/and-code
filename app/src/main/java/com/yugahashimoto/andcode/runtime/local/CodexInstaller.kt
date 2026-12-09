@@ -56,6 +56,7 @@ object CodexInstaller {
         accessCoordinator: LocalRuntimeAccessCoordinator,
         httpClient: OkHttpClient = OkHttpClient(),
         releaseClient: CodexReleaseClient = CodexReleaseClient(httpClient),
+        onBytes: (done: Long, total: Long?) -> Unit = { _, _ -> },
     ): String =
         withContext(Dispatchers.IO) {
             val targetTriple = requireNotNull(TARGET_TRIPLE_BY_ABI[abi]) { "Unsupported Android ABI for Codex: $abi" }
@@ -70,7 +71,7 @@ object CodexInstaller {
                 // Alpine rootfs holds (ClaudeCodeInstaller's package install, LocalRuntimeInstaller's
                 // environment activation) so a concurrent base-runtime update cannot swap or remove
                 // `environment/rootfs` out from under this extraction.
-                downloadTo(httpClient, release.tarballUrl, downloadFile)
+                downloadTo(httpClient, release.tarballUrl, downloadFile, onBytes)
                 verifySha512(downloadFile, release.integrity)
 
                 accessCoordinator.write {
@@ -93,13 +94,32 @@ object CodexInstaller {
         httpClient: OkHttpClient,
         url: String,
         destination: File,
+        onBytes: (Long, Long?) -> Unit,
     ) {
         val request = Request.Builder().url(url).header("User-Agent", "AndCode").get().build()
         httpClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Codex download failed with HTTP ${response.code}" }
             val body = checkNotNull(response.body) { "Codex download response had no body" }
-            body.byteStream().use { input ->
-                FileOutputStream(destination).use { output -> input.copyTo(output) }
+            val total = body.contentLength().takeIf { it > 0L }
+            FileOutputStream(destination).use { output -> copyReporting(body.byteStream(), output, total, onBytes) }
+        }
+    }
+
+    private fun copyReporting(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        total: Long?,
+        onBytes: (Long, Long?) -> Unit,
+    ) {
+        val buffer = ByteArray(64 * 1024)
+        var done = 0L
+        input.use {
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                done += count
+                onBytes(done, total)
             }
         }
     }
@@ -140,34 +160,57 @@ object CodexInstaller {
         val prefix = "package/vendor/$targetTriple/bin/"
         val pending = names.toMutableSet()
         binDir.mkdirs()
+        val canonicalBinDir = binDir.canonicalFile
+        val canonicalBinDirPrefix = canonicalBinDir.canonicalPath + File.separator
         GzipCompressorInputStream(BufferedInputStream(tarball.inputStream())).use { gzip ->
             TarArchiveInputStream(gzip).use { tar ->
                 var entry = tar.nextEntry
                 while (entry != null && pending.isNotEmpty()) {
-                    val name = entry.name.removePrefix(prefix)
-                    if (entry.isFile && entry.name.startsWith(prefix) && name in pending) {
-                        val destination = File(binDir, name)
-                        val temporary = File(binDir, "$name.download")
-                        try {
-                            FileOutputStream(temporary).use { output ->
-                                tar.copyTo(output)
-                                output.fd.sync()
-                            }
-                            Files.move(
-                                temporary.toPath(),
-                                destination.toPath(),
-                                StandardCopyOption.ATOMIC_MOVE,
-                                StandardCopyOption.REPLACE_EXISTING,
-                            )
-                        } finally {
-                            temporary.delete()
+                    val entryName = entry.name
+                    val matchedName =
+                        if (entry.isFile && entryName.startsWith(prefix)) {
+                            pending.firstOrNull { it == entryName.removePrefix(prefix) }
+                        } else {
+                            null
                         }
-                        pending -= name
+                    if (matchedName != null) {
+                        extractSingleBinary(tar, canonicalBinDir, canonicalBinDirPrefix, matchedName)
+                        pending -= matchedName
                     }
                     entry = tar.nextEntry
                 }
             }
         }
         check(pending.isEmpty()) { "Codex tarball does not contain ${pending.joinToString { "$prefix$it" }}" }
+    }
+
+    private fun extractSingleBinary(
+        tar: TarArchiveInputStream,
+        canonicalBinDir: File,
+        canonicalBinDirPrefix: String,
+        binaryName: String,
+    ) {
+        val destination = File(canonicalBinDir, binaryName).canonicalFile
+        val temporary = File(canonicalBinDir, "$binaryName.download").canonicalFile
+        require(
+            destination.canonicalPath.startsWith(canonicalBinDirPrefix) &&
+                temporary.canonicalPath.startsWith(canonicalBinDirPrefix),
+        ) {
+            "Refusing to extract binary outside $canonicalBinDir: $binaryName"
+        }
+        try {
+            FileOutputStream(temporary).use { output ->
+                tar.copyTo(output)
+                output.fd.sync()
+            }
+            Files.move(
+                temporary.toPath(),
+                destination.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            temporary.delete()
+        }
     }
 }

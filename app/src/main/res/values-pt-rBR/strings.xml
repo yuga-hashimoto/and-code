@@ -1560,4 +1560,10 @@
         <item quantity="one">%1$d ferramenta</item>
         <item quantity="other">%1$d ferramentas</item>
     </plurals>
+    <string name="install_details_show">Mostrar detalhes</string>
+    <string name="install_details_hide">Ocultar detalhes</string>
+    <string name="install_details_package">Pacote %1$d / %2$d</string>
+    <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
+    <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
+    <string name="install_details_no_log">Ainda sem saída de log</string>
 </resources>

@@ -138,15 +138,23 @@ class CodexRuntime(
     suspend fun install(abi: String): String {
         val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
         cachedVersion = null
+        // Install and update from the Codex card run here rather than through LocalRuntimeInstaller,
+        // so this path starts and ends the shared details panel itself.
+        InstallDetailsTracker.clear()
         val installedVersion =
-            runCatching {
-                CodexInstaller.install(
-                    rootfs = runtime.rootfs,
-                    abi = abi,
-                    runtimeDirectory = runtimeDirectory,
-                    accessCoordinator = accessCoordinator,
-                )
-            }.getOrElse { throw IllegalStateException(messages.installFailed, it) }
+            try {
+                runCatching {
+                    CodexInstaller.install(
+                        rootfs = runtime.rootfs,
+                        abi = abi,
+                        runtimeDirectory = runtimeDirectory,
+                        accessCoordinator = accessCoordinator,
+                        onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
+                    )
+                }.getOrElse { throw IllegalStateException(messages.installFailed, it) }
+            } finally {
+                InstallDetailsTracker.clear()
+            }
         // A re-install replaces the binaries under a running app-server, which keeps the old release
         // in memory until stopped; without this a retried install would report the new version while
         // every chat kept talking to the previous one. On a first install there is no server and
