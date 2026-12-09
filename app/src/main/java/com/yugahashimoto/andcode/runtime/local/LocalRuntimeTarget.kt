@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Suppress("TooManyFunctions") // A runtime target implements one method per RuntimeTarget call.
 class LocalRuntimeTarget(
     private val runtimeManager: LocalRuntimeManager,
     private val backend: LocalOpenCodeBackend = LocalOpenCodeBackend(runtimeManager),
