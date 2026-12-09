@@ -216,7 +216,7 @@ class SettingsViewModelCustomProviderTest {
             assertEquals(listOf(PROVIDER_ID), f.customProviders.definitions().map { it.id })
         }
 
-    private class Fixture(
+    private data class Fixture(
         val credentials: LocalProviderCredentialStore,
         val customProviders: CustomProviderStore,
         val viewModel: SettingsViewModel,

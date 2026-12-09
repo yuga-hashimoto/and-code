@@ -92,6 +92,7 @@ class CustomProviderStore(
         (loadSyncedIds() - currentIds).forEach(providers::remove)
         current.forEach { definition ->
             val configured = definition.toProviderConfig()
+            val configuredModels = (configured["models"] as? JsonObject).orEmpty()
             val existingModels = (providers[definition.id] as? JsonObject)?.get("models") as? JsonObject
             val currentModelIds = definition.models.toSet()
             val removedModelIds = previousSyncedModels[definition.id].orEmpty() - currentModelIds
@@ -102,7 +103,7 @@ class CustomProviderStore(
             providers[definition.id] =
                 JsonObject(
                     configured +
-                        ("models" to JsonObject(configured["models"]!!.jsonObject + preservedExistingModels)),
+                        ("models" to JsonObject(configuredModels + preservedExistingModels)),
                 )
             nextSyncedModels[definition.id] = currentModelIds
         }
