@@ -38,6 +38,9 @@ class AcpRpcException(
  * Outbound requests are serialized through [writeLock] and correlated by monotonic request id.
  * Inbound stdout lines are read on [Dispatchers.IO] by [startReader], completing pending calls,
  * dispatching `session/update` notifications, and forwarding `session/request_permission` prompts.
+ *
+ * Stop the client with [close], which also closes the input. Cancelling the reader's job alone does
+ * not interrupt a `readLine()` that is waiting on a quiet agent.
  */
 class AcpStdioClient(
     private val output: OutputStream,

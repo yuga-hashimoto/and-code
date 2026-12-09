@@ -40,34 +40,16 @@ class AcpEventTranslator(
                 }
             val partEvent =
                 when (update) {
-                    is AcpSessionUpdate.AgentMessageChunk -> {
-                        turn.text.append(update.text)
-                        OpenCodeEvent.MessagePartUpdated(
-                            OpenCodePart(
-                                id = "${turn.messageId}:text",
-                                sessionId = update.sessionId,
-                                messageId = turn.messageId,
-                                type = "text",
-                                text = turn.text.toString(),
-                            ),
-                        )
-                    }
+                    is AcpSessionUpdate.AgentMessageChunk ->
+                        chunkPartEvent(turn, turn.text, update.sessionId, update.text)
 
-                    is AcpSessionUpdate.AgentThoughtChunk -> {
-                        turn.reasoning.append(update.text)
-                        OpenCodeEvent.MessagePartUpdated(
-                            OpenCodePart(
-                                id = "${turn.messageId}:reasoning",
-                                sessionId = update.sessionId,
-                                messageId = turn.messageId,
-                                type = "reasoning",
-                                text = turn.reasoning.toString(),
-                            ),
-                        )
-                    }
+                    is AcpSessionUpdate.AgentThoughtChunk ->
+                        chunkPartEvent(turn, turn.reasoning, update.sessionId, update.text)
 
                     is AcpSessionUpdate.ToolCall -> {
+                        turn.lastPart = null
                         turn.toolTitles[update.toolCallId] = update.title
+                        turn.toolStatuses[update.toolCallId] = update.status
                         toolPartEvent(
                             sessionId = update.sessionId,
                             messageId = turn.messageId,
@@ -78,14 +60,19 @@ class AcpEventTranslator(
                     }
 
                     is AcpSessionUpdate.ToolCallUpdate -> {
+                        turn.lastPart = null
                         val title = update.title ?: turn.toolTitles[update.toolCallId].orEmpty()
                         if (update.title != null) turn.toolTitles[update.toolCallId] = update.title
+                        // An update may omit the status (a title-only change): keep the last one,
+                        // so a finished tool does not go back to running.
+                        val status = update.status ?: turn.toolStatuses[update.toolCallId] ?: "in_progress"
+                        turn.toolStatuses[update.toolCallId] = status
                         toolPartEvent(
                             sessionId = update.sessionId,
                             messageId = turn.messageId,
                             toolCallId = update.toolCallId,
                             title = title,
-                            acpStatus = update.status ?: "in_progress",
+                            acpStatus = status,
                         )
                     }
 
@@ -104,7 +91,8 @@ class AcpEventTranslator(
         val toolCall = params["toolCall"] as? JsonObject
         val title = (toolCall?.get("title") as? JsonPrimitive)?.contentOrNull ?: "Tool permission"
         val kind = (toolCall?.get("kind") as? JsonPrimitive)?.contentOrNull ?: "tool"
-        val key = requestId.content
+        // Keep numeric 1 and string "1" apart: both may be pending at once.
+        val key = if (requestId.isString) "s:${requestId.content}" else requestId.content
         synchronized(lock) {
             permissionIds[key] = requestId
         }
@@ -129,6 +117,35 @@ class AcpEventTranslator(
             turns.remove(sessionId)
         }
         return listOf(OpenCodeEvent.SessionIdle(sessionId))
+    }
+
+    /**
+     * Appends [chunk] to the current text or reasoning part. Once another part (a tool call, or the
+     * other of text and reasoning) came in between, a new part starts, so the chat keeps the order:
+     * text, then the tool, then the text after it.
+     */
+    private fun chunkPartEvent(
+        turn: TurnBuffer,
+        stream: ChunkStream,
+        sessionId: String,
+        chunk: String,
+    ): OpenCodeEvent.MessagePartUpdated {
+        if (turn.lastPart !== stream && stream.builder.isNotEmpty()) {
+            stream.segment++
+            stream.builder.clear()
+        }
+        turn.lastPart = stream
+        stream.builder.append(chunk)
+        val suffix = if (stream.segment == 0) "" else ":${stream.segment}"
+        return OpenCodeEvent.MessagePartUpdated(
+            OpenCodePart(
+                id = "${turn.messageId}:${stream.type}$suffix",
+                sessionId = sessionId,
+                messageId = turn.messageId,
+                type = stream.type,
+                text = stream.builder.toString(),
+            ),
+        )
     }
 
     private fun assistantMessageEvent(
@@ -166,10 +183,20 @@ class AcpEventTranslator(
             else -> "pending"
         }
 
+    private class ChunkStream(
+        val type: String,
+    ) {
+        val builder = StringBuilder()
+        var segment = 0
+    }
+
     private class TurnBuffer(
         val messageId: String,
-        val text: StringBuilder = StringBuilder(),
-        val reasoning: StringBuilder = StringBuilder(),
+        val text: ChunkStream = ChunkStream("text"),
+        val reasoning: ChunkStream = ChunkStream("reasoning"),
         val toolTitles: MutableMap<String, String> = mutableMapOf(),
+        val toolStatuses: MutableMap<String, String> = mutableMapOf(),
+        /** The text or reasoning stream that got the last update; null after a tool update. */
+        var lastPart: ChunkStream? = null,
     )
 }

@@ -119,6 +119,9 @@ class AcpStdioClientTest {
                 onSessionUpdate = { error("callback boom") },
                 onReaderFailure = { failureCount++ },
             )
+        // The client must not send initialize until the -32601 reply is read, or the server below
+        // could read the initialize request first.
+        val errorReplyChecked = CompletableDeferred<Unit>()
 
         runBlocking {
             val readerJob = client.startReader(this, serverToClientIn)
@@ -134,6 +137,7 @@ class AcpStdioClientTest {
                     val errReply = json.parseToJsonElement(serverReader.readLine()).jsonObject
                     assertEquals("7", errReply["id"]?.jsonPrimitive?.content)
                     assertEquals("-32601", errReply["error"]!!.jsonObject["code"]?.jsonPrimitive?.content)
+                    errorReplyChecked.complete(Unit)
 
                     val boomUpdate =
                         """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
@@ -144,6 +148,7 @@ class AcpStdioClientTest {
                     send("""{"jsonrpc":"2.0","id":${initReq["id"]},"result":{"protocolVersion":1}}""")
                 }
             try {
+                withTimeout(3_000L) { errorReplyChecked.await() }
                 val init = withTimeout(3_000L) { client.initialize("1.2.43") }
                 assertEquals(1, init.protocolVersion)
                 assertEquals(1, failureCount)

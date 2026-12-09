@@ -95,4 +95,50 @@ class AcpEventTranslatorTest {
         val badParams = json.parseToJsonElement("""{"sessionId":{"nested":true}}""").jsonObject
         assertNull(translator.translatePermissionRequest(JsonPrimitive(2L), badParams))
     }
+
+    @Test
+    fun `text after a tool call starts a new part so the order is kept`() {
+        val translator = AcpEventTranslator(idGenerator = { "m1" })
+        translator.beginTurn("s1")
+
+        val before = translator.translateUpdate(AcpSessionUpdate.AgentMessageChunk("s1", "Let me look. "))
+        translator.translateUpdate(AcpSessionUpdate.ToolCall("s1", "t1", "Read", "in_progress"))
+        val after = translator.translateUpdate(AcpSessionUpdate.AgentMessageChunk("s1", "Done."))
+        val afterMore = translator.translateUpdate(AcpSessionUpdate.AgentMessageChunk("s1", " All good."))
+
+        assertEquals("m1:text", (before.single() as OpenCodeEvent.MessagePartUpdated).part.id)
+        val afterPart = (after.single() as OpenCodeEvent.MessagePartUpdated).part
+        assertEquals("m1:text:1", afterPart.id)
+        assertEquals("Done.", afterPart.text)
+        assertEquals("Done. All good.", (afterMore.single() as OpenCodeEvent.MessagePartUpdated).part.text)
+    }
+
+    @Test
+    fun `a tool update without a status keeps the last status`() {
+        val translator = AcpEventTranslator(idGenerator = { "m1" })
+        translator.beginTurn("s1")
+        translator.translateUpdate(AcpSessionUpdate.ToolCall("s1", "t1", "Read", "in_progress"))
+        translator.translateUpdate(AcpSessionUpdate.ToolCallUpdate("s1", "t1", status = "completed"))
+
+        val renamed =
+            translator.translateUpdate(
+                AcpSessionUpdate.ToolCallUpdate("s1", "t1", status = null, title = "Read README.md"),
+            ).single() as OpenCodeEvent.MessagePartUpdated
+
+        assertEquals("Read README.md", renamed.part.tool)
+        assertEquals("completed", renamed.part.state?.get("status")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `numeric and string permission ids with the same text stay apart`() {
+        val translator = AcpEventTranslator()
+        val params = json.parseToJsonElement("""{"sessionId":"s1"}""").jsonObject
+
+        val numeric = translator.translatePermissionRequest(JsonPrimitive(1L), params)!!.request.id
+        val string = translator.translatePermissionRequest(JsonPrimitive("1"), params)!!.request.id
+
+        assertTrue(numeric != string)
+        assertEquals(JsonPrimitive(1L), translator.takePermissionRequestId(numeric))
+        assertEquals(JsonPrimitive("1"), translator.takePermissionRequestId(string))
+    }
 }
