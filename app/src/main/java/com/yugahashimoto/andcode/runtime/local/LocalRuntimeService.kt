@@ -446,8 +446,7 @@ class LocalRuntimeService : Service() {
             LocalRuntimeServiceCommand.Restart -> {
                 autoRestartEnabled = true
                 launchOperation {
-                    manager.stop()
-                    manager.start()
+                    manager.restart()
                 }
             }
             LocalRuntimeServiceCommand.Restore -> {

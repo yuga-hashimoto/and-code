@@ -2,16 +2,21 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.Executors
 
 class LocalRuntimeManagerTest {
     @get:Rule
@@ -287,9 +292,121 @@ class LocalRuntimeManagerTest {
             assertEquals("photo", storage.resolve("photo.jpg").readText())
         }
 
+    @Test
+    fun `restart stops the runtime before starting it again`() =
+        runBlocking {
+            val events = mutableListOf<String>()
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata = metadata
+
+                            override suspend fun stop() {
+                                events += "stop"
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready {
+                                events += "start"
+                                return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+                            }
+                        },
+                )
+
+            val result = manager.restart()
+
+            assertTrue(result.isSuccess)
+            assertEquals(listOf("stop", "start"), events)
+            assertEquals(LocalRuntimeStatus.Ready(V2_TEST_VERSION, 4097), result.getOrNull())
+        }
+
+    @Test
+    fun `restart returns failure and marks runtime broken when stop fails`() =
+        runBlocking {
+            var startCalls = 0
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata? = null
+
+                            override suspend fun stop() {
+                                error("stop boom")
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready {
+                                startCalls++
+                                error("should not start")
+                            }
+                        },
+                )
+
+            val result = manager.restart()
+
+            assertTrue(result.isFailure)
+            assertEquals(0, startCalls)
+            assertEquals(LocalRuntimeStatus.Broken("stop boom"), manager.state.value)
+        }
+
+    @Test
+    fun `restart runs on IO dispatcher and rethrows cancellation without marking broken`() =
+        runBlocking {
+            val callerThreadName = "test-caller-thread"
+            val executor =
+                Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, callerThreadName)
+                }
+            val callerDispatcher = executor.asCoroutineDispatcher()
+            val observedThreads = mutableListOf<String>()
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata = metadata
+
+                            override suspend fun stop() {
+                                observedThreads += Thread.currentThread().name
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready {
+                                observedThreads += Thread.currentThread().name
+                                throw CancellationException("cancelled")
+                            }
+                        },
+                )
+
+            try {
+                val cancelled =
+                    runCatching {
+                        withContext(callerDispatcher) {
+                            manager.restart()
+                        }
+                    }.exceptionOrNull()
+
+                assertTrue(cancelled is CancellationException)
+                assertEquals(2, observedThreads.size)
+                observedThreads.forEach { threadName -> assertNotEquals(callerThreadName, threadName) }
+                assertFalse(manager.state.value is LocalRuntimeStatus.Broken)
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+
     private fun createRuntimeFiles() {
         val binary = temporaryFolder.root.resolve("environment/rootfs/usr/local/bin/opencode")
         binary.parentFile.mkdirs()
         binary.writeText("binary")
+    }
+
+    private companion object {
+        const val V2_TEST_VERSION = "2.4.6"
     }
 }

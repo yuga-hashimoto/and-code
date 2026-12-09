@@ -53,6 +53,7 @@ class LocalRuntimeTarget(
     private val files: ClaudeWorkspaceFiles? = null,
     private val allowPassiveAutoStart: () -> Boolean = { false },
     private val onDemandStart: (suspend (explicitUserAction: Boolean) -> Result<LocalRuntimeStatus.Ready>)? = null,
+    private val onAfterLocalRestart: () -> Unit = {},
 ) : RuntimeTarget {
     override val id: String = LocalAgent.OPEN_CODE.targetId
     override val displayName: String = "OpenCode"
@@ -61,9 +62,10 @@ class LocalRuntimeTarget(
     override val kind: BackendKind = BackendKind.LOCAL
 
     /**
-     * The local runtime is pinned to a V1 OpenCode build, so this stays `true` in practice. It still
-     * reads the detected protocol, so a V2 server behind the local port gets the same gating as a
-     * remote one. [LocalOpenCodeBackend.protocol] is null until the runtime is installed.
+     * Reads the detected protocol so a V2 server behind the local port hides raw HTTP config
+     * editing and MCP OAuth just like a remote V2 target. Custom providers remain available on
+     * local V2 because [CustomProviderStore] syncs them into `opencode.json` on restart.
+     * [LocalOpenCodeBackend.protocol] is null until the runtime is installed.
      */
     override val capabilities: RuntimeCapabilities
         get() =
@@ -75,6 +77,7 @@ class LocalRuntimeTarget(
                 forkSessions = true,
                 diffCapable = true,
                 configEditing = backend.protocol != OpenCodeProtocol.V2,
+                customProviders = true,
                 mcpOAuth = backend.protocol != OpenCodeProtocol.V2,
                 fileEditing = files != null,
             )
@@ -120,6 +123,12 @@ class LocalRuntimeTarget(
             }
             started
         }
+
+    override suspend fun applyLocalConfigChange() {
+        runtimeManager.restart().getOrThrow()
+        backend.invalidate()
+        onAfterLocalRestart()
+    }
 
     override suspend fun connect(): Result<OpenCodeHealth> {
         ensureReady(explicitUserAction = false)
