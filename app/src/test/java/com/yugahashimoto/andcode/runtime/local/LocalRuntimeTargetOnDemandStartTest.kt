@@ -8,6 +8,7 @@ import com.yugahashimoto.andcode.runtime.remote.RemoteOpenCodeBackend
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +28,10 @@ class LocalRuntimeTargetOnDemandStartTest {
     @Before
     fun setUp() {
         server = MockWebServer()
+        // A request with no queued response answers 503 at once. Without this, the passive paths
+        // (health, listSessions) that reach the server waited out the client's 120 s read timeout
+        // on every call, about 6 minutes for this class (#590). Queued responses still come first.
+        server.dispatcher = QueueDispatcher().apply { setFailFast(MockResponse().setResponseCode(503)) }
         server.start()
     }
 
