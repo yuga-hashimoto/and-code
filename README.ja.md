@@ -299,6 +299,7 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 
 ## 法的情報・第三者ソフトウェア
 
+- **提携関係はありません。** AndCodeは独立したプロジェクトであり、OpenCode、Anthropic、Google、OpenAIと提携しておらず、これらの企業による承認、後援、公式サポートも受けていません。
 - **公式CLIは端末内で実行されます。** OpenCode、Claude Code、Google Antigravity、OpenAI Codexは各プロジェクトの公式配布チャネルから取得した無改変のバイナリであり、この端末のPRoot Linux環境内（OpenCodeについては利用者自身のPC/Mac/Linux上）で実行されます。AndCodeはこれらのエージェントロジックをフォーク・改変・再実装していません。
 - **アカウントやAPI設定は利用者自身が用意します。** AndCodeはClaude、Antigravity、Codex、OpenCode用モデル、GitHubへのアクセスを販売・提供しません。利用者自身のアカウントまたはプロバイダー設定で認証し、各サービスの最新の利用規約が適用されます。
 - **AndCode独自サーバーへプロンプトやトークンを中継しません。** プロンプト、ファイル、OAuthトークンが経由するAndCode独自バックエンドは存在しません。リクエストは端末上のCLI（またはPC上のOpenCodeサーバー）から、利用者が設定したプロバイダーへ直接送信されます。詳細は[docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md)を参照してください。
