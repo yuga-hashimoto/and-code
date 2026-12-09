@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Suppress("TooManyFunctions") // A runtime target implements one method per RuntimeTarget call.
 class LocalRuntimeTarget(
@@ -347,6 +348,22 @@ class LocalRuntimeTarget(
     ) {
         val hostFiles = files ?: return super.writeFile(directory, path, content, expectedContent)
         withContext(Dispatchers.IO) { hostFiles.write(directory, path, content, expectedContent) }
+    }
+
+    override suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? {
+        val hostFiles = files ?: return null
+        return withContext(Dispatchers.IO) { hostFiles.localFile(directory, path) }
+    }
+
+    override suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) {
+        val hostFiles = files ?: return super.deleteFile(directory, path)
+        withContext(Dispatchers.IO) { hostFiles.delete(directory, path) }
     }
 
     override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> {

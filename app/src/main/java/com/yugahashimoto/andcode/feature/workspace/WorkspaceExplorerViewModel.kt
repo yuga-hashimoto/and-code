@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class WorkspaceExplorerUiState(
     val workspace: WorkspaceRef,
@@ -32,14 +33,23 @@ data class WorkspaceExplorerUiState(
     val isSearching: Boolean = false,
     val isLoadingChanges: Boolean = false,
     val error: String? = null,
+    /** True when files are on this device, so they can be shared, saved to the phone or deleted. */
+    val fileActions: Boolean = false,
 )
 
 class WorkspaceExplorerViewModel(
     private val backend: OpenCodeBackend,
     workspace: WorkspaceRef,
+    fileActions: Boolean = false,
 ) : ViewModel() {
     private val mutableState =
-        MutableStateFlow(WorkspaceExplorerUiState(workspace = workspace, currentPath = WorkspaceFolders.normalize(workspace.path)))
+        MutableStateFlow(
+            WorkspaceExplorerUiState(
+                workspace = workspace,
+                currentPath = WorkspaceFolders.normalize(workspace.path),
+                fileActions = fileActions,
+            ),
+        )
     val state: StateFlow<WorkspaceExplorerUiState> = mutableState.asStateFlow()
 
     init {
@@ -62,6 +72,24 @@ class WorkspaceExplorerViewModel(
         val parent = WorkspaceFolders.parentOf(path)
         if (parent == path) return
         loadDirectory(parent)
+    }
+
+    /**
+     * The file behind [node] in the folder being browsed, as a file on this device, or null when the
+     * backend cannot give one. [node]'s path is relative to [WorkspaceExplorerUiState.currentPath].
+     */
+    suspend fun localFile(node: OpenCodeFileNode): File? =
+        runCatching { backend.localFile(mutableState.value.currentPath, node.path) }.getOrNull()
+
+    fun delete(node: OpenCodeFileNode) {
+        val path = mutableState.value.currentPath
+        viewModelScope.launch {
+            runCatching { backend.deleteFile(path, node.path) }
+                .onSuccess { if (mutableState.value.currentPath == path) loadDirectory(path) }
+                .onFailure { error ->
+                    mutableState.update { it.copy(error = error.safeMessage("Could not delete ${node.name}")) }
+                }
+        }
     }
 
     fun search(query: String) {

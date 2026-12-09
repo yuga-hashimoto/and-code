@@ -1573,6 +1573,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
     <string name="install_details_no_log">Ainda sem saída de log</string>
+    <string name="file_actions">Ações do arquivo</string>
+    <string name="file_action_share">Compartilhar</string>
+    <string name="file_action_save">Salvar no dispositivo</string>
+    <string name="file_delete_title">Excluir %1$s?</string>
+    <string name="file_delete_message">O arquivo é removido desta pasta. Não é possível desfazer.</string>
+    <string name="file_saved">Arquivo salvo</string>
+    <string name="file_save_failed">Não foi possível salvar o arquivo</string>
+    <string name="file_share_failed">Não foi possível compartilhar o arquivo</string>
+    <string name="file_unavailable">Este arquivo não pode ser compartilhado nem salvo</string>
     <string name="agent_remove_button">Remover %1$s</string>
     <string name="agent_removing">Removendo %1$s…</string>
     <string name="agent_remove_title">Remover %1$s?</string>

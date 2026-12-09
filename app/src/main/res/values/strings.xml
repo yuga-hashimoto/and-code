@@ -1578,6 +1578,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
     <string name="install_details_no_log">No log output yet</string>
+    <string name="file_actions">File actions</string>
+    <string name="file_action_share">Share</string>
+    <string name="file_action_save">Save to device</string>
+    <string name="file_delete_title">Delete %1$s?</string>
+    <string name="file_delete_message">The file is removed from this folder. This can\'t be undone.</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_save_failed">Could not save the file</string>
+    <string name="file_share_failed">Could not share the file</string>
+    <string name="file_unavailable">This file can\'t be shared or saved</string>
     <string name="agent_remove_button">Remove %1$s</string>
     <string name="agent_removing">Removing %1$s…</string>
     <string name="agent_remove_title">Remove %1$s?</string>

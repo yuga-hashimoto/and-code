@@ -31,6 +31,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -104,6 +106,36 @@ class WorkspaceExplorerViewModelTest {
             assertFalse(viewModel.state.value.isSearching)
         }
 
+    @Test
+    fun `deleting a file removes it in the folder being browsed and lists the folder again`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = WorkspaceExplorerViewModel(backend, workspace(), fileActions = true)
+            advanceUntilIdle()
+
+            viewModel.delete(backend.rootFiles.first { it.name == "README.md" })
+            advanceUntilIdle()
+
+            assertEquals(listOf("/repo" to "README.md"), backend.deleted)
+            assertEquals(listOf("src"), viewModel.state.value.files.map { it.name })
+            assertNull(viewModel.state.value.error)
+            assertTrue(viewModel.state.value.fileActions)
+        }
+
+    @Test
+    fun `a refused delete keeps the file and shows why`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend().apply { deleteError = IllegalStateException("Cannot delete README.md") }
+            val viewModel = WorkspaceExplorerViewModel(backend, workspace())
+            advanceUntilIdle()
+
+            viewModel.delete(backend.rootFiles.first { it.name == "README.md" })
+            advanceUntilIdle()
+
+            assertEquals("Cannot delete README.md", viewModel.state.value.error)
+            assertEquals(listOf("src", "README.md"), viewModel.state.value.files.map { it.name })
+        }
+
     private fun workspace() = WorkspaceRef("/repo", "repo", "/repo")
 
     private class FakeBackend : OpenCodeBackend {
@@ -116,6 +148,17 @@ class WorkspaceExplorerViewModelTest {
                 OpenCodeFileNode("README.md", "README.md", "/repo/README.md", "file"),
                 OpenCodeFileNode("src", "src/", "/repo/src", "directory"),
             )
+
+        val deleted = mutableListOf<Pair<String, String>>()
+        var deleteError: Throwable? = null
+
+        override suspend fun deleteFile(
+            directory: String,
+            path: String,
+        ) {
+            deleteError?.let { throw it }
+            deleted += directory to path
+        }
 
         override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "1.18.3")
 
@@ -137,7 +180,7 @@ class WorkspaceExplorerViewModelTest {
             path: String,
         ): List<OpenCodeFileNode> =
             when (directory) {
-                "/repo" -> rootFiles
+                "/repo" -> rootFiles.filterNot { node -> deleted.any { it.second == node.path } }
                 "/repo/src" -> listOf(OpenCodeFileNode("Main.kt", "Main.kt", "/repo/src/Main.kt", "file"))
                 else -> emptyList()
             }

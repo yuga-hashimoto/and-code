@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.UUID
 
-class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarget {
+class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarget, DeviceWorkspaceFileActions {
     override val id = LocalAgent.ANTIGRAVITY.targetId
 
     // Every other on-device agent is named after the agent alone ("OpenCode", "Claude Code"), so the
@@ -53,6 +53,8 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
             rootfsHostDir = File(runtime.runtimeDirectory, "environment/rootfs"),
             deviceStorage = DeviceStorage::mounts,
         )
+
+    override val deviceFiles: ClaudeWorkspaceFiles get() = files
     private val titleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val auth get() = runtime.auth()
 
