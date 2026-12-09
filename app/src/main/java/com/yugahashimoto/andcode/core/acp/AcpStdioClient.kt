@@ -19,7 +19,6 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import java.io.BufferedReader
 import java.io.EOFException
-import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -66,18 +65,18 @@ class AcpStdioClient(
         return scope.launch(Dispatchers.IO) {
             var exitCause: Throwable = EOFException("ACP agent stdout closed")
             try {
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
-                    while (isActive && !closed.get()) {
-                        val line = reader.readLine() ?: break
-                        dispatchLineSafely(scope, line)
+                runCatching {
+                    BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+                        while (isActive && !closed.get()) {
+                            val line = reader.readLine() ?: break
+                            dispatchLineSafely(scope, line)
+                        }
                     }
+                }.onFailure { error ->
+                    exitCause = error
+                    if (error is CancellationException) throw error
+                    if (!closed.get()) onReaderFailure(error)
                 }
-            } catch (cancel: CancellationException) {
-                exitCause = cancel
-                throw cancel
-            } catch (error: IOException) {
-                exitCause = error
-                if (!closed.get()) onReaderFailure(error)
             } finally {
                 close(exitCause)
             }
