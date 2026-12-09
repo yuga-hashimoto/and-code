@@ -160,8 +160,7 @@ class AgentMcpConfig(
             else -> emptyList()
         }
 
-    private fun JSONObject?.toStringMap(): Map<String, String> =
-        this?.keys()?.asSequence()?.associateWith { optString(it) }.orEmpty()
+    private fun JSONObject?.toStringMap(): Map<String, String> = this?.keys()?.asSequence()?.associateWith { optString(it) }.orEmpty()
 
     private fun configFiles(agent: String): List<File> = rootfsDirs().map { File(it, CONFIG_PATH.getValue(agent)) }
 
