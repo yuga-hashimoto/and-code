@@ -54,6 +54,7 @@ data class AntigravityControllerState(
     val version: String? = null,
     val install: AntigravityInstallStatus = AntigravityInstallStatus.Idle,
     val lastUpdate: AntigravityUpdateResult? = null,
+    val removal: AgentRemoval = AgentRemoval(),
     val auth: AntigravityAuthCoordinator.State = AntigravityAuthCoordinator.State.Idle,
     val permissionMode: AntigravityPermissionMode = AntigravityPermissionMode.DEFAULT,
 ) {
@@ -224,6 +225,36 @@ class AntigravityController(
         }
     }
 
+    /**
+     * Removes Antigravity from the device (#602): its runs and any sign-in in progress are stopped,
+     * then its Linux environment is deleted and the agent dropped from the record, so a later install
+     * of another agent does not bring it back. The sign-in lived in that environment, so it goes too.
+     */
+    fun uninstall() {
+        val current = mutableState.value
+        if (current.install is AntigravityInstallStatus.Installing || current.removal.removing) return
+        mutableState.value = current.copy(removal = AgentRemoval(removing = true))
+        scope.launch {
+            runtimeWork.withLease(UNINSTALL_LEASE_TAG) {
+                runCatching {
+                    target.runtime.abortAll()
+                    target.auth.cancel()
+                    installer.removeAgent(LocalAgent.ANTIGRAVITY)
+                }.onSuccess {
+                    target.auth.forgetSignIn()
+                    mutableState.value = AntigravityControllerState()
+                }.onFailure { error ->
+                    mutableState.value =
+                        mutableState.value.copy(removal = AgentRemoval(error = error.removalMessage("Could not remove Antigravity")))
+                }
+                target.runtime.invalidateVersion()
+                target.runtime.invalidateModels()
+                // Reconnecting is what marks the target unavailable, which hides Antigravity as a chat destination.
+                runCatching { target.connect() }
+            }
+        }
+    }
+
     /** [AntigravityAuthCoordinator.logout] blocks on the guest CLI, so this runs off the caller's thread. */
     fun logout() {
         scope.launch {
@@ -272,5 +303,6 @@ class AntigravityController(
     private companion object {
         const val INSTALL_LEASE_TAG = "antigravity-install"
         const val UPDATE_LEASE_TAG = "antigravity-update"
+        const val UNINSTALL_LEASE_TAG = "antigravity-uninstall"
     }
 }

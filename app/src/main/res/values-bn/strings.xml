@@ -1486,4 +1486,11 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/সে</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/সে</string>
     <string name="install_details_no_log">এখনও কোনো লগ আউটপুট নেই</string>
+    <string name="agent_remove_button">%1$s সরান</string>
+    <string name="agent_removing">%1$s সরানো হচ্ছে…</string>
+    <string name="agent_remove_title">%1$s সরাবেন?</string>
+    <string name="agent_remove_message_keeps_sign_in">%1$s এই ডিভাইস থেকে সরানো হবে। সাইন-ইন ও চ্যাট থেকে যাবে, তাই আবার ইনস্টল করলে যেখানে ছিলেন সেখান থেকে চালিয়ে যেতে পারবেন।</string>
+    <string name="agent_remove_message_antigravity">Antigravity ও এর Linux পরিবেশ এই ডিভাইস থেকে সরানো হবে, সাইন-ইনসহ। আপনার ওয়ার্কস্পেসের ফাইল থেকে যাবে।</string>
+    <string name="agent_remove_confirm">সরান</string>
+    <string name="agent_remove_failed">সরানো যায়নি: %1$s</string>
 </resources>

@@ -386,6 +386,8 @@ class WorkspaceViewModel(
 
     fun signOutClaude() = claudeCode?.signOut() ?: Unit
 
+    fun uninstallClaudeCode() = claudeCode?.uninstall() ?: Unit
+
     /** Re-reads whether Claude Code is installed, after an install this app did not run itself. */
     fun refreshClaudeCode() = claudeCode?.refresh() ?: Unit
 

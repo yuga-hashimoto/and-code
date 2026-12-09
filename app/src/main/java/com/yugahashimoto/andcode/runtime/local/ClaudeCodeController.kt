@@ -59,6 +59,7 @@ data class ClaudeCodeUiState(
     val version: String? = null,
     val install: ClaudeInstallStatus = ClaudeInstallStatus.Idle,
     val lastUpdate: ClaudeUpdateResult? = null,
+    val removal: AgentRemoval = AgentRemoval(),
     val auth: ClaudeAuthCoordinator.State = ClaudeAuthCoordinator.State.Idle,
     val signedInAccount: String? = null,
     val permissionMode: ClaudePermissionMode = ClaudePermissionMode.DEFAULT,
@@ -210,6 +211,31 @@ class ClaudeCodeController(
             }
     }
 
+    /**
+     * Removes Claude Code from the device (#602): its processes are stopped, the package removed and
+     * the agent dropped from the record, so a later install of another agent does not bring it back.
+     * The sign-in and the chats are kept.
+     */
+    fun uninstall() {
+        if (installJob?.isActive == true) return
+        mutableState.value = mutableState.value.copy(removal = AgentRemoval(removing = true))
+        installJob =
+            scope.launch(Dispatchers.IO) {
+                runtimeWork.withLease(UNINSTALL_LEASE_TAG) {
+                    runCatching { runtime.uninstall { installer.removeAgent(LocalAgent.CLAUDE_CODE) } }
+                        .onSuccess {
+                            mutableState.value =
+                                mutableState.value.copy(install = ClaudeInstallStatus.Idle, lastUpdate = null, removal = AgentRemoval())
+                        }
+                        .onFailure { error ->
+                            val message = error.removalMessage("Could not remove Claude Code")
+                            mutableState.value = mutableState.value.copy(removal = AgentRemoval(error = message))
+                        }
+                    runCatching { refreshBlocking() }
+                }
+            }
+    }
+
     fun setPermissionMode(
         mode: ClaudePermissionMode,
         sessionId: String? = null,
@@ -273,5 +299,6 @@ class ClaudeCodeController(
     private companion object {
         const val INSTALL_LEASE_TAG = "claude-install"
         const val UPDATE_LEASE_TAG = "claude-update"
+        const val UNINSTALL_LEASE_TAG = "claude-uninstall"
     }
 }
