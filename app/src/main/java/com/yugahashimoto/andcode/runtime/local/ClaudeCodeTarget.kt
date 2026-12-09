@@ -77,7 +77,7 @@ class ClaudeCodeTarget(
      * Claude Code's transcript folders on disk.
      */
     private val terminalImportEnabled: () -> Boolean = { false },
-) : RuntimeTarget {
+) : RuntimeTarget, DeviceWorkspaceFileActions {
     override val id = LocalAgent.CLAUDE_CODE.targetId
     override val displayName = "Claude Code"
     override val agent = LocalAgent.CLAUDE_CODE
@@ -271,6 +271,8 @@ class ClaudeCodeTarget(
             rootfsHostDir = File(runtime.runtimeDirectory, "environment/rootfs"),
             deviceStorage = DeviceStorage::mounts,
         )
+
+    override val deviceFiles: ClaudeWorkspaceFiles get() = files
 
     val auth: ClaudeAuthCoordinator get() = runtime.auth
 
@@ -715,16 +717,6 @@ class ClaudeCodeTarget(
         content: String,
         expectedContent: String?,
     ) = withContext(Dispatchers.IO) { files.write(directory, path, content, expectedContent) }
-
-    override suspend fun localFile(
-        directory: String,
-        path: String,
-    ): File? = withContext(Dispatchers.IO) { files.localFile(directory, path) }
-
-    override suspend fun deleteFile(
-        directory: String,
-        path: String,
-    ) = withContext(Dispatchers.IO) { files.delete(directory, path) }
 
     override suspend fun findFiles(
         directory: String,

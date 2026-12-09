@@ -52,7 +52,7 @@ import java.io.File
 class CodexTarget(
     private val runtime: CodexRuntime,
     private val messages: CodexMessages = CodexMessages.Default,
-) : RuntimeTarget {
+) : RuntimeTarget, DeviceWorkspaceFileActions {
     override val id = LocalAgent.CODEX.targetId
     override val displayName = "Codex"
     override val agent = LocalAgent.CODEX
@@ -96,6 +96,8 @@ class CodexTarget(
             workspaceHostDir = File(runtime.runtimeDirectory, "workspace"),
             rootfsHostDir = File(runtime.runtimeDirectory, "environment/rootfs"),
         )
+
+    override val deviceFiles: ClaudeWorkspaceFiles get() = files
 
     override suspend fun connect(): Result<OpenCodeHealth> =
         withContext(Dispatchers.IO) {
@@ -348,16 +350,6 @@ class CodexTarget(
         content: String,
         expectedContent: String?,
     ) = withContext(Dispatchers.IO) { files.write(directory, path, content, expectedContent) }
-
-    override suspend fun localFile(
-        directory: String,
-        path: String,
-    ): File? = withContext(Dispatchers.IO) { files.localFile(directory, path) }
-
-    override suspend fun deleteFile(
-        directory: String,
-        path: String,
-    ) = withContext(Dispatchers.IO) { files.delete(directory, path) }
 
     override suspend fun findFiles(
         directory: String,
