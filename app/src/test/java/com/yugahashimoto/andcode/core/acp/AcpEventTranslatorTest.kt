@@ -6,7 +6,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,25 +49,25 @@ class AcpEventTranslatorTest {
 
         val started =
             translator.translateUpdate(
-                AcpSessionUpdate.ToolCall("s1", "t1", "Read README.md", "in_progress", "read"),
+                AcpSessionUpdate.ToolCall("s1", "t1", TOOL_TITLE, "in_progress", "read"),
             ).single() as OpenCodeEvent.MessagePartUpdated
         assertEquals("tool", started.part.type)
-        assertEquals("Read README.md", started.part.tool)
-        assertEquals("running", started.part.state?.get("status")?.jsonPrimitive?.content)
+        assertEquals(TOOL_TITLE, started.part.tool)
+        assertEquals("running", started.part.state?.get(KEY_STATUS)?.jsonPrimitive?.content)
 
         val finished =
             translator.translateUpdate(
                 AcpSessionUpdate.ToolCallUpdate("s1", "t1", status = "completed", title = null),
             ).single() as OpenCodeEvent.MessagePartUpdated
-        assertEquals("Read README.md", finished.part.tool)
-        assertEquals("completed", finished.part.state?.get("status")?.jsonPrimitive?.content)
+        assertEquals(TOOL_TITLE, finished.part.tool)
+        assertEquals("completed", finished.part.state?.get(KEY_STATUS)?.jsonPrimitive?.content)
 
         val orphan =
             translator.translateUpdate(
                 AcpSessionUpdate.ToolCallUpdate("s1", "unknown-id", status = "failed", title = null),
             ).single() as OpenCodeEvent.MessagePartUpdated
         assertEquals("unknown-id", orphan.part.tool)
-        assertEquals("error", orphan.part.state?.get("status")?.jsonPrimitive?.content)
+        assertEquals("error", orphan.part.state?.get(KEY_STATUS)?.jsonPrimitive?.content)
 
         assertTrue(translator.translateUpdate(AcpSessionUpdate.ModeChanged("s1", "code")).isEmpty())
         assertTrue(translator.translateUpdate(AcpSessionUpdate.Unknown("s1", "future")).isEmpty())
@@ -82,9 +81,8 @@ class AcpEventTranslatorTest {
                 """{"sessionId":"s1","toolCall":{"title":"Run shell","kind":"execute"}}""",
             ).jsonObject
 
-        val event = translator.translatePermissionRequest(JsonPrimitive(42L), params)
-        assertNotNull(event)
-        assertEquals("42", event!!.request.id)
+        val event = requireNotNull(translator.translatePermissionRequest(JsonPrimitive(42L), params))
+        assertEquals("42", event.request.id)
         assertEquals("s1", event.request.sessionId)
         assertEquals("execute", event.request.permission)
         assertEquals(listOf("Run shell"), event.request.patterns)
@@ -94,5 +92,10 @@ class AcpEventTranslatorTest {
         assertNull(translator.translatePermissionRequest(JsonPrimitive(1L), null))
         val badParams = json.parseToJsonElement("""{"sessionId":{"nested":true}}""").jsonObject
         assertNull(translator.translatePermissionRequest(JsonPrimitive(2L), badParams))
+    }
+
+    private companion object {
+        private const val TOOL_TITLE = "Read README.md"
+        private const val KEY_STATUS = "status"
     }
 }

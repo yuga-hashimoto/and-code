@@ -166,7 +166,7 @@ class AcpEventTranslator(
             else -> "pending"
         }
 
-    private class TurnBuffer(
+    private data class TurnBuffer(
         val messageId: String,
         val text: StringBuilder = StringBuilder(),
         val reasoning: StringBuilder = StringBuilder(),

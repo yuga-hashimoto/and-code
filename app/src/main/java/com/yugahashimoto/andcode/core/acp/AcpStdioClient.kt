@@ -19,6 +19,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import java.io.BufferedReader
 import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -59,7 +60,7 @@ class AcpStdioClient(
         scope: CoroutineScope,
         input: InputStream,
     ): Job {
-        check(!closed.get()) { "ACP client is closed" }
+        check(!closed.get()) { CLOSED_MESSAGE }
         check(readerStarted.compareAndSet(false, true)) { "ACP reader already started" }
         activeInput.set(input)
         return scope.launch(Dispatchers.IO) {
@@ -74,7 +75,7 @@ class AcpStdioClient(
             } catch (cancel: CancellationException) {
                 exitCause = cancel
                 throw cancel
-            } catch (error: Throwable) {
+            } catch (error: IOException) {
                 exitCause = error
                 if (!closed.get()) onReaderFailure(error)
             } finally {
@@ -126,13 +127,13 @@ class AcpStdioClient(
     }
 
     private suspend fun sendRequest(encode: (Long) -> String): JsonElement? {
-        check(!closed.get()) { "ACP client is closed" }
+        check(!closed.get()) { CLOSED_MESSAGE }
         val id = nextId.getAndIncrement()
         val deferred = CompletableDeferred<JsonElement?>()
         pending[id] = deferred
         if (closed.get()) {
             pending.remove(id, deferred)
-            throw IllegalStateException("ACP client is closed", closeCause.get())
+            throw IllegalStateException(CLOSED_MESSAGE, closeCause.get())
         }
         try {
             writeLine(encode(id))
@@ -145,7 +146,7 @@ class AcpStdioClient(
     private suspend fun writeLine(line: String) {
         withContext(Dispatchers.IO) {
             writeLock.withLock {
-                check(!closed.get()) { "ACP client is closed" }
+                check(!closed.get()) { CLOSED_MESSAGE }
                 output.write(line.toByteArray(Charsets.UTF_8))
                 output.write(NEWLINE_BYTES)
                 output.flush()
@@ -157,11 +158,8 @@ class AcpStdioClient(
         scope: CoroutineScope,
         line: String,
     ) {
-        try {
-            handleLine(scope, line)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
+        runCatching { handleLine(scope, line) }.onFailure { error ->
+            if (error is CancellationException) throw error
             onReaderFailure(error)
         }
     }
@@ -234,6 +232,7 @@ class AcpStdioClient(
     }
 
     private companion object {
+        private const val CLOSED_MESSAGE = "ACP client is closed"
         private const val JSON_RPC_METHOD_NOT_FOUND = -32601
         private val NEWLINE_BYTES = "\n".toByteArray(Charsets.UTF_8)
     }

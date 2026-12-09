@@ -18,6 +18,7 @@ import java.io.EOFException
 import java.io.InputStreamReader
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 class AcpStdioClientTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -50,18 +51,18 @@ class AcpStdioClientTest {
                     }
 
                     val initReq = json.parseToJsonElement(serverReader.readLine()).jsonObject
-                    assertEquals("initialize", initReq["method"]?.jsonPrimitive?.content)
+                    assertEquals("initialize", initReq[KEY_METHOD]?.jsonPrimitive?.content)
                     val initResp =
                         """{"jsonrpc":"2.0","id":${initReq["id"]},""" +
                             """"result":{"protocolVersion":1,"agentInfo":{"name":"test-acp","version":"0.1"}}}"""
                     send(initResp)
 
                     val newReq = json.parseToJsonElement(serverReader.readLine()).jsonObject
-                    assertEquals("session/new", newReq["method"]?.jsonPrimitive?.content)
+                    assertEquals("session/new", newReq[KEY_METHOD]?.jsonPrimitive?.content)
                     send("""{"jsonrpc":"2.0","id":${newReq["id"]},"result":{"sessionId":"s-42"}}""")
 
                     val promptReq = json.parseToJsonElement(serverReader.readLine()).jsonObject
-                    assertEquals("session/prompt", promptReq["method"]?.jsonPrimitive?.content)
+                    assertEquals("session/prompt", promptReq[KEY_METHOD]?.jsonPrimitive?.content)
                     val updateMsg =
                         """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s-42",""" +
                             """"update":{"sessionUpdate":"agent_message_chunk",""" +
@@ -77,26 +78,26 @@ class AcpStdioClientTest {
                     send("""{"jsonrpc":"2.0","id":${promptReq["id"]},"result":{"stopReason":"end_turn"}}""")
 
                     val cancelNotif = json.parseToJsonElement(serverReader.readLine()).jsonObject
-                    assertEquals("session/cancel", cancelNotif["method"]?.jsonPrimitive?.content)
+                    assertEquals("session/cancel", cancelNotif[KEY_METHOD]?.jsonPrimitive?.content)
                 }
 
             try {
-                val initResult = withTimeout(3_000L) { client.initialize("1.2.43") }
+                val initResult = withTimeout(3_000L) { client.initialize(CLIENT_VERSION) }
                 assertEquals("test-acp", initResult.agentInfo?.name)
 
                 val session = withTimeout(3_000L) { client.newSession("/workspace") }
-                assertEquals("s-42", session.sessionId)
+                assertEquals(TEST_SESSION_ID, session.sessionId)
 
-                val promptDeferred = async { client.prompt("s-42", "Hi") }
+                val promptDeferred = async { client.prompt(TEST_SESSION_ID, "Hi") }
                 val reqId = withTimeout(3_000L) { permissionReceived.await() }
                 assertEquals(JsonPrimitive("perm-99"), reqId)
                 client.respondPermission(reqId, "allow_once")
 
                 val promptResult = withTimeout(3_000L) { promptDeferred.await() }
                 assertEquals("end_turn", promptResult.stopReason)
-                assertEquals(listOf(AcpSessionUpdate.AgentMessageChunk("s-42", "Hello")), updates)
+                assertEquals(listOf(AcpSessionUpdate.AgentMessageChunk(TEST_SESSION_ID, "Hello")), updates)
 
-                client.cancel("s-42")
+                client.cancel(TEST_SESSION_ID)
                 serverJob.await()
             } finally {
                 client.close()
@@ -112,12 +113,13 @@ class AcpStdioClientTest {
         val clientToServerOut = PipedOutputStream(clientToServerIn)
         val serverToClientIn = PipedInputStream()
         val serverToClientOut = PipedOutputStream(serverToClientIn)
-        var failureCount = 0
+        val failureCount = AtomicInteger(0)
+        val readyForInit = CompletableDeferred<Unit>()
         val client =
             AcpStdioClient(
                 output = clientToServerOut,
                 onSessionUpdate = { error("callback boom") },
-                onReaderFailure = { failureCount++ },
+                onReaderFailure = { failureCount.incrementAndGet() },
             )
 
         runBlocking {
@@ -133,20 +135,25 @@ class AcpStdioClientTest {
                     send("""{"jsonrpc":"2.0","id":7,"method":"fs/unknown","params":{}}""")
                     val errReply = json.parseToJsonElement(serverReader.readLine()).jsonObject
                     assertEquals("7", errReply["id"]?.jsonPrimitive?.content)
-                    assertEquals("-32601", errReply["error"]!!.jsonObject["code"]?.jsonPrimitive?.content)
+                    assertEquals("-32601", requireNotNull(errReply["error"]).jsonObject["code"]?.jsonPrimitive?.content)
 
                     val boomUpdate =
                         """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
                             """"update":{"sessionUpdate":"agent_message_chunk",""" +
                             """"content":{"type":"text","text":"x"}}}}"""
                     send(boomUpdate)
+                    readyForInit.complete(Unit)
                     val initReq = json.parseToJsonElement(serverReader.readLine()).jsonObject
                     send("""{"jsonrpc":"2.0","id":${initReq["id"]},"result":{"protocolVersion":1}}""")
                 }
             try {
-                val init = withTimeout(3_000L) { client.initialize("1.2.43") }
+                val init =
+                    withTimeout(3_000L) {
+                        readyForInit.await()
+                        client.initialize(CLIENT_VERSION)
+                    }
                 assertEquals(1, init.protocolVersion)
-                assertEquals(1, failureCount)
+                assertEquals(1, failureCount.get())
                 serverJob.await()
             } finally {
                 client.close()
@@ -174,7 +181,7 @@ class AcpStdioClientTest {
                         serverToClientOut.close()
                     }
                 try {
-                    withTimeout(3_000L) { client.initialize("1.2.43") }
+                    withTimeout(3_000L) { client.initialize(CLIENT_VERSION) }
                 } finally {
                     serverJob.await()
                     client.close()
@@ -184,7 +191,7 @@ class AcpStdioClientTest {
         }
 
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { client.initialize("1.2.43") }
+            runBlocking { client.initialize(CLIENT_VERSION) }
         }
     }
 
@@ -222,5 +229,11 @@ class AcpStdioClientTest {
             }
         assertEquals(-32602, error.code)
         assertTrue(error.message.contains("Invalid cwd"))
+    }
+
+    private companion object {
+        private const val KEY_METHOD = "method"
+        private const val CLIENT_VERSION = "1.2.43"
+        private const val TEST_SESSION_ID = "s-42"
     }
 }
