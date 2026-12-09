@@ -9,13 +9,18 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -73,6 +78,20 @@ class AntigravityRuntime(
     private val records = Collections.synchronizedMap(linkedMapOf<String, AntigravitySessionRecord>())
     private val messageStore = AntigravityMessageStore(messagesFile, json)
     private val processes = ConcurrentHashMap<String, Process>()
+
+    /**
+     * Transcript tailers of running subagent cards, by part id. A subagent outlives the one-shot
+     * `agy` process that launched it, so the card is kept current by watching the child's own
+     * transcript rather than by the turn's stream. The session id is kept to cancel on [remove].
+     */
+    private val subagentTails = ConcurrentHashMap<String, Pair<String, Job>>()
+
+    /**
+     * Card updates that arrived before the turn's message was stored (a child can finish before its
+     * parent's turn does); [send] applies them when it stores that message.
+     */
+    private val pendingSubagentParts = ConcurrentHashMap<String, OpenCodePart>()
+    private val subagentLock = Any()
 
     /**
      * One lock per session, so a waiting send for a chat does not serialize other chats.
@@ -427,18 +446,13 @@ class AntigravityRuntime(
                             // paints the previous turn and the just-streamed reply disappears - the
                             // one-turn lag seen on device. Claude Code avoids this by upserting before
                             // it emits, so the assistant reply (and its tool parts) land first here too.
-                            parsed.messages.forEach { assistant ->
-                                messageStore.append(
-                                    sessionId,
-                                    assistant.copy(
-                                        info =
-                                            assistant.info.copy(
-                                                model = model?.let { OpenCodeModelReference(AntigravityModels.PROVIDER_ID, it) },
-                                            ),
-                                    ),
-                                )
-                                persistMessages()
+                            parsed.messages.forEach { storeAssistant(sessionId, it, model) }
+                            // A failed result stores no reply; keep the cards of any subagent it
+                            // launched, before its SessionIdle makes the chat reload.
+                            if (parsed.turnFinished && parsed.messages.isEmpty()) {
+                                parser.interruptedMessage()?.let { storeAssistant(sessionId, it, model) }
                             }
+                            parsed.subagentParts.forEach(::startSubagentTail)
                             parsed.events.forEach(events::tryEmit)
                             if (parsed.turnFinished) {
                                 turnFinished = true
@@ -469,6 +483,8 @@ class AntigravityRuntime(
                             backgroundScope.launch { refreshRateLimits() }
                             return@runCatching finalText.orEmpty()
                         }
+                        // Stopped or crashed before any result: same as a failed result above.
+                        if (!turnFinished) parser.interruptedMessage()?.let { storeAssistant(sessionId, it, model) }
                         if (wasKilledIntentionally) {
                             // Killed on purpose by the stop button - not a crash. The process's exit
                             // code is 137 (SIGKILL) either way, so this flag is the only thing that
@@ -556,11 +572,20 @@ class AntigravityRuntime(
         return restored
     }
 
-    fun listMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+    fun listMessages(sessionId: String): List<OpenCodeMessage> =
+        messageStore.list(sessionId).also { messages ->
+            // A card still running when the app was last closed has no tailer in this process; without
+            // one it would spin forever. startSubagentTail ignores a card that already has one.
+            messages.forEach { message ->
+                message.parts.filter(AntigravitySubagentTranscript::isRunning).forEach(::startSubagentTail)
+            }
+        }
 
     fun remove(sessionId: String): Boolean {
         abort(sessionId)
         val removed = records.remove(sessionId) != null
+        subagentTails.values.filter { it.first == sessionId }.forEach { it.second.cancel() }
+        synchronized(subagentLock) { pendingSubagentParts.values.removeIf { it.sessionId == sessionId } }
         messageStore.remove(sessionId)
         val safeSession = antigravitySessionDirectoryName(sessionId)
         File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession").deleteRecursively()
@@ -725,7 +750,109 @@ class AntigravityRuntime(
         if (process.isAlive) process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
     }
 
+    private fun startSubagentTail(part: OpenCodePart) {
+        val partId = part.id ?: return
+        val sessionId = part.sessionId ?: return
+        val logUri = AntigravitySubagentTranscript.logUri(part) ?: return
+        val job = backgroundScope.launch(start = CoroutineStart.LAZY) { tailSubagent(sessionId, part, logUri) }
+        if (subagentTails.putIfAbsent(partId, sessionId to job) != null) {
+            job.cancel()
+            return
+        }
+        job.invokeOnCompletion { subagentTails.remove(partId, sessionId to job) }
+        job.start()
+    }
+
+    /**
+     * Follows one child's transcript until the child is done (see [AntigravitySubagentTranscript.parse])
+     * and keeps its card current. The file is only re-read when its size or mtime moves, so an idle
+     * child costs a stat per second.
+     *
+     * A child that goes quiet is settled once the parent's process has exited as well: while the
+     * parent still runs it may be waiting on the child, so quiet is not proof of anything. By then
+     * nothing will report the child's end any other way, so a transcript with content settles as
+     * completed (its closing message was either missed or never sent), and one that never appeared
+     * as an error.
+     */
+    private suspend fun tailSubagent(
+        sessionId: String,
+        launched: OpenCodePart,
+        logUri: String,
+    ) {
+        var current = launched
+        var lastSize = -1L
+        var lastModified = -1L
+        var lastGrowth = System.currentTimeMillis()
+        var lastFlush = 0L
+        while (currentCoroutineContext().isActive) {
+            val now = System.currentTimeMillis()
+            val file = currentRootfs()?.let { AntigravitySubagentTranscript.hostFile(it, logUri) }?.takeIf(File::isFile)
+            if (file != null && (file.length() != lastSize || file.lastModified() != lastModified)) {
+                lastSize = file.length()
+                lastModified = file.lastModified()
+                lastGrowth = now
+                val snapshot =
+                    AntigravitySubagentTranscript.parse(
+                        AntigravitySubagentTranscript.readRecords(file, json),
+                        launched.id.orEmpty(),
+                        sessionId,
+                    )
+                val next = AntigravitySubagentTranscript.apply(current, snapshot, json)
+                // The history file is rewritten whole, so a busy child flushes it every few seconds
+                // rather than on each step.
+                val flush = snapshot.finished || now - lastFlush >= SUBAGENT_FLUSH_INTERVAL_MS
+                if (next != current) publishSubagent(sessionId, next, flush)
+                current = next
+                lastFlush = if (flush) now else lastFlush
+                if (snapshot.finished) return
+            } else if (now - lastGrowth >= SUBAGENT_QUIET_MS && !processes.containsKey(sessionId)) {
+                publishSubagent(sessionId, AntigravitySubagentTranscript.settled(current, if (file != null) "completed" else "error"), true)
+                return
+            }
+            delay(SUBAGENT_POLL_MS)
+        }
+    }
+
+    /**
+     * Stores one assistant message of a turn. Under the lock a tailer's update either sees this
+     * message in the store or is applied here, never lost between the two.
+     */
+    private fun storeAssistant(
+        sessionId: String,
+        assistant: OpenCodeMessage,
+        model: String?,
+    ) {
+        synchronized(subagentLock) {
+            messageStore.append(
+                sessionId,
+                assistant.copy(
+                    info = assistant.info.copy(model = model?.let { OpenCodeModelReference(AntigravityModels.PROVIDER_ID, it) }),
+                    parts = assistant.parts.map { part -> part.id?.let(pendingSubagentParts::remove) ?: part },
+                ),
+            )
+        }
+        persistMessages()
+    }
+
+    private fun publishSubagent(
+        sessionId: String,
+        part: OpenCodePart,
+        flush: Boolean,
+    ) {
+        val stored =
+            synchronized(subagentLock) {
+                messageStore.replacePart(sessionId, part).also { found ->
+                    if (!found) part.id?.let { pendingSubagentParts[it] = part }
+                }
+            }
+        if (stored && flush) persistMessages()
+        events.tryEmit(OpenCodeEvent.MessagePartUpdated(part))
+    }
+
     private companion object {
+        const val SUBAGENT_POLL_MS = 1_000L
+        const val SUBAGENT_FLUSH_INTERVAL_MS = 5_000L
+        const val SUBAGENT_QUIET_MS = 60_000L
         val VERSION_PATTERN = Regex("\\b\\d+\\.\\d+\\.\\d+\\b")
         const val MODELS_READ_TIMEOUT_MS = 45_000L
         const val USAGE_READ_TIMEOUT_MS = 30_000L

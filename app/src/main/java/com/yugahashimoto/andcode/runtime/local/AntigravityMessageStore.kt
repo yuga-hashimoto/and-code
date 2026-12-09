@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.runtime.local
 
 import android.util.Log
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodePart
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -61,6 +62,28 @@ internal class AntigravityMessageStore(
     ) {
         messages.getOrPut(sessionId) { mutableListOf() } += message.withBoundedToolOutput()
         dirty = true
+    }
+
+    /**
+     * Replaces the stored part with the same id as [part] and returns whether one was found. A
+     * subagent card is rewritten as its child works, which can go on after the turn that launched it
+     * was stored. Not flushed: a card updates every second or so, so the caller flushes at its own pace.
+     */
+    @Synchronized
+    fun replacePart(
+        sessionId: String,
+        part: OpenCodePart,
+    ): Boolean {
+        val list = messages[sessionId] ?: return false
+        val messageIndex = list.indexOfLast { message -> message.parts.any { it.id == part.id } }
+        if (messageIndex < 0) return false
+        val message = list[messageIndex]
+        list[messageIndex] =
+            message
+                .copy(parts = message.parts.map { if (it.id == part.id) part else it })
+                .withBoundedToolOutput()
+        dirty = true
+        return true
     }
 
     @Synchronized

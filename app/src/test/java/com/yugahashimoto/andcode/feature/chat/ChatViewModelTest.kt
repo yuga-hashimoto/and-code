@@ -27,6 +27,8 @@ import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
+import com.yugahashimoto.andcode.runtime.local.AntigravityStreamJsonParser
+import com.yugahashimoto.andcode.runtime.local.AntigravitySubagentTranscript
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +44,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -661,6 +664,55 @@ class ChatViewModelTest {
 
             assertFalse(viewModel.uiState.value.messages.last().isStreaming)
             assertFalse(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `a subagent card that updates after the turn ended keeps the reply and the idle state`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+
+            // A real Antigravity card, still running when its parent's turn ends.
+            val parser = AntigravityStreamJsonParser("s1", Json { ignoreUnknownKeys = true })
+            val card =
+                javaClass.classLoader!!
+                    .getResourceAsStream("antigravity/subagent-stream.jsonl")!!
+                    .bufferedReader()
+                    .readLines()
+                    .filter(String::isNotBlank)
+                    .dropLast(1)
+                    .map(parser::parse)
+                    .last { it.subagentParts.isNotEmpty() }
+                    .subagentParts
+                    .single()
+            val messageId = card.messageId!!
+            val reply = OpenCodePart(id = "$messageId-text", sessionId = "s1", messageId = messageId, type = "text", text = "Done")
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(reply))
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(card))
+            advanceUntilIdle()
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = messageId, sessionId = "s1", role = "assistant", time = OpenCodeTime(1, 1, 1)),
+                        parts = listOf(reply, card),
+                    ),
+                )
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(AntigravitySubagentTranscript.settled(card, "completed")))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse("a late card update must not restart the turn", state.isRunning)
+            val message = state.messages.single { it.id == messageId }
+            assertFalse(message.isStreaming)
+            assertEquals("Done", message.text)
+            val subagent = message.parts.filterIsInstance<ChatPart.Tool>().single().subagent as SubagentMeta.ClaudeRun
+            assertEquals(SubagentState.FINISHED, subagent.state)
         }
 
     @Test
