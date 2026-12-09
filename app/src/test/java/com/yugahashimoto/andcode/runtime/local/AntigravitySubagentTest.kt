@@ -40,7 +40,7 @@ class AntigravitySubagentTest {
     @Test
     fun `stream fixture yields one running subagent card carrying the child's transcript path`() {
         val parser = AntigravityStreamJsonParser("s1", json)
-        val parsed = resource("subagent-stream.jsonl").map(parser::parse)
+        val parsed = resource(STREAM_FIXTURE).map(parser::parse)
 
         val withCards = parsed.filter { it.subagentParts.isNotEmpty() }
         assertEquals("ACTIVE then DONE", 2, withCards.size)
@@ -105,13 +105,14 @@ class AntigravitySubagentTest {
         val snapshot = AntigravitySubagentTranscript.parse(transcriptRecords(), "p-sub", "s1")
 
         assertTrue(snapshot.finished)
-        assertEquals("Hello", snapshot.reply)
+        assertEquals(EXPECTED_REPLY, snapshot.reply)
         assertEquals(4, snapshot.recordCount)
-        val tool = snapshot.parts.single { it.type == "tool" }
+        val tool = snapshot.parts.single { it.type == PART_TYPE_TOOL }
         assertEquals("send_message", tool.tool)
-        assertEquals("completed", (tool.state!!["status"] as JsonPrimitive).content)
-        assertTrue((tool.state!!["output"] as JsonPrimitive).content.contains("Message sent"))
-        assertEquals("Hello", snapshot.parts.single { it.type == "text" }.text)
+        val toolState = requireNotNull(tool.state)
+        assertEquals(STATUS_COMPLETED, (toolState[KEY_STATUS] as JsonPrimitive).content)
+        assertTrue((toolState["output"] as JsonPrimitive).content.contains("Message sent"))
+        assertEquals(EXPECTED_REPLY, snapshot.parts.single { it.type == "text" }.text)
     }
 
     @Test
@@ -125,7 +126,7 @@ class AntigravitySubagentTest {
 
         assertFalse(snapshot.finished)
         assertNull(snapshot.reply)
-        assertEquals("running", (snapshot.parts.single().state!!["status"] as JsonPrimitive).content)
+        assertEquals("running", (requireNotNull(snapshot.parts.single().state)[KEY_STATUS] as JsonPrimitive).content)
     }
 
     @Test
@@ -142,23 +143,23 @@ class AntigravitySubagentTest {
             )
 
         assertFalse(snapshot.finished)
-        assertEquals(listOf("text", "tool"), snapshot.parts.map { it.type })
-        assertEquals("completed", (snapshot.parts[1].state!!["status"] as JsonPrimitive).content)
+        assertEquals(listOf("text", PART_TYPE_TOOL), snapshot.parts.map { it.type })
+        assertEquals(STATUS_COMPLETED, (requireNotNull(snapshot.parts[1].state)[KEY_STATUS] as JsonPrimitive).content)
     }
 
     @Test
     fun `applying a finished snapshot completes the card and the read-only view shows prompt, tool and reply`() {
         val parser = AntigravityStreamJsonParser("s1", json)
-        val launched = resource("subagent-stream.jsonl").map(parser::parse).flatMap { it.subagentParts }.last()
-        val snapshot = AntigravitySubagentTranscript.parse(transcriptRecords(), launched.id!!, "s1")
+        val launched = resource(STREAM_FIXTURE).map(parser::parse).flatMap { it.subagentParts }.last()
+        val snapshot = AntigravitySubagentTranscript.parse(transcriptRecords(), requireNotNull(launched.id), "s1")
 
         val done = AntigravitySubagentTranscript.apply(launched, snapshot, json)
 
         assertFalse(AntigravitySubagentTranscript.isRunning(done))
-        assertTrue(done.state!![ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY] is JsonArray)
+        assertTrue(requireNotNull(done.state)[ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY] is JsonArray)
         val run = (done.toChatPart("m") as ChatPart.Tool).subagent as SubagentMeta.ClaudeRun
         assertEquals(SubagentState.FINISHED, run.state)
-        assertEquals("Hello", run.resultPreview)
+        assertEquals(EXPECTED_REPLY, run.resultPreview)
         assertEquals(2, run.parts.size)
 
         val messages = run.toChatMessages()
@@ -198,15 +199,23 @@ class AntigravitySubagentTest {
     fun `message store replaces a stored part by id and reports a miss`() {
         val store = AntigravityMessageStore(File(temp.root, "messages.json"), json)
         val parser = AntigravityStreamJsonParser("s1", json)
-        val parsed = resource("subagent-stream.jsonl").map(parser::parse)
+        val parsed = resource(STREAM_FIXTURE).map(parser::parse)
         val part = parsed.flatMap { it.subagentParts }.last()
         store.append("s1", parsed.single { it.messages.isNotEmpty() }.messages.single())
 
-        val done = AntigravitySubagentTranscript.settled(part, "completed")
+        val done = AntigravitySubagentTranscript.settled(part, STATUS_COMPLETED)
         assertTrue(store.replacePart("s1", done))
         val stored = store.list("s1").single().parts.single { it.id == part.id }
         assertFalse(AntigravitySubagentTranscript.isRunning(stored))
-        assertFalse(store.replacePart("s1", OpenCodePart(id = "missing", type = "tool")))
+        assertFalse(store.replacePart("s1", OpenCodePart(id = "missing", type = PART_TYPE_TOOL)))
         assertFalse(store.replacePart("other", done))
+    }
+
+    private companion object {
+        private const val STREAM_FIXTURE = "subagent-stream.jsonl"
+        private const val EXPECTED_REPLY = "Hello"
+        private const val STATUS_COMPLETED = "completed"
+        private const val KEY_STATUS = "status"
+        private const val PART_TYPE_TOOL = "tool"
     }
 }

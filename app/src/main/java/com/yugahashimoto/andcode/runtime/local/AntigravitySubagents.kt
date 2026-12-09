@@ -105,53 +105,84 @@ internal object AntigravitySubagentTranscript {
     ): Snapshot {
         val childMessageId = "$partId-child"
         val parts = mutableListOf<OpenCodePart>()
-        var i = 0
-        while (i < records.size) {
+        for (i in records.indices) {
             val record = records[i]
-            if (record.string("type") == PLANNER) {
-                val step = record.string("step_index") ?: i.toString()
-                record.string("content")?.takeIf { it.isNotBlank() }?.let { text ->
-                    parts += OpenCodePart("$partId-c$step-text", sessionId, childMessageId, type = "text", text = text)
-                }
-                var next = i + 1
-                val outputs = mutableListOf<JsonObject>()
-                while (next < records.size && records[next].string("type") !in STRUCTURAL_TYPES) outputs += records[next++]
-                // A later planner step proves every call before it returned, even one without a record.
-                val laterStep = next < records.size
-                (record["tool_calls"] as? JsonArray).orEmpty().forEachIndexed { k, element ->
-                    val call = element as? JsonObject ?: return@forEachIndexed
-                    val output = outputs.getOrNull(k)
-                    val done = laterStep || (output != null && (output.string("status") ?: "DONE") == "DONE")
-                    val toolId = "$partId-c$step-tool-$k"
-                    parts +=
-                        OpenCodePart(
-                            id = toolId,
-                            sessionId = sessionId,
-                            messageId = childMessageId,
-                            type = "tool",
-                            tool = call.string("name") ?: "tool",
-                            callID = toolId,
-                            state =
-                                buildMap {
-                                    put("status", JsonPrimitive(if (done) "completed" else "running"))
-                                    put("input", call["args"] ?: JsonObject(emptyMap()))
-                                    output?.string("content")?.let { put("output", JsonPrimitive(it)) }
-                                },
-                        )
-                }
+            if (record.string(KEY_TYPE) == PLANNER) {
+                appendPlannerStep(records, i, record, partId, sessionId, childMessageId, parts)
             }
-            i++
         }
-        val last = records.lastOrNull { it.string("type") != null }
-        val reply =
-            last
-                ?.takeIf {
-                    it.string("type") == PLANNER &&
-                        (it.string("status") ?: "DONE") == "DONE" &&
-                        (it["tool_calls"] as? JsonArray).orEmpty().isEmpty()
-                }?.string("content")
-                ?.takeIf { it.isNotBlank() }
+        val reply = extractFinalReply(records)
         return Snapshot(parts.takeLast(MAX_STEPS), finished = reply != null, reply = reply, recordCount = records.size)
+    }
+
+    private fun appendPlannerStep(
+        records: List<JsonObject>,
+        index: Int,
+        record: JsonObject,
+        partId: String,
+        sessionId: String,
+        childMessageId: String,
+        parts: MutableList<OpenCodePart>,
+    ) {
+        val step = record.string("step_index") ?: index.toString()
+        record.string(KEY_CONTENT)?.takeIf { it.isNotBlank() }?.let { text ->
+            parts += OpenCodePart("$partId-c$step-text", sessionId, childMessageId, type = "text", text = text)
+        }
+        var next = index + 1
+        val outputs = mutableListOf<JsonObject>()
+        while (next < records.size && records[next].string(KEY_TYPE) !in STRUCTURAL_TYPES) {
+            outputs += records[next++]
+        }
+        // A later planner step proves every call before it returned, even one without a record.
+        val laterStep = next < records.size
+        (record["tool_calls"] as? JsonArray).orEmpty().forEachIndexed { k, element ->
+            val call = element as? JsonObject ?: return@forEachIndexed
+            parts +=
+                buildToolCallPart(
+                    call = call,
+                    output = outputs.getOrNull(k),
+                    laterStep = laterStep,
+                    toolId = "$partId-c$step-tool-$k",
+                    sessionId = sessionId,
+                    childMessageId = childMessageId,
+                )
+        }
+    }
+
+    private fun buildToolCallPart(
+        call: JsonObject,
+        output: JsonObject?,
+        laterStep: Boolean,
+        toolId: String,
+        sessionId: String,
+        childMessageId: String,
+    ): OpenCodePart {
+        val done = laterStep || (output != null && (output.string(KEY_STATUS) ?: STATUS_DONE) == STATUS_DONE)
+        return OpenCodePart(
+            id = toolId,
+            sessionId = sessionId,
+            messageId = childMessageId,
+            type = "tool",
+            tool = call.string("name") ?: "tool",
+            callID = toolId,
+            state =
+                buildMap {
+                    put(KEY_STATUS, JsonPrimitive(if (done) "completed" else STATUS_RUNNING))
+                    put("input", call["args"] ?: JsonObject(emptyMap()))
+                    output?.string(KEY_CONTENT)?.let { put("output", JsonPrimitive(it)) }
+                },
+        )
+    }
+
+    private fun extractFinalReply(records: List<JsonObject>): String? {
+        val last = records.lastOrNull { it.string(KEY_TYPE) != null }
+        return last
+            ?.takeIf {
+                it.string(KEY_TYPE) == PLANNER &&
+                    (it.string(KEY_STATUS) ?: STATUS_DONE) == STATUS_DONE &&
+                    (it["tool_calls"] as? JsonArray).orEmpty().isEmpty()
+            }?.string(KEY_CONTENT)
+            ?.takeIf { it.isNotBlank() }
     }
 
     /** [part] carrying [snapshot]'s child parts, and its status and result for the card. */
@@ -161,7 +192,7 @@ internal object AntigravitySubagentTranscript {
         json: Json,
     ): OpenCodePart =
         part.withState(
-            if (snapshot.finished) "completed" else "running",
+            if (snapshot.finished) "completed" else STATUS_RUNNING,
             JsonArray(snapshot.parts.map { json.encodeToJsonElement(OpenCodePart.serializer(), it) }),
             snapshot.reply,
         )
@@ -173,7 +204,7 @@ internal object AntigravitySubagentTranscript {
     ): OpenCodePart = part.withState(status, part.state?.get(ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY), null)
 
     fun isRunning(part: OpenCodePart): Boolean =
-        part.tool == ANTIGRAVITY_SUBAGENT_TOOL && (part.state?.get("status") as? JsonPrimitive)?.contentOrNull == "running"
+        part.tool == ANTIGRAVITY_SUBAGENT_TOOL && (part.state?.get(KEY_STATUS) as? JsonPrimitive)?.contentOrNull == STATUS_RUNNING
 
     fun logUri(part: OpenCodePart): String? =
         (part.state?.get(ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -184,12 +215,17 @@ internal object AntigravitySubagentTranscript {
         reply: String?,
     ): OpenCodePart {
         val updated = state.orEmpty().toMutableMap()
-        updated["status"] = JsonPrimitive(status)
+        updated[KEY_STATUS] = JsonPrimitive(status)
         children?.let { updated[ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY] = it }
         reply?.let { updated["output"] = JsonPrimitive(it) }
         return copy(state = updated)
     }
 
+    private const val KEY_TYPE = "type"
+    private const val KEY_STATUS = "status"
+    private const val KEY_CONTENT = "content"
+    private const val STATUS_DONE = "DONE"
+    private const val STATUS_RUNNING = "running"
     private const val PLANNER = "PLANNER_RESPONSE"
     private val STRUCTURAL_TYPES = setOf<String?>(PLANNER, "SYSTEM_MESSAGE", null)
 

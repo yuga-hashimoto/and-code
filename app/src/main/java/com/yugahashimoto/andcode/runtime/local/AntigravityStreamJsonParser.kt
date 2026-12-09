@@ -163,8 +163,8 @@ class AntigravityStreamJsonParser(
                             ),
                         )
                         entry.string("type_name")?.let { put(ClaudeStreamJsonParser.SUBAGENT_TYPE_STATE_KEY, JsonPrimitive(it)) }
-                        childId?.let { put(ClaudeStreamJsonParser.SUBAGENT_AGENT_ID_STATE_KEY, JsonPrimitive(it)) }
-                        logUri?.let { put(ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY, JsonPrimitive(it)) }
+                        if (childId != null) put(ClaudeStreamJsonParser.SUBAGENT_AGENT_ID_STATE_KEY, JsonPrimitive(childId))
+                        if (logUri != null) put(ANTIGRAVITY_SUBAGENT_LOG_URI_STATE_KEY, JsonPrimitive(logUri))
                     }
                 OpenCodePart(
                     id = partId,
