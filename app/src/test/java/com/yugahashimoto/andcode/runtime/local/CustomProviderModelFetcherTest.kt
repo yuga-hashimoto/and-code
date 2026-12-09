@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -157,8 +158,10 @@ class CustomProviderModelFetcherTest {
         var cancelled = false
         val startNanos = System.nanoTime()
         runBlocking {
+            // On its own thread: runBlocking's single thread is about to block on the latch below,
+            // so a plain launch would never get to send the request.
             val job =
-                launch {
+                launch(Dispatchers.IO) {
                     try {
                         fetcher.fetch(server.url("/v1").toString(), null)
                     } catch (e: CancellationException) {
