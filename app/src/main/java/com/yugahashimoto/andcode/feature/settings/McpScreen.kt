@@ -2,6 +2,8 @@ package com.yugahashimoto.andcode.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
@@ -31,6 +35,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,10 +72,12 @@ fun McpScreen(
                         agent,
                         authNotRemovedMessage = context.getString(R.string.mcp_auth_not_removed),
                         authFailedTemplate = context.getString(R.string.mcp_auth_failed_status),
+                        invalidHeaderTemplate = context.getString(R.string.mcp_invalid_header),
                     )
                 },
         )
     val state by viewModel.state.collectAsState()
+    var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
 
     SettingsScaffold(
         title = stringResource(R.string.mcp_title),
@@ -126,6 +135,9 @@ fun McpScreen(
                         supportsConnectToggle = state.supportsConnectToggle,
                         supportsOAuth = state.supportsOAuth,
                         isAuthenticating = state.isAuthenticating,
+                        isSaved = server.name in state.savedServers,
+                        onEdit = { viewModel.startEdit(server.name) },
+                        onRemove = { pendingRemoval = server.name },
                     )
                 }
             }
@@ -138,8 +150,32 @@ fun McpScreen(
             onNameChange = viewModel::updateAddName,
             onCommandChange = viewModel::updateAddCommand,
             onUrlChange = viewModel::updateAddUrl,
+            onHeadersChange = viewModel::updateAddHeaders,
             onConfirm = viewModel::addServer,
             onDismiss = viewModel::dismissAddDialog,
+        )
+    }
+
+    pendingRemoval?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text(stringResource(R.string.mcp_remove_confirm_title, name)) },
+            text = { Text(stringResource(R.string.mcp_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemoval = null
+                        viewModel.remove(name)
+                    },
+                ) {
+                    Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 
@@ -169,6 +205,7 @@ fun McpScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun McpServerCard(
     server: McpServer,
@@ -179,6 +216,9 @@ private fun McpServerCard(
     supportsConnectToggle: Boolean,
     supportsOAuth: Boolean,
     isAuthenticating: Boolean,
+    isSaved: Boolean = false,
+    onEdit: () -> Unit = {},
+    onRemove: () -> Unit = {},
 ) {
     val isConnected = server.status == "connected" || server.status == "running"
     Surface(
@@ -226,7 +266,7 @@ private fun McpServerCard(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 // An agent that always connects to what it is configured with has nothing to toggle;
                 // it offers removal instead, so the label matches what the button really does.
                 if (supportsOAuth && server.status == "needs_auth") {
@@ -263,6 +303,25 @@ private fun McpServerCard(
                 if (supportsOAuth) {
                     OutlinedButton(onClick = onRemoveAuth, enabled = !isAuthenticating) {
                         Text(stringResource(R.string.mcp_remove_auth))
+                    }
+                }
+                // Only servers the app saved can be edited or deleted: anything else is not in the
+                // config the app writes, so a removal here would not stick.
+                if (isSaved) {
+                    OutlinedButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(Spacing.xs))
+                        Text(stringResource(R.string.mcp_edit_server))
+                    }
+                    TextButton(onClick = onRemove) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.size(Spacing.xs))
+                        Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -317,12 +376,14 @@ private fun McpAddDialog(
     onNameChange: (String) -> Unit,
     onCommandChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
+    onHeadersChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val editing = state.editingName != null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mcp_add_server)) },
+        title = { Text(stringResource(if (editing) R.string.mcp_edit_title else R.string.mcp_add_server)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -331,6 +392,8 @@ private fun McpAddDialog(
                     label = { Text(stringResource(R.string.mcp_name_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    // The name is the key in the config: renaming would leave the old entry behind.
+                    enabled = !editing,
                 )
                 OutlinedTextField(
                     value = state.addCommand,
@@ -346,6 +409,17 @@ private fun McpAddDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
+                if (state.supportsHeaders && state.addUrl.isNotBlank()) {
+                    OutlinedTextField(
+                        value = state.addHeaders,
+                        onValueChange = onHeadersChange,
+                        label = { Text(stringResource(R.string.mcp_headers_hint)) },
+                        placeholder = { Text("Authorization: Bearer …") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 5,
+                    )
+                }
                 Text(
                     stringResource(R.string.mcp_add_help),
                     style = MaterialTheme.typography.bodySmall,
@@ -369,7 +443,7 @@ private fun McpAddDialog(
                 if (state.isAdding) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text(stringResource(R.string.mcp_add_server))
+                    Text(stringResource(if (editing) R.string.mcp_save_server else R.string.mcp_add_server))
                 }
             }
         },

@@ -773,6 +773,13 @@
     <string name="mcp_command_hint">Команда (локальный сервер)</string>
     <string name="mcp_url_hint">URL (удалённый сервер)</string>
     <string name="mcp_add_help">Введите команду для локального сервера или URL для удалённого сервера.</string>
+    <string name="mcp_edit_server">Изменить</string>
+    <string name="mcp_edit_title">Изменить сервер</string>
+    <string name="mcp_save_server">Сохранить</string>
+    <string name="mcp_headers_hint">Заголовки (по одному в строке, Имя: значение)</string>
+    <string name="mcp_invalid_header">У каждого заголовка должны быть имя и значение, например Authorization: Bearer abc123. Проверьте строку: %1$s</string>
+    <string name="mcp_remove_confirm_title">Удалить %1$s?</string>
+    <string name="mcp_remove_confirm_body">AndCode удалит его из настроек OpenCode, и после перезапуска он не вернётся.</string>
     <string name="mcp_settings_row">Серверы MCP</string>
 
     <string name="server_info_title">Информация о сервере</string>

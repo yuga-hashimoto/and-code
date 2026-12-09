@@ -760,6 +760,13 @@
     <string name="mcp_command_hint">コマンド（ローカルサーバー）</string>
     <string name="mcp_url_hint">URL（リモートサーバー）</string>
     <string name="mcp_add_help">ローカルサーバーにはコマンドを、リモートサーバーにはURLを入力してください。</string>
+    <string name="mcp_edit_server">編集</string>
+    <string name="mcp_edit_title">サーバーを編集</string>
+    <string name="mcp_save_server">保存</string>
+    <string name="mcp_headers_hint">ヘッダー（1行に1つ、名前: 値）</string>
+    <string name="mcp_invalid_header">ヘッダーには名前と値が必要です（例: Authorization: Bearer abc123）。この行を確認してください: %1$s</string>
+    <string name="mcp_remove_confirm_title">%1$s を削除しますか？</string>
+    <string name="mcp_remove_confirm_body">OpenCodeの設定から削除するので、再起動しても戻りません。</string>
     <string name="mcp_settings_row">MCPサーバー</string>
 
     <!-- Server info -->

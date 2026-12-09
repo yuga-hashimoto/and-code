@@ -764,6 +764,13 @@
     <string name="mcp_command_hint">Comando (servidor local)</string>
     <string name="mcp_url_hint">URL (servidor remoto)</string>
     <string name="mcp_add_help">Introduce un comando para un servidor local o una URL para un servidor remoto.</string>
+    <string name="mcp_edit_server">Editar</string>
+    <string name="mcp_edit_title">Editar servidor</string>
+    <string name="mcp_save_server">Guardar</string>
+    <string name="mcp_headers_hint">Encabezados (uno por línea, Nombre: valor)</string>
+    <string name="mcp_invalid_header">Cada encabezado necesita un nombre y un valor, como Authorization: Bearer abc123. Revisa esta línea: %1$s</string>
+    <string name="mcp_remove_confirm_title">¿Eliminar %1$s?</string>
+    <string name="mcp_remove_confirm_body">AndCode lo borra de la configuración de OpenCode, así que no volverá tras un reinicio.</string>
     <string name="mcp_settings_row">Servidores MCP</string>
 
     <string name="server_info_title">Información del servidor</string>

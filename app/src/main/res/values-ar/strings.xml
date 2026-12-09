@@ -791,6 +791,13 @@
     <string name="mcp_command_hint">الأمر (خادم محلي)</string>
     <string name="mcp_url_hint">عنوان URL (خادم عن بُعد)</string>
     <string name="mcp_add_help">أدخل أمرًا لخادم محلي أو عنوان URL لخادم عن بُعد.</string>
+    <string name="mcp_edit_server">تعديل</string>
+    <string name="mcp_edit_title">تعديل الخادم</string>
+    <string name="mcp_save_server">حفظ</string>
+    <string name="mcp_headers_hint">الترويسات (واحدة في كل سطر، الاسم: القيمة)</string>
+    <string name="mcp_invalid_header">كل ترويسة تحتاج إلى اسم وقيمة، مثل Authorization: Bearer abc123. تحقق من هذا السطر: %1$s</string>
+    <string name="mcp_remove_confirm_title">إزالة %1$s؟</string>
+    <string name="mcp_remove_confirm_body">يحذفه AndCode من إعدادات OpenCode، فلن يعود بعد إعادة التشغيل.</string>
     <string name="mcp_settings_row">خوادم MCP</string>
 
     <string name="server_info_title">معلومات الخادم</string>

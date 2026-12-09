@@ -746,6 +746,13 @@
     <string name="mcp_command_hint">命令（本地服务器）</string>
     <string name="mcp_url_hint">URL（远程服务器）</string>
     <string name="mcp_add_help">为本地服务器输入命令，或为远程服务器输入 URL。</string>
+    <string name="mcp_edit_server">编辑</string>
+    <string name="mcp_edit_title">编辑服务器</string>
+    <string name="mcp_save_server">保存</string>
+    <string name="mcp_headers_hint">请求头（每行一个，名称: 值）</string>
+    <string name="mcp_invalid_header">每个请求头都需要名称和值，例如 Authorization: Bearer abc123。请检查这一行：%1$s</string>
+    <string name="mcp_remove_confirm_title">删除 %1$s？</string>
+    <string name="mcp_remove_confirm_body">AndCode 会将其从 OpenCode 的设置中删除，重启后也不会恢复。</string>
     <string name="mcp_settings_row">MCP 服务器</string>
 
     <string name="server_info_title">服务器信息</string>

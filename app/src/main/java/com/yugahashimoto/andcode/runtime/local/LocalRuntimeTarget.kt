@@ -54,7 +54,14 @@ class LocalRuntimeTarget(
     private val allowPassiveAutoStart: () -> Boolean = { false },
     private val onDemandStart: (suspend (explicitUserAction: Boolean) -> Result<LocalRuntimeStatus.Ready>)? = null,
     private val onAfterLocalRestart: () -> Unit = {},
-) : RuntimeTarget {
+    /**
+     * Where servers added from the app are saved (`opencode.json` in the OpenCode rootfs). OpenCode's
+     * add endpoint only registers a server with the running process, so without this a server is
+     * gone after the next restart or update. Null keeps the old runtime-only behavior.
+     */
+    private val mcpConfig: McpConfigStore? = null,
+) : RuntimeTarget,
+    SavedMcpServers {
     override val id: String = LocalAgent.OPEN_CODE.targetId
     override val displayName: String = "OpenCode"
     override val agent: LocalAgent = LocalAgent.OPEN_CODE
@@ -429,14 +436,50 @@ class LocalRuntimeTarget(
 
     override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = backend.unarchiveSession(sessionId)
 
+    /** Servers removed since the runtime started: OpenCode has no delete endpoint, so they stay loaded until a restart. */
+    private val removedMcpServers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether added servers are saved, so the MCP screen can offer editing and removal. */
+    override val savesMcpServers: Boolean get() = mcpConfig != null
+
     override suspend fun mcpServers(): List<com.yugahashimoto.andcode.core.api.McpServer> {
         ensureReady(explicitUserAction = false)
-        return backend.mcpServers()
+        val servers = backend.mcpServers()
+        if (removedMcpServers.isEmpty()) return servers
+        // A removed name that is saved again (re-added here or by an agent) is shown again.
+        for (name in removedMcpServers.toList()) {
+            if (savedMcpServer(name) != null) removedMcpServers.remove(name)
+        }
+        return servers.filterNot { it.name in removedMcpServers }
     }
 
+    /**
+     * Saves the server into `opencode.json` first, then registers it with the running OpenCode, which
+     * replaces a server of the same name; the same call is therefore also how an edit is applied.
+     */
     override suspend fun addMcpServer(body: kotlinx.serialization.json.JsonObject): com.yugahashimoto.andcode.core.api.McpServer {
         ensureReady(explicitUserAction = true)
+        mcpConfig?.let { store ->
+            val spec = OpenCodeMcpBody.toSpec(body)
+            withContext(Dispatchers.IO) { store.add(spec) }
+            removedMcpServers.remove(spec.name)
+        }
         return backend.addMcpServer(body)
+    }
+
+    /** The saved definition of [name], for prefilling an edit; null when it was not added from the app. */
+    override suspend fun savedMcpServer(name: String): McpServerSpec? =
+        mcpConfig?.let { store -> withContext(Dispatchers.IO) { store.entry(name, AgentMcpConfig.OPENCODE) } }
+
+    /**
+     * Deletes [name] from `opencode.json` and disconnects it. OpenCode cannot unload a server, so it
+     * is hidden from [mcpServers] until the next restart, when the saved config no longer has it.
+     */
+    override suspend fun removeMcpServer(name: String): Boolean {
+        val removed = mcpConfig?.let { store -> withContext(Dispatchers.IO) { store.remove(name, setOf(AgentMcpConfig.OPENCODE)) } } ?: 0
+        val disconnected = runCatching { backend.disconnectMcpServer(name) }.getOrDefault(false)
+        if (removed > 0 || disconnected) removedMcpServers.add(name)
+        return removed > 0 || disconnected
     }
 
     override suspend fun connectMcpServer(name: String): Boolean {

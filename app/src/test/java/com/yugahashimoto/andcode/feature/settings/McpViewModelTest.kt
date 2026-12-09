@@ -14,6 +14,8 @@ import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.runtime.local.McpServerSpec
+import com.yugahashimoto.andcode.runtime.local.SavedMcpServers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -107,7 +109,103 @@ class McpViewModelTest {
             )
         }
 
-    private class FakeBackend : OpenCodeBackend {
+    @Test
+    fun `remote server headers are sent in the OpenCode config`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = McpViewModel({ backend })
+            advanceUntilIdle()
+
+            viewModel.showAddDialog()
+            viewModel.updateAddName("docs")
+            viewModel.updateAddUrl("https://example.com/mcp")
+            viewModel.updateAddHeaders("Authorization: Bearer a:b\n\n  X-Team : core ")
+            viewModel.addServer()
+            advanceUntilIdle()
+
+            val headers = requireNotNull(backend.addBody)["config"]!!.jsonObject["headers"]!!.jsonObject
+            assertEquals("Bearer a:b", headers["Authorization"]!!.jsonPrimitive.content)
+            assertEquals("core", headers["X-Team"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun `a header line without a value is reported and nothing is sent`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = McpViewModel({ backend }, invalidHeaderTemplate = "bad: %1\$s")
+            advanceUntilIdle()
+
+            viewModel.showAddDialog()
+            viewModel.updateAddName("docs")
+            viewModel.updateAddUrl("https://example.com/mcp")
+            viewModel.updateAddHeaders("Authorization")
+            viewModel.addServer()
+            advanceUntilIdle()
+
+            assertNull(backend.addBody)
+            assertEquals("bad: Authorization", viewModel.state.value.error)
+        }
+
+    @Test
+    fun `saved servers can be edited with their headers and env kept, and removed`() =
+        runTest(dispatcher) {
+            val backend =
+                SavingBackend(
+                    McpServerSpec(
+                        name = "github",
+                        command = listOf("npx", "my server"),
+                        env = mapOf("TOKEN" to "x"),
+                        agents = setOf("opencode"),
+                    ),
+                )
+            val viewModel = McpViewModel({ backend })
+            advanceUntilIdle()
+            assertEquals(setOf("github"), viewModel.state.value.savedServers)
+
+            viewModel.startEdit("github")
+            advanceUntilIdle()
+            val editing = viewModel.state.value
+            assertTrue(editing.showAddDialog)
+            assertEquals("github", editing.editingName)
+            assertEquals("npx 'my server'", editing.addCommand)
+
+            viewModel.addServer()
+            advanceUntilIdle()
+            val config = requireNotNull(backend.addBody)["config"]!!.jsonObject
+            assertEquals(listOf("npx", "my server"), (config["command"] as JsonArray).map { it.jsonPrimitive.content })
+            assertEquals("x", config["environment"]!!.jsonObject["TOKEN"]!!.jsonPrimitive.content)
+            assertNull(viewModel.state.value.editingName)
+
+            viewModel.remove("github")
+            advanceUntilIdle()
+            assertEquals(listOf("github"), backend.removed)
+        }
+
+    @Test
+    fun `servers the runtime does not save offer no edit or remove`() =
+        runTest(dispatcher) {
+            val viewModel = McpViewModel({ FakeBackend() })
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.savedServers.isEmpty())
+        }
+
+    private class SavingBackend(
+        private val spec: McpServerSpec,
+    ) : FakeBackend(),
+        SavedMcpServers {
+        val removed = mutableListOf<String>()
+        override val savesMcpServers = true
+
+        override suspend fun savedMcpServer(name: String): McpServerSpec? = spec.takeIf { it.name == name }
+
+        override suspend fun removeMcpServer(name: String): Boolean {
+            removed += name
+            return true
+        }
+    }
+
+    private open class FakeBackend : OpenCodeBackend {
         override val id = "fake"
         override val displayName = "Fake"
         override val kind = BackendKind.REMOTE
