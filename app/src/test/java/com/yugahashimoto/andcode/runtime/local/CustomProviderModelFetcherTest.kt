@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -146,32 +147,38 @@ class CustomProviderModelFetcherTest {
     @Test
     fun `fetch cancels the in-flight HTTP call promptly when coroutine is cancelled`() {
         val requestReceived = CountDownLatch(1)
+        val releaseServer = CountDownLatch(1)
         server.dispatcher =
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     requestReceived.countDown()
-                    return MockResponse().setHeadersDelay(10, TimeUnit.SECONDS).setBody("""{"data":[]}""")
+                    releaseServer.await(10, TimeUnit.SECONDS)
+                    return MockResponse().setBody("""{"data":[]}""")
                 }
             }
 
         var cancelled = false
         val startNanos = System.nanoTime()
-        runBlocking {
-            val job =
-                launch {
-                    try {
-                        fetcher.fetch(server.url("/v1").toString(), null)
-                    } catch (e: CancellationException) {
-                        cancelled = true
-                        throw e
+        try {
+            runBlocking {
+                val job =
+                    launch(Dispatchers.IO) {
+                        try {
+                            fetcher.fetch(server.url("/v1").toString(), null)
+                        } catch (e: CancellationException) {
+                            cancelled = true
+                            throw e
+                        }
                     }
-                }
-            assertTrue(requestReceived.await(5, TimeUnit.SECONDS))
-            job.cancel()
-            job.join()
+                assertTrue(requestReceived.await(5, TimeUnit.SECONDS))
+                job.cancel()
+                job.join()
+            }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+            assertTrue(cancelled)
+            assertTrue("Expected fast cancellation, took ${elapsedMs}ms", elapsedMs < 3_000L)
+        } finally {
+            releaseServer.countDown()
         }
-        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
-        assertTrue(cancelled)
-        assertTrue("Expected fast cancellation, took ${elapsedMs}ms", elapsedMs < 3_000L)
     }
 }
