@@ -1197,11 +1197,16 @@ class ChatViewModel(
                 used to summarizeSessionUsage(messages)
             }.onSuccess { (used, usage) ->
                 _uiState.update {
-                    it.copy(
-                        contextTokensUsed = used,
-                        // Only onto the chat it was read for: a slow read must not give another chat these totals.
-                        sessionUsage = if (it.sessionId == sessionId) usage else it.sessionUsage,
-                    )
+                    // Only onto the chat it was read for: a slow read must not give another chat
+                    // these totals or its context-window token count.
+                    if (it.sessionId != sessionId) {
+                        it
+                    } else {
+                        it.copy(
+                            contextTokensUsed = used,
+                            sessionUsage = usage,
+                        )
+                    }
                 }
             }
         }
@@ -1767,15 +1772,20 @@ class ChatViewModel(
         sessionId: String,
     ) {
         val messages = currentBackend.listMessages(sessionId)
-        _uiState.update {
-            it.copy(
-                messages =
-                    mergeReloadedMessages(
-                        messages.mapNotNull(::toUiMessage),
-                        it.messages,
-                        retainUserTexts = pendingQueuedTexts(sessionId),
-                    ),
-            )
+        val reloaded = messages.mapNotNull(::toUiMessage)
+        _uiState.update { state ->
+            if (state.sessionId != sessionId) {
+                state
+            } else {
+                state.copy(
+                    messages =
+                        mergeReloadedMessages(
+                            reloaded,
+                            state.messages,
+                            retainUserTexts = pendingQueuedTexts(sessionId),
+                        ),
+                )
+            }
         }
     }
 
@@ -2819,21 +2829,7 @@ class ChatViewModel(
                 if (session != null && currentBackend != null && inlineSubagentCallId == null) {
                     viewModelScope.launch {
                         runCatching { currentBackend.listMessages(session) }
-                            .onSuccess { messages ->
-                                val retainedIds = streamedParts.keys.toSet()
-                                streamedParts.clear()
-                                _uiState.update {
-                                    it.copy(
-                                        messages =
-                                            mergeReloadedMessages(
-                                                messages.mapNotNull(::toUiMessage),
-                                                it.messages,
-                                                retainIds = retainedIds,
-                                                retainUserTexts = pendingQueuedTexts(session),
-                                            ),
-                                    )
-                                }
-                            }
+                            .onSuccess { messages -> applyReconnectMessages(session, messages) }
                     }
                     refreshPendingQuestions(session)
                 }
@@ -3070,15 +3066,20 @@ class ChatViewModel(
         viewModelScope.launch {
             runCatching { currentBackend.listMessages(sessionId) }
                 .onSuccess { messages ->
-                    val uiMessages =
-                        mergeReloadedMessages(
-                            messages.mapNotNull(::toUiMessage),
-                            _uiState.value.messages,
-                            retainIds = retainIds,
-                            retainUserTexts = retainUserTexts,
-                        )
-                    if (uiMessages.isNotEmpty()) {
-                        _uiState.update { it.copy(messages = uiMessages) }
+                    val reloaded = messages.mapNotNull(::toUiMessage)
+                    _uiState.update { state ->
+                        if (state.sessionId != sessionId) {
+                            state
+                        } else {
+                            val uiMessages =
+                                mergeReloadedMessages(
+                                    reloaded,
+                                    state.messages,
+                                    retainIds = retainIds,
+                                    retainUserTexts = retainUserTexts,
+                                )
+                            if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
+                        }
                     }
                 }
         }
@@ -3536,21 +3537,7 @@ class ChatViewModel(
         val refreshed =
             if (session != null) {
                 runCatching { currentBackend.listMessages(session) }
-                    .onSuccess { messages ->
-                        val retainedIds = streamedParts.keys.toSet()
-                        streamedParts.clear()
-                        _uiState.update {
-                            it.copy(
-                                messages =
-                                    mergeReloadedMessages(
-                                        messages.mapNotNull(::toUiMessage),
-                                        it.messages,
-                                        retainIds = retainedIds,
-                                        retainUserTexts = pendingQueuedTexts(session),
-                                    ),
-                            )
-                        }
-                    }
+                    .onSuccess { messages -> applyReconnectMessages(session, messages) }
                     .isSuccess
             } else {
                 true
@@ -3560,6 +3547,31 @@ class ChatViewModel(
             drainOfflineQueue()
         }
         return refreshed
+    }
+
+    private fun applyReconnectMessages(
+        session: String,
+        messages: List<OpenCodeMessage>,
+    ) {
+        if (_uiState.value.sessionId != session) return
+        val retainedIds = streamedParts.keys.toSet()
+        streamedParts.clear()
+        val reloaded = messages.mapNotNull(::toUiMessage)
+        _uiState.update { state ->
+            if (state.sessionId != session) {
+                state
+            } else {
+                state.copy(
+                    messages =
+                        mergeReloadedMessages(
+                            reloaded,
+                            state.messages,
+                            retainIds = retainedIds,
+                            retainUserTexts = pendingQueuedTexts(session),
+                        ),
+                )
+            }
+        }
     }
 }
 
