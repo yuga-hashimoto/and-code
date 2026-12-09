@@ -1524,4 +1524,10 @@
     <plurals name="subagent_tools_count">
         <item quantity="other">%1$d 个工具</item>
     </plurals>
+    <string name="install_details_show">显示详情</string>
+    <string name="install_details_hide">隐藏详情</string>
+    <string name="install_details_package">软件包 %1$d / %2$d</string>
+    <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
+    <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
+    <string name="install_details_no_log">暂无日志输出</string>
 </resources>

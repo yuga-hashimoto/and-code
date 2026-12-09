@@ -39,6 +39,7 @@ import com.yugahashimoto.andcode.runtime.local.ClaudeCodeUiState
 import com.yugahashimoto.andcode.runtime.local.ClaudeInstallStatus
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.ClaudeUpdateResult
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 
 /**
  * Install and sign-in controls for the Android-local Claude Code agent.
@@ -67,8 +68,8 @@ fun ClaudeCodeCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (val install = claude.install) {
             is ClaudeInstallStatus.Installing -> {
-                Text(stringResource(install.step), style = MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                // No overall fraction: Claude's install reports named stages, not a percentage.
+                InstallStepDetails(stringResource(install.step), overallProgress = null)
             }
             is ClaudeInstallStatus.Failed -> {
                 SelectionContainer {

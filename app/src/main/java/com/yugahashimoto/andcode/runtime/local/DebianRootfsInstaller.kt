@@ -32,11 +32,13 @@ class DebianRootfsInstaller(
                     expectedSha256 = asset.sha256,
                     expectedSizeBytes = asset.sizeBytes,
                     headers = mapOf("Authorization" to "Bearer ${accessToken()}"),
+                    onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
                     onProgress = { onProgress((it ?: 0f) * 0.75f) },
                 )
             } else {
                 onProgress(0.75f)
             }
+            InstallDetailsTracker.clear()
             val extracted = File(destination.parentFile, "${destination.name}.new-${System.nanoTime()}").apply { mkdirs() }
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extracted) }
@@ -96,6 +98,7 @@ class DebianRootfsInstaller(
                 destination = packageFile,
                 expectedSha256 = asset.sha256,
                 expectedSizeBytes = asset.sizeBytes,
+                onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
             )
         }
         packageFile.inputStream().use { RuntimeArchive.extractDebianPackage(it, rootfs) }
@@ -170,7 +173,7 @@ class DebianRootfsInstaller(
                 "-c",
                 GUEST_ENV +
                     "apt-get update -qq && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends " +
+                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends " +
                     "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
                     "rm -rf /var/lib/apt/lists/*",
             )
@@ -179,6 +182,7 @@ class DebianRootfsInstaller(
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(installLog)
         val process =
             ProcessBuilder(command)
                 .redirectErrorStream(true)
@@ -243,6 +247,7 @@ class DebianRootfsInstaller(
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(installLog)
         val process =
             ProcessBuilder(command)
                 .redirectErrorStream(true)

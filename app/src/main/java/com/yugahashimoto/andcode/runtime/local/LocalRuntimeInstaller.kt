@@ -66,11 +66,21 @@ class LocalRuntimeInstaller(
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
     ): InstalledRuntime =
         withContext(Dispatchers.IO) {
+            // A new step must not inherit the previous step's log or byte counters. Steps that do
+            // have details publish them themselves right after this label change.
+            var lastStep: String? = null
+            val report: (Float?, String, LocalAgent?) -> Unit = { progress, step, agent ->
+                if (step != lastStep) {
+                    lastStep = step
+                    InstallDetailsTracker.clear()
+                }
+                onProgress(progress, step, agent)
+            }
             // The shared environment's own steps, which belong to no single agent.
-            val onShared: (Float?, String) -> Unit = { progress, step -> onProgress(progress, step, null) }
-            val onClaude: (Float?, String) -> Unit = { progress, step -> onProgress(progress, step, LocalAgent.CLAUDE_CODE) }
-            val onAntigravity: (Float?, String) -> Unit = { progress, step -> onProgress(progress, step, LocalAgent.ANTIGRAVITY) }
-            val onCodex: (Float?, String) -> Unit = { progress, step -> onProgress(progress, step, LocalAgent.CODEX) }
+            val onShared: (Float?, String) -> Unit = { progress, step -> report(progress, step, null) }
+            val onClaude: (Float?, String) -> Unit = { progress, step -> report(progress, step, LocalAgent.CLAUDE_CODE) }
+            val onAntigravity: (Float?, String) -> Unit = { progress, step -> report(progress, step, LocalAgent.ANTIGRAVITY) }
+            val onCodex: (Float?, String) -> Unit = { progress, step -> report(progress, step, LocalAgent.CODEX) }
             runtimeDirectory.mkdirs()
             onShared(0.02f, context.getString(R.string.install_step_preparing_command_env))
             val existingMetadata = installedMetadata()
@@ -212,7 +222,14 @@ class LocalRuntimeInstaller(
                     onCodex(0.935f, context.getString(R.string.install_step_downloading_codex))
                     // Into the staging rootfs like every other agent here, so it is swapped in with the
                     // environment and is not lost when a later install rebuilds the sandbox.
-                    CodexInstaller.install(rootfs, abi, runtimeDirectory, accessCoordinator, httpClient)
+                    CodexInstaller.install(
+                        rootfs,
+                        abi,
+                        runtimeDirectory,
+                        accessCoordinator,
+                        httpClient,
+                        onBytes = InstallDetailsTracker::downloadProgress,
+                    )
                 }
                 if (LocalAgent.ANTIGRAVITY in requestedAgents) {
                     onAntigravity(0.94f, context.getString(R.string.install_step_downloading_antigravity))
@@ -264,6 +281,8 @@ class LocalRuntimeInstaller(
             } catch (error: Throwable) {
                 deleteTreeWithoutFollowingLinks(staging)
                 throw error
+            } finally {
+                InstallDetailsTracker.clear()
             }
         }
 
@@ -344,37 +363,42 @@ class LocalRuntimeInstaller(
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
         withContext(Dispatchers.IO) {
-            accessCoordinator.write {
-                val active = File(runtimeDirectory, "environment")
-                val rootfs = File(active, "rootfs")
-                val metadataFile = File(runtimeDirectory, METADATA_FILE)
-                require(rootfs.isDirectory && metadataFile.isFile) {
-                    "The Linux environment is not installed"
-                }
-                val metadata =
-                    json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
-                if (metadata.hasFullDevelopmentTools()) return@write metadata
+            InstallDetailsTracker.clear()
+            try {
+                accessCoordinator.write {
+                    val active = File(runtimeDirectory, "environment")
+                    val rootfs = File(active, "rootfs")
+                    val metadataFile = File(runtimeDirectory, METADATA_FILE)
+                    require(rootfs.isDirectory && metadataFile.isFile) {
+                        "The Linux environment is not installed"
+                    }
+                    val metadata =
+                        json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
+                    if (metadata.hasFullDevelopmentTools()) return@write metadata
 
-                val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
-                onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
-                if (!metadata.fullDevelopmentToolsInstalled) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
-                if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
-                    val antigravityRootfs = File(active, "antigravity-rootfs")
-                    require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
-                    DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
-                        .installFullDevelopmentTools(antigravityRootfs)
-                }
+                    val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
+                    onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
+                    if (!metadata.fullDevelopmentToolsInstalled) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
+                    if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
+                        val antigravityRootfs = File(active, "antigravity-rootfs")
+                        require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
+                        DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
+                            .installFullDevelopmentTools(antigravityRootfs)
+                    }
 
-                val updated =
-                    metadata.copy(
-                        fullDevelopmentToolsInstalled = true,
-                        fullDebianDevelopmentToolsInstalled = metadata.has(LocalAgent.ANTIGRAVITY),
-                    )
-                val encoded = json.encodeToString(updated)
-                File(active, METADATA_FILE).writeText(encoded)
-                replaceFileAtomically(File(active, METADATA_FILE), metadataFile)
-                onProgress(1f, context.getString(R.string.install_step_done), null)
-                updated
+                    val updated =
+                        metadata.copy(
+                            fullDevelopmentToolsInstalled = true,
+                            fullDebianDevelopmentToolsInstalled = metadata.has(LocalAgent.ANTIGRAVITY),
+                        )
+                    val encoded = json.encodeToString(updated)
+                    File(active, METADATA_FILE).writeText(encoded)
+                    replaceFileAtomically(File(active, METADATA_FILE), metadataFile)
+                    onProgress(1f, context.getString(R.string.install_step_done), null)
+                    updated
+                }
+            } finally {
+                InstallDetailsTracker.clear()
             }
         }
 
@@ -449,6 +473,7 @@ class LocalRuntimeInstaller(
             url = url,
             destination = destination,
             expectedSha256 = expectedSha256,
+            onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
             onProgress = { fraction ->
                 onProgress(
                     fraction?.let {
@@ -500,6 +525,7 @@ class LocalRuntimeInstaller(
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(installLog)
         val process =
             ProcessBuilder(command)
                 .redirectErrorStream(true)

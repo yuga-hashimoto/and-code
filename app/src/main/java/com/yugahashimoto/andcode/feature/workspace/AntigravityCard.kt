@@ -37,6 +37,7 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityControllerState
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
 import com.yugahashimoto.andcode.runtime.local.AntigravityPermissionMode
 import com.yugahashimoto.andcode.runtime.local.AntigravityUpdateResult
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 
 /**
  * Install, sign-in and permission controls for the official Antigravity agent.
@@ -64,12 +65,7 @@ fun AntigravityCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (val install = antigravity.install) {
             is AntigravityInstallStatus.Installing -> {
-                if (install.step.isNotBlank()) Text(install.step, style = MaterialTheme.typography.bodySmall)
-                if (install.progress != null) {
-                    LinearProgressIndicator(progress = { install.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
+                InstallStepDetails(install.step, install.progress)
             }
             is AntigravityInstallStatus.Failed -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
