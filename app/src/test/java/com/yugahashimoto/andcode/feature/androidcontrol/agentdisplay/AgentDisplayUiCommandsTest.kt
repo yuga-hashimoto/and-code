@@ -40,17 +40,6 @@ class AgentDisplayUiCommandsTest {
     }
 
     @Test
-    fun `focused and refocus run the hash-checked helper client`() {
-        val hash = "0123456789abcdef".repeat(4)
-        val check =
-            "sha256sum /data/local/tmp/andcode-agent-display.apk | grep -q '^$hash ' || " +
-                "{ echo 'agent display helper does not match the expected hash, not running it'; exit 3; }; " +
-                "CLASSPATH=/data/local/tmp/andcode-agent-display.apk app_process / com.yugahashimoto.andcode.agentdisplay.Main client "
-        assertEquals("adb -s '127.0.0.1:37123' shell \"$check" + "focused\"", AgentDisplayCommands.focused(target, hash))
-        assertEquals("adb -s '127.0.0.1:37123' shell \"$check" + "refocus 638\"", AgentDisplayCommands.refocus(target, hash, 638))
-    }
-
-    @Test
     fun `shellQuote wraps a value and escapes embedded quotes`() {
         assertEquals("'plain'", shellQuote("plain"))
         assertEquals("'it'\\''s'", shellQuote("it's"))

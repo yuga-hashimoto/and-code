@@ -44,37 +44,4 @@ public class CommandTest {
         assertEquals("ok", Command.REPLY_OK);
         assertEquals("error unknown command", Command.REPLY_UNKNOWN);
     }
-
-    @Test
-    public void recognisesFocusedWithoutArguments() {
-        assertEquals(Command.Kind.FOCUSED, Command.parse("focused").kind);
-        assertEquals(Command.Kind.UNKNOWN, Command.parse("focused 3").kind);
-    }
-
-    @Test
-    public void refocusTakesOneDecimalTaskId() {
-        Command command = Command.parse("refocus 638\n");
-        assertEquals(Command.Kind.REFOCUS, command.kind);
-        assertEquals(638, command.taskId());
-        assertEquals(0, Command.parse("refocus 0").taskId());
-    }
-
-    @Test
-    public void refocusRejectsAnythingButDigits() {
-        String[] bad = {"refocus", "refocus abc", "refocus -1", "refocus +5", "refocus 1.5", "refocus 12 13", "refocus 0x10",
-            "refocus 1234567890", "refocus 12;id", "refocus \u0663"};
-        for (String line : bad) {
-            assertEquals(line, Command.Kind.UNKNOWN, Command.parse(line).kind);
-        }
-    }
-
-    @Test
-    public void okRepliesMayCarryValues() {
-        assertEquals(true, Command.isOk("ok"));
-        assertEquals(true, Command.isOk("ok 638 12"));
-        assertEquals(false, Command.isOk("okay"));
-        assertEquals(false, Command.isOk("error unsupported"));
-        assertEquals(false, Command.isOk(null));
-        assertEquals("error unsupported", Command.REPLY_UNSUPPORTED);
-    }
 }

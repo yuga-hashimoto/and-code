@@ -21,7 +21,6 @@ class AppAgentDisplayTools(
     private val context: Context,
     private val adbStateProvider: () -> AdbConnectionState,
     private val adbShellRunner: AdbShellRunner,
-    private val focus: AgentDisplayFocus = AgentDisplayFocus.NONE,
     private val serviceProvider: () -> AndCodeAccessibilityService? = AndCodeAccessibilityService::currentInstance,
 ) : AgentDisplayTools {
     override fun launchApp(
@@ -63,12 +62,10 @@ class AppAgentDisplayTools(
         resourceId: String?,
     ): Boolean {
         val service = requireService()
-        return focus.keepingUserFocus(displayId) {
-            if (x != null && y != null) {
-                service.performTapAt(x, y, displayId = displayId)
-            } else {
-                service.clickNode(text, contentDescription, resourceId, displayId)
-            }
+        return if (x != null && y != null) {
+            service.performTapAt(x, y, displayId = displayId)
+        } else {
+            service.clickNode(text, contentDescription, resourceId, displayId)
         }
     }
 
@@ -79,10 +76,7 @@ class AppAgentDisplayTools(
         endX: Float,
         endY: Float,
         durationMs: Long,
-    ): Boolean {
-        val service = requireService()
-        return focus.keepingUserFocus(displayId) { service.performSwipe(startX, startY, endX, endY, durationMs, displayId) }
-    }
+    ): Boolean = requireService().performSwipe(startX, startY, endX, endY, durationMs, displayId)
 
     override fun uiInputText(
         displayId: Int,
@@ -95,8 +89,8 @@ class AppAgentDisplayTools(
         displayId: Int,
         keyCode: Int,
     ): Boolean {
-        val command = AgentDisplayCommands.keyEvent(connectedTarget(), displayId, keyCode)
-        return focus.keepingUserFocus(displayId) { runShell(command).exitCode == 0 }
+        val result = runShell(AgentDisplayCommands.keyEvent(connectedTarget(), displayId, keyCode))
+        return result.exitCode == 0
     }
 
     override fun urlHandlerPackage(url: String): String? =

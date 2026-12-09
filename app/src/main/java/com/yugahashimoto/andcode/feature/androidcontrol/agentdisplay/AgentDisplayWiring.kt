@@ -64,13 +64,7 @@ internal fun withAgentDisplay(
     AgentDisplayRoutingExecutor(
         base = base,
         route = { routeUiTools(preferences.value.androidAgentDisplayEnabled, session.state.value, Build.VERSION.SDK_INT) },
-        tools =
-            AppAgentDisplayTools(
-                context,
-                adbStateProvider,
-                adbShellRunner,
-                focus = AdbAgentDisplayFocus(adbStateProvider, adbShellRunner) { session.helperSha256 },
-            ),
+        tools = AppAgentDisplayTools(context, adbStateProvider, adbShellRunner),
     )
 
 /** What `android_capabilities_status` reports for [session], with the user's setting. */

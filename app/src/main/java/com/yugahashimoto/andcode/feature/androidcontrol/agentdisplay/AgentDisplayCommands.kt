@@ -72,19 +72,6 @@ internal object AgentDisplayCommands {
         sha256: String,
     ): String = client(target, "stop", sha256)
 
-    /** Prints `ok <rootTaskId> <displayId>` for the task that has focus now. */
-    fun focused(
-        target: String,
-        sha256: String,
-    ): String = client(target, "focused", sha256)
-
-    /** Gives focus back to [rootTaskId]; see [AgentDisplayFocus]. */
-    fun refocus(
-        target: String,
-        sha256: String,
-        rootTaskId: Int,
-    ): String = client(target, "refocus $rootTaskId", sha256)
-
     /**
      * The client commands run `app_process` from the same APK, so they check its hash too, rather
      * than trusting a file another app might have replaced while it was still world-writable.
