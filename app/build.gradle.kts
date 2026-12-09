@@ -34,10 +34,19 @@ val useSourceNativeLibs = providers.gradleProperty("andcode.sourceNativeLibs").o
 
 val repoRoot = rootProject.projectDir
 val sourceNativeDebsDir = repoRoot.resolve("build/termux-debs")
+val pythonExecutable = "python3"
+val outputDirArg = "--output-dir"
+val outputArg = "--output"
+val githubClientIdEnv = "GITHUB_CLIENT_ID"
+val stringBuildConfigType = "String"
+val releaseSigningName = "release"
+val distributionDimension = "distribution"
+val githubFlavorName = "github"
+val fdroidFlavorName = "fdroid"
 val githubClientId =
     (
-        System.getenv("GITHUB_CLIENT_ID")
-            ?: findProperty("GITHUB_CLIENT_ID")?.toString()
+        System.getenv(githubClientIdEnv)
+            ?: findProperty(githubClientIdEnv)?.toString()
             ?: ""
     ).trim()
 val generatedRuntimeAssets = rootProject.layout.buildDirectory.dir("generated/runtime-assets")
@@ -77,11 +86,11 @@ val preparePlayRuntimeAssets =
         inputs.dir(playOpenCodeSourceDir.map { repoRoot.resolve(it) }).optional()
         outputs.dir(generatedPlayRuntimeAssets)
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_play_runtime_assets.py").absolutePath,
             "--manifest",
             manifest.absolutePath,
-            "--output-dir",
+            outputDirArg,
             generatedPlayRuntimeAssets.get().asFile.absolutePath,
         )
         playOpenCodeSourceDir.orNull?.let { directory ->
@@ -100,7 +109,7 @@ val preparePlayApkCache =
         inputs.file(repoRoot.resolve("scripts/prepare_play_apk_cache.py"))
         outputs.dir(generatedPlayApkCacheAssets)
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_play_apk_cache.py").absolutePath,
             "--lock",
             lock.absolutePath,
@@ -108,7 +117,7 @@ val preparePlayApkCache =
             indexes.absolutePath,
             "--base-assets",
             generatedPlayRuntimeAssets.get().asFile.absolutePath,
-            "--output-dir",
+            outputDirArg,
             generatedPlayApkCacheAssets.get().asFile.absolutePath,
             "--cache-dir",
             rootProject.layout.buildDirectory.dir("play-apk-downloads").get().asFile.absolutePath,
@@ -121,7 +130,7 @@ val preparePlayPatchelf =
         inputs.file(repoRoot.resolve("scripts/prepare_play_patchelf.py"))
         outputs.file(generatedPlayPatchelf)
         doFirst { generatedPlayPatchelf.get().asFile.delete() }
-        commandLine("python3", repoRoot.resolve("scripts/prepare_play_patchelf.py"), "--output", generatedPlayPatchelf.get().asFile)
+        commandLine(pythonExecutable, repoRoot.resolve("scripts/prepare_play_patchelf.py"), outputArg, generatedPlayPatchelf.get().asFile)
     }
 
 val preparePlayQemuPayload =
@@ -132,9 +141,9 @@ val preparePlayQemuPayload =
         outputs.dir(generatedPlayQemuPayload)
         doFirst { generatedPlayQemuPayload.get().asFile.deleteRecursively() }
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_play_qemu_experiment.py"),
-            "--output",
+            outputArg,
             generatedPlayQemuPayload.get().asFile,
             "--cache-dir",
             rootProject.layout.buildDirectory.dir("play-qemu-downloads").get().asFile,
@@ -152,11 +161,11 @@ val preparePlayQemuJni =
         outputs.dir(generatedPlayQemuJni)
         doFirst { generatedPlayQemuJni.get().asFile.deleteRecursively() }
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_play_qemu_native_libs.py"),
             "--payload",
             generatedPlayQemuPayload.get().asFile,
-            "--output",
+            outputArg,
             generatedPlayQemuJni.get().dir("x86_64").asFile,
             "--patchelf",
             generatedPlayPatchelf.get().asFile,
@@ -170,9 +179,9 @@ val prepareOpenCodeRuntimeAssets =
         inputs.file(repoRoot.resolve("scripts/prepare_android_runtime_assets.py"))
         outputs.dir(generatedRuntimeAssets)
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_android_runtime_assets.py").absolutePath,
-            "--output-dir",
+            outputDirArg,
             generatedRuntimeAssets.get().asFile.absolutePath,
             "--lock-file",
             repoRoot.resolve("runtime_tools/termux_assets.lock.json").absolutePath,
@@ -190,11 +199,11 @@ val prepareOpenCodeRuntimeNativeLibs =
         inputs.file(repoRoot.resolve("scripts/prepare_android_runtime_native_libs.py"))
         outputs.dir(generatedRuntimeJni)
         commandLine(
-            "python3",
+            pythonExecutable,
             repoRoot.resolve("scripts/prepare_android_runtime_native_libs.py").absolutePath,
             "--linux-assets-dir",
             generatedRuntimeAssets.get().asFile.absolutePath,
-            "--output-dir",
+            outputDirArg,
             generatedRuntimeJni.get().asFile.absolutePath,
         )
     }
@@ -210,11 +219,11 @@ val preparePlayProotLoader32 =
         doFirst {
             generatedPlayLoader32.get().asFile.deleteRecursively()
             commandLine(
-                "python3",
+                pythonExecutable,
                 script,
                 "--ndk",
                 playNdk.get().asFile,
-                "--output",
+                outputArg,
                 generatedPlayLoader32.get().asFile,
                 "--strip",
             )
@@ -310,8 +319,8 @@ android {
         targetSdk = 35
         versionCode = 72
         versionName = "1.2.41"
-        buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
-        buildConfigField("String", "PLAY_REPORT_ENDPOINT", "\"\"")
+        buildConfigField(stringBuildConfigType, githubClientIdEnv, "\"$githubClientId\"")
+        buildConfigField(stringBuildConfigType, "PLAY_REPORT_ENDPOINT", "\"\"")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
         // only exists for these two ABIs. Without the filter JNA and Vosk drag in libraries for
@@ -328,7 +337,7 @@ android {
 
     if (hasReleaseSigning) {
         signingConfigs {
-            create("release") {
+            create(releaseSigningName) {
                 val storeFilePath = releaseStoreFile!!
                 storeFile =
                     if (File(storeFilePath).isAbsolute) {
@@ -359,24 +368,24 @@ android {
         }
     }
 
-    flavorDimensions += "distribution"
+    flavorDimensions += distributionDimension
     productFlavors {
         // Debug builds retain the debug signing config from their build type. Release signing
         // belongs to each distribution so the Play build cannot inherit an existing store key.
-        create("github") {
-            dimension = "distribution"
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        create(githubFlavorName) {
+            dimension = distributionDimension
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName(releaseSigningName)
         }
-        create("fdroid") {
-            dimension = "distribution"
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        create(fdroidFlavorName) {
+            dimension = distributionDimension
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName(releaseSigningName)
         }
         // Experimental only: not yet eligible for Play submission.
         create("play") {
-            dimension = "distribution"
+            dimension = distributionDimension
             applicationIdSuffix = ".play"
             targetSdk = 36
-            buildConfigField("String", "PLAY_REPORT_ENDPOINT", "\"$playReportEndpoint\"")
+            buildConfigField(stringBuildConfigType, "PLAY_REPORT_ENDPOINT", "\"$playReportEndpoint\"")
             if (hasPlaySigning) signingConfig = signingConfigs.getByName("playRelease")
         }
     }
@@ -430,10 +439,10 @@ android {
         buildConfig = true
     }
     sourceSets {
-        getByName("github").java.srcDir("src/nonPlay/java")
-        getByName("fdroid").java.srcDir("src/nonPlay/java")
-        getByName("github").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
-        getByName("fdroid").jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
+        getByName(githubFlavorName).java.srcDir("src/nonPlay/java")
+        getByName(fdroidFlavorName).java.srcDir("src/nonPlay/java")
+        getByName(githubFlavorName).jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
+        getByName(fdroidFlavorName).jniLibs.srcDir(files(generatedRuntimeJni).builtBy(prepareOpenCodeRuntimeNativeLibs))
         getByName("play").jniLibs.srcDir(files(generatedPlayRuntimeJni).builtBy(preparePlayRuntimeJni))
         getByName("play").jniLibs.srcDir(files(generatedPlayQemuJni).builtBy(preparePlayQemuJni))
         // Reuse the no-op diagnostics implementations; Play does not include Firebase.

@@ -2610,13 +2610,13 @@ private fun MessageActions(
 ) {
     var showAiContentReport by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
-    target?.let { target ->
+    target?.let { actionTarget ->
         ModalBottomSheet(onDismissRequest = onDismiss) {
             Column(modifier = Modifier.padding(bottom = 32.dp)) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_copy)) },
                     onClick = {
-                        clipboardManager.setText(AnnotatedString(target.text))
+                        clipboardManager.setText(AnnotatedString(actionTarget.text))
                         onCopy()
                         onDismiss()
                     },
@@ -2624,12 +2624,12 @@ private fun MessageActions(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_copy_markdown)) },
                     onClick = {
-                        clipboardManager.setText(AnnotatedString(target.text))
+                        clipboardManager.setText(AnnotatedString(actionTarget.text))
                         onCopy()
                         onDismiss()
                     },
                 )
-                if (target.canEdit && !isReadOnly) {
+                if (actionTarget.canEdit && !isReadOnly) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_edit_message)) },
                         onClick = {
@@ -2638,7 +2638,7 @@ private fun MessageActions(
                         },
                     )
                 }
-                if (target.canReport && reporting != null) {
+                if (actionTarget.canReport && reporting != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.ai_report_action)) },
                         onClick = {

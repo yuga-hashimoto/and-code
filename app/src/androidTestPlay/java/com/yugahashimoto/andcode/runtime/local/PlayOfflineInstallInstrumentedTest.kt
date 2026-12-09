@@ -15,7 +15,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,19 +50,19 @@ class PlayOfflineInstallInstrumentedTest {
                 val preserved = File(installed.rootfs, "root/.andcode-migration-fixture").apply { writeText("keep") }
                 openCode.writeText("old binary fixture")
                 val runtime = installer.migrateBundledOpenCode(installed)
-                assertEquals(pinnedDigest, RuntimeArchive.sha256(checkNotNull(runtime.openCode)))
+                val migratedOpenCode = requireNotNull(runtime.openCode)
+                assertEquals(pinnedDigest, RuntimeArchive.sha256(migratedOpenCode))
                 assertEquals("keep", preserved.readText())
-                assertNotNull(runtime.openCode)
-                assertTrue(runtime.openCode!!.isFile)
+                assertTrue(migratedOpenCode.isFile)
                 assertTrue(File(runtime.rootfs, "usr/bin/git").isFile)
                 assertTrue(File(runtime.rootfs, "usr/bin/python3").isFile)
                 assertTrue(File(directory, "cache/play-apk-$abi").isDirectory)
                 assertFalse(File(directory, "cache/apk").exists())
                 val suite = runtime.commandSuite
                 if (abi == "x86_64") {
-                    assertNotNull("16 KB x86_64 must use the packaged QEMU", suite.qemu)
-                    assertEquals("libandqemu.so", suite.qemu!!.name)
-                    assertTrue(suite.qemu!!.isFile && suite.qemu!!.canExecute())
+                    val qemu = requireNotNull(suite.qemu) { "16 KB x86_64 must use the packaged QEMU" }
+                    assertEquals("libandqemu.so", qemu.name)
+                    assertTrue(qemu.isFile && qemu.canExecute())
                     assertEquals("1", suite.environment()["PROOT_FORCE_FOREIGN_BINARY"])
                 }
                 val process =

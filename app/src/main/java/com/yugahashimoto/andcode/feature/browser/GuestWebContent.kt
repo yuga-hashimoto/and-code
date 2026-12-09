@@ -22,7 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 private const val TAG = "GuestBrowser"
 
-class GuestWebViewLifecycle(
+data class GuestWebViewLifecycle(
     val onCreated: (WebView?) -> Unit = {},
     val onDisposed: ((WebView) -> Unit)? = null,
 )

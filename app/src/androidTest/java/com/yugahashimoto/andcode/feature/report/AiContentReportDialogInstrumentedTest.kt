@@ -38,11 +38,11 @@ class AiContentReportDialogInstrumentedTest {
         }
         val send = composeRule.activity.getString(R.string.ai_report_send)
         composeRule.onNodeWithText(send).assertIsNotEnabled()
-        composeRule.onNode(hasSetTextAction()).performTextInput("reviewed public excerpt")
+        composeRule.onNode(hasSetTextAction()).performTextInput(PUBLIC_EXCERPT)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.ai_report_deceptive)).performClick()
         composeRule.onNodeWithText(send).performClick()
         composeRule.waitForIdle()
-        assertEquals(AiReportReason.DECEPTIVE to "reviewed public excerpt", sent)
+        assertEquals(AiReportReason.DECEPTIVE to PUBLIC_EXCERPT, sent)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.ai_report_success)).assertExists()
     }
 
@@ -61,7 +61,7 @@ class AiContentReportDialogInstrumentedTest {
                 )
             }
         }
-        composeRule.onNode(hasSetTextAction()).performTextInput("reviewed public excerpt")
+        composeRule.onNode(hasSetTextAction()).performTextInput(PUBLIC_EXCERPT)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.ai_report_send)).assertIsNotEnabled()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.ai_report_account)).assertExists()
         assertNull(sent)
@@ -89,5 +89,9 @@ class AiContentReportDialogInstrumentedTest {
         composeRule.waitForIdle()
         assertEquals("reviewed private excerpt", sent)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.ai_report_success)).assertExists()
+    }
+
+    private companion object {
+        private const val PUBLIC_EXCERPT = "reviewed public excerpt"
     }
 }
