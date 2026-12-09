@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -137,6 +140,9 @@ class AppAndroidControlExecutor(
     private val context: Context,
     private val adbStateProvider: () -> AdbConnectionState = { AdbConnectionState.Disconnected },
     private val adbShellRunner: AdbShellRunner? = null,
+    /** Package name inside the APK at a `/workspace` path, or null when it cannot be read. */
+    private val apkPackageName: (apkGuestPath: String) -> String? = { null },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : AndroidControlExecutor {
     private val notificationIds = AtomicInteger(NOTIFICATION_ID_BASE)
 
@@ -356,9 +362,32 @@ class AppAndroidControlExecutor(
 
     override fun adbInstallApk(apkGuestPath: String): String {
         val target = requireConnectedAdbTarget()
+        val startedAtMillis = clock()
         val result = runAdbCommand(target, "adb -s '$target' install -r '$apkGuestPath'", ADB_INSTALL_TIMEOUT_SECONDS)
-        check(result.exitCode == 0) { result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } }
-        return result.output.trim()
+        if (result.exitCode == 0) return result.output.trim()
+        // `adb install` can fail or hang after the package manager has already installed the APK
+        // (seen on a Samsung phone over both USB and wireless debugging), so check before failing.
+        val confirmation = confirmInstalledSince(target, apkGuestPath, startedAtMillis)
+        check(confirmation != null) { result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } }
+        return confirmation
+    }
+
+    private fun confirmInstalledSince(
+        target: String,
+        apkGuestPath: String,
+        startedAtMillis: Long,
+    ): String? {
+        val packageName =
+            runCatching { apkPackageName(apkGuestPath) }.getOrNull()?.takeIf(PACKAGE_NAME_PATTERN::matches) ?: return null
+        val result =
+            runAdbCommand(
+                target,
+                "adb -s '$target' shell 'pm list packages $packageName; dumpsys package $packageName | grep -m1 lastUpdateTime='",
+                ADB_INSTALL_CHECK_TIMEOUT_SECONDS,
+            )
+        if (result.exitCode != 0 || !isInstalledSince(result.output, packageName, startedAtMillis)) return null
+        return "Installed $packageName. adb install did not report success, but the package manager shows the package " +
+            "was updated during this install."
     }
 
     private fun requireAccessibilityService(): AndCodeAccessibilityService =
@@ -412,6 +441,8 @@ class AppAndroidControlExecutor(
         private const val ADB_LOGCAT_TIMEOUT_SECONDS = 15L
         private const val ADB_SCREENSHOT_TIMEOUT_SECONDS = 30L
         private const val ADB_INSTALL_TIMEOUT_SECONDS = 60L
+        private const val ADB_INSTALL_CHECK_TIMEOUT_SECONDS = 20L
+        private val PACKAGE_NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
         private const val NOTIFICATION_CHANNEL_ID = "andcode_agent_android_control"
         private const val NOTIFICATION_CHANNEL_NAME = "Agent Notifications"
     }
@@ -858,9 +889,49 @@ internal fun adbScreenshotCommand(
  * the wireless connection is a child of it: when the command ends, the server and its connection
  * end too, and the next command starts a fresh server that knows no device. Connecting first is
  * cheap ("already connected" when the server is still alive) and its output is discarded, so the
- * command's own output and exit status are unchanged.
+ * command's own output and exit status are unchanged. The first connect after a stalled session can
+ * fail with a protocol fault, so it is retried once when the device is still not there.
  */
 internal fun withAdbConnect(
     target: String,
     command: String,
-): String = "adb connect '$target' >/dev/null 2>&1; $command"
+): String =
+    "adb connect '$target' >/dev/null 2>&1; " +
+        "adb -s '$target' get-state >/dev/null 2>&1 || adb connect '$target' >/dev/null 2>&1; " +
+        command
+
+/**
+ * Whether `pm list packages <id>; dumpsys package <id> | grep lastUpdateTime=` [output] shows
+ * [packageName] installed and updated at or after [startedAtMillis]. dumpsys prints the time to the
+ * second in the device's zone, which is also this app's zone, so a second of slack covers rounding.
+ */
+internal fun isInstalledSince(
+    output: String,
+    packageName: String,
+    startedAtMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Boolean {
+    val lines = output.lines().map(String::trim)
+    if ("package:$packageName" !in lines) return false
+    val updated =
+        lines.firstNotNullOfOrNull { line ->
+            line.substringAfter("lastUpdateTime=", "").takeIf(String::isNotBlank)?.let { text ->
+                runCatching { LocalDateTime.parse(text, DUMPSYS_TIME_FORMAT) }.getOrNull()
+            }
+        } ?: return false
+    return updated.atZone(zone).toInstant().toEpochMilli() >= startedAtMillis - INSTALL_TIME_SLACK_MILLIS
+}
+
+/** Package name of the APK at a `/workspace` guest path, read on the host side of [workspaceDir]. */
+fun apkArchivePackageName(
+    context: Context,
+    workspaceDir: File,
+    apkGuestPath: String,
+): String? {
+    val hostFile = File(workspaceDir, apkGuestPath.removePrefix("/workspace/"))
+    if (!hostFile.isFile) return null
+    return context.packageManager.getPackageArchiveInfo(hostFile.path, 0)?.packageName
+}
+
+private val DUMPSYS_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+private const val INSTALL_TIME_SLACK_MILLIS = 1_000L

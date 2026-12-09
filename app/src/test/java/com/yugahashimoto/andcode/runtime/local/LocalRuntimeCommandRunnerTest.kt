@@ -50,10 +50,9 @@ class LocalRuntimeCommandRunnerTest {
             val runtime = runtime(rootfs)
             val workspace = File(rootfs, "workspace")
 
-            val withWorkspace =
-                LocalRuntimeCommandRunner(rootfs, { runtime }, workspaceDirectory = workspace)
-                    .shellCommand(runtime, "adb install -r /workspace/app.apk")
-            val withoutWorkspace = LocalRuntimeCommandRunner(rootfs, { runtime }).shellCommand(runtime, "true")
+            val runner = LocalRuntimeCommandRunner(rootfs, { runtime })
+            val withWorkspace = runner.shellCommand(runtime, "adb install -r /workspace/app.apk", workspace)
+            val withoutWorkspace = runner.shellCommand(runtime, "true")
 
             assertTrue(withWorkspace.contains("${workspace.absolutePath}:/workspace"))
             assertEquals(listOf("/bin/sh", "-lc", "adb install -r /workspace/app.apk"), withWorkspace.takeLast(3))

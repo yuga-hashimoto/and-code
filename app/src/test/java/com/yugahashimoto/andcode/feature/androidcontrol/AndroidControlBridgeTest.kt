@@ -413,7 +413,7 @@ class AndroidControlBridgeTest {
 
         assertEquals(3, commands.size)
         commands.forEach { command ->
-            assertTrue(command, command.startsWith("adb connect '127.0.0.1:40097' >/dev/null 2>&1; "))
+            assertTrue(command, command.startsWith(withAdbConnect("127.0.0.1:40097", "")))
         }
         assertTrue(commands[0].endsWith("adb -s '127.0.0.1:40097' install -r '/workspace/app.apk'"))
         assertTrue(commands[1].contains("adb -s '127.0.0.1:40097' shell screencap -p"))
@@ -425,7 +425,74 @@ class AndroidControlBridgeTest {
         val command = withAdbConnect("127.0.0.1:5555", "adb -s '127.0.0.1:5555' get-state")
 
         // The connect's output is discarded and it is joined with `;`, so a failed connect neither
-        // pollutes the result nor hides the real command's error.
-        assertEquals("adb connect '127.0.0.1:5555' >/dev/null 2>&1; adb -s '127.0.0.1:5555' get-state", command)
+        // pollutes the result nor hides the real command's error. A connect that hits a stale session
+        // is retried once when the device is still missing.
+        assertEquals(
+            "adb connect '127.0.0.1:5555' >/dev/null 2>&1; " +
+                "adb -s '127.0.0.1:5555' get-state >/dev/null 2>&1 || adb connect '127.0.0.1:5555' >/dev/null 2>&1; " +
+                "adb -s '127.0.0.1:5555' get-state",
+            command,
+        )
     }
+
+    @Test
+    fun `a failed install that the package manager shows as done is reported as installed`() {
+        val commands = mutableListOf<String>()
+        val executor =
+            installExecutor(commands, checkOutput = "package:com.example.hello\n    lastUpdateTime=2026-12-09 18:39:50\n")
+
+        val output = executor.adbInstallApk("/workspace/app.apk")
+
+        assertTrue(output, output.startsWith("Installed com.example.hello."))
+        assertTrue(
+            commands[1].endsWith(
+                "shell 'pm list packages com.example.hello; dumpsys package com.example.hello | grep -m1 lastUpdateTime='",
+            ),
+        )
+    }
+
+    @Test
+    fun `a failed reinstall that left the old package in place is still a failure`() {
+        val commands = mutableListOf<String>()
+        // The package is there, but its last update predates this install.
+        val executor =
+            installExecutor(commands, checkOutput = "package:com.example.hello\n    lastUpdateTime=2026-12-09 17:00:00\n")
+
+        val error = runCatching { executor.adbInstallApk("/workspace/app.apk") }.exceptionOrNull()
+
+        assertEquals("The check timed out", error?.message)
+    }
+
+    @Test
+    fun `install time check needs the package listed and updated after the start`() {
+        val zone = java.time.ZoneOffset.UTC
+        val start = java.time.LocalDateTime.of(2026, 12, 9, 18, 39, 50, 400_000_000).atZone(zone).toInstant().toEpochMilli()
+        val listed = "package:com.example.hello\nlastUpdateTime=2026-12-09 18:39:50"
+
+        assertTrue(isInstalledSince(listed, "com.example.hello", start, zone))
+        assertFalse(isInstalledSince(listed.replace("18:39:50", "18:39:48"), "com.example.hello", start, zone))
+        assertFalse(isInstalledSince("lastUpdateTime=2026-12-09 18:39:50", "com.example.hello", start, zone))
+        assertFalse(
+            isInstalledSince("package:com.example.hello.other\nlastUpdateTime=2026-12-09 18:39:50", "com.example.hello", start, zone),
+        )
+    }
+
+    private fun installExecutor(
+        commands: MutableList<String>,
+        checkOutput: String,
+    ) = AppAndroidControlExecutor(
+        context = ContextWrapper(null),
+        adbStateProvider = { AdbConnectionState.Connected(40097) },
+        adbShellRunner =
+            AdbShellRunner { command, _ ->
+                commands += command
+                if (command.contains(" install -r ")) {
+                    LocalRuntimeCommandResult(exitCode = 124, output = "The check timed out")
+                } else {
+                    LocalRuntimeCommandResult(exitCode = 0, output = checkOutput)
+                }
+            },
+        apkPackageName = { "com.example.hello" },
+        clock = { java.time.LocalDateTime.of(2026, 12, 9, 18, 39, 49).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() },
+    )
 }

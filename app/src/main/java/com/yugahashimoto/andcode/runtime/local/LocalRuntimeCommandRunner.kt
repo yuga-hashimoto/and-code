@@ -10,11 +10,6 @@ class LocalRuntimeCommandRunner(
     private val timeoutSeconds: Long = 15L,
     private val maxOutputCharacters: Int = 4_000,
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
-    /**
-     * Host directory bound at `/workspace`, as the agents see it. Leave it null for commands that
-     * never touch the workspace; set it when a command reads or writes agent-visible paths there.
-     */
-    private val workspaceDirectory: File? = null,
 ) {
     init {
         require(timeoutSeconds > 0)
@@ -23,10 +18,18 @@ class LocalRuntimeCommandRunner(
 
     fun run(definition: LocalRuntimeToolDefinition): LocalRuntimeCommandResult = runShell(definition.command)
 
+    /**
+     * Runs [commandText] in a fresh guest shell. Pass [workspaceDirectory] (the host directory the
+     * agents see at `/workspace`) when the command reads or writes agent-visible paths there.
+     *
+     * Calls are serialized on this instance, which matters for adb: each shell owns the adb server
+     * it starts, so two overlapping shells could have one kill the server the other is using.
+     */
     @Synchronized
     fun runShell(
         commandText: String,
         timeoutSeconds: Long = this.timeoutSeconds,
+        workspaceDirectory: File? = null,
     ): LocalRuntimeCommandResult =
         accessCoordinator.read {
             require(timeoutSeconds > 0L)
@@ -36,7 +39,7 @@ class LocalRuntimeCommandRunner(
             val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
             val outputFile = File.createTempFile("diagnostic-", ".log", File(runtimeDirectory, "logs").apply { mkdirs() })
             try {
-                val command = shellCommand(runtime, commandText)
+                val command = shellCommand(runtime, commandText, workspaceDirectory)
                 val process =
                     ProcessBuilder(command)
                         .redirectErrorStream(true)
@@ -65,6 +68,7 @@ class LocalRuntimeCommandRunner(
     internal fun shellCommand(
         runtime: LocalRuntimeInstaller.InstalledRuntime,
         commandText: String,
+        workspaceDirectory: File? = null,
     ): List<String> =
         prootCommandPrefix(runtime.commandSuite, runtime.rootfs, workspaceDirectory) +
             listOf(
