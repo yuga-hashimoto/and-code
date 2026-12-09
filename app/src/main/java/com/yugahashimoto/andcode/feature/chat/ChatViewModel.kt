@@ -2834,6 +2834,7 @@ class ChatViewModel(
                     }
                     return
                 }
+                if (messageId !in streamedParts && updateSettledSubagentCard(messageId, partId, chatPart)) return
                 val messageParts = streamedParts.getOrPut(messageId) { linkedMapOf() }
                 // Deltas can arrive before the part event that introduces them (see issue #26924):
                 // they are accumulated under the same part id, and the late snapshot must not wipe
@@ -3049,6 +3050,33 @@ class ChatViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * Applies an update to a subagent card of a message whose turn is already over, in place.
+     *
+     * A subagent can outlive the turn that launched it (Antigravity children keep running after
+     * the parent's process exits), so its card keeps changing after SessionIdle cleared the stream
+     * cache. Taking the streaming path then would rebuild the message from that empty cache:
+     * the reply text and every other part would be replaced by the lone card, and the chat would
+     * show the turn as running again. Returns false when this is not such an update.
+     */
+    private fun updateSettledSubagentCard(
+        messageId: String,
+        partId: String,
+        chatPart: ChatPart,
+    ): Boolean {
+        if ((chatPart as? ChatPart.Tool)?.subagent == null) return false
+        var applied = false
+        _uiState.update { state ->
+            val index = state.messages.indexOfFirst { it.id == messageId }
+            val message = state.messages.getOrNull(index)?.takeUnless { it.isStreaming } ?: return@update state
+            val partIndex = message.parts.indexOfFirst { it.id == partId }
+            val parts = message.parts.toMutableList().apply { if (partIndex >= 0) this[partIndex] = chatPart else add(chatPart) }
+            applied = true
+            state.copy(messages = state.messages.toMutableList().apply { this[index] = message.copy(parts = parts) })
+        }
+        return applied
     }
 
     private fun updateStreamingMessage(

@@ -211,8 +211,35 @@ class AntigravitySubagentTest {
         assertFalse(store.replacePart("other", done))
     }
 
+    @Test
+    fun `a failed turn that launched a subagent still yields a message holding its card`() {
+        val parser = AntigravityStreamJsonParser("s1", json)
+        val stream = resource(STREAM_FIXTURE)
+        val launched = stream.dropLast(1).map(parser::parse).last { it.subagentParts.isNotEmpty() }.subagentParts.single()
+
+        val failed = parser.parse(FAILED_RESULT)
+        assertTrue(failed.turnFinished)
+        assertTrue("a failed result stores no reply of its own", failed.messages.isEmpty())
+
+        val message = checkNotNull(parser.interruptedMessage()) { "expected the launched card to be kept" }
+        assertEquals("assistant", message.info.role)
+        val card = message.parts.single { it.id == launched.id }
+        // Still running: its tailer settles it from the child's transcript.
+        assertTrue(AntigravitySubagentTranscript.isRunning(card))
+        assertEquals(AntigravitySubagentTranscript.logUri(launched), AntigravitySubagentTranscript.logUri(card))
+    }
+
+    @Test
+    fun `a failed turn without a subagent still stores nothing`() {
+        val parser = AntigravityStreamJsonParser("s1", json)
+        parser.parse(FAILED_RESULT)
+
+        assertNull(parser.interruptedMessage())
+    }
+
     private companion object {
         private const val STREAM_FIXTURE = "subagent-stream.jsonl"
+        private const val FAILED_RESULT = """{"event":"result","result":{"status":"ERROR","error":"quota exceeded"}}"""
         private const val EXPECTED_REPLY = "Hello"
         private const val STATUS_COMPLETED = "completed"
         private const val KEY_STATUS = "status"

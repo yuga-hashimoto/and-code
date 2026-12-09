@@ -218,6 +218,27 @@ class AntigravityStreamJsonParser(
     }
 
     /**
+     * What the turn produced so far, for a turn that ends without a successful `result` (a failed
+     * result, a stop, a crash) after launching a subagent. Its cards would otherwise exist only in
+     * the live stream: nothing stores them, so they vanish on reload and their tailers' updates
+     * have no message to land in. Null when no subagent was launched, so a plain failed turn keeps
+     * storing nothing, as before.
+     */
+    fun interruptedMessage(): OpenCodeMessage? {
+        if (subagentParts.isEmpty()) return null
+        val id = stableMessageId()
+        val now = System.currentTimeMillis()
+        val textPart =
+            text.toString().takeIf(String::isNotBlank)?.let {
+                OpenCodePart(id = "$id-text", sessionId = sessionId, messageId = id, type = "text", text = it)
+            }
+        return OpenCodeMessage(
+            OpenCodeMessageInfo(id, sessionId, "assistant", OpenCodeTime(now, now, now), agent = "antigravity"),
+            listOfNotNull(textPart) + toolParts.values + settledSubagentParts(),
+        )
+    }
+
+    /**
      * A launch that never got a transcript path (no `DONE` line arrived) cannot be tailed, so it
      * is settled here rather than left spinning forever. One with a path stays running: the
      * runtime's tailer decides when that child is done, which is usually after this turn.

@@ -446,22 +446,11 @@ class AntigravityRuntime(
                             // paints the previous turn and the just-streamed reply disappears - the
                             // one-turn lag seen on device. Claude Code avoids this by upserting before
                             // it emits, so the assistant reply (and its tool parts) land first here too.
-                            parsed.messages.forEach { assistant ->
-                                // Under the lock a tailer's update either sees this message in the
-                                // store or is applied here, never lost between the two.
-                                synchronized(subagentLock) {
-                                    messageStore.append(
-                                        sessionId,
-                                        assistant.copy(
-                                            info =
-                                                assistant.info.copy(
-                                                    model = model?.let { OpenCodeModelReference(AntigravityModels.PROVIDER_ID, it) },
-                                                ),
-                                            parts = assistant.parts.map { part -> part.id?.let(pendingSubagentParts::remove) ?: part },
-                                        ),
-                                    )
-                                }
-                                persistMessages()
+                            parsed.messages.forEach { storeAssistant(sessionId, it, model) }
+                            // A failed result stores no reply; keep the cards of any subagent it
+                            // launched, before its SessionIdle makes the chat reload.
+                            if (parsed.turnFinished && parsed.messages.isEmpty()) {
+                                parser.interruptedMessage()?.let { storeAssistant(sessionId, it, model) }
                             }
                             parsed.subagentParts.forEach(::startSubagentTail)
                             parsed.events.forEach(events::tryEmit)
@@ -494,6 +483,8 @@ class AntigravityRuntime(
                             backgroundScope.launch { refreshRateLimits() }
                             return@runCatching finalText.orEmpty()
                         }
+                        // Stopped or crashed before any result: same as a failed result above.
+                        if (!turnFinished) parser.interruptedMessage()?.let { storeAssistant(sessionId, it, model) }
                         if (wasKilledIntentionally) {
                             // Killed on purpose by the stop button - not a crash. The process's exit
                             // code is 137 (SIGKILL) either way, so this flag is the only thing that
@@ -594,6 +585,7 @@ class AntigravityRuntime(
         abort(sessionId)
         val removed = records.remove(sessionId) != null
         subagentTails.values.filter { it.first == sessionId }.forEach { it.second.cancel() }
+        synchronized(subagentLock) { pendingSubagentParts.values.removeIf { it.sessionId == sessionId } }
         messageStore.remove(sessionId)
         val safeSession = antigravitySessionDirectoryName(sessionId)
         File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession").deleteRecursively()
@@ -819,6 +811,27 @@ class AntigravityRuntime(
             }
             delay(SUBAGENT_POLL_MS)
         }
+    }
+
+    /**
+     * Stores one assistant message of a turn. Under the lock a tailer's update either sees this
+     * message in the store or is applied here, never lost between the two.
+     */
+    private fun storeAssistant(
+        sessionId: String,
+        assistant: OpenCodeMessage,
+        model: String?,
+    ) {
+        synchronized(subagentLock) {
+            messageStore.append(
+                sessionId,
+                assistant.copy(
+                    info = assistant.info.copy(model = model?.let { OpenCodeModelReference(AntigravityModels.PROVIDER_ID, it) }),
+                    parts = assistant.parts.map { part -> part.id?.let(pendingSubagentParts::remove) ?: part },
+                ),
+            )
+        }
+        persistMessages()
     }
 
     private fun publishSubagent(
