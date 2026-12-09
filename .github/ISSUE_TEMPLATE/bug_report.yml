@@ -1,78 +1,59 @@
 name: Bug Report
-description: Report a crash, runtime error, UI glitch, or unexpected behavior in AndCode
+description: Report a crash, runtime issue, or unexpected behavior in AndCode
+title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug! Please fill out the details below so we can reproduce and fix it quickly.
-        **Do not include API keys, OAuth tokens, passwords, or QR codes containing credentials.**
-
+        Thanks for reporting an issue! Please fill in the details below so we can reproduce and fix it quickly.
   - type: textarea
-    id: summary
+    id: description
     attributes:
       label: What happened?
       description: A clear and concise description of the bug.
     validations:
       required: true
-
-  - type: dropdown
-    id: agent
-    attributes:
-      label: Agent / Runtime
-      description: Which agent or runtime were you using when this happened?
-      options:
-        - OpenCode (On-Device)
-        - OpenCode (Remote PC)
-        - Claude Code (On-Device)
-        - Google Antigravity (On-Device)
-        - OpenAI Codex (On-Device)
-        - General UI / App-wide (not agent-specific)
-    validations:
-      required: true
-
-  - type: input
-    id: app_version
-    attributes:
-      label: AndCode version & install source
-      description: Check Settings -> About, and note whether you installed from GitHub Releases, F-Droid, or a local build.
-      placeholder: "e.g., v1.2.42 (GitHub Releases)"
-    validations:
-      required: true
-
-  - type: input
-    id: device
-    attributes:
-      label: Device model & Android version
-      placeholder: "e.g., Pixel 9, Android 15 (arm64-v8a)"
-    validations:
-      required: true
-
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
-      description: Exact steps to trigger the issue.
+      description: How can we reproduce this behavior?
       placeholder: |
         1. Open Workspaces -> ...
-        2. Start a chat with ...
-        3. Tap ...
+        2. Select agent ...
+        3. Send prompt ...
     validations:
       required: true
-
-  - type: textarea
-    id: expected
+  - type: dropdown
+    id: agent
     attributes:
-      label: Expected vs. actual behavior
-      description: What did you expect to happen, and what happened instead?
+      label: Coding agent
+      options:
+        - OpenCode (On-Device)
+        - OpenCode (Remote PC)
+        - Claude Code (On-Device)
+        - OpenAI Codex (On-Device)
+        - Google Antigravity (On-Device)
+        - Other / App-wide
     validations:
-      required: false
-
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: AndCode version & install source
+      placeholder: "e.g. v1.2.44 (F-Droid / GitHub Releases)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: "e.g. Pixel 9 / Android 15 (arm64-v8a)"
+    validations:
+      required: true
   - type: textarea
     id: logs
     attributes:
-      label: Logs, error messages, or screenshots
-      description: Paste relevant runtime diagnostics, error text, or drag-and-drop screenshots. Please redact any secrets or tokens.
-      render: text
-    validations:
-      required: false
+      label: Logs or screenshots
+      description: Paste any relevant error messages, install logs, or screenshots (please remove API keys or passwords).
