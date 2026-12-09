@@ -7,6 +7,7 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
+import com.yugahashimoto.andcode.runtime.local.cleanAdbOutput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -228,7 +229,8 @@ class LocalRuntimeManagementViewModel(
      * the Settings pairing dialog is closed (for example by switching back here), so say that plainly.
      */
     private fun adbPairErrorMessage(raw: String?): String {
-        val message = raw?.trim()?.takeIf(String::isNotBlank) ?: return getString(R.string.adb_pair_failed)
+        // Drop adb's own chatter (the prompt echo and the daemon start-up lines) around the error.
+        val message = raw?.let(::cleanAdbOutput)?.takeIf(String::isNotBlank) ?: return getString(R.string.adb_pair_failed)
         return if (message.contains("protocol fault", ignoreCase = true)) {
             message + "\n\n" + getString(R.string.adb_pair_code_expired_hint)
         } else {

@@ -278,7 +278,13 @@ class LocalRuntimeManagementViewModelTest {
                 viewModel(
                     runtimeState = runtimeState,
                     adbPairAction = { _, _ ->
-                        Result.failure(RuntimeException("error: protocol fault (couldn't read status message): Success"))
+                        Result.failure(
+                            RuntimeException(
+                                "Enter pairing code: * daemon not running; starting now at tcp:5037\n" +
+                                    "* daemon started successfully\n" +
+                                    "error: protocol fault (couldn't read status message): Success\n",
+                            ),
+                        )
                     },
                 )
             advanceUntilIdle()
@@ -287,7 +293,8 @@ class LocalRuntimeManagementViewModelTest {
             advanceUntilIdle()
 
             val message = viewModel.state.value.adbPairError.orEmpty()
-            assertTrue(message.startsWith("error: protocol fault"))
+            // adb's prompt echo and daemon lines are dropped.
+            assertTrue(message, message.startsWith("error: protocol fault (couldn't read status message): Success\n\n"))
             assertTrue(message.endsWith("string/${R.string.adb_pair_code_expired_hint}"))
         }
 

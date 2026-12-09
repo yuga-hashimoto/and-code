@@ -362,6 +362,7 @@ class AdbConnectionManagerTest {
 
             // The failed pair's error stays, and gains the port so the card can still offer Connect.
             val error = manager.state.value as AdbConnectionState.Error
+            assertEquals("error: protocol fault (couldn't read status message): Success", error.message)
             manager.publishDiscovered(40099, "adb-test")
             assertEquals(error.copy(retryPort = 40099), manager.state.value)
         }
@@ -439,7 +440,11 @@ private class FakeShellRunner : AdbShellRunner {
                 if (pairOk) {
                     LocalRuntimeCommandResult(0, "Successfully paired")
                 } else {
-                    LocalRuntimeCommandResult(1, "error: protocol fault (couldn't read status message): Success")
+                    LocalRuntimeCommandResult(
+                        1,
+                        "Enter pairing code: * daemon not running; starting now at tcp:5037\n" +
+                            "* daemon started successfully\nerror: protocol fault (couldn't read status message): Success\n",
+                    )
                 }
             else -> LocalRuntimeCommandResult(0, "")
         }

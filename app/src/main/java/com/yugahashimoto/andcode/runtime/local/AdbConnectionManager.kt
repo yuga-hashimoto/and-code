@@ -258,9 +258,9 @@ class AdbConnectionManager(
                 }
                 Result.success(Unit)
             } else {
-                mutableState.value =
-                    AdbConnectionState.Error(result.output.ifBlank { messages.adbPairFailed }, retryPort = discoveredPort)
-                Result.failure(RuntimeException(result.output))
+                val message = cleanAdbOutput(result.output).ifBlank { messages.adbPairFailed }
+                mutableState.value = AdbConnectionState.Error(message, retryPort = discoveredPort)
+                Result.failure(RuntimeException(message))
             }
         }
 
@@ -278,8 +278,9 @@ class AdbConnectionManager(
                 mutableState.value = AdbConnectionState.Connected(port)
                 Result.success(Unit)
             } else {
-                mutableState.value = AdbConnectionState.Error(result.output.ifBlank { messages.adbConnectFailed }, retryPort = port)
-                Result.failure(RuntimeException(result.output))
+                val message = cleanAdbOutput(result.output).ifBlank { messages.adbConnectFailed }
+                mutableState.value = AdbConnectionState.Error(message, retryPort = port)
+                Result.failure(RuntimeException(message))
             }
         }
 
@@ -400,3 +401,12 @@ class AdbConnectionManager(
         private const val LOOPBACK_HOST = "localhost"
     }
 }
+
+/** adb output without the pairing prompt echo and the daemon start-up lines that surround an error. */
+internal fun cleanAdbOutput(output: String): String =
+    output
+        .removePrefix("Enter pairing code: ")
+        .lines()
+        .filterNot { it.trimStart().startsWith("* daemon") }
+        .joinToString("\n")
+        .trim()
