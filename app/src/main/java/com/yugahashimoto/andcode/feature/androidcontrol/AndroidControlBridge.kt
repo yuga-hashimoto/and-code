@@ -342,21 +342,21 @@ class AppAndroidControlExecutor(
     ): String {
         val target = requireConnectedAdbTarget()
         val filterArg = if (!filter.isNullOrBlank()) " -s -- '$filter'" else ""
-        val result = runAdbCommand("adb -s '$target' logcat -d -t $lines$filterArg", ADB_LOGCAT_TIMEOUT_SECONDS)
+        val result = runAdbCommand(target, "adb -s '$target' logcat -d -t $lines$filterArg", ADB_LOGCAT_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb logcat failed (exit ${result.exitCode})" } }
         return result.output
     }
 
     override fun adbScreenshot(outputGuestPath: String): String {
         val target = requireConnectedAdbTarget()
-        val result = runAdbCommand(adbScreenshotCommand(target, outputGuestPath), ADB_SCREENSHOT_TIMEOUT_SECONDS)
+        val result = runAdbCommand(target, adbScreenshotCommand(target, outputGuestPath), ADB_SCREENSHOT_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb screencap failed (exit ${result.exitCode})" } }
         return outputGuestPath
     }
 
     override fun adbInstallApk(apkGuestPath: String): String {
         val target = requireConnectedAdbTarget()
-        val result = runAdbCommand("adb -s '$target' install -r '$apkGuestPath'", ADB_INSTALL_TIMEOUT_SECONDS)
+        val result = runAdbCommand(target, "adb -s '$target' install -r '$apkGuestPath'", ADB_INSTALL_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb install failed (exit ${result.exitCode})" } }
         return result.output.trim()
     }
@@ -373,9 +373,10 @@ class AppAndroidControlExecutor(
     }
 
     private fun runAdbCommand(
+        target: String,
         command: String,
         timeoutSeconds: Long,
-    ) = (adbShellRunner ?: error("ADB shell runner is unavailable")).runShell(command, timeoutSeconds)
+    ) = (adbShellRunner ?: error("ADB shell runner is unavailable")).runShell(withAdbConnect(target, command), timeoutSeconds)
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -849,3 +850,17 @@ internal fun adbScreenshotCommand(
         "adb -s '$target' exec-out cat $remotePath > '$outputGuestPath'; " +
         "status=\$?; adb -s '$target' shell rm -f $remotePath; exit \$status"
 }
+
+/**
+ * Prefixes [command] with `adb connect` to [target], so both run in the same guest shell.
+ *
+ * Each command runs in its own proot started with `--kill-on-exit`, and the adb server that holds
+ * the wireless connection is a child of it: when the command ends, the server and its connection
+ * end too, and the next command starts a fresh server that knows no device. Connecting first is
+ * cheap ("already connected" when the server is still alive) and its output is discarded, so the
+ * command's own output and exit status are unchanged.
+ */
+internal fun withAdbConnect(
+    target: String,
+    command: String,
+): String = "adb connect '$target' >/dev/null 2>&1; $command"

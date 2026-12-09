@@ -1,5 +1,9 @@
 package com.yugahashimoto.andcode.feature.androidcontrol
 
+import android.content.ContextWrapper
+import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -385,5 +389,43 @@ class AndroidControlBridgeTest {
         assertFalse(command.contains("exec-out screencap"))
         assertTrue(command.contains("; status=\$?;"))
         assertTrue(command.trimEnd().endsWith("exit \$status"))
+    }
+
+    @Test
+    fun `every adb tool connects first in the same shell as its command`() {
+        // Each command runs in its own short-lived proot, so the adb server that made the
+        // connection is gone by the next one: the connect must be part of the same command.
+        val commands = mutableListOf<String>()
+        val executor =
+            AppAndroidControlExecutor(
+                context = ContextWrapper(null),
+                adbStateProvider = { AdbConnectionState.Connected(40097) },
+                adbShellRunner =
+                    AdbShellRunner { command, _ ->
+                        commands += command
+                        LocalRuntimeCommandResult(exitCode = 0, output = "ok")
+                    },
+            )
+
+        executor.adbInstallApk("/workspace/app.apk")
+        executor.adbScreenshot("/workspace/.and-code/shot.png")
+        executor.adbLogcat(lines = 10, filter = null)
+
+        assertEquals(3, commands.size)
+        commands.forEach { command ->
+            assertTrue(command, command.startsWith("adb connect '127.0.0.1:40097' >/dev/null 2>&1; "))
+        }
+        assertTrue(commands[0].endsWith("adb -s '127.0.0.1:40097' install -r '/workspace/app.apk'"))
+        assertTrue(commands[1].contains("adb -s '127.0.0.1:40097' shell screencap -p"))
+        assertTrue(commands[2].endsWith("adb -s '127.0.0.1:40097' logcat -d -t 10"))
+    }
+
+    @Test
+    fun `the connect prefix keeps the command's own output and exit status`() {
+        val command = withAdbConnect("127.0.0.1:5555", "adb -s '127.0.0.1:5555' get-state")
+
+        // The connect's output is discarded and it is joined with `;`, so a failed connect neither
+        // pollutes the result nor hides the real command's error.
+        assertEquals("adb connect '127.0.0.1:5555' >/dev/null 2>&1; adb -s '127.0.0.1:5555' get-state", command)
     }
 }
