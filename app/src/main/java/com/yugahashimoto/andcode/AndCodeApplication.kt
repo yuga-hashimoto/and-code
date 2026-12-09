@@ -41,6 +41,7 @@ import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
+import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
@@ -736,16 +737,24 @@ class AndCodeApplication : Application() {
             )
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
         // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
+        val androidControlWorkspace = File(runtimeDirectory, "workspace")
         val androidControlBridge =
             AndroidControlBridge(
-                workspaceDir = File(runtimeDirectory, "workspace"),
+                workspaceDir = androidControlWorkspace,
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
                 isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
                 executor =
                     AppAndroidControlExecutor(
                         context = this,
                         adbStateProvider = { adbConnectionManager.state.value },
-                        adbShellRunner = AdbShellRunner { command, timeoutSeconds -> commandRunner.runShell(command, timeoutSeconds) },
+                        // Same runner as the connection manager, so all adb shells share one lock
+                        // (an overlapping shell could kill the adb server another is using), with
+                        // the agents' workspace mounted because the tools take /workspace paths.
+                        adbShellRunner =
+                            AdbShellRunner { command, timeoutSeconds ->
+                                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
+                            },
+                        apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }

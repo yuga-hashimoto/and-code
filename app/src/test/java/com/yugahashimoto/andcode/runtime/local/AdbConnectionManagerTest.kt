@@ -239,6 +239,8 @@ class AdbConnectionManagerTest {
 
             assertTrue(connected)
             assertEquals(AdbConnectionState.Connected(5555), manager.state.value)
+            // Each shell starts its own adb server, so the check has to connect in the same command.
+            assertEquals(listOf("adb connect localhost:5555 >/dev/null 2>&1; adb -s localhost:5555 get-state"), runner.commands)
         }
 
     /**
@@ -353,7 +355,7 @@ private class FakeShellRunner : AdbShellRunner {
     ): LocalRuntimeCommandResult {
         commands.add(command)
         return when {
-            command.contains("adb get-state") ->
+            command.contains("get-state") ->
                 if (deviceConnected) {
                     LocalRuntimeCommandResult(0, "device")
                 } else {

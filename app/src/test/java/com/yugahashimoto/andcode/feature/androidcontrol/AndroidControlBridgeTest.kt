@@ -1,5 +1,9 @@
 package com.yugahashimoto.andcode.feature.androidcontrol
 
+import android.content.ContextWrapper
+import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -386,4 +390,134 @@ class AndroidControlBridgeTest {
         assertTrue(command.contains("; status=\$?;"))
         assertTrue(command.trimEnd().endsWith("exit \$status"))
     }
+
+    @Test
+    fun `every adb tool connects first in the same shell as its command`() {
+        // Each command runs in its own short-lived proot, so the adb server that made the
+        // connection is gone by the next one: the connect must be part of the same command.
+        val commands = mutableListOf<String>()
+        val executor =
+            AppAndroidControlExecutor(
+                context = ContextWrapper(null),
+                adbStateProvider = { AdbConnectionState.Connected(40097) },
+                adbShellRunner =
+                    AdbShellRunner { command, _ ->
+                        commands += command
+                        LocalRuntimeCommandResult(exitCode = 0, output = "ok")
+                    },
+            )
+
+        executor.adbInstallApk("/workspace/app.apk")
+        executor.adbScreenshot("/workspace/.and-code/shot.png")
+        executor.adbLogcat(lines = 10, filter = null)
+
+        assertEquals(3, commands.size)
+        commands.forEach { command ->
+            assertTrue(command, command.startsWith(withAdbConnect("127.0.0.1:40097", "")))
+        }
+        assertTrue(commands[0].endsWith("adb -s '127.0.0.1:40097' install -r '/workspace/app.apk'"))
+        assertTrue(commands[1].contains("adb -s '127.0.0.1:40097' shell screencap -p"))
+        assertTrue(commands[2].endsWith("adb -s '127.0.0.1:40097' logcat -d -t 10"))
+    }
+
+    @Test
+    fun `the connect prefix keeps the command's own output and exit status`() {
+        val command = withAdbConnect("127.0.0.1:5555", "adb -s '127.0.0.1:5555' get-state")
+
+        // The connect's output is discarded and it is joined with `;`, so a failed connect neither
+        // pollutes the result nor hides the real command's error. A connect that hits a stale session
+        // is retried once when the device is still missing.
+        assertEquals(
+            "adb connect '127.0.0.1:5555' >/dev/null 2>&1; " +
+                "adb -s '127.0.0.1:5555' get-state >/dev/null 2>&1 || adb connect '127.0.0.1:5555' >/dev/null 2>&1; " +
+                "adb -s '127.0.0.1:5555' get-state",
+            command,
+        )
+    }
+
+    @Test
+    fun `a failed install that the package manager shows as done is reported as installed`() {
+        val commands = mutableListOf<String>()
+        val executor =
+            installExecutor(commands, checkOutput = "package:com.example.hello\n    lastUpdateTime=2026-12-09 18:39:50\n")
+
+        val output = executor.adbInstallApk("/workspace/app.apk")
+
+        assertTrue(output, output.startsWith("Installed com.example.hello."))
+        assertTrue(
+            commands[1].endsWith(
+                "shell 'pm list packages com.example.hello; dumpsys package com.example.hello | grep -m1 lastUpdateTime='",
+            ),
+        )
+    }
+
+    @Test
+    fun `a failed reinstall that left the old package in place is still a failure`() {
+        val commands = mutableListOf<String>()
+        // The package is there, but its last update predates this install.
+        val executor =
+            installExecutor(commands, checkOutput = "package:com.example.hello\n    lastUpdateTime=2026-12-09 17:00:00\n")
+
+        val error = runCatching { executor.adbInstallApk("/workspace/app.apk") }.exceptionOrNull()
+
+        assertTrue(error?.message.orEmpty(), error?.message.orEmpty().startsWith("The check timed out\nThe install may still finish"))
+        // The install, then one check per attempt.
+        assertEquals(1 + 5, commands.size)
+    }
+
+    @Test
+    fun `an install committed a moment after adb gave up is still found`() {
+        val commands = mutableListOf<String>()
+        var checks = 0
+        val executor =
+            installExecutor(commands, checkOutput = "") { _ ->
+                checks++
+                // Not there on the first two checks, then updated.
+                if (checks < 3) {
+                    "package:com.example.hello\n    lastUpdateTime=2026-12-09 17:00:00\n"
+                } else {
+                    "package:com.example.hello\n    lastUpdateTime=2026-12-09 18:39:51\n"
+                }
+            }
+
+        val output = executor.adbInstallApk("/workspace/app.apk")
+
+        assertTrue(output, output.startsWith("Installed com.example.hello."))
+        assertEquals(3, checks)
+    }
+
+    @Test
+    fun `install time check needs the package listed and updated after the start`() {
+        val zone = java.time.ZoneOffset.UTC
+        val start = java.time.LocalDateTime.of(2026, 12, 9, 18, 39, 50, 400_000_000).atZone(zone).toInstant().toEpochMilli()
+        val listed = "package:com.example.hello\nlastUpdateTime=2026-12-09 18:39:50"
+
+        assertTrue(isInstalledSince(listed, "com.example.hello", start, zone))
+        assertFalse(isInstalledSince(listed.replace("18:39:50", "18:39:48"), "com.example.hello", start, zone))
+        assertFalse(isInstalledSince("lastUpdateTime=2026-12-09 18:39:50", "com.example.hello", start, zone))
+        assertFalse(
+            isInstalledSince("package:com.example.hello.other\nlastUpdateTime=2026-12-09 18:39:50", "com.example.hello", start, zone),
+        )
+    }
+
+    private fun installExecutor(
+        commands: MutableList<String>,
+        checkOutput: String,
+        check: (String) -> String = { checkOutput },
+    ) = AppAndroidControlExecutor(
+        context = ContextWrapper(null),
+        adbStateProvider = { AdbConnectionState.Connected(40097) },
+        adbShellRunner =
+            AdbShellRunner { command, _ ->
+                commands += command
+                if (command.contains(" install -r ")) {
+                    LocalRuntimeCommandResult(exitCode = 124, output = "The check timed out")
+                } else {
+                    LocalRuntimeCommandResult(exitCode = 0, output = check(command))
+                }
+            },
+        apkPackageName = { "com.example.hello" },
+        clock = { java.time.LocalDateTime.of(2026, 12, 9, 18, 39, 49).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() },
+        sleep = {},
+    )
 }

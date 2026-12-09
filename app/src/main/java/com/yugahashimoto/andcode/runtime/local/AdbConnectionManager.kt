@@ -275,7 +275,7 @@ class AdbConnectionManager(
 
     suspend fun checkConnection(): Boolean =
         withContext(Dispatchers.IO) {
-            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell("adb get-state", timeoutSeconds = 10L) }
+            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(checkConnectionCommand(), timeoutSeconds = 10L) }
             val connected = result.exitCode == 0 && result.output.trim() == "device"
             if (connected) {
                 mutableState.update { current ->
@@ -351,6 +351,19 @@ class AdbConnectionManager(
                 false
             }
         }
+
+    /**
+     * Every shell starts its own adb server, which ends with the shell, so a bare `adb get-state`
+     * would always find a server with no device. Connect to the known port first, in the same shell,
+     * and ask that device; with no known port there is nothing to check.
+     */
+    private fun checkConnectionCommand(): String {
+        val port =
+            (mutableState.value as? AdbConnectionState.Connected)?.port
+                ?: connectionStore.loadConnectedPort()
+                ?: return "adb get-state"
+        return "adb connect localhost:$port >/dev/null 2>&1; adb -s localhost:$port get-state"
+    }
 
     private fun isConnectedOutput(result: LocalRuntimeCommandResult): Boolean =
         result.exitCode == 0 && result.output.contains("connected", ignoreCase = true)

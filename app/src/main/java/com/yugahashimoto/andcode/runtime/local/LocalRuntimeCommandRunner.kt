@@ -18,10 +18,18 @@ class LocalRuntimeCommandRunner(
 
     fun run(definition: LocalRuntimeToolDefinition): LocalRuntimeCommandResult = runShell(definition.command)
 
+    /**
+     * Runs [commandText] in a fresh guest shell. Pass [workspaceDirectory] (the host directory the
+     * agents see at `/workspace`) when the command reads or writes agent-visible paths there.
+     *
+     * Calls are serialized on this instance, which matters for adb: each shell owns the adb server
+     * it starts, so two overlapping shells could have one kill the server the other is using.
+     */
     @Synchronized
     fun runShell(
         commandText: String,
         timeoutSeconds: Long = this.timeoutSeconds,
+        workspaceDirectory: File? = null,
     ): LocalRuntimeCommandResult =
         accessCoordinator.read {
             require(timeoutSeconds > 0L)
@@ -31,15 +39,7 @@ class LocalRuntimeCommandRunner(
             val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
             val outputFile = File.createTempFile("diagnostic-", ".log", File(runtimeDirectory, "logs").apply { mkdirs() })
             try {
-                val command =
-                    prootCommandPrefix(runtime.commandSuite, runtime.rootfs) +
-                        listOf(
-                            "-w",
-                            "/root",
-                            "/bin/sh",
-                            "-lc",
-                            commandText,
-                        )
+                val command = shellCommand(runtime, commandText, workspaceDirectory)
                 val process =
                     ProcessBuilder(command)
                         .redirectErrorStream(true)
@@ -64,4 +64,18 @@ class LocalRuntimeCommandRunner(
                 outputFile.delete()
             }
         }
+
+    internal fun shellCommand(
+        runtime: LocalRuntimeInstaller.InstalledRuntime,
+        commandText: String,
+        workspaceDirectory: File? = null,
+    ): List<String> =
+        prootCommandPrefix(runtime.commandSuite, runtime.rootfs, workspaceDirectory) +
+            listOf(
+                "-w",
+                "/root",
+                "/bin/sh",
+                "-lc",
+                commandText,
+            )
 }
