@@ -197,6 +197,43 @@ class SettingsViewModelCustomProviderTest {
         }
 
     @Test
+    fun `disconnecting the OpenCode provider on a local target keeps its free models and restarts the runtime`() =
+        runTest(dispatcher) {
+            val target = FakeProviderTarget.localV2().apply { providers = ProviderCatalog(connected = listOf(OPENCODE_ID)) }
+            val f = fixture(target = target)
+            f.credentials.setCredential(OPENCODE_ID, API_KEY_STORED)
+            var restarts = 0
+            f.viewModel.onLocalRuntimeRestartNeeded = { restarts++ }
+            advanceUntilIdle()
+
+            f.viewModel.disconnectProvider(OPENCODE_ID)
+            advanceUntilIdle()
+
+            assertEquals(listOf(OPENCODE_ID), target.removedAuthIds)
+            assertFalse(f.credentials.hasCredential(OPENCODE_ID))
+            assertEquals(1, restarts)
+            assertTrue(OPENCODE_ID in f.viewModel.state.value.connectedProviderIds)
+            assertEquals(ProviderAuthNotice.DISCONNECTED, f.viewModel.state.value.providerAuthNotice)
+        }
+
+    @Test
+    fun `disconnecting another provider on a local target hides it without restarting the runtime`() =
+        runTest(dispatcher) {
+            val target = FakeProviderTarget.localV2().apply { providers = ProviderCatalog(connected = listOf(PROVIDER_ID)) }
+            val f = fixture(target = target)
+            f.credentials.setCredential(PROVIDER_ID, API_KEY_STORED)
+            var restarts = 0
+            f.viewModel.onLocalRuntimeRestartNeeded = { restarts++ }
+            advanceUntilIdle()
+
+            f.viewModel.disconnectProvider(PROVIDER_ID)
+            advanceUntilIdle()
+
+            assertEquals(0, restarts)
+            assertFalse(PROVIDER_ID in f.viewModel.state.value.connectedProviderIds)
+        }
+
+    @Test
     fun `remote V2 target hides custom provider UI and blocks open dialogs`() =
         runTest(dispatcher) {
             val target = FakeProviderTarget.remoteV2()
@@ -299,7 +336,9 @@ class SettingsViewModelCustomProviderTest {
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = emptyList()
 
-        override suspend fun listProviders(): ProviderCatalog = ProviderCatalog()
+        var providers = ProviderCatalog()
+
+        override suspend fun listProviders(): ProviderCatalog = providers
 
         override suspend fun listAgents(): List<OpenCodeAgent> = emptyList()
 
@@ -370,6 +409,7 @@ class SettingsViewModelCustomProviderTest {
 
     private companion object {
         const val PROVIDER_ID = "freepi"
+        const val OPENCODE_ID = "opencode"
         const val PROVIDER_NAME = "Freepi"
         const val PROVIDER_BASE_URL = "https://inference.freepi.ai/v1"
         const val MODEL_FLASH = "deepseek-v4.1-flash"
