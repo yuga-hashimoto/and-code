@@ -1486,6 +1486,8 @@ class ChatViewModelTest {
     /**
      * A queued prompt used to vanish from the screen entirely, which read as if the send had been
      * swallowed. It has to be visible while it waits, and the drain must not draw it a second time.
+     * It waits in the list above the composer rather than in the transcript: drawn under a reply
+     * that was still streaming, it read as if that reply had ended (#623).
      */
     @Test
     fun `a forced-queue prompt is shown while it waits and is not duplicated when it drains`() =
@@ -1499,7 +1501,8 @@ class ChatViewModelTest {
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
             assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
@@ -1557,7 +1560,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
-            assertEquals(listOf("first", "third"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
@@ -1634,7 +1637,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
 
             val queuedId = viewModel.uiState.value.queuedMessages.single().id
             viewModel.cancelQueuedMessage(queuedId)
@@ -1807,7 +1810,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertTrue(backend.sentPrompts.isEmpty())
-            assertEquals(listOf("follow-up"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("follow-up"), viewModel.uiState.value.queuedMessages.map { it.text })
         }
 
     /**
@@ -1861,6 +1864,68 @@ class ChatViewModelTest {
             assertEquals(listOf("prompt:first", "abort:s1", "prompt:second"), backend.calls)
             assertTrue(viewModel.uiState.value.isRunning)
         }
+
+    /**
+     * OpenCode 2.x holds a prompt that arrives mid-turn in its inbox and writes it into the
+     * transcript only once the turn in flight ends, which can be minutes later. Every reload before
+     * that erased the bubble, so the send looked lost (#623). It has to stay until the transcript
+     * carries it, and then be shown once, under the runtime's own id.
+     */
+    @Test
+    fun `a prompt the runtime has not recorded yet stays on screen until the transcript carries it`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("first", "second"), users.map { it.text })
+            assertEquals(listOf("u1", "u2"), users.map { it.id })
+        }
+
+    /** A runtime that records the waiting prompt under other wording must not leave the bubble behind. */
+    @Test
+    fun `a waiting prompt recorded under other wording is not shown twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    private fun recordedUserMessage(
+        id: String,
+        text: String,
+    ) = OpenCodeMessage(
+        info = OpenCodeMessageInfo(id = id, sessionId = "s1", role = "user"),
+        parts = listOf(OpenCodePart(id = "$id-p", sessionId = "s1", messageId = id, type = "text", text = text)),
+    )
 
     /**
      * The abort above makes the server report the cancelled run as idle - as both `session.status`
