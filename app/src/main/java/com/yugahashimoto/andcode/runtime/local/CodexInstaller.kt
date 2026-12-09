@@ -160,14 +160,28 @@ object CodexInstaller {
         val prefix = "package/vendor/$targetTriple/bin/"
         val pending = names.toMutableSet()
         binDir.mkdirs()
+        val canonicalBinDir = binDir.canonicalFile
+        val canonicalBinDirPrefix = canonicalBinDir.canonicalPath + File.separator
         GzipCompressorInputStream(BufferedInputStream(tarball.inputStream())).use { gzip ->
             TarArchiveInputStream(gzip).use { tar ->
                 var entry = tar.nextEntry
                 while (entry != null && pending.isNotEmpty()) {
-                    val name = entry.name.removePrefix(prefix)
-                    if (entry.isFile && entry.name.startsWith(prefix) && name in pending) {
-                        val destination = File(binDir, name)
-                        val temporary = File(binDir, "$name.download")
+                    val entryName = entry.name
+                    val matchedName =
+                        if (entry.isFile && entryName.startsWith(prefix)) {
+                            pending.firstOrNull { it == entryName.removePrefix(prefix) }
+                        } else {
+                            null
+                        }
+                    if (matchedName != null) {
+                        val destination = File(canonicalBinDir, matchedName).canonicalFile
+                        val temporary = File(canonicalBinDir, "$matchedName.download").canonicalFile
+                        require(
+                            destination.canonicalPath.startsWith(canonicalBinDirPrefix) &&
+                                temporary.canonicalPath.startsWith(canonicalBinDirPrefix),
+                        ) {
+                            "Refusing to extract binary outside $canonicalBinDir: $matchedName"
+                        }
                         try {
                             FileOutputStream(temporary).use { output ->
                                 tar.copyTo(output)
@@ -182,7 +196,7 @@ object CodexInstaller {
                         } finally {
                             temporary.delete()
                         }
-                        pending -= name
+                        pending -= matchedName
                     }
                     entry = tar.nextEntry
                 }

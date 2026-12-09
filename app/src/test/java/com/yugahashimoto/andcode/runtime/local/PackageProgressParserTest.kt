@@ -21,7 +21,7 @@ class PackageProgressParserTest {
 
     @Test
     fun readsTheTotalFromTheNewlyInstalledLine() {
-        val progress = PackageProgressParser.parse(aptHeader + "\nUnpacking libcurl4:arm64 (7.88) ...\n")!!
+        val progress = requireNotNull(PackageProgressParser.parse(aptHeader + "\nUnpacking libcurl4:arm64 (7.88) ...\n"))
         assertEquals(85, progress.total)
         assertEquals(1, progress.index)
     }
@@ -32,17 +32,17 @@ class PackageProgressParserTest {
             aptHeader + "\n" +
                 (1..37).joinToString("\n") { "Unpacking pkg$it (1.0) ..." } + "\n" +
                 "Setting up pkg1 (1.0) ...\nSetting up libcurl4:arm64 (7.88) ...\n"
-        val progress = PackageProgressParser.parse(log)!!
+        val progress = requireNotNull(PackageProgressParser.parse(log))
         assertEquals(37, progress.index)
         assertEquals(85, progress.total)
         assertEquals("libcurl4:arm64", progress.name)
         // 37 unpacked + 2 configured out of 2 * 85 steps.
-        assertEquals(39f / 170f, progress.fraction!!, 0.0001f)
+        assertEquals(39f / 170f, requireNotNull(progress.fraction), 0.0001f)
     }
 
     @Test
     fun unknownTotalGivesNoFraction() {
-        val progress = PackageProgressParser.parse("Unpacking git (1:2.39) ...\n")!!
+        val progress = requireNotNull(PackageProgressParser.parse("Unpacking git (1:2.39) ...\n"))
         assertNull(progress.total)
         assertNull(progress.fraction)
         assertEquals("git", progress.name)
@@ -50,10 +50,10 @@ class PackageProgressParserTest {
 
     @Test
     fun parsesApkCounters() {
-        val progress = PackageProgressParser.parse("fetch ...\n(37/85) Installing libcurl (8.5.0-r0)\n")!!
+        val progress = requireNotNull(PackageProgressParser.parse("fetch ...\n(37/85) Installing libcurl (8.5.0-r0)\n"))
         assertEquals(37, progress.index)
         assertEquals(85, progress.total)
         assertEquals("libcurl", progress.name)
-        assertEquals(37f / 85f, progress.fraction!!, 0.0001f)
+        assertEquals(37f / 85f, requireNotNull(progress.fraction), 0.0001f)
     }
 }

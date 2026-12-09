@@ -23,7 +23,7 @@ class DownloadProgressTest {
 
     @Test
     fun fractionIsBytesOverTotal() {
-        assertEquals(0.25f, DownloadProgress(25L, 100L, 0L).fraction!!, 0.0001f)
+        assertEquals(0.25f, requireNotNull(DownloadProgress(25L, 100L, 0L).fraction), 0.0001f)
     }
 
     @Test
