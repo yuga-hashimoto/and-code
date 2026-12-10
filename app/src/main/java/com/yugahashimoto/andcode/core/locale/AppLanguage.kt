@@ -21,6 +21,7 @@ object AppLanguage {
             "pt-BR",
             "ar",
             "bn",
+            "fa",
         )
 
     fun localeFor(language: String): Locale =
@@ -34,6 +35,7 @@ object AppLanguage {
             "pt-BR" -> Locale("pt", "BR")
             "ar" -> Locale("ar")
             "bn" -> Locale("bn")
+            "fa" -> Locale("fa")
             else -> Locale.getDefault()
         }
 

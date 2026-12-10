@@ -602,6 +602,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UI ফন্ট সাইজ</string>
     <string name="code_font_size_row">কোড ফন্ট সাইজ</string>
     <string name="syntax_theme_row">সিনট্যাক্স থিম</string>
