@@ -490,7 +490,11 @@ def tool_type(args: dict) -> str:
         page.close()
 
 
+_fallback_screenshot_dir: Path | None = None
+
+
 def _screenshot_target(save_path: str | None) -> Path:
+    global _fallback_screenshot_dir
     if save_path:
         return Path(save_path)
     # /tmp is world-writable: a fixed filename there lets another process pre-create the path (or a
@@ -506,7 +510,11 @@ def _screenshot_target(save_path: str | None) -> Path:
     # first, so only reuse the name if it is a real directory this user owns that nobody else can
     # enter. Otherwise take a fresh directory that mkdtemp creates 0700 for us.
     if not _is_private_dir(directory):
-        directory = Path(tempfile.mkdtemp(prefix="andcode-browser-"))
+        # One fresh directory per server process, so later screenshots overwrite one file there
+        # rather than leaving a new directory behind on every call.
+        if _fallback_screenshot_dir is None or not _is_private_dir(_fallback_screenshot_dir):
+            _fallback_screenshot_dir = Path(tempfile.mkdtemp(prefix="andcode-browser-"))
+        directory = _fallback_screenshot_dir
     return directory / "screenshot.png"
 
 
