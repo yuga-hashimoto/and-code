@@ -11,13 +11,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TransportResumePlanTest {
+    private companion object {
+        const val PROVIDER_ID = "opencode-go"
+        const val MODEL_ID = "deepseek-v4.1-flash"
+        const val AGENT = "build"
+    }
+
     @Test
     fun `plans a resume for a turn ended by a dropped provider connection`() {
         val plan = transportResumePlan(listOf(assistant(error = transportError())))
 
         assertEquals("m1", plan?.errorMessageId)
-        assertEquals("opencode-go", plan?.providerId)
-        assertEquals("deepseek-v4.1-flash", plan?.modelId)
+        assertEquals(PROVIDER_ID, plan?.providerId)
+        assertEquals(MODEL_ID, plan?.modelId)
         assertEquals("build", plan?.agent)
     }
 
@@ -35,8 +41,8 @@ class TransportResumePlanTest {
 
         val plan = transportResumePlan(listOf(reply))
 
-        assertEquals("opencode-go", plan?.providerId)
-        assertEquals("deepseek-v4.1-flash", plan?.modelId)
+        assertEquals(PROVIDER_ID, plan?.providerId)
+        assertEquals(MODEL_ID, plan?.modelId)
     }
 
     @Test
@@ -96,8 +102,8 @@ class TransportResumePlanTest {
                     id = id,
                     sessionId = "s1",
                     role = "assistant",
-                    model = OpenCodeModelReference(providerId = "opencode-go", modelId = "deepseek-v4.1-flash"),
-                    agent = "build",
+                    model = OpenCodeModelReference(providerId = PROVIDER_ID, modelId = MODEL_ID),
+                    agent = AGENT,
                     error = error,
                 ),
             parts = emptyList(),

@@ -44,6 +44,13 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RuntimeActivityRepositoryTest {
+    private companion object {
+        const val RESUME_SESSION_ID = "ses_1"
+        const val PROVIDER_TRANSPORT = "provider.transport"
+        const val DROPPED_PROVIDER_STREAM =
+            "Connection lost while reading the response: ECONNRESET: The socket connection was closed unexpectedly."
+    }
+
     @Test
     fun `opens events for the selected runtime without waiting for a connected state`() =
         runTest {
@@ -569,7 +576,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -587,16 +594,15 @@ class RuntimeActivityRepositoryTest {
 
             target.eventFlow.emit(
                 OpenCodeEvent.SessionError(
-                    "ses_1",
-                    "Connection lost while reading the response: ECONNRESET: The socket connection " +
-                        "was closed unexpectedly.",
-                    name = "provider.transport",
+                    RESUME_SESSION_ID,
+                    DROPPED_PROVIDER_STREAM,
+                    name = PROVIDER_TRANSPORT,
                 ),
             )
             advanceUntilIdle()
 
             val sent = target.sentPrompts.single()
-            assertEquals("ses_1", sent.first)
+            assertEquals(RESUME_SESSION_ID, sent.first)
             assertEquals(TRANSPORT_RESUME_PROMPT, sent.second.text)
             assertEquals("opencode-go", sent.second.providerId)
             assertEquals("deepseek-v4.1-flash", sent.second.modelId)
@@ -609,7 +615,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -623,10 +629,10 @@ class RuntimeActivityRepositoryTest {
             )
             advanceUntilIdle()
 
-            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
 
-            assertEquals(listOf("ses_1"), target.sentPrompts.map { it.first })
+            assertEquals(listOf(RESUME_SESSION_ID), target.sentPrompts.map { it.first })
         }
 
     /**
@@ -640,7 +646,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -656,21 +662,22 @@ class RuntimeActivityRepositoryTest {
             )
             advanceUntilIdle()
 
-            val dropped =
-                "Connection lost while reading the response: ECONNRESET: The socket connection " +
-                    "was closed unexpectedly."
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
             assertEquals(1, target.sentPrompts.size)
             assertTrue(failed.isEmpty())
 
             // The resume itself drops the same way: a new message, the same streak.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
 
             assertEquals(1, target.sentPrompts.size)
-            assertEquals(listOf("ses_1"), failed)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
         }
 
     /**
@@ -683,7 +690,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -699,10 +706,9 @@ class RuntimeActivityRepositoryTest {
             )
             advanceUntilIdle()
 
-            val dropped =
-                "Connection lost while reading the response: ECONNRESET: The socket connection " +
-                    "was closed unexpectedly."
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
             assertEquals(1, target.sentPrompts.size)
 
@@ -710,16 +716,18 @@ class RuntimeActivityRepositoryTest {
             target.messages =
                 listOf(
                     OpenCodeMessage(
-                        info = OpenCodeMessageInfo(id = "m-clean", sessionId = "ses_1", role = "assistant"),
+                        info = OpenCodeMessageInfo(id = "m-clean", sessionId = RESUME_SESSION_ID, role = "assistant"),
                         parts = emptyList(),
                     ),
                 )
-            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
 
             // Dropped again later: resumed at the first backoff, still without a notification.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
 
             assertEquals(2, target.sentPrompts.size)
@@ -736,7 +744,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -754,28 +762,27 @@ class RuntimeActivityRepositoryTest {
             )
             advanceUntilIdle()
 
-            val dropped =
-                "Connection lost while reading the response: ECONNRESET: The socket connection " +
-                    "was closed unexpectedly."
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
             assertEquals(1, target.sentPrompts.size)
             assertTrue(failed.isEmpty())
 
             // The error's paired idle: the resume is already sent, so this idle stays silent
             // (the error muted it) - and settling it clears that mute for what follows.
-            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
             assertTrue(failed.isEmpty())
             assertTrue(completed.isEmpty())
 
             // The resume drops again, reported this time only as an idle, streak exhausted.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
-            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
 
             assertEquals(1, target.sentPrompts.size)
-            assertEquals(listOf("ses_1"), failed)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
             assertTrue(completed.isEmpty())
         }
 
@@ -788,7 +795,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -805,22 +812,23 @@ class RuntimeActivityRepositoryTest {
                 )
             advanceUntilIdle()
 
-            val dropped =
-                "Connection lost while reading the response: ECONNRESET: The socket connection " +
-                    "was closed unexpectedly."
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
             advanceUntilIdle()
             assertEquals(1, target.sentPrompts.size)
             assertTrue(failed.isEmpty())
 
             // The resume drops again; error reports the exhausted streak, idle must not repeat it.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
-            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
-            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
 
             assertEquals(1, target.sentPrompts.size)
-            assertEquals(listOf("ses_1"), failed)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
             // And the activity log holds exactly one report per drop, not one per signal.
             assertEquals(
                 2,
@@ -835,7 +843,7 @@ class RuntimeActivityRepositoryTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target =
                 FakeTarget(requireConnected = false).apply {
-                    messages = listOf(assistantTransportsError(id = "m-auth", sessionId = "ses_1", message = "missing api key"))
+                    messages = listOf(assistantTransportsError(id = "m-auth", sessionId = RESUME_SESSION_ID, message = "missing api key"))
                 }
             val registry =
                 RuntimeRegistry(
@@ -853,11 +861,11 @@ class RuntimeActivityRepositoryTest {
             advanceUntilIdle()
 
             target.eventFlow.emit(
-                OpenCodeEvent.SessionError("ses_1", "ProviderAuthError: missing api key", name = "ProviderAuthError"),
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, "ProviderAuthError: missing api key", name = "ProviderAuthError"),
             )
             advanceUntilIdle()
 
-            assertEquals(listOf("ses_1"), failed)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
             assertTrue(target.sentPrompts.isEmpty())
         }
 
@@ -865,8 +873,7 @@ class RuntimeActivityRepositoryTest {
         id: String,
         sessionId: String,
         message: String =
-            "Connection lost while reading the response: ECONNRESET: The socket connection was " +
-                "closed unexpectedly.",
+            DROPPED_PROVIDER_STREAM,
     ): OpenCodeMessage =
         // The shape OpenCode actually serves: the model named in top-level modelID/providerID
         // fields, no nested `model` object (see UsageReportTest).

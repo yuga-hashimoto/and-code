@@ -548,7 +548,7 @@ class RuntimeActivityRepository(
                 if (event.status == "idle") {
                     markRuntimeIdle(event.sessionId)
                 } else {
-                    markRuntimeRunning(event.sessionId)
+                    synchronized(parentLock) { runtimeIdleSessionIds.remove(event.sessionId) }
                 }
                 mutableState.update { current ->
                     current.copy(
@@ -579,42 +579,7 @@ class RuntimeActivityRepository(
                     activateAncestors(target, event.sessionId)
                 }
             }
-            is OpenCodeEvent.SessionError -> {
-                event.sessionId?.let { sessionId ->
-                    markRuntimeIdle(sessionId)
-                    mutableState.update { current ->
-                        current.copy(
-                            activeSessionIds = current.activeSessionIds - sessionId,
-                            settledSessionIds = current.settledSessionIds + sessionId,
-                            mutedSessionIds = current.mutedSessionIds + sessionId,
-                        )
-                    }
-                }
-                // Stopping a run on purpose is a decision, not a failure: reporting it as an error
-                // left a red card up forever and notified the user of every stop. The abort paths
-                // settle their own state; there is nothing to log or notify here.
-                if (event.isAbort) return
-                appendLog(messages.eventError, event.message, event.sessionId)
-                // A dropped provider stream (ECONNRESET while reading the response) is transient
-                // by nature: the runtime, the model and the task are all fine, only the socket
-                // died - and it dies for every session sharing the device's network path at the
-                // same instant. Resuming the turn is worth more than notifying about it, so the
-                // failure notification is skipped for exactly the failures the resume covers;
-                // the transcript keeps the error card and the activity log keeps the entry either
-                // way. Anything else - including a streak whose resumes are exhausted - keeps
-                // its notification. Skipping the notification also skips the crash/analytics
-                // recording behind it, which is intended: a drop that resumed is not a failure,
-                // and an exhausted streak reports on the failure that finally surfaces.
-                val sessionId = event.sessionId
-                if (sessionId != null &&
-                    classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION &&
-                    transportResumeScheduler.canResume(sessionId)
-                ) {
-                    transportResumeScheduler.schedule(target, sessionId)
-                } else {
-                    onSessionError?.invoke(event.sessionId, event.message, event.name, target.id)
-                }
-            }
+            is OpenCodeEvent.SessionError -> handleSessionError(target, event)
             is OpenCodeEvent.QuestionAsked -> {
                 activateSession(target, event.request.sessionId, force = true)
                 appendLog(messages.eventQuestion, event.request.questions.firstOrNull()?.question, event.request.sessionId)
@@ -625,6 +590,50 @@ class RuntimeActivityRepository(
                 )
             }
             is OpenCodeEvent.Unknown -> appendLog(messages.eventUnknown, event.type)
+        }
+    }
+
+    /**
+     * Settles a session the runtime reported failed, resuming its turn instead when the
+     * failure is a dropped provider stream.
+     */
+    private fun handleSessionError(
+        target: RuntimeTarget,
+        event: OpenCodeEvent.SessionError,
+    ) {
+        event.sessionId?.let { sessionId ->
+            markRuntimeIdle(sessionId)
+            mutableState.update { current ->
+                current.copy(
+                    activeSessionIds = current.activeSessionIds - sessionId,
+                    settledSessionIds = current.settledSessionIds + sessionId,
+                    mutedSessionIds = current.mutedSessionIds + sessionId,
+                )
+            }
+        }
+        // Stopping a run on purpose is a decision, not a failure: reporting it as an error
+        // left a red card up forever and notified the user of every stop. The abort paths
+        // settle their own state; there is nothing to log or notify here.
+        if (event.isAbort) return
+        appendLog(messages.eventError, event.message, event.sessionId)
+        // A dropped provider stream (ECONNRESET while reading the response) is transient
+        // by nature: the runtime, the model and the task are all fine, only the socket
+        // died - and it dies for every session sharing the device's network path at the
+        // same instant. Resuming the turn is worth more than notifying about it, so the
+        // failure notification is skipped for exactly the failures the resume covers;
+        // the transcript keeps the error card and the activity log keeps the entry either
+        // way. Anything else - including a streak whose resumes are exhausted - keeps
+        // its notification. Skipping the notification also skips the crash/analytics
+        // recording behind it, which is intended: a drop that resumed is not a failure,
+        // and an exhausted streak reports on the failure that finally surfaces.
+        val sessionId = event.sessionId
+        if (sessionId != null &&
+            classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION &&
+            transportResumeScheduler.canResume(sessionId)
+        ) {
+            transportResumeScheduler.schedule(target, sessionId)
+        } else {
+            onSessionError?.invoke(event.sessionId, event.message, event.name, target.id)
         }
     }
 
@@ -770,10 +779,6 @@ class RuntimeActivityRepository(
 
     private fun markRuntimeIdle(sessionId: String) {
         synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
-    }
-
-    private fun markRuntimeRunning(sessionId: String) {
-        synchronized(parentLock) { runtimeIdleSessionIds.remove(sessionId) }
     }
 
     private suspend fun sessionTitle(

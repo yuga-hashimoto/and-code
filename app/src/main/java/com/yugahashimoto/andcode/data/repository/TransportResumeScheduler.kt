@@ -41,8 +41,7 @@ internal class TransportResumeScheduler(
     private val inFlight = mutableSetOf<String>()
 
     /** True while another resume may still be sent for [sessionId]'s current failure streak. */
-    fun canResume(sessionId: String): Boolean =
-        delaysMillis.isNotEmpty() && failures(sessionId) < delaysMillis.size
+    fun canResume(sessionId: String): Boolean = delaysMillis.isNotEmpty() && failures(sessionId) < delaysMillis.size
 
     /**
      * The resume plan for [sessionId]'s transcript, or null when there is nothing to resume.
@@ -145,9 +144,8 @@ internal class TransportResumeScheduler(
                 ),
             )
             true
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             false
         }
 
@@ -177,9 +175,8 @@ internal class TransportResumeScheduler(
     ): List<OpenCodeMessage>? =
         try {
             target.listMessages(sessionId)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             null
         }
 
