@@ -263,6 +263,7 @@ val appModule =
                 onQuestionAsked = { request, title, runtimeId ->
                     notifications.notifyQuestion(request, title, runtimeId)
                 },
+                onQuestionResolved = notifications::cancelQuestion,
                 messages = get<AndroidRuntimeActivityMessages>(),
             )
         }

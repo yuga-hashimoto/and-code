@@ -188,6 +188,7 @@ fun OpenCodeEvent.provesRunProgress(): Boolean =
         is OpenCodeEvent.PermissionAsked,
         is OpenCodeEvent.PermissionReplied,
         is OpenCodeEvent.QuestionAsked,
+        is OpenCodeEvent.QuestionReplied,
         is OpenCodeEvent.SessionIdle,
         is OpenCodeEvent.SessionError,
         -> true

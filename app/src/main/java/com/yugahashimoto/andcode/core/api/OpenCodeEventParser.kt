@@ -50,45 +50,14 @@ class OpenCodeEventParser(
                         field = properties["field"]!!.jsonPrimitive.content,
                         delta = properties["delta"]!!.jsonPrimitive.content,
                     )
-                "permission.asked" ->
-                    OpenCodeEvent.PermissionAsked(
-                        PermissionRequest(
-                            id = properties["id"]!!.jsonPrimitive.content,
-                            sessionId = properties["sessionID"]!!.jsonPrimitive.content,
-                            permission = properties["permission"]!!.jsonPrimitive.content,
-                            patterns =
-                                (properties["patterns"] as? JsonArray)
-                                    ?.mapNotNull { element -> (element as? JsonPrimitive)?.content }
-                                    .orEmpty(),
-                            metadata =
-                                (properties["metadata"] as? JsonObject)
-                                    ?.entries
-                                    ?.associate { (key, value) -> key to value }
-                                    .orEmpty(),
-                        ),
-                    )
-                "question.asked" -> {
-                    val questions =
-                        (properties["questions"] as? JsonArray)
-                            ?.mapNotNull { element -> parseQuestionPrompt(element) }
-                            .orEmpty()
-                    require(questions.isNotEmpty()) { "question.asked requires at least one valid prompt" }
-
-                    OpenCodeEvent.QuestionAsked(
-                        QuestionRequest(
-                            id = properties["id"]!!.jsonPrimitive.content,
-                            sessionId = properties["sessionID"]!!.jsonPrimitive.content,
-                            questions = questions,
-                            // Only `/global/event` carries the workspace, and answering needs it.
-                            directory = (envelope["directory"] as? JsonPrimitive)?.content,
-                        ),
-                    )
-                }
+                "permission.asked" -> parsePermissionAsked(properties)
+                "question.asked" -> parseQuestionAsked(envelope, properties)
                 "permission.replied" ->
                     OpenCodeEvent.PermissionReplied(
                         sessionId = properties["sessionID"]!!.jsonPrimitive.content,
                         requestId = properties["requestID"]!!.jsonPrimitive.content,
                     )
+                "question.replied", "question.rejected" -> parseQuestionReplied(properties)
                 "session.idle" -> OpenCodeEvent.SessionIdle(properties["sessionID"]!!.jsonPrimitive.content)
                 "session.created" -> {
                     val session =
@@ -106,26 +75,30 @@ class OpenCodeEventParser(
                         )
                     OpenCodeEvent.SessionUpdated(session)
                 }
-                "session.status" -> {
-                    val status = properties["status"]!!.jsonObject
-                    val statusType = status["type"]!!.jsonPrimitive.content
-                    OpenCodeEvent.SessionStatusChanged(
-                        sessionId = properties["sessionID"]!!.jsonPrimitive.content,
-                        status = statusType,
-                        retry = if (statusType == "retry") parseRetry(status) else null,
-                    )
-                }
-                "session.error" -> {
-                    val errorObject = properties["error"] as? JsonObject
-                    OpenCodeEvent.SessionError(
-                        sessionId = (properties["sessionID"] as? JsonPrimitive)?.content,
-                        message = describeError(properties["error"]),
-                        name = (errorObject?.get("name") as? JsonPrimitive)?.content,
-                    )
-                }
+                "session.status" -> parseSessionStatus(properties)
+                "session.error" -> parseSessionError(properties)
                 else -> OpenCodeEvent.Unknown(type, raw)
             }
         }.getOrElse { OpenCodeEvent.Unknown(type, raw) }
+    }
+
+    private fun parseSessionStatus(properties: JsonObject): OpenCodeEvent.SessionStatusChanged {
+        val status = properties["status"]!!.jsonObject
+        val statusType = status["type"]!!.jsonPrimitive.content
+        return OpenCodeEvent.SessionStatusChanged(
+            sessionId = properties["sessionID"]!!.jsonPrimitive.content,
+            status = statusType,
+            retry = if (statusType == "retry") parseRetry(status) else null,
+        )
+    }
+
+    private fun parseSessionError(properties: JsonObject): OpenCodeEvent.SessionError {
+        val errorObject = properties["error"] as? JsonObject
+        return OpenCodeEvent.SessionError(
+            sessionId = (properties["sessionID"] as? JsonPrimitive)?.content,
+            message = describeError(properties["error"]),
+            name = (errorObject?.get("name") as? JsonPrimitive)?.content,
+        )
     }
 
     /**
@@ -185,6 +158,50 @@ class OpenCodeEventParser(
             }
             else -> null
         }
+
+    private fun parsePermissionAsked(properties: JsonObject): OpenCodeEvent.PermissionAsked =
+        OpenCodeEvent.PermissionAsked(
+            PermissionRequest(
+                id = properties["id"]!!.jsonPrimitive.content,
+                sessionId = properties["sessionID"]!!.jsonPrimitive.content,
+                permission = properties["permission"]!!.jsonPrimitive.content,
+                patterns =
+                    (properties["patterns"] as? JsonArray)
+                        ?.mapNotNull { element -> (element as? JsonPrimitive)?.content }
+                        .orEmpty(),
+                metadata =
+                    (properties["metadata"] as? JsonObject)
+                        ?.entries
+                        ?.associate { (key, value) -> key to value }
+                        .orEmpty(),
+            ),
+        )
+
+    private fun parseQuestionAsked(
+        envelope: JsonObject,
+        properties: JsonObject,
+    ): OpenCodeEvent.QuestionAsked {
+        val questions =
+            (properties["questions"] as? JsonArray)
+                ?.mapNotNull { element -> parseQuestionPrompt(element) }
+                .orEmpty()
+        require(questions.isNotEmpty()) { "question.asked requires at least one valid prompt" }
+        return OpenCodeEvent.QuestionAsked(
+            QuestionRequest(
+                id = properties["id"]!!.jsonPrimitive.content,
+                sessionId = properties["sessionID"]!!.jsonPrimitive.content,
+                questions = questions,
+                // Only `/global/event` carries the workspace, and answering needs it.
+                directory = (envelope["directory"] as? JsonPrimitive)?.content,
+            ),
+        )
+    }
+
+    private fun parseQuestionReplied(properties: JsonObject): OpenCodeEvent.QuestionReplied =
+        OpenCodeEvent.QuestionReplied(
+            sessionId = properties["sessionID"]!!.jsonPrimitive.content,
+            requestId = (properties["requestID"] ?: properties["id"])!!.jsonPrimitive.content,
+        )
 
     private fun parseQuestionOption(element: kotlinx.serialization.json.JsonElement): QuestionOption? =
         when {

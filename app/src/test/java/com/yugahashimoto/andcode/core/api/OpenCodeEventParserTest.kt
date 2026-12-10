@@ -315,4 +315,21 @@ class OpenCodeEventParserTest {
         assertNull(event.name)
         assertFalse(event.isAbort)
     }
+
+    @Test
+    fun `parses question replied and rejected events`() {
+        val replied =
+            parser.parse(
+                """{"type":"question.replied","properties":{"sessionID":"s1","requestID":"q-1"}}""",
+            ) as OpenCodeEvent.QuestionReplied
+        assertEquals("s1", replied.sessionId)
+        assertEquals("q-1", replied.requestId)
+
+        val rejected =
+            parser.parse(
+                """{"type":"question.rejected","properties":{"sessionID":"s1","id":"q-2"}}""",
+            ) as OpenCodeEvent.QuestionReplied
+        assertEquals("s1", rejected.sessionId)
+        assertEquals("q-2", rejected.requestId)
+    }
 }
