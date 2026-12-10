@@ -772,6 +772,49 @@ class RuntimeActivityRepositoryTest {
             assertTrue(completed.isEmpty())
         }
 
+    /**
+     * Both signals for one death (error, then idle) must report an exhausted streak only
+     * once: the error's own report mutes the idle that follows it.
+     */
+    @Test
+    fun `an exhausted streak arriving as error then idle is reported once`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            val dropped =
+                "Connection lost while reading the response: ECONNRESET: The socket connection " +
+                    "was closed unexpectedly."
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The resume drops again; error reports the exhausted streak, idle must not repeat it.
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf("ses_1"), failed)
+        }
+
     /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
     @Test
     fun `a non-transient session error still notifies and is not resumed`() =

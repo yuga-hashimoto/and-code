@@ -49,7 +49,8 @@ internal class TransportResumeScheduler(
      *
      * Also the streak's reset point for clean endings: asked on every idle, this is where a
      * transcript that settled on anything other than a dropped turn ends the session's failure
-     * streak, so the next drop starts its backoff from the first delay again.
+     * streak, so the next drop starts its backoff from the first delay again. A failed fetch
+     * returns null without resetting - the next idle whose fetch succeeds settles it then.
      */
     suspend fun resumePlan(
         target: RuntimeTarget,

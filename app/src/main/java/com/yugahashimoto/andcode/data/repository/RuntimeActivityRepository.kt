@@ -562,8 +562,13 @@ class RuntimeActivityRepository(
                     return
                 }
                 if (resume != null) {
-                    appendLog(messages.eventError, resume.errorMessage, event.sessionId)
-                    onSessionError?.invoke(event.sessionId, resume.errorMessage, resume.errorName, target.id)
+                    // Muted means the session error for this same death already ran:
+                    // it reported the exhausted streak (or scheduled its last resume), so
+                    // reporting again here would double the log entry and the crash record.
+                    if (!muted) {
+                        appendLog(messages.eventError, resume.errorMessage, event.sessionId)
+                        onSessionError?.invoke(event.sessionId, resume.errorMessage, resume.errorName, target.id)
+                    }
                     return
                 }
                 appendLog(messages.eventCompleted, null, event.sessionId)
