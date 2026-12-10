@@ -535,50 +535,7 @@ class RuntimeActivityRepository(
                     target.id,
                 )
             }
-            is OpenCodeEvent.SessionIdle -> {
-                markRuntimeIdle(event.sessionId)
-                var muted = false
-                mutableState.update { current ->
-                    muted = event.sessionId in current.mutedSessionIds
-                    current.copy(
-                        activeSessionIds = current.activeSessionIds - event.sessionId,
-                        completedSessionIds = current.completedSessionIds + event.sessionId,
-                        settledSessionIds = current.settledSessionIds + event.sessionId,
-                        mutedSessionIds = current.mutedSessionIds - event.sessionId,
-                    )
-                }
-                // A turn that ended on a dropped provider stream looks exactly like this idle:
-                // the error is persisted on the message rather than announced, so the idle is the
-                // only event some runtimes reliably send for it. Resume it instead of announcing
-                // a completion that never happened; the scheduler dedupes against the session
-                // error's own schedule when both signals arrive. A streak whose resumes are
-                // exhausted surfaces as the failure it is instead - silently swallowing it here
-                // would leave the turn dead with neither a resume nor a report. Asking for the
-                // plan is also what ends the streak when the transcript settled cleanly, so a
-                // later drop resumes at the first backoff again.
-                val resume = transportResumeScheduler.resumePlan(target, event.sessionId)
-                if (resume != null && transportResumeScheduler.canResume(event.sessionId)) {
-                    transportResumeScheduler.schedule(target, event.sessionId)
-                    return
-                }
-                if (resume != null) {
-                    // Muted means the session error for this same death already ran:
-                    // it reported the exhausted streak (or scheduled its last resume), so
-                    // reporting again here would double the log entry and the crash record.
-                    if (!muted) {
-                        appendLog(messages.eventError, resume.errorMessage, event.sessionId)
-                        onSessionError?.invoke(event.sessionId, resume.errorMessage, resume.errorName, target.id)
-                    }
-                    return
-                }
-                appendLog(messages.eventCompleted, null, event.sessionId)
-                if (muted) return
-                parentResolutionOf(target, event.sessionId).onSuccess { parentId ->
-                    if (parentId == null) {
-                        onSessionIdle?.invoke(event.sessionId, sessionTitle(target, event.sessionId), target.id)
-                    }
-                }
-            }
+            is OpenCodeEvent.SessionIdle -> handleSessionIdle(target, event.sessionId)
             is OpenCodeEvent.MessageUpdated -> activateSession(target, event.info.sessionId)
             is OpenCodeEvent.PermissionReplied -> {
                 mutableState.update { current ->
@@ -668,6 +625,58 @@ class RuntimeActivityRepository(
                 )
             }
             is OpenCodeEvent.Unknown -> appendLog(messages.eventUnknown, event.type)
+        }
+    }
+
+    /**
+     * Settles a session the runtime reported idle, resuming its turn instead when the idle
+     * turns out to be a dropped provider stream.
+     *
+     * A turn that ended that way looks exactly like this idle: the error is persisted on the
+     * message rather than announced, so the idle is the only event some runtimes reliably send
+     * for it. Resume it instead of announcing a completion that never happened; the scheduler
+     * dedupes against the session error's own schedule when both signals arrive. A streak
+     * whose resumes are exhausted surfaces as the failure it is instead - silently swallowing
+     * it here would leave the turn dead with neither a resume nor a report. Asking for the
+     * plan is also what ends the streak when the transcript settled cleanly, so a later drop
+     * resumes at the first backoff again.
+     */
+    private suspend fun handleSessionIdle(
+        target: RuntimeTarget,
+        sessionId: String,
+    ) {
+        markRuntimeIdle(sessionId)
+        var muted = false
+        mutableState.update { current ->
+            muted = sessionId in current.mutedSessionIds
+            current.copy(
+                activeSessionIds = current.activeSessionIds - sessionId,
+                completedSessionIds = current.completedSessionIds + sessionId,
+                settledSessionIds = current.settledSessionIds + sessionId,
+                mutedSessionIds = current.mutedSessionIds - sessionId,
+            )
+        }
+        val resume = transportResumeScheduler.resumePlan(target, sessionId)
+        if (resume != null && transportResumeScheduler.canResume(sessionId)) {
+            transportResumeScheduler.schedule(target, sessionId)
+            return
+        }
+        if (resume != null) {
+            // Muted means the session error for this same death already ran: it reported the
+            // exhausted streak (or scheduled its last resume), so reporting again here would
+            // double the log entry and the crash record.
+            if (!muted) {
+                appendLog(messages.eventError, resume.errorMessage, sessionId)
+                onSessionError?.invoke(sessionId, resume.errorMessage, resume.errorName, target.id)
+            }
+            return
+        }
+        appendLog(messages.eventCompleted, null, sessionId)
+        if (muted) return
+        parentResolutionOf(target, sessionId).onSuccess { parentId ->
+            if (parentId == null) {
+                onSessionIdle?.invoke(sessionId, sessionTitle(target, sessionId), target.id)
+            }
         }
     }
 

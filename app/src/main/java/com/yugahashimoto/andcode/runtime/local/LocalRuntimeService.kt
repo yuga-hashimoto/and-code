@@ -665,7 +665,8 @@ class LocalRuntimeService : Service() {
         // application scope also holds: with no foreground service there is no Wi-Fi lock, and
         // the dropped-turn resume in RuntimeActivityRepository is the safety net for that case.
         // FULL_LOW_LATENCY (API 29+) keeps latency low at higher power; below it the older
-        // FULL_HIGH_PERF is the closest equivalent the platform offers.
+        // FULL_HIGH_PERF is the closest equivalent the platform offers. A Wi-Fi lock has no
+        // timed acquire, so it is held until the same edges that drop the CPU lock drop it.
         val lockType =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 WifiManager.WIFI_MODE_FULL_LOW_LATENCY
@@ -677,7 +678,7 @@ class LocalRuntimeService : Service() {
                 ?.createWifiLock(lockType, WIFI_LOCK_TAG)
                 ?.apply { setReferenceCounted(false) }
                 ?.also { wifiLock = it }
-        runCatching { wifi?.acquire(WAKELOCK_TIMEOUT_MILLIS) }
+        runCatching { wifi?.acquire() }
             .onFailure { error -> Log.w(TAG, "Could not hold Wi-Fi awake", error) }
     }
 

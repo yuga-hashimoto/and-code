@@ -195,7 +195,10 @@ internal class TransportResumeScheduler(
     )
 }
 
-/** What an automatic resume needs from the turn that failed: which message, on what model, and the failure's own words for reporting an exhausted streak. */
+/**
+ * What an automatic resume needs from the turn that failed: which message, on what model, and
+ * the failure's own words for reporting an exhausted streak.
+ */
 internal data class TransportResumePlan(
     val errorMessageId: String,
     val providerId: String?,
@@ -220,22 +223,19 @@ internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResu
     val error = last.info.error
     val text = error?.message ?: error?.name
     val model = last.info.effectiveModel
-    return if (last.info.role != "user" &&
-        error != null &&
-        !error.isAbort &&
-        text != null &&
-        classifyChatError(text) == ChatErrorKind.TRANSIENT_CONNECTION
-    ) {
-        TransportResumePlan(
-            errorMessageId = last.info.id,
-            providerId = model?.providerId?.takeIf(String::isNotBlank),
-            modelId = model?.modelId?.takeIf(String::isNotBlank),
-            agent = last.info.agent,
-            errorMessage = error.message,
-            errorName = error.name,
-        )
-    } else {
-        null
+    return when {
+        last.info.role == "user" -> null
+        error == null || error.isAbort -> null
+        text == null || classifyChatError(text) != ChatErrorKind.TRANSIENT_CONNECTION -> null
+        else ->
+            TransportResumePlan(
+                errorMessageId = last.info.id,
+                providerId = model?.providerId?.takeIf(String::isNotBlank),
+                modelId = model?.modelId?.takeIf(String::isNotBlank),
+                agent = last.info.agent,
+                errorMessage = error.message,
+                errorName = error.name,
+            )
     }
 }
 
