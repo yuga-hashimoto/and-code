@@ -406,7 +406,7 @@ class RuntimeActivityRepository(
         sessionId: String,
         diagnosis: StallDiagnosis,
     ) {
-        markRuntimeIdle(sessionId)
+        synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
@@ -544,41 +544,7 @@ class RuntimeActivityRepository(
                 mutableResolvedPermissions.tryEmit(event.requestId)
                 onPermissionResolved?.invoke(event.requestId)
             }
-            is OpenCodeEvent.SessionStatusChanged -> {
-                if (event.status == "idle") {
-                    markRuntimeIdle(event.sessionId)
-                } else {
-                    synchronized(parentLock) { runtimeIdleSessionIds.remove(event.sessionId) }
-                }
-                mutableState.update { current ->
-                    current.copy(
-                        activeSessionIds =
-                            if (event.status == "idle") {
-                                current.activeSessionIds - event.sessionId
-                            } else {
-                                current.activeSessionIds + event.sessionId
-                            },
-                        completedSessionIds =
-                            if (event.status == "idle") {
-                                current.completedSessionIds + event.sessionId
-                            } else if (event.sessionId in current.completedSessionIds) {
-                                current.completedSessionIds - event.sessionId
-                            } else {
-                                current.completedSessionIds
-                            },
-                        settledSessionIds =
-                            if (event.status == "idle") {
-                                current.settledSessionIds + event.sessionId
-                            } else {
-                                current.settledSessionIds - event.sessionId
-                            },
-                        mutedSessionIds = current.mutedSessionIds - event.sessionId,
-                    )
-                }
-                if (event.status != "idle") {
-                    activateAncestors(target, event.sessionId)
-                }
-            }
+            is OpenCodeEvent.SessionStatusChanged -> handleSessionStatusChanged(target, event)
             is OpenCodeEvent.SessionError -> handleSessionError(target, event)
             is OpenCodeEvent.QuestionAsked -> {
                 activateSession(target, event.request.sessionId, force = true)
@@ -594,6 +560,49 @@ class RuntimeActivityRepository(
     }
 
     /**
+     * Applies a runtime-reported status change: settles the session on idle, resurrects it
+     * (and its ancestors, which may be blocked on it) on busy/retry.
+     */
+    private suspend fun handleSessionStatusChanged(
+        target: RuntimeTarget,
+        event: OpenCodeEvent.SessionStatusChanged,
+    ) {
+        if (event.status == "idle") {
+            synchronized(parentLock) { runtimeIdleSessionIds.add(event.sessionId) }
+        } else {
+            synchronized(parentLock) { runtimeIdleSessionIds.remove(event.sessionId) }
+        }
+        mutableState.update { current ->
+            current.copy(
+                activeSessionIds =
+                    if (event.status == "idle") {
+                        current.activeSessionIds - event.sessionId
+                    } else {
+                        current.activeSessionIds + event.sessionId
+                    },
+                completedSessionIds =
+                    if (event.status == "idle") {
+                        current.completedSessionIds + event.sessionId
+                    } else if (event.sessionId in current.completedSessionIds) {
+                        current.completedSessionIds - event.sessionId
+                    } else {
+                        current.completedSessionIds
+                    },
+                settledSessionIds =
+                    if (event.status == "idle") {
+                        current.settledSessionIds + event.sessionId
+                    } else {
+                        current.settledSessionIds - event.sessionId
+                    },
+                mutedSessionIds = current.mutedSessionIds - event.sessionId,
+            )
+        }
+        if (event.status != "idle") {
+            activateAncestors(target, event.sessionId)
+        }
+    }
+
+    /**
      * Settles a session the runtime reported failed, resuming its turn instead when the
      * failure is a dropped provider stream.
      */
@@ -602,7 +611,7 @@ class RuntimeActivityRepository(
         event: OpenCodeEvent.SessionError,
     ) {
         event.sessionId?.let { sessionId ->
-            markRuntimeIdle(sessionId)
+            synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
             mutableState.update { current ->
                 current.copy(
                     activeSessionIds = current.activeSessionIds - sessionId,
@@ -654,7 +663,7 @@ class RuntimeActivityRepository(
         target: RuntimeTarget,
         sessionId: String,
     ) {
-        markRuntimeIdle(sessionId)
+        synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
         var muted = false
         mutableState.update { current ->
             muted = sessionId in current.mutedSessionIds
@@ -775,10 +784,6 @@ class RuntimeActivityRepository(
         // Misses the creation event when the stream reconnected mid-run; ask the runtime instead.
         return runCatching { target.session(sessionId).parentId }
             .onSuccess { parentId -> synchronized(parentLock) { parentIds[sessionId] = parentId } }
-    }
-
-    private fun markRuntimeIdle(sessionId: String) {
-        synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
     }
 
     private suspend fun sessionTitle(

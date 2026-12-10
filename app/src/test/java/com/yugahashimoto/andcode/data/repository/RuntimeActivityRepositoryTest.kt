@@ -45,8 +45,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RuntimeActivityRepositoryTest {
     private companion object {
-        const val RESUME_SESSION_ID = "ses_1"
+        const val RESUME_SESSION_ID = "ses-resume"
         const val PROVIDER_TRANSPORT = "provider.transport"
+        const val DROP_MESSAGE_1 = "m-drop-1"
+        const val DROP_MESSAGE_2 = "m-drop-2"
         const val DROPPED_PROVIDER_STREAM =
             "Connection lost while reading the response: ECONNRESET: The socket connection was closed unexpectedly."
     }
@@ -646,7 +648,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -670,7 +672,7 @@ class RuntimeActivityRepositoryTest {
             assertTrue(failed.isEmpty())
 
             // The resume itself drops the same way: a new message, the same streak.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
             target.eventFlow.emit(
                 OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
             )
@@ -690,7 +692,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -724,7 +726,7 @@ class RuntimeActivityRepositoryTest {
             advanceUntilIdle()
 
             // Dropped again later: resumed at the first backoff, still without a notification.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
             target.eventFlow.emit(
                 OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
             )
@@ -744,7 +746,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -777,7 +779,7 @@ class RuntimeActivityRepositoryTest {
             assertTrue(completed.isEmpty())
 
             // The resume drops again, reported this time only as an idle, streak exhausted.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
             target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
             advanceUntilIdle()
 
@@ -795,7 +797,7 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val target = FakeTarget(requireConnected = false)
-            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
             val registry =
                 RuntimeRegistry(
                     store = FakeStore(selectedRuntimeId = target.id),
@@ -820,7 +822,7 @@ class RuntimeActivityRepositoryTest {
             assertTrue(failed.isEmpty())
 
             // The resume drops again; error reports the exhausted streak, idle must not repeat it.
-            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = RESUME_SESSION_ID))
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
             target.eventFlow.emit(
                 OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
             )

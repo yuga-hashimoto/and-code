@@ -132,22 +132,23 @@ internal class TransportResumeScheduler(
         target: RuntimeTarget,
         sessionId: String,
         plan: TransportResumePlan,
-    ): Boolean =
-        try {
-            target.sendMessage(
-                sessionId,
-                PromptRequest(
-                    text = TRANSPORT_RESUME_PROMPT,
-                    providerId = plan.providerId,
-                    modelId = plan.modelId,
-                    agent = plan.agent,
-                ),
-            )
-            true
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            false
-        }
+    ): Boolean {
+        val result =
+            runCatching {
+                target.sendMessage(
+                    sessionId,
+                    PromptRequest(
+                        text = TRANSPORT_RESUME_PROMPT,
+                        providerId = plan.providerId,
+                        modelId = plan.modelId,
+                        agent = plan.agent,
+                    ),
+                )
+            }
+        val error = result.exceptionOrNull()
+        if (error is CancellationException) throw error
+        return error == null
+    }
 
     /**
      * Ends the session's failure streak once its transcript settles on anything other than a
@@ -172,13 +173,12 @@ internal class TransportResumeScheduler(
     private suspend fun fetchMessages(
         target: RuntimeTarget,
         sessionId: String,
-    ): List<OpenCodeMessage>? =
-        try {
-            target.listMessages(sessionId)
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            null
-        }
+    ): List<OpenCodeMessage>? {
+        val result = runCatching { target.listMessages(sessionId) }
+        val error = result.exceptionOrNull()
+        if (error is CancellationException) throw error
+        return result.getOrNull()
+    }
 
     private fun failures(sessionId: String): Int = synchronized(lock) { consecutiveFailures[sessionId] ?: 0 }
 
