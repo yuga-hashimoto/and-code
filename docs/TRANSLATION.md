@@ -24,6 +24,10 @@ links (e.g. `docs/CI.md`, `LICENSE`) so they resolve from the repository root. H
 translated, but update the table-of-contents anchors to match. Code blocks, commands, URLs, version
 numbers, and third-party product names stay as-is.
 
+Place the screenshot gallery immediately after the introductory project notice. Show the same
+static screenshots in the same order and keep the gallery visible by default. Translate its
+heading, captions, and image alt text.
+
 ### Adding a README language
 
 1. Copy `README.md` to `README.<lang>.md`, using a BCP 47 tag that matches the app locale (for

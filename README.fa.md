@@ -29,11 +29,12 @@
   <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
 
+> کلاینتی مستقل و محلی‌محور با مجوز MIT که با حساب یا کلید API خودتان کار می‌کند. این پروژه وابسته به OpenCode، Anthropic، Google یا OpenAI نیست. پرامپت‌ها و توکن‌های شما از سرور AndCode عبور نمی‌کنند. [ملاحظات حقوقی و نرم‌افزارهای شخص ثالث](#ملاحظات-حقوقی-و-نرم‌افزارهای-شخص-ثالث) را ببینید.
+
 <div align="center">
 
-<details>
-<summary><strong>نمایش ۶ تصویر از برنامه</strong> (منوی کناری، انتخاب مدل، گفتگوی مخزن، تولید تصویر و زمان‌بندی)</summary>
-<br>
+### تصاویر برنامه
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="منوی کناری با عامل‌ها، پروژه‌ها و گفتگوهای اخیر"><br><em>منوی کناری</em></td>
@@ -46,11 +47,8 @@
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="نتیجهٔ اجرای زمان‌بندی‌شده با گزینهٔ باز کردن گفتگو"><br><em>نتیجهٔ اجرا</em></td>
   </tr>
 </table>
-</details>
 
 </div>
-
-> کلاینتی مستقل و محلی‌محور با مجوز MIT که با حساب یا کلید API خودتان کار می‌کند. این پروژه وابسته به OpenCode، Anthropic، Google یا OpenAI نیست. پرامپت‌ها و توکن‌های شما از سرور AndCode عبور نمی‌کنند. [ملاحظات حقوقی و نرم‌افزارهای شخص ثالث](#ملاحظات-حقوقی-و-نرم‌افزارهای-شخص-ثالث) را ببینید.
 
 ---
 
