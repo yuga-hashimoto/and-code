@@ -153,11 +153,17 @@ internal fun mergeReloadedMessages(
     previewsByFilename: Map<String, Bitmap> = emptyMap(),
     retainIds: Set<String> = emptySet(),
     /**
-     * Texts of user prompts that are on screen but not in the runtime's transcript yet: waiting in
-     * the send queue, or sent and held by the runtime until the turn in flight ends. A reload would
-     * otherwise erase them until they are persisted. Kept here, they survive that reload.
+     * Texts of user prompts still waiting in the send queue. They are on screen but not in the
+     * runtime's transcript yet, so a reload driven by the previous turn would erase them until the
+     * drained prompt is persisted. Kept here, they survive that reload.
      */
     retainUserTexts: Set<String> = emptySet(),
+    /**
+     * Ids of user bubbles for prompts the runtime accepted but has not recorded yet. Matched by id
+     * rather than text, so a prompt that repeats an earlier one ("continue") or carries only an
+     * image is kept too. A bubble the transcript's own copy has replaced is not kept twice.
+     */
+    retainUserIds: Set<String> = emptySet(),
 ): List<ChatMessage> {
     // Nothing persisted yet means nothing to reconcile against: keeping what is on screen is both
     // correct and what callers did with an empty result before this could ever retain anything.
@@ -213,23 +219,49 @@ internal fun mergeReloadedMessages(
                 }
             }
     }
-    if (retainUserTexts.isNotEmpty()) {
-        val reloadedUserTexts = reloaded.filter { it.isUser }.map { it.text }.toSet()
-        existing
-            .asSequence()
-            .filter { it.isUser && it.text in retainUserTexts && it.text !in reloadedUserTexts && it !in merged }
-            .forEach { message ->
-                // Queued before the reply it is sitting behind finished, so it keeps that place
-                // rather than jumping to the bottom of a timeline it did not take part in yet.
-                val index = merged.indexOfFirst { it.timestamp > message.timestamp }
-                if (index >= 0) {
-                    merged.add(index, message)
-                } else {
-                    merged.add(message)
-                }
-            }
-    }
+    retainUnrecordedUserBubbles(merged, existing, reloaded, usedExisting, retainUserTexts, retainUserIds)
     return merged
+}
+
+/**
+ * Puts back the user bubbles [mergeReloadedMessages] is told to keep that the reload left out: by
+ * id for prompts sent but not recorded yet, by text for prompts waiting in the send queue. A bubble
+ * the reload matched to its own copy ([usedExisting]) is not kept a second time.
+ */
+private fun retainUnrecordedUserBubbles(
+    merged: MutableList<ChatMessage>,
+    existing: List<ChatMessage>,
+    reloaded: List<ChatMessage>,
+    usedExisting: Set<Int>,
+    retainUserTexts: Set<String>,
+    retainUserIds: Set<String>,
+) {
+    if (retainUserTexts.isEmpty() && retainUserIds.isEmpty()) return
+    val reloadedUserTexts = reloaded.filter { it.isUser }.map { it.text }.toSet()
+    val reloadedIds = reloaded.mapTo(mutableSetOf()) { it.id }
+
+    fun retained(
+        index: Int,
+        message: ChatMessage,
+    ): Boolean =
+        when {
+            !message.isUser || index in usedExisting || message.id in reloadedIds -> false
+            message.id in retainUserIds -> true
+            else -> message.text in retainUserTexts && message.text !in reloadedUserTexts && message !in merged
+        }
+    existing
+        .withIndex()
+        .filter { (index, message) -> retained(index, message) }
+        .forEach { (_, message) ->
+            // Sent before the reply it is sitting behind finished, so it keeps that place rather
+            // than jumping to the bottom of a timeline it did not take part in yet.
+            val index = merged.indexOfFirst { it.timestamp > message.timestamp }
+            if (index >= 0) {
+                merged.add(index, message)
+            } else {
+                merged.add(message)
+            }
+        }
 }
 
 data class PendingQuestionUi(
@@ -1297,14 +1329,20 @@ class ChatViewModel(
                     val selectedModel =
                         messages.asReversed()
                             .firstNotNullOfOrNull { it.info.model }
+                    val reloaded = messages.mapNotNull(::toUiMessage)
+                    // Restored bubbles of prompts recorded meanwhile are left out of the merge.
+                    pruneUndeliveredRecordedIn(sessionId, reloaded)
+                    val retainedSentIds =
+                        undeliveredPrompts.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.bubble.id }
                     _uiState.update {
                         it.copy(
                             isLoadingHistory = false,
                             messages =
                                 mergeReloadedMessages(
-                                    messages.mapNotNull(::toUiMessage),
+                                    reloaded,
                                     it.messages,
                                     retainUserTexts = retainedQueuedTexts,
+                                    retainUserIds = retainedSentIds,
                                 ),
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
@@ -1775,6 +1813,7 @@ class ChatViewModel(
         val reloaded = messages.mapNotNull(::toUiMessage)
         // Read outside the update below: it also drops prompts that are no longer waiting.
         val retainUserTexts = pendingQueuedTexts(sessionId)
+        val retainUserIds = pendingUndeliveredIds(sessionId)
         _uiState.update { state ->
             if (state.sessionId != sessionId) {
                 state
@@ -1785,6 +1824,7 @@ class ChatViewModel(
                             reloaded,
                             state.messages,
                             retainUserTexts = retainUserTexts,
+                            retainUserIds = retainUserIds,
                         ),
                 )
             }
@@ -2057,6 +2097,7 @@ class ChatViewModel(
                                             pendingPreviewsByFilename,
                                             retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2100,6 +2141,7 @@ class ChatViewModel(
                                     pendingPreviewsByFilename,
                                     retainedIds,
                                     retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
                                 )
                             _uiState.update {
                                 it.copy(
@@ -2309,6 +2351,7 @@ class ChatViewModel(
                                             _uiState.value.messages,
                                             retainIds = retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2340,6 +2383,7 @@ class ChatViewModel(
                                             it.messages,
                                             retainIds = retainedIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         ),
                                     isRunning = false,
                                     isThinking = false,
@@ -3065,6 +3109,7 @@ class ChatViewModel(
         // so reading it inside the coroutine would already see the queue emptied and drop the
         // just-queued bubble from the reload.
         val retainUserTexts = pendingQueuedTexts(sessionId)
+        val retainUserIds = pendingUndeliveredIds(sessionId)
         viewModelScope.launch {
             runCatching { currentBackend.listMessages(sessionId) }
                 .onSuccess { messages ->
@@ -3079,6 +3124,7 @@ class ChatViewModel(
                                     state.messages,
                                     retainIds = retainIds,
                                     retainUserTexts = retainUserTexts,
+                                    retainUserIds = retainUserIds,
                                 )
                             if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
                         }
@@ -3248,17 +3294,20 @@ class ChatViewModel(
     }
 
     /**
-     * Prompts for [sessionId] that are on screen but not in the transcript yet, by text: those
-     * waiting in [messageQueue] and those sent but not recorded yet ([UndeliveredPrompt]). A
-     * transcript reload must keep their optimistic bubbles on screen, and only for the chat they
-     * belong to: another chat's held prompt must not be drawn into this transcript.
+     * Prompts waiting in [messageQueue] for [sessionId], by text. A transcript reload must keep
+     * their optimistic bubbles on screen even though the runtime has not been given them yet, and
+     * only for the chat they belong to: another chat's held prompt must not be drawn into this
+     * transcript. Prompts still listed above the composer count too: the idle reload snapshots this
+     * just before the drain draws the first of them, and must not erase that bubble.
      */
-    private fun pendingQueuedTexts(sessionId: String? = _uiState.value.sessionId): Set<String> {
-        // Prompts still listed above the composer count too: the idle reload snapshots this just
-        // before the drain draws the first of them, and must not erase that bubble.
-        val queued = messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.text }
-        return queued + liveUndelivered(sessionId).map { it.bubble.text }
-    }
+    private fun pendingQueuedTexts(sessionId: String? = _uiState.value.sessionId): Set<String> =
+        messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.text }
+
+    /**
+     * Bubble ids of [sessionId]'s prompts that were sent but are not recorded yet
+     * ([UndeliveredPrompt]), for a transcript reload to keep on screen.
+     */
+    private fun pendingUndeliveredIds(sessionId: String?): Set<String> = liveUndelivered(sessionId).mapTo(mutableSetOf()) { it.bubble.id }
 
     /**
      * Notes that the prompt drawn as [bubbleId] was handed to [sessionId], so the bubble outlives
@@ -3270,7 +3319,8 @@ class ChatViewModel(
     ) {
         val messages = _uiState.value.messages
         val bubble = messages.lastOrNull { it.id == bubbleId } ?: return
-        if (bubble.text.isBlank()) return
+        // An image sent without text is held the same way, so only an empty bubble is skipped.
+        if (bubble.text.isBlank() && bubble.attachments.isEmpty()) return
         undeliveredPrompts.update { list ->
             val others = list.filterNot { it.bubble.id == bubble.id }
             val onScreen = messages.mapTo(mutableSetOf()) { it.id }
@@ -3347,12 +3397,26 @@ class ChatViewModel(
     }
 
     /** Texts held for [sessionId] in either queue, for retaining their bubbles through a reload. */
-    private fun heldQueuedTexts(sessionId: String?): Set<String> {
-        val held =
-            (messageQueue.value + offlineMessageQueue.value)
-                .filter { it.sessionId == sessionId }
-                .mapTo(mutableSetOf()) { it.text }
-        return held + undeliveredPrompts.value.filter { it.sessionId == sessionId }.map { it.bubble.text }
+    private fun heldQueuedTexts(sessionId: String?): Set<String> =
+        (messageQueue.value + offlineMessageQueue.value)
+            .filter { it.sessionId == sessionId }
+            .mapTo(mutableSetOf()) { it.text }
+
+    /**
+     * Drops [sessionId]'s unrecorded prompts that the freshly loaded [transcript] already carries.
+     * A chat reopened after the runtime recorded one under other wording would otherwise show the
+     * restored bubble beside the runtime's copy, and nothing reloads an idle chat to clear it. The
+     * runtime's copy is told apart by count, as in [liveUndelivered]; the transcript holds only
+     * recorded messages, so all of its user messages count.
+     */
+    private fun pruneUndeliveredRecordedIn(
+        sessionId: String,
+        transcript: List<ChatMessage>,
+    ) {
+        val recordedNow = transcript.count { it.isUser }
+        undeliveredPrompts.update { list ->
+            list.filterNot { it.sessionId == sessionId && recordedNow - it.recordedAtSend > it.waitingAhead }
+        }
     }
 
     /**
@@ -3561,6 +3625,7 @@ class ChatViewModel(
         val reloaded = messages.mapNotNull(::toUiMessage)
         // Read outside the update below: it also drops prompts that are no longer waiting.
         val retainUserTexts = pendingQueuedTexts(session)
+        val retainUserIds = pendingUndeliveredIds(session)
         _uiState.update { state ->
             if (state.sessionId != session) {
                 state
@@ -3572,6 +3637,7 @@ class ChatViewModel(
                             state.messages,
                             retainIds = retainedIds,
                             retainUserTexts = retainUserTexts,
+                            retainUserIds = retainUserIds,
                         ),
                 )
             }

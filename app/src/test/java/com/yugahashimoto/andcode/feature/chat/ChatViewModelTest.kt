@@ -1919,6 +1919,80 @@ class ChatViewModelTest {
             assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
         }
 
+    /** A mid-turn prompt that repeats an earlier one must not be erased because the earlier copy is recorded. */
+    @Test
+    fun `a waiting prompt that repeats an earlier prompt stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("continue", "continue"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"), recordedUserMessage("u2", "continue"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            assertEquals(listOf("u1", "u2"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.id })
+        }
+
+    /** An image sent mid-turn without text is held by the runtime the same way and must stay too. */
+    @Test
+    fun `a waiting image sent without text stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(2, users.size)
+            assertEquals(listOf("photo.png"), users.last().attachments.map { it.filename })
+        }
+
+    /**
+     * A chat reopened after the runtime recorded the waiting prompt under other wording must show
+     * the runtime's copy alone, not the restored bubble beside it.
+     */
+    @Test
+    fun `reopening a chat whose waiting prompt was recorded meanwhile does not show it twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            viewModel.openSession("s1")
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
     private fun recordedUserMessage(
         id: String,
         text: String,
