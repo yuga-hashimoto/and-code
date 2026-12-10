@@ -762,6 +762,13 @@ class RuntimeActivityRepositoryTest {
             assertEquals(1, target.sentPrompts.size)
             assertTrue(failed.isEmpty())
 
+            // The error's paired idle: the resume is already sent, so this idle stays silent
+            // (the error muted it) - and settling it clears that mute for what follows.
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            advanceUntilIdle()
+            assertTrue(failed.isEmpty())
+            assertTrue(completed.isEmpty())
+
             // The resume drops again, reported this time only as an idle, streak exhausted.
             target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
             target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))

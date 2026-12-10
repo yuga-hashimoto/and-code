@@ -715,7 +715,7 @@ class RuntimeActivityRepository(
     ) {
         var parentId = parentIdOf(target, sessionId)
         while (parentId != null) {
-            if (isRuntimeIdle(parentId)) break
+            if (synchronized(parentLock) { parentId in runtimeIdleSessionIds }) break
             val ancestorId = parentId
             // A parent blocked on the task tool emits nothing of its own for the subagent's whole
             // run. Its child's events are the proof it is still working, so they count as the
@@ -775,8 +775,6 @@ class RuntimeActivityRepository(
     private fun markRuntimeRunning(sessionId: String) {
         synchronized(parentLock) { runtimeIdleSessionIds.remove(sessionId) }
     }
-
-    private fun isRuntimeIdle(sessionId: String): Boolean = synchronized(parentLock) { sessionId in runtimeIdleSessionIds }
 
     private suspend fun sessionTitle(
         target: RuntimeTarget,
