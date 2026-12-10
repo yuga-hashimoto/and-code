@@ -290,7 +290,7 @@ fun RemoteConnectionScreen(
                         form = form.copy(baseUrl = it, testSucceeded = false, testMessage = null)
                     },
                     label = { Text(stringResource(R.string.server_url)) },
-                    placeholder = { Text("192.168.1.10:4096") },
+                    placeholder = { Text(stringResource(R.string.remote_url_placeholder)) },
                     leadingIcon = { Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_server_url)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),

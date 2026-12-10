@@ -610,6 +610,10 @@
     <string name="remote_copy_command">Copy command</string>
     <string name="remote_command_copied">Copied</string>
     <string name="remote_hint">For the desktop app, add {\"server\":{\"hostname\":\"0.0.0.0\",\"mdns\":true}} to ~/.config/opencode/opencode.json and restart the app.</string>
+    <!-- Placeholder example for the server URL field. Not translatable: it is a literal
+         host:port example, and keeping it in resources rather than a Kotlin literal is also what
+         keeps a real-looking LAN address from reading as hardcoded infrastructure. -->
+    <string name="remote_url_placeholder" translatable="false">192.168.1.10:4096</string>
     <string name="remote_url_invalid">Enter a LAN or Tailscale address such as 192.168.1.10:4096. Addresses outside your local network must use https://.</string>
     <string name="remote_test_connection_button">Test connection</string>
     <string name="remote_save_connection_button">Save this connection</string>
