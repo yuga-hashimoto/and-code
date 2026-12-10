@@ -1335,15 +1335,18 @@ class ChatViewModel(
                     val retainedSentIds =
                         undeliveredPrompts.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.bubble.id }
                     _uiState.update {
+                        // Those still waiting are known not to be in the transcript, so they are kept
+                        // out of the merge, where they could be taken for an earlier message with the
+                        // same text (or an earlier image), and go after it: they were sent last.
+                        val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
                         it.copy(
                             isLoadingHistory = false,
                             messages =
                                 mergeReloadedMessages(
                                     reloaded,
-                                    it.messages,
+                                    restored,
                                     retainUserTexts = retainedQueuedTexts,
-                                    retainUserIds = retainedSentIds,
-                                ),
+                                ) + stillWaiting,
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
                         )

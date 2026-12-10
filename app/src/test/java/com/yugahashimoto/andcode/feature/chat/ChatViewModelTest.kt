@@ -1993,6 +1993,83 @@ class ChatViewModelTest {
             assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
         }
 
+    /**
+     * Reopened while a prompt that repeats an earlier one is still waiting, the restored bubble
+     * must not be taken for the earlier, recorded copy and dropped.
+     */
+    @Test
+    fun `reopening a chat keeps a waiting prompt that repeats an earlier prompt`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("continue", "continue"), users.map { it.text })
+            assertEquals("u1", users.first().id)
+        }
+
+    /** The same for an image sent without text: it must not be folded into an earlier image-only message. */
+    @Test
+    fun `reopening a chat keeps a waiting image sent without text`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript =
+                listOf(
+                    recordedUserMessage("u1", "first"),
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u2", sessionId = "s1", role = "user"),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "u2-p",
+                                    sessionId = "s1",
+                                    messageId = "u2",
+                                    type = "file",
+                                    mime = "image/png",
+                                    filename = "old.png",
+                                    url = "data:image/png;base64,BBBB",
+                                ),
+                            ),
+                    ),
+                )
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(3, users.size)
+            assertEquals(listOf("old.png"), users[1].attachments.map { it.filename })
+            assertEquals(listOf("photo.png"), users[2].attachments.map { it.filename })
+        }
+
     private fun recordedUserMessage(
         id: String,
         text: String,
