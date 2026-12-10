@@ -32,6 +32,11 @@ interface OpenCodeApi {
         directory: String? = null,
     ): OpenCodeSession
 
+    suspend fun forkSession(
+        sessionId: String,
+        messageId: String? = null,
+    ): OpenCodeSession = throw UnsupportedOperationException("Session fork is not supported by this API")
+
     suspend fun messages(sessionId: String): List<OpenCodeMessage>
 
     suspend fun deleteMessage(

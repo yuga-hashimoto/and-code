@@ -1,9 +1,12 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +26,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -50,16 +53,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.ui.components.CopyButton
+import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
+import com.yugahashimoto.andcode.ui.theme.Spacing
 
 /**
  * One collapsed line standing in for a whole run of reasoning/tool calls.
@@ -88,11 +98,12 @@ fun AssistantActivityRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.md,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -101,7 +112,9 @@ fun AssistantActivityRow(
             } else {
                 Icon(
                     if (summary.hasError) Icons.Default.ErrorOutline else Icons.Default.AutoAwesome,
-                    contentDescription = stringResource(R.string.cd_subagent_status),
+                    // Only an error is worth saying: the sentence after it already describes the run, and
+                    // "Completed" could be wrong while reasoning still streams (reasoning has no status).
+                    contentDescription = if (summary.hasError) stringResource(R.string.tool_status_error) else null,
                     tint = accent,
                     modifier = Modifier.size(16.dp),
                 )
@@ -123,14 +136,7 @@ fun AssistantActivityRow(
                 )
                 ToolStatusChip(running.status)
             } else {
-                Text(
-                    text = activitySummaryText(summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                ActivityCounts(summary, accent, Modifier.weight(1f))
             }
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -155,6 +161,8 @@ fun AssistantActivitySheet(
     autoExpandReasoning: Boolean = false,
     /** Opens the diff dialog for a tapped patch card. */
     onOpenDiff: (ChatPart.Patch) -> Unit = {},
+    /** Opens a subagent conversation in the read-only chat view when a subagent card is tapped. */
+    onOpenSubagent: (SubagentMeta) -> Unit = {},
 ) {
     val summary = summarizeActivity(parts)
     val title = if (summary.isEmpty) stringResource(R.string.activity_details_title) else activitySummaryText(summary)
@@ -184,7 +192,16 @@ fun AssistantActivitySheet(
             itemsIndexed(visibleParts, key = ::activityPartKey) { _, part ->
                 when (part) {
                     is ChatPart.Reasoning -> ReasoningCard(part, autoExpand = autoExpandReasoning)
-                    is ChatPart.Tool -> ToolCard(part)
+                    is ChatPart.Tool ->
+                        part.subagent?.let { meta ->
+                            SubagentCard(
+                                meta = meta,
+                                onOpen = {
+                                    onDismiss()
+                                    onOpenSubagent(meta)
+                                },
+                            )
+                        } ?: ToolCard(part)
                     is ChatPart.Patch -> PatchCard(part, onClick = { onOpenDiff(part) })
                     is ChatPart.Text -> Unit
                     is ChatPart.Image -> Unit
@@ -196,33 +213,86 @@ fun AssistantActivitySheet(
     }
 }
 
+/**
+ * A settled run as an icon and a count per kind of step (commands, reads, edits, reasoning): quicker
+ * to scan than a sentence. They wrap to a second line rather than
+ * squeeze on a narrow screen or at a large font size. TalkBack reads the sentence instead of the
+ * numbers, as part of the row it can tap.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun activitySummaryText(summary: ActivitySummary): String {
+private fun ActivityCounts(
+    summary: ActivitySummary,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val description = activitySummaryText(summary, alwaysIncludeReasoning = true)
+    FlowRow(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        ToolCategory.entries.forEach { category ->
+            val count = summary.counts[category] ?: return@forEach
+            ActivityCount(toolCategoryIcon(category), count, tint)
+        }
+        if (summary.reasoningCount > 0) ActivityCount(Icons.Default.Psychology, summary.reasoningCount, tint)
+    }
+}
+
+@Composable
+private fun ActivityCount(
+    icon: ImageVector,
+    count: Int,
+    tint: Color,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = CodeFontFamily,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * The run as a sentence. Reasoning is named only when no tool ran, unless [alwaysIncludeReasoning]:
+ * the row's spoken description needs it whenever its count is on screen.
+ */
+@Composable
+private fun activitySummaryText(
+    summary: ActivitySummary,
+    alwaysIncludeReasoning: Boolean = false,
+): String {
     val phrases = mutableListOf<String>()
     ToolCategory.entries.forEach { category ->
         val count = summary.counts[category] ?: return@forEach
-        phrases += stringResource(category.summaryStringRes(), count)
+        phrases += pluralStringResource(category.summaryPluralsRes(), count, count)
     }
-    if (phrases.isEmpty() && summary.reasoningCount > 0) {
-        phrases += stringResource(R.string.activity_summary_reasoning, summary.reasoningCount)
+    if ((alwaysIncludeReasoning || phrases.isEmpty()) && summary.reasoningCount > 0) {
+        phrases += pluralStringResource(R.plurals.activity_summary_reasoning, summary.reasoningCount, summary.reasoningCount)
     }
     return phrases.joinToString(stringResource(R.string.activity_summary_separator))
 }
 
-private fun ToolCategory.summaryStringRes(): Int =
+private fun ToolCategory.summaryPluralsRes(): Int =
     when (this) {
-        ToolCategory.COMMAND -> R.string.activity_summary_commands
-        ToolCategory.READ -> R.string.activity_summary_reads
-        ToolCategory.EDIT -> R.string.activity_summary_edits
-        ToolCategory.SUBAGENT -> R.string.activity_summary_subagents
-        ToolCategory.OTHER -> R.string.activity_summary_tools
+        ToolCategory.COMMAND -> R.plurals.activity_summary_commands
+        ToolCategory.READ -> R.plurals.activity_summary_reads
+        ToolCategory.EDIT -> R.plurals.activity_summary_edits
+        ToolCategory.SUBAGENT -> R.plurals.activity_summary_subagents
+        ToolCategory.OTHER -> R.plurals.activity_summary_tools
     }
 
 internal fun toolCategoryIcon(category: ToolCategory): ImageVector =
     when (category) {
         ToolCategory.COMMAND -> Icons.Default.Terminal
         ToolCategory.READ -> Icons.Default.Visibility
-        ToolCategory.EDIT -> Icons.Default.Description
+        ToolCategory.EDIT -> Icons.Default.Edit
         ToolCategory.SUBAGENT -> Icons.Default.Hub
         ToolCategory.OTHER -> Icons.Default.Build
     }
@@ -355,11 +425,24 @@ fun ToolCard(part: ChatPart.Tool) {
                 }
                 part.output?.let { output ->
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.tool_output_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val outputLabel = stringResource(R.string.tool_output_label)
+                    // The output's title with a copy button beside it: a test failure or a path is
+                    // something to paste elsewhere, and selecting text in a scrolling box is fiddly.
+                    // What is copied is what the card holds, the output's last part when it was cut.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = outputLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CopyButton(
+                            text = { output },
+                            contentDescription = stringResource(R.string.tool_copy_block, outputLabel),
+                            iconSize = 16.dp,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
                     Text(
                         text = output,
                         modifier =
@@ -436,7 +519,7 @@ fun PatchCard(
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Default.Description,
+                    Icons.Default.Edit,
                     contentDescription = stringResource(R.string.cd_file_changes),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(15.dp),

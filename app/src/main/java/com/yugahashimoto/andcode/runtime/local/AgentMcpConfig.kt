@@ -27,6 +27,27 @@ interface McpConfigStore {
         name: String,
         agents: Set<String>,
     ): Int
+
+    /** The saved definition of [name] for [agent], headers and env included, or null if it is not saved. */
+    fun entry(
+        name: String,
+        agent: String,
+    ): McpServerSpec? = null
+}
+
+/**
+ * A runtime that saves the MCP servers added from the app, so the MCP screen can edit and remove
+ * them. Implemented by the local OpenCode target.
+ */
+interface SavedMcpServers {
+    /** False when nothing is saved (for example, no config location was given). */
+    val savesMcpServers: Boolean
+
+    /** The saved definition of [name], or null when it was not saved by the app. */
+    suspend fun savedMcpServer(name: String): McpServerSpec?
+
+    /** Deletes the saved [name] and disconnects it; true if anything changed. */
+    suspend fun removeMcpServer(name: String): Boolean
 }
 
 /**
@@ -109,6 +130,37 @@ class AgentMcpConfig(
         }
         return changed
     }
+
+    /**
+     * Reads [name] back from the first of [agent]'s config files that holds it, so the app's own MCP
+     * screen can prefill an edit. Unlike [list], header and env values are included: this is for the
+     * user's own form on the device, not for an agent.
+     */
+    override fun entry(
+        name: String,
+        agent: String,
+    ): McpServerSpec? {
+        require(agent in AGENTS) { "agent must be one of ${AGENT_ORDER.joinToString()}" }
+        val raw = configFiles(agent).firstNotNullOfOrNull { readSection(it, agent)?.optJSONObject(name) } ?: return null
+        val url = raw.optString("url", "").ifEmpty { raw.optString("serverUrl", "") }
+        if (url.isNotEmpty()) {
+            return McpServerSpec(name = name, url = url, headers = raw.optJSONObject("headers").toStringMap(), agents = setOf(agent))
+        }
+        val env = (raw.optJSONObject("environment") ?: raw.optJSONObject("env")).toStringMap()
+        return commandOf(raw)
+            .takeIf { it.isNotEmpty() }
+            ?.let { McpServerSpec(name = name, command = it, env = env, agents = setOf(agent)) }
+    }
+
+    /** OpenCode keeps the command as one array; the other agents split it into `command` and `args`. */
+    private fun commandOf(raw: JSONObject): List<String> =
+        when (val value = raw.opt("command")) {
+            is JSONArray -> (0 until value.length()).map { value.optString(it) }
+            is String -> listOf(value) + raw.optJSONArray("args")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            else -> emptyList()
+        }
+
+    private fun JSONObject?.toStringMap(): Map<String, String> = this?.keys()?.asSequence()?.associateWith { optString(it) }.orEmpty()
 
     private fun configFiles(agent: String): List<File> = rootfsDirs().map { File(it, CONFIG_PATH.getValue(agent)) }
 
@@ -253,7 +305,7 @@ class AgentMcpConfig(
         val AGENT_ORDER = listOf(OPENCODE, CLAUDE, ANTIGRAVITY)
         val AGENTS: Set<String> = AGENT_ORDER.toSet()
 
-        val BUILT_IN = setOf("and-code-browser", "and-code-schedule", "and-code-settings")
+        val BUILT_IN = setOf("and-code-android", "and-code-browser", "and-code-schedule", "and-code-settings")
 
         private val NAME_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
         private val CONFIG_PATH =

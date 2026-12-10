@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.di
 
 import com.yugahashimoto.andcode.AndCodeApplication
+import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
@@ -44,7 +45,9 @@ val viewModelModule =
                 // backgrounded, or whichever one the screen happens to use decides whether those
                 // 30-second loops keep polling out of sight.
                 awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
+                isMeteredNetwork = { isActiveNetworkMetered(app) },
                 videoNotSupportedMessage = androidContext().getString(com.yugahashimoto.andcode.R.string.error_video_not_supported),
+                subagentDefaultTitle = androidContext().getString(com.yugahashimoto.andcode.R.string.subagent_default_type),
                 workspaceAttachmentNoteTemplate =
                     androidContext().getString(
                         com.yugahashimoto.andcode.R.string.chat_workspace_attachment_note,

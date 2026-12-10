@@ -45,6 +45,8 @@ class CustomProviderStore(
     private val save: (List<CustomProviderDefinition>) -> Unit,
     private val loadSyncedIds: () -> Set<String> = { emptySet() },
     private val saveSyncedIds: (Set<String>) -> Unit = {},
+    private val loadSyncedModelIds: () -> Map<String, Set<String>> = { emptyMap() },
+    private val saveSyncedModelIds: (Map<String, Set<String>>) -> Unit = {},
     private val json: Json = defaultJson,
 ) {
     constructor(settings: SecureSettingsRepository, json: Json = defaultJson) : this(
@@ -52,6 +54,8 @@ class CustomProviderStore(
         save = { settings.customProviders = it },
         loadSyncedIds = { settings.syncedCustomProviderIds },
         saveSyncedIds = { settings.syncedCustomProviderIds = it },
+        loadSyncedModelIds = { settings.syncedCustomProviderModelIds },
+        saveSyncedModelIds = { settings.syncedCustomProviderModelIds = it },
         json = json,
     )
 
@@ -83,17 +87,25 @@ class CustomProviderStore(
 
         val current = definitions()
         val currentIds = current.map { it.id }.toSet()
+        val previousSyncedModels = loadSyncedModelIds()
+        val nextSyncedModels = mutableMapOf<String, Set<String>>()
         (loadSyncedIds() - currentIds).forEach(providers::remove)
         current.forEach { definition ->
             val configured = definition.toProviderConfig()
+            val configuredModels = (configured["models"] as? JsonObject).orEmpty()
             val existingModels = (providers[definition.id] as? JsonObject)?.get("models") as? JsonObject
+            val currentModelIds = definition.models.toSet()
+            val removedModelIds = previousSyncedModels[definition.id].orEmpty() - currentModelIds
+            val preservedExistingModels = existingModels.orEmpty().filterKeys { it !in removedModelIds }
             // Starting the runtime must not erase models added outside the app, or their custom
-            // limits/options. Stored definitions supply missing ids, not an authoritative allowlist.
+            // limits/options. Stored definitions supply missing ids and only models previously
+            // written by this store are removed when an edit drops them.
             providers[definition.id] =
                 JsonObject(
                     configured +
-                        ("models" to JsonObject(configured["models"]!!.jsonObject + existingModels.orEmpty())),
+                        ("models" to JsonObject(configuredModels + preservedExistingModels)),
                 )
+            nextSyncedModels[definition.id] = currentModelIds
         }
 
         val updatedRoot = JsonObject(existingRoot + ("provider" to JsonObject(providers)))
@@ -101,6 +113,7 @@ class CustomProviderStore(
             writeAtomically(configFile, json.encodeToString(updatedRoot))
         }
         saveSyncedIds(currentIds)
+        saveSyncedModelIds(nextSyncedModels)
         return configFile
     }
 
@@ -162,6 +175,31 @@ class CustomProviderStore(
         ): List<CustomProviderDefinition> {
             if (raw.isNullOrBlank()) return emptyList()
             return runCatching { json.decodeFromString<List<CustomProviderDefinition>>(raw) }.getOrDefault(emptyList())
+        }
+
+        fun encodeSyncedModels(
+            models: Map<String, Set<String>>,
+            json: Json = defaultJson,
+        ): String =
+            json.encodeToString(
+                models.entries
+                    .associate { (providerId, modelIds) ->
+                        providerId.trim() to modelIds.map(String::trim).filter(String::isNotEmpty).toSet()
+                    }
+                    .filterKeys(String::isNotEmpty),
+            )
+
+        fun decodeSyncedModels(
+            raw: String?,
+            json: Json = defaultJson,
+        ): Map<String, Set<String>> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            return runCatching {
+                json.decodeFromString<Map<String, Set<String>>>(raw)
+                    .mapKeys { it.key.trim() }
+                    .filterKeys(String::isNotEmpty)
+                    .mapValues { (_, ids) -> ids.map(String::trim).filter(String::isNotEmpty).toSet() }
+            }.getOrDefault(emptyMap())
         }
     }
 }

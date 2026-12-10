@@ -35,6 +35,8 @@
     <string name="stop_run">Stop</string>
     <string name="thinking">Thinking…</string>
     <string name="chat_reconnecting">The connection to the runtime was interrupted. Reconnecting…</string>
+    <string name="chat_reconnect_stalled">Couldn’t reconnect to the runtime.</string>
+    <string name="chat_reconnect_retry">Try again</string>
     <string name="chat_welcome_title">What should we work on?</string>
     <string name="chat_welcome_subtitle">Ask about the code, fix a bug, or start something new.</string>
     <string name="chat_suggest_explain">Explain how this project is structured</string>
@@ -57,12 +59,30 @@
     <string name="tool_input_label">Input</string>
     <string name="tool_output_label">Output</string>
     <string name="tool_output_truncated">…output truncated</string>
-    <string name="activity_summary_commands">Ran %1$d command(s)</string>
-    <string name="activity_summary_reads">Read %1$d file(s)</string>
-    <string name="activity_summary_edits">Edited %1$d file(s)</string>
-    <string name="activity_summary_subagents">Ran %1$d subagent(s)</string>
-    <string name="activity_summary_tools">Used %1$d tool(s)</string>
-    <string name="activity_summary_reasoning">Thought %1$d time(s)</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="one">Ran %1$d command</item>
+        <item quantity="other">Ran %1$d commands</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="one">Read %1$d file</item>
+        <item quantity="other">Read %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="one">Edited %1$d file</item>
+        <item quantity="other">Edited %1$d files</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="one">Ran %1$d subagent</item>
+        <item quantity="other">Ran %1$d subagents</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="one">Used %1$d tool</item>
+        <item quantity="other">Used %1$d tools</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="one">Thought %1$d time</item>
+        <item quantity="other">Thought %1$d times</item>
+    </plurals>
     <string name="activity_summary_separator">, </string>
     <string name="activity_details_title">Activity</string>
     <string name="activity_details_open">Show activity details</string>
@@ -129,6 +149,7 @@
     <string name="notification_complete_title">Run finished</string>
     <string name="notification_complete_body">Chat %1$s is idle</string>
     <string name="permission_chat_confirmation">This chat is waiting for your approval. Choose what the agent may do:</string>
+    <string name="permission_show_all">Show all of it</string>
     <string name="permission_response_failed">The agent could not apply that permission response.</string>
     <string name="notification_error_title">Run error</string>
     <string name="notification_error_body">A session failed</string>
@@ -470,6 +491,10 @@
 
     <!-- Redesign: chat home -->
     <string name="chat_home_title">Chat</string>
+    <string name="chat_status_needs_approval">Waiting for approval</string>
+    <string name="chat_status_running">Running</string>
+    <string name="chat_status_connected">Connected</string>
+    <string name="chat_status_disconnected">Not connected</string>
     <string name="chat_build_headline">Build with OpenCode</string>
     <string name="chat_build_subtitle">Ask anything — implement, fix, and review code together.</string>
     <string name="chat_message_placeholder">Message…</string>
@@ -585,6 +610,10 @@
     <string name="remote_copy_command">Copy command</string>
     <string name="remote_command_copied">Copied</string>
     <string name="remote_hint">For the desktop app, add {\"server\":{\"hostname\":\"0.0.0.0\",\"mdns\":true}} to ~/.config/opencode/opencode.json and restart the app.</string>
+    <!-- Placeholder example for the server URL field. Not translatable: it is a literal
+         host:port example, and keeping it in resources rather than a Kotlin literal is also what
+         keeps a real-looking LAN address from reading as hardcoded infrastructure. -->
+    <string name="remote_url_placeholder" translatable="false">192.168.1.10:4096</string>
     <string name="remote_url_invalid">Enter a LAN or Tailscale address such as 192.168.1.10:4096. Addresses outside your local network must use https://.</string>
     <string name="remote_test_connection_button">Test connection</string>
     <string name="remote_save_connection_button">Save this connection</string>
@@ -646,6 +675,8 @@
     <string name="language_french">Français</string>
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
+    <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UI font size</string>
     <string name="code_font_size_row">Code font size</string>
     <string name="syntax_theme_row">Syntax theme</string>
@@ -736,6 +767,13 @@
     <string name="mcp_command_hint">Command (local server)</string>
     <string name="mcp_url_hint">URL (remote server)</string>
     <string name="mcp_add_help">Enter a command for a local server or a URL for a remote server.</string>
+    <string name="mcp_edit_server">Edit</string>
+    <string name="mcp_edit_title">Edit server</string>
+    <string name="mcp_save_server">Save</string>
+    <string name="mcp_headers_hint">Headers (one per line, Name: value)</string>
+    <string name="mcp_invalid_header">Each header needs a name and a value, like Authorization: Bearer abc123. Check this line: %1$s</string>
+    <string name="mcp_remove_confirm_title">Remove %1$s?</string>
+    <string name="mcp_remove_confirm_body">AndCode deletes it from OpenCode\'s settings, so it won\'t come back after a restart.</string>
     <string name="mcp_settings_row">MCP servers</string>
 
     <!-- Server info -->
@@ -839,7 +877,6 @@
     <string name="cd_file_type">File</string>
     <string name="cd_repository">Repository</string>
     <string name="cd_settings_section">Settings section</string>
-    <string name="cd_subagent_status">Subagent status</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_info">Info</string>
     <string name="cd_add_project">Add project</string>
@@ -878,6 +915,16 @@
     <string name="terminal_server_stopped">stopped</string>
     <string name="cd_terminal_server_open">Open the app running on port %1$d</string>
     <string name="cd_terminal_server_stopped">Port %1$d is stopped</string>
+    <string name="cd_terminal_select">Select text</string>
+    <string name="cd_terminal_select_done">Exit text selection</string>
+    <string name="terminal_select_hint">Select text to copy</string>
+    <string name="cd_terminal_copy_all">Copy all output</string>
+    <string name="cd_terminal_paste">Paste</string>
+    <string name="terminal_line_copied">Line copied</string>
+    <string name="terminal_output_copied">Output copied</string>
+    <string name="terminal_copied_last_lines">Copied last %1$d lines</string>
+    <string name="terminal_nothing_to_copy">Nothing to copy</string>
+    <string name="terminal_clipboard_empty">Clipboard is empty</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">Agent</string>
@@ -904,6 +951,8 @@
     <string name="chat_error_zen_free_tier_title">OpenCode free models need a Zen login</string>
     <string name="chat_error_zen_free_tier_body">OpenCode limits its free models to the official desktop and CLI unless you sign in to OpenCode Zen. Connect OpenCode in Settings → Providers, or use another provider.</string>
     <string name="chat_error_zen_free_tier_action">Open providers</string>
+    <string name="chat_error_region_locked_title">This model isn\'t available in your region</string>
+    <string name="chat_error_region_locked_body">The model this chat used, or the runtime\'s default when none is picked, isn\'t offered where you are. Pick another model in the model picker, or connect a provider in Settings → Providers.</string>
     <string name="chat_copy_code">Copy code</string>
     <string name="chat_code_copied">Code copied</string>
     <string name="chat_text_shortened_for_display">Text shortened for display</string>
@@ -925,7 +974,10 @@
     <string name="side_panel_files_desc">File explorer</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_markdown">Copy as Markdown</string>
+    <string name="action_copied">Copied</string>
+    <string name="tool_copy_block">Copy %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
+    <string name="action_fork_session">Fork session</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>
     <string name="attach_gallery">Gallery</string>
@@ -933,7 +985,10 @@
     <string name="error_video_not_supported">Video files cannot be sent directly. Remove the video and attach images instead.</string>
     <string name="attachment_binary_not_readable">The model cannot read these binary files, so they were not attached: %1$s</string>
     <string name="chat_workspace_attachment_note" translatable="false">[Attached file available in the workspace: %1$s]</string>
-    <string name="status_queued">Queued</string>
+    <string name="queued_messages_header">Queued (%1$d)</string>
+    <string name="queued_messages_more">+%1$d more</string>
+    <string name="queued_message_attachment_fallback">(Attachment)</string>
+    <string name="cd_cancel_queued_message">Cancel queued message</string>
 
     <!-- Resume command -->
 
@@ -1297,6 +1352,11 @@
     <string name="guest_browser_handoff_cancel">Cancel</string>
     <string name="guest_browser_agent_control_title">Let the agent control the Guest Browser</string>
     <string name="guest_browser_agent_control_subtitle">Exposes the browser to the in-app agent so it can click and type for you. Leave off unless you are handing it a task.</string>
+    <string name="android_device_control_title">Let the agent control this Android device</string>
+    <string name="android_device_control_subtitle">Enables the built-in and-code-android MCP server (device info, clipboard, app launch, UI automation via Accessibility, notifications, and Wireless ADB dev tools). Off by default.</string>
+    <string name="android_accessibility_service_label">AndCode Agent UI Control</string>
+    <string name="android_accessibility_service_description">Optional service used by the and-code-android MCP server to read screen layout and perform taps, swipes, or text input when Android device control is enabled in AndCode Settings.</string>
+    <string name="android_notification_listener_label">AndCode Agent Notification Access</string>
     <string name="guest_browser_webview_unavailable">The Guest Browser cannot start because the WebView on this device failed to load. Updating or re-enabling Android System WebView may fix this.</string>
     <string name="chat_preview_expand">Open in Guest Browser</string>
     <string name="chat_preview_close">Close preview</string>
@@ -1388,6 +1448,7 @@
     <string name="guest_browser_control_agent_active">Agent is operating</string>
     <string name="guest_browser_control_shared_idle">Shared with agent</string>
     <string name="guest_browser_control_take_over">Take over</string>
+    <string name="guest_browser_take_control">Take control</string>
     <string name="guest_browser_control_manual_only">Manual control only</string>
     <string name="guest_browser_control_enable_agent">Allow agent</string>
     <string name="rate_limit_ring_cd_percent">Subscription usage %1$d%%</string>
@@ -1457,6 +1518,93 @@
     <string name="archive_restore_failed">Not restored (%1$d): %2$s</string>
     <string name="archive_delete_failed">Not deleted (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">this agent or server version can\'t do that</string>
+    <string name="codex_subagent_unnamed">Subagent</string>
+    <string name="codex_subagent_state_started">Started</string>
+    <string name="codex_subagent_state_finished">Finished</string>
+    <string name="codex_subagent_state_failed">Failed</string>
+    <string name="codex_subagent_open_chat">Open chat</string>
+    <string name="codex_subagent_readonly_notice">Subagent transcript is read-only</string>
+    <string name="codex_collab_spawn">Spawn subagent</string>
+    <string name="codex_collab_send_input">Send input</string>
+    <string name="codex_collab_send_message">Send message</string>
+    <string name="codex_collab_followup_task">Follow up</string>
+    <string name="codex_collab_resume">Resume subagent</string>
+    <string name="codex_collab_wait">Wait for subagents</string>
+    <string name="codex_collab_close">Close subagent</string>
+    <string name="codex_collab_interrupt">Interrupt subagent</string>
+    <string name="codex_collab_list">List subagents</string>
+    <string name="codex_collab_action_fallback">Subagent action</string>
+    <string name="android_accessibility_settings_row">Android Accessibility settings (UI control)</string>
+    <string name="android_notification_access_settings_row">Android Notification access settings</string>
+    <string name="android_control_status_granted">Allowed</string>
+    <string name="android_control_status_not_granted">Not allowed</string>
+    <string name="android_control_status_connected">Connected</string>
+    <string name="android_control_status_disconnected">Not connected</string>
+    <string name="android_adb_settings_row">Wireless debugging (ADB)</string>
+    <string name="android_control_setup_title">Set up Android device control</string>
+    <string name="android_control_setup_description">Android only lets you grant these permissions yourself. Tap an item to open the matching settings screen; once allowed, the agent can use screen control and notifications, plus wireless ADB on Android 11 and later. You can change this later in Settings.</string>
+    <string name="android_control_setup_close">Close</string>
+    <string name="mcp_opt_in_enable">Turn on</string>
+    <string name="mcp_opt_in_keep_off">Keep off</string>
+    <string name="mcp_opt_in_android_title">Enable Android device control MCP?</string>
+    <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
+    <string name="android_apk_install_title">Allow APK install</string>
+    <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
+    <string name="interrupted_run_title">A run was stopped</string>
+    <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
+    <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>
+    <string name="interrupted_run_reason_killed">Reason: Android stopped the app to free up resources.</string>
+    <string name="interrupted_run_reason_crash">Reason: the app crashed.</string>
+    <string name="interrupted_run_reason_not_responding">Reason: the app stopped responding.</string>
+    <string name="interrupted_run_tip">To avoid this, keep AndCode on screen during long runs (split screen works), especially while installing other apps, and keep it out of battery optimization and \"sleeping apps\".</string>
+    <string name="interrupted_run_ok">Got it</string>
+    <string name="claude_import_terminal_sessions_title">Import terminal sessions</string>
+    <string name="claude_import_terminal_sessions_subtitle">Show an action in the drawer to import Claude Code chats started in the terminal</string>
+    <string name="drawer_import_from_terminal">Import from terminal</string>
+    <string name="drawer_import_terminal_sessions_none">No new terminal sessions to import</string>
+    <string name="drawer_import_terminal_sessions_project_count">%1$d in %2$s</string>
+    <string name="drawer_import_terminal_sessions_switch">Switch</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="one">Imported %1$d chat: %2$s</item>
+        <item quantity="other">Imported %1$d chats: %2$s</item>
+    </plurals>
+    <string name="subagent_default_type">Subagent</string>
+    <string name="subagent_running_tool">Running %1$s</string>
+    <string name="subagent_running_tool_detail">Running %1$s · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · last: %2$s</string>
+    <string name="subagent_working">Working…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
+    <string name="install_details_show">Show details</string>
+    <string name="install_details_hide">Hide details</string>
+    <string name="install_details_package">Package %1$d / %2$d</string>
+    <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
+    <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
+    <string name="install_details_no_log">No log output yet</string>
+    <string name="file_actions">File actions</string>
+    <string name="file_action_share">Share</string>
+    <string name="file_action_save">Save to device</string>
+    <string name="file_delete_title">Delete %1$s?</string>
+    <string name="file_delete_message">The file is removed from this folder. This can\'t be undone.</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_save_failed">Could not save the file</string>
+    <string name="file_share_failed">Could not share the file</string>
+    <string name="file_unavailable">This file can\'t be shared or saved</string>
+    <string name="agent_remove_button">Remove %1$s</string>
+    <string name="agent_removing">Removing %1$s…</string>
+    <string name="agent_remove_title">Remove %1$s?</string>
+    <string name="agent_remove_message_keeps_sign_in">%1$s is removed from this device. Its sign-in and chats are kept, so installing it again picks up where you left off.</string>
+    <string name="agent_remove_message_antigravity">Antigravity and its Linux environment are removed from this device, including its sign-in. Files in your workspaces are kept.</string>
+    <string name="agent_remove_confirm">Remove</string>
+    <string name="agent_remove_failed">Could not remove it: %1$s</string>
+    <string name="diagnostics_section_device">Device</string>
+    <string name="diagnostics_model">Model</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">Share Diagnostics</string>
+    <string name="diagnostics_share_subject">AndCode diagnostics</string>
+
     <string name="codex_hooks_title">Codex hooks</string>
     <string name="codex_hooks_review_hint">Run %1$s in this project’s terminal and use %2$s to review hooks or change trust.</string>
     <string name="codex_hooks_unavailable">This Codex runtime does not support listing hooks.</string>

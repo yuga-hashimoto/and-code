@@ -4,11 +4,13 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -141,5 +143,30 @@ class CodexInstallerTest {
 
         val error = assertThrows(IllegalStateException::class.java) { CodexInstaller.verifySha512(file, integrity) }
         assertTrue(error.message.orEmpty().contains("mismatch"))
+    }
+
+    @Test
+    fun `uninstallFrom deletes both binaries and keeps the sign-in`() {
+        val rootfs = tempFolder.newFolder("rootfs")
+        CodexInstaller.INSTALLED_BINARIES.forEach { name ->
+            File(rootfs, "usr/local/bin/$name").apply { parentFile?.mkdirs() }.writeText("binary")
+        }
+        val auth = File(rootfs, "root/.codex/auth.json").apply { parentFile?.mkdirs() }
+        auth.writeText("{}")
+
+        CodexInstaller.uninstallFrom(rootfs)
+
+        assertFalse(CodexInstaller.isInstalledIn(rootfs))
+        CodexInstaller.INSTALLED_BINARIES.forEach { name -> assertFalse(File(rootfs, "usr/local/bin/$name").exists()) }
+        assertTrue(auth.isFile)
+    }
+
+    @Test
+    fun `uninstallFrom on a rootfs without Codex succeeds`() {
+        val rootfs = tempFolder.newFolder("empty-rootfs")
+
+        CodexInstaller.uninstallFrom(rootfs)
+
+        assertFalse(CodexInstaller.isInstalledIn(rootfs))
     }
 }

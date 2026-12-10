@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
@@ -65,6 +66,11 @@ class ClaudeCodeRuntime(
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "claude-messages.json"), json)
+    internal var transcriptStore =
+        ClaudeTranscriptStore(
+            claudeHomeDir = File(runtimeDirectory, "$ACTIVE_ROOTFS/root/.claude"),
+            json = json,
+        )
     internal val permissionBridge =
         ClaudePermissionBridge(File(runtimeDirectory, ClaudePermissionBridge.HOST_DIR_NAME))
     private var bridgeWatchJob: Job? = null
@@ -204,6 +210,14 @@ class ClaudeCodeRuntime(
         )
 
     fun events(): Flow<OpenCodeEvent> = events
+
+    /**
+     * Broadcasts a metadata change (such as a prompt-derived or summarized title) to observers
+     * like the chat header and session drawer.
+     */
+    fun notifySessionUpdated(session: OpenCodeSession) {
+        events.tryEmit(OpenCodeEvent.SessionUpdated(session))
+    }
 
     /** Alias to resolved model id, learned from run output. */
     fun resolvedModels(): StateFlow<Map<String, String>> = resolvedModels.asStateFlow()
@@ -395,7 +409,7 @@ class ClaudeCodeRuntime(
             val session =
                 ensureProcess(sessionId, directory.ifBlank { "/workspace" }, permissionMode, model, effort, systemPrompt)
             session.parser.beginTurn()
-            recordUserMessage(sessionId, prompt, attachments)
+            recordUserMessage(sessionId, prompt, attachments, model)
             session.process.outputStream.apply {
                 write((json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)) + "\n").toByteArray())
                 flush()
@@ -422,12 +436,73 @@ class ClaudeCodeRuntime(
         auth.cancel()
     }
 
-    @Synchronized
-    fun listMessages(sessionId: String): List<OpenCodeMessage> {
-        if (sessions[sessionId]?.process?.isAlive != true) {
-            return messageStore.settleRunningTools(sessionId, INTERRUPTED_TOOL_ERROR)
+    /**
+     * Stops every Claude process, then runs [removal], which takes the package out of the sandbox
+     * (#602). The cached version is dropped either way, so the next read asks the sandbox again.
+     */
+    fun uninstall(removal: () -> Unit) {
+        stopAll()
+        try {
+            removal()
+        } finally {
+            cachedVersion = null
         }
-        return messageStore.list(sessionId)
+    }
+
+    /**
+     * Records [sessionId] as already created in Claude Code's own store so the first chat turn
+     * passes `--resume` rather than `--session-id`.
+     */
+    @Synchronized
+    fun registerResumeId(sessionId: String) {
+        if (resumeIds[sessionId] != sessionId) {
+            resumeIds[sessionId] = sessionId
+            persistResumeIds()
+        }
+    }
+
+    /** Already-cached messages only, without reading any on-disk transcript (for background scans). */
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+
+    /**
+     * Messages for [sessionId], backfilling once from Claude Code's on-disk transcript when the
+     * store is empty, [directory] is known and no live app process owns the session.
+     */
+    fun listMessages(
+        sessionId: String,
+        directory: String? = null,
+    ): List<OpenCodeMessage> {
+        val existing =
+            synchronized(this) {
+                if (sessions[sessionId]?.process?.isAlive == true) {
+                    return messageStore.list(sessionId)
+                }
+                messageStore.settleRunningTools(sessionId, INTERRUPTED_TOOL_ERROR)
+            }
+        if (existing.isNotEmpty() || directory == null) {
+            return existing
+        }
+        val parsed = transcriptStore.parseTranscript(sessionId, directory)
+        if (parsed.isEmpty()) {
+            return existing
+        }
+        synchronized(this) {
+            // A live process may have started while we were reading disk; leave the transcript to it.
+            if (sessions[sessionId]?.process?.isAlive == true) {
+                return messageStore.list(sessionId)
+            }
+            val current = messageStore.list(sessionId)
+            if (current.isNotEmpty()) {
+                return current
+            }
+            parsed.forEach { message -> messageStore.upsert(sessionId, message) }
+            messageStore.flush()
+            if (resumeIds[sessionId] == null) {
+                resumeIds[sessionId] = sessionId
+                persistResumeIds()
+            }
+            return messageStore.list(sessionId)
+        }
     }
 
     @Synchronized
@@ -505,6 +580,7 @@ class ClaudeCodeRuntime(
                 json,
                 messages,
                 costBaseline = if (resumed) synchronized(this) { costTotals[sessionId] } else 0.0,
+                model = model,
             )
         val requestedModel = model
         val readerJob =
@@ -552,6 +628,10 @@ class ClaudeCodeRuntime(
             add("stream-json")
             add("--verbose")
             add("--include-partial-messages")
+            // Without this the stream carries only a subagent's final report, so its card and its
+            // own transcript stay empty until it finishes. Older CLIs reject unknown options, hence
+            // the version check.
+            if (supportsForwardSubagentText(version())) add(FORWARD_SUBAGENT_TEXT)
             add("--permission-mode")
             add(permissionMode.cliValue)
             permissionMode.allowedTools.takeIf(List<String>::isNotEmpty)?.let { tools ->
@@ -688,9 +768,35 @@ class ClaudeCodeRuntime(
         parsed.rateLimit?.let { incoming ->
             mutableRateLimits.value = ClaudeRateLimits.merge(mutableRateLimits.value, incoming)
         }
+        // A background subagent's card is settled before the turn's own events go out: the chat
+        // marks itself running on any part update, so the idle that ends the turn must come last.
+        if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) messageStore.flush()
+    }
+
+    /**
+     * Claude Code tells the model that a background subagent finished in a user message that it
+     * writes to the transcript but not to stream-json, then starts a turn to handle it. So at the
+     * end of each turn, while a background subagent's card is still running, its result is looked
+     * up in the transcript.
+     */
+    private fun settleFinishedBackgroundSubagents(
+        sessionId: String,
+        parser: ClaudeStreamJsonParser,
+    ) {
+        if (!parser.hasPendingAsyncSubagents) return
+        val (directory, claudeSessionId) =
+            synchronized(this) {
+                val directory = sessions[sessionId]?.directory ?: return
+                directory to (resumeIds[sessionId] ?: sessionId)
+            }
+        transcriptStore.readTaskNotifications(claudeSessionId, directory).forEach { entry ->
+            val parsed = parser.applyTranscriptTaskNotification(entry)
+            parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
+            parsed.events.forEach(events::tryEmit)
+        }
     }
 
     /**
@@ -732,6 +838,7 @@ class ClaudeCodeRuntime(
         sessionId: String,
         prompt: String,
         attachments: List<PromptAttachment>,
+        model: String?,
     ) {
         val timestamp = System.currentTimeMillis()
         val messageId = "user-${UUID.randomUUID()}"
@@ -761,6 +868,9 @@ class ClaudeCodeRuntime(
                         sessionId = sessionId,
                         role = "user",
                         time = OpenCodeTime(timestamp, timestamp),
+                        // The prompt names the model it was sent to, as the replies do, so a chat
+                        // reopened after a turn that failed before replying still shows that model.
+                        model = model?.let(ClaudeModels::reference),
                     ),
                 parts = parts,
             ),
@@ -1027,4 +1137,21 @@ class ClaudeCodeRuntime(
         /** How often a live session's parked permission requests are looked for. */
         const val BRIDGE_POLL_INTERVAL_MILLIS = 250L
     }
+}
+
+/** Streams a subagent's own text and thinking with its `parent_tool_use_id` set. */
+internal const val FORWARD_SUBAGENT_TEXT = "--forward-subagent-text"
+
+/** The oldest Claude Code release this app has seen accept [FORWARD_SUBAGENT_TEXT]. */
+private val FORWARD_SUBAGENT_TEXT_SINCE = listOf(2, 1, 332)
+
+private val SEMVER = Regex("\\d+\\.\\d+\\.\\d+")
+
+/** True when [version] (as `claude --version` prints it) is known to accept [FORWARD_SUBAGENT_TEXT]. */
+internal fun supportsForwardSubagentText(version: String?): Boolean {
+    val parts = version?.let { SEMVER.find(it)?.value }?.split('.')?.map(String::toInt) ?: return false
+    for (i in FORWARD_SUBAGENT_TEXT_SINCE.indices) {
+        if (parts[i] != FORWARD_SUBAGENT_TEXT_SINCE[i]) return parts[i] > FORWARD_SUBAGENT_TEXT_SINCE[i]
+    }
+    return true
 }

@@ -59,6 +59,7 @@ data class ClaudeCodeUiState(
     val version: String? = null,
     val install: ClaudeInstallStatus = ClaudeInstallStatus.Idle,
     val lastUpdate: ClaudeUpdateResult? = null,
+    val removal: AgentRemoval = AgentRemoval(),
     val auth: ClaudeAuthCoordinator.State = ClaudeAuthCoordinator.State.Idle,
     val signedInAccount: String? = null,
     val permissionMode: ClaudePermissionMode = ClaudePermissionMode.DEFAULT,
@@ -123,6 +124,7 @@ class ClaudeCodeController(
         }.stateIn(scope, SharingStarted.Eagerly, ClaudeCodeUiState())
 
     private var installJob: Job? = null
+    private var refreshJob: Job? = null
 
     init {
         // Without this the state starts empty and stays that way until something triggers a
@@ -134,9 +136,12 @@ class ClaudeCodeController(
     /** Reads the sandbox to find out whether Claude Code is installed and signed in. */
     fun refresh() {
         if (installJob?.isActive == true) return
+        // Each refresh starts the CLI under PRoot; opening the settings page repeatedly must not
+        // stack them up, so one already running answers for all.
+        if (refreshJob?.isActive == true) return
         // Reading a damaged environment on disk must not reach the uncaught-exception handler and
         // take the app down; this refresh is best-effort, so a failure leaves the state as is.
-        scope.launch { runCatching { refreshBlocking() } }
+        refreshJob = scope.launch { runCatching { refreshBlocking() } }
     }
 
     /**
@@ -206,6 +211,31 @@ class ClaudeCodeController(
             }
     }
 
+    /**
+     * Removes Claude Code from the device (#602): its processes are stopped, the package removed and
+     * the agent dropped from the record, so a later install of another agent does not bring it back.
+     * The sign-in and the chats are kept.
+     */
+    fun uninstall() {
+        if (installJob?.isActive == true) return
+        mutableState.value = mutableState.value.copy(removal = AgentRemoval(removing = true))
+        installJob =
+            scope.launch(Dispatchers.IO) {
+                runtimeWork.withLease(UNINSTALL_LEASE_TAG) {
+                    runCatching { runtime.uninstall { installer.removeAgent(LocalAgent.CLAUDE_CODE) } }
+                        .onSuccess {
+                            mutableState.value =
+                                mutableState.value.copy(install = ClaudeInstallStatus.Idle, lastUpdate = null, removal = AgentRemoval())
+                        }
+                        .onFailure { error ->
+                            val message = error.removalMessage("Could not remove Claude Code")
+                            mutableState.value = mutableState.value.copy(removal = AgentRemoval(error = message))
+                        }
+                    runCatching { refreshBlocking() }
+                }
+            }
+    }
+
     fun setPermissionMode(
         mode: ClaudePermissionMode,
         sessionId: String? = null,
@@ -241,7 +271,9 @@ class ClaudeCodeController(
         withContext(Dispatchers.IO) {
             val version = runtime.version()
             if (version != null) runtime.loadResolvedModels()
+            val authBefore = target.auth.state.value
             val account = if (version != null) target.auth.signedInAccount() else null
+            if (version != null && account == null) target.auth.forgetStaleSignIn(authBefore)
             if (account != null) runtime.refreshModelCatalogIfStale()
             target.health()
             mutableState.value =
@@ -267,5 +299,6 @@ class ClaudeCodeController(
     private companion object {
         const val INSTALL_LEASE_TAG = "claude-install"
         const val UPDATE_LEASE_TAG = "claude-update"
+        const val UNINSTALL_LEASE_TAG = "claude-uninstall"
     }
 }

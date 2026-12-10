@@ -40,4 +40,5 @@ When work is complete:
    checks this any more - it is a convention the author is trusted to keep.
 2. Create a pull request against `main`, including the reviewer's report as the skill describes.
 3. Wait for CI to pass.
-4. Merge the PR once CI passes.
+4. **Stop there. Never merge the pull request yourself.** Merging is the maintainer's decision;
+   hand the green PR back and let them merge it.

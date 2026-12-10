@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +50,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 import com.yugahashimoto.andcode.ui.components.RuntimeOperationResultCard
 import com.yugahashimoto.andcode.ui.components.RuntimeUpdateProgressCard
 import com.yugahashimoto.andcode.ui.components.SectionCard
@@ -76,6 +78,8 @@ fun LocalRuntimeManagementScreen(
 ) {
     val busy = state.runtimeStatus.isBusy() || state.isDeleting
     Scaffold(
+        // The window is drawn edge-to-edge (MainActivity), so it no longer shrinks for the keyboard.
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.local_runtime_screen_title)) },
@@ -110,6 +114,16 @@ fun LocalRuntimeManagementScreen(
 
             (state.runtimeStatus as? LocalRuntimeStatus.Updating)?.let { status ->
                 RuntimeUpdateProgressCard(status)
+            }
+            (state.runtimeStatus as? LocalRuntimeStatus.Installing)?.let { status ->
+                SectionCard {
+                    InstallStepDetails(
+                        step = status.step,
+                        overallProgress = status.progress,
+                        headingStyle = MaterialTheme.typography.bodyLarge,
+                        headingWeight = FontWeight.Medium,
+                    )
+                }
             }
             state.lastOperation?.let { operation ->
                 RuntimeOperationResultCard(operation)

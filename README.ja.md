@@ -5,27 +5,39 @@
   <a href="https://github.com/yuga-hashimoto/and-code/releases/latest"><img src="https://img.shields.io/github/v/release/yuga-hashimoto/and-code" alt="Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/yuga-hashimoto/and-code" alt="License: MIT" /></a>
   <a href="https://github.com/yuga-hashimoto/and-code/releases/latest"><img src="https://img.shields.io/github/downloads/yuga-hashimoto/and-code/total" alt="Downloads" /></a>
+  <a href="https://github.com/yuga-hashimoto/and-code/discussions"><img src="https://img.shields.io/github/discussions/yuga-hashimoto/and-code" alt="Discussions" /></a>
 </p>
 
-**AIコーディングエージェントをAndroidのネイティブGUIでローカル実行 — ターミナル不要です。**
+**Claude Code・OpenAI Codex・OpenCode・Google AntigravityをAndroidのネイティブGUIでローカル実行 — ターミナルもPCも不要です。**
 
-AndCodeはAIコーディングエージェントをスマートフォンで使えるようにするネイティブAndroid GUIアプリです。[OpenCode](https://github.com/sst/opencode)、[Claude Code](https://github.com/anthropics/claude-code)、[Google Antigravity](https://github.com/google-antigravity/antigravity-cli)、[OpenAI Codex](https://github.com/openai/codex)とタッチ操作中心のインターフェースで対話できます — 端末エミュレータもSSHもPCも、オンデバイス実行には一切不要です。PRootによるオンデバイスランタイムか、PC/Mac/Linux上の既存OpenCodeサーバーへのリモート接続で動作します。
+AndCodeはAIコーディングエージェントをスマートフォンで快適に扱うためのネイティブAndroid GUIアプリ（Kotlin / Jetpack Compose）です。PRootによる自動セットアップ済みのオンデバイスLinux環境で実行することも、PC/Mac/Linux上のOpenCodeサーバーへリモート接続して会話途中でハンドオフすることもできます。
 
 <p align="center">
-  <a href="https://f-droid.org/packages/com.yugahashimoto.andcode/"><img src="https://f-droid.org/badge/get-it-on-ja.png" alt="F-Droidで手に入れよう" height="80" /></a>
+  <a href="https://f-droid.org/packages/com.yugahashimoto.andcode/"><img src="https://f-droid.org/badge/get-it-on-ja.png" alt="F-Droidで手に入れよう" height="72" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.yugahashimoto.andcode%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fyuga-hashimoto%2Fand-code%22%2C%22author%22%3A%22yuga-hashimoto%22%2C%22name%22%3A%22AndCode%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eand-code-v%5B0-9.%5D%2B-release%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D"><img src="docs/badges/badge_obtainium.png" alt="Obtainiumで手に入れる" height="72" /></a>
 </p>
 
-[Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
+<p align="center">
+  <a href="https://github.com/yuga-hashimoto/and-code/releases/latest"><strong>APKダウンロード (GitHub Releases)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://yuga-hashimoto.github.io/and-code/"><strong>公式サイト</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/yuga-hashimoto/and-code/discussions"><strong>Discussions</strong></a>
+</p>
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md)
-
-> [!IMPORTANT]
-> AndCodeは、利用者自身のAndroid端末上で対応する第三者製コマンドラインツールをインストールまたは起動する、独立したローカルファーストGUIです。AndCode自体がClaude、Google Antigravity、OpenAI Codex、OpenCodeなどのAIサービス、サブスクリプション、モデル利用権またはアカウント利用権を提供するものではありません。認証、モデルアクセス、推論およびサービスとの通信は、各公式CLIまたは利用者が設定したプロバイダーによって処理されます。AndCodeはOpenCode、Anthropic、GoogleまたはOpenAIと提携、承認、後援または公式サポート関係にありません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a>
+</p>
 
 <div align="center">
 
-### スクリーンショット
+<p align="center">
+  <img src="screenshots/demo.gif" width="260" alt="AndCode デモ：ナビゲーション、モデル選択、リポジトリチャット、画像生成、スケジュール">
+</p>
 
+<details>
+<summary><strong>他のスクリーンショット（6枚）を見る</strong>（ドロワー、モデル選択、リポジトリチャット、画像生成、スケジュール）</summary>
+<br>
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="エージェント、プロジェクト、最近のチャットを表示するナビゲーションドロワー"><br><em>ナビゲーションドロワー</em></td>
@@ -38,16 +50,17 @@ AndCodeはAIコーディングエージェントをスマートフォンで使�
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="チャットを開ける完了済みスケジュール実行"><br><em>実行結果</em></td>
   </tr>
 </table>
+</details>
 
 </div>
 
-> [!IMPORTANT]
-> AndCodeは独立したオープンソースプロジェクトです。OpenCode、Anthropic、Googleのいずれとも一切関係ありません。
+> 独立したローカルファーストのMITクライアントです（ご自身のアカウント／APIキーで利用）。OpenCode、Anthropic、Google、OpenAIとは無関係であり、プロンプトやトークンを独自サーバーへ中継しません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
 
 ---
 
 ## 目次
 
+- [AndCodeが選ばれる理由](#andcodeが選ばれる理由)
 - [対応エージェント](#対応エージェント)
 - [主な機能](#主な機能)
 - [Antigravity](#antigravity)
@@ -61,9 +74,21 @@ AndCodeはAIコーディングエージェントをスマートフォンで使�
 - [OpenCode Desktopとの接続](#opencode-desktopとの接続)
 - [ビルド](#ビルド)
 - [ドキュメント](#ドキュメント)
+- [テスト](#テスト)
 - [コントリビューション](#コントリビューション)
 - [法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)
 - [ライセンス](#ライセンス)
+
+## AndCodeが選ばれる理由
+
+| 特徴 | AndCode | Termux / SSH | モバイルエディタ（例: Acode） |
+|------|:-------:|:------------:|:-----------------------------:|
+| タッチ操作特化のネイティブGUI（承認・差分・PRバッジ） | ✓ | — | — |
+| 4つの公式CLI（OpenCode / Claude Code / Codex / Antigravity）を自動導入 | ✓ | 手動 | 手動 |
+| 自動リロード対応インラインライブプレビュー＆エージェントブラウザ操作 | ✓ | — | — |
+| スマホ ⇄ PC/Mac/Linux 間の会話途中ハンドオフ | ✓ | — | — |
+| 組み込みAndroid端末制御MCP（`and-code-android`、オプトイン） | ✓ | — | — |
+| cronスケジュール実行・音声／ウェイクワード・ホームウィジェット | ✓ | 手動 | — |
 
 ## 対応エージェント
 
@@ -85,10 +110,14 @@ AndCodeはAIコーディングエージェントをスマートフォンで使�
 - **Gitサポート** — GUIでステータスの閲覧と差分の確認ができます。その他のGit操作には組み込みランタイムのターミナルを使用してください
 - **差分ビューア** — 適用前にコード変更をインラインで確認
 - **組み込みターミナル** — オンデバイスランタイム内の対話型シェル（本物のPTY）：出力のストリーミング、標準入力、Ctrl+C、色表示に対応し、元のワークスペースで開きます。ここで起動した開発サーバー（Vite、`python -m http.server` など）はチップとして表示され、アプリ内ブラウザでページを開けます。`vim` などの全画面プログラムはまだ未対応です
+- **インラインライブプレビュー** — ローカル開発サーバーやワークスペース内の静的サイトを、会話内のインタラクティブなライブカードとして固定表示できます。ファイル変更で自動リロードされ、フローティングボタンへの最小化や全画面のゲストブラウザへの展開にも対応します
+- **エージェントによるブラウザ操作** — **エージェントによるゲストブラウザ操作を許可**をオンにすると、ページ表示やプレビュー、ログイン引き継ぎ（`browser_handoff`）、`/sdcard` からの画像添付（`browser_upload`）をエージェントが実行できます（パスワード欄への入力は拒否、デフォルトはオフ）
 - **プルリクエストバッジ** — チャットで作成したPRを入力欄の上に固定表示。差分行数と状態（ドラフト／オープン／コンフリクト／マージ済み／クローズ）が一目でわかり、タップでGitHubを開きます
 - **ツール承認** — 危険なツール操作の許可・拒否
-- **セッション管理** — 新規作成、再開、名前変更、削除
+- **セッション管理** — 新規作成、再開、フォーク、名前変更、削除
 - **スケジュール実行** — 単発またはcronによる定期実行でプロンプトを自動実行し、実行履歴を確認
+- **エージェントによる設定管理** — 組み込みの `and-code-settings` MCPサーバー経由で、テーマ・フォント・モデル選択・音声設定の変更や全エージェントへのMCPサーバー登録をエージェントに依頼できます（セキュリティ関連設定はユーザー操作のみ）
+- **Android端末制御MCP（オプトイン）** — 組み込みの `and-code-android` MCPサーバーを有効化すると、AccessibilityによるUI操作、通知読み取り、ワイヤレスADBを使ったオンデバイス開発・QAループをエージェントから実行できます（デフォルトはオフ）
 - **動的モデル** — 接続中のエージェントインスタンスからモデル・プロバイダー・エージェントを動的取得
 - **リアルタイムストリーミング** — SSEによる回答・実行状況・承認要求のリアルタイム受信
 - **構造化タイムライン** — reasoning・ツール実行・コマンド出力を折りたたみ表示
@@ -97,7 +126,7 @@ AndCodeはAIコーディングエージェントをスマートフォンで使�
 - **デジタルアシスタント** — Androidの既定アシスタントとして登録（ホームジェスチャー／コーナースワイプ）
 - **ホーム画面ウィジェット** — アプリを開かずにランチャーから直接プロンプトを送信
 - **安全な保存** — 接続情報をAndroid Keystoreで暗号化
-- **多言語UI** — 英語、日本語、中国語（簡体字）、ロシア語、スペイン語、フランス語、ポルトガル語（ブラジル）、アラビア語に対応。設定画面から切替可能
+- **多言語UI** — 英語、日本語、中国語（簡体字）、ロシア語、スペイン語、フランス語、ポルトガル語（ブラジル）、アラビア語、ベンガル語に対応。設定画面から切替可能
 
 ## Antigravity
 
@@ -205,7 +234,7 @@ npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.13（Debian Bookworm rootfs）
+- Google Antigravity CLI 1.5.27（Debian Bookworm rootfs）
 - 対応アーキテクチャ: arm64-v8a, x86_64
 
 ## ハンドオフ（会話途中での実行先切替）
@@ -260,12 +289,17 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [翻訳ガイド](docs/TRANSLATION.md)
 - [デバイス検証マトリクス](docs/device-matrix.md)
 
+## テスト
+
+このプロジェクトはBrowserStackでテストされています。
+
 ## コントリビューション
 
-コード、バグ報告、翻訳など、どんな貢献も歓迎します！セットアップと開発フローは[CONTRIBUTING.md](CONTRIBUTING.md)を、翻訳で協力したい場合は[docs/TRANSLATION.md](docs/TRANSLATION.md)を参照してください。
+コード、バグ報告、端末の動作確認レポート、翻訳など、どんな貢献も歓迎します！ワークフローの共有や質問は[GitHub Discussions](https://github.com/yuga-hashimoto/and-code/discussions)へどうぞ。セットアップと開発フローは[CONTRIBUTING.md](CONTRIBUTING.md)を、翻訳で協力したい場合は[docs/TRANSLATION.md](docs/TRANSLATION.md)を参照してください。
 
 ## 法的情報・第三者ソフトウェア
 
+- **提携関係はありません。** AndCodeは独立したプロジェクトであり、OpenCode、Anthropic、Google、OpenAIと提携しておらず、これらの企業による承認、後援、公式サポートも受けていません。
 - **公式CLIは端末内で実行されます。** OpenCode、Claude Code、Google Antigravity、OpenAI Codexは各プロジェクトの公式配布チャネルから取得した無改変のバイナリであり、この端末のPRoot Linux環境内（OpenCodeについては利用者自身のPC/Mac/Linux上）で実行されます。AndCodeはこれらのエージェントロジックをフォーク・改変・再実装していません。
 - **アカウントやAPI設定は利用者自身が用意します。** AndCodeはClaude、Antigravity、Codex、OpenCode用モデル、GitHubへのアクセスを販売・提供しません。利用者自身のアカウントまたはプロバイダー設定で認証し、各サービスの最新の利用規約が適用されます。
 - **AndCode独自サーバーへプロンプトやトークンを中継しません。** プロンプト、ファイル、OAuthトークンが経由するAndCode独自バックエンドは存在しません。リクエストは端末上のCLI（またはPC上のOpenCodeサーバー）から、利用者が設定したプロバイダーへ直接送信されます。詳細は[docs/AUTHENTICATION_AND_DATA_FLOW.md](docs/AUTHENTICATION_AND_DATA_FLOW.md)を参照してください。

@@ -17,7 +17,7 @@ AndCode est une application Android native avec interface graphique qui amène l
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
 
 > [!IMPORTANT]
 > AndCode est une interface graphique indépendante et local-first qui installe ou lance des outils en ligne de commande tiers pris en charge sur l'appareil Android de l'utilisateur. AndCode ne fournit ni ne revend les services d'IA sous-jacents, les abonnements, l'accès aux modèles ou les droits de compte. L'authentification, l'accès aux modèles, l'inférence et la communication avec les fournisseurs sont gérés par la CLI officielle concernée ou par le fournisseur configuré par l'utilisateur. AndCode n'est ni affilié, ni approuvé, ni sponsorisé, ni officiellement pris en charge par OpenCode, Anthropic, Google ou OpenAI. Voir [Mentions légales et logiciels tiers](#mentions-légales-et-logiciels-tiers) ci-dessous.
@@ -25,6 +25,10 @@ AndCode est une application Android native avec interface graphique qui amène l
 <div align="center">
 
 ### Captures d'écran
+
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="Démo AndCode : navigation, sélecteur de modèles, chat de dépôt, génération d'images et tâches planifiées">
+</p>
 
 <table>
   <tr>
@@ -61,6 +65,7 @@ AndCode est une application Android native avec interface graphique qui amène l
 - [Connexion à OpenCode Desktop](#connexion-à-opencode-desktop)
 - [Compiler depuis les sources](#compiler-depuis-les-sources)
 - [Documentation](#documentation)
+- [Tests](#tests)
 - [Contribuer](#contribuer)
 - [Mentions légales et logiciels tiers](#mentions-légales-et-logiciels-tiers)
 - [Licence](#licence)
@@ -205,7 +210,7 @@ Versions épinglées (mises à jour via les releases de l'application sans chang
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.13 (rootfs Debian Bookworm)
+- Google Antigravity CLI 1.5.27 (rootfs Debian Bookworm)
 - Architectures : arm64-v8a, x86_64
 
 ## Bascule à chaud (changement de runtime en cours de conversation)
@@ -259,6 +264,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [Guide des releases](docs/RELEASE.md)
 - [Guide de traduction](docs/TRANSLATION.md)
 - [Matrice de validation des appareils](docs/device-matrix.md)
+
+## Tests
+
+Ce projet est testé avec BrowserStack.
 
 ## Contribuer
 

@@ -3,7 +3,7 @@ name: i18n Check
 on:
   pull_request:
     paths:
-      - "app/src/main/res/values*/strings.xml"
+      - "app/src/main/res/values*/*.xml"
       # Without this, a change to the check itself never runs the check.
       - ".github/workflows/i18n-check.yml"
 
@@ -15,39 +15,56 @@ jobs:
 
       - name: Check translation keys
         run: |
-          SOURCE="app/src/main/res/values/strings.xml"
           MISSING_FOUND=0
+          STRING_FILES=(strings.xml ui_cleanup_strings.xml star_support.xml)
 
-          source_keys=$(grep -oP 'name="\K[^"]+' "$SOURCE" | sort)
-          # Strings the source explicitly marks translatable="false" (e.g. new EN/JA-only legal
-          # copy) are exempt: they intentionally fall back to the English default in locales that
-          # don't have a translation yet, same as Android's own lint MissingTranslation check.
-          non_translatable_keys=$(grep 'translatable="false"' "$SOURCE" | grep -oP 'name="\K[^"]+' | sort)
-          required_keys=$(comm -23 <(echo "$source_keys") <(echo "$non_translatable_keys"))
-
-          for file in app/src/main/res/values-*/strings.xml; do
-            lang=$(echo "$file" | grep -oP 'values-\K[^/]+')
-            file_keys=$(grep -oP 'name="\K[^"]+' "$file" | sort)
-
-            missing=$(comm -23 <(echo "$required_keys") <(echo "$file_keys"))
-
-            if [ -n "$missing" ]; then
-              count=$(echo "$missing" | wc -l | tr -d ' ')
-              echo "::error file=$file::[$lang] Missing $count translation(s): $(echo $missing | tr '\n' ' ')"
+          for filename in "${STRING_FILES[@]}"; do
+            SOURCE="app/src/main/res/values/${filename}"
+            if [ ! -f "$SOURCE" ]; then
+              echo "::error::Expected source string file not found: $SOURCE"
               MISSING_FOUND=1
+              continue
             fi
 
-            extra=$(comm -13 <(echo "$source_keys") <(echo "$file_keys"))
-            if [ -n "$extra" ]; then
-              echo "::warning file=$file::[$lang] Extra key(s) not in source: $(echo $extra | tr '\n' ' ')"
-            fi
+            source_keys=$(grep -oP 'name="\K[^"]+' "$SOURCE" | sort)
+            # Strings the source explicitly marks translatable="false" (e.g. new EN/JA-only legal
+            # copy) are exempt: they intentionally fall back to the English default in locales that
+            # don't have a translation yet, same as Android's own lint MissingTranslation check.
+            non_translatable_keys=$(grep 'translatable="false"' "$SOURCE" | grep -oP 'name="\K[^"]+' | sort || true)
+            required_keys=$(comm -23 <(echo "$source_keys") <(echo "$non_translatable_keys"))
+
+            for dir in app/src/main/res/values-*; do
+              [ -d "$dir" ] || continue
+              lang=$(basename "$dir" | sed 's/^values-//')
+              file="${dir}/${filename}"
+
+              if [ ! -f "$file" ]; then
+                echo "::error file=$file::[$lang] Missing translation file: $filename"
+                MISSING_FOUND=1
+                continue
+              fi
+
+              file_keys=$(grep -oP 'name="\K[^"]+' "$file" | sort)
+              missing=$(comm -23 <(echo "$required_keys") <(echo "$file_keys"))
+
+              if [ -n "$missing" ]; then
+                count=$(echo "$missing" | wc -l | tr -d ' ')
+                echo "::error file=$file::[$lang] Missing $count translation(s) in $filename: $(echo $missing | tr '\n' ' ')"
+                MISSING_FOUND=1
+              fi
+
+              extra=$(comm -13 <(echo "$source_keys") <(echo "$file_keys"))
+              if [ -n "$extra" ]; then
+                echo "::warning file=$file::[$lang] Extra key(s) in $filename not in source: $(echo $extra | tr '\n' ' ')"
+              fi
+            done
           done
 
           if [ "$MISSING_FOUND" -eq 1 ]; then
             echo ""
             echo "Some translations are incomplete. See the errors above."
-            echo "Add the missing keys to every values-*/strings.xml, or remove them from the source."
+            echo "Add the missing keys to every values-*/<file>.xml, or remove them from the source."
             exit 1
           fi
 
-          echo "All translations are complete."
+          echo "All translations across ${STRING_FILES[*]} are complete."

@@ -17,17 +17,21 @@ import base64
 import json
 import os
 import socket
+import stat
 import struct
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 COMMAND_FILE = Path(".and-code") / "browser-command.json"
 STATUS_FILE = Path(".and-code") / "browser-status.json"
-# The app publishes its devtools socket name here: /proc/net/unix is unreadable from the guest on
-# current Android (SELinux denies it to untrusted_app), so the socket cannot be found by scanning.
-DEVTOOLS_FILE = Path(".and-code") / "browser-devtools.txt"
+# The app publishes its devtools socket name under the guest home rather than the project folder
+# so it never dirties git status or travels with project handoff transfers. /proc/net/unix is
+# unreadable from the guest on current Android (SELinux denies it to untrusted_app), so the socket
+# cannot be found by scanning.
+DEVTOOLS_FILE = Path(os.environ.get("HOME") or "/root") / ".and-code" / "browser-devtools.txt"
 DEVTOOLS_PREFIX = "webview_devtools_remote_"
 
 
@@ -255,7 +259,7 @@ class _PageSession:
 
 
 AGENT_CONTROL_HINT = (
-    "Open the Guest Browser first (browser_show) and turn on "
+    "Open the Guest Browser first (browser_show or browser_preview) and turn on "
     '"Let the agent control the Guest Browser" in Settings.'
 )
 
@@ -486,12 +490,50 @@ def tool_type(args: dict) -> str:
         page.close()
 
 
+# The fresh directory taken when the predictable one can't be trusted, kept for this process.
+_FALLBACK_SCREENSHOT_DIR: dict[str, Path] = {}
+
+
+def _screenshot_target(save_path: str | None) -> Path:
+    if save_path:
+        return Path(save_path)
+    # /tmp is world-writable: a fixed filename there lets another process pre-create the path (or a
+    # symlink) and read or redirect the screenshot. Default to a per-UID 0700 directory instead;
+    # tempfile.gettempdir() still honours TMPDIR.
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    directory = Path(tempfile.gettempdir()) / f"andcode-browser-{uid}"
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        pass
+    # mkdir(exist_ok=True) also accepts a directory (or a symlink to one) that another process made
+    # first, so only reuse the name if it is a real directory this user owns that nobody else can
+    # enter. Otherwise take a fresh directory that mkdtemp creates 0700 for us.
+    if not _is_private_dir(directory):
+        # One fresh directory per server process, so later screenshots overwrite one file there
+        # rather than leaving a new directory behind on every call.
+        fallback = _FALLBACK_SCREENSHOT_DIR.get("dir")
+        if fallback is None or not _is_private_dir(fallback):
+            fallback = Path(tempfile.mkdtemp(prefix="andcode-browser-"))
+            _FALLBACK_SCREENSHOT_DIR["dir"] = fallback
+        directory = fallback
+    return directory / "screenshot.png"
+
+
+def _is_private_dir(directory: Path) -> bool:
+    try:
+        info = os.lstat(directory)
+    except OSError:
+        return False
+    owned = not hasattr(os, "getuid") or info.st_uid == os.getuid()
+    return stat.S_ISDIR(info.st_mode) and owned and stat.S_IMODE(info.st_mode) & 0o077 == 0
+
+
 def tool_screenshot(args: dict) -> str:
-    save_path = args.get("save_path") or "/tmp/andcode-browser.png"
+    target = _screenshot_target(args.get("save_path"))
     page = _session().open_page_session()
     try:
         result = page.call("Page.captureScreenshot", format="png")
-        target = Path(save_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(base64.b64decode(result["data"]))
         return str(target)
@@ -529,9 +571,11 @@ TOOLS = [
     {
         "name": "browser_preview",
         "description": (
-            "Show a page as a live, interactive preview pinned inside the AndCode chat. Loopback "
-            "URLs (localhost / 127.0.0.1) are always allowed; a public https URL is allowed only "
-            "when the user has enabled 'Let the agent control the Guest Browser' in Settings."
+            "Show a page as a live, interactive inline card pinned inside the AndCode chat. "
+            "Loopback URLs (localhost / 127.0.0.1) are always allowed; a public https URL is "
+            "allowed when the user has enabled 'Let the agent control the Guest Browser' in "
+            "Settings. Prefer this over browser_show when operating pages autonomously from chat "
+            "so the user can watch the browser card alongside your progress."
         ),
         "inputSchema": {
             "type": "object",
@@ -545,7 +589,7 @@ TOOLS = [
             "Hand the open Guest Browser to the user for a step only they can do (signing in with "
             "their own credentials, approving a prompt, solving a captcha). Waits until the user "
             "taps 'Hand back to agent' in the app, then returns so you can continue. Call "
-            "browser_show first. The page the user is on is left exactly as it is."
+            "browser_show or browser_preview first. The page the user is on is left exactly as it is."
         ),
         "inputSchema": {
             "type": "object",
@@ -625,7 +669,12 @@ TOOLS = [
         "description": "Capture the Guest Browser page as PNG and return the saved path.",
         "inputSchema": {
             "type": "object",
-            "properties": {"save_path": {"type": "string"}},
+            "properties": {
+                "save_path": {
+                    "type": "string",
+                    "description": "Where to write the PNG (default: a private per-user temp directory).",
+                },
+            },
         },
     },
     {

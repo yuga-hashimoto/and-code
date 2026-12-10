@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class LocalRuntimeProcessLauncher(
@@ -13,6 +14,8 @@ class LocalRuntimeProcessLauncher(
     },
     private val githubToken: () -> String? = { null },
     private val beforeStart: (LocalRuntimeInstaller.InstalledRuntime) -> Unit = {},
+    /** Read at each start: on a metered network OpenCode skips its model catalog and LSP downloads. */
+    private val isMeteredNetwork: () -> Boolean = { false },
     private val maxLogBytes: Long = 1_048_576L,
 ) {
     @Volatile
@@ -46,6 +49,13 @@ class LocalRuntimeProcessLauncher(
             process = null
         }
         beforeStart(runtime)
+        // A server left over from an earlier app process still holds the port and the previous
+        // secret. Stop it (and only it) so the new process can bind, then rotate the secret: a
+        // value that leaked to whatever answered on this port while our server was down must not
+        // work against the server we are about to start. Clients keep getting the old value until
+        // the new server is listening, so the new one is never sent to a port someone else holds.
+        stopResidualOpenCodeServers(port)
+        val serverPassword = LocalServerAuth.beginRotation(runtimeDirectory)
         val rootfs = runtime.rootfs
         val suite = runtime.commandSuite
         val logs = File(runtimeDirectory, "logs").apply { mkdirs() }
@@ -79,11 +89,18 @@ class LocalRuntimeProcessLauncher(
                     suiteEnvironment = suite.environment(),
                     prootTmp = prootTmp,
                     githubToken = githubToken(),
-                    serverPassword = LocalServerAuth.password(runtimeDirectory),
+                    serverPassword = serverPassword,
+                    meteredNetwork = isMeteredNetwork(),
                 ),
             )
         }
-        val started = builder.start()
+        val started =
+            try {
+                builder.start()
+            } catch (error: IOException) {
+                LocalServerAuth.abortRotation(runtimeDirectory)
+                throw error
+            }
         process = started
         startedAtMillis = nowMillis()
         generation++
@@ -92,9 +109,11 @@ class LocalRuntimeProcessLauncher(
         val startedAt = startedAtMillis!!
         return try {
             waitUntilReady(started, port, logFile)
+            LocalServerAuth.commitRotation(runtimeDirectory, serverPassword)
             startExitMonitor(started, expectedGeneration, startedPid, startedAt)
             started
         } catch (error: Throwable) {
+            LocalServerAuth.abortRotation(runtimeDirectory)
             process = null
             startedAtMillis = null
             throw error
@@ -196,6 +215,26 @@ class LocalRuntimeProcessLauncher(
             .forEach { pid -> runCatching { processSignal(pid) } }
     }
 
+    /**
+     * Stops an `opencode serve` on [port] that this launcher did not start, typically one that
+     * outlived an earlier app process. Other sandbox processes (Claude Code, Codex, terminals) share
+     * the runtime directory and are left running.
+     */
+    private fun stopResidualOpenCodeServers(port: Int) {
+        val roots = findResidualOpenCodeServerPids(runtimeDirectory, port, procRoot)
+        if (roots.isEmpty()) return
+        roots
+            .flatMap { rootPid ->
+                processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
+            }
+            .distinct()
+            .forEach { pid -> runCatching { processSignal(pid) } }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RESIDUAL_STOP_TIMEOUT_SECONDS)
+        while (portProbe(port) && System.nanoTime() < deadline) {
+            Thread.sleep(100)
+        }
+    }
+
     private fun waitUntilReady(
         process: Process,
         port: Int,
@@ -283,6 +322,53 @@ internal fun findManagedRuntimeRootPids(
         .toList()
 }
 
+private const val RESIDUAL_STOP_TIMEOUT_SECONDS = 3L
+
+private const val OPENCODE_BINARY = "/usr/local/bin/opencode"
+
+/**
+ * PIDs of PRoot roots running `opencode serve --port <port>` inside [runtimeDirectory].
+ *
+ * Narrower than [findManagedRuntimeRootPids], which matches every sandbox process: this one only
+ * matches the server command line the launcher itself builds, so a residual server can be replaced
+ * without ending the user's Claude Code, Codex or terminal sessions.
+ */
+internal fun findResidualOpenCodeServerPids(
+    runtimeDirectory: File,
+    port: Int,
+    procRoot: File = File("/proc"),
+    prootMarker: String = EmbeddedCommandSuite.PROOT_LIBRARY_NAME,
+): List<Long> {
+    val runtimeMarker = runtimeDirectory.absolutePath
+    val portArgument = port.toString()
+    return procRoot.listFiles()
+        .orEmpty()
+        .asSequence()
+        .filter(File::isDirectory)
+        .mapNotNull { directory ->
+            val pid = directory.name.toLongOrNull() ?: return@mapNotNull null
+            val arguments =
+                runCatching {
+                    File(directory, "cmdline")
+                        .readBytes()
+                        .toString(Charsets.UTF_8)
+                        .split('\u0000')
+                }.getOrNull() ?: return@mapNotNull null
+            val binaryIndex = arguments.indexOf(OPENCODE_BINARY)
+            val portIndex = arguments.indexOf("--port")
+            pid.takeIf {
+                arguments.any { it.contains(prootMarker) } &&
+                    arguments.any { it.contains(runtimeMarker) } &&
+                    binaryIndex >= 0 &&
+                    arguments.getOrNull(binaryIndex + 1) == "serve" &&
+                    portIndex > binaryIndex &&
+                    arguments.getOrNull(portIndex + 1) == portArgument
+            }
+        }
+        .sorted()
+        .toList()
+}
+
 internal fun processId(process: Process): Long? {
     val methodValue =
         runCatching {
@@ -316,6 +402,7 @@ internal fun localRuntimeEnvironment(
     prootTmp: File,
     githubToken: String? = null,
     serverPassword: String? = null,
+    meteredNetwork: Boolean = false,
 ): Map<String, String> =
     buildMap {
         putAll(suiteEnvironment)
@@ -334,6 +421,18 @@ internal fun localRuntimeEnvironment(
         put("OPENCODE_CONFIG_DIR", "/root/.config/opencode")
         put("OPENCODE_CONFIG_CONTENT", AND_CODE_OPENCODE_CONFIG_CONTENT)
         put("OPENCODE_DISABLE_AUTOUPDATE", "true")
+        // Only on a metered network: OpenCode then skips downloading models.dev/api.json at start
+        // and uses its cached copy (or the snapshot in the binary). On Wi-Fi the fetch stays on so
+        // newly released models still show up without an OpenCode update.
+        //
+        // The same goes for language servers (#567). OpenCode downloads one the first time a reply
+        // touches a matching file - kotlin-lsp alone is a zip of several hundred MB - and when the
+        // guest has no `unzip` (the default install) the extraction fails, so the next server start
+        // downloads it all over again. Servers already installed keep working.
+        if (meteredNetwork) {
+            put("OPENCODE_DISABLE_MODELS_FETCH", "true")
+            put("OPENCODE_DISABLE_LSP_DOWNLOAD", "true")
+        }
         put("USE_BUILTIN_RIPGREP", "0")
         githubToken?.takeIf(String::isNotBlank)?.let {
             put("OPENCODE_GITHUB_TOKEN", it)

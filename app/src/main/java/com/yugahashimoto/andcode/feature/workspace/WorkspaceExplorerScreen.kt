@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +90,7 @@ import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.Radius
 import com.yugahashimoto.andcode.ui.theme.Spacing
+import kotlin.math.ceil
 
 data class CommitInfo(
     val hash: String,
@@ -123,6 +126,7 @@ fun WorkspaceExplorerScreen(
     onOpenTerminal: () -> Unit = {},
     onOpenChange: (OpenCodeFileChange) -> Unit = {},
     onOpenCodexHooks: (() -> Unit)? = null,
+    fileActions: ExplorerFileActions? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs =
@@ -133,7 +137,7 @@ fun WorkspaceExplorerScreen(
             stringResource(R.string.tab_pr),
         )
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (workspaceDeck.size > 1) {
             WorkspaceDeckRow(workspaceDeck, state.workspace.name)
         }
@@ -202,7 +206,7 @@ fun WorkspaceExplorerScreen(
         if (tabManager != null) {
             WorkspaceTabContent(tabManager = tabManager) {
                 when (selectedTab) {
-                    0 -> FilesTab(state, onOpenNode, onNavigateUp)
+                    0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions)
                     1 -> SearchTab(state, onSearch)
                     2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
                     else -> PrTab(prTitle, prStatus, prDescription)
@@ -210,7 +214,7 @@ fun WorkspaceExplorerScreen(
             }
         } else {
             when (selectedTab) {
-                0 -> FilesTab(state, onOpenNode, onNavigateUp)
+                0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions)
                 1 -> SearchTab(state, onSearch)
                 2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
                 else -> PrTab(prTitle, prStatus, prDescription)
@@ -391,9 +395,12 @@ private fun FilesTab(
     state: WorkspaceExplorerUiState,
     onOpenNode: (OpenCodeFileNode) -> Unit,
     onNavigateUp: () -> Unit,
+    fileActions: ExplorerFileActions? = null,
 ) {
     // The view model lists folders first, then files, each alphabetically.
     val sorted = state.files
+    val actionState = remember { FileActionState() }
+    fileActions?.let { FileActionsHost(it, actionState) }
     val atRoot = state.currentPath == WorkspaceFolders.GUEST_ROOT
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -444,6 +451,12 @@ private fun FilesTab(
                         first = index == 0,
                         last = index == sorted.lastIndex,
                         onClick = { onOpenNode(node) },
+                        onAction =
+                            if (fileActions != null && node.type != "directory") {
+                                { action -> actionState.pending = node to action }
+                            } else {
+                                null
+                            },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -464,10 +477,12 @@ private fun FileRow(
     first: Boolean,
     last: Boolean,
     onClick: () -> Unit,
+    onAction: ((FileAction) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val isDirectory = node.type == "directory"
     val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val borderWidth = 1.dp
     val shape =
         RoundedCornerShape(
             topStart = if (first) Radius.lg else 0.dp,
@@ -477,15 +492,35 @@ private fun FileRow(
         )
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                // Each row draws its own outline, so two neighbours' borders would make the line
+                // between them twice as thick as the card's edge. Every row but the last gives
+                // back the height of its bottom border; the next row starts on that line, covers
+                // it with its own background and draws its top border there instead. This relies
+                // on the list drawing later rows over earlier ones (no reverseLayout or zIndex).
+                // The border is drawn ceil(width) pixels wide, so the overlap is rounded the same
+                // way: rounding to the nearest pixel leaves a thicker line at some densities.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val overlap = if (last) 0 else ceil(borderWidth.toPx()).toInt()
+                    layout(placeable.width, (placeable.height - overlap).coerceAtLeast(0)) { placeable.place(0, 0) }
+                },
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, outline),
+        border = BorderStroke(borderWidth, outline),
     ) {
         Row(
             // At least the 48 dp a clickable Surface reserves: shorter content leaves the row's
             // background and border floating in that space, with a strip of the page between rows.
-            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.md, vertical = Spacing.md),
+            // A row with a menu drops its vertical padding: the menu button's own 48 dp touch target
+            // already fills the minimum height, and the padding on top would make file rows taller
+            // than folder rows.
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = Spacing.md, vertical = if (onAction != null) 0.dp else Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
@@ -501,6 +536,7 @@ private fun FileRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (node.ignored) StatusChip(stringResource(R.string.ignored_label), active = false)
+            onAction?.let { FileActionMenu(it) }
             if (isDirectory) {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,

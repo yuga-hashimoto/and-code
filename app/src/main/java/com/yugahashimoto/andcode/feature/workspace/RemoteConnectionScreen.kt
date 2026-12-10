@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -167,6 +168,9 @@ fun RemoteConnectionScreen(
     }
 
     Scaffold(
+        // Edge-to-edge: lift the form and its Save/Test bar above the keyboard; the inner navigation-bar
+        // inset is consumed by this, so the two are not added together.
+        modifier = Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -286,7 +290,7 @@ fun RemoteConnectionScreen(
                         form = form.copy(baseUrl = it, testSucceeded = false, testMessage = null)
                     },
                     label = { Text(stringResource(R.string.server_url)) },
-                    placeholder = { Text("192.168.1.10:4096") },
+                    placeholder = { Text(stringResource(R.string.remote_url_placeholder)) },
                     leadingIcon = { Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_server_url)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),

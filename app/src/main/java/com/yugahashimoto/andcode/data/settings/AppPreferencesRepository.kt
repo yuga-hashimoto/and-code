@@ -64,11 +64,16 @@ data class AppPreferences(
     /** Project actions for every project, as `.and-code/actions.json` text; see [SecureSettingsRepository.globalProjectActions]. */
     val globalProjectActions: String = "",
     val guestBrowserAgentControlEnabled: Boolean = false,
+    val androidDeviceControlEnabled: Boolean = false,
+    val androidApkInstallEnabled: Boolean = false,
+    val promptedMcpOptInIds: Set<String> = emptySet(),
     val localRuntimeIdleStopEnabled: Boolean = true,
     val autoArchiveStaleEnabled: Boolean = false,
     val autoArchiveStaleDays: Int = 30,
     val autoArchiveMaxSessionsEnabled: Boolean = false,
     val autoArchiveMaxSessions: Int = 50,
+    /** Opt-in: shows the drawer action to import Claude Code sessions started in the terminal. */
+    val claudeImportTerminalSessionsEnabled: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -121,11 +126,15 @@ class AppPreferencesRepository(
                 agentInstructions = settings.agentInstructions,
                 globalProjectActions = settings.globalProjectActions,
                 guestBrowserAgentControlEnabled = settings.guestBrowserAgentControlEnabled,
+                androidDeviceControlEnabled = settings.androidDeviceControlEnabled,
+                androidApkInstallEnabled = settings.androidApkInstallEnabled,
+                promptedMcpOptInIds = settings.promptedMcpOptInIds,
                 localRuntimeIdleStopEnabled = settings.localRuntimeIdleStopEnabled,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
                 autoArchiveStaleDays = settings.autoArchiveStaleDays,
                 autoArchiveMaxSessionsEnabled = settings.autoArchiveMaxSessionsEnabled,
                 autoArchiveMaxSessions = settings.autoArchiveMaxSessions,
+                claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -414,6 +423,26 @@ class AppPreferencesRepository(
         mutableState.update { it.copy(guestBrowserAgentControlEnabled = enabled) }
     }
 
+    fun setAndroidDeviceControlEnabled(enabled: Boolean) {
+        settings.androidDeviceControlEnabled = enabled
+        mutableState.update { it.copy(androidDeviceControlEnabled = enabled) }
+    }
+
+    fun setAndroidApkInstallEnabled(enabled: Boolean) {
+        settings.androidApkInstallEnabled = enabled
+        mutableState.update { it.copy(androidApkInstallEnabled = enabled) }
+    }
+
+    fun markMcpOptInPrompted(mcpId: String) {
+        setPromptedMcpOptInIds(settings.promptedMcpOptInIds + mcpId)
+    }
+
+    fun setPromptedMcpOptInIds(ids: Set<String>) {
+        val copy = ids.toSet()
+        settings.promptedMcpOptInIds = copy
+        mutableState.update { it.copy(promptedMcpOptInIds = copy) }
+    }
+
     fun setLocalRuntimeIdleStopEnabled(enabled: Boolean) {
         settings.localRuntimeIdleStopEnabled = enabled
         mutableState.update { it.copy(localRuntimeIdleStopEnabled = enabled) }
@@ -441,6 +470,11 @@ class AppPreferencesRepository(
         val clamped = count.coerceIn(5, 500)
         settings.autoArchiveMaxSessions = clamped
         mutableState.update { it.copy(autoArchiveMaxSessions = clamped) }
+    }
+
+    fun setClaudeImportTerminalSessionsEnabled(enabled: Boolean) {
+        settings.claudeImportTerminalSessionsEnabled = enabled
+        mutableState.update { it.copy(claudeImportTerminalSessionsEnabled = enabled) }
     }
 }
 

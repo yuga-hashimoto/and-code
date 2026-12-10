@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.data.repository.decodeSessionPullRequests
 import com.yugahashimoto.andcode.data.repository.encodeSessionPullRequests
 import com.yugahashimoto.andcode.data.security.EncryptedPreferences
 import com.yugahashimoto.andcode.feature.actions.ProjectActionTrustStore
+import com.yugahashimoto.andcode.feature.chat.RunningSessionStore
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordGrammar
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionStore
@@ -18,6 +19,7 @@ import com.yugahashimoto.andcode.runtime.local.AdbConnectionStore
 class SecureSettingsRepository(context: Context) :
     RuntimeConnectionStore,
     UnreadSessionStore,
+    RunningSessionStore,
     PullRequestSessionStore,
     AdbConnectionStore,
     ProjectActionTrustStore {
@@ -274,6 +276,20 @@ class SecureSettingsRepository(context: Context) :
                 .apply()
         }
 
+    var syncedCustomProviderModelIds: Map<String, Set<String>>
+        get() =
+            com.yugahashimoto.andcode.runtime.local.CustomProviderStore.decodeSyncedModels(
+                preferences.getString(KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS, null),
+            )
+        set(value) {
+            preferences.edit()
+                .putString(
+                    KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS,
+                    com.yugahashimoto.andcode.runtime.local.CustomProviderStore.encodeSyncedModels(value),
+                )
+                .apply()
+        }
+
     var assistantRuntimeId: String?
         get() = preferences.getString(KEY_ASSISTANT_RUNTIME_ID, null)
         set(value) = preferences.edit().putString(KEY_ASSISTANT_RUNTIME_ID, value).apply()
@@ -361,6 +377,21 @@ class SecureSettingsRepository(context: Context) :
             preferences
                 .edit()
                 .putStringSet(KEY_UNREAD_SESSIONS, value.filter { it.isNotBlank() }.toSet())
+                .apply()
+        }
+
+    /** Chats mid-run right now, so a process killed during a run can be explained on next start. */
+    override var runningSessionIds: Set<String>
+        get() =
+            preferences
+                .getStringSet(KEY_RUNNING_SESSIONS, emptySet())
+                .orEmpty()
+                .filter { it.isNotBlank() }
+                .toSet()
+        set(value) {
+            preferences
+                .edit()
+                .putStringSet(KEY_RUNNING_SESSIONS, value.filter { it.isNotBlank() }.toSet())
                 .apply()
         }
 
@@ -534,6 +565,27 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putBoolean(KEY_GUEST_BROWSER_AGENT_CONTROL, value).apply()
 
     /**
+     * Lets the in-guest agent invoke Android device operations via the `and-code-android` MCP
+     * server. Opt-in (default OFF) and user-only so agents cannot enable device control themselves.
+     */
+    var androidDeviceControlEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ANDROID_DEVICE_CONTROL, false)
+        set(value) = preferences.edit().putBoolean(KEY_ANDROID_DEVICE_CONTROL, value).apply()
+
+    /**
+     * Lets `and-code-android` install APKs over Wireless Debugging, which shows no confirmation on
+     * the device. A separate user-only opt-in (default OFF) on top of [androidDeviceControlEnabled].
+     */
+    var androidApkInstallEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ANDROID_APK_INSTALL, false)
+        set(value) = preferences.edit().putBoolean(KEY_ANDROID_APK_INSTALL, value).apply()
+
+    /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
+    var promptedMcpOptInIds: Set<String>
+        get() = preferences.getStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, emptySet()).orEmpty().toSet()
+        set(value) = preferences.edit().putStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, value.toSet()).apply()
+
+    /**
      * Stopping an idle runtime is opt-out, not opt-in: it is what stops the wake lock loop from
      * draining the battery of anyone who never touches this setting.
      */
@@ -576,6 +628,14 @@ class SecureSettingsRepository(context: Context) :
     var autoArchiveMaxSessions: Int
         get() = preferences.getInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, 50)
         set(value) = preferences.edit().putInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, value).apply()
+
+    /**
+     * Opt-in toggle for importing Claude Code terminal sessions into the chat drawer.
+     * Off by default so terminal transcripts are never scanned unless the user asks for it.
+     */
+    var claudeImportTerminalSessionsEnabled: Boolean
+        get() = preferences.getBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, false)
+        set(value) = preferences.edit().putBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, value).apply()
 
     companion object {
         /**
@@ -638,6 +698,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_MANAGED_PROVIDER_API_KEY_IDS = "managed_provider_api_key_ids"
         private const val KEY_CUSTOM_PROVIDERS = "custom_providers"
         private const val KEY_SYNCED_CUSTOM_PROVIDER_IDS = "synced_custom_provider_ids"
+        private const val KEY_SYNCED_CUSTOM_PROVIDER_MODEL_IDS = "synced_custom_provider_model_ids"
         private const val KEY_ASSISTANT_RUNTIME_ID = "assistant_runtime_id"
         private const val KEY_ASSISTANT_WORKSPACE_PATH = "assistant_workspace_path"
         private const val KEY_ASSISTANT_PROVIDER_ID = "assistant_provider_id"
@@ -647,6 +708,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_HIDDEN_WORKSPACE_PATHS = "hidden_workspace_paths"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_UNREAD_SESSIONS = "unread_sessions"
+        private const val KEY_RUNNING_SESSIONS = "running_sessions"
         private const val KEY_SESSION_PULL_REQUESTS = "session_pull_requests"
         private const val KEY_GITHUB_TOKEN = "github_token"
         private const val KEY_GITHUB_LOGIN = "github_login"
@@ -676,6 +738,9 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_GLOBAL_PROJECT_ACTIONS = "global_project_actions"
         private const val KEY_TRUSTED_PROJECT_ACTIONS = "trusted_project_actions"
         private const val KEY_GUEST_BROWSER_AGENT_CONTROL = "guest_browser_agent_control"
+        private const val KEY_ANDROID_DEVICE_CONTROL = "android_device_control"
+        private const val KEY_ANDROID_APK_INSTALL = "android_apk_install"
+        private const val KEY_PROMPTED_MCP_OPT_IN_IDS = "prompted_mcp_opt_in_ids"
         private const val KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED = "local_runtime_idle_stop_enabled"
         private const val KEY_LOCAL_RUNTIME_STOPPED_BY_USER = "local_runtime_stopped_by_user"
         private const val KEY_COLLAPSED_SIDEBAR_SECTIONS = "collapsed_sidebar_sections"
@@ -683,5 +748,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_AUTO_ARCHIVE_STALE_DAYS = "auto_archive_stale_days"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS_ENABLED = "auto_archive_max_sessions_enabled"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS = "auto_archive_max_sessions"
+        private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
     }
 }

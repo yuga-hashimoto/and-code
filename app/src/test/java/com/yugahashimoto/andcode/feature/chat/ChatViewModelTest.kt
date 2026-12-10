@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
@@ -27,6 +28,8 @@ import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
+import com.yugahashimoto.andcode.runtime.local.AntigravityStreamJsonParser
+import com.yugahashimoto.andcode.runtime.local.AntigravitySubagentTranscript
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +45,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -385,6 +389,41 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `reconnect that runs out of attempts says so and can be retried by hand`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            backend.failCreateSession = true
+            backend.healthFailuresRemaining = Int.MAX_VALUE
+
+            viewModel.sendMessage("Hello")
+            advanceTimeBy(TRANSIENT_RECOVERY_DELAY_MS)
+            runCurrent()
+            // Still inside the automatic attempts: the card keeps showing that it is reconnecting.
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+
+            // #578: once every automatic attempt has failed, the card must stop claiming it is
+            // reconnecting, instead of spinning forever with nothing left running.
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.reconnectStalled)
+            assertEquals(
+                ChatErrorKind.TRANSIENT_CONNECTION,
+                classifyChatError(viewModel.uiState.value.error),
+            )
+
+            backend.healthFailuresRemaining = 0
+            backend.failCreateSession = false
+            viewModel.retryReconnect()
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.error)
+            assertFalse(viewModel.uiState.value.reconnectStalled)
+            assertTrue(viewModel.uiState.value.isConnected)
+        }
+
+    @Test
     fun `sending attachments without text creates a prompt`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -629,6 +668,55 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a subagent card that updates after the turn ended keeps the reply and the idle state`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+
+            // A real Antigravity card, still running when its parent's turn ends.
+            val parser = AntigravityStreamJsonParser("s1", Json { ignoreUnknownKeys = true })
+            val card =
+                javaClass.classLoader!!
+                    .getResourceAsStream("antigravity/subagent-stream.jsonl")!!
+                    .bufferedReader()
+                    .readLines()
+                    .filter(String::isNotBlank)
+                    .dropLast(1)
+                    .map(parser::parse)
+                    .last { it.subagentParts.isNotEmpty() }
+                    .subagentParts
+                    .single()
+            val messageId = card.messageId!!
+            val reply = OpenCodePart(id = "$messageId-text", sessionId = "s1", messageId = messageId, type = "text", text = "Done")
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(reply))
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(card))
+            advanceUntilIdle()
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = messageId, sessionId = "s1", role = "assistant", time = OpenCodeTime(1, 1, 1)),
+                        parts = listOf(reply, card),
+                    ),
+                )
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(AntigravitySubagentTranscript.settled(card, "completed")))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse("a late card update must not restart the turn", state.isRunning)
+            val message = state.messages.single { it.id == messageId }
+            assertFalse(message.isStreaming)
+            assertEquals("Done", message.text)
+            val subagent = message.parts.filterIsInstance<ChatPart.Tool>().single().subagent as SubagentMeta.ClaudeRun
+            assertEquals(SubagentState.FINISHED, subagent.state)
+        }
+
+    @Test
     fun `polling refreshes changed messages while events are unavailable`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -664,6 +752,70 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.messages.any { it.parts.any { part -> part is ChatPart.Tool } })
+        }
+
+    /**
+     * OpenCode persists a provider stream that dropped mid-answer as `info.error` on the assistant
+     * message, often without `time.completed`. The fallback poll is the only thing that sees that
+     * turn, so unless it treats the error as the end of the run, the transcript shows the red
+     * "session failed" card while the composer stays on the stop button for the full two-minute
+     * poll timeout.
+     */
+    @Test
+    fun `a provider error persisted on the reply ends the turn before the poll timeout`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2L),
+                                error =
+                                    OpenCodeMessageError(
+                                        name = "UnknownError",
+                                        data =
+                                            mapOf(
+                                                "message" to
+                                                    JsonPrimitive(
+                                                        "Connection lost while reading the response: " +
+                                                            "ECONNRESET: The socket connection was closed unexpectedly.",
+                                                    ),
+                                            ),
+                                    ),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "half an answer",
+                                ),
+                            ),
+                    ),
+                )
+
+            // A single fallback poll is enough; the two-minute timeout must not be what frees it.
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS + 1L)
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertFalse(viewModel.uiState.value.isThinking)
+            assertTrue(
+                viewModel.uiState.value.messages.any { message ->
+                    message.parts.any { part -> part is ChatPart.Error }
+                },
+            )
         }
 
     @Test
@@ -831,7 +983,7 @@ class ChatViewModelTest {
                     ),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Deep thought", reasoning.text)
     }
 
@@ -847,7 +999,7 @@ class ChatViewModelTest {
                 state = mapOf("text" to JsonPrimitive("State fallback")),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Top level", reasoning.text)
     }
 
@@ -1399,6 +1551,8 @@ class ChatViewModelTest {
     /**
      * A queued prompt used to vanish from the screen entirely, which read as if the send had been
      * swallowed. It has to be visible while it waits, and the drain must not draw it a second time.
+     * It waits in the list above the composer rather than in the transcript: drawn under a reply
+     * that was still streaming, it read as if that reply had ended (#623).
      */
     @Test
     fun `a forced-queue prompt is shown while it waits and is not duplicated when it drains`() =
@@ -1412,7 +1566,8 @@ class ChatViewModelTest {
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
             assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
@@ -1420,6 +1575,284 @@ class ChatViewModelTest {
 
             assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
             assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `queuedMessages exposes waiting prompts in order and updates as each drains`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+
+            assertEquals(listOf("second", "third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("first", "second", "third"), backend.sentPrompts.map { it.second.text })
+        }
+
+    @Test
+    fun `cancelQueuedMessage drops the prompt and its optimistic bubble without affecting others`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+
+            val secondId = viewModel.uiState.value.queuedMessages.first { it.text == "second" }.id
+            viewModel.cancelQueuedMessage(secondId)
+            advanceUntilIdle()
+
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("first", "third"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
+    @Test
+    fun `newSession hides previous session queuedMessages without dropping them`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.newSession()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
+    @Test
+    fun `openSession scopes queuedMessages to the active session`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+        }
+
+    @Test
+    fun `readOnly subagent detour hides parent queuedMessages while away and restores them with cancel support on return`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend, isSessionRunning = { it == "s1" })
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.transcript =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u1", sessionId = "s1", role = "user"),
+                        parts = listOf(OpenCodePart(id = "p1", sessionId = "s1", messageId = "u1", type = "text", text = "first")),
+                    ),
+                )
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSubagentSession("child-1", "Worker", readOnly = true)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+
+            viewModel.openParentSession()
+            advanceUntilIdle()
+
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            val queuedId = viewModel.uiState.value.queuedMessages.single().id
+            viewModel.cancelQueuedMessage(queuedId)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `readOnly subagent detour drains parent queue when parent went idle before return`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSubagentSession("child-1", "Worker", readOnly = true)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+
+            viewModel.openParentSession()
+            advanceUntilIdle()
+
+            assertEquals(listOf("first", "second"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+            assertEquals(listOf("second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    @Test
+    fun `drainOfflineQueue preserves FIFO order when reconnecting while a turn is already running`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true), healthy = false)
+            val viewModel = ChatViewModel(backend, backend.events, isSessionRunning = { it == "s1" })
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isRunning)
+
+            viewModel.sendMessage("second")
+            viewModel.sendMessage("third")
+            advanceUntilIdle()
+            assertTrue(backend.sentPrompts.isEmpty())
+
+            backend.events.tryEmit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertTrue(backend.sentPrompts.isEmpty())
+            assertEquals(listOf("second", "third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("second"), backend.sentPrompts.map { it.second.text })
+            assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("second", "third"), backend.sentPrompts.map { it.second.text })
+            assertTrue(viewModel.uiState.value.queuedMessages.isEmpty())
+        }
+
+    /**
+     * The send queue is shared by every chat open in one ViewModel, so a prompt held behind chat
+     * A's running turn was drained by whichever chat went idle next - sending it into chat B.
+     * Antigravity always queues, so it hit this whenever the user queued a prompt and switched
+     * chats before the first turn finished.
+     */
+    @Test
+    fun `a prompt queued in one chat is never sent into another chat`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            // s2's turn ending must not pick up the prompt that belongs to s1.
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "first"), backend.sentPrompts.map { it.first to it.second.text })
+            assertTrue(viewModel.uiState.value.messages.none { it.isUser && it.text == "second" })
+        }
+
+    /**
+     * The flip side of scoping the queue: a prompt held for a chat whose turn ended while another
+     * chat was on screen must still be sent, and only once, when that chat is reopened.
+     */
+    @Test
+    fun `a prompt held for a chat drains when that chat is reopened after finishing away`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            // s1's turn ends while s2 is on screen; its idle is ignored for the active chat.
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "first", "s1" to "second"), backend.sentPrompts.map { it.first to it.second.text })
+            assertEquals(1, viewModel.uiState.value.messages.count { it.isUser && it.text == "second" })
+        }
+
+    /**
+     * A prompt composed while the connection was down belongs to its chat too: reconnecting must
+     * not drop it into whichever other chat happened to be open.
+     */
+    @Test
+    fun `an offline prompt is not sent into another chat on reconnect`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend(healthy = false)
+            val viewModel = ChatViewModel(backend, eventFlow = backend.events)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+            viewModel.sendMessage("offline")
+            advanceUntilIdle()
+
+            viewModel.openSession("s2", "Another chat")
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertTrue(backend.sentPrompts.isEmpty())
+
+            viewModel.openSession("s1", "First chat")
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "offline"), backend.sentPrompts.map { it.first to it.second.text })
         }
 
     /**
@@ -1442,7 +1875,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertTrue(backend.sentPrompts.isEmpty())
-            assertEquals(listOf("follow-up"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("follow-up"), viewModel.uiState.value.queuedMessages.map { it.text })
         }
 
     /**
@@ -1496,6 +1929,219 @@ class ChatViewModelTest {
             assertEquals(listOf("prompt:first", "abort:s1", "prompt:second"), backend.calls)
             assertTrue(viewModel.uiState.value.isRunning)
         }
+
+    /**
+     * OpenCode 2.x holds a prompt that arrives mid-turn in its inbox and writes it into the
+     * transcript only once the turn in flight ends, which can be minutes later. Every reload before
+     * that erased the bubble, so the send looked lost (#623). It has to stay until the transcript
+     * carries it, and then be shown once, under the runtime's own id.
+     */
+    @Test
+    fun `a prompt the runtime has not recorded yet stays on screen until the transcript carries it`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("first", "second"), users.map { it.text })
+            assertEquals(listOf("u1", "u2"), users.map { it.id })
+        }
+
+    /** A runtime that records the waiting prompt under other wording must not leave the bubble behind. */
+    @Test
+    fun `a waiting prompt recorded under other wording is not shown twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    /** A mid-turn prompt that repeats an earlier one must not be erased because the earlier copy is recorded. */
+    @Test
+    fun `a waiting prompt that repeats an earlier prompt stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("continue", "continue"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"), recordedUserMessage("u2", "continue"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            assertEquals(listOf("u1", "u2"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.id })
+        }
+
+    /** An image sent mid-turn without text is held by the runtime the same way and must stay too. */
+    @Test
+    fun `a waiting image sent without text stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(2, users.size)
+            assertEquals(listOf("photo.png"), users.last().attachments.map { it.filename })
+        }
+
+    /**
+     * A chat reopened after the runtime recorded the waiting prompt under other wording must show
+     * the runtime's copy alone, not the restored bubble beside it.
+     */
+    @Test
+    fun `reopening a chat whose waiting prompt was recorded meanwhile does not show it twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            viewModel.openSession("s1")
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    /**
+     * Reopened while a prompt that repeats an earlier one is still waiting, the restored bubble
+     * must not be taken for the earlier, recorded copy and dropped.
+     */
+    @Test
+    fun `reopening a chat keeps a waiting prompt that repeats an earlier prompt`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("continue", "continue"), users.map { it.text })
+            assertEquals("u1", users.first().id)
+        }
+
+    /** The same for an image sent without text: it must not be folded into an earlier image-only message. */
+    @Test
+    fun `reopening a chat keeps a waiting image sent without text`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript =
+                listOf(
+                    recordedUserMessage("u1", "first"),
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u2", sessionId = "s1", role = "user"),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "u2-p",
+                                    sessionId = "s1",
+                                    messageId = "u2",
+                                    type = "file",
+                                    mime = "image/png",
+                                    filename = "old.png",
+                                    url = "data:image/png;base64,BBBB",
+                                ),
+                            ),
+                    ),
+                )
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(3, users.size)
+            assertEquals(listOf("old.png"), users[1].attachments.map { it.filename })
+            assertEquals(listOf("photo.png"), users[2].attachments.map { it.filename })
+        }
+
+    private fun recordedUserMessage(
+        id: String,
+        text: String,
+    ) = OpenCodeMessage(
+        info = OpenCodeMessageInfo(id = id, sessionId = "s1", role = "user"),
+        parts = listOf(OpenCodePart(id = "$id-p", sessionId = "s1", messageId = id, type = "text", text = text)),
+    )
 
     /**
      * The abort above makes the server report the cancelled run as idle - as both `session.status`
@@ -2526,6 +3172,7 @@ class ChatViewModelTest {
      */
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
+        private val healthy: Boolean = true,
     ) : RuntimeTarget {
         override val id: String = "fake-runtime-target"
         override val displayName: String = "Fake runtime target"
@@ -2548,7 +3195,7 @@ class ChatViewModelTest {
 
         override suspend fun listWorkspaces(): List<com.yugahashimoto.andcode.runtime.WorkspaceRef> = emptyList()
 
-        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "test")
+        override suspend fun health(): OpenCodeHealth = OpenCodeHealth(healthy, "test")
 
         override suspend fun listSessions(directory: String?): List<OpenCodeSession> = emptyList()
 

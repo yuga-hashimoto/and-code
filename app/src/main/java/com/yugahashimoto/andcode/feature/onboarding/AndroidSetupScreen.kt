@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +78,7 @@ import com.yugahashimoto.andcode.runtime.local.ClaudeInstallStatus
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.CodexInstallStatus
 import com.yugahashimoto.andcode.runtime.local.CodexUiState
+import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import kotlinx.coroutines.delay
 
@@ -316,6 +318,8 @@ fun AndroidSetupScreen(
         }
 
     Scaffold(
+        // The window is drawn edge-to-edge (MainActivity), so it no longer shrinks for the keyboard.
+        modifier = Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -740,17 +744,11 @@ private fun DevelopmentToolsStep(
         if (installPending) {
             // The shared runtime status already knows the percentage and the step; Step 2 only ever
             // printed a hard-coded label, which made a several-minute download look frozen.
-            val progress = installStatus?.progress
-            if (progress != null) {
-                LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            Text(
-                installStatus?.step?.takeIf(String::isNotBlank)
-                    ?: stringResource(R.string.install_step_installing_dev_tools),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            InstallStepDetails(
+                step =
+                    installStatus?.step?.takeIf(String::isNotBlank)
+                        ?: stringResource(R.string.install_step_installing_dev_tools),
+                overallProgress = installStatus?.progress,
             )
         }
     }
@@ -818,18 +816,12 @@ private fun RuntimeDownloadStep(
 private fun CodexInstallProgress(codex: CodexUiState) {
     when (val install = codex.install) {
         is CodexInstallStatus.Installing -> {
-            Text(install.step?.takeIf(String::isNotBlank) ?: stringResource(R.string.codex_installing), fontWeight = FontWeight.Medium)
-            val progress = install.progress
-            if (progress != null) {
-                LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = "${(progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            InstallStepDetails(
+                step = install.step?.takeIf(String::isNotBlank) ?: stringResource(R.string.codex_installing),
+                overallProgress = install.progress,
+                headingStyle = MaterialTheme.typography.bodyLarge,
+                headingWeight = FontWeight.Medium,
+            )
         }
         is CodexInstallStatus.Failed ->
             Text(install.message ?: stringResource(R.string.codex_error_install_failed), color = MaterialTheme.colorScheme.error)
@@ -845,32 +837,24 @@ private fun CodexInstallProgress(codex: CodexUiState) {
 /** A step of the one shared install, shown under whichever agent it belongs to. */
 @Composable
 private fun SharedInstallProgress(status: LocalRuntimeStatus.Installing) {
-    Text(status.step, fontWeight = FontWeight.Medium)
-    if (status.progress != null) {
-        LinearProgressIndicator(progress = { status.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-    } else {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    }
+    InstallStepDetails(
+        step = status.step,
+        overallProgress = status.progress,
+        headingStyle = MaterialTheme.typography.bodyLarge,
+        headingWeight = FontWeight.Medium,
+    )
 }
 
 @Composable
 private fun AntigravityInstallProgress(antigravity: AntigravityControllerState) {
     when (val install = antigravity.install) {
         is com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus.Installing -> {
-            if (install.step.isNotBlank()) Text(install.step, fontWeight = FontWeight.Medium)
-            if (install.progress != null) {
-                LinearProgressIndicator(
-                    progress = { install.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = "${(install.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            InstallStepDetails(
+                step = install.step,
+                overallProgress = install.progress,
+                headingStyle = MaterialTheme.typography.bodyLarge,
+                headingWeight = FontWeight.Medium,
+            )
         }
         is com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus.Ready ->
             // Name and version, the way the OpenCode and Claude Code cards read. This showed a bare
@@ -923,8 +907,12 @@ private fun SetupPanel(content: @Composable ColumnScope.() -> Unit) {
 private fun ClaudeInstallProgress(claude: ClaudeCodeUiState) {
     when (val install = claude.install) {
         is ClaudeInstallStatus.Installing -> {
-            Text(stringResource(install.step), fontWeight = FontWeight.Medium)
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            InstallStepDetails(
+                step = stringResource(install.step),
+                overallProgress = null,
+                headingStyle = MaterialTheme.typography.bodyLarge,
+                headingWeight = FontWeight.Medium,
+            )
         }
         is ClaudeInstallStatus.Ready -> ReadyAgentRow(stringResource(R.string.claude_installed_version, install.version))
         is ClaudeInstallStatus.Failed ->
@@ -962,20 +950,12 @@ private fun OpenCodeRuntimeProgress(runtimeStatus: LocalRuntimeStatus) {
             )
         }
         is LocalRuntimeStatus.Installing -> {
-            Text(runtimeStatus.step, fontWeight = FontWeight.Medium)
-            if (runtimeStatus.progress != null) {
-                LinearProgressIndicator(
-                    progress = { runtimeStatus.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = "${(runtimeStatus.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            InstallStepDetails(
+                step = runtimeStatus.step,
+                overallProgress = runtimeStatus.progress,
+                headingStyle = MaterialTheme.typography.bodyLarge,
+                headingWeight = FontWeight.Medium,
+            )
         }
         is LocalRuntimeStatus.Starting -> {
             Text(stringResource(R.string.starting_opencode_version, runtimeStatus.version))

@@ -40,7 +40,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
+@Suppress("TooManyFunctions") // A runtime target implements one method per RuntimeTarget call.
 class LocalRuntimeTarget(
     private val runtimeManager: LocalRuntimeManager,
     private val backend: LocalOpenCodeBackend = LocalOpenCodeBackend(runtimeManager),
@@ -51,7 +53,17 @@ class LocalRuntimeTarget(
      * use. Null leaves the file viewer read-only.
      */
     private val files: ClaudeWorkspaceFiles? = null,
-) : RuntimeTarget {
+    private val allowPassiveAutoStart: () -> Boolean = { false },
+    private val onDemandStart: (suspend (explicitUserAction: Boolean) -> Result<LocalRuntimeStatus.Ready>)? = null,
+    private val onAfterLocalRestart: () -> Unit = {},
+    /**
+     * Where servers added from the app are saved (`opencode.json` in the OpenCode rootfs). OpenCode's
+     * add endpoint only registers a server with the running process, so without this a server is
+     * gone after the next restart or update. Null keeps the old runtime-only behavior.
+     */
+    private val mcpConfig: McpConfigStore? = null,
+) : RuntimeTarget,
+    SavedMcpServers {
     override val id: String = LocalAgent.OPEN_CODE.targetId
     override val displayName: String = "OpenCode"
     override val agent: LocalAgent = LocalAgent.OPEN_CODE
@@ -59,9 +71,10 @@ class LocalRuntimeTarget(
     override val kind: BackendKind = BackendKind.LOCAL
 
     /**
-     * The local runtime is pinned to a V1 OpenCode build, so this stays `true` in practice. It still
-     * reads the detected protocol, so a V2 server behind the local port gets the same gating as a
-     * remote one. [LocalOpenCodeBackend.protocol] is null until the runtime is installed.
+     * Reads the detected protocol so a V2 server behind the local port hides raw HTTP config
+     * editing and MCP OAuth just like a remote V2 target. Custom providers remain available on
+     * local V2 because [CustomProviderStore] syncs them into `opencode.json` on restart.
+     * [LocalOpenCodeBackend.protocol] is null until the runtime is installed.
      */
     override val capabilities: RuntimeCapabilities
         get() =
@@ -70,8 +83,10 @@ class LocalRuntimeTarget(
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
                 editMessages = backend.protocol != OpenCodeProtocol.V2,
+                forkSessions = true,
                 diffCapable = true,
                 configEditing = backend.protocol != OpenCodeProtocol.V2,
+                customProviders = true,
                 mcpOAuth = backend.protocol != OpenCodeProtocol.V2,
                 fileEditing = files != null,
             )
@@ -96,8 +111,37 @@ class LocalRuntimeTarget(
             mutableState.value = it
         }
 
+    private suspend fun ensureReady(explicitUserAction: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val current = runtimeManager.status()
+            if (current is LocalRuntimeStatus.Ready) return@withContext true
+            val starter = onDemandStart
+            val canStart =
+                starter != null &&
+                    (current is LocalRuntimeStatus.Stopped || current is LocalRuntimeStatus.Starting) &&
+                    (explicitUserAction || allowPassiveAutoStart())
+            if (!canStart) return@withContext false
+            if (mutableState.value !is RuntimeState.Connected) {
+                mutableState.value = RuntimeState.Connecting
+            }
+            val started = starter.invoke(explicitUserAction).isSuccess
+            if (started) {
+                backend.invalidate()
+            } else {
+                mutableState.value = mapStatus(runtimeManager.status())
+            }
+            started
+        }
+
+    override suspend fun applyLocalConfigChange() {
+        runtimeManager.restart().getOrThrow()
+        backend.invalidate()
+        onAfterLocalRestart()
+    }
+
     override suspend fun connect(): Result<OpenCodeHealth> {
-        val localStatus = runtimeManager.status()
+        ensureReady(explicitUserAction = false)
+        val localStatus = withContext(Dispatchers.IO) { runtimeManager.status() }
         if (localStatus !is LocalRuntimeStatus.Ready) {
             val state = mapStatus(localStatus)
             mutableState.value = state
@@ -134,7 +178,10 @@ class LocalRuntimeTarget(
         return mergeWorkspaceRefs(current, sessions, projects)
     }
 
-    override suspend fun health(): OpenCodeHealth = backend.health()
+    override suspend fun health(): OpenCodeHealth {
+        ensureReady(explicitUserAction = false)
+        return backend.health()
+    }
 
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> {
         if (directory != null) return backend.listSessions(directory)
@@ -179,34 +226,69 @@ class LocalRuntimeTarget(
     override suspend fun createSession(
         title: String?,
         directory: String?,
-    ): OpenCodeSession = backend.createSession(title, directory)
+    ): OpenCodeSession {
+        ensureReady(explicitUserAction = true)
+        return backend.createSession(title, directory)
+    }
 
-    override suspend fun session(sessionId: String): OpenCodeSession = backend.session(sessionId)
+    override suspend fun session(sessionId: String): OpenCodeSession {
+        ensureReady(explicitUserAction = false)
+        return backend.session(sessionId)
+    }
 
-    override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = backend.listMessages(sessionId)
+    override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+        ensureReady(explicitUserAction = false)
+        return backend.listMessages(sessionId)
+    }
+
+    // Background scans (PR discovery, message search, usage) must never wake a stopped server.
+    override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =
+        withContext(Dispatchers.IO) {
+            if (runtimeManager.status() is LocalRuntimeStatus.Ready) backend.listMessages(sessionId) else null
+        }
 
     override suspend fun deleteMessage(
         sessionId: String,
         messageId: String,
     ): Boolean = backend.deleteMessage(sessionId, messageId)
 
-    override suspend fun listProviders(): ProviderCatalog = backend.listProviders()
+    override suspend fun forkSession(
+        sessionId: String,
+        messageId: String?,
+    ): OpenCodeSession = backend.forkSession(sessionId, messageId)
 
-    override suspend fun listAgents(): List<OpenCodeAgent> = backend.listAgents()
+    override suspend fun listProviders(): ProviderCatalog {
+        ensureReady(explicitUserAction = false)
+        return backend.listProviders()
+    }
 
-    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = backend.providerAuthMethods()
+    override suspend fun listAgents(): List<OpenCodeAgent> {
+        ensureReady(explicitUserAction = false)
+        return backend.listAgents()
+    }
+
+    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> {
+        ensureReady(explicitUserAction = false)
+        return backend.providerAuthMethods()
+    }
 
     override suspend fun authorizeProvider(
         providerId: String,
         methodIndex: Int,
         inputs: Map<String, String>,
-    ): ProviderAuthAuthorization = backend.authorizeProvider(providerId, methodIndex, inputs)
+    ): ProviderAuthAuthorization {
+        ensureReady(explicitUserAction = true)
+        return backend.authorizeProvider(providerId, methodIndex, inputs)
+    }
 
     override suspend fun setProviderApiKey(
         providerId: String,
         apiKey: String,
         metadata: Map<String, String>,
-    ): Boolean = backend.setProviderApiKey(providerId, apiKey, metadata)
+    ): Boolean {
+        ensureReady(explicitUserAction = true)
+        return backend.setProviderApiKey(providerId, apiKey, metadata)
+    }
 
     override suspend fun removeProviderAuth(providerId: String): Boolean = backend.removeProviderAuth(providerId)
 
@@ -214,23 +296,41 @@ class LocalRuntimeTarget(
         providerId: String,
         methodIndex: Int,
         code: String?,
-    ): Boolean = backend.completeProviderOAuth(providerId, methodIndex, code)
+    ): Boolean {
+        ensureReady(explicitUserAction = true)
+        return backend.completeProviderOAuth(providerId, methodIndex, code)
+    }
 
-    override suspend fun listProjects(directory: String?): List<OpenCodeProject> = backend.listProjects(directory)
+    override suspend fun listProjects(directory: String?): List<OpenCodeProject> {
+        ensureReady(explicitUserAction = false)
+        return backend.listProjects(directory)
+    }
 
-    override suspend fun currentProject(directory: String?): OpenCodeProject = backend.currentProject(directory)
+    override suspend fun currentProject(directory: String?): OpenCodeProject {
+        ensureReady(explicitUserAction = false)
+        return backend.currentProject(directory)
+    }
 
-    override suspend fun pathInfo(directory: String?): OpenCodePathInfo = backend.pathInfo(directory)
+    override suspend fun pathInfo(directory: String?): OpenCodePathInfo {
+        ensureReady(explicitUserAction = false)
+        return backend.pathInfo(directory)
+    }
 
     override suspend fun listFiles(
         directory: String,
         path: String,
-    ): List<OpenCodeFileNode> = backend.listFiles(directory, path)
+    ): List<OpenCodeFileNode> {
+        ensureReady(explicitUserAction = false)
+        return backend.listFiles(directory, path)
+    }
 
     override suspend fun readFile(
         directory: String,
         path: String,
-    ): OpenCodeFileContent = backend.readFile(directory, path)
+    ): OpenCodeFileContent {
+        ensureReady(explicitUserAction = false)
+        return backend.readFile(directory, path)
+    }
 
     override suspend fun readFileForEditing(
         directory: String,
@@ -250,12 +350,34 @@ class LocalRuntimeTarget(
         withContext(Dispatchers.IO) { hostFiles.write(directory, path, content, expectedContent) }
     }
 
-    override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = backend.fileStatus(directory)
+    override suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? {
+        val hostFiles = files ?: return null
+        return withContext(Dispatchers.IO) { hostFiles.localFile(directory, path) }
+    }
+
+    override suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) {
+        val hostFiles = files ?: return super.deleteFile(directory, path)
+        withContext(Dispatchers.IO) { hostFiles.delete(directory, path) }
+    }
+
+    override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> {
+        ensureReady(explicitUserAction = false)
+        return backend.fileStatus(directory)
+    }
 
     override suspend fun searchText(
         directory: String,
         pattern: String,
-    ): List<OpenCodeSearchMatch> = backend.searchText(directory, pattern)
+    ): List<OpenCodeSearchMatch> {
+        ensureReady(explicitUserAction = false)
+        return backend.searchText(directory, pattern)
+    }
 
     override suspend fun findFiles(
         directory: String,
@@ -263,33 +385,54 @@ class LocalRuntimeTarget(
         includeDirectories: Boolean?,
         type: String?,
         limit: Int?,
-    ): List<String> = backend.findFiles(directory, query, includeDirectories, type, limit)
+    ): List<String> {
+        ensureReady(explicitUserAction = false)
+        return backend.findFiles(directory, query, includeDirectories, type, limit)
+    }
 
-    override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo = backend.vcsInfo(directory)
+    override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo {
+        ensureReady(explicitUserAction = false)
+        return backend.vcsInfo(directory)
+    }
 
-    override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> = backend.vcsStatus(directory)
+    override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> {
+        ensureReady(explicitUserAction = false)
+        return backend.vcsStatus(directory)
+    }
 
     override suspend fun vcsDiff(
         directory: String,
         mode: String,
         context: Int?,
-    ): List<OpenCodeFileChange> = backend.vcsDiff(directory, mode, context)
+    ): List<OpenCodeFileChange> {
+        ensureReady(explicitUserAction = false)
+        return backend.vcsDiff(directory, mode, context)
+    }
 
     override suspend fun sessionDiff(
         sessionId: String,
         directory: String?,
         messageId: String?,
-    ): List<OpenCodeFileChange> = backend.sessionDiff(sessionId, directory, messageId)
+    ): List<OpenCodeFileChange> {
+        ensureReady(explicitUserAction = false)
+        return backend.sessionDiff(sessionId, directory, messageId)
+    }
 
     override suspend fun sessionTodo(
         sessionId: String,
         directory: String?,
-    ): List<OpenCodeTodo> = backend.sessionTodo(sessionId, directory)
+    ): List<OpenCodeTodo> {
+        ensureReady(explicitUserAction = false)
+        return backend.sessionTodo(sessionId, directory)
+    }
 
     override suspend fun sendMessage(
         sessionId: String,
         request: PromptRequest,
-    ) = backend.sendMessage(sessionId, request)
+    ) {
+        ensureReady(explicitUserAction = true)
+        backend.sendMessage(sessionId, request)
+    }
 
     override suspend fun abortSession(sessionId: String): Boolean = backend.abortSession(sessionId)
 
@@ -311,12 +454,56 @@ class LocalRuntimeTarget(
 
     override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = backend.unarchiveSession(sessionId)
 
-    override suspend fun mcpServers(): List<com.yugahashimoto.andcode.core.api.McpServer> = backend.mcpServers()
+    /** Servers removed since the runtime started: OpenCode has no delete endpoint, so they stay loaded until a restart. */
+    private val removedMcpServers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    override suspend fun addMcpServer(body: kotlinx.serialization.json.JsonObject): com.yugahashimoto.andcode.core.api.McpServer =
-        backend.addMcpServer(body)
+    /** Whether added servers are saved, so the MCP screen can offer editing and removal. */
+    override val savesMcpServers: Boolean get() = mcpConfig != null
 
-    override suspend fun connectMcpServer(name: String): Boolean = backend.connectMcpServer(name)
+    override suspend fun mcpServers(): List<com.yugahashimoto.andcode.core.api.McpServer> {
+        ensureReady(explicitUserAction = false)
+        val servers = backend.mcpServers()
+        if (removedMcpServers.isEmpty()) return servers
+        // A removed name that is saved again (re-added here or by an agent) is shown again.
+        for (name in removedMcpServers.toList()) {
+            if (savedMcpServer(name) != null) removedMcpServers.remove(name)
+        }
+        return servers.filterNot { it.name in removedMcpServers }
+    }
+
+    /**
+     * Saves the server into `opencode.json` first, then registers it with the running OpenCode, which
+     * replaces a server of the same name; the same call is therefore also how an edit is applied.
+     */
+    override suspend fun addMcpServer(body: kotlinx.serialization.json.JsonObject): com.yugahashimoto.andcode.core.api.McpServer {
+        ensureReady(explicitUserAction = true)
+        mcpConfig?.let { store ->
+            val spec = OpenCodeMcpBody.toSpec(body)
+            withContext(Dispatchers.IO) { store.add(spec) }
+            removedMcpServers.remove(spec.name)
+        }
+        return backend.addMcpServer(body)
+    }
+
+    /** The saved definition of [name], for prefilling an edit; null when it was not added from the app. */
+    override suspend fun savedMcpServer(name: String): McpServerSpec? =
+        mcpConfig?.let { store -> withContext(Dispatchers.IO) { store.entry(name, AgentMcpConfig.OPENCODE) } }
+
+    /**
+     * Deletes [name] from `opencode.json` and disconnects it. OpenCode cannot unload a server, so it
+     * is hidden from [mcpServers] until the next restart, when the saved config no longer has it.
+     */
+    override suspend fun removeMcpServer(name: String): Boolean {
+        val removed = mcpConfig?.let { store -> withContext(Dispatchers.IO) { store.remove(name, setOf(AgentMcpConfig.OPENCODE)) } } ?: 0
+        val disconnected = runCatching { backend.disconnectMcpServer(name) }.getOrDefault(false)
+        if (removed > 0 || disconnected) removedMcpServers.add(name)
+        return removed > 0 || disconnected
+    }
+
+    override suspend fun connectMcpServer(name: String): Boolean {
+        ensureReady(explicitUserAction = true)
+        return backend.connectMcpServer(name)
+    }
 
     override suspend fun disconnectMcpServer(name: String): Boolean = backend.disconnectMcpServer(name)
 
@@ -329,28 +516,48 @@ class LocalRuntimeTarget(
         code: String,
     ): com.yugahashimoto.andcode.core.api.McpAuthStatus = backend.mcpAuthCallback(name, code)
 
-    override suspend fun config(): kotlinx.serialization.json.JsonElement = backend.config()
+    override suspend fun config(): kotlinx.serialization.json.JsonElement {
+        ensureReady(explicitUserAction = false)
+        return backend.config()
+    }
 
-    override suspend fun updateConfig(patch: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement =
-        backend.updateConfig(patch)
+    override suspend fun updateConfig(patch: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonElement {
+        ensureReady(explicitUserAction = true)
+        return backend.updateConfig(patch)
+    }
 
-    override suspend fun configProviders(): List<com.yugahashimoto.andcode.core.api.ConfiguredProvider> = backend.configProviders()
+    override suspend fun configProviders(): List<com.yugahashimoto.andcode.core.api.ConfiguredProvider> {
+        ensureReady(explicitUserAction = false)
+        return backend.configProviders()
+    }
 
-    override suspend fun commands(): List<com.yugahashimoto.andcode.core.api.OpenCodeCommand> = backend.commands()
+    override suspend fun commands(): List<com.yugahashimoto.andcode.core.api.OpenCodeCommand> {
+        ensureReady(explicitUserAction = false)
+        return backend.commands()
+    }
 
-    override suspend fun skills(): List<com.yugahashimoto.andcode.core.api.OpenCodeSkill> = backend.skills()
+    override suspend fun skills(): List<com.yugahashimoto.andcode.core.api.OpenCodeSkill> {
+        ensureReady(explicitUserAction = false)
+        return backend.skills()
+    }
 
     override suspend fun executeCommand(
         sessionId: String,
         command: String,
         arguments: String,
-    ) = backend.executeCommand(sessionId, command, arguments)
+    ) {
+        ensureReady(explicitUserAction = true)
+        backend.executeCommand(sessionId, command, arguments)
+    }
 
     override suspend fun summarizeSession(
         sessionId: String,
         providerId: String,
         modelId: String,
-    ): Boolean = backend.summarizeSession(sessionId, providerId, modelId)
+    ): Boolean {
+        ensureReady(explicitUserAction = true)
+        return backend.summarizeSession(sessionId, providerId, modelId)
+    }
 
     override suspend fun answerQuestion(
         requestId: String,
@@ -363,7 +570,10 @@ class LocalRuntimeTarget(
         directory: String?,
     ): Boolean = backend.rejectQuestion(requestId, directory)
 
-    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> = backend.pendingQuestions(directory)
+    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> {
+        ensureReady(explicitUserAction = false)
+        return backend.pendingQuestions(directory)
+    }
 
     override fun events(): Flow<OpenCodeEvent> = backend.events()
 

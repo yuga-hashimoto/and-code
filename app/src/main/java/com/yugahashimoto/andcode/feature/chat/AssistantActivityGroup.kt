@@ -35,6 +35,13 @@ sealed interface TimelineEntry {
 
     data class Activity(override val id: String, val parts: List<ChatPart>) : TimelineEntry
 
+    /** An inline Claude Code `Task` / `Agent` subagent run surfaced directly in the chat timeline. */
+    data class Subagent(
+        override val id: String,
+        val part: ChatPart.Tool,
+        val meta: SubagentMeta.ClaudeRun,
+    ) : TimelineEntry
+
     data class Todo(override val id: String, val todos: List<TodoItem>) : TimelineEntry
 
     /**
@@ -156,6 +163,10 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
                     val todoId = if (occurrence == 0) "todo:${part.id}" else "todo:${part.id}:$occurrence"
                     entries += TimelineEntry.Todo(todoId, part.todos)
                 }
+                part is ChatPart.Tool && part.subagent is SubagentMeta.ClaudeRun -> {
+                    flush()
+                    entries += TimelineEntry.Subagent("subagent:${part.id}", part, part.subagent)
+                }
                 part is ChatPart.Image -> {
                     flush()
                     entries += TimelineEntry.Image("image:${part.id}", message.id, part)
@@ -206,6 +217,7 @@ private fun TimelineEntry.repeated(occurrence: Int): TimelineEntry =
         is TimelineEntry.Image -> copy(id = "$id:$occurrence")
         is TimelineEntry.Error -> copy(id = "$id:$occurrence")
         is TimelineEntry.Activity -> copy(id = "$id:$occurrence")
+        is TimelineEntry.Subagent -> copy(id = "$id:$occurrence")
         is TimelineEntry.Todo -> copy(id = "$id:$occurrence")
         is TimelineEntry.Footer -> copy(id = "$id:$occurrence")
     }
@@ -257,7 +269,7 @@ fun String.toToolCategory(): ToolCategory =
         "bash", "shell" -> ToolCategory.COMMAND
         "read", "glob", "grep", "list", "webfetch" -> ToolCategory.READ
         "edit", "write", "patch", "multiedit" -> ToolCategory.EDIT
-        "task" -> ToolCategory.SUBAGENT
+        "task", "agent", "subagentactivity", "collabagenttoolcall", "invoke_subagent" -> ToolCategory.SUBAGENT
         else -> ToolCategory.OTHER
     }
 

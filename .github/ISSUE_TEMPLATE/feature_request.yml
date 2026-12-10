@@ -1,0 +1,35 @@
+name: Feature Request
+description: Suggest an improvement, new agent integration, or workflow idea
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make AndCode better? Share the problem you're trying to solve below.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or pain point would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How would you like this to work in AndCode?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Chat & UI
+        - On-Device Runtime / Agents
+        - Remote PC / Handoff
+        - Browser / Live Preview
+        - MCP / Android Control
+        - Schedules / Voice / Widgets
+        - Other

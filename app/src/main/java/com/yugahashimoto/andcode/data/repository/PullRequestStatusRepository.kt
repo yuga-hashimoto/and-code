@@ -19,11 +19,17 @@ import java.util.concurrent.ConcurrentHashMap
 /** How long a fetched state is treated as current before the next [track] refetches it. */
 private const val REFRESH_INTERVAL_MILLIS = 60_000L
 
+/** Backed-off refresh interval used on metered (cellular) networks to conserve mobile data. */
+private const val METERED_REFRESH_INTERVAL_MILLIS = 5 * 60_000L
+
 /**
  * Merged and closed pull requests are done: they are refetched rarely, only often enough to notice
  * a reopened one, which keeps a finished conversation from polling GitHub forever.
  */
 private const val SETTLED_REFRESH_INTERVAL_MILLIS = 10 * 60_000L
+
+/** Backed-off interval for settled pull requests on metered networks. */
+private const val METERED_SETTLED_REFRESH_INTERVAL_MILLIS = 30 * 60_000L
 
 /**
  * Remembers which pull requests each chat linked so the drawer can badge a conversation it has not
@@ -52,6 +58,7 @@ class PullRequestStatusRepository(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val sessionStore: PullRequestSessionStore? = null,
+    private val isMeteredNetwork: () -> Boolean = { false },
 ) {
     private val _statuses = MutableStateFlow<Map<String, PullRequestStatus>>(emptyMap())
     val statuses: StateFlow<Map<String, PullRequestStatus>> = _statuses.asStateFlow()
@@ -135,10 +142,13 @@ class PullRequestStatusRepository(
 
     private fun isStale(key: String): Boolean {
         val last = fetchedAt[key] ?: return true
+        val metered = isMeteredNetwork()
         val interval =
             when (_statuses.value[key]?.state) {
-                PullRequestState.MERGED, PullRequestState.CLOSED -> SETTLED_REFRESH_INTERVAL_MILLIS
-                else -> REFRESH_INTERVAL_MILLIS
+                PullRequestState.MERGED, PullRequestState.CLOSED ->
+                    if (metered) METERED_SETTLED_REFRESH_INTERVAL_MILLIS else SETTLED_REFRESH_INTERVAL_MILLIS
+                else ->
+                    if (metered) METERED_REFRESH_INTERVAL_MILLIS else REFRESH_INTERVAL_MILLIS
             }
         return clock() - last >= interval
     }

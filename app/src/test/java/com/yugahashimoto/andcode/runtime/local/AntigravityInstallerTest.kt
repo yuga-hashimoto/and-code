@@ -10,12 +10,15 @@ import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 
 /**
@@ -89,10 +92,10 @@ class AntigravityInstallerTest {
         }
 
     @Test
-    fun `the insufficient space message reports the 800 MB gate and available bytes`() {
+    fun `the insufficient space message reports the 1024 MB gate and available bytes`() {
         val message = AntigravityInstaller.insufficientSpaceMessage(123_456_789L)
 
-        assertTrue(message.contains("800 MB"))
+        assertTrue(message.contains("1024 MB"))
         assertTrue(message.contains("123456789"))
     }
 
@@ -124,5 +127,18 @@ class AntigravityInstallerTest {
             tar.closeArchiveEntry()
         }
         return bytes.toByteArray()
+    }
+
+    @Test
+    fun `uninstallFrom removes agy and its version marker from the shared environment`() {
+        val rootfs = folder.newFolder("shared-rootfs")
+        val agy = File(rootfs, "usr/local/bin/agy").apply { parentFile?.mkdirs() }
+        agy.writeText("binary")
+        AntigravityInstaller.writeInstalledVersion(rootfs, "1.0.0")
+
+        AntigravityInstaller.uninstallFrom(rootfs)
+
+        assertFalse(agy.exists())
+        assertNull(AntigravityInstaller.installedVersion(rootfs))
     }
 }

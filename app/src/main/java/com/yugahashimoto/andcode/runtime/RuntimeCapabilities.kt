@@ -39,6 +39,8 @@ data class RuntimeCapabilities(
      * runtime actually ran.
      */
     val editMessages: Boolean = false,
+    /** Whether the backend can fork an existing session into a new chat via [OpenCodeBackend.forkSession]. */
+    val forkSessions: Boolean = false,
     /**
      * True when [com.yugahashimoto.andcode.runtime.OpenCodeBackend.sessionDiff] can return real diff
      * content for this backend, so the chat UI can fetch and render one when a turn changes files.
@@ -51,11 +53,18 @@ data class RuntimeCapabilities(
      */
     val diffCapable: Boolean = false,
     /**
-     * True when the runtime accepts general configuration writes (custom providers, the raw config
-     * editor). OpenCode V2 only takes shell settings over the API, so its targets set this false and
-     * the settings screens hide those entry points rather than letting the write fail.
+     * True when the runtime accepts general configuration writes over the API (for example, the
+     * raw config editor). OpenCode V2 only takes shell settings over HTTP, so its targets set this
+     * false and the settings screens hide those entry points rather than letting the write fail.
      */
     val configEditing: Boolean = false,
+    /**
+     * True when custom OpenAI-compatible providers can be added, edited, and removed — either via
+     * the V1 config patch API ([configEditing]) or by syncing `opencode.json` and restarting the
+     * on-device runtime. Remote OpenCode V2 targets leave this false because the app cannot edit
+     * config files on another machine.
+     */
+    val customProviders: Boolean = false,
     /**
      * False when the runtime is known to offer no MCP OAuth endpoints. OpenCode V2 handles MCP
      * sign-in outside its REST API, so its targets turn this off and the MCP screen hides the

@@ -4,6 +4,7 @@ import android.os.Build
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.core.api.GitHubApiClient
 import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
+import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.repository.AgentCatalogCache
 import com.yugahashimoto.andcode.data.repository.AndroidRuntimeActivityMessages
@@ -18,6 +19,7 @@ import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
+import com.yugahashimoto.andcode.runtime.local.AgentMcpConfig
 import com.yugahashimoto.andcode.runtime.local.AndroidLocalRuntimeMessages
 import com.yugahashimoto.andcode.runtime.local.AntigravityRuntime
 import com.yugahashimoto.andcode.runtime.local.AntigravityTarget
@@ -71,7 +73,7 @@ val appModule =
 
         single { VoskModelStore(androidContext(), get(), get()) }
 
-        single { OkHttpClient() }
+        single { (androidContext().applicationContext as AndCodeApplication).httpClient }
 
         single { LocalRuntimeAccessCoordinator() }
 
@@ -106,6 +108,7 @@ val appModule =
                 runtimeDirectory = runtimeDirectory,
                 portProbe = LocalRuntimeManager::defaultPortProbe,
                 githubToken = { settings.githubToken },
+                isMeteredNetwork = { isActiveNetworkMetered(androidContext()) },
                 beforeStart = { installed ->
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
                     runCatching { customProviders.syncToRuntime(installed.rootfs) }
@@ -164,9 +167,10 @@ val appModule =
                     accessCoordinator = get(),
                     messages = get(),
                 )
+            val publicHttpClient = (androidContext().applicationContext as AndCodeApplication).publicHttpClient
             val updateEngine =
                 DefaultLocalRuntimeUpdateEngine(
-                    releaseClient = LocalRuntimeReleaseClient(httpClient),
+                    releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
                     updater = updater,
                 )
             LocalRuntimeManager(
@@ -184,7 +188,16 @@ val appModule =
         single {
             RuntimeRegistry(
                 store = get(),
-                localTarget = LocalRuntimeTarget(get(), messages = get()),
+                localTarget =
+                    LocalRuntimeTarget(
+                        get(),
+                        messages = get(),
+                        onAfterLocalRestart = { get<LocalRuntimeServiceController>().tryStart() },
+                        mcpConfig =
+                            get<File>().let { runtimeDirectory ->
+                                AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) }
+                            },
+                    ),
                 additionalTargets =
                     listOf(
                         AntigravityTarget(
@@ -206,7 +219,12 @@ val appModule =
         single<PullRequestSessionStore> { get<SecureSettingsRepository>() }
 
         single {
-            PullRequestStatusRepository(api = get(), scope = get(), sessionStore = get())
+            PullRequestStatusRepository(
+                api = get(),
+                scope = get(),
+                sessionStore = get(),
+                isMeteredNetwork = { isActiveNetworkMetered(androidContext()) },
+            )
         }
 
         single {

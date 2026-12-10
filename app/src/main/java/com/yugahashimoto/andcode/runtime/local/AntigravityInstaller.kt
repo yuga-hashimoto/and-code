@@ -36,9 +36,16 @@ class AntigravityInstaller(
             // for this one (the SHA-256 check would catch it, but only after a wasted re-download).
             val cache = File(runtimeDirectory, "cache").apply { mkdirs() }
             val archive = File(cache, "agy-${release.version}-${asset.name}")
-            downloader.download(asset.url, archive, asset.sha256, asset.sizeBytes) { progress ->
-                progress?.let { onProgress(it * 0.75f) }
-            }
+            downloader.download(
+                asset.url,
+                archive,
+                asset.sha256,
+                asset.sizeBytes,
+                onProgress = { progress -> progress?.let { onProgress(it * 0.75f) } },
+                onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
+            )
+            // Extraction writes no log; leaving the finished download's bytes up would read as a stall.
+            InstallDetailsTracker.clear()
             val extraction = File(runtimeDirectory, "antigravity-extract-${System.nanoTime()}").apply { mkdirs() }
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extraction) }
@@ -89,6 +96,15 @@ class AntigravityInstaller(
          * before-and-after to report. The marker is what the installer actually wrote.
          */
         private const val VERSION_MARKER = "usr/local/share/and-code/antigravity-version"
+
+        /**
+         * Removes an `agy` binary and its version marker from [rootfs]: what an install that predates
+         * the separate Antigravity environment put into the shared one.
+         */
+        internal fun uninstallFrom(rootfs: File) {
+            File(rootfs, "usr/local/bin/agy").delete()
+            File(rootfs, VERSION_MARKER).delete()
+        }
 
         internal fun writeInstalledVersion(
             rootfs: File,

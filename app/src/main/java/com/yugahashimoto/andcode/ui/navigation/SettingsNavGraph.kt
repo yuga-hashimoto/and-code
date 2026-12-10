@@ -88,6 +88,20 @@ fun NavGraphBuilder.settingsNavGraph(
             onOpenGuestBrowser = { navController.navigate(ROUTE_GUEST_BROWSER) },
             guestBrowserAgentControlEnabled = preferences().guestBrowserAgentControlEnabled,
             onToggleGuestBrowserAgentControl = appPreferences::setGuestBrowserAgentControlEnabled,
+            androidDeviceControlEnabled = preferences().androidDeviceControlEnabled,
+            onToggleAndroidDeviceControl = appPreferences::setAndroidDeviceControlEnabled,
+            androidApkInstallEnabled = preferences().androidApkInstallEnabled,
+            onToggleAndroidApkInstall = appPreferences::setAndroidApkInstallEnabled,
+            onOpenAndroidAccessibilitySettings = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            },
+            onOpenAndroidNotificationAccessSettings = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            },
             onOpenRemoteConnection = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
             onOpenWorkspaces = { navController.navigate(ROUTE_WORKSPACES) },
             onOpenDiagnostics = onShowDiagnostics,
@@ -359,6 +373,9 @@ fun NavGraphBuilder.settingsNavGraph(
     }
 
     composable(ROUTE_SETTINGS_AGENT_CLAUDE) {
+        // Claude Code can lose its login behind the app's back (a refused token renewal clears it),
+        // so the page asks again each time it opens instead of trusting the last answer.
+        androidx.compose.runtime.LaunchedEffect(Unit) { claudeActions.onRefresh() }
         ClaudeCodeAgentSettingsScreen(
             claude = claude(),
             onInstall = claudeActions.onInstall,
@@ -374,6 +391,9 @@ fun NavGraphBuilder.settingsNavGraph(
                 UrlLauncher.openUrl(context, url)
             },
             onBack = { navController.popBackStack() },
+            importTerminalSessionsEnabled = preferences().claudeImportTerminalSessionsEnabled,
+            onToggleImportTerminalSessions = appPreferences::setClaudeImportTerminalSessionsEnabled,
+            onRemove = claudeActions.onRemove,
         )
     }
 
@@ -420,6 +440,7 @@ fun NavGraphBuilder.settingsNavGraph(
                 UrlLauncher.openUrl(context, url)
             },
             onBack = { navController.popBackStack() },
+            onRemove = antigravityActions.onRemove,
         )
     }
 
@@ -454,6 +475,7 @@ fun NavGraphBuilder.settingsNavGraph(
             onSignOut = app.codexController::signOut,
             onOpenMcp = { navController.navigate(ROUTE_SETTINGS_MCP_CODEX) },
             onBack = { navController.popBackStack() },
+            onRemove = app.codexController::uninstall,
         )
     }
 
@@ -582,6 +604,10 @@ data class ClaudeSettingsActions(
     val onSelectSystemPrompt: (String?) -> Unit,
     val onSaveSystemPromptPreset: (name: String, prompt: String, id: String?) -> Unit,
     val onDeleteSystemPromptPreset: (String) -> Unit,
+    /** Re-reads install and sign-in state; run when the page opens. */
+    val onRefresh: () -> Unit = {},
+    /** Removes Claude Code from the device. */
+    val onRemove: () -> Unit = {},
 )
 
 /** Antigravity actions the settings graph forwards to its agent screen. */
@@ -593,4 +619,6 @@ data class AntigravitySettingsActions(
     val onSubmitCode: (String) -> Unit,
     val onCancelSignIn: () -> Unit,
     val onSignOut: () -> Unit,
+    /** Removes Antigravity and its Linux environment from the device. */
+    val onRemove: () -> Unit = {},
 )

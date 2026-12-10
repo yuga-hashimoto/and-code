@@ -1,9 +1,15 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,6 +17,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class CustomProviderModelFetcherTest {
     private lateinit var server: MockWebServer
@@ -85,5 +93,91 @@ class CustomProviderModelFetcherTest {
         listOf("null", "true", "42", "\"error\"").forEach { body ->
             assertThrows(IllegalStateException::class.java) { CustomProviderModelFetcher.parseModelIds(body) }
         }
+    }
+
+    @Test
+    fun `constructor rejects non-positive maxResponseBytes`() {
+        assertThrows(IllegalArgumentException::class.java) { CustomProviderModelFetcher(maxResponseBytes = 0L) }
+        assertThrows(IllegalArgumentException::class.java) { CustomProviderModelFetcher(maxResponseBytes = -1L) }
+    }
+
+    @Test
+    fun `fetch sends no-cache and no-store cache control so credentials are never cached`() {
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"m1"}]}"""))
+
+        runBlocking { fetcher.fetch(server.url("/v1").toString(), "sk-secret") }
+
+        val cacheControl = server.takeRequest().getHeader("Cache-Control").orEmpty()
+        assertTrue(cacheControl.contains("no-store"))
+        assertTrue(cacheControl.contains("no-cache"))
+    }
+
+    @Test
+    fun `fetch rejects oversized Content-Length and chunked responses`() {
+        val smallFetcher = CustomProviderModelFetcher(OkHttpClient(), maxResponseBytes = 32L)
+        val oversized = """{"data":[{"id":"${"a".repeat(64)}"}]}"""
+
+        server.enqueue(MockResponse().setBody(oversized))
+        val declaredError =
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { smallFetcher.fetch(server.url("/v1").toString(), null) }
+            }
+        assertTrue(declaredError.message.orEmpty().contains("exceeds 32 bytes"))
+
+        server.enqueue(MockResponse().setChunkedBody(oversized, 8))
+        val chunkedError =
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { smallFetcher.fetch(server.url("/v1").toString(), null) }
+            }
+        assertTrue(chunkedError.message.orEmpty().contains("exceeds 32 bytes"))
+    }
+
+    @Test
+    fun `fetch accepts responses matching maxResponseBytes exactly`() {
+        val exactBody = """{"data":[{"id":"exact-model"}]}"""
+        val exactLimit = exactBody.toByteArray(Charsets.UTF_8).size.toLong()
+        val exactFetcher = CustomProviderModelFetcher(OkHttpClient(), maxResponseBytes = exactLimit)
+
+        server.enqueue(MockResponse().setBody(exactBody))
+        assertEquals(listOf("exact-model"), runBlocking { exactFetcher.fetch(server.url("/v1").toString(), null) })
+
+        server.enqueue(MockResponse().setChunkedBody(exactBody, 8))
+        assertEquals(listOf("exact-model"), runBlocking { exactFetcher.fetch(server.url("/v1").toString(), null) })
+    }
+
+    @Test
+    fun `fetch cancels the in-flight HTTP call promptly when coroutine is cancelled`() {
+        val requestReceived = CountDownLatch(1)
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    requestReceived.countDown()
+                    // Never answer, but keep the socket open: shutdown() closes it at once, where a
+                    // long headers delay would keep the server thread asleep past shutdown's wait.
+                    return MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                }
+            }
+
+        var cancelled = false
+        val startNanos = System.nanoTime()
+        runBlocking {
+            // On its own thread: runBlocking's single thread is about to block on the latch below,
+            // so a plain launch would never get to send the request.
+            val job =
+                launch(Dispatchers.IO) {
+                    try {
+                        fetcher.fetch(server.url("/v1").toString(), null)
+                    } catch (e: CancellationException) {
+                        cancelled = true
+                        throw e
+                    }
+                }
+            assertTrue(requestReceived.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            job.join()
+        }
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+        assertTrue(cancelled)
+        assertTrue("Expected fast cancellation, took ${elapsedMs}ms", elapsedMs < 3_000L)
     }
 }

@@ -35,6 +35,8 @@
     <string name="stop_run">停止</string>
     <string name="thinking">考え中…</string>
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
+    <string name="chat_reconnect_stalled">ランタイムに再接続できませんでした。</string>
+    <string name="chat_reconnect_retry">再試行</string>
     <string name="chat_welcome_title">何に取り組みますか？</string>
     <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
     <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
@@ -57,12 +59,24 @@
     <string name="tool_input_label">入力</string>
     <string name="tool_output_label">出力</string>
     <string name="tool_output_truncated">…出力を省略しました</string>
-    <string name="activity_summary_commands">%1$d件のコマンドを実行しました</string>
-    <string name="activity_summary_reads">%1$d件のファイルを読み取りました</string>
-    <string name="activity_summary_edits">%1$d件のファイルを編集しました</string>
-    <string name="activity_summary_subagents">%1$d件のサブエージェントを実行しました</string>
-    <string name="activity_summary_tools">%1$d件のツールを使用しました</string>
-    <string name="activity_summary_reasoning">%1$d件の思考</string>
+    <plurals name="activity_summary_commands">
+        <item quantity="other">%1$d件のコマンドを実行しました</item>
+    </plurals>
+    <plurals name="activity_summary_reads">
+        <item quantity="other">%1$d件のファイルを読み取りました</item>
+    </plurals>
+    <plurals name="activity_summary_edits">
+        <item quantity="other">%1$d件のファイルを編集しました</item>
+    </plurals>
+    <plurals name="activity_summary_subagents">
+        <item quantity="other">%1$d件のサブエージェントを実行しました</item>
+    </plurals>
+    <plurals name="activity_summary_tools">
+        <item quantity="other">%1$d件のツールを使用しました</item>
+    </plurals>
+    <plurals name="activity_summary_reasoning">
+        <item quantity="other">%1$d件の思考</item>
+    </plurals>
     <string name="activity_summary_separator">、</string>
     <string name="activity_details_title">実行内容</string>
     <string name="activity_details_open">実行内容の詳細を表示</string>
@@ -129,6 +143,7 @@
     <string name="notification_complete_title">実行が完了しました</string>
     <string name="notification_complete_body">チャット「%1$s」が待機中です</string>
     <string name="permission_chat_confirmation">このチャットは承認待ちです。エージェントに許可する操作を選んでください:</string>
+    <string name="permission_show_all">すべて表示</string>
     <string name="permission_response_failed">エージェントがその権限の応答を適用できませんでした。</string>
     <string name="notification_error_title">実行エラー</string>
     <string name="notification_error_body">セッションが失敗しました</string>
@@ -339,7 +354,7 @@
     <string name="delete_runtime_completely_button">ランタイムを完全削除</string>
     <string name="delete_runtime_note">Linux環境、ダウンロードキャッシュ、ログ、ローカル作業領域をすべて削除します。</string>
     <string name="adb_setup_title">Android Debug Bridge (ADB)</string>
-    <string name="adb_setup_description">無線デバッグでこのデバイスに接続し、画面キャプチャ、UI自動操作、アプリインストール、インストゥルメンテーションテストを有効にします。</string>
+    <string name="adb_setup_description">ワイヤレスデバッグでこの端末に接続し、画面キャプチャ、UI自動操作、アプリのインストール、計装テストを有効にします。</string>
     <string name="adb_status_disconnected">未接続</string>
     <string name="adb_status_discovered">無線デバッグを検出（ポート %1$d）</string>
     <string name="adb_status_connected">接続済み（ポート %1$d）</string>
@@ -482,6 +497,10 @@
 
     <!-- Redesign: chat home -->
     <string name="chat_home_title">チャット</string>
+    <string name="chat_status_needs_approval">承認待ち</string>
+    <string name="chat_status_running">実行中</string>
+    <string name="chat_status_connected">接続済み</string>
+    <string name="chat_status_disconnected">未接続</string>
     <string name="chat_build_headline">OpenCodeで開発を進める</string>
     <string name="chat_build_subtitle">コードの実装、修正、レビューまで、何でも聞いてください。</string>
     <string name="chat_message_placeholder">メッセージを送る…</string>
@@ -513,7 +532,7 @@
     <string name="github_not_connected">未接続</string>
     <string name="github_connect">GitHubに接続</string>
     <string name="github_screen_title">GitHub / Git操作</string>
-    <string name="github_intro">リポジトリ、Git、プルリクエスト、Actionsワークフローの操作のためにGitHubを接続します。</string>
+    <string name="github_intro">リポジトリ、Git、プルリクエスト、Actionsワークフローを操作するためにGitHubを接続します。</string>
     <string name="github_client_id_missing">このビルドにはGitHubクライアントIDが含まれていないため、サインインを開始できません。GITHUB_CLIENT_IDを指定してビルドし直してください。</string>
     <string name="github_disconnect">GitHubの接続を解除</string>
     <string name="github_verification_code">認証コード: %1$s</string>
@@ -657,6 +676,8 @@
     <string name="language_french">Français</string>
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
+    <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UIフォントサイズ</string>
     <string name="code_font_size_row">コードフォントサイズ</string>
     <string name="section_chat_settings">チャット</string>
@@ -740,6 +761,13 @@
     <string name="mcp_command_hint">コマンド（ローカルサーバー）</string>
     <string name="mcp_url_hint">URL（リモートサーバー）</string>
     <string name="mcp_add_help">ローカルサーバーにはコマンドを、リモートサーバーにはURLを入力してください。</string>
+    <string name="mcp_edit_server">編集</string>
+    <string name="mcp_edit_title">サーバーを編集</string>
+    <string name="mcp_save_server">保存</string>
+    <string name="mcp_headers_hint">ヘッダー（1行に1つ、名前: 値）</string>
+    <string name="mcp_invalid_header">ヘッダーには名前と値が必要です（例: Authorization: Bearer abc123）。この行を確認してください: %1$s</string>
+    <string name="mcp_remove_confirm_title">%1$s を削除しますか？</string>
+    <string name="mcp_remove_confirm_body">OpenCodeの設定から削除するので、再起動しても戻りません。</string>
     <string name="mcp_settings_row">MCPサーバー</string>
 
     <!-- Server info -->
@@ -848,7 +876,6 @@
     <string name="cd_file_type">ファイル</string>
     <string name="cd_repository">リポジトリ</string>
     <string name="cd_settings_section">設定セクション</string>
-    <string name="cd_subagent_status">サブエージェント状態</string>
     <string name="cd_toggle_password">パスワード表示切替</string>
     <string name="cd_info">情報</string>
     <string name="cd_add_project">プロジェクトを追加</string>
@@ -887,6 +914,16 @@
     <string name="terminal_server_stopped">停止</string>
     <string name="cd_terminal_server_open">ポート %1$d で動いているアプリを開く</string>
     <string name="cd_terminal_server_stopped">ポート %1$d は停止しています</string>
+    <string name="cd_terminal_select">テキストを選択</string>
+    <string name="cd_terminal_select_done">テキスト選択を終了</string>
+    <string name="terminal_select_hint">コピーするテキストを選択</string>
+    <string name="cd_terminal_copy_all">出力をすべてコピー</string>
+    <string name="cd_terminal_paste">貼り付け</string>
+    <string name="terminal_line_copied">行をコピーしました</string>
+    <string name="terminal_output_copied">出力をコピーしました</string>
+    <string name="terminal_copied_last_lines">末尾の %1$d 行をコピーしました</string>
+    <string name="terminal_nothing_to_copy">コピーする出力がありません</string>
+    <string name="terminal_clipboard_empty">クリップボードは空です</string>
 
     <!-- Workspace explorer tabs -->
     <string name="tab_type_agent">エージェント</string>
@@ -913,6 +950,8 @@
     <string name="chat_error_zen_free_tier_title">OpenCodeの無料モデルはZenへのログインが必要です</string>
     <string name="chat_error_zen_free_tier_body">OpenCodeの無料モデルは、公式のデスクトップ/CLI以外ではZenにサインインしないと使えません。設定 → プロバイダでOpenCodeに接続するか、別のプロバイダを使ってください。</string>
     <string name="chat_error_zen_free_tier_action">プロバイダを開く</string>
+    <string name="chat_error_region_locked_title">このモデルはお住まいの地域では使えません</string>
+    <string name="chat_error_region_locked_body">このチャットのモデル（未選択ならランタイムの既定モデル）は、この地域では提供されていません。モデル選択で別のモデルを選ぶか、設定 → プロバイダでプロバイダに接続してください。</string>
     <string name="chat_copy_code">コードをコピー</string>
     <string name="chat_code_copied">コードをコピーしました</string>
     <string name="chat_text_shortened_for_display">表示用にテキストを短縮しました</string>
@@ -934,14 +973,20 @@
     <string name="side_panel_files_desc">ファイルエクスプローラー</string>
     <string name="action_copy">コピー</string>
     <string name="action_copy_markdown">Markdownとしてコピー</string>
+    <string name="action_copied">コピーしました</string>
+    <string name="tool_copy_block">%1$sをコピー</string>
     <string name="action_edit_message">編集して再送信</string>
+    <string name="action_fork_session">ここからセッションを分岐</string>
     <string name="attach_file">ファイル</string>
     <string name="attach_camera">カメラ</string>
     <string name="attach_gallery">ギャラリー</string>
     <string name="attachment_load_failed">ファイルを添付できませんでした</string>
     <string name="error_video_not_supported">動画ファイルはそのまま送信できません。動画を外して画像を添付してください。</string>
     <string name="attachment_binary_not_readable">モデルはこれらのバイナリファイルを読めないため、添付されませんでした: %1$s</string>
-    <string name="status_queued">キュー済み</string>
+    <string name="queued_messages_header">送信待ち (%1$d)</string>
+    <string name="queued_messages_more">他 %1$d 件</string>
+    <string name="queued_message_attachment_fallback">(添付ファイル)</string>
+    <string name="cd_cancel_queued_message">送信待ちを取り消す</string>
 
     <!-- Resume command -->
 
@@ -1286,12 +1331,17 @@
     <string name="guest_browser_back">戻る</string>
     <string name="guest_browser_forward">進む</string>
     <string name="guest_browser_reload">再読み込み</string>
-    <string name="guest_browser_handoff_title">あなたが操作中です</string>
+    <string name="guest_browser_handoff_title">手動操作中です</string>
     <string name="guest_browser_handoff_body">エージェントにはできない手順（サインインなど）をここで済ませてから、ブラウザをエージェントに戻してください。</string>
     <string name="guest_browser_handoff_done">エージェントに戻す</string>
     <string name="guest_browser_handoff_cancel">キャンセル</string>
     <string name="guest_browser_agent_control_title">エージェントにゲストブラウザの操作を許可</string>
     <string name="guest_browser_agent_control_subtitle">アプリ内のエージェントがブラウザを操作してクリックや入力を行えるようにします。作業を任せるとき以外はオフにしてください。</string>
+    <string name="android_device_control_title">エージェントにAndroid端末の操作を許可（MCP）</string>
+    <string name="android_device_control_subtitle">組み込みの and-code-android MCP サーバーを有効にし、端末情報・クリップボード・アプリ起動・Accessibilityによる画面操作・通知・ワイヤレスADB開発ツールを許可します。既定はオフです。</string>
+    <string name="android_accessibility_service_label">AndCode エージェント画面操作</string>
+    <string name="android_accessibility_service_description">AndCode の設定で Android 端末操作を有効にしているときに、and-code-android MCP サーバーから画面構造の取得やタップ・スワイプ・文字入力を行うための任意サービスです。</string>
+    <string name="android_notification_listener_label">AndCode エージェント通知アクセス</string>
     <string name="guest_browser_webview_unavailable">この端末の WebView を読み込めないため、ゲストブラウザを開けません。Android System WebView を更新するか、有効にし直すと解決する場合があります。</string>
     <string name="chat_preview_expand">ゲストブラウザで開く</string>
     <string name="chat_preview_close">プレビューを閉じる</string>
@@ -1375,10 +1425,11 @@
     </plurals>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>
-    <string name="guest_browser_control_user">あなたが操作中</string>
+    <string name="guest_browser_control_user">手動操作中</string>
     <string name="guest_browser_control_agent_active">AIが操作中</string>
     <string name="guest_browser_control_shared_idle">AIと共有中（待機中）</string>
     <string name="guest_browser_control_take_over">操作を引き継ぐ</string>
+    <string name="guest_browser_take_control">自分で操作する</string>
     <string name="guest_browser_control_manual_only">手動操作のみ</string>
     <string name="guest_browser_control_enable_agent">AI操作を許可</string>
     <string name="rate_limit_ring_cd_percent">利用上限 %1$d%%</string>
@@ -1394,7 +1445,7 @@
         <item quantity="other">%2$d 件中 %1$d 件のチャットを検索済み</item>
     </plurals>
     <string name="drawer_search_messages">メッセージから「%1$s」を検索</string>
-    <string name="message_search_empty_body">あなたとエージェントが書いた内容から、すべてのエージェントのチャットを対象に単語を探します（タイトルだけではありません）。</string>
+    <string name="message_search_empty_body">自分とエージェントのメッセージから、すべてのエージェントのチャットを横断して検索します（タイトルだけではありません）。</string>
     <string name="message_search_empty_title">すべてのチャットを検索</string>
     <string name="message_search_hint">すべてのチャットを検索</string>
     <string name="message_search_include_archived">アーカイブ済みを含める</string>
@@ -1444,6 +1495,91 @@
     <string name="archive_restore_failed">復元できませんでした (%1$d): %2$s</string>
     <string name="archive_delete_failed">削除できませんでした (%1$d): %2$s</string>
     <string name="archive_reason_unsupported">このエージェントまたはサーバーのバージョンでは実行できません</string>
+    <string name="codex_subagent_unnamed">サブエージェント</string>
+    <string name="codex_subagent_state_started">開始</string>
+    <string name="codex_subagent_state_finished">完了</string>
+    <string name="codex_subagent_state_failed">失敗</string>
+    <string name="codex_subagent_open_chat">チャットを開く</string>
+    <string name="codex_subagent_readonly_notice">サブエージェントの履歴は読み取り専用です</string>
+    <string name="codex_collab_spawn">サブエージェントを起動</string>
+    <string name="codex_collab_send_input">入力を送信</string>
+    <string name="codex_collab_send_message">メッセージを送信</string>
+    <string name="codex_collab_followup_task">タスクを続行</string>
+    <string name="codex_collab_resume">サブエージェントを再開</string>
+    <string name="codex_collab_wait">サブエージェントを待機</string>
+    <string name="codex_collab_close">サブエージェントを終了</string>
+    <string name="codex_collab_interrupt">サブエージェントを中断</string>
+    <string name="codex_collab_list">サブエージェント一覧</string>
+    <string name="codex_collab_action_fallback">サブエージェント操作</string>
+    <string name="android_accessibility_settings_row">Android ユーザー補助設定（画面操作）</string>
+    <string name="android_notification_access_settings_row">Android 通知アクセス設定</string>
+    <string name="android_control_status_granted">許可済み</string>
+    <string name="android_control_status_not_granted">未許可</string>
+    <string name="android_control_status_connected">接続済み</string>
+    <string name="android_control_status_disconnected">未接続</string>
+    <string name="android_adb_settings_row">ワイヤレスデバッグ（ADB）</string>
+    <string name="android_control_setup_title">Android 端末操作のセットアップ</string>
+    <string name="android_control_setup_description">Android の仕様上、権限はアプリから自動では付与できません。項目をタップすると該当の設定画面が開きます。許可すると、エージェントが画面操作・通知（Android 11 以降はワイヤレスADBも）を利用できるようになります。設定からいつでも変更できます。</string>
+    <string name="android_control_setup_close">閉じる</string>
+    <string name="mcp_opt_in_enable">オンにする</string>
+    <string name="mcp_opt_in_keep_off">オフのまま</string>
+    <string name="mcp_opt_in_android_title">Android 端末操作 MCP を有効にしますか？</string>
+    <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
+    <string name="android_apk_install_title">APKのインストールを許可</string>
+    <string name="android_apk_install_subtitle">ワイヤレスデバッグ経由でエージェントがこの端末にAPKをインストールできるようにします。この方法では Android の確認画面が出ないため、必要なときだけオンにしてください。既定はオフです。</string>
+    <string name="interrupted_run_title">実行が中断されました</string>
+    <string name="interrupted_run_body">実行中に Android が AndCode を閉じたため、実行が止まりました。会話は保存されています。そのチャットで「続けて」と送ると、最後に保存された所から再開できます。</string>
+    <string name="interrupted_run_reason_low_memory">理由: 端末のメモリが不足していました。</string>
+    <string name="interrupted_run_reason_killed">理由: リソースを空けるために Android がアプリを停止しました。</string>
+    <string name="interrupted_run_reason_crash">理由: アプリがクラッシュしました。</string>
+    <string name="interrupted_run_reason_not_responding">理由: アプリが応答しなくなりました。</string>
+    <string name="interrupted_run_tip">防ぐには、長い実行の間は AndCode を画面に表示しておいてください（画面分割でも大丈夫です）。特に他のアプリをインストールするときは注意し、電池の最適化や「スリープ中のアプリ」の対象から外してください。</string>
+    <string name="interrupted_run_ok">OK</string>
+    <string name="claude_import_terminal_sessions_title">ターミナルセッションのインポート</string>
+    <string name="claude_import_terminal_sessions_subtitle">ターミナルで開始した Claude Code チャットをドロワーからインポートできるようにします</string>
+    <string name="drawer_import_from_terminal">ターミナルからインポート</string>
+    <string name="drawer_import_terminal_sessions_none">インポートできる新しいターミナルセッションはありません</string>
+    <string name="drawer_import_terminal_sessions_project_count">%2$s に %1$d 件</string>
+    <string name="drawer_import_terminal_sessions_switch">切り替え</string>
+    <plurals name="drawer_imported_terminal_sessions">
+        <item quantity="other">%1$d 件のチャットをインポートしました: %2$s</item>
+    </plurals>
+    <string name="subagent_default_type">サブエージェント</string>
+    <string name="subagent_running_tool">%1$s を実行中</string>
+    <string name="subagent_running_tool_detail">%1$s を実行中 · %2$s</string>
+    <string name="subagent_tools_with_last">%1$s · 直近: %2$s</string>
+    <string name="subagent_working">作業中…</string>
+    <plurals name="subagent_tools_count">
+        <item quantity="other">ツール %1$d 件</item>
+    </plurals>
+    <string name="install_details_show">詳細を表示</string>
+    <string name="install_details_hide">詳細を非表示</string>
+    <string name="install_details_package">パッケージ %1$d / %2$d</string>
+    <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
+    <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
+    <string name="install_details_no_log">ログ出力はまだありません</string>
+    <string name="file_actions">ファイルの操作</string>
+    <string name="file_action_share">共有</string>
+    <string name="file_action_save">端末に保存</string>
+    <string name="file_delete_title">%1$sを削除しますか？</string>
+    <string name="file_delete_message">ファイルはこのフォルダから削除されます。元に戻せません。</string>
+    <string name="file_saved">ファイルを保存しました</string>
+    <string name="file_save_failed">ファイルを保存できませんでした</string>
+    <string name="file_share_failed">ファイルを共有できませんでした</string>
+    <string name="file_unavailable">このファイルは共有も保存もできません</string>
+    <string name="agent_remove_button">%1$sを削除</string>
+    <string name="agent_removing">%1$sを削除しています…</string>
+    <string name="agent_remove_title">%1$sを削除しますか？</string>
+    <string name="agent_remove_message_keeps_sign_in">%1$sをこの端末から削除します。サインインとチャットは残るので、もう一度インストールすると続きから使えます。</string>
+    <string name="agent_remove_message_antigravity">AntigravityとそのLinux環境をこの端末から削除します。サインインも削除されます。ワークスペースのファイルは残ります。</string>
+    <string name="agent_remove_confirm">削除</string>
+    <string name="agent_remove_failed">削除できませんでした：%1$s</string>
+    <string name="diagnostics_section_device">デバイス</string>
+    <string name="diagnostics_model">機種</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">診断情報を共有</string>
+    <string name="diagnostics_share_subject">AndCode の診断情報</string>
+
     <string name="codex_hooks_title">Codex フック</string>
     <string name="codex_hooks_review_hint">このプロジェクトのターミナルで %1$s を実行し、%2$s でフックの確認や信頼状態の変更を行ってください。</string>
     <string name="codex_hooks_unavailable">この Codex ランタイムはフックの一覧表示に対応していません。</string>

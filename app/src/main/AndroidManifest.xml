@@ -22,6 +22,7 @@
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -47,12 +48,20 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!--
         `requestLegacyExternalStorage` covers Android 10, the one release where
         READ_EXTERNAL_STORAGE alone stopped giving plain path access to shared storage and
         MANAGE_EXTERNAL_STORAGE did not exist yet. It is ignored from Android 11 on.
+
+        `usesCleartextTraffic="false"` is the accurate declaration: cleartext is granted per host
+        by network_security_config.xml, which takes precedence over this attribute from API 24 on,
+        and OpenCodeUrl.isTrustedCleartextHost() gates it in app code.
     -->
     <application
         android:largeHeap="true"
@@ -67,6 +76,7 @@
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.AndCode"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
         tools:targetApi="34">
 
         <!--
@@ -156,6 +166,29 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service
+            android:name=".feature.androidcontrol.AndCodeAccessibilityService"
+            android:exported="true"
+            android:label="@string/android_accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/andcode_accessibility_service" />
+        </service>
+
+        <service
+            android:name=".feature.androidcontrol.AndCodeNotificationListenerService"
+            android:exported="true"
+            android:label="@string/android_notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".core.notification.PermissionActionReceiver"
             android:exported="false">
@@ -186,9 +219,15 @@
             </intent-filter>
         </receiver>
 
+        <!--
+            App widget providers must stay exported so the system can deliver APPWIDGET_UPDATE.
+            BIND_APPWIDGET limits those broadcasts to the system widget service and widget hosts,
+            which are the only senders that may update the widget.
+        -->
         <receiver
             android:name=".feature.widget.QuickInputWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:permission="android.permission.BIND_APPWIDGET">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -203,6 +242,17 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Shares copies of workspace files from the Files view; see WorkspaceFileExport. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <provider
             android:name="androidx.startup.InitializationProvider"

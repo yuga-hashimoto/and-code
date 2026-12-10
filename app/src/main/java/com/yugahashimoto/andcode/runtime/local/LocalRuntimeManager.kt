@@ -141,33 +141,36 @@ class LocalRuntimeManager(
         }
 
     suspend fun ensureRunning(): Result<LocalRuntimeStatus.Ready> =
-        operationMutex.withLock {
-            // A prior update/rollback can be interrupted (app killed mid-swap) in a way recovery
-            // itself cannot repair - e.g. the expected binary for either version is simply gone.
-            // Every other recovery caller in this class wraps the attempt; left bare here, that
-            // exception used to escape ensureRunning() uncaught and crash the app on every
-            // subsequent start of the local runtime.
-            runCatching { updateEngine?.recover() }
-            val metadata =
-                readMetadata()
-                    ?: return@withLock Result.failure(IllegalStateException("Local runtime is not installed"))
-            val bundledVersion = installer?.bundledOpenCodeVersion()
-            if (updateEngine != null &&
-                bundledVersion != null &&
-                compareRuntimeVersions(metadata.version, bundledVersion) < 0
-            ) {
-                return@withLock updateToLatestLocked()
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                // A prior update/rollback can be interrupted (app killed mid-swap) in a way recovery
+                // itself cannot repair - e.g. the expected binary for either version is simply gone.
+                // Every other recovery caller in this class wraps the attempt; left bare here, that
+                // exception used to escape ensureRunning() uncaught and crash the app on every
+                // subsequent start of the local runtime.
+                runCatching { updateEngine?.recover() }
+                val metadata =
+                    readMetadata()
+                        ?: return@withLock Result.failure(IllegalStateException("Local runtime is not installed"))
+                val bundledVersion = installer?.bundledOpenCodeVersion()
+                if (updateEngine != null &&
+                    bundledVersion != null &&
+                    compareRuntimeVersions(metadata.version, bundledVersion) < 0
+                ) {
+                    val updated = updateToLatestLocked()
+                    if (updated.isSuccess) return@withLock updated
+                }
+                // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
+                // live process that missed a probe is busy, and stopping it here would end whatever it
+                // was busy with.
+                if (portProbe(metadata.port) || processAlive()) {
+                    return@withLock Result.success(
+                        LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
+                    )
+                }
+                processLauncher?.stop()
+                startLocked()
             }
-            // Same reasoning as computeStatus(): only restart a server that is genuinely gone. A
-            // live process that missed a probe is busy, and stopping it here would end whatever it
-            // was busy with.
-            if (portProbe(metadata.port) || processAlive()) {
-                return@withLock Result.success(
-                    LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
-                )
-            }
-            withContext(Dispatchers.IO) { processLauncher?.stop() }
-            startLocked()
         }
 
     suspend fun stop(): Result<LocalRuntimeStatus.Stopped> =
@@ -181,6 +184,23 @@ class LocalRuntimeManager(
                     LocalRuntimeStatus.Broken(
                         error.message ?: messages.stopFailed,
                     )
+            }
+        }
+
+    suspend fun restart(): Result<LocalRuntimeStatus.Ready> =
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                runCatching {
+                    stopForOperation()
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    mutableState.value =
+                        LocalRuntimeStatus.Broken(
+                            error.message ?: messages.stopFailed,
+                        )
+                    return@withLock Result.failure(error)
+                }
+                startLocked()
             }
         }
 
@@ -214,15 +234,12 @@ class LocalRuntimeManager(
                 installer
                     ?: return@withLock Result.failure(IllegalStateException("Local runtime installer is not configured"))
             runCatching {
+                val options = reinstallInstallOptions(previousMetadata)
                 val installed =
                     configuredInstaller.install(
-                        agents =
-                            previousMetadata?.components
-                                ?.mapNotNull(LocalAgent::fromId)
-                                ?.toSet()
-                                ?.takeIf(Set<LocalAgent>::isNotEmpty)
-                                ?: setOf(LocalAgent.OPEN_CODE),
-                        installFullDevelopmentTools = previousMetadata?.fullDevelopmentToolsInstalled == true,
+                        agents = options.agents,
+                        installFullDevelopmentTools = options.installFullDevelopmentTools,
+                        installFullDebianDevelopmentTools = options.installFullDebianDevelopmentTools,
                     ) { progress, step, agent ->
                         mutableState.value = LocalRuntimeStatus.Installing(progress, step, agent)
                     }
@@ -570,6 +587,7 @@ class LocalRuntimeManager(
                     ?: error("Local runtime is not installed")
             startInstalled(installed)
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             mutableState.value =
                 LocalRuntimeStatus.Broken(
                     error.message ?: messages.startFailed,
@@ -670,3 +688,21 @@ class LocalRuntimeManager(
             }.getOrDefault(false)
     }
 }
+
+internal data class ReinstallInstallOptions(
+    val agents: Set<LocalAgent>,
+    val installFullDevelopmentTools: Boolean,
+    val installFullDebianDevelopmentTools: Boolean,
+)
+
+internal fun reinstallInstallOptions(previousMetadata: LocalRuntimeMetadata?): ReinstallInstallOptions =
+    ReinstallInstallOptions(
+        agents =
+            previousMetadata?.components
+                ?.mapNotNull(LocalAgent::fromId)
+                ?.toSet()
+                ?.takeIf(Set<LocalAgent>::isNotEmpty)
+                ?: setOf(LocalAgent.OPEN_CODE),
+        installFullDevelopmentTools = previousMetadata?.fullDevelopmentToolsInstalled == true,
+        installFullDebianDevelopmentTools = previousMetadata?.fullDebianDevelopmentToolsInstalled == true,
+    )

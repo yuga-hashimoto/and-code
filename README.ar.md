@@ -17,7 +17,7 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
 
 > [!IMPORTANT]
 > AndCode واجهة رسومية مستقلة تعطي الأولوية للعمل المحلي، وتقوم بتثبيت أو تشغيل أدوات سطر أوامر خارجية مدعومة على جهاز Android الخاص بالمستخدم. لا يوفّر AndCode خدمات الذكاء الاصطناعي الأساسية أو الاشتراكات أو الوصول إلى النماذج أو حقوق الحساب، ولا يعيد بيعها. تتولى واجهة CLI الرسمية المعنية أو المزوّد الذي يضبطه المستخدم مسؤولية المصادقة والوصول إلى النماذج والاستدلال والتواصل مع المزوّدين. AndCode غير مرتبط بـ OpenCode أو Anthropic أو Google أو OpenAI، ولا يحظى بتأييدها أو رعايتها أو دعمها الرسمي. راجع [الشؤون القانونية والبرامج الخارجية](#الشؤون-القانونية-والبرامج-الخارجية) أدناه.
@@ -25,6 +25,10 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 <div align="center">
 
 ### لقطات الشاشة
+
+<p align="center">
+  <img src="screenshots/demo.gif" width="240" alt="عرض AndCode: التنقل، اختيار النموذج، محادثة المستودع، توليد الصور، والمهام المجدولة">
+</p>
 
 <table>
   <tr>
@@ -61,6 +65,7 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 - [الاتصال بـ OpenCode Desktop](#الاتصال-بـ-opencode-desktop)
 - [البناء من المصدر](#البناء-من-المصدر)
 - [التوثيق](#التوثيق)
+- [الاختبار](#الاختبار)
 - [المساهمة](#المساهمة)
 - [الشؤون القانونية والبرامج الخارجية](#الشؤون-القانونية-والبرامج-الخارجية)
 - [الترخيص](#الترخيص)
@@ -205,7 +210,7 @@ npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.13 (Debian Bookworm rootfs)
+- Google Antigravity CLI 1.5.27 (Debian Bookworm rootfs)
 - المعماريات: arm64-v8a، x86_64
 
 ## التسليم (تبديل بيئة التشغيل أثناء المحادثة)
@@ -259,6 +264,10 @@ adb install -r app/build/outputs/apk/github/debug/app-github-debug.apk
 - [دليل الإصدارات](docs/RELEASE.md)
 - [دليل الترجمة](docs/TRANSLATION.md)
 - [مصفوفة التحقق من الأجهزة](docs/device-matrix.md)
+
+## الاختبار
+
+يُختبر هذا المشروع باستخدام BrowserStack.
 
 ## المساهمة
 

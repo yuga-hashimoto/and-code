@@ -6,7 +6,11 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 internal enum class LocalRuntimeServiceCommand {
     InstallAndStart,
@@ -277,13 +282,16 @@ internal suspend fun runIdleStopSequence(
     markInProgress: (Boolean) -> Unit,
     stop: suspend () -> Unit,
     onStopped: () -> Unit,
+    shouldFinalizeStop: () -> Boolean = { true },
 ) {
     markInProgress(true)
     try {
         stop()
     } finally {
         markInProgress(false)
-        onStopped()
+        if (shouldFinalizeStop()) {
+            onStopped()
+        }
     }
 }
 
@@ -292,8 +300,12 @@ class LocalRuntimeService : Service() {
     private var operation: Job? = null
     private var watchdogJob: Job? = null
     private var exitMonitorJob: Job? = null
+    private val commandGeneration = AtomicLong(0L)
+    private val commandLock = Any()
 
     @Volatile private var autoRestartEnabled = false
+
+    @Volatile private var watchdogStopping = false
     private lateinit var app: AndCodeApplication
     private lateinit var manager: LocalRuntimeManager
     private lateinit var runtimeWork: RuntimeWorkTracker
@@ -301,6 +313,7 @@ class LocalRuntimeService : Service() {
     private val backoff = RestartBackoff()
     private var inForeground = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var shuttingDown = false
 
     /**
@@ -379,6 +392,7 @@ class LocalRuntimeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        recordIncomingCommand(command)
         when (command) {
             LocalRuntimeServiceCommand.InstallAndStart -> {
                 autoRestartEnabled = true
@@ -398,7 +412,7 @@ class LocalRuntimeService : Service() {
             }
             LocalRuntimeServiceCommand.Start -> {
                 autoRestartEnabled = true
-                launchOperation { manager.start() }
+                launchOperation { manager.ensureRunning() }
             }
             LocalRuntimeServiceCommand.Reinstall -> {
                 autoRestartEnabled = true
@@ -435,8 +449,7 @@ class LocalRuntimeService : Service() {
             LocalRuntimeServiceCommand.Restart -> {
                 autoRestartEnabled = true
                 launchOperation {
-                    manager.stop()
-                    manager.start()
+                    manager.restart()
                 }
             }
             LocalRuntimeServiceCommand.Restore -> {
@@ -448,6 +461,22 @@ class LocalRuntimeService : Service() {
             LocalRuntimeServiceCommand.Ignore -> Unit
         }
         return START_STICKY
+    }
+
+    private fun recordIncomingCommand(command: LocalRuntimeServiceCommand) {
+        if (command == LocalRuntimeServiceCommand.Ignore) return
+        synchronized(commandLock) {
+            commandGeneration.incrementAndGet()
+            val startsRuntime = clearsUserStoppedFlag(command) || command == LocalRuntimeServiceCommand.Restore
+            if (startsRuntime) {
+                autoRestartEnabled = true
+                if (watchdogJob?.isActive != true || watchdogStopping) {
+                    startWatchdogLocked()
+                }
+            } else if (command == LocalRuntimeServiceCommand.Stop || command == LocalRuntimeServiceCommand.Delete) {
+                autoRestartEnabled = false
+            }
+        }
     }
 
     /**
@@ -499,6 +528,11 @@ class LocalRuntimeService : Service() {
     }
 
     private fun startWatchdog() {
+        synchronized(commandLock) { startWatchdogLocked() }
+    }
+
+    private fun startWatchdogLocked() {
+        watchdogStopping = false
         watchdogJob?.cancel()
         watchdogJob =
             scope.launch(Dispatchers.IO) {
@@ -539,6 +573,7 @@ class LocalRuntimeService : Service() {
         status: LocalRuntimeStatus,
         hasActiveWork: Boolean,
     ): Boolean {
+        val observedGeneration = commandGeneration.get()
         val appInForeground = appForeground.foreground.value
         val adbConnected = app.adbConnectionManager.state.value is AdbConnectionState.Connected
         val idleNow = status is LocalRuntimeStatus.Ready && !hasActiveWork && !appInForeground && !adbConnected
@@ -548,7 +583,17 @@ class LocalRuntimeService : Service() {
         if (!shouldStopIdleRuntime(status, hasActiveWork, appInForeground, adbConnected, idleForMillis, IDLE_STOP_TIMEOUT_MILLIS)) {
             return false
         }
-        autoRestartEnabled = false
+        val shouldStop =
+            synchronized(commandLock) {
+                if (commandGeneration.get() != observedGeneration) {
+                    false
+                } else {
+                    autoRestartEnabled = false
+                    watchdogStopping = true
+                    true
+                }
+            }
+        if (!shouldStop) return false
         // Deliberately not launchOperation: this is the watchdog's own decision, not a user or
         // notification action, so it must not cancel anything already tracked in `operation`. The
         // set/clear pair for setIdleStopInProgress is extracted into runIdleStopSequence precisely so
@@ -566,8 +611,19 @@ class LocalRuntimeService : Service() {
                     markInProgress = app::setIdleStopInProgress,
                     stop = manager::stop,
                     onStopped = {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        Handler(Looper.getMainLooper()).post {
+                            synchronized(commandLock) {
+                                if (!autoRestartEnabled && commandGeneration.get() == observedGeneration) {
+                                    stopForeground(STOP_FOREGROUND_REMOVE)
+                                    stopSelf()
+                                }
+                            }
+                        }
+                    },
+                    shouldFinalizeStop = {
+                        synchronized(commandLock) {
+                            !autoRestartEnabled && commandGeneration.get() == observedGeneration
+                        }
                     },
                 )
             }
@@ -589,7 +645,7 @@ class LocalRuntimeService : Service() {
         hasActiveWork: Boolean,
     ) {
         if (shuttingDown || !localRuntimeNeedsWakeLock(status, hasActiveWork)) {
-            releaseWakeLock()
+            releaseLocks()
             return
         }
         val lock =
@@ -599,14 +655,47 @@ class LocalRuntimeService : Service() {
                 ?.also { wakeLock = it }
         runCatching { lock?.acquire(WAKELOCK_TIMEOUT_MILLIS) }
             .onFailure { error -> Log.w(TAG, "Could not hold the CPU awake", error) }
+        // The CPU staying awake is not enough on Wi-Fi: the radio still dozes through a long
+        // silence (a tool call running for minutes, a model thinking), the access point drops
+        // the association, and every provider stream the guest holds is reset at once - the
+        // "Connection lost while reading the response: ECONNRESET" turn failures that hit
+        // several sessions in the same second. Holding the Wi-Fi lock for exactly the runs the
+        // CPU lock covers keeps the association (and with it the NAT mapping) alive through
+        // those silences. This lock lives only here, unlike the sessions CPU lock the
+        // application scope also holds: with no foreground service there is no Wi-Fi lock, and
+        // the dropped-turn resume in RuntimeActivityRepository is the safety net for that case.
+        // FULL_LOW_LATENCY (API 29+) keeps latency low at higher power; below it the older
+        // FULL_HIGH_PERF is the closest equivalent the platform offers. A Wi-Fi lock has no
+        // timed acquire, so it is held until the same edges that drop the CPU lock drop it.
+        val lockType =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+        val wifi =
+            wifiLock ?: getSystemService(WifiManager::class.java)
+                ?.createWifiLock(lockType, WIFI_LOCK_TAG)
+                ?.apply { setReferenceCounted(false) }
+                ?.also { wifiLock = it }
+        runCatching { wifi?.acquire() }
+            .onFailure { error -> Log.w(TAG, "Could not hold Wi-Fi awake", error) }
     }
 
     @Synchronized
-    private fun releaseWakeLock() {
-        val lock = wakeLock ?: return
-        if (!lock.isHeld) return
-        runCatching { lock.release() }
-            .onFailure { error -> Log.w(TAG, "Could not let the CPU sleep", error) }
+    private fun releaseLocks() {
+        wakeLock?.let { lock ->
+            if (lock.isHeld) {
+                runCatching { lock.release() }
+                    .onFailure { error -> Log.w(TAG, "Could not let the CPU sleep", error) }
+            }
+        }
+        wifiLock?.let { lock ->
+            if (lock.isHeld) {
+                runCatching { lock.release() }
+                    .onFailure { error -> Log.w(TAG, "Could not release the Wi-Fi lock", error) }
+            }
+        }
     }
 
     /**
@@ -620,7 +709,7 @@ class LocalRuntimeService : Service() {
     @Synchronized
     private fun shutDownWakeLock() {
         shuttingDown = true
-        releaseWakeLock()
+        releaseLocks()
     }
 
     private fun notification(status: LocalRuntimeStatus): android.app.Notification {
@@ -723,6 +812,7 @@ class LocalRuntimeService : Service() {
         private const val CHANNEL_ID = "local_opencode_runtime"
         private const val NOTIFICATION_ID = 4107
         private const val WAKELOCK_TAG = "opencode:runtime"
+        private const val WIFI_LOCK_TAG = "opencode:runtime-wifi"
         private const val WAKELOCK_TIMEOUT_MILLIS = 10 * 60 * 1000L
         private const val RUNTIME_OPERATION_LEASE_TAG = "runtime-op"
         const val ACTION_INSTALL_AND_START = "com.yugahashimoto.andcode.local.INSTALL_AND_START"
@@ -753,12 +843,13 @@ class LocalRuntimeService : Service() {
             action: String,
             agents: Set<LocalAgent> = emptySet(),
             installFullDevelopmentTools: Boolean = false,
-        ) {
+        ): Boolean {
             val intent = Intent(context, LocalRuntimeService::class.java).setAction(action)
             if (agents.isNotEmpty()) intent.putExtra(EXTRA_AGENTS, agents.map(LocalAgent::id).toTypedArray())
             if (installFullDevelopmentTools) intent.putExtra(EXTRA_FULL_DEVELOPMENT_TOOLS, true)
-            runCatching { ContextCompat.startForegroundService(context, intent) }
+            return runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { error -> Log.w(TAG, "Foreground start refused for $action", error) }
+                .isSuccess
         }
     }
 }
@@ -772,26 +863,46 @@ class LocalRuntimeServiceController(private val context: Context) {
     fun installAndStart(
         agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
         installFullDevelopmentTools: Boolean = false,
-    ) = LocalRuntimeService.send(
-        context,
-        LocalRuntimeService.ACTION_INSTALL_AND_START,
-        agents,
-        installFullDevelopmentTools,
-    )
+    ) {
+        LocalRuntimeService.send(
+            context,
+            LocalRuntimeService.ACTION_INSTALL_AND_START,
+            agents,
+            installFullDevelopmentTools,
+        )
+    }
 
-    fun installFullDevelopmentTools() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS)
+    fun installFullDevelopmentTools() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS)
+    }
 
-    fun start() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_START)
+    fun tryStart(): Boolean = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_START)
 
-    fun stop() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_STOP)
+    fun start() {
+        tryStart()
+    }
 
-    fun restart() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_RESTART)
+    fun stop() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_STOP)
+    }
 
-    fun reinstall() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_REINSTALL)
+    fun restart() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_RESTART)
+    }
 
-    fun update() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_UPDATE)
+    fun reinstall() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_REINSTALL)
+    }
 
-    fun rollback() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_ROLLBACK)
+    fun update() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_UPDATE)
+    }
 
-    fun delete() = LocalRuntimeService.send(context, LocalRuntimeService.ACTION_DELETE)
+    fun rollback() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_ROLLBACK)
+    }
+
+    fun delete() {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_DELETE)
+    }
 }

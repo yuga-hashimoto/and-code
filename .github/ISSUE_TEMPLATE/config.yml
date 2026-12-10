@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions, Ideas & Show and Tell
+    url: https://github.com/yuga-hashimoto/and-code/discussions
+    about: Ask questions, share your Android coding workflows, or report device compatibility in GitHub Discussions.

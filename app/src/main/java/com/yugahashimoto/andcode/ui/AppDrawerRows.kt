@@ -36,10 +36,12 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -379,6 +381,8 @@ internal fun DrawerChatRow(
     status: SessionStatus = SessionStatus.IDLE,
     hasAttention: Boolean = false,
     isActive: Boolean = false,
+    /** The chat the user is looking at right now; its row is tinted to anchor the drawer. */
+    isCurrent: Boolean = false,
     hasUnread: Boolean = false,
     isSelected: Boolean = false,
     selectionMode: Boolean = false,
@@ -405,7 +409,7 @@ internal fun DrawerChatRow(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 1.dp),
             shape = RoundedCornerShape(12.dp),
-            color = if (isActive || isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+            color = if (isCurrent || isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Row(
@@ -626,6 +630,7 @@ internal fun DrawerChatRows(
     menuActions: (DrawerRecentSession) -> DrawerChatMenuActions,
     onOpenSession: (DrawerRecentSession) -> Unit,
     onToggleSelection: (String) -> Unit,
+    currentSessionId: String? = null,
 ) {
     Column {
         sessions.forEach { session ->
@@ -636,6 +641,7 @@ internal fun DrawerChatRows(
                     status = session.status,
                     hasAttention = session.hasAttention,
                     isActive = session.isActive,
+                    isCurrent = session.id == currentSessionId,
                     hasUnread = session.hasUnread,
                     isSelected = session.id in selectedSessionIds,
                     selectionMode = selectionMode,
@@ -793,6 +799,49 @@ internal fun InboxRow(
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Explicit action shown only when the user opts into importing Claude Code terminal sessions.
+ *
+ * Keeps transcript scanning strictly on-demand rather than running automatically on every drawer
+ * refresh.
+ */
+@Composable
+internal fun ImportFromTerminalRow(
+    importing: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.sm)
+                .clip(AppShapes.md)
+                .clickable(enabled = !importing, onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = 10.dp)
+                .testTag("drawer-import-terminal"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Icon(
+            Icons.Default.Terminal,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.drawer_import_from_terminal),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (importing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+            )
         }
     }
 }

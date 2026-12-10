@@ -53,6 +53,7 @@ data class CodexUiState(
     val signedIn: Boolean = false,
     val install: CodexInstallStatus = CodexInstallStatus.Idle,
     val lastUpdate: CodexUpdateResult? = null,
+    val removal: AgentRemoval = AgentRemoval(),
 ) {
     val ready: Boolean get() = installed && signedIn
 }
@@ -191,6 +192,30 @@ class CodexController(
         }
     }
 
+    /**
+     * Removes Codex from the device (#602): the app-server is stopped, the binaries deleted and the
+     * agent dropped from the record, so a later install of another agent does not bring it back. The
+     * sign-in in `/root/.codex` is kept.
+     */
+    fun uninstall() {
+        val current = mutableState.value
+        if (current.install is CodexInstallStatus.Installing || current.removal.removing) return
+        mutableState.update { it.copy(removal = AgentRemoval(removing = true)) }
+        scope.launch {
+            runtimeWork.withLease(UNINSTALL_LEASE_TAG) {
+                runCatching { runtime.uninstall { installer.removeAgent(LocalAgent.CODEX) } }
+                    .onSuccess {
+                        mutableState.update { it.copy(install = CodexInstallStatus.Idle, lastUpdate = null, removal = AgentRemoval()) }
+                    }
+                    .onFailure { error ->
+                        mutableState.update { it.copy(removal = AgentRemoval(error = error.removalMessage("Could not remove Codex"))) }
+                    }
+                // Reconnecting is what marks the target unavailable, which hides Codex as a chat destination.
+                runCatching { rehydrate(checkSignIn = false) }
+            }
+        }
+    }
+
     fun signOut() {
         scope.launch {
             runtime.logout()
@@ -201,5 +226,6 @@ class CodexController(
     private companion object {
         const val INSTALL_LEASE_TAG = "codex-install"
         const val UPDATE_LEASE_TAG = "codex-update"
+        const val UNINSTALL_LEASE_TAG = "codex-uninstall"
     }
 }

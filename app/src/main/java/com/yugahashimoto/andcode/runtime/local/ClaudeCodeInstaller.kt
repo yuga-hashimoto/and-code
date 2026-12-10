@@ -226,17 +226,24 @@ object ClaudeCodeInstaller {
                 parentFile?.mkdirs()
                 delete()
             }
-        onStep(Step.DOWNLOADING_PACKAGE)
-        val exitCode = runInRootfs(INSTALL_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
-        onStep(Step.VERIFYING)
-        if (exitCode != 0) {
-            collectDiagnostics(INSTALL_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+        InstallDetailsTracker.showLog(log)
+        // Cleared on the way out, success or not: otherwise the next install's details panel
+        // (another agent's update, say) keeps showing this log until its own first step.
+        try {
+            onStep(Step.DOWNLOADING_PACKAGE)
+            val exitCode = runInRootfs(INSTALL_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            onStep(Step.VERIFYING)
+            if (exitCode != 0) {
+                collectDiagnostics(INSTALL_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            }
+            check(exitCode == 0) { failureMessage("installation", exitCode, log) }
+            check(File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile) {
+                "Claude Code reported success but $CLAUDE_BINARY is missing"
+            }
+            ensureDnsPreload(rootfs)
+        } finally {
+            InstallDetailsTracker.clear()
         }
-        check(exitCode == 0) { failureMessage("installation", exitCode, log) }
-        check(File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile) {
-            "Claude Code reported success but $CLAUDE_BINARY is missing"
-        }
-        ensureDnsPreload(rootfs)
     }
 
     /**
@@ -273,14 +280,54 @@ object ClaudeCodeInstaller {
                 parentFile?.mkdirs()
                 delete()
             }
-        val exitCode = runInRootfs(UPDATE_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
-        if (exitCode != 0) {
-            collectDiagnostics(UPDATE_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+        InstallDetailsTracker.showLog(log)
+        try {
+            val exitCode = runInRootfs(UPDATE_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            if (exitCode != 0) {
+                collectDiagnostics(UPDATE_DIAGNOSTICS_SCRIPT, rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+            }
+            check(exitCode == 0) { failureMessage("update", exitCode, log) }
+        } finally {
+            InstallDetailsTracker.clear()
         }
-        check(exitCode == 0) { failureMessage("update", exitCode, log) }
     }
 
     fun isInstalledIn(rootfs: File): Boolean = File(rootfs, CLAUDE_BINARY.removePrefix("/")).isFile
+
+    /**
+     * Shell that removes the Claude Code package, and nothing else: `util-linux` and `jq` came with it
+     * but other agents and the user's own scripts may rely on them. A package that is already gone is
+     * not an error.
+     */
+    internal fun uninstallPackageCommands(apk: String = APK) =
+        """
+        if $apk info -e claude-code >/dev/null 2>&1; then
+          $apk del --no-cache claude-code
+        fi
+        """.trimIndent()
+
+    /**
+     * Removes Claude Code from [rootfs] (#602).
+     *
+     * Through `apk`, not by deleting the binary: the package database would still list it, and a
+     * later `apk add claude-code` would then do nothing and leave the binary missing. `/root/.claude`
+     * - the sign-in and the chats - is left in place, so installing again picks up where it was.
+     */
+    fun uninstallFrom(
+        rootfs: File,
+        suite: EmbeddedCommandSuite.Paths,
+        runtimeDirectory: File,
+        timeoutMinutes: Long = 5,
+    ) {
+        val log =
+            File(runtimeDirectory, "logs/claude-uninstall.log").apply {
+                parentFile?.mkdirs()
+                delete()
+            }
+        val exitCode = runInRootfs(uninstallPackageCommands(), rootfs, suite, runtimeDirectory, log, timeoutMinutes)
+        check(exitCode == 0 && !isInstalledIn(rootfs)) { failureMessage("removal", exitCode, log) }
+        File(rootfs, DNS_PRELOAD.removePrefix("/")).delete()
+    }
 
     private fun runInRootfs(
         script: String,

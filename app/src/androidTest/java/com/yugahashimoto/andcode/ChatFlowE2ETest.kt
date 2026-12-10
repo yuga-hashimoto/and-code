@@ -9,7 +9,10 @@ import org.junit.Rule
 import org.junit.Test
 
 class ChatFlowE2ETest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val onboardedApp = OnboardedAppRule()
+
+    @get:Rule(order = 1)
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
     @Test

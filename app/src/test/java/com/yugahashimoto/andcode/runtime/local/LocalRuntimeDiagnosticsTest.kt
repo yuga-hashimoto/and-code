@@ -7,6 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+import java.nio.file.Paths
 
 class LocalRuntimeDiagnosticsTest {
     @get:Rule
@@ -68,6 +70,34 @@ class LocalRuntimeDiagnosticsTest {
     }
 
     @Test
+    fun `runtime usage counts each file once and does not follow symbolic links`() {
+        val runtime = temporaryFolder.newFolder("runtime")
+        val jdk = runtime.resolve("environment/rootfs/usr/lib/jvm/java-21-openjdk").apply { mkdirs() }
+        jdk.resolve("lib.so").writeBytes(ByteArray(100))
+        // OpenJDK's own layout: a link back to its directory, which a link-following walk descends
+        // into until the kernel's link limit.
+        Files.createSymbolicLink(jdk.resolve("jre").toPath(), Paths.get("."))
+        // A link to the JDK directory and a PRoot-style hard link (a symbolic link to the file).
+        Files.createSymbolicLink(jdk.parentFile.resolve("default-jvm").toPath(), Paths.get("java-21-openjdk"))
+        Files.createSymbolicLink(runtime.resolve("lib-link.so").toPath(), jdk.resolve("lib.so").toPath())
+        // A link out of the runtime must not pull in what it points to.
+        val outside = temporaryFolder.newFolder("shared").apply { resolve("big.bin").writeBytes(ByteArray(1_000)) }
+        Files.createSymbolicLink(runtime.resolve("storage").toPath(), outside.toPath())
+
+        val collector =
+            LocalRuntimeDiagnosticsCollector(
+                runtimeDirectory = runtime,
+                abi = "arm64-v8a",
+                statusProvider = { LocalRuntimeStatus.NotInstalled },
+                freeBytesProvider = { 0L },
+                processMetricsProvider = { null },
+                commandExecutor = { error("not installed") },
+            )
+
+        assertEquals(100L, collector.collect().runtimeBytes)
+    }
+
+    @Test
     fun `not installed skips guest commands and returns empty runtime metrics`() {
         val runtime = temporaryFolder.newFolder("not-installed")
         var commandCalls = 0
@@ -91,6 +121,38 @@ class LocalRuntimeDiagnosticsTest {
         assertEquals(900L, result.freeBytes)
         assertTrue(result.tools.all { !it.available && it.detail == "Not installed" })
         assertTrue(result.logTail.isEmpty())
+    }
+
+    @Test
+    fun `an environment set up without OpenCode still checks its tools`() {
+        val runtime = temporaryFolder.newFolder("claude-only")
+        val checked = mutableListOf<String>()
+        val collector =
+            LocalRuntimeDiagnosticsCollector(
+                runtimeDirectory = runtime,
+                abi = "arm64-v8a",
+                // What LocalRuntimeManager reports when the environment has no OpenCode.
+                statusProvider = { LocalRuntimeStatus.NotInstalled },
+                freeBytesProvider = { 0L },
+                processMetricsProvider = { null },
+                environmentInstalledProvider = { true },
+                commandExecutor = { definition ->
+                    checked += definition.id
+                    if (definition.id == "opencode") {
+                        LocalRuntimeCommandResult(127, "sh: /usr/local/bin/opencode: not found")
+                    } else {
+                        LocalRuntimeCommandResult(0, "${definition.id} 1.0")
+                    }
+                },
+            )
+
+        val tools = collector.collect().tools.associateBy { it.id }
+
+        assertEquals(LocalRuntimeDiagnosticsCollector.REQUIRED_TOOLS.map { it.id }, checked)
+        assertTrue(tools.getValue("git").available)
+        assertTrue(tools.getValue("bash").available)
+        assertFalse(tools.getValue("opencode").available)
+        assertEquals("sh: /usr/local/bin/opencode: not found", tools.getValue("opencode").detail)
     }
 
     @Test

@@ -16,6 +16,7 @@ matching section in each translation in the same pull request.
 | [`README.pt-BR.md`](../README.pt-BR.md) | Portuguese (Brazil) |
 | [`README.ru.md`](../README.ru.md) | Russian |
 | [`README.ar.md`](../README.ar.md) | Arabic |
+| [`README.bn.md`](../README.bn.md) | Bengali |
 
 Keep the language switcher line near the top of every README identical, and keep relative links
 (e.g. `docs/CI.md`, `LICENSE`) unchanged so they resolve from the repository root. Headings may be
@@ -52,7 +53,9 @@ The easiest way to contribute translations is through our [Weblate instance](htt
 app/src/main/res/
 ├── values/strings.xml          # Source (English)
 ├── values-ar/strings.xml       # Arabic
+├── values-bn/strings.xml       # Bengali
 ├── values-es/strings.xml       # Spanish
+├── values-fa/strings.xml       # Persian
 ├── values-fr/strings.xml       # French
 ├── values-ja/strings.xml       # Japanese
 ├── values-pt-rBR/strings.xml   # Portuguese (Brazil)
@@ -66,7 +69,9 @@ app/src/main/res/
 |-----------|-----------------------|
 | en        | English (source)      |
 | ar        | Arabic                |
+| bn        | Bengali               |
 | es        | Spanish               |
+| fa        | Persian               |
 | fr        | French                |
 | ja        | Japanese              |
 | pt-rBR    | Portuguese (Brazil)   |

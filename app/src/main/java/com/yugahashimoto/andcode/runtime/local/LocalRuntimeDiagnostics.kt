@@ -2,7 +2,13 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 data class LocalRuntimeProcessMetrics(
     val pid: Long?,
@@ -57,6 +63,13 @@ class LocalRuntimeDiagnosticsCollector(
     private val processMetricsProvider: () -> LocalRuntimeProcessMetrics?,
     private val commandExecutor: (LocalRuntimeToolDefinition) -> LocalRuntimeCommandResult,
     private val fullDevelopmentToolsInstalledProvider: () -> Boolean = { false },
+    /**
+     * Whether the Linux environment exists, whatever the agents in it
+     * ([LocalRuntimeManager.runtimeEnvironmentInstalled]). It is checked separately from the status,
+     * which reports [LocalRuntimeStatus.NotInstalled] for an environment set up without OpenCode
+     * (for Claude Code or Codex only) because the status describes the OpenCode server.
+     */
+    private val environmentInstalledProvider: () -> Boolean = { false },
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val maxLogCharacters: Int = 12_000,
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
@@ -67,9 +80,11 @@ class LocalRuntimeDiagnosticsCollector(
 
     fun collect(): LocalRuntimeDiagnostics {
         val status = statusProvider()
+        // An environment without OpenCode still has Git, Bash and the rest: check them rather than
+        // reporting every tool as not installed.
         val installed =
-            status !is LocalRuntimeStatus.NotInstalled &&
-                status !is LocalRuntimeStatus.UnsupportedAbi
+            status !is LocalRuntimeStatus.UnsupportedAbi &&
+                (status !is LocalRuntimeStatus.NotInstalled || environmentInstalledProvider())
         val definitions =
             REQUIRED_TOOLS +
                 OPTIONAL_TOOLS.takeIf { fullDevelopmentToolsInstalledProvider() }.orEmpty()
@@ -270,10 +285,41 @@ internal fun parseResidentSetBytes(statusText: String): Long? {
     return valueKb?.times(1024L)
 }
 
-private fun File.recursiveFileBytes(): Long =
-    walkTopDown()
-        .filter(File::isFile)
-        .sumOf(File::length)
+/**
+ * Bytes of the regular files under this directory. Symbolic links are neither followed nor
+ * counted. Following them over-counts badly in the guest. OpenJDK ships
+ * `jre -> .` links, which a walk that follows links descends into again and again until the
+ * kernel's link limit stops it, counting the JDK about 40 times (a 3 GB runtime showed as 36 GB).
+ * PRoot also stores hard links as symbolic links, and following those counts the file twice.
+ */
+private fun File.recursiveFileBytes(): Long {
+    var total = 0L
+    Files.walkFileTree(
+        toPath(),
+        object : SimpleFileVisitor<Path>() {
+            override fun visitFile(
+                file: Path,
+                attrs: BasicFileAttributes,
+            ): FileVisitResult {
+                if (attrs.isRegularFile) total += attrs.size()
+                return FileVisitResult.CONTINUE
+            }
+
+            // An unreadable entry is left out of the total rather than failing the whole report.
+            override fun visitFileFailed(
+                file: Path,
+                exc: IOException,
+            ): FileVisitResult = FileVisitResult.CONTINUE
+
+            // So is a directory whose listing fails part-way (the default rethrows).
+            override fun postVisitDirectory(
+                dir: Path,
+                exc: IOException?,
+            ): FileVisitResult = FileVisitResult.CONTINUE
+        },
+    )
+    return total
+}
 
 private fun LocalRuntimeStatus.versionOrNull(): String? =
     when (this) {

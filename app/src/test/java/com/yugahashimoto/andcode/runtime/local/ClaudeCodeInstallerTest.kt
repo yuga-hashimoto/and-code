@@ -306,6 +306,16 @@ class ClaudeCodeInstallerTest {
             check(setExecutable(true))
         }
 
+    @Test
+    fun `uninstall removes only the claude-code package and tolerates it being gone`() {
+        val script = ClaudeCodeInstaller.uninstallPackageCommands("/sbin/apk")
+
+        assertTrue(script.contains("/sbin/apk info -e claude-code"))
+        assertTrue(script.contains("/sbin/apk del --no-cache claude-code"))
+        assertFalse(script.contains("util-linux"))
+        assertFalse(script.contains("jq"))
+    }
+
     private companion object {
         const val CLAUDE_VERSION = "2.1.212 (Claude Code)"
 

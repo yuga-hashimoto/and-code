@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.FileEditException
 import com.yugahashimoto.andcode.runtime.FileEditFailure
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -137,6 +138,46 @@ class ClaudeWorkspaceFilesTest {
     fun `counts nothing for a directory or a path outside the workspace`() {
         assertNull(files.countLines("/workspace/project", "src"))
         assertNull(files.countLines("/workspace/project", "../outside.txt"))
+    }
+
+    @Test
+    fun `gives the file on this device for sharing, and nothing for a folder or a path outside`() {
+        assertEquals(File(workspace, "project/README.md").canonicalFile, files.localFile("/workspace/project", "README.md"))
+        assertNull(files.localFile("/workspace/project", "src"))
+        assertNull(files.localFile("/workspace/project", "../outside.txt"))
+        assertNull(files.localFile("/workspace/project", "missing.txt"))
+    }
+
+    @Test
+    fun `deletes a file`() {
+        files.delete("/workspace/project", "src/App.kt")
+
+        assertFalse(File(workspace, "project/src/App.kt").exists())
+        assertTrue(File(workspace, "project/src").isDirectory)
+    }
+
+    @Test
+    fun `refuses to delete a folder, a missing file or a file outside`() {
+        val folder = assertThrows(FileEditException::class.java) { files.delete("/workspace/project", "src") }
+        val missing = assertThrows(FileEditException::class.java) { files.delete("/workspace/project", "missing.txt") }
+        val outside = assertThrows(FileEditException::class.java) { files.delete("/workspace/project", "../outside.txt") }
+
+        assertEquals(FileEditFailure.NOT_FOUND, folder.failure)
+        assertEquals(FileEditFailure.NOT_FOUND, missing.failure)
+        assertEquals(FileEditFailure.OUTSIDE_WORKSPACE, outside.failure)
+        assertTrue(File(workspace, "project/src/App.kt").isFile)
+        assertTrue(File(workspace, "outside.txt").isFile)
+    }
+
+    @Test
+    fun `deletes a symlink itself, not the file it points to`() {
+        val link = File(workspace, "project/link.txt").toPath()
+        java.nio.file.Files.createSymbolicLink(link, File(workspace, "outside.txt").toPath())
+
+        files.delete("/workspace/project", "link.txt")
+
+        assertFalse(java.nio.file.Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        assertEquals("not in the project", File(workspace, "outside.txt").readText())
     }
 
     private fun write(

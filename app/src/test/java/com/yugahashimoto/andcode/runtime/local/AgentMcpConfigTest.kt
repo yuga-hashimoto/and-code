@@ -111,7 +111,9 @@ class AgentMcpConfigTest {
     fun `built-in servers can be neither replaced nor removed`() {
         val (config, _) = config("rootfs")
         assertThrows(IllegalArgumentException::class.java) { config.add(McpServerSpec(name = "and-code-settings", command = listOf("x"))) }
+        assertThrows(IllegalArgumentException::class.java) { config.add(McpServerSpec(name = "and-code-android", command = listOf("x"))) }
         assertThrows(IllegalArgumentException::class.java) { config.remove("and-code-browser", AgentMcpConfig.AGENTS) }
+        assertThrows(IllegalArgumentException::class.java) { config.remove("and-code-android", AgentMcpConfig.AGENTS) }
     }
 
     @Test
@@ -149,5 +151,42 @@ class AgentMcpConfigTest {
         }
         assertEquals("{not json", File(dirs[0], "root/.claude.json").readText())
         assertFalse(File(dirs[0], "root/.config/opencode/opencode.json").exists())
+    }
+
+    @Test
+    fun `entry reads a saved OpenCode server back with its headers and env`() {
+        val (config, dirs) = config("rootfs")
+        config.add(
+            McpServerSpec(
+                name = "docs",
+                url = "https://example.com/mcp",
+                headers = mapOf("Authorization" to "Bearer t"),
+                agents = setOf("opencode"),
+            ),
+        )
+        config.add(McpServerSpec(name = "files", command = listOf("npx", "-y", "srv"), env = mapOf("K" to "v"), agents = setOf("opencode")))
+
+        val remote = config.entry("docs", "opencode")!!
+        assertEquals("https://example.com/mcp", remote.url)
+        assertEquals(mapOf("Authorization" to "Bearer t"), remote.headers)
+        val local = config.entry("files", "opencode")!!
+        assertEquals(listOf("npx", "-y", "srv"), local.command)
+        assertEquals(mapOf("K" to "v"), local.env)
+        assertEquals(null, config.entry("missing", "opencode"))
+        // Saving for OpenCode only leaves the other agents' files alone.
+        assertFalse(File(dirs.single(), "root/.claude.json").exists())
+    }
+
+    @Test
+    fun `saving the same name again replaces the entry, which is how an edit is applied`() {
+        val (config, _) = config("rootfs")
+        config.add(McpServerSpec(name = "docs", url = "https://old.example/mcp", agents = setOf("opencode")))
+        config.add(McpServerSpec(name = "docs", url = "https://new.example/mcp", headers = mapOf("X" to "1"), agents = setOf("opencode")))
+
+        val entry = config.entry("docs", "opencode")!!
+        assertEquals("https://new.example/mcp", entry.url)
+        assertEquals(mapOf("X" to "1"), entry.headers)
+        assertEquals(1, config.remove("docs", setOf("opencode")))
+        assertEquals(null, config.entry("docs", "opencode"))
     }
 }

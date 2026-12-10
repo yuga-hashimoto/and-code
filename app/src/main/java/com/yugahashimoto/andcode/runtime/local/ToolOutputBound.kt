@@ -41,22 +41,62 @@ internal fun OpenCodeMessage.withBoundedToolOutput(maxChars: Int = MAX_STORED_TO
 private fun OpenCodePart.withBoundedOutput(maxChars: Int): OpenCodePart {
     if (type != "tool") return this
     val currentState = state ?: return this
-    val output = currentState["output"] ?: return this
-    return when {
-        output is JsonPrimitive && output.isString -> {
-            val content = output.content
-            if (content.length <= maxChars) {
-                this
+    val boundedState = boundStateMap(currentState, maxChars)
+    return if (boundedState !== currentState) copy(state = boundedState) else this
+}
+
+private fun boundStateMap(
+    currentState: Map<String, JsonElement>,
+    maxChars: Int,
+): Map<String, JsonElement> {
+    var updated = currentState
+    val output = currentState["output"]
+    if (output != null) {
+        updated =
+            when {
+                output is JsonPrimitive && output.isString -> {
+                    val content = output.content
+                    if (content.length <= maxChars) {
+                        updated
+                    } else {
+                        updated + ("output" to JsonPrimitive(content.tail(maxChars)))
+                    }
+                }
+                // A structured result (a Codex MCP call's `{content: [...]}`) is never rendered - the chat
+                // reads only a string output - so dropping it leaves the screen exactly as it was.
+                output is JsonObject || output is JsonArray ->
+                    if (output.exceeds(maxChars)) updated - "output" else updated
+                else -> updated
+            }
+    }
+    val subagentParts = currentState[ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY] as? JsonArray
+    if (subagentParts != null) {
+        val boundedChildren = boundSubagentParts(subagentParts, maxChars)
+        if (boundedChildren !== subagentParts) {
+            updated = updated + (ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY to boundedChildren)
+        }
+    }
+    return updated
+}
+
+private fun boundSubagentParts(
+    parts: JsonArray,
+    maxChars: Int,
+): JsonArray {
+    var changed = false
+    val bounded =
+        parts.map { element ->
+            val obj = element as? JsonObject ?: return@map element
+            val stateObj = obj["state"] as? JsonObject ?: return@map element
+            val boundedState = boundStateMap(stateObj, maxChars)
+            if (boundedState !== stateObj) {
+                changed = true
+                JsonObject(obj + ("state" to JsonObject(boundedState)))
             } else {
-                copy(state = currentState + ("output" to JsonPrimitive(content.tail(maxChars))))
+                element
             }
         }
-        // A structured result (a Codex MCP call's `{content: [...]}`) is never rendered - the chat
-        // reads only a string output - so dropping it leaves the screen exactly as it was.
-        output is JsonObject || output is JsonArray ->
-            if (output.exceeds(maxChars)) copy(state = currentState - "output") else this
-        else -> this
-    }
+    return if (changed) JsonArray(bounded) else parts
 }
 
 /** The last [length] characters, without starting on the second half of a surrogate pair. */

@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -15,6 +17,7 @@ class DebianRootfsInstaller(
     private val downloader: VerifiedRuntimeDownloader,
     private val httpClient: OkHttpClient,
     private val commandSuite: EmbeddedCommandSuite.Paths? = null,
+    private val chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
 ) {
     suspend fun installInto(
         destination: File,
@@ -31,11 +34,13 @@ class DebianRootfsInstaller(
                     expectedSha256 = asset.sha256,
                     expectedSizeBytes = asset.sizeBytes,
                     headers = mapOf("Authorization" to "Bearer ${accessToken()}"),
+                    onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
                     onProgress = { onProgress((it ?: 0f) * 0.75f) },
                 )
             } else {
                 onProgress(0.75f)
             }
+            InstallDetailsTracker.clear()
             val extracted = File(destination.parentFile, "${destination.name}.new-${System.nanoTime()}").apply { mkdirs() }
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extracted) }
@@ -43,6 +48,7 @@ class DebianRootfsInstaller(
                 ensureGlibcLoader(extracted)
                 installPtyUtility(extracted)
                 resetAlternatives(extracted)
+                val isActive: () -> Boolean = currentCoroutineContext().job::isActive
                 installPackages(
                     extracted,
                     if (installFullDevelopmentTools) {
@@ -50,6 +56,7 @@ class DebianRootfsInstaller(
                     } else {
                         REQUIRED_RUNTIME_PACKAGES
                     },
+                    isActive = isActive,
                 )
                 destination.deleteRecursively()
                 require(extracted.renameTo(destination)) { "Unable to activate Debian Antigravity rootfs" }
@@ -71,7 +78,8 @@ class DebianRootfsInstaller(
     }
 
     private fun configure(rootfs: File) {
-        listOf("root", "tmp", "workspace", "dev", "proc", "sys", "system").forEach { File(rootfs, it).mkdirs() }
+        listOf("root", "workspace", "dev", "proc", "sys", "system").forEach { File(rootfs, it).mkdirs() }
+        ensureGuestTmpDirectory(rootfs, chmod)
         File(rootfs, "etc/resolv.conf").apply {
             parentFile?.mkdirs()
             writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
@@ -94,6 +102,7 @@ class DebianRootfsInstaller(
                 destination = packageFile,
                 expectedSha256 = asset.sha256,
                 expectedSizeBytes = asset.sizeBytes,
+                onBytes = { done, total -> InstallDetailsTracker.downloadProgress(done, total) },
             )
         }
         packageFile.inputStream().use { RuntimeArchive.extractDebianPackage(it, rootfs) }
@@ -116,15 +125,23 @@ class DebianRootfsInstaller(
     }
 
     /** Adds the optional toolchain to an already active Antigravity rootfs. */
-    fun installFullDevelopmentTools(rootfs: File) {
+    fun installFullDevelopmentTools(
+        rootfs: File,
+        isActive: () -> Boolean = { true },
+    ) {
         // Older runtimes predate the required adb/Python support packages. Installing the union
         // makes this migration safe as well as adding the optional toolchain.
-        installPackages(rootfs, REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES)
+        installPackages(
+            rootfs,
+            REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES,
+            isActive = isActive,
+        )
     }
 
     private fun installPackages(
         rootfs: File,
         packages: List<String>,
+        isActive: () -> Boolean = { true },
     ) {
         val suite = commandSuite ?: return
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
@@ -168,7 +185,7 @@ class DebianRootfsInstaller(
                 "-c",
                 GUEST_ENV +
                     "apt-get update -qq && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends " +
+                    "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends " +
                     "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
                     "rm -rf /var/lib/apt/lists/*",
             )
@@ -177,6 +194,7 @@ class DebianRootfsInstaller(
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(installLog)
         val process =
             ProcessBuilder(command)
                 .redirectErrorStream(true)
@@ -186,18 +204,52 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        val completed = process.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)
-        if (!completed) {
-            process.destroyForcibly()
-            error("Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT")
-        }
+        awaitInstall(process, installLog, isActive) { "Debian development tool installation timed out. $PACKAGE_INSTALL_RETRY_HINT" }
         require(process.exitValue() == 0) {
             // Same shape as LocalRuntimeInstaller: hint before the log tail, which is the only part
             // long enough to push it out of view.
             "Unable to install Debian runtime packages. $PACKAGE_INSTALL_RETRY_HINT\n\n" +
                 "Last log lines:\n${installLog.readText().takeLast(4000)}"
         }
-        if ("gh" in packages) installGitHubCli(rootfs, suite, prootTmp, aptCache)
+        if ("gh" in packages) installGitHubCli(rootfs, suite, prootTmp, aptCache, isActive)
+    }
+
+    /**
+     * Waits for an apt run, failing only when its log stops growing (or the overall cap is hit).
+     *
+     * On failure, and on any exception such as the install being cancelled, the whole guest process
+     * tree is stopped and reaped before returning, because the caller then deletes the staging
+     * rootfs: with dpkg still running inside it, that produced a flood of "cannot access archive".
+     */
+    private fun awaitInstall(
+        process: Process,
+        installLog: File,
+        isActive: () -> Boolean,
+        timeoutMessage: () -> String,
+    ) {
+        try {
+            val result = process.waitWhileProgressing(progress = { installLog.length() }, isActive = isActive)
+            if (result != InactivityWaitResult.FINISHED) {
+                terminateProcessTree(process)
+                error(timeoutMessage())
+            }
+        } finally {
+            if (process.isAlive) terminateProcessTree(process)
+        }
+    }
+
+    /**
+     * Stops PRoot and every guest process under it, then waits for PRoot to exit.
+     *
+     * `destroyForcibly()` alone only signals the PRoot launcher; dpkg keeps running in the guest.
+     * `--kill-on-exit` does not help because it is not a reaction to PRoot being killed from
+     * outside. [killProcessTree] walks `/proc` and works on API 26, unlike `ProcessHandle`, which
+     * needs API 33.
+     */
+    private fun terminateProcessTree(process: Process) {
+        runCatching { killProcessTree(process) }
+        process.destroyForcibly()
+        process.waitFor(TERMINATION_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     private fun installGitHubCli(
@@ -205,6 +257,7 @@ class DebianRootfsInstaller(
         suite: EmbeddedCommandSuite.Paths,
         prootTmp: File,
         aptCache: File,
+        isActive: () -> Boolean,
     ) {
         val arch = if (abi == "arm64-v8a") "arm64" else "amd64"
         val command =
@@ -241,6 +294,7 @@ class DebianRootfsInstaller(
                 parentFile?.mkdirs()
                 delete()
             }
+        InstallDetailsTracker.showLog(installLog)
         val process =
             ProcessBuilder(command)
                 .redirectErrorStream(true)
@@ -250,11 +304,7 @@ class DebianRootfsInstaller(
                     environment()["PROOT_TMP_DIR"] = prootTmp.absolutePath
                 }
                 .start()
-        val completed = process.waitFor(5, java.util.concurrent.TimeUnit.MINUTES)
-        if (!completed) {
-            process.destroyForcibly()
-            error("GitHub CLI installation timed out")
-        }
+        awaitInstall(process, installLog, isActive) { "GitHub CLI installation timed out" }
         require(process.exitValue() == 0) {
             "Unable to install GitHub CLI: ${installLog.readText().takeLast(4000)}"
         }
@@ -277,6 +327,8 @@ class DebianRootfsInstaller(
     }
 
     internal companion object {
+        private const val TERMINATION_WAIT_SECONDS = 15L
+
         val REQUIRED_RUNTIME_PACKAGES =
             listOf(
                 "git",

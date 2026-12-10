@@ -1,0 +1,4 @@
+- Custom providers work again on the on-device runtime with OpenCode 2.
+- Installs show live logs and download progress for each step.
+- Slow Debian development tool installs no longer time out while they are still making progress, and can be cancelled.
+- Fetching a custom provider's model list can be cancelled and no longer reads oversized responses.
