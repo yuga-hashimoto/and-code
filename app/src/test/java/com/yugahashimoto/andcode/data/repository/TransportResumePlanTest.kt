@@ -24,7 +24,7 @@ class TransportResumePlanTest {
         assertEquals("m1", plan?.errorMessageId)
         assertEquals(PROVIDER_ID, plan?.providerId)
         assertEquals(MODEL_ID, plan?.modelId)
-        assertEquals("build", plan?.agent)
+        assertEquals(AGENT, plan?.agent)
     }
 
     @Test
