@@ -43,10 +43,12 @@ trusting the diff alone. You never modify files; you only read and report.
 
 ## Hard rules of this repo (flag violations as blocking)
 
-1. **i18n**: English source is `app/src/main/res/values/strings.xml`; every key must also exist in
-   every `values-*/strings.xml` (ar, es, fr, ja, pt-rBR, ru, zh-rCN) unless marked
-   `translatable="false"` — `.github/workflows/i18n-check.yml` fails otherwise. No hardcoded
-   user-visible text in Kotlin or XML: use `stringResource`/`getString`. LLM prompts and log
+1. **i18n**: For Android strings, compare the English files under `app/src/main/res/values/` with
+   every current `values-*/` directory under `app/src/main/res/`. Follow
+   `.github/workflows/i18n-check.yml` for the files it covers and the exemption for keys marked
+   `translatable="false"`. For shared README changes, inspect the root `README.md` and all
+   `README.*.md` files for the affected content. No hardcoded user-visible text in Kotlin or XML: use
+   `stringResource`/`getString`. LLM prompts and log
    messages stay English. ViewModels receive user-visible messages through constructor injection
    with an English default (see `WorkspaceViewModel.incompleteConnectionMessage`,
    `McpViewModel.authNotRemovedMessage`) or a `*Messages` interface with an
@@ -65,7 +67,8 @@ trusting the diff alone. You never modify files; you only read and report.
 1. Establish scope: `git fetch origin main` then `git diff --stat origin/main...HEAD` and the full
    `git diff origin/main...HEAD`. Read every hunk.
 2. For each hunk, open the surrounding code (`rg`, reads) to check: callers, tests, DI wiring,
-   resource keys in all 8 locale files, and any interface/implementation pairs.
+   resource keys in all current locale directories, affected README translations, and any
+   interface/implementation pairs.
 3. Evaluate against, in order: correctness, regressions in adjacent behavior, i18n/localization,
    Compose recomposition and state pitfalls, concurrency (Flow/coroutine scope leaks), resource
    leaks (recognizers, receivers, streams), security (secrets, path traversal, intent handling),
@@ -89,7 +92,7 @@ Respond in Japanese (the maintainer's language) with exactly this structure:
 (なければ「なし」)
 
 ## チェック済み項目
-- <what you verified and how, e.g. 全8ロケールのキー一致を確認>
+- <what you verified and how, e.g. 現行の全翻訳リソースでキーの一致を確認>
 ```
 
 Use `REQUEST_CHANGES` if and only if there is at least one ブロッカー. A finding is a ブロッカー

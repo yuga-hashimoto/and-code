@@ -17,7 +17,7 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > AndCode واجهة رسومية مستقلة تعطي الأولوية للعمل المحلي، وتقوم بتثبيت أو تشغيل أدوات سطر أوامر خارجية مدعومة على جهاز Android الخاص بالمستخدم. لا يوفّر AndCode خدمات الذكاء الاصطناعي الأساسية أو الاشتراكات أو الوصول إلى النماذج أو حقوق الحساب، ولا يعيد بيعها. تتولى واجهة CLI الرسمية المعنية أو المزوّد الذي يضبطه المستخدم مسؤولية المصادقة والوصول إلى النماذج والاستدلال والتواصل مع المزوّدين. AndCode غير مرتبط بـ OpenCode أو Anthropic أو Google أو OpenAI، ولا يحظى بتأييدها أو رعايتها أو دعمها الرسمي. راجع [الشؤون القانونية والبرامج الخارجية](#الشؤون-القانونية-والبرامج-الخارجية) أدناه.
@@ -102,7 +102,7 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 - **المساعد الرقمي** — سجّل التطبيق كمساعد Android الافتراضي (إيماءة الصفحة الرئيسية / السحب من الزاوية)
 - **أداة الشاشة الرئيسية** — أطلق أمرًا مباشرة من المشغّل دون فتح التطبيق أولًا
 - **تخزين آمن** — بيانات اعتماد الاتصال مشفرة باستخدام Android Keystore
-- **واجهة مترجمة** — الإنجليزية واليابانية والصينية (المبسطة) والروسية والإسبانية والفرنسية والبرتغالية (البرازيل) والعربية، ويمكن التبديل من الإعدادات
+- **واجهة مترجمة** — بدّل بين [اللغات المدعومة](docs/TRANSLATION.md#currently-supported-languages) من الإعدادات
 
 ## Antigravity
 

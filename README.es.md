@@ -17,7 +17,7 @@ AndCode es una app Android nativa con GUI que lleva los agentes de programación
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > AndCode es una interfaz gráfica independiente y local-first que instala o inicia herramientas de línea de comandos de terceros compatibles en el propio dispositivo Android del usuario. AndCode no proporciona ni revende los servicios de IA subyacentes, suscripciones, acceso a modelos ni derechos de cuenta. La autenticación, el acceso a modelos, la inferencia y la comunicación con los proveedores los gestiona la CLI oficial correspondiente o el proveedor configurado por el usuario. AndCode no está afiliado, respaldado, patrocinado ni soportado oficialmente por OpenCode, Anthropic, Google ni OpenAI. Consulta [Legal y software de terceros](#legal-y-software-de-terceros) más abajo.
@@ -102,7 +102,7 @@ Los agentes en el dispositivo se ejecutan dentro de un entorno Linux mediante PR
 - **Asistente digital** — Regístrate como asistente predeterminado de Android (gesto de inicio / deslizamiento desde la esquina)
 - **Widget de pantalla de inicio** — Lanza un prompt directamente desde el launcher sin abrir la app
 - **Almacenamiento seguro** — Credenciales de conexión cifradas con Android Keystore
-- **Interfaz localizada** — Inglés, japonés, chino (simplificado), ruso, español, francés, portugués (Brasil) y árabe, con cambio desde Ajustes
+- **Interfaz localizada** — Cambia entre los [idiomas compatibles](docs/TRANSLATION.md#currently-supported-languages) desde Ajustes
 
 ## Antigravity
 

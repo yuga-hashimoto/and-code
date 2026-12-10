@@ -17,7 +17,7 @@ AndCode est une application Android native avec interface graphique qui amène l
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > AndCode est une interface graphique indépendante et local-first qui installe ou lance des outils en ligne de commande tiers pris en charge sur l'appareil Android de l'utilisateur. AndCode ne fournit ni ne revend les services d'IA sous-jacents, les abonnements, l'accès aux modèles ou les droits de compte. L'authentification, l'accès aux modèles, l'inférence et la communication avec les fournisseurs sont gérés par la CLI officielle concernée ou par le fournisseur configuré par l'utilisateur. AndCode n'est ni affilié, ni approuvé, ni sponsorisé, ni officiellement pris en charge par OpenCode, Anthropic, Google ou OpenAI. Voir [Mentions légales et logiciels tiers](#mentions-légales-et-logiciels-tiers) ci-dessous.
@@ -102,7 +102,7 @@ Les agents embarqués s'exécutent dans un environnement Linux via PRoot. OpenCo
 - **Assistant numérique** — Enregistrez AndCode comme assistant Android par défaut (geste d'accueil / balayage depuis le coin)
 - **Widget d'écran d'accueil** — Lancez une invite directement depuis le lanceur sans ouvrir l'application
 - **Stockage sécurisé** — Identifiants de connexion chiffrés avec Android Keystore
-- **Interface localisée** — Anglais, japonais, chinois (simplifié), russe, espagnol, français, portugais (Brésil) et arabe, modifiable dans les Réglages
+- **Interface localisée** — Changez la [langue de l’interface](docs/TRANSLATION.md#currently-supported-languages) dans les réglages
 
 ## Antigravity
 
