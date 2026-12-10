@@ -789,12 +789,13 @@ class RuntimeActivityRepositoryTest {
                     remoteFactory = { error("unused") },
                 )
             val failed = mutableListOf<String>()
-            RuntimeActivityRepository(
-                registry = registry,
-                scope = TestScope(dispatcher),
-                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
-                transportResumeDelaysMillis = listOf(0L),
-            )
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(dispatcher),
+                    onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                    transportResumeDelaysMillis = listOf(0L),
+                )
             advanceUntilIdle()
 
             val dropped =
@@ -813,6 +814,11 @@ class RuntimeActivityRepositoryTest {
 
             assertEquals(1, target.sentPrompts.size)
             assertEquals(listOf("ses_1"), failed)
+            // And the activity log holds exactly one report per drop, not one per signal.
+            assertEquals(
+                2,
+                repository.state.value.logs.count { it.title == RuntimeActivityMessages.eventError },
+            )
         }
 
     /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
