@@ -210,7 +210,7 @@ npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.25（Debian Bookworm rootfs）
+- Google Antigravity CLI 1.5.27（Debian Bookworm rootfs）
 - 架构：arm64-v8a、x86_64
 
 ## 交接（对话中途切换运行时）

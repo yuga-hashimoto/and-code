@@ -9,12 +9,12 @@ class AntigravityManifestTest {
     @Test fun `selects pinned official assets by ABI`() {
         assertEquals("agy_cli_linux_arm64.tar.gz", AntigravityManifest.assetFor("arm64-v8a").name)
         assertEquals("agy_cli_linux_x64.tar.gz", AntigravityManifest.assetFor("x86_64").name)
-        assertEquals("b0b2245872d8d1663d62567ecb8c58138c92597aca8ebaabcdfa30b03bfb9115", AntigravityManifest.arm64.sha256)
-        assertEquals(99_467_579L, AntigravityManifest.arm64.sizeBytes)
+        assertEquals("bd48b7c4d813475221540ed0dc6e1b7bdc5403f7a7542dab0a7f420bd44ae54d", AntigravityManifest.arm64.sha256)
+        assertEquals(100_618_040L, AntigravityManifest.arm64.sizeBytes)
     }
 
     @Test fun `asset URLs carry the pinned version and the asset name`() {
-        assertEquals("1.5.25", AntigravityManifest.VERSION)
+        assertEquals("1.5.27", AntigravityManifest.VERSION)
         listOf(AntigravityManifest.arm64, AntigravityManifest.x64).forEach { asset ->
             assertTrue(asset.url.contains("/${AntigravityManifest.VERSION}/"))
             assertTrue(asset.url.endsWith(asset.name))
