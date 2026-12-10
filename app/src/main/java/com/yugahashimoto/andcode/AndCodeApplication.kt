@@ -6,6 +6,7 @@ import android.net.nsd.NsdManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import androidx.startup.AppInitializer
 import com.yugahashimoto.andcode.core.api.GitHubApiClient
 import com.yugahashimoto.andcode.core.diagnostics.AnalyticsReporter
@@ -861,21 +862,41 @@ class AndCodeApplication : Application() {
      * Keeps exactly one [RuntimeWorkTracker] lease under [tag] alive for as long as [hasWork]
      * reports true, releasing it the instant that flips - the lease's own idempotent release means
      * a lease this function no longer references is never touched twice.
+     *
+     * Also holds a CPU wake lock directly for the same span. [LocalRuntimeService] holds one of
+     * its own, but only while the service itself is running: when the platform refuses the
+     * foreground promotion the service gives up in `onCreate`, yet the server can still be started
+     * on demand afterwards - leaving runs with no wake lock at all, so the first screen-off
+     * suspends the device, freezes the PRoot child mid-stream, and every provider socket it held
+     * comes back reset. This bridge lives in the application scope either way, so the lock follows
+     * the sessions lease rather than the service's lifecycle. Held without a timeout because it
+     * is released on the same edges (and in `finally`) as the lease it mirrors; process death
+     * releases it regardless.
      */
     private fun bridgeLeaseToWork(
         tag: String,
         hasWork: Flow<Boolean>,
         scope: CoroutineScope,
     ) {
+        val sessionsWakeLock =
+            getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, SESSIONS_WAKELOCK_TAG)
+                ?.apply { setReferenceCounted(false) }
         scope.launch {
             var lease: RuntimeWorkTracker.Lease? = null
             try {
                 hasWork.collect { active ->
                     if (active) {
-                        if (lease == null) lease = runtimeWork.acquire(tag)
+                        if (lease == null) {
+                            lease = runtimeWork.acquire(tag)
+                            runCatching { sessionsWakeLock?.acquire() }
+                        }
                     } else {
                         lease?.release()
                         lease = null
+                        if (sessionsWakeLock?.isHeld == true) {
+                            runCatching { sessionsWakeLock.release() }
+                        }
                     }
                 }
             } finally {
@@ -884,6 +905,9 @@ class AndCodeApplication : Application() {
                 // whole rework exists to remove. Both flows passed in today are StateFlows that
                 // never end, so this is insurance rather than a live path.
                 lease?.release()
+                if (sessionsWakeLock?.isHeld == true) {
+                    runCatching { sessionsWakeLock.release() }
+                }
             }
         }
     }
@@ -906,7 +930,15 @@ class AndCodeApplication : Application() {
          * How long [debounceFalseEdge] rides out a drop to "no active sessions" before releasing
          * the `"sessions"` wake-lock lease. Long enough to survive a transient SSE/HTTP blip during
          * a long agent run, short enough that a genuine end still releases the lock promptly.
+         *
+         * Three minutes rather than one: the drop this rides out is not only a blip, it is also
+         * the runtime restarting under a run (an update, a crash restart) - and the server takes
+         * longer than a minute to come back through those, MCP connections and all. Releasing the
+         * lease into that window lets the device suspend with a run genuinely still in flight on
+         * the other side of the restart, freezing the PRoot child and resetting the provider
+         * sockets the resumed turn is about to open.
          */
-        private const val SESSIONS_LEASE_GRACE_MILLIS = 60_000L
+        private const val SESSIONS_LEASE_GRACE_MILLIS = 180_000L
+        private const val SESSIONS_WAKELOCK_TAG = "opencode:sessions"
     }
 }

@@ -2445,6 +2445,11 @@ class ChatViewModel(
      * The newest message being a completed assistant turn is the signal every runtime reports;
      * requiring a reply that did not exist before the prompt keeps the previous turn's completion
      * from ending the new one instantly.
+     *
+     * A provider failure recorded on the reply ends the turn too. OpenCode persists a dropped
+     * provider stream (ECONNRESET and friends) as `info.error` and often never stamps
+     * `time.completed` on it, so waiting for the timestamp left the failed turn's red card in the
+     * transcript under a spinner that only the two-minute fallback timeout cleared.
      */
     private fun turnFinished(
         messages: List<OpenCodeMessage>,
@@ -2454,7 +2459,7 @@ class ChatViewModel(
         if (newest.role == "user") return false
         val answeredThisPrompt =
             messages.any { it.info.role != "user" && it.info.id !in messageIdsBeforeSend }
-        return answeredThisPrompt && newest.time.completed != null
+        return answeredThisPrompt && (newest.error != null || newest.time.completed != null)
     }
 
     private fun shouldSummarizeBeforePrompt(): Boolean =

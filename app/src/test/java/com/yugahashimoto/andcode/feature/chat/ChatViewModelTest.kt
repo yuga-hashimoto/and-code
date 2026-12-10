@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
@@ -753,6 +754,70 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.messages.any { it.parts.any { part -> part is ChatPart.Tool } })
         }
 
+    /**
+     * OpenCode persists a provider stream that dropped mid-answer as `info.error` on the assistant
+     * message, often without `time.completed`. The fallback poll is the only thing that sees that
+     * turn, so unless it treats the error as the end of the run, the transcript shows the red
+     * "session failed" card while the composer stays on the stop button for the full two-minute
+     * poll timeout.
+     */
+    @Test
+    fun `a provider error persisted on the reply ends the turn before the poll timeout`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2L),
+                                error =
+                                    OpenCodeMessageError(
+                                        name = "UnknownError",
+                                        data =
+                                            mapOf(
+                                                "message" to
+                                                    JsonPrimitive(
+                                                        "Connection lost while reading the response: " +
+                                                            "ECONNRESET: The socket connection was closed unexpectedly.",
+                                                    ),
+                                            ),
+                                    ),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "half an answer",
+                                ),
+                            ),
+                    ),
+                )
+
+            // A single fallback poll is enough; the two-minute timeout must not be what frees it.
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS + 1L)
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertFalse(viewModel.uiState.value.isThinking)
+            assertTrue(
+                viewModel.uiState.value.messages.any { message ->
+                    message.parts.any { part -> part is ChatPart.Error }
+                },
+            )
+        }
+
     @Test
     fun `multiple streamed text parts are combined into one assistant message`() =
         runTest(dispatcher) {
@@ -918,7 +983,7 @@ class ChatViewModelTest {
                     ),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Deep thought", reasoning.text)
     }
 
@@ -934,7 +999,7 @@ class ChatViewModelTest {
                 state = mapOf("text" to JsonPrimitive("State fallback")),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Top level", reasoning.text)
     }
 

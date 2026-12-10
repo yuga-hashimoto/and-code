@@ -55,6 +55,11 @@ internal fun classifyChatError(message: String?): ChatErrorKind? {
             "unexpected end of stream",
             "stream was reset",
             "connection reset",
+            // Bun reports a dropped provider stream as `ECONNRESET: The socket connection was
+            // closed unexpectedly`, which matches none of the older phrasings on its own.
+            "econnreset",
+            "connection lost",
+            "connection was closed",
             "connection refused",
             "connection closed",
             "connection aborted",
