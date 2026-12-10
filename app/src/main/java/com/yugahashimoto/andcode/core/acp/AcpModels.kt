@@ -21,9 +21,15 @@ data class AcpClientInfo(
 )
 
 @Serializable
+data class AcpElicitationCapabilities(
+    val form: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
 data class AcpClientCapabilities(
     val fs: AcpFsCapabilities = AcpFsCapabilities(),
     val terminal: Boolean = true,
+    val elicitation: AcpElicitationCapabilities = AcpElicitationCapabilities(),
 )
 
 @Serializable
@@ -64,9 +70,25 @@ data class AcpNewSessionResult(
 )
 
 @Serializable
+data class AcpResumeSessionParams(
+    val sessionId: String,
+    val cwd: String,
+    val mcpServers: List<JsonObject> = emptyList(),
+)
+
+@Serializable
+data class AcpSetConfigOptionParams(
+    val sessionId: String,
+    val configId: String,
+    val value: String,
+)
+
+@Serializable
 data class AcpPromptBlock(
     val type: String = "text",
     val text: String? = null,
+    val data: String? = null,
+    val mimeType: String? = null,
 )
 
 @Serializable
@@ -83,6 +105,12 @@ data class AcpPromptResult(
 @Serializable
 data class AcpCancelParams(
     val sessionId: String,
+)
+
+@Serializable
+data class AcpElicitationResponseResult(
+    val action: String,
+    val content: JsonObject? = null,
 )
 
 @Serializable
