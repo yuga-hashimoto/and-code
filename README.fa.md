@@ -173,11 +173,18 @@
 
 ### گزینهٔ دوم، اتصال به رایانه
 
-1. سرویس OpenCode را روی رایانه اجرا کنید.
+1. سرویس OpenCode را روی رایانه اجرا کنید و وقتی ترمینال درخواست کرد، رمز عبوری قوی وارد کنید.
 
 ```bash
-OPENCODE_SERVER_PASSWORD='your-strong-password' \
-  opencode serve --hostname 0.0.0.0 --port 4096 --mdns
+printf 'OpenCode password: '
+if IFS= read -rs opencode_password && [ -n "$opencode_password" ]; then
+  printf '\n'
+  OPENCODE_SERVER_PASSWORD="$opencode_password" \
+    opencode serve --hostname 0.0.0.0 --port 4096 --mdns
+else
+  printf '\nA password is required.\n' >&2
+fi
+unset opencode_password
 ```
 
 2. فایل APK را روی دستگاه اندرویدی نصب کنید.
@@ -188,8 +195,9 @@ OPENCODE_SERVER_PASSWORD='your-strong-password' \
 Name:     Mac mini
 URL:      http://192.168.1.10:4096
 Username: opencode
-Password: your-strong-password
 ```
+
+همان رمز عبوری را که هنگام اجرای OpenCode وارد کردید، در فرم اتصال بنویسید.
 
 > برای اتصال از طریق Tailscale نیز می‌توانید از `http://100.x.y.z:4096` یا `http://your-mac.tailnet-name.ts.net:4096` استفاده کنید.
 
@@ -198,10 +206,10 @@ Password: your-strong-password
 روی رایانهٔ خود کد QR بسازید.
 
 ```bash
-npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4096&username=opencode&password=your-password&insecure=true"
+npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4096&username=opencode&insecure=true"
 ```
 
-سپس در **فضاهای کاری**، گزینهٔ **افزودن با QR(کد دوبعدی)** را انتخاب کنید و کد را اسکن کنید.
+سپس در **فضاهای کاری**، گزینهٔ **افزودن با QR(کد دوبعدی)** را انتخاب کنید و کد را اسکن کنید. پیش از اتصال، رمز سرور را در فرم بازشده وارد کنید.
 
 ## امنیت
 
