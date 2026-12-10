@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +19,24 @@ class TransportResumePlanTest {
         assertEquals("opencode-go", plan?.providerId)
         assertEquals("deepseek-v4.1-flash", plan?.modelId)
         assertEquals("build", plan?.agent)
+    }
+
+    @Test
+    fun `reads the model from the top-level fields OpenCode actually sends`() {
+        // The shape OpenCode serves for an assistant message: no nested `model` object, the
+        // model named in top-level modelID/providerID fields (see UsageReportTest).
+        val reply =
+            Json { ignoreUnknownKeys = true }.decodeFromString<OpenCodeMessage>(
+                """{"info":{"id":"m1","sessionID":"s1","role":"assistant","agent":"build",""" +
+                    """"modelID":"deepseek-v4.1-flash","providerID":"opencode-go",""" +
+                    """"error":{"name":"provider.transport","data":{"message":""" +
+                    """"Connection lost while reading the response: ECONNRESET"}}},"parts":[]}""",
+            )
+
+        val plan = transportResumePlan(listOf(reply))
+
+        assertEquals("opencode-go", plan?.providerId)
+        assertEquals("deepseek-v4.1-flash", plan?.modelId)
     }
 
     @Test
@@ -42,7 +61,11 @@ class TransportResumePlanTest {
 
     @Test
     fun `nothing is resumed once the user has already re-prompted`() {
-        val user = assistant(id = "u2").copy(info = assistant().info.copy(id = "u2", role = "user"))
+        val user =
+            OpenCodeMessage(
+                info = OpenCodeMessageInfo(id = "u2", sessionId = "s1", role = "user"),
+                parts = emptyList(),
+            )
 
         assertNull(transportResumePlan(listOf(assistant(error = transportError()), user)))
     }

@@ -6,7 +6,6 @@ import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
-import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
@@ -37,6 +36,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -629,6 +629,50 @@ class RuntimeActivityRepositoryTest {
             assertEquals(listOf("ses_1"), target.sentPrompts.map { it.first })
         }
 
+    /**
+     * The resume budget is per failure streak, not per failed message: a provider that resets
+     * every attempt produces a fresh message id each time, and counting by message would hand
+     * it a fresh budget forever, silently. Once the streak is exhausted the failure surfaces
+     * through the ordinary notification again.
+     */
+    @Test
+    fun `an exhausted resume streak surfaces the failure instead of resuming forever`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            val dropped =
+                "Connection lost while reading the response: ECONNRESET: The socket connection " +
+                    "was closed unexpectedly."
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The resume itself drops the same way: a new message, the same streak.
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf("ses_1"), failed)
+        }
+
     /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
     @Test
     fun `a non-transient session error still notifies and is not resumed`() =
@@ -669,21 +713,12 @@ class RuntimeActivityRepositoryTest {
             "Connection lost while reading the response: ECONNRESET: The socket connection was " +
                 "closed unexpectedly.",
     ): OpenCodeMessage =
-        OpenCodeMessage(
-            info =
-                OpenCodeMessageInfo(
-                    id = id,
-                    sessionId = sessionId,
-                    role = "assistant",
-                    model = OpenCodeModelReference(providerId = "opencode-go", modelId = "deepseek-v4.1-flash"),
-                    agent = "build",
-                    error =
-                        OpenCodeMessageError(
-                            name = "provider.transport",
-                            data = mapOf("message" to JsonPrimitive(message)),
-                        ),
-                ),
-            parts = emptyList(),
+        // The shape OpenCode actually serves: the model named in top-level modelID/providerID
+        // fields, no nested `model` object (see UsageReportTest).
+        Json { ignoreUnknownKeys = true }.decodeFromString(
+            """{"info":{"id":"$id","sessionID":"$sessionId","role":"assistant","agent":"build",""" +
+                """"modelID":"deepseek-v4.1-flash","providerID":"opencode-go",""" +
+                """"error":{"name":"provider.transport","data":{"message":"$message"}}},"parts":[]}""",
         )
 
     @Test

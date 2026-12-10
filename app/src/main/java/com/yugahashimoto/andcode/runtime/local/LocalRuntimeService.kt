@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -660,10 +661,20 @@ class LocalRuntimeService : Service() {
         // "Connection lost while reading the response: ECONNRESET" turn failures that hit
         // several sessions in the same second. Holding the Wi-Fi lock for exactly the runs the
         // CPU lock covers keeps the association (and with it the NAT mapping) alive through
-        // those silences.
+        // those silences. This lock lives only here, unlike the sessions CPU lock the
+        // application scope also holds: with no foreground service there is no Wi-Fi lock, and
+        // the dropped-turn resume in RuntimeActivityRepository is the safety net for that case.
+        // FULL_LOW_LATENCY (API 29+) keeps latency low at higher power; below it the older
+        // FULL_HIGH_PERF is the closest equivalent the platform offers.
+        val lockType =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
         val wifi =
             wifiLock ?: getSystemService(WifiManager::class.java)
-                ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WIFI_LOCK_TAG)
+                ?.createWifiLock(lockType, WIFI_LOCK_TAG)
                 ?.apply { setReferenceCounted(false) }
                 ?.also { wifiLock = it }
         runCatching { wifi?.acquire(WAKELOCK_TIMEOUT_MILLIS) }

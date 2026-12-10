@@ -1,9 +1,7 @@
 package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
-import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.PermissionRequest
-import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.api.sessionIdOrNull
 import com.yugahashimoto.andcode.core.diagnostics.RunSignals
@@ -63,7 +61,7 @@ data class RuntimeActivityState(
 
 class RuntimeActivityRepository(
     registry: RuntimeRegistry,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val retryDelayMillis: Long = 2_000L,
     private val maxRetryDelayMillis: Long = 30_000L,
     private val onPermissionAsked: ((PermissionRequest, String?, String) -> Unit)? = null,
@@ -106,12 +104,6 @@ class RuntimeActivityRepository(
     private val now: () -> Long = System::currentTimeMillis,
     private val unreadStore: UnreadSessionStore? = null,
     private val messages: RuntimeActivityMessages = RuntimeActivityMessages,
-    /**
-     * Backoff before each automatic resume of a turn whose provider stream dropped mid-answer
-     * (ECONNRESET and friends): one entry per attempt, empty disables resuming entirely. The
-     * drops happen on the shared network path and the provider gateway, so several sessions die
-     * in the same second and all of them are resumed from here, not only whichever chat is open.
-     */
     private val transportResumeDelaysMillis: List<Long> = DEFAULT_TRANSPORT_RESUME_DELAYS_MILLIS,
 ) {
     init {
@@ -183,14 +175,16 @@ class RuntimeActivityRepository(
     private val activityLock = Any()
 
     /**
-     * Automatic-resume bookkeeping, guarded by [activityLock] like the activity maps above:
-     * how many times each dropped turn (by the failed message's id) has already been resumed, so
-     * a provider that keeps resetting the stream cannot loop a session forever, and which
-     * sessions already have a resume in flight, since one death is reported as both a session
-     * error and an idle and must not schedule two.
+     * Resumes turns whose provider stream dropped mid-answer - the drops take every session
+     * sharing the device's network path at once, so this lives here rather than in whichever
+     * chat happens to be open. See [TransportResumeScheduler].
      */
-    private val transportResumeAttempts = mutableMapOf<String, Int>()
-    private val transportResumeInFlight = mutableSetOf<String>()
+    private val transportResumeScheduler =
+        TransportResumeScheduler(
+            scope = scope,
+            delaysMillis = transportResumeDelaysMillis,
+            isActive = { sessionId -> sessionId in mutableState.value.activeSessionIds },
+        )
 
     init {
         scope.launch {
@@ -556,10 +550,13 @@ class RuntimeActivityRepository(
                 appendLog(messages.eventCompleted, null, event.sessionId)
                 // A turn that ended on a dropped provider stream looks exactly like this idle:
                 // the error is persisted on the message rather than announced, so the idle is the
-                // only event some runtimes reliably send for it. Check before the muted return -
-                // muted means "already reported as an error", which is precisely the death worth
-                // resuming; the in-flight set keeps the error handler's own schedule from doubling.
-                scheduleTransportResume(target, event.sessionId)
+                // only event some runtimes reliably send for it. Resume it instead of announcing
+                // a completion that never happened; the scheduler dedupes against the session
+                // error's own schedule when both signals arrive.
+                if (transportResumeScheduler.resumePlan(target, event.sessionId) != null) {
+                    transportResumeScheduler.schedule(target, event.sessionId)
+                    return
+                }
                 if (muted) return
                 parentResolutionOf(target, event.sessionId).onSuccess { parentId ->
                     if (parentId == null) {
@@ -632,13 +629,16 @@ class RuntimeActivityRepository(
                 // same instant. Resuming the turn is worth more than notifying about it, so the
                 // failure notification is skipped for exactly the failures the resume covers;
                 // the transcript keeps the error card and the activity log keeps the entry either
-                // way. Anything else keeps its notification.
+                // way. Anything else - including a streak whose resumes are exhausted - keeps
+                // its notification. Skipping the notification also skips the crash/analytics
+                // recording behind it, which is intended: a drop that resumed is not a failure,
+                // and an exhausted streak reports on the failure that finally surfaces.
                 val sessionId = event.sessionId
                 if (sessionId != null &&
-                    transportResumeDelaysMillis.isNotEmpty() &&
-                    classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION
+                    classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION &&
+                    transportResumeScheduler.canResume(sessionId)
                 ) {
-                    scheduleTransportResume(target, sessionId)
+                    transportResumeScheduler.schedule(target, sessionId)
                 } else {
                     onSessionError?.invoke(event.sessionId, event.message, event.name, target.id)
                 }
@@ -775,114 +775,7 @@ class RuntimeActivityRepository(
         }
     }
 
-    /**
-     * Resumes [sessionId]'s turn when its last message ended on a dropped provider stream.
-     *
-     * The runtime persists that failure on the assistant message and stops there - it retries
-     * rate limits and overloads itself, but a reset connection ends the turn outright, leaving
-     * the user to notice the red card and re-prompt by hand. Since every session shares one
-     * server and one network path, the reset takes all of them at once; resuming from here, the
-     * one place that sees every session's events, covers the background chats the open chat's
-     * own recovery cannot.
-     *
-     * Bounded three ways: attempts per failed message ([transportResumeDelaysMillis]), one
-     * resume in flight per session, and a fresh transcript check immediately before sending - a
-     * user prompt sent during the backoff, a turn that restarted on its own, or a resume whose
-     * send failed all re-evaluate instead of stacking prompts.
-     */
-    private fun scheduleTransportResume(
-        target: RuntimeTarget,
-        sessionId: String,
-    ) {
-        if (sessionId.isBlank() || transportResumeDelaysMillis.isEmpty()) return
-        val claimed = synchronized(activityLock) { transportResumeInFlight.add(sessionId) }
-        if (!claimed) return
-        scope.launch {
-            try {
-                while (true) {
-                    val plan = fetchTransportResumePlan(target, sessionId) ?: break
-                    val attempt =
-                        synchronized(activityLock) { transportResumeAttempts[plan.errorMessageId] ?: 0 }
-                    val delayMillis = transportResumeDelaysMillis.getOrNull(attempt) ?: break
-                    delay(delayMillis)
-                    if (sessionId in mutableState.value.activeSessionIds) break
-                    val fresh = fetchTransportResumePlan(target, sessionId) ?: break
-                    if (fresh.errorMessageId != plan.errorMessageId) break
-                    synchronized(activityLock) {
-                        transportResumeAttempts[plan.errorMessageId] = attempt + 1
-                    }
-                    val sent =
-                        runCatching {
-                            target.sendMessage(
-                                sessionId,
-                                PromptRequest(
-                                    text = TRANSPORT_RESUME_PROMPT,
-                                    providerId = fresh.providerId,
-                                    modelId = fresh.modelId,
-                                    agent = fresh.agent,
-                                ),
-                            )
-                        }.isSuccess
-                    if (sent) break
-                }
-            } finally {
-                synchronized(activityLock) { transportResumeInFlight.remove(sessionId) }
-            }
-        }
-    }
-
-    private suspend fun fetchTransportResumePlan(
-        target: RuntimeTarget,
-        sessionId: String,
-    ): TransportResumePlan? =
-        runCatching { transportResumePlan(target.listMessages(sessionId)) }.getOrNull()
-
     companion object {
         private const val MAX_LOGS = 100
     }
 }
-
-/** What an automatic resume needs from the turn that failed: which message, and on what model. */
-internal data class TransportResumePlan(
-    val errorMessageId: String,
-    val providerId: String?,
-    val modelId: String?,
-    val agent: String?,
-)
-
-/**
- * The resume plan for a transcript whose newest message is an assistant turn that ended on a
- * dropped provider connection, or null when there is nothing to resume.
- *
- * Only a transient connection failure qualifies: deliberately stopped turns are excluded by
- * their abort error, and auth, rate-limit and server failures keep their existing reporting -
- * the runtime retries the ones it can itself, and replaying the rest would just fail again at
- * the same wall. A user message on top of the failure means the user already re-prompted, so
- * there is nothing left to resume.
- */
-internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResumePlan? {
-    val last = messages.lastOrNull() ?: return null
-    if (last.info.role == "user") return null
-    val error = last.info.error ?: return null
-    if (error.isAbort) return null
-    val text = error.message ?: error.name ?: return null
-    if (classifyChatError(text) != ChatErrorKind.TRANSIENT_CONNECTION) return null
-    return TransportResumePlan(
-        errorMessageId = last.info.id,
-        providerId = last.info.model?.providerId,
-        modelId = last.info.model?.modelId,
-        agent = last.info.agent,
-    )
-}
-
-/**
- * Asked of the model when its previous turn died with the connection: pick the task back up
- * after the last completed step rather than starting over (tool calls that already ran must
- * not run twice).
- */
-internal const val TRANSPORT_RESUME_PROMPT =
-    "The previous turn was interrupted when the provider connection dropped mid-response. " +
-        "Continue the task from the last completed step; do not repeat work that already finished."
-
-/** Backoff per resume attempt for one dropped turn: quick first, then increasingly patient. */
-internal val DEFAULT_TRANSPORT_RESUME_DELAYS_MILLIS = listOf(3_000L, 10_000L, 30_000L)
