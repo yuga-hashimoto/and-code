@@ -833,6 +833,7 @@ internal fun languageDisplayName(language: String): String =
         "pt-BR" -> stringResource(R.string.language_portuguese)
         "ar" -> stringResource(R.string.language_arabic)
         "bn" -> stringResource(R.string.language_bengali)
+        "fa" -> stringResource(R.string.language_persian)
         else -> stringResource(R.string.language_system)
     }
 

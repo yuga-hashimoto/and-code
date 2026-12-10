@@ -613,7 +613,6 @@
     <!-- Placeholder example for the server URL field. Not translatable: it is a literal
          host:port example, and keeping it in resources rather than a Kotlin literal is also what
          keeps a real-looking LAN address from reading as hardcoded infrastructure. -->
-    <string name="remote_url_placeholder" translatable="false">192.168.1.10:4096</string>
     <string name="remote_url_invalid">یک آدرس LAN(شبکه محلی) یا Tailscale مثل 192.168.1.10:4096 وارد کنید. آدرس‌های بیرون از شبکه محلی باید با https:// باشند.</string>
     <string name="remote_test_connection_button">تست اتصال</string>
     <string name="remote_save_connection_button">ذخیره این اتصال</string>
@@ -634,7 +633,6 @@
     <string name="remote_connection_row">اتصال راه دور</string>
     <string name="settings_workspace_row">فضای کاری</string>
     <string name="notifications_row">اعلان‌ها</string>
-    <string name="analytics_row" translatable="false">Anonymous usage analytics &amp; crash reports</string>
     <string name="local_runtime_idle_stop_row">خاموش کردن runtime(محیط اجرا) بیکار</string>
     <string name="local_runtime_idle_stop_row_description">وقتی برنامه‌ای اجرا می‌شود یا برنامه را باز می‌کنید خودکار روشن می‌شود، ولی بعد از ری‌استارت گوشی خودکار روشن نمی‌شود</string>
     <string name="privacy_row">حریم خصوصی و داده</string>
@@ -676,6 +674,7 @@
     <string name="language_portuguese">Português (Brasil)(پرتغالی برزیل)</string>
     <string name="language_arabic">العربية(عربی)</string>
     <string name="language_bengali">বাংলা(بنگالی)</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">اندازه فونت رابط کاربری</string>
     <string name="code_font_size_row">اندازه فونت کد</string>
     <string name="syntax_theme_row">پوسته نحو</string>
@@ -983,7 +982,6 @@
     <string name="attachment_load_failed">پیوست فایل نشد</string>
     <string name="error_video_not_supported">فایل‌های ویدیویی مستقیم فرستاده نمی‌شوند. ویدیو را بردارید و به‌جایش تصویر پیوست کنید.</string>
     <string name="attachment_binary_not_readable">مدل نمی‌تواند این فایل‌های باینری را بخواند، برای همین پیوست نشدند: %1$s</string>
-    <string name="chat_workspace_attachment_note" translatable="false">[Attached file available in the workspace: %1$s]</string>
     <string name="queued_messages_header">در صف (%1$d)</string>
     <string name="queued_messages_more">+%1$d مورد دیگر</string>
     <string name="queued_message_attachment_fallback">(پیوست)</string>

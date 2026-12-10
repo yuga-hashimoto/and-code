@@ -55,6 +55,7 @@ app/src/main/res/
 ├── values-ar/strings.xml       # Arabic
 ├── values-bn/strings.xml       # Bengali
 ├── values-es/strings.xml       # Spanish
+├── values-fa/strings.xml       # Persian
 ├── values-fr/strings.xml       # French
 ├── values-ja/strings.xml       # Japanese
 ├── values-pt-rBR/strings.xml   # Portuguese (Brazil)
@@ -70,6 +71,7 @@ app/src/main/res/
 | ar        | Arabic                |
 | bn        | Bengali               |
 | es        | Spanish               |
+| fa        | Persian               |
 | fr        | French                |
 | ja        | Japanese              |
 | pt-rBR    | Portuguese (Brazil)   |
