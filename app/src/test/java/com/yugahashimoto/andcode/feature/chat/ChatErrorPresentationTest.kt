@@ -117,6 +117,21 @@ class ChatErrorPresentationTest {
     }
 
     @Test
+    fun `classifies a dropped provider stream as transient`() {
+        assertEquals(
+            ChatErrorKind.TRANSIENT_CONNECTION,
+            classifyChatError(
+                "Connection lost while reading the response: ECONNRESET: The socket connection was closed " +
+                    "unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+            ),
+        )
+        assertEquals(
+            ChatErrorKind.TRANSIENT_CONNECTION,
+            classifyChatError("The socket connection was closed unexpectedly"),
+        )
+    }
+
+    @Test
     fun `classifies issue 306 provider connectivity failure as transient`() {
         assertEquals(
             ChatErrorKind.TRANSIENT_CONNECTION,
