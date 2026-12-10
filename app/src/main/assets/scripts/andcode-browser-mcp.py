@@ -19,6 +19,7 @@ import os
 import socket
 import struct
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -488,12 +489,23 @@ def tool_type(args: dict) -> str:
         page.close()
 
 
+def _screenshot_target(save_path: str | None) -> Path:
+    if save_path:
+        return Path(save_path)
+    # /tmp is world-writable: a fixed filename there lets another process pre-create the path (or a
+    # symlink) and read or redirect the screenshot. Default to a per-UID 0700 directory instead;
+    # tempfile.gettempdir() still honours TMPDIR.
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    directory = Path(tempfile.gettempdir()) / f"andcode-browser-{uid}"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory / "screenshot.png"
+
+
 def tool_screenshot(args: dict) -> str:
-    save_path = args.get("save_path") or "/tmp/andcode-browser.png"
+    target = _screenshot_target(args.get("save_path"))
     page = _session().open_page_session()
     try:
         result = page.call("Page.captureScreenshot", format="png")
-        target = Path(save_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(base64.b64decode(result["data"]))
         return str(target)
@@ -629,7 +641,12 @@ TOOLS = [
         "description": "Capture the Guest Browser page as PNG and return the saved path.",
         "inputSchema": {
             "type": "object",
-            "properties": {"save_path": {"type": "string"}},
+            "properties": {
+                "save_path": {
+                    "type": "string",
+                    "description": "Where to write the PNG (default: a private per-user temp directory).",
+                },
+            },
         },
     },
     {

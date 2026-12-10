@@ -56,7 +56,17 @@ case "$(uname -m)" in
         AAPT2="$SDK_DIR/aapt2"
         if [ ! -x "$AAPT2" ] || ! echo "$AAPT2_SHA256  $AAPT2" | sha256sum -c - >/dev/null 2>&1; then
             TMP="$AAPT2.download"
-            curl -fsSL -o "$TMP" "$AAPT2_URL"
+            # HTTPS only: the SHA-256 check below catches a corrupted or substituted file, while
+            # refusing plain HTTP (and a downgraded redirect) means a network attacker never gets
+            # as far as the download.
+            case "$AAPT2_URL" in
+                https://*) ;;
+                *)
+                    echo "android-build-setup: refusing non-HTTPS download: $AAPT2_URL" >&2
+                    exit 1
+                    ;;
+            esac
+            curl --proto '=https' --tlsv1.2 -fsSL -o "$TMP" "$AAPT2_URL"
             if ! echo "$AAPT2_SHA256  $TMP" | sha256sum -c - >/dev/null 2>&1; then
                 rm -f "$TMP"
                 echo "android-build-setup: aapt2 checksum mismatch; refusing to use the download." >&2
