@@ -26,10 +26,6 @@ AndCode تطبيق Android أصلي بواجهة رسومية يجلب وكلا�
 
 ### لقطات الشاشة
 
-<p align="center">
-  <img src="screenshots/demo.gif" width="240" alt="عرض AndCode: التنقل، اختيار النموذج، محادثة المستودع، توليد الصور، والمهام المجدولة">
-</p>
-
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="درج التنقل مع الوكلاء والمشاريع والمحادثات الأخيرة"><br><em>درج التنقل</em></td>
