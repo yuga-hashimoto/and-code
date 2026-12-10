@@ -17,6 +17,7 @@ import base64
 import json
 import os
 import socket
+import stat
 import struct
 import sys
 import tempfile
@@ -497,8 +498,25 @@ def _screenshot_target(save_path: str | None) -> Path:
     # tempfile.gettempdir() still honours TMPDIR.
     uid = os.getuid() if hasattr(os, "getuid") else "user"
     directory = Path(tempfile.gettempdir()) / f"andcode-browser-{uid}"
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        pass
+    # mkdir(exist_ok=True) also accepts a directory (or a symlink to one) that another process made
+    # first, so only reuse the name if it is a real directory this user owns that nobody else can
+    # enter. Otherwise take a fresh directory that mkdtemp creates 0700 for us.
+    if not _is_private_dir(directory):
+        directory = Path(tempfile.mkdtemp(prefix="andcode-browser-"))
     return directory / "screenshot.png"
+
+
+def _is_private_dir(directory: Path) -> bool:
+    try:
+        info = os.lstat(directory)
+    except OSError:
+        return False
+    owned = not hasattr(os, "getuid") or info.st_uid == os.getuid()
+    return stat.S_ISDIR(info.st_mode) and owned and stat.S_IMODE(info.st_mode) & 0o077 == 0
 
 
 def tool_screenshot(args: dict) -> str:
