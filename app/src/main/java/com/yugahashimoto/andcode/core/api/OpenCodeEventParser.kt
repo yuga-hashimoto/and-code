@@ -197,11 +197,19 @@ class OpenCodeEventParser(
         )
     }
 
-    private fun parseQuestionReplied(properties: JsonObject): OpenCodeEvent.QuestionReplied =
-        OpenCodeEvent.QuestionReplied(
-            sessionId = properties["sessionID"]!!.jsonPrimitive.content,
-            requestId = (properties["requestID"] ?: properties["id"])!!.jsonPrimitive.content,
+    private fun parseQuestionReplied(properties: JsonObject): OpenCodeEvent.QuestionReplied {
+        val sessionId =
+            requireNotNull(properties["sessionID"]) { "question reply missing sessionID" }
+                .jsonPrimitive.content
+        val requestId =
+            requireNotNull(properties["requestID"] ?: properties["id"]) {
+                "question reply missing requestID"
+            }.jsonPrimitive.content
+        return OpenCodeEvent.QuestionReplied(
+            sessionId = sessionId,
+            requestId = requestId,
         )
+    }
 
     private fun parseQuestionOption(element: kotlinx.serialization.json.JsonElement): QuestionOption? =
         when {

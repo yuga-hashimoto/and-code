@@ -585,7 +585,7 @@ class CodexRuntime(
         response: PermissionResponse,
         remember: Boolean,
     ): Boolean {
-        val pending = pendingApprovals.remove(permissionId) ?: return false
+        val pending = pendingApprovals[permissionId] ?: return false
         val server = server ?: return false
         val payload =
             if (pending.kind == ApprovalKind.PERMISSIONS) {
@@ -603,10 +603,15 @@ class CodexRuntime(
                     }
                 buildJsonObject { put("decision", JsonPrimitive(decision)) }
             }
-        return runCatching {
-            server.client.respond(pending.rpcId, payload)
-            true
-        }.getOrDefault(false)
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingApprovals.remove(permissionId, pending)) {
+            events.tryEmit(OpenCodeEvent.PermissionReplied(pending.sessionId, permissionId))
+        }
+        return true
     }
 
     /** Answers an `item/tool/requestUserInput` request raised by [handleServerRequest]. */
@@ -614,24 +619,34 @@ class CodexRuntime(
         requestId: String,
         answers: List<List<String>>,
     ): Boolean {
-        val pending = pendingQuestions.remove(requestId) ?: return false
+        val pending = pendingQuestions[requestId] ?: return false
         val server = server ?: return false
         val payload = CodexItemParser.toolUserInputResponse(pending.questionIds, answers)
-        return runCatching {
-            server.client.respond(pending.rpcId, payload)
-            true
-        }.getOrDefault(false)
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingQuestions.remove(requestId, pending)) {
+            events.tryEmit(OpenCodeEvent.QuestionReplied(pending.sessionId, requestId))
+        }
+        return true
     }
 
     /** Declines an `item/tool/requestUserInput` request by replying with an empty answers map. */
     suspend fun rejectQuestion(requestId: String): Boolean {
-        val pending = pendingQuestions.remove(requestId) ?: return false
+        val pending = pendingQuestions[requestId] ?: return false
         val server = server ?: return false
         val payload = buildJsonObject { put("answers", JsonObject(emptyMap())) }
-        return runCatching {
-            server.client.respond(pending.rpcId, payload)
-            true
-        }.getOrDefault(false)
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingQuestions.remove(requestId, pending)) {
+            events.tryEmit(OpenCodeEvent.QuestionReplied(pending.sessionId, requestId))
+        }
+        return true
     }
 
     /** Questions still waiting on the live app-server process, so a reopened chat can recover them. */

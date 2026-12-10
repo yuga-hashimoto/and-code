@@ -10,7 +10,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -577,9 +576,9 @@ class CodexItemParserTest {
                 """.trimIndent(),
             ).jsonObject
 
-        val parsed = CodexItemParser.toolUserInputToQuestionRequest("t1", "codex-question-7", params)
-        assertNotNull(parsed)
-        assertEquals(listOf("q-style", "q-note"), parsed!!.questionIds)
+        val parsed =
+            requireNotNull(CodexItemParser.toolUserInputToQuestionRequest("t1", "codex-question-7", params))
+        assertEquals(listOf("q-style", "q-note"), parsed.questionIds)
         assertEquals("codex-question-7", parsed.request.id)
         assertEquals("t1", parsed.request.sessionId)
         assertEquals(2, parsed.request.questions.size)
@@ -604,25 +603,30 @@ class CodexItemParserTest {
 
     @Test
     fun `toolUserInputResponse keys answers by Codex question id`() {
+        val answersKey = "answers"
+        val qStyle = "q-style"
+        val qNote = "q-note"
         val payload =
             CodexItemParser.toolUserInputResponse(
-                questionIds = listOf("q-style", "q-note"),
+                questionIds = listOf(qStyle, qNote),
                 answers = listOf(listOf("Minimal"), listOf("Keep API stable")),
             )
 
-        val answersObj = payload["answers"]!!.jsonObject
+        val answersObj = payload.getValue(answersKey).jsonObject
         assertEquals(
             listOf("Minimal"),
-            (answersObj["q-style"]!!.jsonObject["answers"] as JsonArray).map { it.jsonPrimitive.content },
+            (answersObj.getValue(qStyle).jsonObject.getValue(answersKey) as JsonArray).map { it.jsonPrimitive.content },
         )
         assertEquals(
             listOf("Keep API stable"),
-            (answersObj["q-note"]!!.jsonObject["answers"] as JsonArray).map { it.jsonPrimitive.content },
+            (answersObj.getValue(qNote).jsonObject.getValue(answersKey) as JsonArray).map { it.jsonPrimitive.content },
         )
     }
 
     @Test
     fun `permissionsApprovalToPermissionRequest summarizes requested permissions and builds response`() {
+        val permissionsKey = "permissions"
+        val scopeKey = "scope"
         val params =
             json.parseToJsonElement(
                 """
@@ -641,20 +645,20 @@ class CodexItemParserTest {
             ).jsonObject
 
         val req = CodexItemParser.permissionsApprovalToPermissionRequest("t1", "codex-approval-9", params)
-        assertEquals("permissions", req.permission)
+        assertEquals(permissionsKey, req.permission)
         assertTrue(req.patterns.contains("Need network access to fetch dependencies"))
         assertTrue(req.patterns.contains("write: /workspace/and-code"))
         assertTrue(req.patterns.contains("network"))
 
-        val requested = params["permissions"]!!.jsonObject
+        val requested = params.getValue(permissionsKey).jsonObject
         val accepted = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.ONCE, remember = false)
-        assertEquals("turn", accepted["scope"]!!.jsonPrimitive.content)
-        assertEquals(requested, accepted["permissions"]!!.jsonObject)
+        assertEquals("turn", accepted.getValue(scopeKey).jsonPrimitive.content)
+        assertEquals(requested, accepted.getValue(permissionsKey).jsonObject)
 
         val remembered = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.ALWAYS, remember = true)
-        assertEquals("session", remembered["scope"]!!.jsonPrimitive.content)
+        assertEquals("session", remembered.getValue(scopeKey).jsonPrimitive.content)
 
         val declined = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.REJECT, remember = false)
-        assertTrue(declined["permissions"]!!.jsonObject.isEmpty())
+        assertTrue(declined.getValue(permissionsKey).jsonObject.isEmpty())
     }
 }
