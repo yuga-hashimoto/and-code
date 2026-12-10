@@ -29,11 +29,12 @@ AndCode brings official AI coding agents to your phone in a touch-first Kotlin/J
   <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
 
+> Independent, local-first MIT client — bring your own account or API key. Not affiliated with OpenCode, Anthropic, Google, or OpenAI. No AndCode backend relays your prompts or tokens. See [Legal & Third-Party Software](#legal--third-party-software).
+
 <div align="center">
 
-<details>
-<summary><strong>View 6 screenshots</strong> (drawer, model picker, repo chat, image gen, schedules)</summary>
-<br>
+### Screenshots
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Navigation drawer with agents, projects, and recent chats"><br><em>Navigation drawer</em></td>
@@ -46,11 +47,8 @@ AndCode brings official AI coding agents to your phone in a touch-first Kotlin/J
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="Completed scheduled run with an option to open the chat"><br><em>Run result</em></td>
   </tr>
 </table>
-</details>
 
 </div>
-
-> Independent, local-first MIT client — bring your own account or API key. Not affiliated with OpenCode, Anthropic, Google, or OpenAI. No AndCode backend relays your prompts or tokens. See [Legal & Third-Party Software](#legal--third-party-software).
 
 ---
 

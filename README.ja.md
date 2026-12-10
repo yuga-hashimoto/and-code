@@ -29,11 +29,12 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
   <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
 
+> 独立したローカルファーストのMITクライアントです（ご自身のアカウント／APIキーで利用）。OpenCode、Anthropic、Google、OpenAIとは無関係であり、プロンプトやトークンを独自サーバーへ中継しません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
+
 <div align="center">
 
-<details>
-<summary><strong>スクリーンショット（6枚）を見る</strong>（ドロワー、モデル選択、リポジトリチャット、画像生成、スケジュール）</summary>
-<br>
+### スクリーンショット
+
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="エージェント、プロジェクト、最近のチャットを表示するナビゲーションドロワー"><br><em>ナビゲーションドロワー</em></td>
@@ -46,11 +47,8 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="チャットを開ける完了済みスケジュール実行"><br><em>実行結果</em></td>
   </tr>
 </table>
-</details>
 
 </div>
-
-> 独立したローカルファーストのMITクライアントです（ご自身のアカウント／APIキーで利用）。OpenCode、Anthropic、Google、OpenAIとは無関係であり、プロンプトやトークンを独自サーバーへ中継しません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
 
 ---
 
