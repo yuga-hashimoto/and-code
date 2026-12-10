@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
@@ -556,6 +557,134 @@ class RuntimeActivityRepositoryTest {
 
             assertTrue(repository.state.value.activeSessionIds.isEmpty())
         }
+
+    /**
+     * A provider stream that resets mid-answer (ECONNRESET) ends the turn with the error
+     * persisted on the message. The runtime does not retry it, so the repository resumes the
+     * turn itself - on the failed message's own model - instead of notifying a failure the
+     * resume already covers.
+     */
+    @Test
+    fun `a turn dropped by a reset provider connection is resumed without a failure notification`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(
+                    "ses_1",
+                    "Connection lost while reading the response: ECONNRESET: The socket connection " +
+                        "was closed unexpectedly.",
+                    name = "provider.transport",
+                ),
+            )
+            advanceUntilIdle()
+
+            val sent = target.sentPrompts.single()
+            assertEquals("ses_1", sent.first)
+            assertEquals(TRANSPORT_RESUME_PROMPT, sent.second.text)
+            assertEquals("opencode-go", sent.second.providerId)
+            assertEquals("deepseek-v4.1-flash", sent.second.modelId)
+            assertTrue(failed.isEmpty())
+        }
+
+    /** The same drop reported only as an idle (no session.error) is resumed from the transcript. */
+    @Test
+    fun `a transport-dropped turn reported only as idle is still resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("ses_1"), target.sentPrompts.map { it.first })
+        }
+
+    /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
+    @Test
+    fun `a non-transient session error still notifies and is not resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target =
+                FakeTarget(requireConnected = false).apply {
+                    messages = listOf(assistantTransportsError(id = "m-auth", sessionId = "ses_1", message = "missing api key"))
+                }
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError("ses_1", "ProviderAuthError: missing api key", name = "ProviderAuthError"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf("ses_1"), failed)
+            assertTrue(target.sentPrompts.isEmpty())
+        }
+
+    private fun assistantTransportsError(
+        id: String,
+        sessionId: String,
+        message: String =
+            "Connection lost while reading the response: ECONNRESET: The socket connection was " +
+                "closed unexpectedly.",
+    ): OpenCodeMessage =
+        OpenCodeMessage(
+            info =
+                OpenCodeMessageInfo(
+                    id = id,
+                    sessionId = sessionId,
+                    role = "assistant",
+                    model = OpenCodeModelReference(providerId = "opencode-go", modelId = "deepseek-v4.1-flash"),
+                    agent = "build",
+                    error =
+                        OpenCodeMessageError(
+                            name = "provider.transport",
+                            data = mapOf("message" to JsonPrimitive(message)),
+                        ),
+                ),
+            parts = emptyList(),
+        )
 
     @Test
     fun `subagent activity resurrects a parent settled by local navigation`() =
@@ -1448,10 +1577,14 @@ class RuntimeActivityRepositoryTest {
 
         override suspend fun listAgents(): List<OpenCodeAgent> = emptyList()
 
+        val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
+
         override suspend fun sendMessage(
             sessionId: String,
             request: PromptRequest,
-        ) = Unit
+        ) {
+            sentPrompts += sessionId to request
+        }
 
         override suspend fun abortSession(sessionId: String): Boolean = true
 
