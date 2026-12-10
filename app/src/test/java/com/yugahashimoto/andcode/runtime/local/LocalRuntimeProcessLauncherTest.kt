@@ -569,6 +569,63 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
+    fun `finds only mcp servers reparented to init as orphans`() {
+        val procRoot = temporaryFolder.newFolder("proc-orphans")
+
+        fun process(
+            pid: Int,
+            parentPid: Int,
+            vararg arguments: String,
+        ) {
+            procRoot.resolve("$pid/status").apply {
+                parentFile.mkdirs()
+                writeText("Name:\tprocess\nPPid:\t$parentPid\n")
+            }
+            procRoot.resolve("$pid/cmdline").apply {
+                writeText(arguments.joinToString("\u0000", postfix = "\u0000"))
+            }
+        }
+        // A `uv tool uvx` MCP server whose OpenCode server died: reparented to init.
+        process(
+            300,
+            1,
+            "/opt/uvtool/bin/uv",
+            "tool",
+            "uvx",
+            "--python",
+            "3.13",
+            "git+https://github.com/googlecolab/colab-mcp",
+        )
+        // The Python under that wrapper: parent still alive, collected by the tree walk instead.
+        process(
+            301,
+            300,
+            "/root/.cache/uv/archive-v0/abc/bin/python",
+            "/root/.cache/uv/archive-v0/abc/bin/colab-mcp",
+        )
+        // The AndCode bridge scripts and other entrypoint shapes, also orphaned.
+        process(302, 1, "python3", "/usr/local/bin/andcode-browser-mcp.py")
+        process(305, 1, "/workspace/note-mcp/.venv/bin/python", "-m", "note_mcp")
+        process(306, 1, "node", "/usr/local/bin/linejs", "mcp")
+        // Orphaned, but not an MCP server: somebody's own background job, left alone.
+        process(303, 1, "python3", "/workspace/myserver.py")
+        // An MCP server of a server that is still running: parent alive, left alone.
+        process(
+            304,
+            999,
+            "/opt/uvtool/bin/uv",
+            "tool",
+            "uvx",
+            "git+https://github.com/googlecolab/colab-mcp",
+        )
+
+        assertEquals(
+            listOf(300L, 302L, 305L, 306L),
+            findOrphanedOpenCodeMcpPids(procRoot),
+        )
+    }
+
+    @Test
     fun `exit record starts null and restart count starts at zero`() {
         val launcher =
             LocalRuntimeProcessLauncher(
