@@ -31,12 +31,8 @@ AndCode brings official AI coding agents to your phone in a touch-first Kotlin/J
 
 <div align="center">
 
-<p align="center">
-  <img src="screenshots/demo.gif" width="260" alt="AndCode mobile demo: navigation, model picker, repository chat, image generation, and schedules">
-</p>
-
 <details>
-<summary><strong>View 6 more screenshots</strong> (drawer, model picker, repo chat, image gen, schedules)</summary>
+<summary><strong>View 6 screenshots</strong> (drawer, model picker, repo chat, image gen, schedules)</summary>
 <br>
 <table>
   <tr>

@@ -31,12 +31,8 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 
 <div align="center">
 
-<p align="center">
-  <img src="screenshots/demo.gif" width="260" alt="AndCode デモ：ナビゲーション、モデル選択、リポジトリチャット、画像生成、スケジュール">
-</p>
-
 <details>
-<summary><strong>他のスクリーンショット（6枚）を見る</strong>（ドロワー、モデル選択、リポジトリチャット、画像生成、スケジュール）</summary>
+<summary><strong>スクリーンショット（6枚）を見る</strong>（ドロワー、モデル選択、リポジトリチャット、画像生成、スケジュール）</summary>
 <br>
 <table>
   <tr>
