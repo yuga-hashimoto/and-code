@@ -33,12 +33,16 @@ internal class TransportResumeScheduler(
     private val scope: CoroutineScope,
     private val delaysMillis: List<Long>,
     private val isActive: (String) -> Boolean,
+    private val onGaveUp: (RuntimeTarget, String, ResumeFailure) -> Unit = { _, _, _ -> },
 ) {
     private val lock = Any()
 
     /** Consecutive dropped turns already resumed, per session. */
     private val consecutiveFailures = mutableMapOf<String, Int>()
     private val inFlight = mutableSetOf<String>()
+
+    /** The failed message each session's streak last looked at, so a retry is not a new failure. */
+    private val lastFailedMessageIds = mutableMapOf<String, String>()
 
     /** True while another resume may still be sent for [sessionId]'s current failure streak. */
     fun canResume(sessionId: String): Boolean = delaysMillis.isNotEmpty() && failures(sessionId) < delaysMillis.size
@@ -57,7 +61,7 @@ internal class TransportResumeScheduler(
     ): TransportResumePlan? {
         val messages = fetchMessages(target, sessionId) ?: return null
         val plan = transportResumePlan(messages)
-        if (plan == null) resetIfSettled(messages, sessionId)
+        if (plan == null) resetIfSettled(messages, sessionId) else resetIfManualTurn(messages, sessionId, plan)
         return plan
     }
 
@@ -66,19 +70,39 @@ internal class TransportResumeScheduler(
      * call from every signal that ends a turn; concurrent calls for one session collapse into
      * one, and the transcript is re-read immediately before anything is sent, so a user prompt
      * sent during the backoff wins over the resume.
+     *
+     * [failure] is what the caller knows about the failure, used to report it through
+     * [onGaveUp] when the resume cannot go ahead: a transcript that cannot be read, or resumes
+     * whose sends kept failing until the streak ran out. The caller skipped its own failure
+     * report on the promise of this resume, so without that report the turn would stay dead
+     * with no notification at all.
      */
     fun schedule(
         target: RuntimeTarget,
         sessionId: String,
+        failure: ResumeFailure = ResumeFailure(),
     ) {
         if (sessionId.isBlank() || delaysMillis.isEmpty()) return
         val claimed = synchronized(lock) { inFlight.add(sessionId) }
         if (!claimed) return
         scope.launch {
             try {
-                var again = true
-                while (again) {
-                    again = attemptResume(target, sessionId)
+                var outcome = attemptResume(target, sessionId)
+                var lastPlan: TransportResumePlan? = null
+                while (outcome is Attempt.Retry) {
+                    lastPlan = outcome.plan
+                    outcome = attemptResume(target, sessionId)
+                }
+                if (outcome is Attempt.GaveUp) {
+                    val plan = outcome.plan ?: lastPlan
+                    onGaveUp(
+                        target,
+                        sessionId,
+                        failure.copy(
+                            message = plan?.errorMessage ?: failure.message,
+                            name = plan?.errorName ?: failure.name,
+                        ),
+                    )
                 }
             } finally {
                 synchronized(lock) { inFlight.remove(sessionId) }
@@ -87,45 +111,50 @@ internal class TransportResumeScheduler(
     }
 
     /**
-     * One resume attempt. Returns true only when the send itself failed and the remaining
-     * attempts should be tried; every other outcome (sent, user took over, streak exhausted)
-     * ends the schedule.
+     * One resume attempt. [Attempt.Retry] only when the send itself failed and the remaining
+     * attempts should be tried; [Attempt.GaveUp] when the turn is still dead and nothing more
+     * will be tried; [Attempt.Done] for every other outcome (sent, user took over, settled).
      */
     private suspend fun attemptResume(
         target: RuntimeTarget,
         sessionId: String,
-    ): Boolean {
-        val planned = plannedResume(target, sessionId) ?: return false
-        delay(planned.delayMillis)
-        if (isActive(sessionId)) return false
-        val fresh = freshPlan(target, sessionId, planned.plan.errorMessageId) ?: return false
-        incrementFailures(sessionId)
-        return !sendResume(target, sessionId, fresh)
+    ): Attempt {
+        val planned = plannedResume(target, sessionId)
+        val ready = planned as? Planned.Ready ?: return (planned as Planned.Stop).outcome
+        delay(ready.delayMillis)
+        return if (isActive(sessionId)) Attempt.Done else sendIfStillFailed(target, sessionId, ready.plan)
     }
 
     private suspend fun plannedResume(
         target: RuntimeTarget,
         sessionId: String,
-    ): PlannedResume? {
-        val messages = fetchMessages(target, sessionId) ?: return null
+    ): Planned {
+        val messages = fetchMessages(target, sessionId) ?: return Planned.Stop(Attempt.GaveUp(null))
         val plan = transportResumePlan(messages)
-        if (plan == null) {
-            resetIfSettled(messages, sessionId)
-            return null
+        if (plan == null) resetIfSettled(messages, sessionId) else resetIfManualTurn(messages, sessionId, plan)
+        val delayMillis = plan?.let { delaysMillis.getOrNull(failures(sessionId)) }
+        return when {
+            plan == null -> Planned.Stop(Attempt.Done)
+            delayMillis == null -> Planned.Stop(Attempt.GaveUp(plan))
+            else -> Planned.Ready(plan, delayMillis)
         }
-        val delayMillis = delaysMillis.getOrNull(failures(sessionId)) ?: return null
-        return PlannedResume(plan, delayMillis)
     }
 
-    private suspend fun freshPlan(
+    private suspend fun sendIfStillFailed(
         target: RuntimeTarget,
         sessionId: String,
-        errorMessageId: String,
-    ): TransportResumePlan? {
-        val messages = fetchMessages(target, sessionId) ?: return null
-        val plan = transportResumePlan(messages)
-        if (plan == null) resetIfSettled(messages, sessionId)
-        return plan?.takeIf { it.errorMessageId == errorMessageId }
+        planned: TransportResumePlan,
+    ): Attempt {
+        val messages = fetchMessages(target, sessionId) ?: return Attempt.GaveUp(planned)
+        val fresh = transportResumePlan(messages)
+        if (fresh == null) resetIfSettled(messages, sessionId)
+        return when {
+            fresh == null || fresh.errorMessageId != planned.errorMessageId -> Attempt.Done
+            else -> {
+                incrementFailures(sessionId)
+                if (sendResume(target, sessionId, fresh)) Attempt.Done else Attempt.Retry(fresh)
+            }
+        }
     }
 
     private suspend fun sendResume(
@@ -162,10 +191,28 @@ internal class TransportResumeScheduler(
         sessionId: String,
     ) {
         val last = messages.lastOrNull() ?: return
-        val resumePromptEcho =
-            last.info.role == "user" &&
-                last.parts.any { part -> part.type == "text" && part.text == TRANSPORT_RESUME_PROMPT }
-        if (!resumePromptEcho) {
+        if (!(last.info.role == "user" && last.isResumePrompt())) {
+            synchronized(lock) { consecutiveFailures.remove(sessionId) }
+        }
+    }
+
+    /**
+     * Ends the session's failure streak when a newly dropped turn answered a prompt the user
+     * sent by hand rather than this scheduler's resume prompt: a manual re-prompt starts a fresh
+     * budget, even after an earlier streak ran out, while the resumes' own prompts keep counting
+     * against the current one. Only a failure not seen before counts - a resume whose send
+     * failed leaves the same failed turn (after the same manual prompt) on top of the
+     * transcript, and resetting on it would retry a refusing runtime forever.
+     */
+    private fun resetIfManualTurn(
+        messages: List<OpenCodeMessage>,
+        sessionId: String,
+        plan: TransportResumePlan,
+    ) {
+        val newFailure =
+            synchronized(lock) { lastFailedMessageIds.put(sessionId, plan.errorMessageId) != plan.errorMessageId }
+        val lastPrompt = messages.lastOrNull { it.info.role == "user" }
+        if (newFailure && lastPrompt != null && !lastPrompt.isResumePrompt()) {
             synchronized(lock) { consecutiveFailures.remove(sessionId) }
         }
     }
@@ -186,11 +233,42 @@ internal class TransportResumeScheduler(
         synchronized(lock) { consecutiveFailures[sessionId] = (consecutiveFailures[sessionId] ?: 0) + 1 }
     }
 
-    private data class PlannedResume(
-        val plan: TransportResumePlan,
-        val delayMillis: Long,
-    )
+    private fun OpenCodeMessage.isResumePrompt(): Boolean =
+        parts.any { part -> part.type == "text" && part.text == TRANSPORT_RESUME_PROMPT }
+
+    private sealed interface Attempt {
+        data object Done : Attempt
+
+        data class Retry(
+            val plan: TransportResumePlan,
+        ) : Attempt
+
+        data class GaveUp(
+            val plan: TransportResumePlan?,
+        ) : Attempt
+    }
+
+    private sealed interface Planned {
+        data class Ready(
+            val plan: TransportResumePlan,
+            val delayMillis: Long,
+        ) : Planned
+
+        data class Stop(
+            val outcome: Attempt,
+        ) : Planned
+    }
 }
+
+/**
+ * A failure a resume was scheduled for, as the caller saw it: what to report if the resume
+ * cannot go ahead, and whether the caller already wrote it to the activity log.
+ */
+internal data class ResumeFailure(
+    val message: String? = null,
+    val name: String? = null,
+    val alreadyLogged: Boolean = false,
+)
 
 /**
  * What an automatic resume needs from the turn that failed: which message, on what model, and

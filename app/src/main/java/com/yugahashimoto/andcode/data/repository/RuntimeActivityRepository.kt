@@ -184,6 +184,10 @@ class RuntimeActivityRepository(
             scope = scope,
             delaysMillis = transportResumeDelaysMillis,
             isActive = { sessionId -> sessionId in mutableState.value.activeSessionIds },
+            onGaveUp = { target, sessionId, failure ->
+                if (!failure.alreadyLogged) appendLog(messages.eventError, failure.message, sessionId)
+                onSessionError?.invoke(sessionId, failure.message, failure.name, target.id)
+            },
         )
 
     init {
@@ -640,7 +644,11 @@ class RuntimeActivityRepository(
             classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION &&
             transportResumeScheduler.canResume(sessionId)
         ) {
-            transportResumeScheduler.schedule(target, sessionId)
+            transportResumeScheduler.schedule(
+                target,
+                sessionId,
+                ResumeFailure(message = event.message, name = event.name, alreadyLogged = true),
+            )
         } else {
             onSessionError?.invoke(event.sessionId, event.message, event.name, target.id)
         }
@@ -676,7 +684,11 @@ class RuntimeActivityRepository(
         }
         val resume = transportResumeScheduler.resumePlan(target, sessionId)
         if (resume != null && transportResumeScheduler.canResume(sessionId)) {
-            transportResumeScheduler.schedule(target, sessionId)
+            transportResumeScheduler.schedule(
+                target,
+                sessionId,
+                ResumeFailure(message = resume.errorMessage, name = resume.errorName),
+            )
             return
         }
         if (resume != null) {

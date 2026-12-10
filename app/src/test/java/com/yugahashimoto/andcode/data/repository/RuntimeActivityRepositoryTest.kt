@@ -871,6 +871,111 @@ class RuntimeActivityRepositoryTest {
             assertTrue(target.sentPrompts.isEmpty())
         }
 
+    /**
+     * The drop's own failure notification is skipped on the promise of the resume, so a resume
+     * that cannot be delivered (every send failing until the streak runs out) must report the
+     * failure itself, once, instead of leaving the turn dead with no notification at all.
+     */
+    @Test
+    fun `resumes whose sends all fail report the failure once`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            // A turn the user prompted by hand: a failed send leaves this same transcript on top,
+            // which must not count as a fresh manual turn and restart the budget forever.
+            target.messages =
+                listOf(
+                    userPrompt(id = "u-manual", sessionId = RESUME_SESSION_ID, text = "fix the bug"),
+                    assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID),
+                )
+            target.failSends = true
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(dispatcher),
+                    onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                    transportResumeDelaysMillis = listOf(0L, 0L),
+                )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+            // The session error already logged this failure; giving up must not log it again.
+            assertEquals(1, repository.state.value.logs.count { it.sessionId == RESUME_SESSION_ID })
+        }
+
+    /**
+     * A prompt the user sends by hand starts a fresh resume budget: a session whose earlier
+     * streak ran out still gets its next dropped turn resumed once the user has re-prompted.
+     */
+    @Test
+    fun `a manual re-prompt after an exhausted streak resumes the next drop again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The resume drops too: the streak is now exhausted.
+            target.messages =
+                listOf(
+                    userPrompt(id = "u-resume", sessionId = RESUME_SESSION_ID, text = TRANSPORT_RESUME_PROMPT),
+                    assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The user re-prompts by hand and that turn drops as well.
+            target.messages =
+                target.messages +
+                listOf(
+                    userPrompt(id = "u-manual", sessionId = RESUME_SESSION_ID, text = "please continue"),
+                    assistantTransportsError(id = "m-drop-3", sessionId = RESUME_SESSION_ID),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+        }
+
+    private fun userPrompt(
+        id: String,
+        sessionId: String,
+        text: String,
+    ): OpenCodeMessage =
+        OpenCodeMessage(
+            info = OpenCodeMessageInfo(id = id, sessionId = sessionId, role = "user"),
+            parts = listOf(OpenCodePart(id = "$id-text", type = "text", text = text)),
+        )
+
     private fun assistantTransportsError(
         id: String,
         sessionId: String,
@@ -1783,7 +1888,10 @@ class RuntimeActivityRepositoryTest {
             request: PromptRequest,
         ) {
             sentPrompts += sessionId to request
+            if (failSends) error("send failed")
         }
+
+        var failSends = false
 
         override suspend fun abortSession(sessionId: String): Boolean = true
 
