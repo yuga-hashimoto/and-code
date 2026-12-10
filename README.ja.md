@@ -26,7 +26,7 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a>
+  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
 
 <div align="center">
@@ -126,7 +126,7 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 - **デジタルアシスタント** — Androidの既定アシスタントとして登録（ホームジェスチャー／コーナースワイプ）
 - **ホーム画面ウィジェット** — アプリを開かずにランチャーから直接プロンプトを送信
 - **安全な保存** — 接続情報をAndroid Keystoreで暗号化
-- **多言語UI** — 英語、日本語、中国語（簡体字）、ロシア語、スペイン語、フランス語、ポルトガル語（ブラジル）、アラビア語、ベンガル語に対応。設定画面から切替可能
+- **多言語UI** — [対応言語](docs/TRANSLATION.md#currently-supported-languages)は設定画面で切り替え可能
 
 ## Antigravity
 

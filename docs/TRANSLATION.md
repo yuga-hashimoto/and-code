@@ -2,9 +2,9 @@
 
 ## README Translations
 
-The README is translated into every language the app UI supports. English
-[`README.md`](../README.md) is the source of truth; when a section changes there, update the
-matching section in each translation in the same pull request.
+Use the English [`README.md`](../README.md) as the source of truth. When a section changes, check
+the current root-level `README.*.md` files and update every translation that contains the
+affected content in the same pull request.
 
 | File | Language |
 |------|----------|
@@ -17,9 +17,10 @@ matching section in each translation in the same pull request.
 | [`README.ru.md`](../README.ru.md) | Russian |
 | [`README.ar.md`](../README.ar.md) | Arabic |
 | [`README.bn.md`](../README.bn.md) | Bengali |
+| [`README.fa.md`](../README.fa.md) | Persian |
 
-Keep the language switcher line near the top of every README identical, and keep relative links
-(e.g. `docs/CI.md`, `LICENSE`) unchanged so they resolve from the repository root. Headings may be
+Keep the same language links in the same order near the top of every README. Preserve relative
+links (e.g. `docs/CI.md`, `LICENSE`) so they resolve from the repository root. Headings may be
 translated, but update the table-of-contents anchors to match. Code blocks, commands, URLs, version
 numbers, and third-party product names stay as-is.
 
