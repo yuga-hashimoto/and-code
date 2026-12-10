@@ -547,16 +547,26 @@ class RuntimeActivityRepository(
                         mutedSessionIds = current.mutedSessionIds - event.sessionId,
                     )
                 }
-                appendLog(messages.eventCompleted, null, event.sessionId)
                 // A turn that ended on a dropped provider stream looks exactly like this idle:
                 // the error is persisted on the message rather than announced, so the idle is the
                 // only event some runtimes reliably send for it. Resume it instead of announcing
                 // a completion that never happened; the scheduler dedupes against the session
-                // error's own schedule when both signals arrive.
-                if (transportResumeScheduler.resumePlan(target, event.sessionId) != null) {
+                // error's own schedule when both signals arrive. A streak whose resumes are
+                // exhausted surfaces as the failure it is instead - silently swallowing it here
+                // would leave the turn dead with neither a resume nor a report. Asking for the
+                // plan is also what ends the streak when the transcript settled cleanly, so a
+                // later drop resumes at the first backoff again.
+                val resume = transportResumeScheduler.resumePlan(target, event.sessionId)
+                if (resume != null && transportResumeScheduler.canResume(event.sessionId)) {
                     transportResumeScheduler.schedule(target, event.sessionId)
                     return
                 }
+                if (resume != null) {
+                    appendLog(messages.eventError, resume.errorMessage, event.sessionId)
+                    onSessionError?.invoke(event.sessionId, resume.errorMessage, resume.errorName, target.id)
+                    return
+                }
+                appendLog(messages.eventCompleted, null, event.sessionId)
                 if (muted) return
                 parentResolutionOf(target, event.sessionId).onSuccess { parentId ->
                     if (parentId == null) {

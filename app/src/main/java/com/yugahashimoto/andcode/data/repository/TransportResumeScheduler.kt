@@ -44,11 +44,22 @@ internal class TransportResumeScheduler(
     fun canResume(sessionId: String): Boolean =
         delaysMillis.isNotEmpty() && failures(sessionId) < delaysMillis.size
 
-    /** The resume plan for [sessionId]'s transcript, or null when there is nothing to resume. */
+    /**
+     * The resume plan for [sessionId]'s transcript, or null when there is nothing to resume.
+     *
+     * Also the streak's reset point for clean endings: asked on every idle, this is where a
+     * transcript that settled on anything other than a dropped turn ends the session's failure
+     * streak, so the next drop starts its backoff from the first delay again.
+     */
     suspend fun resumePlan(
         target: RuntimeTarget,
         sessionId: String,
-    ): TransportResumePlan? = fetchMessages(target, sessionId)?.let(::transportResumePlan)
+    ): TransportResumePlan? {
+        val messages = fetchMessages(target, sessionId) ?: return null
+        val plan = transportResumePlan(messages)
+        if (plan == null) resetIfSettled(messages, sessionId)
+        return plan
+    }
 
     /**
      * Schedules [sessionId]'s resume if its turn ended on a dropped provider stream. Safe to
@@ -65,7 +76,9 @@ internal class TransportResumeScheduler(
         if (!claimed) return
         scope.launch {
             try {
-                while (attemptResume(target, sessionId)) {
+                var again = true
+                while (again) {
+                    again = attemptResume(target, sessionId)
                 }
             } finally {
                 synchronized(lock) { inFlight.remove(sessionId) }
@@ -181,12 +194,14 @@ internal class TransportResumeScheduler(
     )
 }
 
-/** What an automatic resume needs from the turn that failed: which message, and on what model. */
+/** What an automatic resume needs from the turn that failed: which message, on what model, and the failure's own words for reporting an exhausted streak. */
 internal data class TransportResumePlan(
     val errorMessageId: String,
     val providerId: String?,
     val modelId: String?,
     val agent: String?,
+    val errorMessage: String?,
+    val errorName: String?,
 )
 
 /**
@@ -215,6 +230,8 @@ internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResu
             providerId = model?.providerId?.takeIf(String::isNotBlank),
             modelId = model?.modelId?.takeIf(String::isNotBlank),
             agent = last.info.agent,
+            errorMessage = error.message,
+            errorName = error.name,
         )
     } else {
         null

@@ -82,7 +82,8 @@ data class OpenCodeMessageInfo(
     /**
      * The nested `model` object is not the only shape a server sends: OpenCode names an assistant
      * message's model in top-level `modelID`/`providerID` fields. [effectiveModel] reads either
-     * shape. Only the usage page reads it; everything else keeps reading [model].
+     * shape. Only the usage page and the transport-resume scheduler read it; everything else
+     * keeps reading [model].
      */
     @SerialName("modelID") private val topLevelModelId: String? = null,
     @SerialName("providerID") private val topLevelProviderId: String? = null,

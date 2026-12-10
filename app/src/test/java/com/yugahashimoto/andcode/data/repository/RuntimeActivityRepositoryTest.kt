@@ -673,6 +673,105 @@ class RuntimeActivityRepositoryTest {
             assertEquals(listOf("ses_1"), failed)
         }
 
+    /**
+     * A clean completion ends the failure streak: the same session dropped again after a
+     * successful turn is resumed at the first backoff instead of staying exhausted for the
+     * rest of the process. The idle that reports the clean completion is what resets it.
+     */
+    @Test
+    fun `a clean completion resets the resume streak so the next drop resumes again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            val dropped =
+                "Connection lost while reading the response: ECONNRESET: The socket connection " +
+                    "was closed unexpectedly."
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The resumed turn finishes cleanly; its idle ends the streak.
+            target.messages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-clean", sessionId = "ses_1", role = "assistant"),
+                        parts = emptyList(),
+                    ),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            advanceUntilIdle()
+
+            // Dropped again later: resumed at the first backoff, still without a notification.
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+        }
+
+    /**
+     * The idle-only twin of the exhausted-streak test: a runtime that reports the drop solely
+     * as an idle must surface the exhausted failure through the error channel rather than
+     * swallowing it as a completion.
+     */
+    @Test
+    fun `an exhausted streak reported only as idle surfaces as a failure`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop-1", sessionId = "ses_1"))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            val completed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionIdle = { sessionId, _, _ -> completed += sessionId },
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            val dropped =
+                "Connection lost while reading the response: ECONNRESET: The socket connection " +
+                    "was closed unexpectedly."
+            target.eventFlow.emit(OpenCodeEvent.SessionError("ses_1", dropped, name = "provider.transport"))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The resume drops again, reported this time only as an idle, streak exhausted.
+            target.messages = listOf(assistantTransportsError(id = "m-drop-2", sessionId = "ses_1"))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle("ses_1"))
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf("ses_1"), failed)
+            assertTrue(completed.isEmpty())
+        }
+
     /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
     @Test
     fun `a non-transient session error still notifies and is not resumed`() =
