@@ -187,6 +187,8 @@ class AcpProtocolCodec(
                         title = update.string("title").orEmpty(),
                         status = update.string("status") ?: "pending",
                         kind = update.string("kind"),
+                        rawInput = extractToolInput(update),
+                        rawOutput = extractToolOutput(update),
                     )
                 }
 
@@ -197,6 +199,8 @@ class AcpProtocolCodec(
                         toolCallId = toolCallId,
                         status = update.string("status"),
                         title = update.string("title"),
+                        rawInput = extractToolInput(update),
+                        rawOutput = extractToolOutput(update),
                     )
                 }
 
@@ -207,6 +211,22 @@ class AcpProtocolCodec(
 
             else -> AcpSessionUpdate.Unknown(sessionId = sessionId, updateType = type)
         }
+    }
+
+    private fun extractToolInput(update: JsonObject): JsonElement? =
+        (update["rawInput"] ?: update["input"] ?: update["args"])?.takeUnless { it is JsonNull }
+
+    private fun extractToolOutput(update: JsonObject): JsonElement? {
+        val direct = (update["rawOutput"] ?: update["output"] ?: update["result"])?.takeUnless { it is JsonNull }
+        if (direct != null) return direct
+        val contentItems = update["content"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val texts =
+            contentItems.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val inner = obj["content"] as? JsonObject
+                inner?.string("text") ?: obj.string("text")
+            }
+        return texts.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::JsonPrimitive)
     }
 
     private fun extractChunkText(update: JsonObject): String? {

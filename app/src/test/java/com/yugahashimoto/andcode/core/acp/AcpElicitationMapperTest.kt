@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,9 +45,8 @@ class AcpElicitationMapperTest {
                 """.trimIndent(),
             ).jsonObject
 
-        val parsed = AcpElicitationMapper.parseElicitation(JsonPrimitive("req-1"), params, "app-1")
-        assertNotNull(parsed)
-        assertEquals("s:req-1", parsed!!.questionRequest.id)
+        val parsed = requireNotNull(AcpElicitationMapper.parseElicitation(JsonPrimitive("req-1"), params, "app-1"))
+        assertEquals("s:req-1", parsed.questionRequest.id)
         assertEquals("app-1", parsed.questionRequest.sessionId)
         assertEquals(1, parsed.questionRequest.questions.size)
 
@@ -58,13 +56,14 @@ class AcpElicitationMapperTest {
         assertFalse(prompt.multiple)
         assertTrue(prompt.custom)
 
+        val otherField = "q1_other"
         val selectedContent = AcpElicitationMapper.buildResponseContent(parsed.fields, listOf(listOf("Option B")))
         assertEquals("2", selectedContent["q1"]?.jsonPrimitive?.content)
-        assertNull(selectedContent["q1_other"])
+        assertNull(selectedContent[otherField])
 
         val customContent = AcpElicitationMapper.buildResponseContent(parsed.fields, listOf(listOf("Custom choice")))
         assertNull(customContent["q1"])
-        assertEquals("Custom choice", customContent["q1_other"]?.jsonPrimitive?.content)
+        assertEquals("Custom choice", customContent[otherField]?.jsonPrimitive?.content)
     }
 
     @Test
@@ -98,9 +97,8 @@ class AcpElicitationMapperTest {
                 """.trimIndent(),
             ).jsonObject
 
-        val parsed = AcpElicitationMapper.parseElicitation(JsonPrimitive(7), params)
-        assertNotNull(parsed)
-        assertTrue(parsed!!.questionRequest.questions.single().multiple)
+        val parsed = requireNotNull(AcpElicitationMapper.parseElicitation(JsonPrimitive(7), params))
+        assertTrue(parsed.questionRequest.questions.single().multiple)
 
         val content = AcpElicitationMapper.buildResponseContent(parsed.fields, listOf(listOf("Red", "Blue", "Green")))
         assertEquals(listOf("1", "2"), content["q1"]?.jsonArray?.map { it.jsonPrimitive.content })

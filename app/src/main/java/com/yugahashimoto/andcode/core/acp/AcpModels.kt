@@ -179,6 +179,8 @@ sealed interface AcpSessionUpdate {
         val title: String,
         val status: String,
         val kind: String? = null,
+        val rawInput: JsonElement? = null,
+        val rawOutput: JsonElement? = null,
     ) : AcpSessionUpdate
 
     data class ToolCallUpdate(
@@ -186,6 +188,8 @@ sealed interface AcpSessionUpdate {
         val toolCallId: String,
         val status: String?,
         val title: String? = null,
+        val rawInput: JsonElement? = null,
+        val rawOutput: JsonElement? = null,
     ) : AcpSessionUpdate
 
     data class ModeChanged(

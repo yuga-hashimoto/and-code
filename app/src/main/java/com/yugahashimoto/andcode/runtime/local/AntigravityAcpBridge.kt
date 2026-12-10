@@ -109,10 +109,12 @@ internal class AntigravityAcpBridge(
         } finally {
             inFlightSessions -= appSessionId
             activeTurns.remove(appSessionId, accumulator)
+            dropPendingForSession(appSessionId)
         }
     }
 
     suspend fun cancel(appSessionId: String) {
+        dropPendingForSession(appSessionId)
         val active = connection.get() ?: return
         val acpSessionId = appToAcp[appSessionId] ?: return
         runCatching { active.client.cancel(acpSessionId) }
@@ -165,25 +167,33 @@ internal class AntigravityAcpBridge(
             connection.getAndSet(null)?.let(::teardown)
             val transport = transportFactory()
             val translator = AcpEventTranslator()
-            lateinit var client: AcpStdioClient
-            client =
+            val activeRef = AtomicReference<ActiveConnection?>(null)
+            val clientRef = AtomicReference<AcpStdioClient?>(null)
+            val client =
                 AcpStdioClient(
                     output = transport.output,
                     onSessionUpdate = { update -> handleSessionUpdate(translator, update) },
-                    onPermissionRequest = { reqId, params -> handlePermissionRequest(client, translator, reqId, params) },
-                    onElicitationRequest = { reqId, params -> handleElicitationRequest(client, reqId, params) },
-                    onReaderFailure = { handleDisconnect() },
+                    onPermissionRequest = { reqId, params ->
+                        clientRef.get()?.let { handlePermissionRequest(it, translator, reqId, params) }
+                    },
+                    onElicitationRequest = { reqId, params ->
+                        clientRef.get()?.let { handleElicitationRequest(it, reqId, params) }
+                    },
+                    onReaderFailure = { activeRef.get()?.let(::handleDisconnect) },
                 )
+            clientRef.set(client)
             val readerJob = client.startReader(scope, transport.input)
-            readerJob.invokeOnCompletion { handleDisconnect() }
-            try {
-                client.initialize(clientVersion)
-            } catch (error: Throwable) {
+            readerJob.invokeOnCompletion { activeRef.get()?.let(::handleDisconnect) }
+            runCatching { client.initialize(clientVersion) }.getOrElse { error ->
                 client.close(error)
                 runCatching { transport.close() }
                 throw error
             }
-            ActiveConnection(transport, client, translator, readerJob).also { connection.set(it) }
+            ActiveConnection(transport, client, translator, readerJob).also { active ->
+                activeRef.set(active)
+                connection.set(active)
+                if (!readerJob.isActive) handleDisconnect(active)
+            }
         }
     }
 
@@ -217,15 +227,15 @@ internal class AntigravityAcpBridge(
         variant: String?,
         permissionMode: AntigravityPermissionMode,
     ) {
-        runCatching { client.setConfigOption(acpSessionId, CONFIG_MODE, permissionMode.acpModeId) }
+        client.setConfigOption(acpSessionId, CONFIG_MODE, permissionMode.acpModeId)
         val normalizedModel = model?.trim()?.takeIf { it.isNotEmpty() && it != "default" }
         if (normalizedModel != null) {
             val parsed = AntigravityModels.parse(normalizedModel).firstOrNull()
             val baseModel = parsed?.base ?: normalizedModel
             val effort = variant?.takeIf { it.isNotBlank() } ?: parsed?.variant
-            runCatching { client.setConfigOption(acpSessionId, CONFIG_MODEL, baseModel) }
+            client.setConfigOption(acpSessionId, CONFIG_MODEL, baseModel)
             if (effort != null) {
-                runCatching { client.setConfigOption(acpSessionId, CONFIG_THOUGHT_LEVEL, effort) }
+                client.setConfigOption(acpSessionId, CONFIG_THOUGHT_LEVEL, effort)
             }
         }
     }
@@ -298,9 +308,10 @@ internal class AntigravityAcpBridge(
         onEvent(OpenCodeEvent.QuestionAsked(parsed.questionRequest))
     }
 
-    private fun handleDisconnect() {
-        val active = connection.getAndSet(null) ?: return
-        teardown(active)
+    private fun handleDisconnect(expected: ActiveConnection) {
+        if (connection.compareAndSet(expected, null)) {
+            teardown(expected)
+        }
     }
 
     private fun teardown(active: ActiveConnection) {
@@ -360,21 +371,21 @@ internal class AntigravityAcpBridge(
         }
     }
 
-    private class ActiveConnection(
+    private data class ActiveConnection(
         val transport: AntigravityAcpTransport,
         val client: AcpStdioClient,
         val translator: AcpEventTranslator,
         val readerJob: Job,
     )
 
-    private class PendingPermission(
+    private data class PendingPermission(
         val requestId: JsonPrimitive,
         val appSessionId: String,
         val options: List<AcpPermissionOption>,
         val client: AcpStdioClient,
     )
 
-    private class PendingQuestion(
+    private data class PendingQuestion(
         val requestId: JsonPrimitive,
         val appSessionId: String,
         val request: QuestionRequest,

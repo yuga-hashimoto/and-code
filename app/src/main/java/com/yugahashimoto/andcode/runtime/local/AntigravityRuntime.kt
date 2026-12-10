@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -100,7 +102,8 @@ class AntigravityRuntime(
      * See [withSessionLock] for why a second send for the same session has to wait rather than kill
      * the running turn.
      */
-    private val sessionLocks = ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
+    private val sessionLocks = ConcurrentHashMap<String, Mutex>()
+    private val deletedSessions: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** See [AntigravityAbortTracker] for why an intentional kill must not be reported as a crash. */
     private val abortTracker = AntigravityAbortTracker()
@@ -334,6 +337,7 @@ class AntigravityRuntime(
                 // the user was watching with no reply at all. Different sessions still run
                 // concurrently; only this session's next turn waits.
                 withSessionLock(sessionId) {
+                    if (deletedSessions.contains(sessionId)) error("Chat was deleted")
                     val record0 = records[sessionId] ?: AntigravitySessionRecord(sessionId, null, workspace)
                     val effectiveConversationId = record0.conversationId ?: conversationId
                     // Materialize non-image attachments in /workspace so the agent can read them;
@@ -384,14 +388,16 @@ class AntigravityRuntime(
                             variant = variant,
                             permissionMode = permissionMode,
                         )
-                    turnResult.assistantMessage?.let { storeAssistant(sessionId, it, model) }
-                    records[sessionId] =
-                        record0.copy(
-                            conversationId = turnResult.acpSessionId,
-                            updatedAt = System.currentTimeMillis(),
-                            lastStep = record0.lastStep + 1,
-                        )
-                    persistRecords()
+                    if (!deletedSessions.contains(sessionId)) {
+                        turnResult.assistantMessage?.let { storeAssistant(sessionId, it, model) }
+                        records[sessionId] =
+                            record0.copy(
+                                conversationId = turnResult.acpSessionId,
+                                updatedAt = System.currentTimeMillis(),
+                                lastStep = record0.lastStep + 1,
+                            )
+                        persistRecords()
+                    }
                     events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
                     backgroundScope.launch { refreshRateLimits() }
                     turnResult.finalText
@@ -470,8 +476,11 @@ class AntigravityRuntime(
         }
 
     fun remove(sessionId: String): Boolean {
-        backgroundScope.launch { abort(sessionId) }
-        acpBridge.forgetSession(sessionId)
+        deletedSessions.add(sessionId)
+        backgroundScope.launch {
+            abort(sessionId)
+            acpBridge.forgetSession(sessionId)
+        }
         val removed = records.remove(sessionId) != null
         subagentTails.values.filter { it.first == sessionId }.forEach { it.second.cancel() }
         synchronized(subagentLock) { pendingSubagentParts.values.removeIf { it.sessionId == sessionId } }
@@ -490,6 +499,7 @@ class AntigravityRuntime(
         title: String? = null,
         permissionMode: AntigravityPermissionMode = AntigravityPermissionMode.DEFAULT,
     ) {
+        deletedSessions.remove(sessionId)
         records[sessionId] =
             AntigravitySessionRecord(sessionId, null, workspace, title = title, permissionMode = permissionMode.cliValue)
         persistRecords()
@@ -664,15 +674,18 @@ class AntigravityRuntime(
      * hanging the send forever. Declared inline so the caller's `return@runCatching` paths still
      * unwind through the unlock below.
      */
-    private inline fun <T> withSessionLock(
+    private suspend fun <T> withSessionLock(
         sessionId: String,
-        block: () -> T,
+        block: suspend () -> T,
     ): T {
-        val created = java.util.concurrent.locks.ReentrantLock()
+        val created = Mutex()
         val lock = sessionLocks.putIfAbsent(sessionId, created) ?: created
-        if (!lock.tryLock(SESSION_LOCK_WAIT_MINUTES, java.util.concurrent.TimeUnit.MINUTES)) {
-            error("Antigravity is busy with this chat")
-        }
+        val acquired =
+            withTimeoutOrNull(TimeUnit.MINUTES.toMillis(SESSION_LOCK_WAIT_MINUTES)) {
+                lock.lock()
+                true
+            } ?: false
+        if (!acquired) error("Antigravity is busy with this chat")
         try {
             return block()
         } finally {

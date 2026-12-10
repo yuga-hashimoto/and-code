@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.PermissionRequest
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -50,30 +51,21 @@ class AcpEventTranslator(
                         turn.lastPart = null
                         turn.toolTitles[update.toolCallId] = update.title
                         turn.toolStatuses[update.toolCallId] = update.status
-                        toolPartEvent(
-                            sessionId = update.sessionId,
-                            messageId = turn.messageId,
-                            toolCallId = update.toolCallId,
-                            title = update.title,
-                            acpStatus = update.status,
-                        )
+                        update.rawInput?.let { turn.toolInputs[update.toolCallId] = it }
+                        update.rawOutput?.let { turn.toolOutputs[update.toolCallId] = it }
+                        toolPartEvent(update.sessionId, turn, update.toolCallId)
                     }
 
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         turn.lastPart = null
-                        val title = update.title ?: turn.toolTitles[update.toolCallId].orEmpty()
                         if (update.title != null) turn.toolTitles[update.toolCallId] = update.title
                         // An update may omit the status (a title-only change): keep the last one,
                         // so a finished tool does not go back to running.
                         val status = update.status ?: turn.toolStatuses[update.toolCallId] ?: "in_progress"
                         turn.toolStatuses[update.toolCallId] = status
-                        toolPartEvent(
-                            sessionId = update.sessionId,
-                            messageId = turn.messageId,
-                            toolCallId = update.toolCallId,
-                            title = title,
-                            acpStatus = status,
-                        )
+                        update.rawInput?.let { turn.toolInputs[update.toolCallId] = it }
+                        update.rawOutput?.let { turn.toolOutputs[update.toolCallId] = it }
+                        toolPartEvent(update.sessionId, turn, update.toolCallId)
                     }
 
                     is AcpSessionUpdate.ModeChanged,
@@ -158,22 +150,29 @@ class AcpEventTranslator(
 
     private fun toolPartEvent(
         sessionId: String,
-        messageId: String,
+        turn: TurnBuffer,
         toolCallId: String,
-        title: String,
-        acpStatus: String,
-    ): OpenCodeEvent.MessagePartUpdated =
-        OpenCodeEvent.MessagePartUpdated(
+    ): OpenCodeEvent.MessagePartUpdated {
+        val title = turn.toolTitles[toolCallId].orEmpty()
+        val acpStatus = turn.toolStatuses[toolCallId] ?: "pending"
+        val state =
+            buildMap {
+                put("status", JsonPrimitive(mapToolStatus(acpStatus)))
+                turn.toolInputs[toolCallId]?.let { put("input", it) }
+                turn.toolOutputs[toolCallId]?.let { put("output", it) }
+            }
+        return OpenCodeEvent.MessagePartUpdated(
             OpenCodePart(
-                id = "$messageId:tool:$toolCallId",
+                id = "${turn.messageId}:tool:$toolCallId",
                 sessionId = sessionId,
-                messageId = messageId,
+                messageId = turn.messageId,
                 type = "tool",
                 tool = title.ifBlank { toolCallId },
                 callID = toolCallId,
-                state = mapOf("status" to JsonPrimitive(mapToolStatus(acpStatus))),
+                state = state,
             ),
         )
+    }
 
     private fun mapToolStatus(acpStatus: String): String =
         when (acpStatus.lowercase()) {
@@ -196,6 +195,8 @@ class AcpEventTranslator(
         val reasoning: ChunkStream = ChunkStream("reasoning"),
         val toolTitles: MutableMap<String, String> = mutableMapOf(),
         val toolStatuses: MutableMap<String, String> = mutableMapOf(),
+        val toolInputs: MutableMap<String, JsonElement> = mutableMapOf(),
+        val toolOutputs: MutableMap<String, JsonElement> = mutableMapOf(),
         /** The text or reasoning stream that got the last update; null after a tool update. */
         var lastPart: ChunkStream? = null,
     )

@@ -35,6 +35,7 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
             toolEvents = true,
             diffCapable = true,
             fileEditing = true,
+            abortsBeforeInterrupt = true,
         )
     private val mutableState = MutableStateFlow<RuntimeState>(RuntimeState.Disconnected)
     override val state: StateFlow<RuntimeState> = mutableState.asStateFlow()
