@@ -496,6 +496,26 @@ class ChatViewModelQuestionTest {
             assertTrue(resolved.isEmpty())
         }
 
+    @Test
+    fun `QuestionReplied drops the matching pending question card and marks it resolved`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val resolved = mutableListOf<String>()
+            val viewModel = ChatViewModel(backend, onQuestionResolved = { resolved += it })
+
+            viewModel.openSession("session-1")
+            advanceUntilIdle()
+            backend.events.emit(OpenCodeEvent.QuestionAsked(request(id = "q-1", sessionId = "session-1")))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.pendingQuestions.size)
+
+            backend.events.emit(OpenCodeEvent.QuestionReplied(sessionId = "session-1", requestId = "q-1"))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.pendingQuestions.isEmpty())
+            assertEquals(listOf("q-1"), resolved)
+        }
+
     private fun request(
         id: String,
         sessionId: String,

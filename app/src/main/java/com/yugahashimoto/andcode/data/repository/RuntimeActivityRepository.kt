@@ -59,6 +59,7 @@ data class RuntimeActivityState(
     val streamError: String? = null,
 )
 
+@Suppress("LongParameterList")
 class RuntimeActivityRepository(
     registry: RuntimeRegistry,
     scope: CoroutineScope,
@@ -74,6 +75,7 @@ class RuntimeActivityRepository(
      */
     private val onSessionError: ((String?, String?, String?, String) -> Unit)? = null,
     private val onQuestionAsked: ((QuestionRequest, String?, String) -> Unit)? = null,
+    private val onQuestionResolved: ((String) -> Unit)? = null,
     /**
      * Reports a run that has stopped producing events, with the runtime's answer for why. Also
      * what turns the stall watchdog on: without a listener there is nobody to tell, so the poll
@@ -558,6 +560,9 @@ class RuntimeActivityRepository(
                     sessionTitle(target, event.request.sessionId),
                     target.id,
                 )
+            }
+            is OpenCodeEvent.QuestionReplied -> {
+                onQuestionResolved?.invoke(event.requestId)
             }
             is OpenCodeEvent.Unknown -> appendLog(messages.eventUnknown, event.type)
         }

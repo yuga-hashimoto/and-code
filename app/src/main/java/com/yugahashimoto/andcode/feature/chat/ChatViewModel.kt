@@ -3008,6 +3008,16 @@ class ChatViewModel(
                     )
                 }
             }
+            is OpenCodeEvent.QuestionReplied -> {
+                // Answered or cancelled elsewhere — another device, the TUI, or a turn stop. Drop the stale card.
+                if (event.sessionId != activeSession) return
+                onQuestionResolved(event.requestId)
+                _uiState.update { state ->
+                    state.copy(
+                        pendingQuestions = state.pendingQuestions.filterNot { it.request.id == event.requestId },
+                    )
+                }
+            }
             is OpenCodeEvent.PermissionReplied -> {
                 // Answered elsewhere — another device, or the TUI. Drop the stale card.
                 if (event.sessionId != activeSession) return

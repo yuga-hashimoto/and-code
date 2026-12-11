@@ -448,6 +448,8 @@ sealed interface OpenCodeEvent {
 
     data class QuestionAsked(val request: QuestionRequest) : OpenCodeEvent
 
+    data class QuestionReplied(val sessionId: String, val requestId: String) : OpenCodeEvent
+
     data class SessionIdle(val sessionId: String) : OpenCodeEvent
 
     /** A new session appeared. Its [OpenCodeSession.parentId] names the session that spawned it. */
@@ -491,6 +493,7 @@ fun OpenCodeEvent.sessionIdOrNull(): String? =
         is OpenCodeEvent.PermissionAsked -> request.sessionId
         is OpenCodeEvent.PermissionReplied -> sessionId
         is OpenCodeEvent.QuestionAsked -> request.sessionId
+        is OpenCodeEvent.QuestionReplied -> sessionId
         is OpenCodeEvent.SessionIdle -> sessionId
         is OpenCodeEvent.SessionCreated -> session.id
         is OpenCodeEvent.SessionUpdated -> session.id

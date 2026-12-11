@@ -226,81 +226,83 @@ class AndCodeVoiceSession(context: Context) :
             scope.launch {
                 activeBackend.events()
                     .catch { error -> showError(error.message ?: context.getString(R.string.voice_event_connection_failed)) }
-                    .collect { event ->
-                        when (event) {
-                            is OpenCodeEvent.MessagePartUpdated -> {
-                                if (event.part.sessionId == sessionId && event.part.type == "text") {
-                                    val partKey = event.part.id ?: event.part.messageId ?: "text"
-                                    textPartIds += partKey
-                                    responseParts[partKey] = event.part.text.orEmpty()
-                                    responseText.value = responseParts.values.joinToString("")
-                                    assistantState.value = VoiceState.THINKING
-                                }
-                            }
-                            is OpenCodeEvent.MessagePartDelta -> {
-                                if (
-                                    event.sessionId == sessionId &&
-                                    event.field == "text" &&
-                                    event.partId in textPartIds
-                                ) {
-                                    responseParts[event.partId] = responseParts[event.partId].orEmpty() + event.delta
-                                    responseText.value = responseParts.values.joinToString("")
-                                    assistantState.value = VoiceState.THINKING
-                                }
-                            }
-                            is OpenCodeEvent.PermissionAsked -> {
-                                if (event.request.sessionId == sessionId) {
-                                    if (settings.autoAcceptPermissions) {
-                                        val request = event.request
-                                        val activeBackend = backend ?: return@collect
-                                        scope.launch {
-                                            runCatching {
-                                                activeBackend.respondToPermission(
-                                                    request.sessionId,
-                                                    request.id,
-                                                    PermissionResponse.ONCE,
-                                                    false,
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        permissionRequest.value = event.request
-                                        assistantState.value = VoiceState.PERMISSION
-                                    }
-                                }
-                            }
-                            is OpenCodeEvent.SessionIdle -> {
-                                if (event.sessionId == sessionId) onResponseComplete()
-                            }
-                            is OpenCodeEvent.SessionError -> {
-                                if (event.sessionId == null || event.sessionId == sessionId) {
-                                    // A deliberate stop arrives here too; it is a decision, not a
-                                    // failure, and the idle that follows settles the turn.
-                                    if (event.isAbort) return@collect
-                                    showError(event.message ?: context.getString(R.string.voice_processing_failed))
-                                }
-                            }
-                            is OpenCodeEvent.PermissionReplied -> {
-                                if (
-                                    event.sessionId == sessionId &&
-                                    permissionRequest.value?.id == event.requestId
-                                ) {
-                                    permissionRequest.value = null
-                                }
-                            }
-                            // session.idle above is the single completion signal for voice;
-                            // handling session.status too would finish the same turn twice.
-                            OpenCodeEvent.ServerConnected,
-                            is OpenCodeEvent.MessageUpdated,
-                            is OpenCodeEvent.SessionCreated,
-                            is OpenCodeEvent.SessionUpdated,
-                            is OpenCodeEvent.SessionStatusChanged,
-                            is OpenCodeEvent.QuestionAsked,
-                            is OpenCodeEvent.Unknown,
-                            -> Unit
-                        }
-                    }
+                    .collect(::handleEvent)
             }
+    }
+
+    private fun handleEvent(event: OpenCodeEvent) {
+        when (event) {
+            is OpenCodeEvent.MessagePartUpdated -> handleMessagePartUpdated(event)
+            is OpenCodeEvent.MessagePartDelta -> handleMessagePartDelta(event)
+            is OpenCodeEvent.PermissionAsked -> handlePermissionAsked(event)
+            is OpenCodeEvent.SessionIdle -> {
+                if (event.sessionId == sessionId) onResponseComplete()
+            }
+            is OpenCodeEvent.SessionError -> {
+                if (event.sessionId == null || event.sessionId == sessionId) {
+                    // A deliberate stop arrives here too; it is a decision, not a
+                    // failure, and the idle that follows settles the turn.
+                    if (event.isAbort) return
+                    showError(event.message ?: context.getString(R.string.voice_processing_failed))
+                }
+            }
+            is OpenCodeEvent.PermissionReplied -> {
+                if (
+                    event.sessionId == sessionId &&
+                    permissionRequest.value?.id == event.requestId
+                ) {
+                    permissionRequest.value = null
+                }
+            }
+            // session.idle above is the single completion signal for voice;
+            // handling session.status too would finish the same turn twice.
+            OpenCodeEvent.ServerConnected,
+            is OpenCodeEvent.MessageUpdated,
+            is OpenCodeEvent.SessionCreated,
+            is OpenCodeEvent.SessionUpdated,
+            is OpenCodeEvent.SessionStatusChanged,
+            is OpenCodeEvent.QuestionAsked,
+            is OpenCodeEvent.QuestionReplied,
+            is OpenCodeEvent.Unknown,
+            -> Unit
+        }
+    }
+
+    private fun handleMessagePartUpdated(event: OpenCodeEvent.MessagePartUpdated) {
+        if (event.part.sessionId != sessionId || event.part.type != "text") return
+        val partKey = event.part.id ?: event.part.messageId ?: "text"
+        textPartIds += partKey
+        responseParts[partKey] = event.part.text.orEmpty()
+        responseText.value = responseParts.values.joinToString("")
+        assistantState.value = VoiceState.THINKING
+    }
+
+    private fun handleMessagePartDelta(event: OpenCodeEvent.MessagePartDelta) {
+        if (event.sessionId != sessionId || event.field != "text" || event.partId !in textPartIds) return
+        responseParts[event.partId] = responseParts[event.partId].orEmpty() + event.delta
+        responseText.value = responseParts.values.joinToString("")
+        assistantState.value = VoiceState.THINKING
+    }
+
+    private fun handlePermissionAsked(event: OpenCodeEvent.PermissionAsked) {
+        if (event.request.sessionId != sessionId) return
+        if (settings.autoAcceptPermissions) {
+            val request = event.request
+            val activeBackend = backend ?: return
+            scope.launch {
+                runCatching {
+                    activeBackend.respondToPermission(
+                        request.sessionId,
+                        request.id,
+                        PermissionResponse.ONCE,
+                        false,
+                    )
+                }
+            }
+        } else {
+            permissionRequest.value = event.request
+            assistantState.value = VoiceState.PERMISSION
+        }
     }
 
     private fun startListening() {

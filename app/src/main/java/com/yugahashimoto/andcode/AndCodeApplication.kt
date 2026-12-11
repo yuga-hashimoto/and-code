@@ -673,6 +673,7 @@ class AndCodeApplication : Application() {
                 onQuestionAsked = { request, title, runtimeId ->
                     notifications.notifyQuestion(request, title, runtimeId)
                 },
+                onQuestionResolved = notifications::cancelQuestion,
                 // A run that dies in the background used to be silent by design: no event, no
                 // notification, and a drawer spinner that never stopped.
                 onSessionStalled = { sessionId, title, diagnosis, runtimeId ->
