@@ -309,6 +309,30 @@ class SubagentCardTest {
         }
 
     @Test
+    fun `starting a new chat forgets the failed load so retryHistoryLoad is a no-op`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.failingSessions += "s1"
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", title = "Retry me")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.historyLoadFailed)
+
+            viewModel.newSession()
+            backend.failingSessions.clear()
+            viewModel.retryHistoryLoad()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertNull(state.sessionId)
+            assertFalse(state.isLoadingHistory)
+            assertFalse(state.historyLoadFailed)
+            assertTrue(state.messages.isEmpty())
+        }
+
+    @Test
     fun `Codex and Claude subagent tools classify under ToolCategory SUBAGENT`() {
         assertEquals(ToolCategory.SUBAGENT, CODEX_SUBAGENT_ACTIVITY_TOOL.toToolCategory())
         assertEquals(ToolCategory.SUBAGENT, CODEX_COLLAB_AGENT_TOOL.toToolCategory())

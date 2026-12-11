@@ -1683,6 +1683,12 @@ private fun ChatErrorCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (historyLoadFailed) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = onRetryHistoryLoad) {
+                        Text(stringResource(R.string.chat_reconnect_retry))
+                    }
+                }
             } else {
                 Text(text = error, color = MaterialTheme.colorScheme.error)
                 if (historyLoadFailed) {

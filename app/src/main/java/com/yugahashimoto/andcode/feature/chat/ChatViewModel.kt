@@ -1412,6 +1412,7 @@ class ChatViewModel(
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     // A load that fails after the user switched chats must not clear the new
                     // chat's spinner or show the old chat's error there (#652).
                     if (_uiState.value.sessionId != sessionId) return@onFailure
@@ -1642,6 +1643,13 @@ class ChatViewModel(
     }
 
     fun newSession() {
+        // A fresh chat has no failed load to retry: forget the last open so a later generic
+        // error cannot resurrect its retry button or reopen the session that failed (#652).
+        lastOpenedSessionId = null
+        lastOpenedTitle = ""
+        lastOpenedParent = null
+        lastOpenedDirectory = null
+        lastOpenedReadOnly = false
         streamedParts.clear()
         messageRoles.clear()
         inlineSubagentCallId = null
@@ -1673,6 +1681,8 @@ class ChatViewModel(
                 imagePreviews = emptyList(),
                 dismissedTodoBarId = null,
                 error = null,
+                isLoadingHistory = false,
+                historyLoadFailed = false,
             )
         }
     }
@@ -3734,7 +3744,9 @@ class ChatViewModel(
                 true
             }
         if (refreshed) {
-            _uiState.update { it.copy(error = null, isConnected = true, reconnectStalled = false) }
+            _uiState.update {
+                it.copy(error = null, isConnected = true, reconnectStalled = false, historyLoadFailed = false)
+            }
             drainOfflineQueue()
         }
         return refreshed
