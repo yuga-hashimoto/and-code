@@ -38,56 +38,70 @@ internal fun mergeWorkspaceRefs(
     sessions: List<OpenCodeSession>,
     projects: List<OpenCodeProject>,
 ): List<WorkspaceRef> {
-    val workspaces = linkedMapOf<String, WorkspaceRef>()
+    val merger = WorkspaceRefMerger(projects)
+    merger.add(currentDirectory)
+    sessions.forEach { merger.add(it.directory, projectId = it.projectId) }
+    projects
+        .asSequence()
+        .filterNot { it.id == "global" }
+        .forEach { merger.add(it.worktree, it.name, projectId = it.id) }
+    return merger.workspaces()
+}
 
-    fun normalize(path: String?): String? =
-        path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
+/** Bare mount points that must never own the folders beneath them by prefix alone. */
+private val BROAD_WORKSPACE_ROOTS = setOf("/", "/workspace", "/root")
+
+private fun normalizedWorkspacePath(path: String?): String? =
+    path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
+
+/** "global" (and blank) IDs mark project-less sessions, not a project worth grouping by. */
+private fun String?.validProjectId(): String? =
+    this?.takeIf { it.isNotBlank() && it != "global" }
+
+// Without a matching project (the project list failed to load), a `.worktree/<branch>`
+// leaf still folds back to the repository root it was cut from.
+private fun withoutWorktreeLeaf(path: String): String {
+    val marker = "/.worktree/"
+    val index = path.indexOf(marker)
+    return if (index > 0) path.substring(0, index) else path
+}
+
+private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
+    private val workspaces = linkedMapOf<String, WorkspaceRef>()
 
     // A project's canonical root owns every session under it: a subdirectory, or a
     // `.worktree/<branch>` leaf of the same repository, is a chat of that project, not a
-    // workspace of its own. The bare mount points own nothing — `/workspace` would otherwise
-    // swallow every project beneath it.
-    val projectRoots =
+    // workspace of its own. The bare mount points own nothing by prefix — `/workspace`
+    // would otherwise swallow every project beneath it.
+    private val projectRoots =
         projects
             .filterNot { it.id == "global" }
-            .mapNotNull { project -> normalize(project.worktree)?.let { it to project } }
-            .filter { (root, _) -> root != "/workspace" && root != "/root" }
-
-    fun owningProject(path: String): OpenCodeProject? =
-        projectRoots
-            .filter { (root, _) -> path == root || path.startsWith("$root/") }
-            .maxByOrNull { it.first.length }
-            ?.second
+            .mapNotNull { project ->
+                normalizedWorkspacePath(project.worktree)?.let { it to project }
+            }
+            .filter { (root, _) -> root !in BROAD_WORKSPACE_ROOTS }
 
     // A session that already knows its project folds into it even from a misplaced sibling
     // worktree outside the canonical root. Broad roots are allowed here: the session asked
     // for this project by ID, unlike the prefix match above.
-    val projectsById =
+    private val projectsById =
         projects
             .filterNot { it.id == "global" }
-            .filter { normalize(it.worktree) != null }
+            .filter { normalizedWorkspacePath(it.worktree) != null }
             .associateBy { it.id }
 
-    // Without a matching project (the project list failed to load), a `.worktree/<branch>`
-    // leaf still folds back to the repository root it was cut from.
-    fun withoutWorktreeLeaf(path: String): String {
-        val marker = "/.worktree/"
-        val index = path.indexOf(marker)
-        return if (index > 0) path.substring(0, index) else path
-    }
+    fun workspaces(): List<WorkspaceRef> = workspaces.values.toList()
 
     fun add(
         path: String?,
         preferredName: String? = null,
         projectId: String? = null,
     ) {
-        val raw = normalize(path) ?: return
-        // "global" (and blank) IDs mark project-less sessions; stamping them would merge
-        // unrelated folders into whichever workspace happens to carry that ID.
-        val resolvedProjectId =
-            projectId?.takeIf { it.isNotBlank() && it != "global" }
+        val raw = normalizedWorkspacePath(path) ?: return
+        val resolvedProjectId = projectId.validProjectId()
         val owner = resolvedProjectId?.let { projectsById[it] } ?: owningProject(raw)
-        val normalized = owner?.let { normalize(it.worktree) } ?: withoutWorktreeLeaf(raw)
+        val normalized =
+            owner?.let { normalizedWorkspacePath(it.worktree) } ?: withoutWorktreeLeaf(raw)
         val existing = workspaces[normalized]
         val name =
             preferredName?.trim()?.takeIf(String::isNotEmpty)
@@ -99,20 +113,15 @@ internal fun mergeWorkspaceRefs(
                 name = name,
                 path = normalized,
                 projectId =
-                    resolvedProjectId
-                        ?: owner?.id?.takeIf { it.isNotBlank() && it != "global" }
-                        ?: existing?.projectId,
+                    resolvedProjectId ?: owner?.id?.validProjectId() ?: existing?.projectId,
             )
     }
 
-    add(currentDirectory)
-    sessions.forEach { add(it.directory, projectId = it.projectId) }
-    projects
-        .asSequence()
-        .filterNot { it.id == "global" }
-        .forEach { add(it.worktree, it.name, projectId = it.id) }
-
-    return workspaces.values.toList()
+    private fun owningProject(path: String): OpenCodeProject? =
+        projectRoots
+            .filter { (root, _) -> path == root || path.startsWith("$root/") }
+            .maxByOrNull { it.first.length }
+            ?.second
 }
 
 internal fun mergeSessionLists(sessionLists: List<List<OpenCodeSession>>): List<OpenCodeSession> {
