@@ -329,7 +329,6 @@
     <string name="rollback_failed_restored_detail">%1$s não conseguiu iniciar, então foi restaurado para %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s falhou</string>
     <string name="runtime_status_label">Status</string>
-    <string name="port_label">Porta</string>
     <string name="unavailable_value">N/D</string>
     <string name="memory_label">Memória</string>
     <string name="uptime_label">Tempo de atividade</string>
@@ -337,9 +336,6 @@
     <string name="runtime_usage_label">Uso do ambiente de execução</string>
     <string name="device_free_space_label">Espaço livre do dispositivo</string>
     <string name="opencode_update_title">Atualizações do OpenCode</string>
-    <string name="runtime_start_button">Iniciar</string>
-    <string name="runtime_stop_button">Parar</string>
-    <string name="runtime_restart_button">Reiniciar</string>
     <string name="agent_version_label">Versão</string>
     <string name="agent_status_ready">Pronto</string>
     <string name="agent_status_sign_in_required">Login necessário</string>
@@ -417,8 +413,6 @@
     <string name="connecting_at">Conectando · %1$s</string>
     <string name="setting_up_with_step">Configurando · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Instalado · OpenCode %1$s · Parado</string>
-    <string name="ready_running">OpenCode %1$s · Em execução</string>
     <string name="generic_runtime_problem">Ocorreu um problema com o ambiente de execução local</string>
 
     <string name="select_a_runtime">Selecionar um ambiente de execução</string>
@@ -468,7 +462,6 @@
     <string name="notification_runtime_updating">Atualizando OpenCode local</string>
     <string name="notification_runtime_stopped">OpenCode local está parado</string>
     <string name="notification_runtime_ready">OpenCode local está em execução</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">OpenCode local tem um problema</string>
     <string name="notification_runtime_unsupported_device">Não disponível neste dispositivo</string>
     <string name="notification_channel_local_runtime_description">Status do OpenCode em execução neste dispositivo Android</string>
@@ -1159,6 +1152,7 @@
     <string name="codex_error_process_exited">O Codex parou antes de concluir o turno (%1$s)</string>
     <string name="codex_error_stopped">O Codex foi interrompido antes de concluir o turno</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Faça login com sua conta do ChatGPT ou uma chave de API da OpenAI. Baixa cerca de 140 MB.</string>
     <string name="install_step_downloading_codex">Baixando o Codex</string>
     <string name="codex_install_button">Instalar o Codex</string>

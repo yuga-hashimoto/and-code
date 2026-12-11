@@ -571,10 +571,9 @@ class AndCodeApplication : Application() {
                             ),
                         allowPassiveAutoStart = {
                             appForeground.foreground.value &&
-                                !settings.localRuntimeStoppedByUser &&
                                 runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
                         },
-                        onDemandStart = ::ensureLocalOpenCodeRunning,
+                        onDemandStart = { ensureLocalOpenCodeRunning() },
                         onAfterLocalRestart = { localRuntimeController.tryStart() },
                         // Saves servers added from the MCP screen, so they survive a restart or update.
                         mcpConfig = AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) },
@@ -787,10 +786,7 @@ class AndCodeApplication : Application() {
      * call (see [idleStopInProgress]), is restored; a [Ready][LocalRuntimeStatus.Ready] one or one
      * mid-install/mid-update is left alone, since [LocalRuntimeService.ACTION_START] cancels
      * whatever operation is currently in flight and firing it at a healthy runtime would interrupt
-     * real work rather than being the no-op it deserves; and a runtime the user deliberately stopped
-     * - the runtime notification's Stop action,
-     * [com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel.stopLocalRuntime] - stays down
-     * until an explicit start clears that flag.
+     * real work rather than being the no-op it deserves.
      *
      * [RuntimeAutoStartInitializer.syncOnboardingCompleted] runs on every entry regardless of that
      * decision - it used to run unconditionally at cold start too, and a reinstalled APK landing on
@@ -810,7 +806,6 @@ class AndCodeApplication : Application() {
                     shouldRestoreOnForegroundReturn(
                         status = localRuntimeManager.status(),
                         idleStopInProgress = idleStopInProgress.value,
-                        userStoppedRuntime = settings.localRuntimeStoppedByUser,
                     )
                 if (
                     shouldRestore &&
@@ -821,7 +816,7 @@ class AndCodeApplication : Application() {
                     )
                 ) {
                     if (!localRuntimeController.tryStart()) {
-                        ensureLocalOpenCodeRunning(explicitUserAction = false)
+                        ensureLocalOpenCodeRunning()
                     }
                 }
             }
@@ -829,16 +824,14 @@ class AndCodeApplication : Application() {
     }
 
     /**
-     * Switches to [id] on an explicit user choice. Picking local OpenCode clears any prior manual
-     * stop and refreshes the catalog if OpenCode was already selected while stopped so it boots on
-     * demand rather than staying disconnected.
+     * Switches to [id] on an explicit user choice, refreshing the catalog if local OpenCode was
+     * already selected while stopped so it boots on demand rather than staying disconnected.
      */
     fun selectRuntime(id: String) {
         selectRuntimeExplicitly(
             id = id,
             registry = runtimeRegistry,
             catalog = catalogRepository,
-            settings = settings,
             localStatus = localRuntimeManager.state.value,
         )
     }
@@ -847,8 +840,7 @@ class AndCodeApplication : Application() {
      * Ensures the local OpenCode server is running on demand and attaches [LocalRuntimeService]
      * on a best-effort basis for its notification, wake lock, exit monitor, and watchdog.
      */
-    internal suspend fun ensureLocalOpenCodeRunning(explicitUserAction: Boolean = false): Result<LocalRuntimeStatus.Ready> {
-        if (explicitUserAction) settings.localRuntimeStoppedByUser = false
+    internal suspend fun ensureLocalOpenCodeRunning(): Result<LocalRuntimeStatus.Ready> {
         val result =
             runtimeWork.withLease(OPENCODE_ON_DEMAND_START_LEASE_TAG) {
                 localRuntimeManager.ensureRunning()

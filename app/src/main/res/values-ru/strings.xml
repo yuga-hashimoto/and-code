@@ -337,7 +337,6 @@
     <string name="rollback_failed_restored_detail">%1$s не удалось запустить, поэтому выполнено восстановление до %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s не удалось</string>
     <string name="runtime_status_label">Статус</string>
-    <string name="port_label">Порт</string>
     <string name="unavailable_value">Н/Д</string>
     <string name="memory_label">Память</string>
     <string name="uptime_label">Время работы</string>
@@ -345,9 +344,6 @@
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>
     <string name="opencode_update_title">Обновления OpenCode</string>
-    <string name="runtime_start_button">Запустить</string>
-    <string name="runtime_stop_button">Остановить</string>
-    <string name="runtime_restart_button">Перезапустить</string>
     <string name="agent_version_label">Версия</string>
     <string name="agent_status_ready">Готов</string>
     <string name="agent_status_sign_in_required">Требуется вход</string>
@@ -425,8 +421,6 @@
     <string name="connecting_at">Подключение · %1$s</string>
     <string name="setting_up_with_step">Настройка · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Установлено · OpenCode %1$s · Остановлено</string>
-    <string name="ready_running">OpenCode %1$s · Работает</string>
     <string name="generic_runtime_problem">Возникла проблема с локальной средой выполнения</string>
 
     <string name="select_a_runtime">Выберите среду выполнения</string>
@@ -476,7 +470,6 @@
     <string name="notification_runtime_updating">Обновление локального OpenCode</string>
     <string name="notification_runtime_stopped">Локальный OpenCode остановлен</string>
     <string name="notification_runtime_ready">Локальный OpenCode работает</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">У локального OpenCode проблема</string>
     <string name="notification_runtime_unsupported_device">Недоступно на этом устройстве</string>
     <string name="notification_channel_local_runtime_description">Статус OpenCode, работающего на этом устройстве Android</string>
@@ -1168,6 +1161,7 @@
     <string name="codex_error_process_exited">Codex остановился, не завершив ход (%1$s)</string>
     <string name="codex_error_stopped">Codex был остановлен до завершения хода</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Войдите в аккаунт ChatGPT или используйте ключ API OpenAI. Загрузка около 140 МБ.</string>
     <string name="install_step_downloading_codex">Загрузка Codex</string>
     <string name="codex_install_button">Установить Codex</string>

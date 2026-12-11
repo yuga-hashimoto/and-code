@@ -260,7 +260,6 @@
     <string name="rollback_failed_restored_detail">%1$s চালু হতে পারেনি, তাই %2$s পুনরুদ্ধার করা হয়েছে। %3$s</string>
     <string name="operation_failed_generic">%1$s ব্যর্থ হয়েছে</string>
     <string name="runtime_status_label">অবস্থা</string>
-    <string name="port_label">পোর্ট</string>
     <string name="unavailable_value">প্রযোজ্য নয়</string>
     <string name="memory_label">মেমরি</string>
     <string name="uptime_label">আপটাইম</string>
@@ -268,9 +267,6 @@
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
     <string name="opencode_update_title">OpenCode আপডেট</string>
-    <string name="runtime_start_button">চালু</string>
-    <string name="runtime_stop_button">থামান</string>
-    <string name="runtime_restart_button">পুনরায় চালু</string>
     <string name="agent_version_label">সংস্করণ</string>
     <string name="agent_status_ready">প্রস্তুত</string>
     <string name="agent_status_sign_in_required">সাইন-ইন প্রয়োজন</string>
@@ -347,8 +343,6 @@
     <string name="connecting_at">সংযুক্ত হচ্ছে · %1$s</string>
     <string name="setting_up_with_step">সেট আপ হচ্ছে · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">ইনস্টল করা · OpenCode %1$s · থেমে আছে</string>
-    <string name="ready_running">OpenCode %1$s · চলছে</string>
     <string name="generic_runtime_problem">লোকাল রানটাইমে একটি সমস্যা হয়েছে</string>
     <string name="select_a_runtime">একটি রানটাইম বেছে নিন</string>
     <string name="connected_label">সংযুক্ত</string>
@@ -394,7 +388,6 @@
     <string name="notification_runtime_updating">লোকাল রানটাইম আপডেট হচ্ছে</string>
     <string name="notification_runtime_stopped">লোকাল রানটাইম থেমে আছে</string>
     <string name="notification_runtime_ready">লোকাল রানটাইম চলছে</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">লোকাল রানটাইমে সমস্যা আছে</string>
     <string name="notification_runtime_unsupported_device">এই ডিভাইসে পাওয়া যায় না</string>
     <string name="notification_channel_local_runtime_description">এই Android ডিভাইসে লোকাল রানটাইমের অবস্থা</string>
@@ -1067,6 +1060,7 @@
     <string name="codex_error_process_exited">Codex টার্ন শেষ করার আগেই থেমে গেছে (%1$s)</string>
     <string name="codex_error_stopped">Codex টার্ন শেষ করার আগেই থামানো হয়েছে</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">আপনার ChatGPT অ্যাকাউন্ট বা একটি OpenAI API কী দিয়ে সাইন ইন করুন। প্রায় ১৪০ MB ডাউনলোড হয়।</string>
     <string name="install_step_downloading_codex">Codex ডাউনলোড হচ্ছে</string>
     <string name="codex_install_button">Codex ইনস্টল করুন</string>

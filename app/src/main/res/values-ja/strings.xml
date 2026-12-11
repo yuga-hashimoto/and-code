@@ -313,7 +313,6 @@
     <string name="rollback_failed_restored_detail">%1$sを起動できなかったため%2$sへ復旧しました。%3$s</string>
     <string name="operation_failed_generic">%1$sに失敗しました</string>
     <string name="runtime_status_label">状態</string>
-    <string name="port_label">ポート</string>
     <string name="unavailable_value">取得不可</string>
     <string name="memory_label">メモリ</string>
     <string name="uptime_label">稼働時間</string>
@@ -321,9 +320,6 @@
     <string name="runtime_usage_label">ランタイム使用量</string>
     <string name="device_free_space_label">端末の空き容量</string>
     <string name="opencode_update_title">OpenCodeの更新</string>
-    <string name="runtime_start_button">起動</string>
-    <string name="runtime_stop_button">停止</string>
-    <string name="runtime_restart_button">再起動</string>
     <string name="agent_version_label">バージョン</string>
     <string name="agent_status_ready">使用可能</string>
     <string name="agent_status_sign_in_required">サインインが必要</string>
@@ -401,8 +397,6 @@
     <string name="connecting_at">接続中 · %1$s</string>
     <string name="setting_up_with_step">セットアップ中 · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">導入済み · OpenCode %1$s · 停止中</string>
-    <string name="ready_running">OpenCode %1$s · 稼働中</string>
     <string name="generic_runtime_problem">ローカルランタイムで問題が発生しました</string>
 
     <string name="select_a_runtime">実行先を選択してください</string>
@@ -452,7 +446,6 @@
     <string name="notification_runtime_updating">ローカルランタイムを更新中</string>
     <string name="notification_runtime_stopped">ローカルランタイムは停止中</string>
     <string name="notification_runtime_ready">ローカルランタイムが稼働中</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">ローカルランタイムで問題が発生</string>
     <string name="notification_runtime_unsupported_device">この端末では利用できません</string>
     <string name="notification_channel_local_runtime_description">Android端末内で実行するローカルランタイムの状態</string>
@@ -1189,6 +1182,7 @@
     <string name="codex_error_process_exited">Codexがターンを完了する前に停止しました（%1$s）</string>
     <string name="codex_error_stopped">Codexはターンを完了する前に停止されました</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">ChatGPTアカウントまたはOpenAI APIキーでサインインします。約140MBをダウンロードします。</string>
     <string name="install_step_downloading_codex">Codexをダウンロードしています</string>
     <string name="codex_install_button">Codexをインストール</string>
