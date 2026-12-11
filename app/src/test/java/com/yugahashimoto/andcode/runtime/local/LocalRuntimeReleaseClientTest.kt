@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -166,12 +167,46 @@ class LocalRuntimeReleaseClientTest {
             assertEquals(0, server.requestCount)
         }
 
-    private fun client(maxReleaseNotesCharacters: Int = 12_000) =
-        LocalRuntimeReleaseClient(
-            httpClient = OkHttpClient(),
-            endpoint = server.url("/repos/anomalyco/opencode/releases/latest"),
-            maxReleaseNotesCharacters = maxReleaseNotesCharacters,
-        )
+    @Test
+    fun `sends the saved GitHub token and omits it when none is saved`() =
+        runTest {
+            val body = releaseJson(tag = "v1.18.3", assets = listOf(asset("opencode-linux-arm64-musl.tar.gz", "b".repeat(64))))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+
+            client(token = " ghp_saved ").check("1.18.3", "arm64-v8a")
+            client(token = "").check("1.18.3", "arm64-v8a")
+
+            assertEquals("Bearer ghp_saved", server.takeRequest().getHeader("Authorization"))
+            assertNull(server.takeRequest().getHeader("Authorization"))
+        }
+
+    @Test
+    fun `retries without the token when GitHub rejects it`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    releaseJson(tag = "v1.18.3", assets = listOf(asset("opencode-linux-arm64-musl.tar.gz", "b".repeat(64)))),
+                ),
+            )
+
+            val result = client(token = "ghp_revoked").check("1.18.3", "arm64-v8a")
+
+            assertTrue(result is LocalRuntimeUpdateCheck.UpToDate)
+            assertEquals("Bearer ghp_revoked", server.takeRequest().getHeader("Authorization"))
+            assertNull(server.takeRequest().getHeader("Authorization"))
+        }
+
+    private fun client(
+        maxReleaseNotesCharacters: Int = 12_000,
+        token: String? = null,
+    ) = LocalRuntimeReleaseClient(
+        httpClient = OkHttpClient(),
+        endpoint = server.url("/repos/anomalyco/opencode/releases/latest"),
+        maxReleaseNotesCharacters = maxReleaseNotesCharacters,
+        tokenProvider = { token },
+    )
 
     private fun releaseJson(
         tag: String,

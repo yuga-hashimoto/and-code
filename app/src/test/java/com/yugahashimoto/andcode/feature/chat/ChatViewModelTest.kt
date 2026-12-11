@@ -3015,6 +3015,34 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `an image copied to the workspace is sent inline and referenced by path`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel =
+                ChatViewModel(backend, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "photo.png",
+                    mime = "image/png",
+                    url = "data:image/png;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/photo.png",
+                ),
+            )
+
+            viewModel.sendMessage("clean this up")
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.single().second
+            assertEquals(listOf("photo.png"), request.attachments.map { it.filename })
+            assertNull(request.attachments.single().workspacePath)
+            assertEquals(
+                "clean this up\n\n[file: /workspace/proj/.andcode-attachments/photo.png]",
+                request.text,
+            )
+        }
+
+    @Test
     fun `creating a session records its directory on uiState`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

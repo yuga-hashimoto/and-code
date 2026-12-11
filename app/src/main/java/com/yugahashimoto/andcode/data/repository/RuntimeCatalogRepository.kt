@@ -133,9 +133,10 @@ class RuntimeCatalogRepository(
     /**
      * Asks every runtime for its chats, in parallel and independently.
      *
-     * A runtime that is stopped or unreachable contributes nothing rather than failing the whole
-     * list - the local agents answer from their own on-disk records and cost almost nothing, while
-     * a remote endpoint may simply be off.
+     * A runtime whose read fails keeps the chats it last listed rather than failing the whole list.
+     * The on-device OpenCode server is stopped in the background and takes a while to start after an
+     * agent switch, so its read fails at exactly the moments the drawer is opened; dropping its slice
+     * then made every OpenCode chat vanish until some later refresh (issue #645).
      */
     fun refreshAllSessions() {
         scope.launch {
@@ -143,15 +144,32 @@ class RuntimeCatalogRepository(
             val loaded =
                 supervisorScope {
                     targets
-                        .map { target -> async { target to runCatching { target.listSessions() }.getOrDefault(emptyList()) } }
+                        .map { target -> async { target to runCatching { target.listSessions() } } }
                         .map { it.await() }
                 }
-            mutableAllSessions.value =
+            mutableAllSessions.update { current ->
+                val known = current.groupBy { it.runtimeId }
                 loaded
-                    .flatMap { (target, sessions) ->
-                        sessions.map { session -> RuntimeSessionRef(target.id, target.agent, session) }
-                    }
-                    .sortedByDescending { it.session.time.updated ?: it.session.time.created }
+                    .flatMap { (target, result) ->
+                        result.fold(
+                            onSuccess = { sessions -> sessions.map { RuntimeSessionRef(target.id, target.agent, it) } },
+                            onFailure = { known[target.id].orEmpty() },
+                        )
+                    }.sortedNewestFirst()
+            }
+        }
+    }
+
+    /** Puts [target]'s freshly read chats in the drawer's list, for a runtime that has just connected. */
+    private fun publishSessionsOf(
+        target: RuntimeTarget,
+        read: Result<List<OpenCodeSession>>,
+    ) {
+        val sessions = read.getOrNull() ?: return
+        if (registry.targets.value.none { it.id == target.id }) return
+        mutableAllSessions.update { current ->
+            (current.filterNot { it.runtimeId == target.id } + sessions.map { RuntimeSessionRef(target.id, target.agent, it) })
+                .sortedNewestFirst()
         }
     }
 
@@ -273,6 +291,7 @@ class RuntimeCatalogRepository(
                     )
                 }
 
+            publishSessionsOf(target, catalog.sessions)
             if (registry.selected.value?.id != target.id) return
             // Only this runtime's own providers are ever kept: [previousProviders] is taken from the
             // state only while it still belongs to [target], so a switch can never leave one
@@ -472,6 +491,9 @@ class RuntimeCatalogRepository(
         const val AGENT_RETRY_DELAY_MILLIS = 3_000L
     }
 }
+
+private fun List<RuntimeSessionRef>.sortedNewestFirst(): List<RuntimeSessionRef> =
+    sortedByDescending { it.session.time.updated ?: it.session.time.created }
 
 private fun Throwable?.safeMessage(fallback: String): String = this?.message?.takeIf { it.isNotBlank() } ?: fallback
 

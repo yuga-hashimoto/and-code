@@ -1891,11 +1891,13 @@ class ChatViewModel(
             _uiState.update { it.copy(error = videoNotSupportedMessage) }
             return
         }
-        // Attachments whose MIME a provider would reject as a file part were copied into the
-        // workspace at attach time. They stay visible as chips but must not reach the runtime: the
-        // outgoing text points the agent at the on-disk copy instead.
-        val (modelAttachments, workspaceAttachments) =
-            pendingAttachments.partition { it.workspacePath.isNullOrBlank() }
+        // On a local runtime every attachment was copied into the workspace at attach time, and the
+        // outgoing text points the agent at each copy. Only those that still carry inline content
+        // reach the runtime as file parts: a MIME a provider would reject was copied with a blank url
+        // and stays visible as a chip only. The guest path is stripped from what is sent.
+        val modelAttachments =
+            pendingAttachments.filter { it.url.isNotBlank() }.map { it.copy(workspacePath = null) }
+        val workspaceAttachments = pendingAttachments.filterNot { it.workspacePath.isNullOrBlank() }
         val outgoingText = appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
         val currentBackend = backend
         if (currentBackend == null) {
