@@ -1840,15 +1840,34 @@ class ChatViewModel(
         _uiState.update { it.copy(editDraft = null) }
     }
 
-    /** The selected model's entry in this runtime's catalogue, or null when it is not known. */
-    private fun selectedCatalogueModel(): OpenCodeModel? {
-        val state = _uiState.value
-        val modelId = state.selectedModelId ?: return null
+    /**
+     * The inline parts of a prompt for [providerId]/[modelId]. A file that model's catalogue entry
+     * says it cannot take (a PDF on a text+image model, issue #644) is left out when it has a
+     * workspace copy, because the server would reject the whole turn for that one part; the prompt's
+     * path note points the agent at the copy. The guest path itself is never sent.
+     */
+    private fun requestAttachments(
+        attachments: List<PromptAttachment>,
+        providerId: String?,
+        modelId: String?,
+    ): List<PromptAttachment> {
+        val model = catalogueModel(providerId, modelId)
+        return attachments
+            .filterNot { it.hasWorkspaceCopy() && model.refuses(it.mime) }
+            .map { it.copy(workspacePath = null) }
+    }
+
+    /** [modelId]'s entry in this runtime's catalogue, or null when it is not known. */
+    private fun catalogueModel(
+        providerId: String?,
+        modelId: String?,
+    ): OpenCodeModel? {
+        if (modelId == null) return null
         return runtimeCatalogue()
             ?.takeIf { catalogue -> catalogue.runtimeId == backend?.id }
             ?.providers
             ?.all
-            ?.firstOrNull { it.id == state.selectedProviderId }
+            ?.firstOrNull { it.id == providerId }
             ?.models
             ?.get(modelId)
     }
@@ -1908,16 +1927,12 @@ class ChatViewModel(
         // On a local runtime every attachment was copied into the workspace at attach time, and the
         // outgoing text points the agent at each copy. Only those that still carry inline content
         // reach the runtime as file parts: a MIME a provider would reject was copied with a blank url
-        // and stays visible as a chip only. The guest path is stripped from what is sent. A file the
-        // selected model says it cannot take (a PDF on a text+image model, issue #644) is also left
-        // to the workspace copy: the server would reject the whole turn for that one part.
-        val selectedModel = selectedCatalogueModel()
-        val modelAttachments =
-            pendingAttachments
-                .filter { it.url.isNotBlank() && !(it.hasWorkspaceCopy() && selectedModel.refuses(it.mime)) }
-                .map { it.copy(workspacePath = null) }
+        // and stays visible as a chip only. They keep their guest path until the request is built
+        // (see [requestAttachments]), so a prompt held in a queue can still fall back to its copy. A
+        // held prompt's text already carries the path notes, so they are not appended twice.
+        val modelAttachments = pendingAttachments.filter { it.url.isNotBlank() }
         val workspaceAttachments = pendingAttachments.filterNot { it.workspacePath.isNullOrBlank() }
-        val outgoingText = appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
+        val outgoingText = if (fromQueue) normalized else appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
         val currentBackend = backend
         if (currentBackend == null) {
             _uiState.update { it.copy(error = "OpenCode connection is not configured") }
@@ -2069,15 +2084,19 @@ class ChatViewModel(
                     refreshContextUsage(targetSessionId)
                 }
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
+                // Read once, so the attachment check and the request name the same model even if the
+                // picker changed while the session was being created or summarised.
+                val requestProviderId = _uiState.value.selectedProviderId
+                val requestModelId = _uiState.value.selectedModelId
                 currentBackend.sendMessage(
                     targetSessionId,
                     PromptRequest(
                         text = outgoingText,
-                        providerId = _uiState.value.selectedProviderId,
-                        modelId = _uiState.value.selectedModelId,
+                        providerId = requestProviderId,
+                        modelId = requestModelId,
                         agent = _uiState.value.selectedAgentId,
                         variant = _uiState.value.selectedVariant,
-                        attachments = modelAttachments,
+                        attachments = requestAttachments(modelAttachments, requestProviderId, requestModelId),
                         serviceTier = serviceTierForPrompt(),
                     ),
                 )

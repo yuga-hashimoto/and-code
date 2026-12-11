@@ -3106,6 +3106,58 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a queued pdf falls back to its workspace path when the model changes before it is sent`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+
+            fun pdfInput(accepted: Boolean) = buildJsonObject { put("input", buildJsonObject { put("pdf", JsonPrimitive(accepted)) }) }
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "p",
+                                        models =
+                                            mapOf(
+                                                "reads-pdf" to OpenCodeModel("reads-pdf", capabilities = pdfInput(true)),
+                                                "no-pdf" to OpenCodeModel("no-pdf", capabilities = pdfInput(false)),
+                                            ),
+                                    ),
+                                ),
+                        ),
+                    isRefreshing = false,
+                )
+            val viewModel =
+                ChatViewModel(backend, runtimeCatalogue = { catalogue }, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "reads-pdf", null)
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "spec.pdf",
+                    mime = "application/pdf",
+                    url = "data:application/pdf;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
+                ),
+            )
+            viewModel.sendMessage("summarise")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "no-pdf", null)
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.last().second
+            assertEquals("no-pdf", request.modelId)
+            assertTrue(request.attachments.isEmpty())
+            assertEquals("summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]", request.text)
+        }
+
+    @Test
     fun `creating a session records its directory on uiState`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
