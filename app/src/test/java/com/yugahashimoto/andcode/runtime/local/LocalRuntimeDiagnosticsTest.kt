@@ -219,6 +219,28 @@ class LocalRuntimeDiagnosticsTest {
     }
 
     @Test
+    fun `an empty children file falls back to the parent id scan`() {
+        // The children file is missing on some Android kernels, and for PRoot-traced guest
+        // processes it lists no children even when there are some. An empty read must not be
+        // taken as "childless" - that truncation is what let MCP servers survive cleanup.
+        val proc = temporaryFolder.newFolder("proc-empty-children")
+        proc.resolve("10/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\tparent\nPPid:\t1\n")
+        }
+        proc.resolve("10/task/10/children").apply {
+            parentFile.mkdirs()
+            writeText("")
+        }
+        proc.resolve("11/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\tchild\nPPid:\t10\n")
+        }
+
+        assertEquals(listOf(11L), readDirectChildPids(10L, proc))
+    }
+
+    @Test
     fun `parses resident memory from proc status`() {
         assertEquals(
             12_345L * 1024L,
