@@ -491,7 +491,7 @@ class AndCodeApplication : Application() {
             )
         val updateEngine =
             DefaultLocalRuntimeUpdateEngine(
-                releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
+                releaseClient = LocalRuntimeReleaseClient(publicHttpClient, tokenProvider = { settings.githubToken }),
                 updater = updater,
             )
         localRuntimeManager =

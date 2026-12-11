@@ -197,6 +197,10 @@ class LocalRuntimeTarget(
     /**
      * Sessions are scoped to a directory on the server, so a list across the whole runtime asks for
      * the [unscoped] list plus the [project] list of each known project, and merges them.
+     *
+     * One unreadable project leaves the rest of the list, but when every read failed the server is
+     * stopped or still starting, and that failure is thrown rather than reported as no chats: the
+     * drawer keeps the chats it last listed only for a read that failed (issue #645).
      */
     private suspend fun acrossProjects(
         unscoped: suspend () -> List<OpenCodeSession>,
@@ -213,13 +217,14 @@ class LocalRuntimeTarget(
                     .filter { it.isNotBlank() && it != "/" }
                     .forEach(::add)
             }.distinct()
-        val sessionLists =
+        val reads =
             directories.map { scopedDirectory ->
                 runCatching {
                     if (scopedDirectory == null) unscoped() else project(scopedDirectory)
-                }.getOrDefault(emptyList())
+                }
             }
-        return mergeSessionLists(sessionLists)
+        if (reads.all { it.isFailure }) reads.first().getOrThrow()
+        return mergeSessionLists(reads.map { it.getOrDefault(emptyList()) })
     }
 
     override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = backend.listProjectSessions(directory)
