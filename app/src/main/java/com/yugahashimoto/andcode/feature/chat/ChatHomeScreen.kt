@@ -179,6 +179,7 @@ import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.projectKeyOf
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.CancellationException
@@ -1156,8 +1157,18 @@ internal fun resolveChatProjectLabel(
             state.selectedWorkspacePath?.takeIf { it.isNotBlank() }
         } ?: return null
     val normalized = WorkspaceFolders.normalize(activePath)
-    val matched = workspaces.firstOrNull { WorkspaceFolders.normalize(it.path) == normalized }
-    return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(normalized)
+    // The longest workspace containing the active folder owns it: a session moved into a
+    // `.worktree/<branch>` leaf of the repository is still that repository's chat.
+    val matched =
+        workspaces
+            .map { WorkspaceFolders.normalize(it.path) to it }
+            .filter { (path, _) ->
+                normalized == path || WorkspaceFolders.prefixOwnsFolder(path, normalized)
+            }
+            .maxByOrNull { it.first.length }
+            ?.second
+    val fallbackPath = projectKeyOf(normalized).takeIf { it.isNotBlank() } ?: normalized
+    return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(fallbackPath)
 }
 
 /**

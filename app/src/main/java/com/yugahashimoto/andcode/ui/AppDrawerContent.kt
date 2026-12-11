@@ -433,7 +433,7 @@ private fun DrawerChatList(
         groupedByProject(unpinned).forEach { (key, sessions) ->
             val sectionKey = "project_$key"
             DrawerRecentProjectHeader(
-                label = sessions.first().projectLabel(defaultLabel),
+                label = projectGroupLabel(sessions, defaultLabel),
                 collapsed = collapsedSections.contains(sectionKey),
                 onToggle = { onToggleSection(sectionKey) },
             )

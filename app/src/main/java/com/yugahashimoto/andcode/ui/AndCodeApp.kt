@@ -1128,6 +1128,7 @@ fun AndCodeApp(
             preferences.pinnedSessionIds,
             pendingRemovals,
             sessionPullRequests,
+            workspaceState.workspaces,
         ) {
             drawerRecentSessions(
                 allSessions = allSessions,
@@ -1137,6 +1138,7 @@ fun AndCodeApp(
                 pendingRemoval = pendingRemovals,
                 maxUnpinned = Int.MAX_VALUE,
                 pullRequestStatuses = sessionPullRequests,
+                projectWorkspaces = workspaceState.workspaces,
                 timeLabel = { relativeTimeLabel(context, it) },
             )
         }
