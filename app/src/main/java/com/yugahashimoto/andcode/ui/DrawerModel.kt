@@ -54,8 +54,7 @@ data class DrawerAgent(
  * sentinel for project-less sessions, not a project: grouping by it would merge unrelated
  * folders into one section.
  */
-private fun String?.normalizedProjectId(): String? =
-    this?.takeIf { it.isNotBlank() && it != "global" }
+private fun String?.normalizedProjectId(): String? = this?.takeIf { it.isNotBlank() && it != "global" }
 
 /**
  * Turns the catalog into drawer rows. Top-level chats only, and pinned ones are kept regardless of

@@ -51,12 +51,10 @@ internal fun mergeWorkspaceRefs(
 /** Bare mount points that must never own the folders beneath them by prefix alone. */
 private val BROAD_WORKSPACE_ROOTS = setOf("/", "/workspace", "/root")
 
-private fun normalizedWorkspacePath(path: String?): String? =
-    path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
+private fun normalizedWorkspacePath(path: String?): String? = path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
 
 /** "global" (and blank) IDs mark project-less sessions, not a project worth grouping by. */
-private fun String?.validProjectId(): String? =
-    this?.takeIf { it.isNotBlank() && it != "global" }
+private fun String?.validProjectId(): String? = this?.takeIf { it.isNotBlank() && it != "global" }
 
 // Without a matching project (the project list failed to load), a `.worktree/<branch>`
 // leaf still folds back to the repository root it was cut from.

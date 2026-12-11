@@ -1158,20 +1158,20 @@ internal fun resolveChatProjectLabel(
     val matched =
         workspaces
             .map { WorkspaceFolders.normalize(it.path) to it }
-            .filter { (path, _) ->
-                // The bare mounts own only themselves: prefix-matching `/workspace` would
-                // relabel every folder under it, including ones never registered.
-                normalized == path ||
-                    (path != "/" &&
-                        path != "/workspace" &&
-                        path != "/root" &&
-                        normalized.startsWith("$path/"))
-            }
+            .filter { (path, _) -> normalized == path || prefixOwnsFolder(path, normalized) }
             .maxByOrNull { it.first.length }
             ?.second
     val fallbackPath = projectKeyOf(normalized).takeIf { it.isNotBlank() } ?: normalized
     return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(fallbackPath)
 }
+
+/**
+ * Whether [path] owns the folders beneath it by prefix. The bare mounts own only themselves:
+ * prefix-matching `/workspace` would relabel every folder under it, including ones never
+ * registered.
+ */
+private fun prefixOwnsFolder(path: String, normalized: String): Boolean =
+    path != "/" && path != "/workspace" && path != "/root" && normalized.startsWith("$path/")
 
 /**
  * Whether the chat's run needs the user, is working, or is idle, for the dot in the top bar. An
