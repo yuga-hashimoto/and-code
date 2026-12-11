@@ -118,7 +118,7 @@ jobs:
         # must not be implied by this compile-only job.
         env:
           GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
-        run: ./gradlew :app:testGithubDebugUnitTest :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest
+        run: ./gradlew :app:testGithubDebugUnitTest :agentdisplay:testDebugUnitTest :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest
 
       # assembleRelease runs R8 with minification and resource shrinking, which is the single
       # most expensive task in this workflow. The published artifact is built by release.yml,
