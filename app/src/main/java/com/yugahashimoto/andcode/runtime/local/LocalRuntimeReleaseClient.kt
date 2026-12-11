@@ -54,6 +54,7 @@ class LocalRuntimeReleaseClient(
             isLenient = true
         },
     private val maxReleaseNotesCharacters: Int = 12_000,
+    private val tokenProvider: () -> String? = { null },
 ) {
     init {
         require(endpoint.isHttps || endpoint.host in LOOPBACK_HOSTS) {
@@ -72,24 +73,14 @@ class LocalRuntimeReleaseClient(
                     "Unsupported Android ABI for OpenCode updates: $abi"
                 }
             val normalizedCurrent = normalizeRuntimeVersion(currentVersion)
-            val request =
-                Request.Builder()
-                    .url(endpoint)
-                    .header("Accept", GITHUB_ACCEPT)
-                    .header("User-Agent", USER_AGENT)
-                    .get()
-                    .build()
+            // GitHub allows 60 anonymous API calls an hour per IP, which a shared carrier IP
+            // often has used up, so send the user's GitHub token when they saved one.
+            val token = tokenProvider()?.trim()?.takeIf { it.isNotEmpty() && sendsTokenTo(endpoint) }
+            // A revoked or expired token must not break a check that works anonymously.
             val releaseDto =
-                httpClient.newCall(request).execute().use { response ->
-                    require(response.isSuccessful) {
-                        "OpenCode release check failed with HTTP ${response.code}"
-                    }
-                    val body =
-                        requireNotNull(response.body) {
-                            "OpenCode release response had no body"
-                        }
-                    json.decodeFromString<GitHubReleaseDto>(body.string())
-                }
+                fetchRelease(token)
+                    ?: fetchRelease(null)
+                    ?: error("OpenCode release check failed with HTTP 401")
             val latestVersion = normalizeRuntimeVersion(releaseDto.tagName)
             val assetDto =
                 requireNotNull(releaseDto.assets.firstOrNull { it.name == assetName }) {
@@ -122,6 +113,31 @@ class LocalRuntimeReleaseClient(
             }
         }
 
+    /** Returns null when the server rejected [token] as unauthorized. */
+    private fun fetchRelease(token: String?): GitHubReleaseDto? {
+        val request =
+            Request.Builder()
+                .url(endpoint)
+                .header("Accept", GITHUB_ACCEPT)
+                .header("User-Agent", USER_AGENT)
+                .apply { if (token != null) header("Authorization", "Bearer $token") }
+                .get()
+                .build()
+        return httpClient.newCall(request).execute().use { response ->
+            if (response.code == HTTP_UNAUTHORIZED && token != null) return@use null
+            require(response.isSuccessful) {
+                "OpenCode release check failed with HTTP ${response.code}"
+            }
+            val body =
+                requireNotNull(response.body) {
+                    "OpenCode release response had no body"
+                }
+            json.decodeFromString<GitHubReleaseDto>(body.string())
+        }
+    }
+
+    private fun sendsTokenTo(url: HttpUrl): Boolean = url.host == GITHUB_API_HOST || url.host in LOOPBACK_HOSTS
+
     @Serializable
     private data class GitHubReleaseDto(
         @SerialName("tag_name") val tagName: String,
@@ -142,6 +158,8 @@ class LocalRuntimeReleaseClient(
             "https://api.github.com/repos/anomalyco/opencode/releases/latest"
         private const val GITHUB_ACCEPT = "application/vnd.github+json"
         private const val USER_AGENT = "AndCode"
+        private const val GITHUB_API_HOST = "api.github.com"
+        private const val HTTP_UNAUTHORIZED = 401
         private const val SHA256_PREFIX = "sha256:"
         private val SHA256_DIGEST = Regex("^sha256:[a-f0-9]{64}$")
         private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "::1")
