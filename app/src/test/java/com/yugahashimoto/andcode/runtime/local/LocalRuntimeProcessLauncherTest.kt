@@ -609,6 +609,9 @@ class LocalRuntimeProcessLauncherTest {
         process(306, 1, "node", "/usr/local/bin/linejs", "mcp")
         // Orphaned, but not an MCP server: somebody's own background job, left alone.
         process(303, 1, "python3", "/workspace/myserver.py")
+        // Orphaned background jobs whose other arguments only mention MCP: also left alone.
+        process(307, 1, "python3", "/workspace/myserver.py", "--config", "/workspace/project-mcp.json")
+        process(308, 1, "node", "/workspace/my-mcp-project/server.js")
         // An MCP server of a server that is still running: parent alive, left alone.
         process(
             304,

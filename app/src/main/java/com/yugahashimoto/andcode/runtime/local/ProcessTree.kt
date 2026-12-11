@@ -89,8 +89,25 @@ internal fun findOrphanedMcpServerPids(
         .toList()
 
 internal fun looksLikeMcpServerCommand(arguments: List<String>): Boolean {
-    if (arguments.isEmpty()) return false
-    if (arguments.any { it.contains("-mcp") }) return true
-    if (arguments.any { it == "mcp" }) return true
-    return arguments.zipWithNext().any { (flag, module) -> flag == "-m" && module.contains("_mcp") }
+    // Only the launch positions count: the program itself or, behind an interpreter or package
+    // runner, the script, module or package it starts, plus a subcommand right after that. A
+    // detached job of the user's whose other arguments happen to mention MCP (a `-mcp.json`
+    // config, a `my-mcp-project/` folder in a path) is not an MCP server and must survive.
+    var index = 0
+    if (arguments.firstOrNull()?.let { MCP_LAUNCHER.matches(it.substringAfterLast('/')) } == true) {
+        index = 1
+        while (index < arguments.size) {
+            val argument = arguments[index]
+            when {
+                argument == "-m" -> return arguments.getOrNull(index + 1)?.contains("_mcp") == true
+                argument.startsWith("-") || argument in LAUNCHER_SUBCOMMANDS -> index++
+                else -> break
+            }
+        }
+    }
+    val entry = arguments.getOrNull(index) ?: return false
+    return entry.trimEnd('/').substringAfterLast('/').contains("-mcp") || arguments.getOrNull(index + 1) == "mcp"
 }
+
+private val MCP_LAUNCHER = Regex("python[0-9.]*|node|nodejs|bun|deno|uv|uvx|npx|pipx")
+private val LAUNCHER_SUBCOMMANDS = setOf("tool", "run", "uvx", "exec", "x")
