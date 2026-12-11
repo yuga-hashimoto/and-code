@@ -1,0 +1,4 @@
+- On-device OpenCode chats no longer disappear from the drawer while the server restarts.
+- Attached images and PDFs are also saved to the workspace so the agent can open them.
+- A PDF sent to a model that cannot read PDFs is passed by its workspace path instead of failing the turn.
+- The OpenCode update check uses your saved GitHub token, so it works on rate-limited networks.
