@@ -392,6 +392,16 @@ object AgentSettingsCatalog {
                 protectedReason = PROTECTED_SECURITY,
             ),
             AgentSettingDescriptor(
+                key = "floatingTodoOverlayEnabled",
+                category = "security",
+                description =
+                    "Float the running chat's task list over other apps while the agent works. " +
+                        "Also needs the draw-over-other-apps system permission, granted by the user in system settings.",
+                type = AgentSettingType.BOOLEAN,
+                read = { it.floatingTodoOverlayEnabled },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
                 key = "analyticsEnabled",
                 category = "security",
                 description = "Send anonymous usage analytics and crash reports.",

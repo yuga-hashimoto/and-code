@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -143,6 +144,10 @@ fun SettingsScreenV2(
     onSendBehaviorChange: (String) -> Unit = {},
     enterToSend: Boolean = false,
     onEnterToSendChange: (Boolean) -> Unit = {},
+    floatingTodoOverlayEnabled: Boolean = false,
+    onToggleFloatingTodoOverlay: (Boolean) -> Unit = {},
+    floatingTodoOverlayPermissionGranted: Boolean = true,
+    onOpenFloatingTodoOverlayPermission: () -> Unit = {},
     onOpenAgentInstructions: () -> Unit = {},
     onOpenProjectActions: () -> Unit = {},
     autoArchiveStaleEnabled: Boolean = false,
@@ -308,6 +313,28 @@ fun SettingsScreenV2(
                     checked = enterToSend,
                     onCheckedChange = onEnterToSendChange,
                 )
+                SettingsDivider()
+                SettingsToggleRow(
+                    icon = Icons.Default.PictureInPictureAlt,
+                    title = stringResource(R.string.floating_todo_overlay_row),
+                    subtitle = stringResource(R.string.floating_todo_overlay_row_description),
+                    checked = floatingTodoOverlayEnabled,
+                    onCheckedChange = onToggleFloatingTodoOverlay,
+                )
+                if (floatingTodoOverlayEnabled && !floatingTodoOverlayPermissionGranted) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.PictureInPictureAlt,
+                        title = stringResource(R.string.floating_todo_overlay_permission_row),
+                        trailing = {
+                            StatusPill(
+                                text = stringResource(R.string.floating_todo_overlay_permission_not_granted),
+                                active = false,
+                            )
+                        },
+                        onClick = onOpenFloatingTodoOverlayPermission,
+                    )
+                }
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Default.DataObject,

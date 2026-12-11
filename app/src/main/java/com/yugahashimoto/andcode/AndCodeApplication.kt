@@ -52,6 +52,8 @@ import com.yugahashimoto.andcode.feature.settings.AgentSettingsBridge
 import com.yugahashimoto.andcode.feature.settings.AppAgentSettingsStore
 import com.yugahashimoto.andcode.feature.support.GitHubStarCoordinator
 import com.yugahashimoto.andcode.feature.support.GitHubStarService
+import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoOverlayController
+import com.yugahashimoto.andcode.feature.todooverlay.canDrawOverlays
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelStore
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
@@ -143,6 +145,15 @@ class AndCodeApplication : Application() {
 
     /** Whether an activity of the app is on screen; see [AppForeground]. */
     lateinit var appForeground: AppForeground
+        private set
+
+    /**
+     * Folds the open chat's task list, the floating-overlay opt-in, and the draw-over-other-apps
+     * grant into the card the overlay service draws. App-scoped because the card has to keep
+     * updating while the agent has switched the user into another app - after that, no
+     * composition is collecting anything.
+     */
+    lateinit var floatingTodoOverlay: FloatingTodoOverlayController
         private set
 
     private val mutableIdleStopInProgress = MutableStateFlow(false)
@@ -307,6 +318,7 @@ class AndCodeApplication : Application() {
         AnalyticsReporter.install(this, settings.analyticsEnabled)
         CrashReporter.setEnabled(settings.analyticsEnabled)
         preferences = AppPreferencesRepository(settings)
+        floatingTodoOverlay = createFloatingTodoOverlay()
         scheduleRepository = ScheduleRepository(this).also { it.reconcileStaleRuns() }
         deviceStorageAccess = DeviceStorageAccess(this)
         // Asked on every sandbox launch rather than captured once: the user can grant all-files
@@ -911,6 +923,18 @@ class AndCodeApplication : Application() {
                 }
             }
         }
+    }
+
+    private fun createFloatingTodoOverlay(): FloatingTodoOverlayController {
+        val controller =
+            FloatingTodoOverlayController(
+                context = this,
+                enabledFlow = preferences.state.map { it.floatingTodoOverlayEnabled }.distinctUntilChanged(),
+                isAppForegroundFlow = appForeground.foreground,
+                overlayPermissionGranted = { canDrawOverlays(this) },
+            )
+        controller.start(applicationScope)
+        return controller
     }
 
     private fun scheduleDeferredInitialization() {

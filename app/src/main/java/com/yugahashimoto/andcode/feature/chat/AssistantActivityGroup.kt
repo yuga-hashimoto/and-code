@@ -239,6 +239,10 @@ fun findActivityParts(
         ?.parts
         .orEmpty()
 
+/** The most recent `todowrite` entry in the transcript, which both todo surfaces key off. */
+fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? =
+    groupConversationTimeline(messages).filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+
 fun summarizeActivity(parts: List<ChatPart>): ActivitySummary {
     val counts = mutableMapOf<ToolCategory, Int>()
     var reasoning = 0

@@ -1,0 +1,169 @@
+package com.yugahashimoto.andcode.feature.todooverlay
+
+import com.yugahashimoto.andcode.feature.chat.ChatMessage
+import com.yugahashimoto.andcode.feature.chat.ChatPart
+import com.yugahashimoto.andcode.feature.chat.TodoItem
+import com.yugahashimoto.andcode.feature.chat.ToolStatus
+import com.yugahashimoto.andcode.feature.chat.latestTodoEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FloatingTodoVisibilityTest {
+    private fun todo(
+        content: String,
+        status: String,
+    ) = TodoItem(content = content, status = status, priority = "medium")
+
+    private fun snapshot(
+        entryId: String? = "todo:t1",
+        todos: List<TodoItem> = listOf(todo("First", "completed"), todo("Second", "in_progress"), todo("Third", "pending")),
+        dismissedTodoBarId: String? = null,
+        isRunning: Boolean = true,
+    ) = FloatingTodoChatSnapshot(
+        entryId = entryId,
+        todos = todos,
+        dismissedTodoBarId = dismissedTodoBarId,
+        isRunning = isRunning,
+    )
+
+    private fun visibleFor(
+        enabled: Boolean = true,
+        overlayPermissionGranted: Boolean = true,
+        isAppForeground: Boolean = false,
+        chatSnapshot: FloatingTodoChatSnapshot? = snapshot(),
+    ): FloatingTodoViewState? =
+        floatingTodoViewState(
+            enabled = enabled,
+            overlayPermissionGranted = overlayPermissionGranted,
+            isRunning = chatSnapshot?.isRunning ?: false,
+            isAppForeground = isAppForeground,
+            snapshot = chatSnapshot,
+        )
+
+    @Test
+    fun `shows progress and current step for an active list while backgrounded`() {
+        val state = visibleFor()
+
+        assertNotNull(state)
+        checkNotNull(state)
+        assertEquals("todo:t1", state.entryId)
+        assertEquals(1, state.completedCount)
+        assertEquals(3, state.totalCount)
+        assertTrue(state.progressFraction > 0.33f && state.progressFraction < 0.34f)
+        assertEquals("Second", state.currentTask)
+    }
+
+    @Test
+    fun `hidden while the feature is turned off`() {
+        assertNull(visibleFor(enabled = false))
+    }
+
+    @Test
+    fun `hidden without the draw over other apps permission`() {
+        assertNull(visibleFor(overlayPermissionGranted = false))
+    }
+
+    @Test
+    fun `hidden when the session is no longer running`() {
+        assertNull(visibleFor(chatSnapshot = snapshot(isRunning = false)))
+    }
+
+    @Test
+    fun `hidden when AndCode itself is in the foreground`() {
+        assertNull(visibleFor(isAppForeground = true))
+    }
+
+    @Test
+    fun `hidden when there is no chat snapshot`() {
+        assertNull(visibleFor(chatSnapshot = null))
+    }
+
+    @Test
+    fun `hidden when the chat has no todo entry`() {
+        assertNull(visibleFor(chatSnapshot = snapshot(entryId = null)))
+    }
+
+    @Test
+    fun `hidden for the dismissed todo update`() {
+        assertNull(visibleFor(chatSnapshot = snapshot(dismissedTodoBarId = "todo:t1")))
+    }
+
+    @Test
+    fun `shown again for the next todo update after a dismissal`() {
+        val state = visibleFor(chatSnapshot = snapshot(entryId = "todo:t2", dismissedTodoBarId = "todo:t1"))
+
+        assertNotNull(state)
+        checkNotNull(state)
+        assertEquals("todo:t2", state.entryId)
+    }
+
+    @Test
+    fun `hidden when the list is empty`() {
+        assertNull(visibleFor(chatSnapshot = snapshot(todos = emptyList())))
+    }
+
+    @Test
+    fun `hidden when every item is completed`() {
+        val todos = listOf(todo("First", "completed"), todo("Second", "completed"))
+        assertNull(visibleFor(chatSnapshot = snapshot(todos = todos)))
+    }
+
+    @Test
+    fun `shows the card with no current step when nothing is in progress`() {
+        val todos = listOf(todo("First", "completed"), todo("Second", "pending"))
+        val state = visibleFor(chatSnapshot = snapshot(todos = todos))
+
+        assertNotNull(state)
+        checkNotNull(state)
+        assertNull(state.currentTask)
+        assertEquals(1, state.completedCount)
+        assertEquals(2, state.totalCount)
+    }
+
+    @Test
+    fun `latest todo entry is the last todowrite update`() {
+        fun tool(
+            id: String,
+            name: String,
+            todos: List<TodoItem> = emptyList(),
+        ) = ChatPart.Tool(id = id, name = name, status = ToolStatus.COMPLETED, todos = todos)
+
+        fun assistant(
+            id: String,
+            vararg parts: ChatPart,
+        ) = ChatMessage(id = id, isUser = false, parts = parts.toList())
+
+        val first = listOf(todo("Old", "pending"))
+        val latest = listOf(todo("New", "in_progress"))
+        val messages =
+            listOf(
+                assistant("m1", tool("t1", "todowrite", first), tool("b1", "bash")),
+                assistant("m2", tool("t2", "todowrite", latest)),
+            )
+
+        val entry = latestTodoEntry(messages)
+
+        assertNotNull(entry)
+        checkNotNull(entry)
+        assertEquals("todo:t2", entry.id)
+        assertEquals(latest, entry.todos)
+    }
+
+    @Test
+    fun `latest todo entry is null when no todowrite ran`() {
+        val messages =
+            listOf(
+                ChatMessage(
+                    id = "m1",
+                    isUser = false,
+                    parts = listOf(ChatPart.Tool(id = "b1", name = "bash", status = ToolStatus.COMPLETED)),
+                ),
+            )
+
+        assertNull(latestTodoEntry(messages))
+        assertNull(latestTodoEntry(emptyList()))
+    }
+}

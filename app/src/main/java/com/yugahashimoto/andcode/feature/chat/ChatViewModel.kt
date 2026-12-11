@@ -32,6 +32,7 @@ import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
+import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoChatSnapshot
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
@@ -50,6 +51,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -744,6 +747,23 @@ class ChatViewModel(
      * runs, so it stays off unless the real app asks for it; tests drive [checkForStall] directly.
      */
     private val monitorStalls: Boolean = false,
+    /**
+     * Publishes each chat state's latest todo entry for the floating todo overlay, and applies the
+     * overlay's dismissals through [dismissTodoBar] so both surfaces share one dismissal. Off
+     * unless the real app asks: the publish collector re-derives the timeline on every state
+     * change, which tests driving the view model with a virtual clock do not need. Publishing
+     * itself also waits for [floatingTodoOverlayEnabledFlow]: re-deriving the timeline per
+     * streamed token is only worth paying for a user who turned the overlay on.
+     */
+    private val publishFloatingTodoOverlay: Boolean = false,
+    private val onFloatingTodoSnapshot: (FloatingTodoChatSnapshot) -> Unit = {},
+    private val floatingTodoOverlayEnabledFlow: Flow<Boolean> = flowOf(false),
+    /**
+     * Todo entry id the floating overlay's dismiss button most recently reported (null before the
+     * first); see [dismissTodoBar]. A state flow, not a one-shot event, so a dismissal reported
+     * while this view model is not collecting is still applied when it next runs.
+     */
+    private val floatingTodoDismissals: Flow<String?> = emptyFlow(),
     /** The event stream's last failure, so a silent run can be blamed on a dead stream. */
     private val streamErrorFlow: Flow<String?>? = null,
     /** Wall clock, replaced in tests by the virtual one the watchdog is advanced against. */
@@ -899,6 +919,31 @@ class ChatViewModel(
                     _uiState.update { state ->
                         state.copy(permissions = state.permissions.filterNot { it.id == permissionId })
                     }
+                }
+            }
+        }
+        if (publishFloatingTodoOverlay) {
+            // The overlay lives outside this chat screen, so the chats dismissal and the overlay's
+            // share one via this flow: a dismissal from either surface lands in
+            // [ChatUiState.dismissedTodoBarId] and re-publishes, hiding the other surface too.
+            viewModelScope.launch {
+                floatingTodoDismissals.collect { entryId -> entryId?.let(::dismissTodoBar) }
+            }
+            viewModelScope.launch {
+                floatingTodoOverlayEnabledFlow.collectLatest { enabled ->
+                    if (!enabled) return@collectLatest
+                    uiState
+                        .map { state ->
+                            val latest = latestTodoEntry(state.messages)
+                            FloatingTodoChatSnapshot(
+                                entryId = latest?.id,
+                                todos = latest?.todos.orEmpty(),
+                                dismissedTodoBarId = state.dismissedTodoBarId,
+                                isRunning = state.isRunning,
+                            )
+                        }.distinctUntilChanged()
+                        .conflate()
+                        .collect { onFloatingTodoSnapshot(it) }
                 }
             }
         }
@@ -3534,6 +3579,9 @@ class ChatViewModel(
     override fun onCleared() {
         // Preview bitmaps are deliberately not recycled here either: the composition that draws
         // them can outlive the ViewModel during teardown, and the GC reclaims them anyway.
+        // The overlay slot is process-wide and outlives this view model; leaving the last
+        // snapshot in it would keep showing this chat's card after the chat is gone.
+        if (publishFloatingTodoOverlay) onFloatingTodoSnapshot(FloatingTodoChatSnapshot())
         eventJob?.cancel()
         tts?.stop()
         tts = null
