@@ -324,10 +324,12 @@ private fun ProviderRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        // The connect/change button gets its own full-width row: sharing one row with the
+        // Disconnect/Edit/Remove text buttons squeezed its label into the pill (#585).
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             OutlinedButton(
                 onClick = onConnect,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     if (connected) {
@@ -337,17 +339,21 @@ private fun ProviderRow(
                     },
                 )
             }
-            if (connected) {
-                TextButton(onClick = onDisconnect) {
-                    Text(stringResource(R.string.provider_disconnect))
-                }
-            }
-            if (isCustom) {
-                TextButton(onClick = onEdit) {
-                    Text(stringResource(R.string.provider_custom_edit))
-                }
-                TextButton(onClick = onRemove) {
-                    Text(stringResource(R.string.provider_custom_remove))
+            if (connected || isCustom) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    if (connected) {
+                        TextButton(onClick = onDisconnect) {
+                            Text(stringResource(R.string.provider_disconnect))
+                        }
+                    }
+                    if (isCustom) {
+                        TextButton(onClick = onEdit) {
+                            Text(stringResource(R.string.provider_custom_edit))
+                        }
+                        TextButton(onClick = onRemove) {
+                            Text(stringResource(R.string.provider_custom_remove))
+                        }
+                    }
                 }
             }
         }
