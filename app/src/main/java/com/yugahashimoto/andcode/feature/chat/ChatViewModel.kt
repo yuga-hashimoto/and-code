@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.PermissionRequest
@@ -1839,6 +1840,19 @@ class ChatViewModel(
         _uiState.update { it.copy(editDraft = null) }
     }
 
+    /** The selected model's entry in this runtime's catalogue, or null when it is not known. */
+    private fun selectedCatalogueModel(): OpenCodeModel? {
+        val state = _uiState.value
+        val modelId = state.selectedModelId ?: return null
+        return runtimeCatalogue()
+            ?.takeIf { catalogue -> catalogue.runtimeId == backend?.id }
+            ?.providers
+            ?.all
+            ?.firstOrNull { it.id == state.selectedProviderId }
+            ?.models
+            ?.get(modelId)
+    }
+
     /**
      * Appends a reference for every [PromptAttachment] that only exists as a workspace file, so the
      * agent knows to read it from disk. Returns [text] unchanged when there is nothing to reference.
@@ -1894,9 +1908,14 @@ class ChatViewModel(
         // On a local runtime every attachment was copied into the workspace at attach time, and the
         // outgoing text points the agent at each copy. Only those that still carry inline content
         // reach the runtime as file parts: a MIME a provider would reject was copied with a blank url
-        // and stays visible as a chip only. The guest path is stripped from what is sent.
+        // and stays visible as a chip only. The guest path is stripped from what is sent. A file the
+        // selected model says it cannot take (a PDF on a text+image model, issue #644) is also left
+        // to the workspace copy: the server would reject the whole turn for that one part.
+        val selectedModel = selectedCatalogueModel()
         val modelAttachments =
-            pendingAttachments.filter { it.url.isNotBlank() }.map { it.copy(workspacePath = null) }
+            pendingAttachments
+                .filter { it.url.isNotBlank() && !(it.hasWorkspaceCopy() && selectedModel.refuses(it.mime)) }
+                .map { it.copy(workspacePath = null) }
         val workspaceAttachments = pendingAttachments.filterNot { it.workspacePath.isNullOrBlank() }
         val outgoingText = appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
         val currentBackend = backend
@@ -3742,4 +3761,18 @@ internal fun forkBoundaryAfter(
     val index = messages.indexOfFirst { it.id == messageId }
     if (index < 0) return messageId
     return messages.getOrNull(index + 1)?.id
+}
+
+private fun PromptAttachment.hasWorkspaceCopy(): Boolean = !workspacePath.isNullOrBlank()
+
+/** True only when the model's catalogue entry says it cannot take a file of [mime] as input. */
+private fun OpenCodeModel?.refuses(mime: String): Boolean {
+    val normalized = mime.substringBefore(';').trim().lowercase()
+    val kind =
+        when {
+            normalized == "application/pdf" -> "pdf"
+            normalized.startsWith("image/") -> "image"
+            else -> return false
+        }
+    return this?.acceptsInput(kind) == false
 }

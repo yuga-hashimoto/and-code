@@ -3043,6 +3043,69 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a pdf the selected model cannot read goes only by its workspace path`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val textAndImage =
+                buildJsonObject {
+                    put(
+                        "input",
+                        buildJsonObject {
+                            put("text", JsonPrimitive(true))
+                            put("image", JsonPrimitive(true))
+                            put("pdf", JsonPrimitive(false))
+                        },
+                    )
+                }
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "p",
+                                        models = mapOf("m" to OpenCodeModel("m", capabilities = textAndImage)),
+                                    ),
+                                ),
+                        ),
+                    isRefreshing = false,
+                )
+            val viewModel =
+                ChatViewModel(backend, runtimeCatalogue = { catalogue }, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "m", null)
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "spec.pdf",
+                    mime = "application/pdf",
+                    url = "data:application/pdf;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
+                ),
+            )
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "photo.png",
+                    mime = "image/png",
+                    url = "data:image/png;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/photo.png",
+                ),
+            )
+
+            viewModel.sendMessage("summarise")
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.single().second
+            assertEquals(listOf("photo.png"), request.attachments.map { it.filename })
+            assertEquals(
+                "summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]\n" +
+                    "[file: /workspace/proj/.andcode-attachments/photo.png]",
+                request.text,
+            )
+        }
+
+    @Test
     fun `creating a session records its directory on uiState`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

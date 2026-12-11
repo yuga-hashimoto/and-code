@@ -3,7 +3,9 @@ package com.yugahashimoto.andcode.core.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 @Serializable
 data class OpenCodeHealth(
@@ -187,7 +189,22 @@ data class OpenCodeModel(
      * every turn for the same reason as [codexDefaultEffort].
      */
     val codexDefaultServiceTier: String? = null,
-)
+    /**
+     * OpenCode's `capabilities` object for the model, kept raw so an unexpected shape never fails
+     * the whole catalogue. Read through [acceptsInput].
+     */
+    val capabilities: JsonElement? = null,
+) {
+    /**
+     * Whether the model takes [kind] (`pdf`, `image`, ...) as input, from `capabilities.input`, or
+     * null when the server did not say. Only a definite false is acted on.
+     */
+    fun acceptsInput(kind: String): Boolean? {
+        val input = (capabilities as? JsonObject)?.get("input") as? JsonObject ?: return null
+        val value = input[kind] as? JsonPrimitive ?: return null
+        return value.booleanOrNull
+    }
+}
 
 @Serializable
 data class OpenCodeModelLimit(
