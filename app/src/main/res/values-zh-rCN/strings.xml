@@ -313,7 +313,6 @@
     <string name="rollback_failed_restored_detail">%1$s 无法启动，因此已恢复到 %2$s。%3$s</string>
     <string name="operation_failed_generic">%1$s 失败</string>
     <string name="runtime_status_label">状态</string>
-    <string name="port_label">端口</string>
     <string name="unavailable_value">不适用</string>
     <string name="memory_label">内存</string>
     <string name="uptime_label">运行时间</string>
@@ -321,9 +320,6 @@
     <string name="runtime_usage_label">运行时使用量</string>
     <string name="device_free_space_label">设备可用空间</string>
     <string name="opencode_update_title">OpenCode 更新</string>
-    <string name="runtime_start_button">启动</string>
-    <string name="runtime_stop_button">停止</string>
-    <string name="runtime_restart_button">重启</string>
     <string name="agent_version_label">版本</string>
     <string name="agent_status_ready">可用</string>
     <string name="agent_status_sign_in_required">需要登录</string>
@@ -401,8 +397,6 @@
     <string name="connecting_at">正在连接 · %1$s</string>
     <string name="setting_up_with_step">正在设置 · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">已安装 · OpenCode %1$s · 已停止</string>
-    <string name="ready_running">OpenCode %1$s · 运行中</string>
     <string name="generic_runtime_problem">本地运行时出现问题</string>
 
     <string name="select_a_runtime">选择运行时</string>
@@ -452,7 +446,6 @@
     <string name="notification_runtime_updating">正在更新本地 OpenCode</string>
     <string name="notification_runtime_stopped">本地 OpenCode 已停止</string>
     <string name="notification_runtime_ready">本地 OpenCode 正在运行</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">本地 OpenCode 出现问题</string>
     <string name="notification_runtime_unsupported_device">此设备不可用</string>
     <string name="notification_channel_local_runtime_description">在此 Android 设备上运行的 OpenCode 的状态</string>
@@ -1141,6 +1134,7 @@
     <string name="codex_error_process_exited">Codex 在完成本轮前退出（%1$s）</string>
     <string name="codex_error_stopped">Codex 在完成本轮之前已被停止</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">使用 ChatGPT 账号或 OpenAI API 密钥登录。下载约 140 MB。</string>
     <string name="install_step_downloading_codex">正在下载 Codex</string>
     <string name="codex_install_button">安装 Codex</string>

@@ -65,18 +65,17 @@ internal fun localRuntimeServiceCommand(action: String?): LocalRuntimeServiceCom
     }
 
 /**
- * Whether [command] is an explicit request to have the runtime running, and should therefore clear
- * [com.yugahashimoto.andcode.data.connection.SecureSettingsRepository.localRuntimeStoppedByUser].
+ * Whether [command] is a request to have the runtime running: the watchdog should (re)start and
+ * auto-restart should stay enabled while it runs.
  *
  * [LocalRuntimeServiceCommand.Restore] is deliberately excluded: it is the system re-delivering a
  * null-action intent to a service the OS restarted on its own, not something a user or the schedule
- * path asked for, so it must not override a deliberate stop the way the commands below do.
+ * path asked for. The caller treats it as a start separately, for the recovery case.
  *
  * Reinstall, update and rollback count too. Each is reached only from the workspace screen and each
- * leaves the runtime running, so a stale stopped-by-user flag surviving one of them would suppress
- * the foreground restore for a runtime the user had just asked to be rebuilt.
+ * leaves the runtime running.
  */
-internal fun clearsUserStoppedFlag(command: LocalRuntimeServiceCommand): Boolean =
+internal fun startsLocalRuntime(command: LocalRuntimeServiceCommand): Boolean =
     when (command) {
         LocalRuntimeServiceCommand.Start,
         LocalRuntimeServiceCommand.InstallAndStart,
@@ -376,13 +375,6 @@ class LocalRuntimeService : Service() {
         startId: Int,
     ): Int {
         val command = localRuntimeServiceCommand(intent?.action)
-        // An explicit start always means "the user (or something acting for them) wants this
-        // running" - without clearing the flag here, a deliberate restart from the workspace screen
-        // would still read as "leave it down" the very next time the app comes to the foreground.
-        // Cleared before the startForeground-failure early return below too: a background
-        // ACTION_START the platform refused to promote is still an explicit ask, and leaving the
-        // flag set would strand the very next foreground return's restore attempt on it.
-        if (clearsUserStoppedFlag(command)) app.settings.localRuntimeStoppedByUser = false
         // Every startForegroundService() has to be answered by startForeground(), not only the one
         // that created the service. After a Stop, Delete or idle stop this instance can outlive
         // stopForeground() until its own stopSelf() lands, and a start arriving in that gap is held to
@@ -436,10 +428,6 @@ class LocalRuntimeService : Service() {
             }
             LocalRuntimeServiceCommand.Stop -> {
                 autoRestartEnabled = false
-                // A deliberate stop - the notification's action or WorkspaceViewModel.stopLocalRuntime
-                // - must not be silently undone the next time the app is opened, unlike the idle
-                // auto-stop's own shutdown in checkIdleStop, which never sets this.
-                app.settings.localRuntimeStoppedByUser = true
                 launchOperation {
                     manager.stop()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -467,7 +455,7 @@ class LocalRuntimeService : Service() {
         if (command == LocalRuntimeServiceCommand.Ignore) return
         synchronized(commandLock) {
             commandGeneration.incrementAndGet()
-            val startsRuntime = clearsUserStoppedFlag(command) || command == LocalRuntimeServiceCommand.Restore
+            val startsRuntime = startsLocalRuntime(command) || command == LocalRuntimeServiceCommand.Restore
             if (startsRuntime) {
                 autoRestartEnabled = true
                 if (watchdogJob?.isActive != true || watchdogStopping) {
@@ -720,13 +708,6 @@ class LocalRuntimeService : Service() {
                 Intent(this, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        val stopIntent =
-            PendingIntent.getService(
-                this,
-                1,
-                Intent(this, LocalRuntimeService::class.java).setAction(ACTION_STOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
         val (title, text, indeterminate, progress) =
             when (status) {
                 LocalRuntimeStatus.NotInstalled ->
@@ -762,7 +743,7 @@ class LocalRuntimeService : Service() {
                 is LocalRuntimeStatus.Ready ->
                     NotificationState(
                         getString(R.string.notification_runtime_ready),
-                        getString(R.string.notification_runtime_ready_detail, status.version, status.port),
+                        getString(R.string.capability_version, status.version),
                     )
                 is LocalRuntimeStatus.Broken -> NotificationState(getString(R.string.notification_runtime_broken), status.reason)
                 is LocalRuntimeStatus.UnsupportedAbi ->
@@ -784,7 +765,6 @@ class LocalRuntimeService : Service() {
             )
             .setOnlyAlertOnce(true)
             .setProgress(if (indeterminate || progress > 0) 100 else 0, progress, indeterminate)
-            .addAction(0, getString(R.string.stop_run), stopIntent)
             .build()
     }
 

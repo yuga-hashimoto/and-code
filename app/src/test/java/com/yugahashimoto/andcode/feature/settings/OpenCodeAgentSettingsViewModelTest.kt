@@ -16,7 +16,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,7 +35,7 @@ class OpenCodeAgentSettingsViewModelTest {
     }
 
     @Test
-    fun `initial load reads version port update state and rollback target`() =
+    fun `initial load reads version update state and rollback target`() =
         runTest(dispatcher) {
             val viewModel =
                 viewModel(
@@ -48,92 +47,10 @@ class OpenCodeAgentSettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals("1.18.3", viewModel.state.value.version)
-            assertEquals(4097, viewModel.state.value.port)
             assertEquals(upToDate(), viewModel.state.value.updateCheck)
             assertEquals("1.17.0", viewModel.state.value.rollbackVersion)
             assertFalse(viewModel.state.value.isCheckingUpdate)
             assertTrue(viewModel.state.value.installed)
-        }
-
-    @Test
-    fun `stopped runtime can be started`() =
-        runTest(dispatcher) {
-            var startCalls = 0
-            val viewModel =
-                viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Stopped("1.18.3", 4097)),
-                    startAction = { startCalls++ },
-                )
-            advanceUntilIdle()
-
-            viewModel.start()
-
-            assertEquals(1, startCalls)
-            assertNull(viewModel.state.value.error)
-        }
-
-    @Test
-    fun `start is refused while an install is in flight`() =
-        runTest(dispatcher) {
-            var startCalls = 0
-            val viewModel =
-                viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Installing(0.5f, "unpacking")),
-                    startAction = { startCalls++ },
-                )
-            advanceUntilIdle()
-
-            viewModel.start()
-
-            assertEquals(0, startCalls)
-        }
-
-    @Test
-    fun `start is refused when nothing is installed`() =
-        runTest(dispatcher) {
-            var startCalls = 0
-            val viewModel =
-                viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.NotInstalled),
-                    startAction = { startCalls++ },
-                )
-            advanceUntilIdle()
-
-            viewModel.start()
-
-            assertEquals(0, startCalls)
-            assertFalse(viewModel.state.value.installed)
-        }
-
-    @Test
-    fun `stop stays available while the server is still coming up`() =
-        runTest(dispatcher) {
-            var stopCalls = 0
-            val viewModel =
-                viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Starting("1.18.3", 4097)),
-                    stopAction = { stopCalls++ },
-                )
-            advanceUntilIdle()
-
-            viewModel.stop()
-
-            assertEquals(1, stopCalls)
-        }
-
-    @Test
-    fun `restart dispatches and reports a failure to start`() =
-        runTest(dispatcher) {
-            val viewModel =
-                viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3", 4097)),
-                    restartAction = { error("service refused") },
-                )
-            advanceUntilIdle()
-
-            viewModel.restart()
-
-            assertEquals("service refused", viewModel.state.value.error)
         }
 
     @Test
@@ -259,9 +176,6 @@ class OpenCodeAgentSettingsViewModelTest {
         updateCheckProvider: suspend () -> Result<LocalRuntimeUpdateCheck> = { Result.success(upToDate()) },
         rollbackVersionProvider: suspend () -> String? = { null },
         freeBytesProvider: () -> Long = { 1_000_000L },
-        startAction: () -> Unit = {},
-        stopAction: () -> Unit = {},
-        restartAction: () -> Unit = {},
         updateAction: () -> Unit = {},
         rollbackAction: () -> Unit = {},
     ) = OpenCodeAgentSettingsViewModel(
@@ -270,9 +184,6 @@ class OpenCodeAgentSettingsViewModelTest {
         updateCheckProvider = updateCheckProvider,
         rollbackVersionProvider = rollbackVersionProvider,
         freeBytesProvider = freeBytesProvider,
-        startAction = startAction,
-        stopAction = stopAction,
-        restartAction = restartAction,
         updateAction = updateAction,
         rollbackAction = rollbackAction,
         getString = { resId -> "string/$resId" },

@@ -125,31 +125,29 @@ class LocalRuntimeServiceCommandTest {
     /**
      * Every command a user reaches through the workspace screen that leaves the runtime running -
      * plus the schedule's on-demand start, which resolves to [LocalRuntimeServiceCommand.Start].
-     * Without clearing the flag here, a deliberate restart right after a deliberate stop would
-     * still read as "leave it down" on the next foreground return.
+     * These are the commands that keep the watchdog's auto-restart enabled.
      */
     @Test
-    fun `an explicit start clears the user-stopped flag`() {
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Start))
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.InstallAndStart))
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Restart))
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Reinstall))
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Update))
-        assertTrue(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Rollback))
+    fun `commands that leave the runtime running count as starts`() {
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.Start))
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.InstallAndStart))
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.Restart))
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.Reinstall))
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.Update))
+        assertTrue(startsLocalRuntime(LocalRuntimeServiceCommand.Rollback))
     }
 
     /**
-     * A stop is exactly what should set the flag (done separately in the service, since it needs
-     * the settings write), and the rest leave no runtime to restore. Restore in particular is the
-     * system re-delivering a null-action intent, not a user or schedule action, so it must not
-     * override a deliberate stop.
+     * A stop leaves nothing running, and the rest are not starts either. Restore in particular is
+     * the system re-delivering a null-action intent, not a user or schedule action; the service
+     * handles its recovery case separately.
      */
     @Test
-    fun `commands that are not an explicit start leave the user-stopped flag alone`() {
-        assertFalse(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Stop))
-        assertFalse(clearsUserStoppedFlag(LocalRuntimeServiceCommand.InstallFullDevelopmentTools))
-        assertFalse(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Restore))
-        assertFalse(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Delete))
-        assertFalse(clearsUserStoppedFlag(LocalRuntimeServiceCommand.Ignore))
+    fun `commands that do not start the runtime are not starts`() {
+        assertFalse(startsLocalRuntime(LocalRuntimeServiceCommand.Stop))
+        assertFalse(startsLocalRuntime(LocalRuntimeServiceCommand.InstallFullDevelopmentTools))
+        assertFalse(startsLocalRuntime(LocalRuntimeServiceCommand.Restore))
+        assertFalse(startsLocalRuntime(LocalRuntimeServiceCommand.Delete))
+        assertFalse(startsLocalRuntime(LocalRuntimeServiceCommand.Ignore))
     }
 }

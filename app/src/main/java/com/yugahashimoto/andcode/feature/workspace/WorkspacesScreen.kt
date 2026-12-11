@@ -877,8 +877,8 @@ private fun targetSubtitle(
                             localStatus.targetVersion,
                             localStatus.step,
                         )
-                    is LocalRuntimeStatus.Stopped -> stringResource(R.string.installed_stopped, localStatus.version)
-                    is LocalRuntimeStatus.Ready -> stringResource(R.string.ready_running, localStatus.version)
+                    is LocalRuntimeStatus.Stopped -> stringResource(R.string.opencode_installed_version, localStatus.version)
+                    is LocalRuntimeStatus.Ready -> stringResource(R.string.opencode_installed_version, localStatus.version)
                     is LocalRuntimeStatus.Broken -> compactRuntimeError(localStatus.reason)
                     is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.unsupported_abi, localStatus.abi)
                 }

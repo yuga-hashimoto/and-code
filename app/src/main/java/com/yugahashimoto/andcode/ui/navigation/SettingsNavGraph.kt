@@ -322,9 +322,6 @@ fun NavGraphBuilder.settingsNavGraph(
                             updateCheckProvider = app.localRuntimeManager::checkForUpdate,
                             rollbackVersionProvider = app.localRuntimeManager::rollbackVersion,
                             freeBytesProvider = { app.filesDir.usableSpace },
-                            startAction = app.localRuntimeController::start,
-                            stopAction = app.localRuntimeController::stop,
-                            restartAction = app.localRuntimeController::restart,
                             updateAction = app.localRuntimeController::update,
                             rollbackAction = app.localRuntimeController::rollback,
                             getString = { app.getString(it) },
@@ -334,9 +331,6 @@ fun NavGraphBuilder.settingsNavGraph(
         val openCodeState by openCodeViewModel.state.collectAsState()
         OpenCodeAgentSettingsScreen(
             state = openCodeState,
-            onStart = openCodeViewModel::start,
-            onStop = openCodeViewModel::stop,
-            onRestart = openCodeViewModel::restart,
             onCheckForUpdate = openCodeViewModel::checkForUpdate,
             onRequestUpdate = openCodeViewModel::requestUpdate,
             onDismissUpdate = openCodeViewModel::dismissUpdate,
