@@ -363,8 +363,9 @@ data class PromptAttachment(
     val mime: String,
     val url: String,
     /**
-     * Guest path of a copy of this file inside the workspace, set when the file's MIME type cannot
-     * be sent as a model file part. The agent reads it from disk instead; [url] is blank then.
+     * Guest path of a copy of this file inside a local runtime's workspace, so the agent can open it
+     * with its own tools. [url] is blank when the file's MIME type cannot be sent as a model file
+     * part; an image or PDF keeps its inline [url] as well.
      */
     val workspacePath: String? = null,
 )

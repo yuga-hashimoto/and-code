@@ -770,31 +770,34 @@ fun AndCodeApp(
                         val dropped = mutableListOf<String>()
                         importer.importAll(uri).forEach { attachment ->
                             if (isLocalRuntime) {
-                                // A MIME the provider rejects as a file part (zip, binaries, ...):
-                                // drop a copy into the workspace and let the agent read it from
-                                // disk. If the copy fails, fall back to sending it as before.
+                                // Every attachment also lands in the workspace so the agent can
+                                // open it with its own tools: an image it is asked to edit (issue
+                                // #642), or a PDF the model cannot read inline (issue #644). A MIME
+                                // the provider rejects as a file part (zip, binaries, ...) is sent
+                                // only by path; images and PDFs still go inline as well. If the copy
+                                // fails, fall back to sending it as before.
+                                val sendInline = AttachmentSupport.isModelSendable(attachment.mime, selectedRuntime?.agent)
                                 val workspacePath =
-                                    localWorkspaceDir
-                                        ?.takeIf {
-                                            !AttachmentSupport.isModelSendable(
-                                                attachment.mime,
-                                                selectedRuntime?.agent,
+                                    localWorkspaceDir?.let { directory ->
+                                        runCatching { importer.writeToWorkspace(attachment, directory) }
+                                            .getOrNull()
+                                            ?.let { AttachmentSupport.guestWorkspacePath(it, runtimeWorkspaceRoot) }
+                                    }
+                                when {
+                                    workspacePath == null ->
+                                        ready += PreparedAttachment(attachment, previewFor(attachment))
+                                    sendInline ->
+                                        ready +=
+                                            PreparedAttachment(
+                                                attachment.copy(workspacePath = workspacePath),
+                                                previewFor(attachment),
                                             )
-                                        }?.let { directory ->
-                                            runCatching { importer.writeToWorkspace(attachment, directory) }
-                                                .getOrNull()
-                                                ?.let {
-                                                    AttachmentSupport.guestWorkspacePath(it, runtimeWorkspaceRoot)
-                                                }
-                                        }
-                                if (workspacePath != null) {
-                                    ready +=
-                                        PreparedAttachment(
-                                            attachment.copy(url = "", workspacePath = workspacePath),
-                                            preview = null,
-                                        )
-                                } else {
-                                    ready += PreparedAttachment(attachment, previewFor(attachment))
+                                    else ->
+                                        ready +=
+                                            PreparedAttachment(
+                                                attachment.copy(url = "", workspacePath = workspacePath),
+                                                preview = null,
+                                            )
                                 }
                             } else {
                                 // A remote runtime has no local workspace, so rewrite what a model
