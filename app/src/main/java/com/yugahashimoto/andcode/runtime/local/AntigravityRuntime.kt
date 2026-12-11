@@ -536,9 +536,7 @@ class AntigravityRuntime(
      * slug the signed-in account can use. `plan` mode keeps a naming call from touching the workspace.
      */
     fun summarizeTitle(prompt: String): String? {
-        if (processes.isNotEmpty() || acpBridge.hasActiveTurns()) return null
-        val runtime = installedRuntimeProvider() ?: return null
-        if (!isInstalled()) return null
+        if (processes.isNotEmpty() || acpBridge.hasActiveTurns() || !isInstalled()) return null
         val entries = cachedModels.orEmpty()
         val cheapest = entries.firstOrNull { it.base.contains("flash") && it.variant == "low" } ?: entries.firstOrNull()
         val instruction =
@@ -552,45 +550,49 @@ class AntigravityRuntime(
                 add("--print")
                 add(instruction)
             }
-        val output =
-            AntigravityProcessGate.exclusive {
-                val process =
-                    runCatching {
-                        with(AntigravityProcessGate) {
-                            ProcessBuilder(
-                                AntigravitySandboxLauncher.command(
-                                    runtime,
-                                    File(runtimeDirectory, "workspace").apply { mkdirs() }.absolutePath,
-                                    args,
-                                    false,
-                                ),
-                            )
-                                .directory(runtimeDirectory)
-                                .redirectErrorStream(false)
-                                .withoutStdin()
-                                .apply {
-                                    environment().putAll(
-                                        AntigravitySandboxLauncher.environment(
-                                            runtime,
-                                            File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
-                                            githubToken(),
-                                        ),
-                                    )
-                                }
-                                .start()
-                        }
-                    }.getOrNull() ?: return@exclusive null
-                val text = AntigravityProcessGate.readWithTimeout(process, TITLE_READ_TIMEOUT_MS)
-                if (text == null || !process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                    terminate(process)
-                    return@exclusive null
-                }
-                if (process.exitValue() != 0) null else text
-            } ?: return null
+        val output = runTitleCommand(args) ?: return null
         return output.lineSequence()
             .map { it.trim().trim('"', '\'', '。', '.') }
             .firstOrNull { it.isNotEmpty() }
             ?.take(TITLE_LENGTH)
+    }
+
+    private fun runTitleCommand(args: List<String>): String? {
+        val runtime = installedRuntimeProvider() ?: return null
+        return AntigravityProcessGate.exclusive {
+            val process =
+                runCatching {
+                    with(AntigravityProcessGate) {
+                        ProcessBuilder(
+                            AntigravitySandboxLauncher.command(
+                                runtime,
+                                File(runtimeDirectory, "workspace").apply { mkdirs() }.absolutePath,
+                                args,
+                                false,
+                            ),
+                        )
+                            .directory(runtimeDirectory)
+                            .redirectErrorStream(false)
+                            .withoutStdin()
+                            .apply {
+                                environment().putAll(
+                                    AntigravitySandboxLauncher.environment(
+                                        runtime,
+                                        File(runtimeDirectory, "proot-tmp").apply { mkdirs() },
+                                        githubToken(),
+                                    ),
+                                )
+                            }
+                            .start()
+                    }
+                }.getOrNull() ?: return@exclusive null
+            val text = AntigravityProcessGate.readWithTimeout(process, TITLE_READ_TIMEOUT_MS)
+            if (text == null || !process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                terminate(process)
+                return@exclusive null
+            }
+            if (process.exitValue() != 0) null else text
+        }
     }
 
     /** Remembers the permission mode a session's next message should use. */

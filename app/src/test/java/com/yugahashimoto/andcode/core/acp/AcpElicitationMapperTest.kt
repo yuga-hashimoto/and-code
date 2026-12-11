@@ -107,16 +107,17 @@ class AcpElicitationMapperTest {
 
     @Test
     fun `selects matching ACP permission optionId for each response and remember flag`() {
+        val alwaysOptionId = "always"
         val options =
             listOf(
                 AcpPermissionOption("allow", "Allow", "allow_once"),
-                AcpPermissionOption("always", "Always", "allow_always"),
+                AcpPermissionOption(alwaysOptionId, "Always", "allow_always"),
                 AcpPermissionOption("deny", "Deny", "reject_once"),
             )
 
         assertEquals("allow", AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.ONCE, false))
-        assertEquals("always", AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.ONCE, true))
-        assertEquals("always", AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.ALWAYS, false))
+        assertEquals(alwaysOptionId, AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.ONCE, true))
+        assertEquals(alwaysOptionId, AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.ALWAYS, false))
         assertEquals("deny", AcpElicitationMapper.selectPermissionOptionId(options, PermissionResponse.REJECT, false))
         assertNull(AcpElicitationMapper.selectPermissionOptionId(emptyList(), PermissionResponse.ONCE, false))
     }

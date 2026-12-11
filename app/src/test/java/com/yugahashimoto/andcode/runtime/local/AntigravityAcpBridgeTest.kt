@@ -28,13 +28,16 @@ class AntigravityAcpBridgeTest {
     @Test
     fun `handles elicitation question and permission request interactively over ACP stdio`() =
         runBlocking {
+            val acpSessionId = "acp-sess-1"
+            val appSessionId = "app-1"
+            val resultKey = "result"
             val server =
-                startFakeServer("acp-sess-1") { reader, out, received ->
-                    out.println(permissionRequestFrame("p1", "acp-sess-1", "echo hi"))
+                startFakeServer(acpSessionId) { reader, out, received ->
+                    out.println(permissionRequestFrame("p1", acpSessionId, "echo hi"))
                     received += json.parseToJsonElement(reader.readLine()).jsonObject
-                    out.println(elicitationRequestFrame("q1", "acp-sess-1"))
+                    out.println(elicitationRequestFrame("q1", acpSessionId))
                     received += json.parseToJsonElement(reader.readLine()).jsonObject
-                    out.println(textChunkFrame("acp-sess-1", "Done!"))
+                    out.println(textChunkFrame(acpSessionId, "Done!"))
                 }
             val events = Collections.synchronizedList(mutableListOf<OpenCodeEvent>())
             val bridge = AntigravityAcpBridge({ server.transport }, { events += it })
@@ -42,7 +45,7 @@ class AntigravityAcpBridgeTest {
                 val turnDeferred =
                     async {
                         bridge.sendTurn(
-                            appSessionId = "app-1",
+                            appSessionId = appSessionId,
                             workingDirectory = "/workspace",
                             existingConversationId = null,
                             promptText = "hello",
@@ -54,30 +57,30 @@ class AntigravityAcpBridgeTest {
                     }
 
                 val permAsked = awaitEvent<OpenCodeEvent.PermissionAsked>(events)
-                assertEquals("app-1", permAsked.request.sessionId)
+                assertEquals(appSessionId, permAsked.request.sessionId)
                 assertTrue(bridge.respondPermission(permAsked.request.id, PermissionResponse.ONCE, false))
 
                 val questionAsked = awaitEvent<OpenCodeEvent.QuestionAsked>(events)
-                assertEquals("app-1", questionAsked.request.sessionId)
+                assertEquals(appSessionId, questionAsked.request.sessionId)
                 assertEquals(1, bridge.pendingQuestions().size)
                 assertTrue(bridge.answerQuestion(questionAsked.request.id, listOf(listOf("B"))))
                 assertTrue(bridge.pendingQuestions().isEmpty())
 
                 val result = turnDeferred.await()
-                assertEquals("acp-sess-1", result.acpSessionId)
+                assertEquals(acpSessionId, result.acpSessionId)
                 assertEquals("Done!", result.finalText)
                 assertFalse(result.cancelled)
 
                 val permReply = server.received.first { it["id"]?.jsonPrimitive?.content == "p1" }
                 assertEquals(
                     "allow",
-                    permReply["result"]!!.jsonObject["outcome"]!!.jsonObject["optionId"]!!.jsonPrimitive.content,
+                    permReply.getValue(resultKey).jsonObject.getValue("outcome").jsonObject.getValue("optionId").jsonPrimitive.content,
                 )
                 val elicitReply = server.received.first { it["id"]?.jsonPrimitive?.content == "q1" }
-                assertEquals("accept", elicitReply["result"]!!.jsonObject["action"]!!.jsonPrimitive.content)
+                assertEquals("accept", elicitReply.getValue(resultKey).jsonObject.getValue("action").jsonPrimitive.content)
                 assertEquals(
                     "2",
-                    elicitReply["result"]!!.jsonObject["content"]!!.jsonObject["q1"]!!.jsonPrimitive.content,
+                    elicitReply.getValue(resultKey).jsonObject.getValue("content").jsonObject.getValue("q1").jsonPrimitive.content,
                 )
             } finally {
                 bridge.close()
@@ -199,7 +202,7 @@ class AntigravityAcpBridgeTest {
             }
             delay(20)
         }
-        error("Timed out waiting for ${T::class.simpleName}")
+        error("Timed out waiting for ${T::class.simpleName.orEmpty()}")
     }
 
     private data class FakeServer(

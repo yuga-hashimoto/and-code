@@ -219,19 +219,19 @@ class AcpProtocolCodec(
     private fun extractToolOutput(update: JsonObject): JsonElement? {
         val direct = (update["rawOutput"] ?: update["output"] ?: update["result"])?.takeUnless { it is JsonNull }
         if (direct != null) return direct
-        val contentItems = update["content"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val contentItems = update[KEY_CONTENT] as? kotlinx.serialization.json.JsonArray ?: return null
         val texts =
             contentItems.mapNotNull { item ->
                 val obj = item as? JsonObject ?: return@mapNotNull null
-                val inner = obj["content"] as? JsonObject
-                inner?.string("text") ?: obj.string("text")
+                val inner = obj[KEY_CONTENT] as? JsonObject
+                inner?.string(KEY_TEXT) ?: obj.string(KEY_TEXT)
             }
         return texts.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::JsonPrimitive)
     }
 
     private fun extractChunkText(update: JsonObject): String? {
-        val content = update["content"] as? JsonObject ?: return null
-        return content.string("text")
+        val content = update[KEY_CONTENT] as? JsonObject ?: return null
+        return content.string(KEY_TEXT)
     }
 
     private fun encodeRequest(
@@ -259,6 +259,8 @@ class AcpProtocolCodec(
         const val METHOD_SESSION_UPDATE = "session/update"
         const val METHOD_SESSION_REQUEST_PERMISSION = "session/request_permission"
         const val METHOD_ELICITATION_CREATE = "elicitation/create"
+        private const val KEY_CONTENT = "content"
+        private const val KEY_TEXT = "text"
     }
 }
 

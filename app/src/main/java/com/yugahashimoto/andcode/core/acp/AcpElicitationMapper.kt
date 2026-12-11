@@ -87,6 +87,11 @@ object AcpElicitationMapper {
             }
         }
 
+    private const val KIND_ALLOW_ONCE = "allow_once"
+    private const val KIND_ALLOW_ALWAYS = "allow_always"
+    private const val KIND_REJECT_ONCE = "reject_once"
+    private const val KIND_REJECT_ALWAYS = "reject_always"
+
     fun parsePermissionOptions(params: JsonObject?): List<AcpPermissionOption> {
         val array = params?.get("options") as? JsonArray ?: return emptyList()
         return array.mapNotNull { element ->
@@ -95,7 +100,7 @@ object AcpElicitationMapper {
             AcpPermissionOption(
                 optionId = optionId,
                 name = obj.string("name") ?: optionId,
-                kind = obj.string("kind") ?: "allow_once",
+                kind = obj.string("kind") ?: KIND_ALLOW_ONCE,
             )
         }
     }
@@ -111,10 +116,10 @@ object AcpElicitationMapper {
         if (options.isEmpty()) return null
         val preferredKinds =
             when {
-                response == PermissionResponse.REJECT && remember -> listOf("reject_always", "reject_once")
-                response == PermissionResponse.REJECT -> listOf("reject_once", "reject_always")
-                response == PermissionResponse.ALWAYS || remember -> listOf("allow_always", "allow_once")
-                else -> listOf("allow_once", "allow_always")
+                response == PermissionResponse.REJECT && remember -> listOf(KIND_REJECT_ALWAYS, KIND_REJECT_ONCE)
+                response == PermissionResponse.REJECT -> listOf(KIND_REJECT_ONCE, KIND_REJECT_ALWAYS)
+                response == PermissionResponse.ALWAYS || remember -> listOf(KIND_ALLOW_ALWAYS, KIND_ALLOW_ONCE)
+                else -> listOf(KIND_ALLOW_ONCE, KIND_ALLOW_ALWAYS)
             }
         for (kind in preferredKinds) {
             options.firstOrNull { it.kind.equals(kind, ignoreCase = true) }?.let { return it.optionId }
