@@ -206,7 +206,7 @@ class LocalRuntimeManagementViewModelTest {
         }
 
     @Test
-    fun `adb pair dialog opens and triggers discovery`() =
+    fun `adb discovery starts with the screen and again when the pair dialog opens`() =
         runTest(dispatcher) {
             val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
             var discoveryCalls = 0
@@ -217,10 +217,13 @@ class LocalRuntimeManagementViewModelTest {
                 )
             advanceUntilIdle()
 
+            // A paired device should be found without opening the pair dialog first (#606).
+            assertEquals(1, discoveryCalls)
+
             viewModel.showAdbPairDialog()
 
             assertTrue(viewModel.state.value.showAdbPairDialog)
-            assertEquals(1, discoveryCalls)
+            assertEquals(2, discoveryCalls)
 
             viewModel.dismissAdbPairDialog()
             assertFalse(viewModel.state.value.showAdbPairDialog)

@@ -110,6 +110,9 @@ class LocalRuntimeManagementViewModel(
                 mutableState.update { it.copy(lastOperation = operation) }
             }
         }
+        // Start looking for wireless debugging as soon as this screen exists, so a device that is
+        // already paired can connect from the card without opening the pair dialog first (#606).
+        adbStartDiscovery?.invoke()
         adbState?.let { adb ->
             viewModelScope.launch {
                 adb.collect { state ->
