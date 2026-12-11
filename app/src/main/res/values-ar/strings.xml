@@ -1586,6 +1586,14 @@
     <string name="mcp_opt_in_android_description">يتضمن AndCode خادم MCP اختياريًا (and-code-android) يتيح للوكلاء قراءة معلومات الجهاز والحافظة وتشغيل التطبيقات، وعند منح أذونات النظام أيضًا أتمتة الواجهة والإشعارات وADB اللاسلكي. يكون معطّلًا افتراضيًا ويمكنك تغييره في أي وقت من الإعدادات.</string>
     <string name="android_apk_install_title">السماح بتثبيت APK</string>
     <string name="android_apk_install_subtitle">يسمح للوكلاء بتثبيت ملفات APK على هذا الجهاز عبر تصحيح الأخطاء اللاسلكي. لا يطلب Android تأكيدًا لهذه التثبيتات، لذا فعّله فقط عند الحاجة. معطّل افتراضيًا.</string>
+    <string name="android_agent_display_title">تشغيل تطبيقات الوكيل في الخلفية</string>
+    <string name="android_agent_display_subtitle">التطبيقات التي يفتحها الوكيل تعمل على شاشة غير مرئية، فيمكنك متابعة استخدام شاشتك. يتطلب التصحيح اللاسلكي وAndroid 11 أو أحدث. متوقف افتراضيًا.</string>
+    <string name="android_agent_display_needs_control">فعّل التحكم في جهاز Android أولًا.</string>
+    <string name="android_agent_display_needs_android_11">يتطلب Android 11 أو أحدث.</string>
+    <string name="android_agent_display_needs_adb">اتصل بالتصحيح اللاسلكي أولًا.</string>
+    <string name="android_agent_display_status_running">قيد التشغيل (الشاشة %1$d)</string>
+    <string name="android_agent_display_status_starting">جارٍ البدء…</string>
+    <string name="android_agent_display_status_lost">غير قيد التشغيل: %1$s</string>
     <string name="interrupted_run_title">تم إيقاف تشغيل</string>
     <string name="interrupted_run_body">أغلق Android تطبيق AndCode أثناء تشغيل جارٍ، لذلك توقف التشغيل. محادثتك محفوظة: أرسل \"تابع\" في تلك المحادثة للمتابعة من آخر نقطة محفوظة.</string>
     <string name="interrupted_run_reason_low_memory">السبب: كانت ذاكرة الجهاز منخفضة.</string>

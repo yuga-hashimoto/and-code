@@ -22,6 +22,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.util.pollWhileActive
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +47,8 @@ data class CapabilitiesStatus(
     val notificationListenerConnected: Boolean,
     val adbConnected: Boolean,
     val adbPort: Int?,
+    /** The agent display's state, for the agent to check before it relies on that mode. */
+    val agentDisplay: AgentDisplayStatus = AgentDisplayStatus.OFF,
 )
 
 /**
@@ -142,6 +145,7 @@ class AppAndroidControlExecutor(
     private val adbShellRunner: AdbShellRunner? = null,
     /** Package name inside the APK at a `/workspace` path, or null when it cannot be read. */
     private val apkPackageName: (apkGuestPath: String) -> String? = { null },
+    private val agentDisplayStatus: () -> AgentDisplayStatus = { AgentDisplayStatus.OFF },
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) : AndroidControlExecutor {
@@ -155,6 +159,7 @@ class AppAndroidControlExecutor(
             notificationListenerConnected = AndCodeNotificationListenerService.isRunning(),
             adbConnected = connected != null,
             adbPort = connected?.port,
+            agentDisplay = agentDisplayStatus(),
         )
     }
 
@@ -730,6 +735,7 @@ class AndroidControlBridge(
                 .put("notificationListenerConnected", status.notificationListenerConnected)
                 .put("adbConnected", status.adbConnected)
                 .put("adbPort", status.adbPort ?: JSONObject.NULL)
+                .put("agentDisplay", status.agentDisplay.toJson())
         return JSONObject().put("ok", true).put("data", data)
     }
 

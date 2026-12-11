@@ -1552,6 +1552,14 @@
     <string name="mcp_opt_in_android_description">AndCode включает опциональный MCP-сервер and-code-android, позволяющий агентам получать данные устройства, работать с буфером обмена, запускать приложения, а при выдаче системных разрешений — управлять интерфейсом, уведомлениями и беспроводным ADB. По умолчанию отключено и меняется в настройках в любой момент.</string>
     <string name="android_apk_install_title">Разрешить установку APK</string>
     <string name="android_apk_install_subtitle">Позволяет агентам устанавливать APK на это устройство через беспроводную отладку. Android не запрашивает подтверждение для таких установок, поэтому включайте только при необходимости. По умолчанию выключено.</string>
+    <string name="android_agent_display_title">Запускать приложения агента в фоне</string>
+    <string name="android_agent_display_subtitle">Приложения, которые открывает агент, работают на невидимом дисплее, поэтому вы можете спокойно пользоваться своим экраном. Требуются беспроводная отладка и Android 11 или новее. По умолчанию выключено.</string>
+    <string name="android_agent_display_needs_control">Сначала включите управление устройством Android.</string>
+    <string name="android_agent_display_needs_android_11">Требуется Android 11 или новее.</string>
+    <string name="android_agent_display_needs_adb">Сначала подключите беспроводную отладку.</string>
+    <string name="android_agent_display_status_running">Работает (дисплей %1$d)</string>
+    <string name="android_agent_display_status_starting">Запуск…</string>
+    <string name="android_agent_display_status_lost">Не работает: %1$s</string>
     <string name="interrupted_run_title">Выполнение прервано</string>
     <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
     <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>

@@ -73,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -468,6 +469,11 @@ fun SettingsScreenV2(
                         subtitle = stringResource(R.string.android_apk_install_subtitle),
                         checked = androidApkInstallEnabled,
                         onCheckedChange = onToggleAndroidApkInstall,
+                    )
+                    SettingsDivider()
+                    AgentDisplaySettingsRow(
+                        androidControlEnabled = androidDeviceControlEnabled,
+                        adbConnected = androidControlStatus.adbConnected,
                     )
                 }
                 SettingsDivider()
@@ -981,6 +987,7 @@ internal fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier =
@@ -997,7 +1004,7 @@ internal fun SettingsToggleRow(
                 modifier = Modifier.size(SettingsRowDefaults.GlyphSize),
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).alpha(if (enabled) 1f else SettingsRowDefaults.DISABLED_ALPHA)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             subtitle?.let {
                 Text(
@@ -1010,6 +1017,7 @@ internal fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             // Material's unchecked track nearly disappears on a dark card; an outlined thumb and
             // border keep an "off" switch recognisable as a switch.
             colors =
@@ -1036,6 +1044,7 @@ internal object SettingsRowDefaults {
     val TileSize = 32.dp
     val GlyphSize = 18.dp
     const val OUTLINE_ALPHA = 0.6f
+    const val DISABLED_ALPHA = 0.5f
 }
 
 @Composable
