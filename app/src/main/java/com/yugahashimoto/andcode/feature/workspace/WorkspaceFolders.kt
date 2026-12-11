@@ -41,6 +41,16 @@ object WorkspaceFolders {
     }
 
     /**
+     * Whether [path] owns the folders beneath it by prefix. The bare mounts own only
+     * themselves: prefix-matching `/workspace` would relabel every folder under it, including
+     * ones never registered.
+     */
+    fun prefixOwnsFolder(
+        path: String,
+        normalized: String,
+    ): Boolean = path !in setOf(GUEST_ROOT, WORKSPACE_ROOT, "/root") && normalized.startsWith("$path/")
+
+    /**
      * The folders to show: what the runtime reports, plus the ones this device registered, minus
      * the ones the user removed.
      *
