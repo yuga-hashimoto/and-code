@@ -19,6 +19,9 @@ class FloatingTodoVisibilityTest {
         const val ENTRY_ID = "todo:t1"
         const val NEXT_ENTRY_ID = "todo:t2"
         const val SESSION_ID = "session-1"
+        const val FIRST_TASK = "First"
+        const val SECOND_TASK = "Second"
+        const val THIRD_TASK = "Third"
     }
 
     private fun todo(
@@ -28,7 +31,7 @@ class FloatingTodoVisibilityTest {
 
     private fun snapshot(
         entryId: String? = ENTRY_ID,
-        todos: List<TodoItem> = listOf(todo("First", COMPLETED), todo("Second", IN_PROGRESS), todo("Third", PENDING)),
+        todos: List<TodoItem> = listOf(todo(FIRST_TASK, COMPLETED), todo(SECOND_TASK, IN_PROGRESS), todo(THIRD_TASK, PENDING)),
         dismissedTodoBarId: String? = null,
         isRunning: Boolean = true,
     ) = FloatingTodoChatSnapshot(
@@ -64,7 +67,7 @@ class FloatingTodoVisibilityTest {
         assertEquals(1, state.completedCount)
         assertEquals(3, state.totalCount)
         assertTrue(state.progressFraction > 0.33f && state.progressFraction < 0.34f)
-        assertEquals("Second", state.currentTask)
+        assertEquals(SECOND_TASK, state.currentTask)
     }
 
     @Test
@@ -118,13 +121,13 @@ class FloatingTodoVisibilityTest {
 
     @Test
     fun `hidden when every item is completed`() {
-        val todos = listOf(todo("First", COMPLETED), todo("Second", COMPLETED))
+        val todos = listOf(todo(FIRST_TASK, COMPLETED), todo(SECOND_TASK, COMPLETED))
         assertNull(visibleFor(chatSnapshot = snapshot(todos = todos)))
     }
 
     @Test
     fun `shows the card with no current step when nothing is in progress`() {
-        val todos = listOf(todo("First", COMPLETED), todo("Second", PENDING))
+        val todos = listOf(todo(FIRST_TASK, COMPLETED), todo(SECOND_TASK, PENDING))
         val state = visibleFor(chatSnapshot = snapshot(todos = todos))
 
         assertNotNull(state)
