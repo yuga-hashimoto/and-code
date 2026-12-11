@@ -88,6 +88,18 @@ class AgentDisplayWiringTest {
     }
 
     @Test
+    fun `a linked parent folder is refused before anything is created through it`() {
+        val outside = folder.newFolder("outside-parent")
+        val workspace = File(folder.root, "workspace").apply { mkdirs() }
+        Files.createSymbolicLink(File(workspace, ".and-code").toPath(), outside.toPath())
+
+        assertThrows(IOException::class.java) {
+            AssetHelperApkSource(workspace) { ByteArrayInputStream(byteArrayOf(7)) }.stage()
+        }
+        assertTrue(outside.list()!!.isEmpty())
+    }
+
+    @Test
     fun `status json names the state and carries the display id or the reason`() {
         val off = AgentDisplayStatus(enabled = false, state = AgentDisplayState.Off).toJson()
         assertEquals("off", off.getString("state"))

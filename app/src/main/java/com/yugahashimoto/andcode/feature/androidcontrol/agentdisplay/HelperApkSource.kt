@@ -36,6 +36,9 @@ internal class AssetHelperApkSource(
     override fun stage(): StagedHelper {
         val directory = File(workspaceDir, STAGED_DIRECTORY)
         val target = File(directory, STAGED_NAME)
+        // Checked before creating anything too, so a linked `.and-code` cannot make mkdirs build
+        // the missing child folder outside the workspace.
+        refuseLinkedFolders(directory)
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("cannot create $directory")
         refuseLinkedFolders(directory)
         val temporary = File(directory, "${target.name}.tmp")
@@ -62,13 +65,17 @@ internal class AssetHelperApkSource(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Throws when any folder between the workspace and [directory] is a symlink or not a real folder. */
+    /**
+     * Throws when any folder between the workspace and [directory] is a symlink or something other
+     * than a real folder. A folder that does not exist yet passes; mkdirs creates it afterwards.
+     */
     private fun refuseLinkedFolders(directory: File) {
         var folder: File? = directory
         while (folder != null && folder != workspaceDir) {
             val path = folder.toPath()
-            if (Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-                throw IOException("refusing to stage through $folder")
+            val linked = Files.isSymbolicLink(path)
+            if (linked || (Files.exists(path, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))) {
+                throw IOException("refusing to stage through ${folder.path}")
             }
             folder = folder.parentFile
         }
