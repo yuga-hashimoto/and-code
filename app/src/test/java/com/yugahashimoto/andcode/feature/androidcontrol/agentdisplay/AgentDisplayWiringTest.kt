@@ -2,13 +2,17 @@ package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 
 class AgentDisplayWiringTest {
@@ -56,6 +60,31 @@ class AgentDisplayWiringTest {
         AssetHelperApkSource(folder.root) { ByteArrayInputStream(byteArrayOf(9)) }.stage()
 
         assertEquals(listOf<Byte>(9), File(folder.root, ".and-code/agent-display/helper.apk").readBytes().toList())
+    }
+
+    @Test
+    fun `a link planted at the temporary name is replaced, not written through`() {
+        val outside = folder.newFile("private.txt").apply { writeText("keep") }
+        val directory = File(folder.root, "workspace/.and-code/agent-display").apply { mkdirs() }
+        Files.createSymbolicLink(File(directory, "helper.apk.tmp").toPath(), outside.toPath())
+
+        AssetHelperApkSource(File(folder.root, "workspace")) { ByteArrayInputStream(byteArrayOf(7)) }.stage()
+
+        assertEquals("keep", outside.readText())
+        assertEquals(listOf<Byte>(7), File(directory, "helper.apk").readBytes().toList())
+        assertFalse(File(directory, "helper.apk.tmp").exists())
+    }
+
+    @Test
+    fun `a linked staging folder is refused`() {
+        val outside = folder.newFolder("outside")
+        val workspace = File(folder.root, "workspace/.and-code").apply { mkdirs() }
+        Files.createSymbolicLink(File(workspace, "agent-display").toPath(), outside.toPath())
+
+        assertThrows(IOException::class.java) {
+            AssetHelperApkSource(File(folder.root, "workspace")) { ByteArrayInputStream(byteArrayOf(7)) }.stage()
+        }
+        assertTrue(outside.list()!!.isEmpty())
     }
 
     @Test
