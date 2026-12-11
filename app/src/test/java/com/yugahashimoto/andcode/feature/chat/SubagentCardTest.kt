@@ -19,6 +19,7 @@ import com.yugahashimoto.andcode.runtime.local.CODEX_SUBAGENT_ACTIVITY_TOOL
 import com.yugahashimoto.andcode.runtime.local.ClaudeStreamJsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -227,6 +228,84 @@ class SubagentCardTest {
             assertTrue(backend.sentPrompts.isEmpty())
             assertTrue(viewModel.uiState.value.messages.isEmpty())
             assertFalse(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `a hung history load times out into the error state instead of spinning forever`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.listMessagesDelayMillis = 120_000L
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("slow-1", title = "Slow")
+            assertTrue(viewModel.uiState.value.isLoadingHistory)
+
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isLoadingHistory)
+            assertTrue(state.historyLoadFailed)
+            assertEquals(
+                "Loading the chat history took too long. Check the connection and try again.",
+                state.error,
+            )
+        }
+
+    @Test
+    fun `a history load that fails after switching chats does not clobber the new chat`() =
+        runTest(dispatcher) {
+            val messageB =
+                OpenCodeMessage(
+                    info = OpenCodeMessageInfo("m-b", "b", "assistant", OpenCodeTime(10, 10)),
+                    parts = listOf(OpenCodePart("p-b", "b", "m-b", "text", text = "Hi B")),
+                )
+            val backend = FakeBackend(messagesBySession = mapOf("b" to listOf(messageB)))
+            backend.listMessagesDelayMillis = 5_000L
+            backend.failingSessions += "a"
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("a", title = "A")
+            viewModel.openSession("b", title = "B")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("b", state.sessionId)
+            assertFalse(state.isLoadingHistory)
+            assertFalse(state.historyLoadFailed)
+            assertNull(state.error)
+            assertEquals(listOf("Hi B"), state.messages.map { it.text })
+        }
+
+    @Test
+    fun `retryHistoryLoad re-runs the failed history load`() =
+        runTest(dispatcher) {
+            val message =
+                OpenCodeMessage(
+                    info = OpenCodeMessageInfo("m-1", "s1", "assistant", OpenCodeTime(10, 10)),
+                    parts = listOf(OpenCodePart("p-1", "s1", "m-1", "text", text = "Recovered")),
+                )
+            val backend = FakeBackend(messagesBySession = mapOf("s1" to listOf(message)))
+            backend.failingSessions += "s1"
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", title = "Retry me")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.historyLoadFailed)
+
+            backend.failingSessions.clear()
+            viewModel.retryHistoryLoad()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("s1", state.sessionId)
+            assertEquals("Retry me", state.sessionTitle)
+            assertFalse(state.isLoadingHistory)
+            assertFalse(state.historyLoadFailed)
+            assertNull(state.error)
+            assertEquals(listOf("Recovered"), state.messages.map { it.text })
         }
 
     @Test
@@ -587,6 +666,10 @@ class SubagentCardTest {
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
         val executedCommands = mutableListOf<Triple<String, String, String>>()
 
+        /** Simulated `listMessages` latency/failures for history-load tests; unset by default. */
+        var listMessagesDelayMillis: Long = 0L
+        val failingSessions = mutableSetOf<String>()
+
         override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "test")
 
         override suspend fun listSessions(directory: String?): List<OpenCodeSession> = emptyList()
@@ -610,7 +693,11 @@ class SubagentCardTest {
                 time = OpenCodeTime(created = 1),
             )
 
-        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = messagesBySession[sessionId].orEmpty()
+        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+            if (listMessagesDelayMillis > 0) delay(listMessagesDelayMillis)
+            if (sessionId in failingSessions) throw IllegalStateException("boom-$sessionId")
+            return messagesBySession[sessionId].orEmpty()
+        }
 
         override suspend fun listProviders(): ProviderCatalog = ProviderCatalog()
 

@@ -165,6 +165,14 @@ internal fun mergeReloadedMessages(
      * image is kept too. A bubble the transcript's own copy has replaced is not kept twice.
      */
     retainUserIds: Set<String> = emptySet(),
+    /**
+     * When true, assistant messages already on screen survive a reload that does not carry them,
+     * not only those named in [retainIds]. Mid-turn polls and reconnect refetches can read a
+     * transcript the runtime is still writing, where a non-empty-but-partial read would otherwise
+     * drop bubbles the user has already seen until the next clean load (#652). Reconciling reloads
+     * that exist to drop what the backend rejected keep the default false.
+     */
+    retainMissingAssistant: Boolean = false,
 ): List<ChatMessage> {
     // Nothing persisted yet means nothing to reconcile against: keeping what is on screen is both
     // correct and what callers did with an empty result before this could ever retain anything.
@@ -202,12 +210,13 @@ internal fun mergeReloadedMessages(
                 }
             message.copy(attachments = attachments, imagePreviews = previews)
         }.toMutableList()
-    if (retainIds.isNotEmpty()) {
+    if (retainIds.isNotEmpty() || retainMissingAssistant) {
         val reloadedIds = reloaded.map { it.id }.toSet()
         existing
             .asSequence()
             .filter { message ->
-                !message.isUser && message.parts.isNotEmpty() && message.id in retainIds && message.id !in reloadedIds
+                !message.isUser && message.parts.isNotEmpty() &&
+                    (message.id in retainIds || retainMissingAssistant) && message.id !in reloadedIds
             }
             .forEach { message ->
                 // The bubble belongs where it streamed, ahead of everything that came after it,
@@ -294,6 +303,14 @@ data class PendingQuestionUi(
 internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
 private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
+
+/**
+ * Bounds the initial transcript read in [ChatViewModel.openSession]. Without it a hung
+ * `listMessages` (for example while the runtime is still starting) left the loading spinner up
+ * forever; past this the load fails into the error state instead, where it can be retried (#652).
+ * Long enough for a cold runtime start plus a large transcript on a slow link.
+ */
+internal const val HISTORY_LOAD_TIMEOUT_MS = 30_000L
 internal const val TRANSIENT_RECOVERY_DELAY_MS = 5000L
 internal const val TRANSIENT_RECOVERY_RETRY_DELAY_MS = 3000L
 private const val TRANSIENT_RECOVERY_MAX_BACKOFF_MS = 30_000L
@@ -618,6 +635,8 @@ data class ChatUiState(
     val isConnected: Boolean = false,
     val isRunning: Boolean = false,
     val isLoadingHistory: Boolean = false,
+    /** The initial transcript read failed or timed out, so the error card offers a retry (#652). */
+    val historyLoadFailed: Boolean = false,
     val isListening: Boolean = false,
     val isSpeechProcessing: Boolean = false,
     val isThinking: Boolean = false,
@@ -768,6 +787,13 @@ class ChatViewModel(
     private val videoNotSupportedMessage: String =
         "Video files cannot be sent directly. Remove the video and attach images instead.",
     /**
+     * Shown when the initial transcript read exceeds [HISTORY_LOAD_TIMEOUT_MS]. Injected the same
+     * way as [videoNotSupportedMessage] so the app passes the localized string while tests keep the
+     * English default.
+     */
+    private val historyLoadTimeoutMessage: String =
+        "Loading the chat history took too long. Check the connection and try again.",
+    /**
      * Template (one `%s`) telling the agent where a non-sendable attachment was copied inside the
      * workspace. Injected the same way as [videoNotSupportedMessage]; the app passes the string
      * resource (kept English-only, since it is a prompt fragment for the model) while tests keep
@@ -852,6 +878,13 @@ class ChatViewModel(
     private var selectedFastByDefault: Boolean = false
     private var recoveringTransiently = false
     private val streamedParts = mutableMapOf<String, LinkedHashMap<String, ChatPart>>()
+
+    /** Arguments of the most recent [openSession], so a failed history load can be retried as-is. */
+    private var lastOpenedSessionId: String? = null
+    private var lastOpenedTitle: String = ""
+    private var lastOpenedParent: ParentSessionRef? = null
+    private var lastOpenedDirectory: String? = null
+    private var lastOpenedReadOnly: Boolean = false
 
     /** Message id to role, learned from `message.updated`, so user echoes can be skipped. */
     private val messageRoles = mutableMapOf<String, String>()
@@ -1266,6 +1299,11 @@ class ChatViewModel(
             newSession()
             return
         }
+        lastOpenedSessionId = sessionId
+        lastOpenedTitle = title
+        lastOpenedParent = parent
+        lastOpenedDirectory = directory
+        lastOpenedReadOnly = readOnly
         // Switching away from whatever chat was previously loaded here must drop its running
         // state too — otherwise the composer opens the new chat already stuck on the stop button
         // because the old chat happened to be mid-turn when the user navigated away.
@@ -1303,6 +1341,7 @@ class ChatViewModel(
                 parentSession = parent,
                 isReadOnly = readOnly,
                 isLoadingHistory = true,
+                historyLoadFailed = false,
                 messages = queuedBubbles,
                 permissions = emptyList(),
                 pendingQuestions = emptyList(),
@@ -1324,7 +1363,10 @@ class ChatViewModel(
         // cannot make the in-flight reload drop the bubble it had already drawn.
         val retainedQueuedTexts = heldQueuedTexts(sessionId)
         viewModelScope.launch {
-            runCatching { currentBackend.listMessages(sessionId) }
+            runCatching {
+                withTimeoutOrNull(HISTORY_LOAD_TIMEOUT_MS) { currentBackend.listMessages(sessionId) }
+                    ?: throw IllegalStateException(historyLoadTimeoutMessage)
+            }
                 .onSuccess { messages ->
                     if (_uiState.value.sessionId != sessionId) return@onSuccess
                     val selectedModel =
@@ -1342,6 +1384,7 @@ class ChatViewModel(
                         val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
                         it.copy(
                             isLoadingHistory = false,
+                            historyLoadFailed = false,
                             messages =
                                 mergeReloadedMessages(
                                     reloaded,
@@ -1369,11 +1412,30 @@ class ChatViewModel(
                     }
                 }
                 .onFailure { error ->
+                    // A load that fails after the user switched chats must not clear the new
+                    // chat's spinner or show the old chat's error there (#652).
+                    if (_uiState.value.sessionId != sessionId) return@onFailure
                     _uiState.update {
-                        it.copy(isLoadingHistory = false, error = error.safeMessage("OpenCode operation failed"))
+                        it.copy(
+                            isLoadingHistory = false,
+                            historyLoadFailed = true,
+                            error = error.safeMessage("OpenCode operation failed"),
+                        )
                     }
                 }
         }
+    }
+
+    /** Re-runs the most recent [openSession] as-is, for the retry offer after a failed history load. */
+    fun retryHistoryLoad() {
+        val sessionId = lastOpenedSessionId ?: return
+        openSession(
+            sessionId = sessionId,
+            title = lastOpenedTitle,
+            parent = lastOpenedParent,
+            directory = lastOpenedDirectory,
+            readOnly = lastOpenedReadOnly,
+        )
     }
 
     /**
@@ -2141,6 +2203,7 @@ class ChatViewModel(
                                             retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
                                             retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                            retainMissingAssistant = true,
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2185,6 +2248,7 @@ class ChatViewModel(
                                     retainedIds,
                                     retainUserTexts = pendingQueuedTexts(targetSessionId),
                                     retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                    retainMissingAssistant = true,
                                 )
                             _uiState.update {
                                 it.copy(
@@ -2395,6 +2459,7 @@ class ChatViewModel(
                                             retainIds = retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
                                             retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                            retainMissingAssistant = true,
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2427,6 +2492,7 @@ class ChatViewModel(
                                             retainIds = retainedIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
                                             retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                            retainMissingAssistant = true,
                                         ),
                                     isRunning = false,
                                     isThinking = false,
@@ -3183,6 +3249,7 @@ class ChatViewModel(
                                     retainIds = retainIds,
                                     retainUserTexts = retainUserTexts,
                                     retainUserIds = retainUserIds,
+                                    retainMissingAssistant = true,
                                 )
                             if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
                         }
@@ -3696,6 +3763,7 @@ class ChatViewModel(
                             retainIds = retainedIds,
                             retainUserTexts = retainUserTexts,
                             retainUserIds = retainUserIds,
+                            retainMissingAssistant = true,
                         ),
                 )
             }

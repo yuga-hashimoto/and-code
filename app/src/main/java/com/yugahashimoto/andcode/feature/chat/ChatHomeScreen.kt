@@ -291,6 +291,8 @@ fun ChatHomeScreen(
     onRecheckStall: () -> Unit = {},
     /** Starts reconnecting again after the automatic attempts gave up. */
     onRetryReconnect: () -> Unit = {},
+    /** Re-runs the history load after it failed or timed out, instead of leaving the spinner (#652). */
+    onRetryHistoryLoad: () -> Unit = {},
     onMic: () -> Unit,
     onNewChat: () -> Unit,
     onOpenLocalSetup: () -> Unit,
@@ -742,6 +744,8 @@ fun ChatHomeScreen(
                                         kind = errorKind ?: ChatErrorKind.GENERIC,
                                         reconnectStalled = state.reconnectStalled,
                                         onRetryReconnect = onRetryReconnect,
+                                        historyLoadFailed = state.historyLoadFailed,
+                                        onRetryHistoryLoad = onRetryHistoryLoad,
                                         onOpenLocalSetup = onOpenLocalSetup,
                                         onOpenRemoteSetup = onOpenRemoteSetup,
                                         onOpenProviderSettings = onOpenProviderSettings,
@@ -1614,6 +1618,8 @@ private fun ChatErrorCard(
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
     onOpenProviderSettings: (() -> Unit)?,
+    historyLoadFailed: Boolean = false,
+    onRetryHistoryLoad: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1679,6 +1685,12 @@ private fun ChatErrorCard(
                 }
             } else {
                 Text(text = error, color = MaterialTheme.colorScheme.error)
+                if (historyLoadFailed) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = onRetryHistoryLoad) {
+                        Text(stringResource(R.string.chat_reconnect_retry))
+                    }
+                }
             }
         }
     }

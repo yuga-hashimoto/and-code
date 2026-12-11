@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
     <string name="chat_reconnect_stalled">ランタイムに再接続できませんでした。</string>
     <string name="chat_reconnect_retry">再試行</string>
+    <string name="chat_history_load_timeout">チャット履歴の読み込みに時間がかかりすぎました。接続を確認して、もう一度お試しください。</string>
     <string name="chat_welcome_title">何に取り組みますか？</string>
     <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
     <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>

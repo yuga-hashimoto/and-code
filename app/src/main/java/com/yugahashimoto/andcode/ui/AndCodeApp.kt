@@ -450,6 +450,7 @@ fun AndCodeApp(
                         awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
                         isMeteredNetwork = { com.yugahashimoto.andcode.core.util.isActiveNetworkMetered(app) },
                         videoNotSupportedMessage = context.getString(R.string.error_video_not_supported),
+                        historyLoadTimeoutMessage = context.getString(R.string.chat_history_load_timeout),
                         subagentDefaultTitle = context.getString(R.string.subagent_default_type),
                         workspaceAttachmentNoteTemplate = context.getString(R.string.chat_workspace_attachment_note),
                     )
@@ -1795,6 +1796,7 @@ fun AndCodeApp(
                                 onAbort = chatViewModel::abort,
                                 onRecheckStall = chatViewModel::checkForStall,
                                 onRetryReconnect = chatViewModel::retryReconnect,
+                                onRetryHistoryLoad = chatViewModel::retryHistoryLoad,
                                 rateLimit = activeRateLimit,
                                 supportsRateLimits = selectedRuntime?.supportsRateLimits == true,
                                 canRefreshRateLimits = selectedRuntime?.canRefreshRateLimits == true,
