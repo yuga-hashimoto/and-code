@@ -65,6 +65,36 @@ class ChatProjectLabelTest {
     }
 
     @Test
+    fun `open session in a worktree leaf uses the repository workspace name`() {
+        val label =
+            resolveChatProjectLabel(
+                state =
+                    ChatUiState(
+                        sessionId = "s1",
+                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                    ),
+                workspaces = listOf(WorkspaceRef("/workspace/and-code", "AndCode", "/workspace/and-code")),
+            )
+
+        assertEquals("AndCode", label)
+    }
+
+    @Test
+    fun `open session in a worktree leaf falls back to the repository name`() {
+        val label =
+            resolveChatProjectLabel(
+                state =
+                    ChatUiState(
+                        sessionId = "s1",
+                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                    ),
+                workspaces = emptyList(),
+            )
+
+        assertEquals("and-code", label)
+    }
+
+    @Test
     fun `blank chat with no selected workspace returns null`() {
         assertNull(resolveChatProjectLabel(ChatUiState(), workspaces = emptyList()))
     }

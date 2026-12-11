@@ -412,6 +412,99 @@ class DrawerModelTest {
         assertEquals("/workspace/real-project", groups.last().first)
     }
 
+    @Test
+    fun `worktree chats group with the main tree chats of the same project`() {
+        val chats =
+            listOf(
+                session(
+                    "leaf",
+                    "Leaf",
+                    "/workspace/and-code/.worktree/fix/x",
+                    projectId = "p1",
+                    projectPath = "/workspace/and-code",
+                    projectName = "and-code",
+                ),
+                session(
+                    "sibling",
+                    "Sibling",
+                    "/workspace/and-code-fix-x",
+                    projectId = "p1",
+                    projectPath = "/workspace/and-code",
+                    projectName = "and-code",
+                ),
+                // A runtime without a project ID, started in the same folder, joins the group.
+                session("main", "Main", "/workspace/and-code"),
+            )
+
+        val groups = groupedByProject(chats)
+
+        assertEquals(listOf("/workspace/and-code"), groups.map { it.first })
+        assertEquals(listOf("leaf", "sibling", "main"), groups.single().second.map { it.id })
+        assertEquals("and-code", groups.single().second.first().projectLabel("project"))
+    }
+
+    @Test
+    fun `chats of one project group together even without a known project folder`() {
+        val chats =
+            listOf(
+                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x", projectId = "p1"),
+                session("misplaced", "Misplaced", "/tmp/opencode/worktree/2741ca/x", projectId = "p1"),
+                session("other", "Other", "/workspace/other", projectId = "p2"),
+            )
+
+        val groups = groupedByProject(chats)
+
+        assertEquals(2, groups.size)
+        assertEquals(listOf("leaf", "misplaced"), groups.first().second.map { it.id })
+        assertEquals("and-code", groups.first().second.first().projectLabel("project"))
+    }
+
+    @Test
+    fun `a worktree leaf without a project groups with its repository root`() {
+        val chats =
+            listOf(
+                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x"),
+                session("main", "Main", "/workspace/and-code"),
+            )
+
+        val groups = groupedByProject(chats)
+
+        assertEquals(listOf("/workspace/and-code"), groups.map { it.first })
+        assertEquals("and-code", groups.single().second.first().projectLabel("project"))
+    }
+
+    @Test
+    fun `builder resolves a chat to its project folder and name`() {
+        val built =
+            drawerRecentSessions(
+                allSessions =
+                    listOf(
+                        ref("leaf", projectId = "p1", directory = "/workspace/and-code/.worktree/fix/x"),
+                        ref("main", projectId = "p1", directory = "/workspace/and-code"),
+                    ),
+                activeSessionIds = emptySet(),
+                completedSessionIds = emptySet(),
+                pinnedSessionIds = emptySet(),
+                pendingRemoval = emptySet(),
+                projectWorkspaces =
+                    listOf(
+                        WorkspaceRef(
+                            id = "/workspace/and-code",
+                            name = "and-code",
+                            path = "/workspace/and-code",
+                            projectId = "p1",
+                        ),
+                    ),
+                timeLabel = { it.toString() },
+            )
+
+        val leaf = built.first { it.id == "leaf" }
+        assertEquals("p1", leaf.projectId)
+        assertEquals("/workspace/and-code", leaf.projectPath)
+        assertEquals("and-code", leaf.projectName)
+        assertEquals(listOf("leaf", "main"), groupedByProject(built).single().second.map { it.id })
+    }
+
     private fun workspace(name: String) =
         WorkspaceRef(
             id = name,
@@ -425,6 +518,9 @@ class DrawerModelTest {
         directory: String?,
         isPinned: Boolean = false,
         hasAttention: Boolean = false,
+        projectId: String? = null,
+        projectPath: String? = null,
+        projectName: String? = null,
     ) = DrawerRecentSession(
         id = id,
         title = title,
@@ -432,12 +528,17 @@ class DrawerModelTest {
         directory = directory,
         isPinned = isPinned,
         hasAttention = hasAttention,
+        projectId = projectId,
+        projectPath = projectPath,
+        projectName = projectName,
     )
 
     private fun ref(
         id: String,
         parentId: String? = null,
         updated: Long = 1_000L,
+        projectId: String? = null,
+        directory: String = "/workspace/$id",
     ) = RuntimeSessionRef(
         runtimeId = "local",
         agent = null,
@@ -445,8 +546,9 @@ class DrawerModelTest {
             OpenCodeSession(
                 id = id,
                 parentId = parentId,
+                projectId = projectId,
                 title = id,
-                directory = "/workspace/$id",
+                directory = directory,
                 time = OpenCodeTime(created = updated, updated = updated),
             ),
     )

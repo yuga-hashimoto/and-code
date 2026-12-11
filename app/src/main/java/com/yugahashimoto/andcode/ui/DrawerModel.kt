@@ -35,6 +35,12 @@ data class DrawerRecentSession(
     val pullRequest: PullRequestStatus? = null,
     /** Pinned chats live in their own section and are exempt from the unpinned cap. */
     val isPinned: Boolean = false,
+    /** The owning runtime project, when the runtime reported one; worktree leaves share the repo's. */
+    val projectId: String? = null,
+    /** Canonical directory of [projectId], resolved from known projects; null when unknown. */
+    val projectPath: String? = null,
+    /** Display name of [projectId], resolved from known projects; null when unknown. */
+    val projectName: String? = null,
 )
 
 /** An agent offered by the drawer's switcher. */
@@ -56,8 +62,16 @@ internal fun drawerRecentSessions(
     pendingRemoval: Set<String>,
     maxUnpinned: Int = MAX_UNPINNED_SESSIONS,
     pullRequestStatuses: Map<String, List<PullRequestStatus>> = emptyMap(),
+    projectWorkspaces: List<WorkspaceRef> = emptyList(),
     timeLabel: (Long) -> String,
 ): List<DrawerRecentSession> {
+    // A session's own directory may be a worktree leaf of its project; the known project
+    // workspaces resolve it back to the project's canonical folder so grouping and labels
+    // follow the project, not wherever the chat happened to be started.
+    val projectById =
+        projectWorkspaces
+            .mapNotNull { workspace -> workspace.projectId?.let { it to workspace } }
+            .toMap()
     var unpinnedCount = 0
     return allSessions.mapNotNull { ref ->
         val session = ref.session
@@ -86,6 +100,9 @@ internal fun drawerRecentSessions(
             agent = ref.agent,
             pullRequest = pullRequestStatuses[session.id]?.firstOrNull(),
             isPinned = pinned,
+            projectId = session.projectId,
+            projectPath = session.projectId?.let { projectById[it]?.path },
+            projectName = session.projectId?.let { projectById[it]?.name },
         )
     }
 }
@@ -113,16 +130,54 @@ internal fun filterDrawerProjects(
     return workspaces.filter { it.name.contains(needle, ignoreCase = true) }
 }
 
-/** The folder a chat belongs to, or an empty key for chats without a usable project directory. */
-internal fun DrawerRecentSession.projectKey(): String = projectKeyOf(directory)
+/**
+ * The project a chat belongs to, or an empty key for chats without a usable project. The
+ * project's canonical folder wins when it is known, so chats started in the main tree, in a
+ * `.worktree/<branch>` leaf, or in a misplaced sibling worktree of the same repository all
+ * group together under the project (and with chats from runtimes that report no project ID
+ * but the same folder). Without a known folder, the project ID itself is the key.
+ */
+internal fun DrawerRecentSession.projectKey(): String {
+    val resolvedPath =
+        projectPath
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
+    return when {
+        resolvedPath != null -> resolvedPath
+        projectId != null -> "project:${runtimeId.orEmpty()}:$projectId"
+        else -> projectKeyOf(directory)
+    }
+}
 
-/** The project folder of a chat started in [directory], or an empty key when it has no usable one. */
-internal fun projectKeyOf(directory: String?): String =
-    directory?.trimEnd('/')?.takeIf { it.isNotBlank() && it != "/root" && it != "/workspace" }.orEmpty()
+/**
+ * The project folder of a chat started in [directory], or an empty key when it has no usable
+ * one. A `.worktree/<branch>` leaf folds back to the repository root it was cut from, which
+ * is also where chats of runtimes without a project ID (Claude/Codex) are started.
+ */
+internal fun projectKeyOf(directory: String?): String {
+    val usable =
+        directory
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotBlank() && it != "/root" && it != "/workspace" }
+            .orEmpty()
+    val marker = "/.worktree/"
+    val index = usable.indexOf(marker)
+    return if (index > 0) usable.substring(0, index) else usable
+}
 
-/** The last path segment of the chat's project, falling back to [defaultLabel]. */
-internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String =
-    projectKey().substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
+/** The name of the chat's project, falling back to [defaultLabel]. */
+internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String {
+    val named = projectName?.trim()?.takeIf { it.isNotEmpty() }
+    if (named != null) return named
+    val keyPath =
+        projectPath
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
+            ?: projectKeyOf(directory)
+    return keyPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
+}
 
 /**
  * Chats grouped by project, in the order their newest chat appears in [sessions] (which the drawer

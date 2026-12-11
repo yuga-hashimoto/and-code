@@ -56,7 +56,17 @@ object WorkspaceFolders {
     ): List<WorkspaceRef> {
         val byPath = linkedMapOf<String, WorkspaceRef>()
         registered.forEach { byPath[it.path] = it }
-        runtimeWorkspaces.forEach { byPath.putIfAbsent(it.path, it) }
+        runtimeWorkspaces.forEach { ref ->
+            val existing = byPath[ref.path]
+            byPath[ref.path] =
+                if (existing == null) {
+                    ref
+                } else {
+                    // The registered row wins for the name, but the runtime's project
+                    // identity still belongs to the same folder.
+                    existing.copy(projectId = existing.projectId ?: ref.projectId)
+                }
+        }
         hidden.forEach { byPath.remove(it) }
         return byPath.values.toList()
     }
