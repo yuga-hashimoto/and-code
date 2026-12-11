@@ -621,8 +621,48 @@ class LocalRuntimeProcessLauncherTest {
 
         assertEquals(
             listOf(300L, 302L, 305L, 306L),
-            findOrphanedOpenCodeMcpPids(procRoot),
+            findOrphanedMcpServerPids(procRoot),
         )
+    }
+
+    @Test
+    fun `orphan sweep signals the orphan tree children before the wrapper`() {
+        val procRoot = temporaryFolder.newFolder("proc-orphan-tree")
+
+        fun process(
+            pid: Int,
+            parentPid: Int,
+            vararg arguments: String,
+        ) {
+            procRoot.resolve("$pid/status").apply {
+                parentFile.mkdirs()
+                writeText("Name:\tprocess\nPPid:\t$parentPid\n")
+            }
+            procRoot.resolve("$pid/cmdline").apply {
+                writeText(arguments.joinToString("\u0000", postfix = "\u0000"))
+            }
+        }
+        process(
+            300,
+            1,
+            "/opt/uvtool/bin/uv",
+            "tool",
+            "uvx",
+            "git+https://github.com/googlecolab/colab-mcp",
+        )
+        process(
+            301,
+            300,
+            "/root/.cache/uv/archive-v0/abc/bin/python",
+            "/root/.cache/uv/archive-v0/abc/bin/colab-mcp",
+        )
+        // A live agent's MCP server: not orphaned, never signaled.
+        process(302, 999, "python3", "/usr/local/bin/andcode-settings-mcp.py")
+
+        val signaled = mutableListOf<Long>()
+        killOrphanedMcpServers(procRoot = procRoot, processSignal = { signaled += it })
+
+        assertEquals(listOf(301L, 300L), signaled)
     }
 
     @Test

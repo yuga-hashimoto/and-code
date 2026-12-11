@@ -221,24 +221,13 @@ class LocalRuntimeProcessLauncher(
     }
 
     /**
-     * Kills MCP servers that outlived the OpenCode server that spawned them.
-     *
-     * When the server (or its PRoot root) dies without [terminate] running first - killed under
-     * memory pressure, crashed - its MCP children are reparented to init and every tree walk from
-     * a root misses them. Most exit on stdin EOF, but a server launched through `uv tool uvx`
-     * does not: observed on a real device, such pairs accumulated across restarts (each ~120 MB,
-     * at oom_score_adj 0 so the low-memory killer never reclaimed them) while the healthier
-     * server next to them was killed instead. A process reparented to init has no living owner,
-     * so the only orphans this sweeps are ones nobody can still be using; see
-     * [findOrphanedOpenCodeMcpPids] for the shape match that keeps it that narrow.
+     * Kills MCP servers that outlived the previous server. The sweep itself lives in
+     * [killOrphanedMcpServers] so a future ACP process launcher reclaims orphans the same way
+     * instead of growing its own copy; this only adapts it to the launcher's injected proc root
+     * and signal.
      */
     private fun stopOrphanedOpenCodeMcpProcesses() {
-        findOrphanedOpenCodeMcpPids(procRoot)
-            .flatMap { rootPid ->
-                processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
-            }
-            .distinct()
-            .forEach { pid -> runCatching { processSignal(pid) } }
+        killOrphanedMcpServers(procRoot = procRoot, processSignal = processSignal)
     }
 
     /**
@@ -398,52 +387,6 @@ internal fun findResidualOpenCodeServerPids(
         }
         .sorted()
         .toList()
-}
-
-/**
- * PIDs of MCP server processes reparented to init (PPid 1), i.e. spawned by an OpenCode server
- * that is no longer alive to own them.
- *
- * Both halves of the match matter. PPid 1 alone would also catch whatever Android itself
- * reparented there, so the command line must look like an MCP server launch; the command line
- * alone would catch the MCP servers of a server that is still running, so the parent must
- * already be gone. The shapes covered are the ones this runtime produces: an entrypoint with
- * `-mcp` in its path or name (`andcode-*-mcp.py`, `linejs-mcp`, a `uv`-cached `...-mcp` binary,
- * a `uv tool uvx ...-mcp` wrapper), a Python module (`-m note_mcp`), or a bare `mcp` subcommand
- * (`node linejs mcp`). Children of a matched process (the Python under a `uvx` wrapper) have a
- * living parent and are collected by the caller's tree walk, not here.
- */
-internal fun findOrphanedOpenCodeMcpPids(
-    procRoot: File = File("/proc"),
-): List<Long> =
-    procRoot.listFiles()
-        .orEmpty()
-        .asSequence()
-        .filter(File::isDirectory)
-        .mapNotNull { directory ->
-            val pid = directory.name.toLongOrNull() ?: return@mapNotNull null
-            if (pid == 1L) return@mapNotNull null
-            val statusText =
-                runCatching { File(directory, "status").readText() }.getOrNull() ?: return@mapNotNull null
-            if (parseParentProcessId(statusText) != 1L) return@mapNotNull null
-            val arguments =
-                runCatching {
-                    File(directory, "cmdline")
-                        .readBytes()
-                        .toString(Charsets.UTF_8)
-                        .split('\u0000')
-                        .filter(String::isNotEmpty)
-                }.getOrNull() ?: return@mapNotNull null
-            pid.takeIf { looksLikeOpenCodeMcpServer(arguments) }
-        }
-        .sorted()
-        .toList()
-
-internal fun looksLikeOpenCodeMcpServer(arguments: List<String>): Boolean {
-    if (arguments.isEmpty()) return false
-    if (arguments.any { it.contains("-mcp") }) return true
-    if (arguments.any { it == "mcp" }) return true
-    return arguments.zipWithNext().any { (flag, module) -> flag == "-m" && module.contains("_mcp") }
 }
 
 internal fun processId(process: Process): Long? {
