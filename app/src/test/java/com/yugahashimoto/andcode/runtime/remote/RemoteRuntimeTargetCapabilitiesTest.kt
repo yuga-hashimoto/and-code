@@ -56,6 +56,7 @@ class RemoteRuntimeTargetCapabilitiesTest {
             assertTrue(capabilities.configEditing)
             assertTrue(capabilities.customProviders)
             assertTrue(capabilities.mcpOAuth)
+            assertTrue(capabilities.questions)
         }
 
     @Test
@@ -85,6 +86,7 @@ class RemoteRuntimeTargetCapabilitiesTest {
             assertFalse(capabilities.mcpOAuth)
             // What V2 does support is unchanged.
             assertTrue(capabilities.permissions)
+            assertTrue(capabilities.questions)
             assertTrue(capabilities.diffCapable)
         }
 

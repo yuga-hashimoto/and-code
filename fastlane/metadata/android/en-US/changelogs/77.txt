@@ -1,0 +1,6 @@
+- Files can be shared, saved to the phone and deleted from the Files view for on-device agents.
+- Installed agents can be removed from their settings screen.
+- Removing the OpenCode provider's API key brings its free models back.
+- Diagnostics shows the device model and Android version and can be shared.
+- The ADB tools connect reliably and see the workspace.
+- Built-in MCP servers are registered on runtimes without OpenCode.

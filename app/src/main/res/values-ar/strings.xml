@@ -353,7 +353,6 @@
     <string name="rollback_failed_restored_detail">تعذر بدء %1$s، لذلك تمت الاستعادة إلى %2$s. %3$s</string>
     <string name="operation_failed_generic">فشل %1$s</string>
     <string name="runtime_status_label">الحالة</string>
-    <string name="port_label">المنفذ</string>
     <string name="unavailable_value">غير متاح</string>
     <string name="memory_label">الذاكرة</string>
     <string name="uptime_label">وقت التشغيل</string>
@@ -361,9 +360,6 @@
     <string name="runtime_usage_label">استخدام بيئة التشغيل</string>
     <string name="device_free_space_label">المساحة الحرة على الجهاز</string>
     <string name="opencode_update_title">تحديثات OpenCode</string>
-    <string name="runtime_start_button">تشغيل</string>
-    <string name="runtime_stop_button">إيقاف</string>
-    <string name="runtime_restart_button">إعادة التشغيل</string>
     <string name="agent_version_label">الإصدار</string>
     <string name="agent_status_ready">جاهز</string>
     <string name="agent_status_sign_in_required">يلزم تسجيل الدخول</string>
@@ -441,8 +437,6 @@
     <string name="connecting_at">جارٍ الاتصال · %1$s</string>
     <string name="setting_up_with_step">جارٍ الإعداد · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">مثبت · OpenCode %1$s · متوقف</string>
-    <string name="ready_running">OpenCode %1$s · قيد التشغيل</string>
     <string name="generic_runtime_problem">حدثت مشكلة في بيئة التشغيل المحلية</string>
 
     <string name="select_a_runtime">تحديد بيئة تشغيل</string>
@@ -492,7 +486,6 @@
     <string name="notification_runtime_updating">جارٍ تحديث OpenCode المحلي</string>
     <string name="notification_runtime_stopped">OpenCode المحلي متوقف</string>
     <string name="notification_runtime_ready">OpenCode المحلي قيد التشغيل</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">OpenCode المحلي به مشكلة</string>
     <string name="notification_runtime_unsupported_device">غير متاح على هذا الجهاز</string>
     <string name="notification_channel_local_runtime_description">حالة OpenCode الذي يعمل على جهاز Android هذا</string>
@@ -705,6 +698,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">حجم خط الواجهة</string>
     <string name="code_font_size_row">حجم خط الكود</string>
     <string name="section_chat_settings">الدردشة</string>
@@ -1185,6 +1179,7 @@
     <string name="codex_error_process_exited">توقف Codex قبل إنهاء الدور (%1$s)</string>
     <string name="codex_error_stopped">تم إيقاف Codex قبل إكمال الدور</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">سجّل الدخول بحساب ChatGPT أو بمفتاح OpenAI API. يتم تنزيل حوالي 140 ميغابايت.</string>
     <string name="install_step_downloading_codex">جارٍ تنزيل Codex</string>
     <string name="codex_install_button">تثبيت Codex</string>
@@ -1592,6 +1587,14 @@
     <string name="mcp_opt_in_android_description">يتضمن AndCode خادم MCP اختياريًا (and-code-android) يتيح للوكلاء قراءة معلومات الجهاز والحافظة وتشغيل التطبيقات، وعند منح أذونات النظام أيضًا أتمتة الواجهة والإشعارات وADB اللاسلكي. يكون معطّلًا افتراضيًا ويمكنك تغييره في أي وقت من الإعدادات.</string>
     <string name="android_apk_install_title">السماح بتثبيت APK</string>
     <string name="android_apk_install_subtitle">يسمح للوكلاء بتثبيت ملفات APK على هذا الجهاز عبر تصحيح الأخطاء اللاسلكي. لا يطلب Android تأكيدًا لهذه التثبيتات، لذا فعّله فقط عند الحاجة. معطّل افتراضيًا.</string>
+    <string name="android_agent_display_title">تشغيل تطبيقات الوكيل في الخلفية</string>
+    <string name="android_agent_display_subtitle">التطبيقات التي يفتحها الوكيل تعمل على شاشة غير مرئية، فيمكنك متابعة استخدام شاشتك. يتطلب التصحيح اللاسلكي وAndroid 11 أو أحدث. متوقف افتراضيًا.</string>
+    <string name="android_agent_display_needs_control">فعّل التحكم في جهاز Android أولًا.</string>
+    <string name="android_agent_display_needs_android_11">يتطلب Android 11 أو أحدث.</string>
+    <string name="android_agent_display_needs_adb">اتصل بالتصحيح اللاسلكي أولًا.</string>
+    <string name="android_agent_display_status_running">قيد التشغيل (الشاشة %1$d)</string>
+    <string name="android_agent_display_status_starting">جارٍ البدء…</string>
+    <string name="android_agent_display_status_lost">غير قيد التشغيل: %1$s</string>
     <string name="interrupted_run_title">تم إيقاف تشغيل</string>
     <string name="interrupted_run_body">أغلق Android تطبيق AndCode أثناء تشغيل جارٍ، لذلك توقف التشغيل. محادثتك محفوظة: أرسل \"تابع\" في تلك المحادثة للمتابعة من آخر نقطة محفوظة.</string>
     <string name="interrupted_run_reason_low_memory">السبب: كانت ذاكرة الجهاز منخفضة.</string>
@@ -1633,6 +1636,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/ث</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/ث</string>
     <string name="install_details_no_log">لا يوجد ناتج في السجل بعد</string>
+    <string name="file_actions">إجراءات الملف</string>
+    <string name="file_action_share">مشاركة</string>
+    <string name="file_action_save">حفظ على الجهاز</string>
+    <string name="file_delete_title">حذف %1$s؟</string>
+    <string name="file_delete_message">ستتم إزالة الملف من هذا المجلد. لا يمكن التراجع عن ذلك.</string>
+    <string name="file_saved">تم حفظ الملف</string>
+    <string name="file_save_failed">تعذر حفظ الملف</string>
+    <string name="file_share_failed">تعذرت مشاركة الملف</string>
+    <string name="file_unavailable">لا يمكن مشاركة هذا الملف أو حفظه</string>
     <string name="agent_remove_button">إزالة %1$s</string>
     <string name="agent_removing">جارٍ إزالة %1$s…</string>
     <string name="agent_remove_title">إزالة %1$s؟</string>
@@ -1640,4 +1652,9 @@
     <string name="agent_remove_message_antigravity">ستتم إزالة Antigravity وبيئة Linux الخاصة به من هذا الجهاز، بما في ذلك تسجيل الدخول. يُحتفَظ بملفات مساحات العمل.</string>
     <string name="agent_remove_confirm">إزالة</string>
     <string name="agent_remove_failed">تعذرت الإزالة: %1$s</string>
+    <string name="diagnostics_section_device">الجهاز</string>
+    <string name="diagnostics_model">الطراز</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">مشاركة التشخيص</string>
+    <string name="diagnostics_share_subject">تشخيص AndCode</string>
 </resources>

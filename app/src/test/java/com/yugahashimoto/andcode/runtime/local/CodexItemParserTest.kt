@@ -2,11 +2,15 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.RunRetry
+import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -537,5 +541,125 @@ class CodexItemParserTest {
 
         assertEquals(1, after.messages.single().parts.size)
         assertEquals("fresh", after.messages.single().text)
+    }
+
+    @Test
+    fun `toolUserInputToQuestionRequest maps Codex questions, options and isOther`() {
+        val params =
+            json.parseToJsonElement(
+                """
+                {
+                  "threadId": "t1",
+                  "turnId": "turn-1",
+                  "itemId": "item-1",
+                  "isBlocking": true,
+                  "questions": [
+                    {
+                      "id": "q-style",
+                      "header": "Style",
+                      "question": "Which approach should I take?",
+                      "isOther": false,
+                      "options": [
+                        {"label": "Minimal", "description": "Smallest diff"},
+                        {"label": "Refactor", "description": "Clean up first"}
+                      ]
+                    },
+                    {
+                      "id": "q-note",
+                      "header": "Notes",
+                      "question": "Any constraints?",
+                      "isOther": true,
+                      "options": null
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            ).jsonObject
+
+        val parsed =
+            requireNotNull(CodexItemParser.toolUserInputToQuestionRequest("t1", "codex-question-7", params))
+        assertEquals(listOf("q-style", "q-note"), parsed.questionIds)
+        assertEquals("codex-question-7", parsed.request.id)
+        assertEquals("t1", parsed.request.sessionId)
+        assertEquals(2, parsed.request.questions.size)
+
+        val first = parsed.request.questions[0]
+        assertEquals("Style", first.header)
+        assertEquals("Which approach should I take?", first.question)
+        assertEquals(listOf("Minimal", "Refactor"), first.options.map { it.label })
+        assertFalse(first.custom)
+
+        val second = parsed.request.questions[1]
+        assertEquals("Notes", second.header)
+        assertTrue(second.options.isEmpty())
+        assertTrue(second.custom)
+    }
+
+    @Test
+    fun `toolUserInputToQuestionRequest returns null when questions array is empty`() {
+        val params = json.parseToJsonElement("""{"threadId":"t1","questions":[]}""").jsonObject
+        assertNull(CodexItemParser.toolUserInputToQuestionRequest("t1", "codex-question-1", params))
+    }
+
+    @Test
+    fun `toolUserInputResponse keys answers by Codex question id`() {
+        val answersKey = "answers"
+        val qStyle = "q-style"
+        val qNote = "q-note"
+        val minimalOption = "Minimal"
+        val payload =
+            CodexItemParser.toolUserInputResponse(
+                questionIds = listOf(qStyle, qNote),
+                answers = listOf(listOf(minimalOption), listOf("Keep API stable")),
+            )
+
+        val answersObj = payload.getValue(answersKey).jsonObject
+        assertEquals(
+            listOf(minimalOption),
+            (answersObj.getValue(qStyle).jsonObject.getValue(answersKey) as JsonArray).map { it.jsonPrimitive.content },
+        )
+        assertEquals(
+            listOf("Keep API stable"),
+            (answersObj.getValue(qNote).jsonObject.getValue(answersKey) as JsonArray).map { it.jsonPrimitive.content },
+        )
+    }
+
+    @Test
+    fun `permissionsApprovalToPermissionRequest summarizes requested permissions and builds response`() {
+        val permissionsKey = "permissions"
+        val scopeKey = "scope"
+        val params =
+            json.parseToJsonElement(
+                """
+                {
+                  "threadId": "t1",
+                  "turnId": "turn-1",
+                  "itemId": "item-1",
+                  "cwd": "/workspace/and-code",
+                  "reason": "Need network access to fetch dependencies",
+                  "permissions": {
+                    "fileSystem": { "write": ["/workspace/and-code"] },
+                    "network": { "enabled": true }
+                  }
+                }
+                """.trimIndent(),
+            ).jsonObject
+
+        val req = CodexItemParser.permissionsApprovalToPermissionRequest("t1", "codex-approval-9", params)
+        assertEquals(permissionsKey, req.permission)
+        assertTrue(req.patterns.contains("Need network access to fetch dependencies"))
+        assertTrue(req.patterns.contains("write: /workspace/and-code"))
+        assertTrue(req.patterns.contains("network"))
+
+        val requested = params.getValue(permissionsKey).jsonObject
+        val accepted = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.ONCE, remember = false)
+        assertEquals("turn", accepted.getValue(scopeKey).jsonPrimitive.content)
+        assertEquals(requested, accepted.getValue(permissionsKey).jsonObject)
+
+        val remembered = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.ALWAYS, remember = true)
+        assertEquals("session", remembered.getValue(scopeKey).jsonPrimitive.content)
+
+        val declined = CodexItemParser.permissionsApprovalResponse(requested, PermissionResponse.REJECT, remember = false)
+        assertTrue(declined.getValue(permissionsKey).jsonObject.isEmpty())
     }
 }

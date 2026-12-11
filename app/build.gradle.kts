@@ -78,6 +78,21 @@ val prepareOpenCodeRuntimeNativeLibs =
         )
     }
 
+// The agent display helper (:agentdisplay) is built from source with the app and embedded as
+// assets/agent-display/helper.apk. AndCode pushes it to the device when the user turns on background
+// agent apps; nothing is downloaded at build or run time. The unsigned release APK is the input:
+// app_process does not check signatures.
+val generatedAgentDisplayAssets = layout.buildDirectory.dir("generated/agent-display-assets")
+val embedAgentDisplayHelper =
+    tasks.register<Sync>("embedAgentDisplayHelper") {
+        dependsOn(":agentdisplay:assembleRelease")
+        from(project(":agentdisplay").layout.buildDirectory.dir("outputs/apk/release")) {
+            include("*.apk")
+            rename { "helper.apk" }
+        }
+        into(generatedAgentDisplayAssets.map { it.dir("agent-display") })
+    }
+
 val releaseStoreFile =
     (
         System.getenv("AND_CODE_STORE_FILE")
@@ -133,8 +148,8 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "1.2.45"
+        versionCode = 80
+        versionName = "1.2.49"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
@@ -251,6 +266,7 @@ android {
     }
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
+        getByName("main").assets.srcDir(generatedAgentDisplayAssets)
     }
     packaging {
         resources {
@@ -267,6 +283,7 @@ android {
 
 tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
+    dependsOn(embedAgentDisplayHelper)
 }
 
 // AGP's ART profile compiler (profgen) produces non-deterministic assets/dexopt/baseline.prof

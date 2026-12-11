@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Suppress("TooManyFunctions") // A runtime target implements one method per RuntimeTarget call.
 class LocalRuntimeTarget(
@@ -79,6 +80,7 @@ class LocalRuntimeTarget(
         get() =
             RuntimeCapabilities(
                 permissions = true,
+                questions = true,
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
                 editMessages = backend.protocol != OpenCodeProtocol.V2,
@@ -195,6 +197,10 @@ class LocalRuntimeTarget(
     /**
      * Sessions are scoped to a directory on the server, so a list across the whole runtime asks for
      * the [unscoped] list plus the [project] list of each known project, and merges them.
+     *
+     * One unreadable project leaves the rest of the list, but when every read failed the server is
+     * stopped or still starting, and that failure is thrown rather than reported as no chats: the
+     * drawer keeps the chats it last listed only for a read that failed (issue #645).
      */
     private suspend fun acrossProjects(
         unscoped: suspend () -> List<OpenCodeSession>,
@@ -211,13 +217,14 @@ class LocalRuntimeTarget(
                     .filter { it.isNotBlank() && it != "/" }
                     .forEach(::add)
             }.distinct()
-        val sessionLists =
+        val reads =
             directories.map { scopedDirectory ->
                 runCatching {
                     if (scopedDirectory == null) unscoped() else project(scopedDirectory)
-                }.getOrDefault(emptyList())
+                }
             }
-        return mergeSessionLists(sessionLists)
+        if (reads.all { it.isFailure }) reads.first().getOrThrow()
+        return mergeSessionLists(reads.map { it.getOrDefault(emptyList()) })
     }
 
     override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = backend.listProjectSessions(directory)
@@ -347,6 +354,22 @@ class LocalRuntimeTarget(
     ) {
         val hostFiles = files ?: return super.writeFile(directory, path, content, expectedContent)
         withContext(Dispatchers.IO) { hostFiles.write(directory, path, content, expectedContent) }
+    }
+
+    override suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? {
+        val hostFiles = files ?: return null
+        return withContext(Dispatchers.IO) { hostFiles.localFile(directory, path) }
+    }
+
+    override suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) {
+        val hostFiles = files ?: return super.deleteFile(directory, path)
+        withContext(Dispatchers.IO) { hostFiles.delete(directory, path) }
     }
 
     override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> {

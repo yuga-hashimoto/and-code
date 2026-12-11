@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.feature.androidcontrol
 
 import android.content.ContextWrapper
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayState
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
@@ -32,6 +34,7 @@ class AndroidControlBridgeTest {
         var lastDismissed: String? = null
         var lastLogcat: Pair<Int, String?>? = null
         var lastApk: String? = null
+        var agentDisplay = AgentDisplayStatus.OFF
 
         override fun capabilitiesStatus(): CapabilitiesStatus {
             calls++
@@ -40,6 +43,7 @@ class AndroidControlBridgeTest {
                 notificationListenerConnected = true,
                 adbConnected = true,
                 adbPort = 41234,
+                agentDisplay = agentDisplay,
             )
         }
 
@@ -237,6 +241,30 @@ class AndroidControlBridgeTest {
             assertEquals(AndroidControlBridge.DISABLED_ERROR, response.getString("error"))
         }
         assertEquals(0, executor.calls)
+    }
+
+    @Test
+    fun `capabilities status reports the agent display, off by default`() {
+        val executor = FakeExecutor()
+        val bridge = AndroidControlBridge(workspaceDir = folder.root, isEnabled = { true }, executor = executor, clock = { 2_000L })
+
+        val off = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertFalse(off.getBoolean("enabled"))
+        assertEquals("off", off.getString("state"))
+        assertTrue(off.isNull("displayId"))
+        assertTrue(off.isNull("reason"))
+
+        executor.agentDisplay = AgentDisplayStatus(enabled = true, state = AgentDisplayState.Ready(7))
+        val ready = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertTrue(ready.getBoolean("enabled"))
+        assertEquals("ready", ready.getString("state"))
+        assertEquals(7, ready.getInt("displayId"))
+
+        executor.agentDisplay = AgentDisplayStatus(enabled = true, state = AgentDisplayState.Lost("Wireless Debugging disconnected"))
+        val lost = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertEquals("lost", lost.getString("state"))
+        assertEquals("Wireless Debugging disconnected", lost.getString("reason"))
+        assertTrue(lost.isNull("displayId"))
     }
 
     @Test

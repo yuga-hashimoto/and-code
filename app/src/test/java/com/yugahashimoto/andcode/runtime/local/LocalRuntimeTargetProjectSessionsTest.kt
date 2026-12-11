@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.runtime.FakeOpenCodeServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -48,6 +49,17 @@ class LocalRuntimeTargetProjectSessionsTest {
             val archived = target(start(FakeOpenCodeProtocol.V1)).listArchivedSessions()
 
             assertEquals(listOf("ses_archived_sub"), archived.map { it.id })
+        }
+
+    @Test
+    fun `a stopped local server fails the session list instead of reporting no chats`() =
+        runBlocking {
+            val fake = start(FakeOpenCodeProtocol.V1)
+            val target = target(fake)
+            fake.shutdown()
+            server = null
+
+            assertTrue(runCatching { target.listSessions() }.isFailure)
         }
 
     private fun target(fake: FakeOpenCodeServer): LocalRuntimeTarget =

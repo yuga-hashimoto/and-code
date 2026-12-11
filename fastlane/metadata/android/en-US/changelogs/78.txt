@@ -1,0 +1,5 @@
+- Prompts sent while the agent is still answering stay on screen, including repeated and image-only ones.
+- Reloading a session no longer overwrites the chat you are in.
+- Browser tool screenshots are saved in a private folder.
+- The home screen widget only accepts updates from the system.
+- The offline fallback for Antigravity is now 1.5.27.

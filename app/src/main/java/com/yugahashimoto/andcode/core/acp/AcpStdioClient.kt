@@ -48,6 +48,7 @@ class AcpStdioClient(
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val onSessionUpdate: (AcpSessionUpdate) -> Unit = {},
     private val onPermissionRequest: (requestId: JsonPrimitive, params: JsonObject?) -> Unit = { _, _ -> },
+    private val onElicitationRequest: (requestId: JsonPrimitive, params: JsonObject?) -> Unit = { _, _ -> },
     private val onReaderFailure: (Throwable) -> Unit = {},
 ) {
     private val nextId = AtomicLong(1L)
@@ -100,11 +101,32 @@ class AcpStdioClient(
         return json.decodeFromJsonElement(result)
     }
 
+    suspend fun resumeSession(
+        sessionId: String,
+        cwd: String,
+        mcpServers: List<JsonObject> = emptyList(),
+    ) {
+        sendRequest { id -> codec.encodeResumeSession(id, sessionId, cwd, mcpServers) }
+    }
+
+    suspend fun setConfigOption(
+        sessionId: String,
+        configId: String,
+        value: String,
+    ) {
+        sendRequest { id -> codec.encodeSetConfigOption(id, sessionId, configId, value) }
+    }
+
     suspend fun prompt(
         sessionId: String,
         text: String,
+    ): AcpPromptResult = prompt(sessionId, listOf(AcpPromptBlock(text = text)))
+
+    suspend fun prompt(
+        sessionId: String,
+        blocks: List<AcpPromptBlock>,
     ): AcpPromptResult {
-        val result = sendRequest { id -> codec.encodePrompt(id, sessionId, text) }
+        val result = sendRequest { id -> codec.encodePromptBlocks(id, sessionId, blocks) }
         return result?.let { json.decodeFromJsonElement<AcpPromptResult>(it) } ?: AcpPromptResult()
     }
 
@@ -117,6 +139,14 @@ class AcpStdioClient(
         optionId: String?,
     ) {
         writeLine(codec.encodePermissionResponse(requestId, optionId))
+    }
+
+    suspend fun respondElicitation(
+        requestId: JsonPrimitive,
+        action: String,
+        content: JsonObject? = null,
+    ) {
+        writeLine(codec.encodeElicitationResponse(requestId, action, content))
     }
 
     fun close(cause: Throwable = EOFException("ACP client closed")) {
@@ -201,12 +231,15 @@ class AcpStdioClient(
         scope: CoroutineScope,
         frame: AcpInboundFrame.ServerRequest,
     ) {
-        if (frame.method == AcpProtocolCodec.METHOD_SESSION_REQUEST_PERMISSION) {
-            onPermissionRequest(frame.id, frame.params)
-        } else {
-            scope.launch(Dispatchers.IO) {
-                runCatching { writeLine(encodeMethodNotFound(frame.id, frame.method)) }
-            }
+        when (frame.method) {
+            AcpProtocolCodec.METHOD_SESSION_REQUEST_PERMISSION ->
+                onPermissionRequest(frame.id, frame.params)
+            AcpProtocolCodec.METHOD_ELICITATION_CREATE ->
+                onElicitationRequest(frame.id, frame.params)
+            else ->
+                scope.launch(Dispatchers.IO) {
+                    runCatching { writeLine(encodeMethodNotFound(frame.id, frame.method)) }
+                }
         }
     }
 

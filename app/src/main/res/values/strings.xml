@@ -307,7 +307,6 @@
     <string name="rollback_failed_restored_detail">%1$s could not start, so it was restored to %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s failed</string>
     <string name="runtime_status_label">Status</string>
-    <string name="port_label">Port</string>
     <string name="unavailable_value">N/A</string>
     <string name="memory_label">Memory</string>
     <string name="uptime_label">Uptime</string>
@@ -315,9 +314,6 @@
     <string name="runtime_usage_label">Runtime usage</string>
     <string name="device_free_space_label">Device free space</string>
     <string name="opencode_update_title">OpenCode updates</string>
-    <string name="runtime_start_button">Start</string>
-    <string name="runtime_stop_button">Stop</string>
-    <string name="runtime_restart_button">Restart</string>
     <string name="agent_version_label">Version</string>
     <string name="agent_status_ready">Ready</string>
     <string name="agent_status_sign_in_required">Sign-in required</string>
@@ -395,8 +391,6 @@
     <string name="connecting_at">Connecting · %1$s</string>
     <string name="setting_up_with_step">Setting up · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Installed · OpenCode %1$s · Stopped</string>
-    <string name="ready_running">OpenCode %1$s · Running</string>
     <string name="generic_runtime_problem">A problem occurred with the local runtime</string>
 
     <string name="select_a_runtime">Select a runtime</string>
@@ -446,7 +440,6 @@
     <string name="notification_runtime_updating">Updating local runtime</string>
     <string name="notification_runtime_stopped">Local runtime is stopped</string>
     <string name="notification_runtime_ready">Local runtime is running</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">Local runtime has a problem</string>
     <string name="notification_runtime_unsupported_device">Not available on this device</string>
     <string name="notification_channel_local_runtime_description">Status of the local runtime on this Android device</string>
@@ -610,6 +603,10 @@
     <string name="remote_copy_command">Copy command</string>
     <string name="remote_command_copied">Copied</string>
     <string name="remote_hint">For the desktop app, add {\"server\":{\"hostname\":\"0.0.0.0\",\"mdns\":true}} to ~/.config/opencode/opencode.json and restart the app.</string>
+    <!-- Placeholder example for the server URL field. Not translatable: it is a literal
+         host:port example, and keeping it in resources rather than a Kotlin literal is also what
+         keeps a real-looking LAN address from reading as hardcoded infrastructure. -->
+    <string name="remote_url_placeholder" translatable="false">192.168.1.10:4096</string>
     <string name="remote_url_invalid">Enter a LAN or Tailscale address such as 192.168.1.10:4096. Addresses outside your local network must use https://.</string>
     <string name="remote_test_connection_button">Test connection</string>
     <string name="remote_save_connection_button">Save this connection</string>
@@ -672,6 +669,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UI font size</string>
     <string name="code_font_size_row">Code font size</string>
     <string name="syntax_theme_row">Syntax theme</string>
@@ -1186,6 +1184,7 @@
     <string name="codex_error_process_exited">Codex stopped before finishing the turn (%1$s)</string>
     <string name="codex_error_stopped">Codex was stopped before finishing the turn</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Sign in with your ChatGPT account or an OpenAI API key. Downloads about 140 MB.</string>
     <string name="install_step_downloading_codex">Downloading Codex</string>
     <string name="codex_install_button">Install Codex</string>
@@ -1546,6 +1545,14 @@
     <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
     <string name="android_apk_install_title">Allow APK install</string>
     <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
+    <string name="android_agent_display_title">Run agent apps in the background</string>
+    <string name="android_agent_display_subtitle">Apps the agent opens run on an invisible display, so you can keep using your screen. Needs Wireless Debugging and Android 11 or later. Off by default.</string>
+    <string name="android_agent_display_needs_control">Turn on Android device control first.</string>
+    <string name="android_agent_display_needs_android_11">Needs Android 11 or later.</string>
+    <string name="android_agent_display_needs_adb">Connect Wireless Debugging first.</string>
+    <string name="android_agent_display_status_running">Running (display %1$d)</string>
+    <string name="android_agent_display_status_starting">Starting…</string>
+    <string name="android_agent_display_status_lost">Not running: %1$s</string>
     <string name="interrupted_run_title">A run was stopped</string>
     <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
     <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>
@@ -1579,6 +1586,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
     <string name="install_details_no_log">No log output yet</string>
+    <string name="file_actions">File actions</string>
+    <string name="file_action_share">Share</string>
+    <string name="file_action_save">Save to device</string>
+    <string name="file_delete_title">Delete %1$s?</string>
+    <string name="file_delete_message">The file is removed from this folder. This can\'t be undone.</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_save_failed">Could not save the file</string>
+    <string name="file_share_failed">Could not share the file</string>
+    <string name="file_unavailable">This file can\'t be shared or saved</string>
     <string name="agent_remove_button">Remove %1$s</string>
     <string name="agent_removing">Removing %1$s…</string>
     <string name="agent_remove_title">Remove %1$s?</string>
@@ -1586,4 +1602,9 @@
     <string name="agent_remove_message_antigravity">Antigravity and its Linux environment are removed from this device, including its sign-in. Files in your workspaces are kept.</string>
     <string name="agent_remove_confirm">Remove</string>
     <string name="agent_remove_failed">Could not remove it: %1$s</string>
+    <string name="diagnostics_section_device">Device</string>
+    <string name="diagnostics_model">Model</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">Share Diagnostics</string>
+    <string name="diagnostics_share_subject">AndCode diagnostics</string>
 </resources>

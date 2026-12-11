@@ -17,7 +17,7 @@ AndCode — это нативное Android-приложение с графич
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > AndCode — независимый local-first графический интерфейс, который устанавливает или запускает поддерживаемые сторонние инструменты командной строки на собственном Android-устройстве пользователя. AndCode сам не предоставляет и не перепродаёт лежащие в основе ИИ-сервисы, подписки, доступ к моделям или права на аккаунты. Аутентификацией, доступом к моделям, выводом и связью с провайдерами занимается соответствующая официальная CLI или настроенный пользователем провайдер. AndCode не связан, не одобрен, не спонсируется и официально не поддерживается OpenCode, Anthropic, Google или OpenAI. См. [Правовая информация и стороннее ПО](#правовая-информация-и-стороннее-по) ниже.
@@ -25,10 +25,6 @@ AndCode — это нативное Android-приложение с графич
 <div align="center">
 
 ### Скриншоты
-
-<p align="center">
-  <img src="screenshots/demo.gif" width="240" alt="Демо AndCode: навигация, выбор модели, чат с репозиторием, генерация изображений и расписание">
-</p>
 
 <table>
   <tr>
@@ -102,7 +98,7 @@ AndCode — это нативное Android-приложение с графич
 - **Цифровой помощник** — Регистрация как цифрового помощника Android по умолчанию (жест «домой» / свайп из угла)
 - **Виджет на главном экране** — Отправляйте запрос прямо из лаунчера, не открывая приложение
 - **Безопасное хранилище** — Учётные данные подключений шифруются с помощью Android Keystore
-- **Локализованный интерфейс** — Английский, японский, китайский (упрощённый), русский, испанский, французский, португальский (Бразилия) и арабский; переключение в настройках
+- **Локализованный интерфейс** — Выбирайте один из [поддерживаемых языков](docs/TRANSLATION.md#currently-supported-languages) в настройках
 
 ## Antigravity
 
@@ -210,7 +206,7 @@ npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.25 (rootfs Debian Bookworm)
+- Google Antigravity CLI 1.5.27 (rootfs Debian Bookworm)
 - Архитектуры: arm64-v8a, x86_64
 
 ## Handoff (переключение среды выполнения посреди диалога)

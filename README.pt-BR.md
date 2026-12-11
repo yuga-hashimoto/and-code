@@ -17,7 +17,7 @@ AndCode é um aplicativo Android nativo com interface gráfica que leva agentes 
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > O AndCode é uma interface gráfica independente e local-first que instala ou inicia ferramentas de linha de comando de terceiros compatíveis no próprio dispositivo Android do usuário. O AndCode não fornece nem revende os serviços de IA subjacentes, assinaturas, acesso a modelos ou direitos de conta. Autenticação, acesso a modelos, inferência e comunicação com provedores são tratados pela CLI oficial aplicável ou pelo provedor configurado pelo usuário. O AndCode não é afiliado, endossado, patrocinado ou oficialmente suportado pelo OpenCode, Anthropic, Google ou OpenAI. Veja [Legal e software de terceiros](#legal-e-software-de-terceiros) abaixo.
@@ -25,10 +25,6 @@ AndCode é um aplicativo Android nativo com interface gráfica que leva agentes 
 <div align="center">
 
 ### Capturas de tela
-
-<p align="center">
-  <img src="screenshots/demo.gif" width="240" alt="Demo do AndCode: navegação, seletor de modelos, chat de repositório, geração de imagens e agendamentos">
-</p>
 
 <table>
   <tr>
@@ -102,7 +98,7 @@ Os agentes no dispositivo são executados em um ambiente Linux via PRoot. OpenCo
 - **Assistente digital** — Registre como assistente padrão do Android (gesto de início / deslize do canto)
 - **Widget da tela inicial** — Dispare um prompt direto do launcher sem abrir o aplicativo
 - **Armazenamento seguro** — Credenciais de conexão criptografadas com o Android Keystore
-- **Interface localizada** — Inglês, japonês, chinês (simplificado), russo, espanhol, francês, português (Brasil) e árabe, alternáveis em Configurações
+- **Interface localizada** — Alterne entre os [idiomas disponíveis](docs/TRANSLATION.md#currently-supported-languages) nas Configurações
 
 ## Antigravity
 
@@ -210,7 +206,7 @@ Versões fixadas (atualizáveis por releases do aplicativo sem alterar o agente;
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.25 (rootfs Debian Bookworm)
+- Google Antigravity CLI 1.5.27 (rootfs Debian Bookworm)
 - Arquiteturas: arm64-v8a, x86_64
 
 ## Handoff (troca de runtime no meio da conversa)

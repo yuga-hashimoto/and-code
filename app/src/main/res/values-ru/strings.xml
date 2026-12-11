@@ -337,7 +337,6 @@
     <string name="rollback_failed_restored_detail">%1$s не удалось запустить, поэтому выполнено восстановление до %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s не удалось</string>
     <string name="runtime_status_label">Статус</string>
-    <string name="port_label">Порт</string>
     <string name="unavailable_value">Н/Д</string>
     <string name="memory_label">Память</string>
     <string name="uptime_label">Время работы</string>
@@ -345,9 +344,6 @@
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>
     <string name="opencode_update_title">Обновления OpenCode</string>
-    <string name="runtime_start_button">Запустить</string>
-    <string name="runtime_stop_button">Остановить</string>
-    <string name="runtime_restart_button">Перезапустить</string>
     <string name="agent_version_label">Версия</string>
     <string name="agent_status_ready">Готов</string>
     <string name="agent_status_sign_in_required">Требуется вход</string>
@@ -425,8 +421,6 @@
     <string name="connecting_at">Подключение · %1$s</string>
     <string name="setting_up_with_step">Настройка · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Установлено · OpenCode %1$s · Остановлено</string>
-    <string name="ready_running">OpenCode %1$s · Работает</string>
     <string name="generic_runtime_problem">Возникла проблема с локальной средой выполнения</string>
 
     <string name="select_a_runtime">Выберите среду выполнения</string>
@@ -476,7 +470,6 @@
     <string name="notification_runtime_updating">Обновление локального OpenCode</string>
     <string name="notification_runtime_stopped">Локальный OpenCode остановлен</string>
     <string name="notification_runtime_ready">Локальный OpenCode работает</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">У локального OpenCode проблема</string>
     <string name="notification_runtime_unsupported_device">Недоступно на этом устройстве</string>
     <string name="notification_channel_local_runtime_description">Статус OpenCode, работающего на этом устройстве Android</string>
@@ -689,6 +682,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">Размер шрифта интерфейса</string>
     <string name="code_font_size_row">Размер шрифта кода</string>
     <string name="section_chat_settings">Чат</string>
@@ -1167,6 +1161,7 @@
     <string name="codex_error_process_exited">Codex остановился, не завершив ход (%1$s)</string>
     <string name="codex_error_stopped">Codex был остановлен до завершения хода</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Войдите в аккаунт ChatGPT или используйте ключ API OpenAI. Загрузка около 140 МБ.</string>
     <string name="install_step_downloading_codex">Загрузка Codex</string>
     <string name="codex_install_button">Установить Codex</string>
@@ -1558,6 +1553,14 @@
     <string name="mcp_opt_in_android_description">AndCode включает опциональный MCP-сервер and-code-android, позволяющий агентам получать данные устройства, работать с буфером обмена, запускать приложения, а при выдаче системных разрешений — управлять интерфейсом, уведомлениями и беспроводным ADB. По умолчанию отключено и меняется в настройках в любой момент.</string>
     <string name="android_apk_install_title">Разрешить установку APK</string>
     <string name="android_apk_install_subtitle">Позволяет агентам устанавливать APK на это устройство через беспроводную отладку. Android не запрашивает подтверждение для таких установок, поэтому включайте только при необходимости. По умолчанию выключено.</string>
+    <string name="android_agent_display_title">Запускать приложения агента в фоне</string>
+    <string name="android_agent_display_subtitle">Приложения, которые открывает агент, работают на невидимом дисплее, поэтому вы можете спокойно пользоваться своим экраном. Требуются беспроводная отладка и Android 11 или новее. По умолчанию выключено.</string>
+    <string name="android_agent_display_needs_control">Сначала включите управление устройством Android.</string>
+    <string name="android_agent_display_needs_android_11">Требуется Android 11 или новее.</string>
+    <string name="android_agent_display_needs_adb">Сначала подключите беспроводную отладку.</string>
+    <string name="android_agent_display_status_running">Работает (дисплей %1$d)</string>
+    <string name="android_agent_display_status_starting">Запуск…</string>
+    <string name="android_agent_display_status_lost">Не работает: %1$s</string>
     <string name="interrupted_run_title">Выполнение прервано</string>
     <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
     <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>
@@ -1595,6 +1598,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/с</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/с</string>
     <string name="install_details_no_log">Вывода журнала пока нет</string>
+    <string name="file_actions">Действия с файлом</string>
+    <string name="file_action_share">Поделиться</string>
+    <string name="file_action_save">Сохранить на устройство</string>
+    <string name="file_delete_title">Удалить %1$s?</string>
+    <string name="file_delete_message">Файл будет удалён из этой папки. Это нельзя отменить.</string>
+    <string name="file_saved">Файл сохранён</string>
+    <string name="file_save_failed">Не удалось сохранить файл</string>
+    <string name="file_share_failed">Не удалось поделиться файлом</string>
+    <string name="file_unavailable">Этим файлом нельзя поделиться или сохранить его</string>
     <string name="agent_remove_button">Удалить %1$s</string>
     <string name="agent_removing">Удаление %1$s…</string>
     <string name="agent_remove_title">Удалить %1$s?</string>
@@ -1602,4 +1614,9 @@
     <string name="agent_remove_message_antigravity">Antigravity и его среда Linux будут удалены с этого устройства вместе со входом. Файлы в рабочих пространствах сохранятся.</string>
     <string name="agent_remove_confirm">Удалить</string>
     <string name="agent_remove_failed">Не удалось удалить: %1$s</string>
+    <string name="diagnostics_section_device">Устройство</string>
+    <string name="diagnostics_model">Модель</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">Поделиться диагностикой</string>
+    <string name="diagnostics_share_subject">Диагностика AndCode</string>
 </resources>

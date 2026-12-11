@@ -220,13 +220,21 @@ internal fun readDirectChildPids(
 ): List<Long> {
     val standardChildren = File(procRoot, "$parentPid/task/$parentPid/children")
     if (standardChildren.isFile) {
-        return runCatching {
-            standardChildren.readText()
-                .trim()
-                .split(Regex("\\s+"))
-                .mapNotNull(String::toLongOrNull)
-                .sorted()
-        }.getOrDefault(emptyList())
+        val fromFile =
+            runCatching {
+                standardChildren.readText()
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .mapNotNull(String::toLongOrNull)
+                    .sorted()
+            }.getOrNull()
+        // An empty result must not shortcut the scan below: the children file is missing on some
+        // Android kernels, and for PRoot-traced guest processes it does not list the guest's
+        // children at all. Returning that empty list used to silently truncate every tree walk
+        // built on this (termination, residual cleanup), which is how MCP servers spawned by a
+        // stopped OpenCode server survived as orphans. A genuinely childless process simply scans
+        // back empty, so falling through costs one /proc sweep, nothing more.
+        if (!fromFile.isNullOrEmpty()) return fromFile
     }
 
     return procRoot.listFiles()

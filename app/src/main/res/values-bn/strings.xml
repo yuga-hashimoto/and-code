@@ -260,7 +260,6 @@
     <string name="rollback_failed_restored_detail">%1$s চালু হতে পারেনি, তাই %2$s পুনরুদ্ধার করা হয়েছে। %3$s</string>
     <string name="operation_failed_generic">%1$s ব্যর্থ হয়েছে</string>
     <string name="runtime_status_label">অবস্থা</string>
-    <string name="port_label">পোর্ট</string>
     <string name="unavailable_value">প্রযোজ্য নয়</string>
     <string name="memory_label">মেমরি</string>
     <string name="uptime_label">আপটাইম</string>
@@ -268,9 +267,6 @@
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
     <string name="opencode_update_title">OpenCode আপডেট</string>
-    <string name="runtime_start_button">চালু</string>
-    <string name="runtime_stop_button">থামান</string>
-    <string name="runtime_restart_button">পুনরায় চালু</string>
     <string name="agent_version_label">সংস্করণ</string>
     <string name="agent_status_ready">প্রস্তুত</string>
     <string name="agent_status_sign_in_required">সাইন-ইন প্রয়োজন</string>
@@ -347,8 +343,6 @@
     <string name="connecting_at">সংযুক্ত হচ্ছে · %1$s</string>
     <string name="setting_up_with_step">সেট আপ হচ্ছে · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">ইনস্টল করা · OpenCode %1$s · থেমে আছে</string>
-    <string name="ready_running">OpenCode %1$s · চলছে</string>
     <string name="generic_runtime_problem">লোকাল রানটাইমে একটি সমস্যা হয়েছে</string>
     <string name="select_a_runtime">একটি রানটাইম বেছে নিন</string>
     <string name="connected_label">সংযুক্ত</string>
@@ -394,7 +388,6 @@
     <string name="notification_runtime_updating">লোকাল রানটাইম আপডেট হচ্ছে</string>
     <string name="notification_runtime_stopped">লোকাল রানটাইম থেমে আছে</string>
     <string name="notification_runtime_ready">লোকাল রানটাইম চলছে</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">লোকাল রানটাইমে সমস্যা আছে</string>
     <string name="notification_runtime_unsupported_device">এই ডিভাইসে পাওয়া যায় না</string>
     <string name="notification_channel_local_runtime_description">এই Android ডিভাইসে লোকাল রানটাইমের অবস্থা</string>
@@ -602,6 +595,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UI ফন্ট সাইজ</string>
     <string name="code_font_size_row">কোড ফন্ট সাইজ</string>
     <string name="syntax_theme_row">সিনট্যাক্স থিম</string>
@@ -1067,6 +1061,7 @@
     <string name="codex_error_process_exited">Codex টার্ন শেষ করার আগেই থেমে গেছে (%1$s)</string>
     <string name="codex_error_stopped">Codex টার্ন শেষ করার আগেই থামানো হয়েছে</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">আপনার ChatGPT অ্যাকাউন্ট বা একটি OpenAI API কী দিয়ে সাইন ইন করুন। প্রায় ১৪০ MB ডাউনলোড হয়।</string>
     <string name="install_step_downloading_codex">Codex ডাউনলোড হচ্ছে</string>
     <string name="codex_install_button">Codex ইনস্টল করুন</string>
@@ -1386,6 +1381,14 @@
     <string name="mcp_opt_in_android_description">AndCode-এ ঐচ্ছিক and-code-android MCP সার্ভার থাকে, যাতে কোডিং এজেন্টরা ডিভাইসের তথ্য ও ক্লিপবোর্ড দেখতে, অ্যাপ চালু করতে এবং (OS অনুমতিও দিলে) UI, নোটিফিকেশন বা ওয়্যারলেস ADB অটোমেট করতে পারে। এটি ডিফল্টে বন্ধ এবং সেটিংসে যেকোনো সময় বদলানো যায়।</string>
     <string name="android_apk_install_title">APK ইনস্টল করার অনুমতি দিন</string>
     <string name="android_apk_install_subtitle">ওয়্যারলেস ডিবাগিংয়ের মাধ্যমে এজেন্টদের এই ডিভাইসে APK ইনস্টল করতে দেয়। এই ইনস্টলগুলোতে Android কোনো নিশ্চিতকরণ দেখায় না, তাই যতক্ষণ দরকার ততক্ষণই এটি চালু রাখুন। ডিফল্টে বন্ধ।</string>
+    <string name="android_agent_display_title">এজেন্টের অ্যাপ ব্যাকগ্রাউন্ডে চালান</string>
+    <string name="android_agent_display_subtitle">এজেন্ট যে অ্যাপগুলো খোলে সেগুলো একটি অদৃশ্য ডিসপ্লেতে চলে, তাই আপনি নিজের স্ক্রিন ব্যবহার চালিয়ে যেতে পারবেন। ওয়্যারলেস ডিবাগিং এবং Android 11 বা তার পরের সংস্করণ লাগবে। ডিফল্টভাবে বন্ধ।</string>
+    <string name="android_agent_display_needs_control">আগে Android ডিভাইস নিয়ন্ত্রণ চালু করুন।</string>
+    <string name="android_agent_display_needs_android_11">Android 11 বা তার পরের সংস্করণ লাগবে।</string>
+    <string name="android_agent_display_needs_adb">আগে ওয়্যারলেস ডিবাগিং সংযুক্ত করুন।</string>
+    <string name="android_agent_display_status_running">চলছে (ডিসপ্লে %1$d)</string>
+    <string name="android_agent_display_status_starting">শুরু হচ্ছে…</string>
+    <string name="android_agent_display_status_lost">চলছে না: %1$s</string>
     <string name="interrupted_run_title">একটি রান থামানো হয়েছে</string>
     <string name="interrupted_run_body">রান চলার সময় Android AndCode বন্ধ করেছে, তাই রানটি থেমে গেছে। আপনার কথোপকথন সেভ আছে: শেষ সেভ হওয়া জায়গা থেকে শুরু করতে সেই চ্যাটে \"continue\" পাঠান।</string>
     <string name="interrupted_run_reason_low_memory">কারণ: ডিভাইসে মেমরি কম ছিল।</string>
@@ -1487,6 +1490,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/সে</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/সে</string>
     <string name="install_details_no_log">এখনও কোনো লগ আউটপুট নেই</string>
+    <string name="file_actions">ফাইলের কাজ</string>
+    <string name="file_action_share">শেয়ার করুন</string>
+    <string name="file_action_save">ডিভাইসে সংরক্ষণ করুন</string>
+    <string name="file_delete_title">%1$s মুছবেন?</string>
+    <string name="file_delete_message">ফাইলটি এই ফোল্ডার থেকে মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।</string>
+    <string name="file_saved">ফাইল সংরক্ষিত হয়েছে</string>
+    <string name="file_save_failed">ফাইলটি সংরক্ষণ করা যায়নি</string>
+    <string name="file_share_failed">ফাইলটি শেয়ার করা যায়নি</string>
+    <string name="file_unavailable">এই ফাইলটি শেয়ার বা সংরক্ষণ করা যাবে না</string>
     <string name="agent_remove_button">%1$s সরান</string>
     <string name="agent_removing">%1$s সরানো হচ্ছে…</string>
     <string name="agent_remove_title">%1$s সরাবেন?</string>
@@ -1494,4 +1506,9 @@
     <string name="agent_remove_message_antigravity">Antigravity ও এর Linux পরিবেশ এই ডিভাইস থেকে সরানো হবে, সাইন-ইনসহ। আপনার ওয়ার্কস্পেসের ফাইল থেকে যাবে।</string>
     <string name="agent_remove_confirm">সরান</string>
     <string name="agent_remove_failed">সরানো যায়নি: %1$s</string>
+    <string name="diagnostics_section_device">ডিভাইস</string>
+    <string name="diagnostics_model">মডেল</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">ডায়াগনস্টিকস শেয়ার করুন</string>
+    <string name="diagnostics_share_subject">AndCode ডায়াগনস্টিকস</string>
 </resources>

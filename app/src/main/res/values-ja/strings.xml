@@ -313,7 +313,6 @@
     <string name="rollback_failed_restored_detail">%1$sを起動できなかったため%2$sへ復旧しました。%3$s</string>
     <string name="operation_failed_generic">%1$sに失敗しました</string>
     <string name="runtime_status_label">状態</string>
-    <string name="port_label">ポート</string>
     <string name="unavailable_value">取得不可</string>
     <string name="memory_label">メモリ</string>
     <string name="uptime_label">稼働時間</string>
@@ -321,9 +320,6 @@
     <string name="runtime_usage_label">ランタイム使用量</string>
     <string name="device_free_space_label">端末の空き容量</string>
     <string name="opencode_update_title">OpenCodeの更新</string>
-    <string name="runtime_start_button">起動</string>
-    <string name="runtime_stop_button">停止</string>
-    <string name="runtime_restart_button">再起動</string>
     <string name="agent_version_label">バージョン</string>
     <string name="agent_status_ready">使用可能</string>
     <string name="agent_status_sign_in_required">サインインが必要</string>
@@ -401,8 +397,6 @@
     <string name="connecting_at">接続中 · %1$s</string>
     <string name="setting_up_with_step">セットアップ中 · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">導入済み · OpenCode %1$s · 停止中</string>
-    <string name="ready_running">OpenCode %1$s · 稼働中</string>
     <string name="generic_runtime_problem">ローカルランタイムで問題が発生しました</string>
 
     <string name="select_a_runtime">実行先を選択してください</string>
@@ -452,7 +446,6 @@
     <string name="notification_runtime_updating">ローカルランタイムを更新中</string>
     <string name="notification_runtime_stopped">ローカルランタイムは停止中</string>
     <string name="notification_runtime_ready">ローカルランタイムが稼働中</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">ローカルランタイムで問題が発生</string>
     <string name="notification_runtime_unsupported_device">この端末では利用できません</string>
     <string name="notification_channel_local_runtime_description">Android端末内で実行するローカルランタイムの状態</string>
@@ -677,6 +670,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">UIフォントサイズ</string>
     <string name="code_font_size_row">コードフォントサイズ</string>
     <string name="section_chat_settings">チャット</string>
@@ -1189,6 +1183,7 @@
     <string name="codex_error_process_exited">Codexがターンを完了する前に停止しました（%1$s）</string>
     <string name="codex_error_stopped">Codexはターンを完了する前に停止されました</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">ChatGPTアカウントまたはOpenAI APIキーでサインインします。約140MBをダウンロードします。</string>
     <string name="install_step_downloading_codex">Codexをダウンロードしています</string>
     <string name="codex_install_button">Codexをインストール</string>
@@ -1527,6 +1522,14 @@
     <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
     <string name="android_apk_install_title">APKのインストールを許可</string>
     <string name="android_apk_install_subtitle">ワイヤレスデバッグ経由でエージェントがこの端末にAPKをインストールできるようにします。この方法では Android の確認画面が出ないため、必要なときだけオンにしてください。既定はオフです。</string>
+    <string name="android_agent_display_title">エージェントのアプリをバックグラウンドで実行</string>
+    <string name="android_agent_display_subtitle">エージェントが開くアプリは見えないディスプレイ上で動作するため、画面をそのまま使い続けられます。ワイヤレスデバッグと Android 11 以降が必要です。既定はオフです。</string>
+    <string name="android_agent_display_needs_control">先に Android デバイス制御をオンにしてください。</string>
+    <string name="android_agent_display_needs_android_11">Android 11 以降が必要です。</string>
+    <string name="android_agent_display_needs_adb">先にワイヤレスデバッグを接続してください。</string>
+    <string name="android_agent_display_status_running">実行中（ディスプレイ %1$d）</string>
+    <string name="android_agent_display_status_starting">起動中…</string>
+    <string name="android_agent_display_status_lost">停止中: %1$s</string>
     <string name="interrupted_run_title">実行が中断されました</string>
     <string name="interrupted_run_body">実行中に Android が AndCode を閉じたため、実行が止まりました。会話は保存されています。そのチャットで「続けて」と送ると、最後に保存された所から再開できます。</string>
     <string name="interrupted_run_reason_low_memory">理由: 端末のメモリが不足していました。</string>
@@ -1558,6 +1561,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
     <string name="install_details_no_log">ログ出力はまだありません</string>
+    <string name="file_actions">ファイルの操作</string>
+    <string name="file_action_share">共有</string>
+    <string name="file_action_save">端末に保存</string>
+    <string name="file_delete_title">%1$sを削除しますか？</string>
+    <string name="file_delete_message">ファイルはこのフォルダから削除されます。元に戻せません。</string>
+    <string name="file_saved">ファイルを保存しました</string>
+    <string name="file_save_failed">ファイルを保存できませんでした</string>
+    <string name="file_share_failed">ファイルを共有できませんでした</string>
+    <string name="file_unavailable">このファイルは共有も保存もできません</string>
     <string name="agent_remove_button">%1$sを削除</string>
     <string name="agent_removing">%1$sを削除しています…</string>
     <string name="agent_remove_title">%1$sを削除しますか？</string>
@@ -1565,4 +1577,9 @@
     <string name="agent_remove_message_antigravity">AntigravityとそのLinux環境をこの端末から削除します。サインインも削除されます。ワークスペースのファイルは残ります。</string>
     <string name="agent_remove_confirm">削除</string>
     <string name="agent_remove_failed">削除できませんでした：%1$s</string>
+    <string name="diagnostics_section_device">デバイス</string>
+    <string name="diagnostics_model">機種</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">診断情報を共有</string>
+    <string name="diagnostics_share_subject">AndCode の診断情報</string>
 </resources>

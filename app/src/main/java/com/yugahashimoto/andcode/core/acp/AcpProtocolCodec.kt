@@ -47,21 +47,45 @@ class AcpProtocolCodec(
             params = json.encodeToJsonElement(AcpNewSessionParams(cwd = cwd, mcpServers = mcpServers)),
         )
 
+    fun encodeResumeSession(
+        id: Long,
+        sessionId: String,
+        cwd: String,
+        mcpServers: List<JsonObject> = emptyList(),
+    ): String =
+        encodeRequest(
+            id = id,
+            method = METHOD_SESSION_RESUME,
+            params = json.encodeToJsonElement(AcpResumeSessionParams(sessionId = sessionId, cwd = cwd, mcpServers = mcpServers)),
+        )
+
+    fun encodeSetConfigOption(
+        id: Long,
+        sessionId: String,
+        configId: String,
+        value: String,
+    ): String =
+        encodeRequest(
+            id = id,
+            method = METHOD_SESSION_SET_CONFIG_OPTION,
+            params = json.encodeToJsonElement(AcpSetConfigOptionParams(sessionId = sessionId, configId = configId, value = value)),
+        )
+
     fun encodePrompt(
         id: Long,
         sessionId: String,
         text: String,
+    ): String = encodePromptBlocks(id, sessionId, listOf(AcpPromptBlock(text = text)))
+
+    fun encodePromptBlocks(
+        id: Long,
+        sessionId: String,
+        blocks: List<AcpPromptBlock>,
     ): String =
         encodeRequest(
             id = id,
             method = METHOD_SESSION_PROMPT,
-            params =
-                json.encodeToJsonElement(
-                    AcpPromptParams(
-                        sessionId = sessionId,
-                        prompt = listOf(AcpPromptBlock(text = text)),
-                    ),
-                ),
+            params = json.encodeToJsonElement(AcpPromptParams(sessionId = sessionId, prompt = blocks)),
         )
 
     fun encodeCancel(sessionId: String): String {
@@ -89,6 +113,20 @@ class AcpProtocolCodec(
                 put("jsonrpc", ACP_JSONRPC_VERSION)
                 put("id", id)
                 put("result", json.encodeToJsonElement(AcpPermissionResponseResult(outcome = outcome)))
+            }
+        return json.encodeToString(JsonObject.serializer(), payload)
+    }
+
+    fun encodeElicitationResponse(
+        id: JsonPrimitive,
+        action: String,
+        content: JsonObject? = null,
+    ): String {
+        val payload =
+            buildJsonObject {
+                put("jsonrpc", ACP_JSONRPC_VERSION)
+                put("id", id)
+                put("result", json.encodeToJsonElement(AcpElicitationResponseResult(action = action, content = content)))
             }
         return json.encodeToString(JsonObject.serializer(), payload)
     }
@@ -149,6 +187,8 @@ class AcpProtocolCodec(
                         title = update.string("title").orEmpty(),
                         status = update.string("status") ?: "pending",
                         kind = update.string("kind"),
+                        rawInput = extractToolInput(update),
+                        rawOutput = extractToolOutput(update),
                     )
                 }
 
@@ -159,6 +199,8 @@ class AcpProtocolCodec(
                         toolCallId = toolCallId,
                         status = update.string("status"),
                         title = update.string("title"),
+                        rawInput = extractToolInput(update),
+                        rawOutput = extractToolOutput(update),
                     )
                 }
 
@@ -171,9 +213,25 @@ class AcpProtocolCodec(
         }
     }
 
+    private fun extractToolInput(update: JsonObject): JsonElement? =
+        (update["rawInput"] ?: update["input"] ?: update["args"])?.takeUnless { it is JsonNull }
+
+    private fun extractToolOutput(update: JsonObject): JsonElement? {
+        val direct = (update["rawOutput"] ?: update["output"] ?: update["result"])?.takeUnless { it is JsonNull }
+        if (direct != null) return direct
+        val contentItems = update[KEY_CONTENT] as? kotlinx.serialization.json.JsonArray ?: return null
+        val texts =
+            contentItems.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val inner = obj[KEY_CONTENT] as? JsonObject
+                inner?.string(KEY_TEXT) ?: obj.string(KEY_TEXT)
+            }
+        return texts.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::JsonPrimitive)
+    }
+
     private fun extractChunkText(update: JsonObject): String? {
-        val content = update["content"] as? JsonObject ?: return null
-        return content.string("text")
+        val content = update[KEY_CONTENT] as? JsonObject ?: return null
+        return content.string(KEY_TEXT)
     }
 
     private fun encodeRequest(
@@ -194,10 +252,15 @@ class AcpProtocolCodec(
     companion object {
         const val METHOD_INITIALIZE = "initialize"
         const val METHOD_SESSION_NEW = "session/new"
+        const val METHOD_SESSION_RESUME = "session/resume"
+        const val METHOD_SESSION_SET_CONFIG_OPTION = "session/set_config_option"
         const val METHOD_SESSION_PROMPT = "session/prompt"
         const val METHOD_SESSION_CANCEL = "session/cancel"
         const val METHOD_SESSION_UPDATE = "session/update"
         const val METHOD_SESSION_REQUEST_PERMISSION = "session/request_permission"
+        const val METHOD_ELICITATION_CREATE = "elicitation/create"
+        private const val KEY_CONTENT = "content"
+        private const val KEY_TEXT = "text"
     }
 }
 

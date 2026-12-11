@@ -170,7 +170,10 @@ val appModule =
             val publicHttpClient = (androidContext().applicationContext as AndCodeApplication).publicHttpClient
             val updateEngine =
                 DefaultLocalRuntimeUpdateEngine(
-                    releaseClient = LocalRuntimeReleaseClient(publicHttpClient),
+                    releaseClient =
+                        get<SecureSettingsRepository>().let { settings ->
+                            LocalRuntimeReleaseClient(publicHttpClient, tokenProvider = { settings.githubToken })
+                        },
                     updater = updater,
                 )
             LocalRuntimeManager(
@@ -263,6 +266,7 @@ val appModule =
                 onQuestionAsked = { request, title, runtimeId ->
                     notifications.notifyQuestion(request, title, runtimeId)
                 },
+                onQuestionResolved = notifications::cancelQuestion,
                 messages = get<AndroidRuntimeActivityMessages>(),
             )
         }

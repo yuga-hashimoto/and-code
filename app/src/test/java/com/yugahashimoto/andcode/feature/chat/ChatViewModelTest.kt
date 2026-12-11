@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
@@ -753,6 +754,70 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.messages.any { it.parts.any { part -> part is ChatPart.Tool } })
         }
 
+    /**
+     * OpenCode persists a provider stream that dropped mid-answer as `info.error` on the assistant
+     * message, often without `time.completed`. The fallback poll is the only thing that sees that
+     * turn, so unless it treats the error as the end of the run, the transcript shows the red
+     * "session failed" card while the composer stays on the stop button for the full two-minute
+     * poll timeout.
+     */
+    @Test
+    fun `a provider error persisted on the reply ends the turn before the poll timeout`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2L),
+                                error =
+                                    OpenCodeMessageError(
+                                        name = "UnknownError",
+                                        data =
+                                            mapOf(
+                                                "message" to
+                                                    JsonPrimitive(
+                                                        "Connection lost while reading the response: " +
+                                                            "ECONNRESET: The socket connection was closed unexpectedly.",
+                                                    ),
+                                            ),
+                                    ),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "half an answer",
+                                ),
+                            ),
+                    ),
+                )
+
+            // A single fallback poll is enough; the two-minute timeout must not be what frees it.
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS + 1L)
+            runCurrent()
+
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertFalse(viewModel.uiState.value.isThinking)
+            assertTrue(
+                viewModel.uiState.value.messages.any { message ->
+                    message.parts.any { part -> part is ChatPart.Error }
+                },
+            )
+        }
+
     @Test
     fun `multiple streamed text parts are combined into one assistant message`() =
         runTest(dispatcher) {
@@ -918,7 +983,7 @@ class ChatViewModelTest {
                     ),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Deep thought", reasoning.text)
     }
 
@@ -934,7 +999,7 @@ class ChatViewModelTest {
                 state = mapOf("text" to JsonPrimitive("State fallback")),
             )
 
-        val reasoning = part.toChatPart("m1") as ChatPart.Reasoning
+        val reasoning = (part.toChatPart("m1") ?: error("null assertion message")) as ChatPart.Reasoning
         assertEquals("Top level", reasoning.text)
     }
 
@@ -1486,6 +1551,8 @@ class ChatViewModelTest {
     /**
      * A queued prompt used to vanish from the screen entirely, which read as if the send had been
      * swallowed. It has to be visible while it waits, and the drain must not draw it a second time.
+     * It waits in the list above the composer rather than in the transcript: drawn under a reply
+     * that was still streaming, it read as if that reply had ended (#623).
      */
     @Test
     fun `a forced-queue prompt is shown while it waits and is not duplicated when it drains`() =
@@ -1499,7 +1566,8 @@ class ChatViewModelTest {
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
             assertEquals(listOf("first"), backend.sentPrompts.map { it.second.text })
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
@@ -1557,7 +1625,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("third"), viewModel.uiState.value.queuedMessages.map { it.text })
-            assertEquals(listOf("first", "third"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
@@ -1634,7 +1702,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("second"), viewModel.uiState.value.queuedMessages.map { it.text })
-            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("first"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
 
             val queuedId = viewModel.uiState.value.queuedMessages.single().id
             viewModel.cancelQueuedMessage(queuedId)
@@ -1807,7 +1875,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertTrue(backend.sentPrompts.isEmpty())
-            assertEquals(listOf("follow-up"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+            assertEquals(listOf("follow-up"), viewModel.uiState.value.queuedMessages.map { it.text })
         }
 
     /**
@@ -1861,6 +1929,219 @@ class ChatViewModelTest {
             assertEquals(listOf("prompt:first", "abort:s1", "prompt:second"), backend.calls)
             assertTrue(viewModel.uiState.value.isRunning)
         }
+
+    /**
+     * OpenCode 2.x holds a prompt that arrives mid-turn in its inbox and writes it into the
+     * transcript only once the turn in flight ends, which can be minutes later. Every reload before
+     * that erased the bubble, so the send looked lost (#623). It has to stay until the transcript
+     * carries it, and then be shown once, under the runtime's own id.
+     */
+    @Test
+    fun `a prompt the runtime has not recorded yet stays on screen until the transcript carries it`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("first", "second"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("first", "second"), users.map { it.text })
+            assertEquals(listOf("u1", "u2"), users.map { it.id })
+        }
+
+    /** A runtime that records the waiting prompt under other wording must not leave the bubble behind. */
+    @Test
+    fun `a waiting prompt recorded under other wording is not shown twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    /** A mid-turn prompt that repeats an earlier one must not be erased because the earlier copy is recorded. */
+    @Test
+    fun `a waiting prompt that repeats an earlier prompt stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            assertEquals(listOf("continue", "continue"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"), recordedUserMessage("u2", "continue"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            assertEquals(listOf("u1", "u2"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.id })
+        }
+
+    /** An image sent mid-turn without text is held by the runtime the same way and must stay too. */
+    @Test
+    fun `a waiting image sent without text stays on screen`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 3)
+            runCurrent()
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(2, users.size)
+            assertEquals(listOf("photo.png"), users.last().attachments.map { it.filename })
+        }
+
+    /**
+     * A chat reopened after the runtime recorded the waiting prompt under other wording must show
+     * the runtime's copy alone, not the restored bubble beside it.
+     */
+    @Test
+    fun `reopening a chat whose waiting prompt was recorded meanwhile does not show it twice`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"))
+            viewModel.sendMessage("second")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "first"), recordedUserMessage("u2", "second, expanded"))
+            viewModel.openSession("s1")
+            runCurrent()
+
+            assertEquals(listOf("first", "second, expanded"), viewModel.uiState.value.messages.filter { it.isUser }.map { it.text })
+        }
+
+    /**
+     * Reopened while a prompt that repeats an earlier one is still waiting, the restored bubble
+     * must not be taken for the earlier, recorded copy and dropped.
+     */
+    @Test
+    fun `reopening a chat keeps a waiting prompt that repeats an earlier prompt`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("continue")
+            runCurrent()
+            backend.transcript = listOf(recordedUserMessage("u1", "continue"))
+            viewModel.sendMessage("continue")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(listOf("continue", "continue"), users.map { it.text })
+            assertEquals("u1", users.first().id)
+        }
+
+    /** The same for an image sent without text: it must not be folded into an earlier image-only message. */
+    @Test
+    fun `reopening a chat keeps a waiting image sent without text`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            runCurrent()
+            backend.transcript =
+                listOf(
+                    recordedUserMessage("u1", "first"),
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "u2", sessionId = "s1", role = "user"),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "u2-p",
+                                    sessionId = "s1",
+                                    messageId = "u2",
+                                    type = "file",
+                                    mime = "image/png",
+                                    filename = "old.png",
+                                    url = "data:image/png;base64,BBBB",
+                                ),
+                            ),
+                    ),
+                )
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            viewModel.addAttachment(PromptAttachment("photo.png", "image/png", "data:image/png;base64,AAAA"))
+            viewModel.sendMessage("")
+            runCurrent()
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+
+            viewModel.openSession("s2")
+            runCurrent()
+            viewModel.openSession("s1")
+            runCurrent()
+
+            val users = viewModel.uiState.value.messages.filter { it.isUser }
+            assertEquals(3, users.size)
+            assertEquals(listOf("old.png"), users[1].attachments.map { it.filename })
+            assertEquals(listOf("photo.png"), users[2].attachments.map { it.filename })
+        }
+
+    private fun recordedUserMessage(
+        id: String,
+        text: String,
+    ) = OpenCodeMessage(
+        info = OpenCodeMessageInfo(id = id, sessionId = "s1", role = "user"),
+        parts = listOf(OpenCodePart(id = "$id-p", sessionId = "s1", messageId = id, type = "text", text = text)),
+    )
 
     /**
      * The abort above makes the server report the cancelled run as idle - as both `session.status`
@@ -2731,6 +3012,149 @@ class ChatViewModelTest {
             val request = backend.sentPrompts.single().second
             assertEquals(listOf("photo.png"), request.attachments.map { it.filename })
             assertEquals("look", request.text)
+        }
+
+    @Test
+    fun `an image copied to the workspace is sent inline and referenced by path`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel =
+                ChatViewModel(backend, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "photo.png",
+                    mime = "image/png",
+                    url = "data:image/png;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/photo.png",
+                ),
+            )
+
+            viewModel.sendMessage("clean this up")
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.single().second
+            assertEquals(listOf("photo.png"), request.attachments.map { it.filename })
+            assertNull(request.attachments.single().workspacePath)
+            assertEquals(
+                "clean this up\n\n[file: /workspace/proj/.andcode-attachments/photo.png]",
+                request.text,
+            )
+        }
+
+    @Test
+    fun `a pdf the selected model cannot read goes only by its workspace path`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val textAndImage =
+                buildJsonObject {
+                    put(
+                        "input",
+                        buildJsonObject {
+                            put("text", JsonPrimitive(true))
+                            put("image", JsonPrimitive(true))
+                            put("pdf", JsonPrimitive(false))
+                        },
+                    )
+                }
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "p",
+                                        models = mapOf("m" to OpenCodeModel("m", capabilities = textAndImage)),
+                                    ),
+                                ),
+                        ),
+                    isRefreshing = false,
+                )
+            val viewModel =
+                ChatViewModel(backend, runtimeCatalogue = { catalogue }, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "m", null)
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "spec.pdf",
+                    mime = "application/pdf",
+                    url = "data:application/pdf;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
+                ),
+            )
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "photo.png",
+                    mime = "image/png",
+                    url = "data:image/png;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/photo.png",
+                ),
+            )
+
+            viewModel.sendMessage("summarise")
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.single().second
+            assertEquals(listOf("photo.png"), request.attachments.map { it.filename })
+            assertEquals(
+                "summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]\n" +
+                    "[file: /workspace/proj/.andcode-attachments/photo.png]",
+                request.text,
+            )
+        }
+
+    @Test
+    fun `a queued pdf falls back to its workspace path when the model changes before it is sent`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+
+            fun pdfInput(accepted: Boolean) = buildJsonObject { put("input", buildJsonObject { put("pdf", JsonPrimitive(accepted)) }) }
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers =
+                        ProviderCatalog(
+                            all =
+                                listOf(
+                                    OpenCodeProvider(
+                                        "p",
+                                        models =
+                                            mapOf(
+                                                "reads-pdf" to OpenCodeModel("reads-pdf", capabilities = pdfInput(true)),
+                                                "no-pdf" to OpenCodeModel("no-pdf", capabilities = pdfInput(false)),
+                                            ),
+                                    ),
+                                ),
+                        ),
+                    isRefreshing = false,
+                )
+            val viewModel =
+                ChatViewModel(backend, runtimeCatalogue = { catalogue }, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "reads-pdf", null)
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.addAttachment(
+                PromptAttachment(
+                    filename = "spec.pdf",
+                    mime = "application/pdf",
+                    url = "data:application/pdf;base64,AAAA",
+                    workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
+                ),
+            )
+            viewModel.sendMessage("summarise")
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "no-pdf", null)
+
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val request = backend.sentPrompts.last().second
+            assertEquals("no-pdf", request.modelId)
+            assertTrue(request.attachments.isEmpty())
+            assertEquals("summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]", request.text)
         }
 
     @Test

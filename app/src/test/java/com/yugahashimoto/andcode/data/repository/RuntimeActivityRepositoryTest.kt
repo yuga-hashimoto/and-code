@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,6 +44,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RuntimeActivityRepositoryTest {
+    private companion object {
+        const val RESUME_SESSION_ID = "ses-resume"
+        const val PROVIDER_TRANSPORT = "provider.transport"
+        const val DROP_MESSAGE_1 = "m-drop-1"
+        const val DROP_MESSAGE_2 = "m-drop-2"
+        const val DROPPED_PROVIDER_STREAM =
+            "Connection lost while reading the response: ECONNRESET: The socket connection was closed unexpectedly."
+    }
+
     @Test
     fun `opens events for the selected runtime without waiting for a connected state`() =
         runTest {
@@ -556,6 +566,429 @@ class RuntimeActivityRepositoryTest {
 
             assertTrue(repository.state.value.activeSessionIds.isEmpty())
         }
+
+    /**
+     * A provider stream that resets mid-answer (ECONNRESET) ends the turn with the error
+     * persisted on the message. The runtime does not retry it, so the repository resumes the
+     * turn itself - on the failed message's own model - instead of notifying a failure the
+     * resume already covers.
+     */
+    @Test
+    fun `a turn dropped by a reset provider connection is resumed without a failure notification`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(
+                    RESUME_SESSION_ID,
+                    DROPPED_PROVIDER_STREAM,
+                    name = PROVIDER_TRANSPORT,
+                ),
+            )
+            advanceUntilIdle()
+
+            val sent = target.sentPrompts.single()
+            assertEquals(RESUME_SESSION_ID, sent.first)
+            assertEquals(TRANSPORT_RESUME_PROMPT, sent.second.text)
+            assertEquals("opencode-go", sent.second.providerId)
+            assertEquals("deepseek-v4.1-flash", sent.second.modelId)
+            assertTrue(failed.isEmpty())
+        }
+
+    /** The same drop reported only as an idle (no session.error) is resumed from the transcript. */
+    @Test
+    fun `a transport-dropped turn reported only as idle is still resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = "m-drop", sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            assertEquals(listOf(RESUME_SESSION_ID), target.sentPrompts.map { it.first })
+        }
+
+    /**
+     * The resume budget is per failure streak, not per failed message: a provider that resets
+     * every attempt produces a fresh message id each time, and counting by message would hand
+     * it a fresh budget forever, silently. Once the streak is exhausted the failure surfaces
+     * through the ordinary notification again.
+     */
+    @Test
+    fun `an exhausted resume streak surfaces the failure instead of resuming forever`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The resume itself drops the same way: a new message, the same streak.
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+        }
+
+    /**
+     * A clean completion ends the failure streak: the same session dropped again after a
+     * successful turn is resumed at the first backoff instead of staying exhausted for the
+     * rest of the process. The idle that reports the clean completion is what resets it.
+     */
+    @Test
+    fun `a clean completion resets the resume streak so the next drop resumes again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The resumed turn finishes cleanly; its idle ends the streak.
+            target.messages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-clean", sessionId = RESUME_SESSION_ID, role = "assistant"),
+                        parts = emptyList(),
+                    ),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            // Dropped again later: resumed at the first backoff, still without a notification.
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+        }
+
+    /**
+     * The idle-only twin of the exhausted-streak test: a runtime that reports the drop solely
+     * as an idle must surface the exhausted failure through the error channel rather than
+     * swallowing it as a completion.
+     */
+    @Test
+    fun `an exhausted streak reported only as idle surfaces as a failure`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            val completed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionIdle = { sessionId, _, _ -> completed += sessionId },
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The error's paired idle: the resume is already sent, so this idle stays silent
+            // (the error muted it) - and settling it clears that mute for what follows.
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+            assertTrue(failed.isEmpty())
+            assertTrue(completed.isEmpty())
+
+            // The resume drops again, reported this time only as an idle, streak exhausted.
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+            assertTrue(completed.isEmpty())
+        }
+
+    /**
+     * Both signals for one death (error, then idle) must report an exhausted streak only
+     * once: the error's own report mutes the idle that follows it.
+     */
+    @Test
+    fun `an exhausted streak arriving as error then idle is reported once`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(dispatcher),
+                    onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                    transportResumeDelaysMillis = listOf(0L),
+                )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            // The resume drops again; error reports the exhausted streak, idle must not repeat it.
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            assertEquals(1, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+            // And the activity log holds exactly one report per drop, not one per signal.
+            assertEquals(
+                2,
+                repository.state.value.logs.count { it.title == RuntimeActivityMessages.eventError },
+            )
+        }
+
+    /** Failures the resume does not cover (auth, ...) keep their notification and send nothing. */
+    @Test
+    fun `a non-transient session error still notifies and is not resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target =
+                FakeTarget(requireConnected = false).apply {
+                    messages = listOf(assistantTransportsError(id = "m-auth", sessionId = RESUME_SESSION_ID, message = "missing api key"))
+                }
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, "ProviderAuthError: missing api key", name = "ProviderAuthError"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+            assertTrue(target.sentPrompts.isEmpty())
+        }
+
+    /**
+     * The drop's own failure notification is skipped on the promise of the resume, so a resume
+     * that cannot be delivered (every send failing until the streak runs out) must report the
+     * failure itself, once, instead of leaving the turn dead with no notification at all.
+     */
+    @Test
+    fun `resumes whose sends all fail report the failure once`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            // A turn the user prompted by hand: a failed send leaves this same transcript on top,
+            // which must not count as a fresh manual turn and restart the budget forever.
+            target.messages =
+                listOf(
+                    userPrompt(id = "u-manual", sessionId = RESUME_SESSION_ID, text = "fix the bug"),
+                    assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID),
+                )
+            target.failSends = true
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(dispatcher),
+                    onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                    transportResumeDelaysMillis = listOf(0L, 0L),
+                )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, DROPPED_PROVIDER_STREAM, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+            // The session error already logged this failure; giving up must not log it again.
+            assertEquals(1, repository.state.value.logs.count { it.sessionId == RESUME_SESSION_ID })
+        }
+
+    /**
+     * A prompt the user sends by hand starts a fresh resume budget: a session whose earlier
+     * streak ran out still gets its next dropped turn resumed once the user has re-prompted.
+     */
+    @Test
+    fun `a manual re-prompt after an exhausted streak resumes the next drop again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages = listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                transportResumeDelaysMillis = listOf(0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The resume drops too: the streak is now exhausted.
+            target.messages =
+                listOf(
+                    userPrompt(id = "u-resume", sessionId = RESUME_SESSION_ID, text = TRANSPORT_RESUME_PROMPT),
+                    assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+
+            // The user re-prompts by hand and that turn drops as well.
+            target.messages =
+                target.messages +
+                listOf(
+                    userPrompt(id = "u-manual", sessionId = RESUME_SESSION_ID, text = "please continue"),
+                    assistantTransportsError(id = "m-drop-3", sessionId = RESUME_SESSION_ID),
+                )
+            target.eventFlow.emit(OpenCodeEvent.SessionIdle(RESUME_SESSION_ID))
+            advanceUntilIdle()
+
+            assertEquals(2, target.sentPrompts.size)
+        }
+
+    private fun userPrompt(
+        id: String,
+        sessionId: String,
+        text: String,
+    ): OpenCodeMessage =
+        OpenCodeMessage(
+            info = OpenCodeMessageInfo(id = id, sessionId = sessionId, role = "user"),
+            parts = listOf(OpenCodePart(id = "$id-text", type = "text", text = text)),
+        )
+
+    private fun assistantTransportsError(
+        id: String,
+        sessionId: String,
+        message: String =
+            DROPPED_PROVIDER_STREAM,
+    ): OpenCodeMessage =
+        // The shape OpenCode actually serves: the model named in top-level modelID/providerID
+        // fields, no nested `model` object (see UsageReportTest).
+        Json { ignoreUnknownKeys = true }.decodeFromString(
+            """{"info":{"id":"$id","sessionID":"$sessionId","role":"assistant","agent":"build",""" +
+                """"modelID":"deepseek-v4.1-flash","providerID":"opencode-go",""" +
+                """"error":{"name":"provider.transport","data":{"message":"$message"}}},"parts":[]}""",
+        )
 
     @Test
     fun `subagent activity resurrects a parent settled by local navigation`() =
@@ -1448,10 +1881,17 @@ class RuntimeActivityRepositoryTest {
 
         override suspend fun listAgents(): List<OpenCodeAgent> = emptyList()
 
+        val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
+
         override suspend fun sendMessage(
             sessionId: String,
             request: PromptRequest,
-        ) = Unit
+        ) {
+            sentPrompts += sessionId to request
+            if (failSends) error("send failed")
+        }
+
+        var failSends = false
 
         override suspend fun abortSession(sessionId: String): Boolean = true
 

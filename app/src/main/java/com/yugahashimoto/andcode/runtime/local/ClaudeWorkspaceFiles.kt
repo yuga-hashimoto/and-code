@@ -10,6 +10,8 @@ import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.FileEditException
 import com.yugahashimoto.andcode.runtime.FileEditFailure
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /**
  * File access for the Claude Code runtime.
@@ -105,6 +107,47 @@ class ClaudeWorkspaceFiles(
         content: String,
         expectedContent: String?,
     ) = WorkspaceFileWriter.write(editingRoot(directory), path, content, expectedContent)
+
+    /**
+     * The regular file [path] under [directory] as a file on this device, for sharing or saving a copy
+     * of it. Null when it is not a regular file or lies outside [directory].
+     */
+    fun localFile(
+        directory: String,
+        path: String,
+    ): File? {
+        val root = canonical(resolveRoot(directory)) ?: return null
+        return resolve(root, path)?.takeIf { it.isFile }
+    }
+
+    /**
+     * Deletes the entry [path] under [directory], which must not be a folder.
+     *
+     * The entry itself is removed, not what it points to: resolving a symlink first would delete the
+     * file it links to, possibly far outside [directory]. Folders are refused, since removing a whole
+     * tree is too easy a mistake to make from a phone screen.
+     */
+    fun delete(
+        directory: String,
+        path: String,
+    ) {
+        val root = editingRoot(directory)
+        val entry = File(root, path)
+        val parent = canonical(entry.parentFile)
+        val inside = parent != null && (parent == root || parent.path.startsWith(root.path + File.separator))
+        val target = entry.toPath()
+        val failure =
+            when {
+                !inside || entry.name in setOf("", ".", "..") -> FileEditFailure.OUTSIDE_WORKSPACE
+                !Files.exists(target, LinkOption.NOFOLLOW_LINKS) -> FileEditFailure.NOT_FOUND
+                Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS) -> FileEditFailure.NOT_FOUND
+                else -> null
+            }
+        if (failure != null) throw FileEditException(failure, "Cannot delete $path")
+        if (runCatching { Files.delete(target) }.isFailure) {
+            throw FileEditException(FileEditFailure.WRITE_FAILED, "Could not delete $path")
+        }
+    }
 
     private fun editingRoot(directory: String): File =
         canonical(resolveRoot(directory))

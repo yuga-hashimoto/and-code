@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AndCode"
 include(":app")
+include(":agentdisplay")
 include(":benchmark")

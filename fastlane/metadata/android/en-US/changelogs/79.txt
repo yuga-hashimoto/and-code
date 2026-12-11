@@ -1,0 +1,6 @@
+- Antigravity now runs as a live session: tool approvals, questions and stopping a turn work in the app.
+- Codex questions and permission requests show as cards.
+- A dropped connection resumes the turn automatically.
+- MCP servers left behind by a stopped OpenCode server are cleaned up.
+- The file explorer no longer shows stale results.
+- Persian translation.

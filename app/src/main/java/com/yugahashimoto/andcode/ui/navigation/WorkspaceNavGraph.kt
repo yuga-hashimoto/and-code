@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.ui.navigation
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -12,6 +13,7 @@ import com.yugahashimoto.andcode.feature.browser.GuestBrowserScreen
 import com.yugahashimoto.andcode.feature.workspace.AndroidCodeViewerMessages
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerScreen
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerViewModel
+import com.yugahashimoto.andcode.feature.workspace.ExplorerFileActions
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementScreen
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel
 import com.yugahashimoto.andcode.feature.workspace.RemoteConnectionScreen
@@ -150,10 +152,16 @@ fun NavGraphBuilder.workspaceNavGraph(
                     key = "workspace-explorer-${runtime.id}-${workspace.id}",
                     factory =
                         ViewModelFactory {
-                            WorkspaceExplorerViewModel(runtime, workspace)
+                            // Share, save and delete need the file on this device, which is exactly what
+                            // lets a runtime edit files; a remote OpenCode server offers none of them.
+                            WorkspaceExplorerViewModel(runtime, workspace, fileActions = runtime.capabilities.fileEditing)
                         },
                 )
             val explorerState by explorerViewModel.state.collectAsState()
+            val fileActions =
+                remember(explorerViewModel) {
+                    ExplorerFileActions(localFile = explorerViewModel::localFile, delete = explorerViewModel::delete)
+                }
             WorkspaceExplorerScreen(
                 state = explorerState,
                 onBack = { navController.popBackStack() },
@@ -177,6 +185,7 @@ fun NavGraphBuilder.workspaceNavGraph(
                         navController.navigate(codeViewerRoute(runtime.id, workspace.path, change.displayPath))
                     }
                 },
+                fileActions = fileActions.takeIf { explorerState.fileActions },
             )
         }
     }

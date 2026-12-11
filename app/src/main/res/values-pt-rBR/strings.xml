@@ -329,7 +329,6 @@
     <string name="rollback_failed_restored_detail">%1$s não conseguiu iniciar, então foi restaurado para %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s falhou</string>
     <string name="runtime_status_label">Status</string>
-    <string name="port_label">Porta</string>
     <string name="unavailable_value">N/D</string>
     <string name="memory_label">Memória</string>
     <string name="uptime_label">Tempo de atividade</string>
@@ -337,9 +336,6 @@
     <string name="runtime_usage_label">Uso do ambiente de execução</string>
     <string name="device_free_space_label">Espaço livre do dispositivo</string>
     <string name="opencode_update_title">Atualizações do OpenCode</string>
-    <string name="runtime_start_button">Iniciar</string>
-    <string name="runtime_stop_button">Parar</string>
-    <string name="runtime_restart_button">Reiniciar</string>
     <string name="agent_version_label">Versão</string>
     <string name="agent_status_ready">Pronto</string>
     <string name="agent_status_sign_in_required">Login necessário</string>
@@ -417,8 +413,6 @@
     <string name="connecting_at">Conectando · %1$s</string>
     <string name="setting_up_with_step">Configurando · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Instalado · OpenCode %1$s · Parado</string>
-    <string name="ready_running">OpenCode %1$s · Em execução</string>
     <string name="generic_runtime_problem">Ocorreu um problema com o ambiente de execução local</string>
 
     <string name="select_a_runtime">Selecionar um ambiente de execução</string>
@@ -468,7 +462,6 @@
     <string name="notification_runtime_updating">Atualizando OpenCode local</string>
     <string name="notification_runtime_stopped">OpenCode local está parado</string>
     <string name="notification_runtime_ready">OpenCode local está em execução</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">OpenCode local tem um problema</string>
     <string name="notification_runtime_unsupported_device">Não disponível neste dispositivo</string>
     <string name="notification_channel_local_runtime_description">Status do OpenCode em execução neste dispositivo Android</string>
@@ -681,6 +674,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">Tamanho da fonte da interface</string>
     <string name="code_font_size_row">Tamanho da fonte do código</string>
     <string name="section_chat_settings">Chat</string>
@@ -1158,6 +1152,7 @@
     <string name="codex_error_process_exited">O Codex parou antes de concluir o turno (%1$s)</string>
     <string name="codex_error_stopped">O Codex foi interrompido antes de concluir o turno</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Faça login com sua conta do ChatGPT ou uma chave de API da OpenAI. Baixa cerca de 140 MB.</string>
     <string name="install_step_downloading_codex">Baixando o Codex</string>
     <string name="codex_install_button">Instalar o Codex</string>
@@ -1541,6 +1536,14 @@
     <string name="mcp_opt_in_android_description">O AndCode inclui o servidor MCP opcional and-code-android para que agentes leiam informações do dispositivo, área de transferência, abram apps e (com permissões do sistema) automatizem a interface, notificações ou ADB sem fio. Fica desativado por padrão e pode ser alterado nas Configurações a qualquer momento.</string>
     <string name="android_apk_install_title">Permitir instalar APK</string>
     <string name="android_apk_install_subtitle">Permite que agentes instalem APKs neste dispositivo pela depuração sem fio. O Android não pede confirmação nessas instalações, então ative só quando precisar. Desativado por padrão.</string>
+    <string name="android_agent_display_title">Executar os apps do agente em segundo plano</string>
+    <string name="android_agent_display_subtitle">Os apps que o agente abre rodam em uma tela invisível, então você pode continuar usando a sua tela. Requer a depuração sem fio e o Android 11 ou superior. Desativado por padrão.</string>
+    <string name="android_agent_display_needs_control">Ative primeiro o controle do dispositivo Android.</string>
+    <string name="android_agent_display_needs_android_11">Requer o Android 11 ou superior.</string>
+    <string name="android_agent_display_needs_adb">Conecte primeiro a depuração sem fio.</string>
+    <string name="android_agent_display_status_running">Em execução (tela %1$d)</string>
+    <string name="android_agent_display_status_starting">Iniciando…</string>
+    <string name="android_agent_display_status_lost">Não está em execução: %1$s</string>
     <string name="interrupted_run_title">Uma execução foi interrompida</string>
     <string name="interrupted_run_body">O Android fechou o AndCode durante uma execução, por isso ela parou. Sua conversa está salva: envie \"continuar\" nesse chat para retomar do último ponto salvo.</string>
     <string name="interrupted_run_reason_low_memory">Motivo: o dispositivo estava com pouca memória.</string>
@@ -1574,6 +1577,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/s</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/s</string>
     <string name="install_details_no_log">Ainda sem saída de log</string>
+    <string name="file_actions">Ações do arquivo</string>
+    <string name="file_action_share">Compartilhar</string>
+    <string name="file_action_save">Salvar no dispositivo</string>
+    <string name="file_delete_title">Excluir %1$s?</string>
+    <string name="file_delete_message">O arquivo é removido desta pasta. Não é possível desfazer.</string>
+    <string name="file_saved">Arquivo salvo</string>
+    <string name="file_save_failed">Não foi possível salvar o arquivo</string>
+    <string name="file_share_failed">Não foi possível compartilhar o arquivo</string>
+    <string name="file_unavailable">Este arquivo não pode ser compartilhado nem salvo</string>
     <string name="agent_remove_button">Remover %1$s</string>
     <string name="agent_removing">Removendo %1$s…</string>
     <string name="agent_remove_title">Remover %1$s?</string>
@@ -1581,4 +1593,9 @@
     <string name="agent_remove_message_antigravity">O Antigravity e seu ambiente Linux são removidos deste dispositivo, incluindo o login. Os arquivos dos seus espaços de trabalho são mantidos.</string>
     <string name="agent_remove_confirm">Remover</string>
     <string name="agent_remove_failed">Não foi possível remover: %1$s</string>
+    <string name="diagnostics_section_device">Dispositivo</string>
+    <string name="diagnostics_model">Modelo</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">Compartilhar diagnóstico</string>
+    <string name="diagnostics_share_subject">Diagnóstico do AndCode</string>
 </resources>

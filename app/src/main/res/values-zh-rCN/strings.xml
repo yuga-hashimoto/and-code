@@ -313,7 +313,6 @@
     <string name="rollback_failed_restored_detail">%1$s 无法启动，因此已恢复到 %2$s。%3$s</string>
     <string name="operation_failed_generic">%1$s 失败</string>
     <string name="runtime_status_label">状态</string>
-    <string name="port_label">端口</string>
     <string name="unavailable_value">不适用</string>
     <string name="memory_label">内存</string>
     <string name="uptime_label">运行时间</string>
@@ -321,9 +320,6 @@
     <string name="runtime_usage_label">运行时使用量</string>
     <string name="device_free_space_label">设备可用空间</string>
     <string name="opencode_update_title">OpenCode 更新</string>
-    <string name="runtime_start_button">启动</string>
-    <string name="runtime_stop_button">停止</string>
-    <string name="runtime_restart_button">重启</string>
     <string name="agent_version_label">版本</string>
     <string name="agent_status_ready">可用</string>
     <string name="agent_status_sign_in_required">需要登录</string>
@@ -401,8 +397,6 @@
     <string name="connecting_at">正在连接 · %1$s</string>
     <string name="setting_up_with_step">正在设置 · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">已安装 · OpenCode %1$s · 已停止</string>
-    <string name="ready_running">OpenCode %1$s · 运行中</string>
     <string name="generic_runtime_problem">本地运行时出现问题</string>
 
     <string name="select_a_runtime">选择运行时</string>
@@ -452,7 +446,6 @@
     <string name="notification_runtime_updating">正在更新本地 OpenCode</string>
     <string name="notification_runtime_stopped">本地 OpenCode 已停止</string>
     <string name="notification_runtime_ready">本地 OpenCode 正在运行</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">本地 OpenCode 出现问题</string>
     <string name="notification_runtime_unsupported_device">此设备不可用</string>
     <string name="notification_channel_local_runtime_description">在此 Android 设备上运行的 OpenCode 的状态</string>
@@ -665,6 +658,7 @@
     <string name="language_portuguese">Português (Brasil)</string>
     <string name="language_arabic">العربية</string>
     <string name="language_bengali">বাংলা</string>
+    <string name="language_persian">فارسی</string>
     <string name="ui_font_size_row">界面字体大小</string>
     <string name="code_font_size_row">代码字体大小</string>
     <string name="section_chat_settings">聊天</string>
@@ -1140,6 +1134,7 @@
     <string name="codex_error_process_exited">Codex 在完成本轮前退出（%1$s）</string>
     <string name="codex_error_stopped">Codex 在完成本轮之前已被停止</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">使用 ChatGPT 账号或 OpenAI API 密钥登录。下载约 140 MB。</string>
     <string name="install_step_downloading_codex">正在下载 Codex</string>
     <string name="codex_install_button">安装 Codex</string>
@@ -1507,6 +1502,14 @@
     <string name="mcp_opt_in_android_description">AndCode 内置了可选的 and-code-android MCP 服务器，启用后智能体可读取设备信息、剪贴板、启动应用，并在您另行授予系统权限后操作界面、通知和无线 ADB。默认关闭，您随时可在设置中更改。</string>
     <string name="android_apk_install_title">允许安装 APK</string>
     <string name="android_apk_install_subtitle">允许代理通过无线调试在此设备上安装 APK。此类安装 Android 不会显示确认，请仅在需要时开启。默认关闭。</string>
+    <string name="android_agent_display_title">在后台运行智能体的应用</string>
+    <string name="android_agent_display_subtitle">智能体打开的应用会在不可见的显示屏上运行，因此你可以继续正常使用屏幕。需要无线调试和 Android 11 或更高版本。默认关闭。</string>
+    <string name="android_agent_display_needs_control">请先开启 Android 设备控制。</string>
+    <string name="android_agent_display_needs_android_11">需要 Android 11 或更高版本。</string>
+    <string name="android_agent_display_needs_adb">请先连接无线调试。</string>
+    <string name="android_agent_display_status_running">运行中（显示屏 %1$d）</string>
+    <string name="android_agent_display_status_starting">正在启动…</string>
+    <string name="android_agent_display_status_lost">未运行：%1$s</string>
     <string name="interrupted_run_title">运行已中断</string>
     <string name="interrupted_run_body">运行期间 Android 关闭了 AndCode，因此运行已停止。对话已保存：在该聊天中发送“继续”即可从最后保存的位置恢复。</string>
     <string name="interrupted_run_reason_low_memory">原因：设备内存不足。</string>
@@ -1538,6 +1541,15 @@
     <string name="install_details_download">%1$s / %2$s · %3$s/秒</string>
     <string name="install_details_download_unknown_total">%1$s · %2$s/秒</string>
     <string name="install_details_no_log">暂无日志输出</string>
+    <string name="file_actions">文件操作</string>
+    <string name="file_action_share">分享</string>
+    <string name="file_action_save">保存到设备</string>
+    <string name="file_delete_title">删除 %1$s？</string>
+    <string name="file_delete_message">文件将从此文件夹中删除，且无法撤销。</string>
+    <string name="file_saved">文件已保存</string>
+    <string name="file_save_failed">无法保存文件</string>
+    <string name="file_share_failed">无法分享文件</string>
+    <string name="file_unavailable">无法分享或保存此文件</string>
     <string name="agent_remove_button">移除 %1$s</string>
     <string name="agent_removing">正在移除 %1$s…</string>
     <string name="agent_remove_title">移除 %1$s？</string>
@@ -1545,4 +1557,9 @@
     <string name="agent_remove_message_antigravity">将从此设备移除 Antigravity 及其 Linux 环境，登录信息也会一并移除。工作区中的文件会保留。</string>
     <string name="agent_remove_confirm">移除</string>
     <string name="agent_remove_failed">无法移除：%1$s</string>
+    <string name="diagnostics_section_device">设备</string>
+    <string name="diagnostics_model">型号</string>
+    <string name="diagnostics_android">Android</string>
+    <string name="diagnostics_share_button">分享诊断信息</string>
+    <string name="diagnostics_share_subject">AndCode 诊断信息</string>
 </resources>

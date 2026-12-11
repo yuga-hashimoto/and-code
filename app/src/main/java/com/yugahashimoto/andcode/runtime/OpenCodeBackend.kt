@@ -28,6 +28,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.io.File
 
 enum class BackendKind {
     LOCAL,
@@ -157,6 +158,29 @@ interface OpenCodeBackend {
         expectedContent: String? = null,
     ) {
         unsupported("file write")
+    }
+
+    /**
+     * The regular file at [path] under [directory] as a file on this device, so the explorer can share
+     * it or save a copy to the phone's storage.
+     *
+     * Null for a backend whose workspace is not a directory on this device (a remote OpenCode server)
+     * and for a path that is not a regular file inside [directory].
+     */
+    suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? = null
+
+    /**
+     * Deletes the file at [path] under [directory]; folders are refused. Like [writeFile] this exists
+     * only for backends with [RuntimeCapabilities.fileEditing]. Refusals throw [FileEditException].
+     */
+    suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) {
+        unsupported("file delete")
     }
 
     suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = unsupported("file status")

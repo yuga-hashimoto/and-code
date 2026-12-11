@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.UUID
 
-class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarget {
+class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarget, DeviceWorkspaceFileActions {
     override val id = LocalAgent.ANTIGRAVITY.targetId
 
     // Every other on-device agent is named after the agent alone ("OpenCode", "Claude Code"), so the
@@ -26,14 +26,17 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
     override val kind = BackendKind.LOCAL
     override val type = RuntimeType.LOCAL
     override val capabilities =
-        // The one-shot --print bridge now reads `--output-format stream-json`, so the reply streams
-        // in and tool calls surface as parts; toolEvents advertises exactly that. Permission prompts
-        // and questions are still no-ops (respond()/answer() return false), so those stay off rather
-        // than make the UI offer interactions the process cannot answer. forcesQueue is set because
-        // each turn is a fresh one-shot `agy` process (see AntigravityRuntime.send): sending while one
-        // is still running would "interrupt" it by killing that process outright, which surfaced to
-        // the user as "agy exited with 137" instead of a clean cancellation.
-        RuntimeCapabilities(toolEvents = true, forcesQueue = true, diffCapable = true, fileEditing = true)
+        // Driven via `agy acp --stdio` over bidirectional JSON-RPC 2.0, so tool calls,
+        // `session/request_permission` approvals, `elicitation/create` questions, and
+        // `session/cancel` interruption all work interactively.
+        RuntimeCapabilities(
+            permissions = true,
+            questions = true,
+            toolEvents = true,
+            diffCapable = true,
+            fileEditing = true,
+            abortsBeforeInterrupt = true,
+        )
     private val mutableState = MutableStateFlow<RuntimeState>(RuntimeState.Disconnected)
     override val state: StateFlow<RuntimeState> = mutableState.asStateFlow()
 
@@ -53,6 +56,8 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
             rootfsHostDir = File(runtime.runtimeDirectory, "environment/rootfs"),
             deviceStorage = DeviceStorage::mounts,
         )
+
+    override val deviceFiles: ClaudeWorkspaceFiles get() = files
     private val titleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val auth get() = runtime.auth()
 
@@ -283,6 +288,13 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
         answers: List<List<String>>,
         directory: String?,
     ): Boolean = runtime.answer(requestId, answers)
+
+    override suspend fun rejectQuestion(
+        requestId: String,
+        directory: String?,
+    ): Boolean = runtime.rejectQuestion(requestId)
+
+    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> = runtime.pendingQuestions()
 
     override fun events(): Flow<OpenCodeEvent> = runtime.events()
 

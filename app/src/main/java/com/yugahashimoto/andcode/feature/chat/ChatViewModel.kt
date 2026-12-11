@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.PermissionRequest
@@ -155,9 +156,15 @@ internal fun mergeReloadedMessages(
     /**
      * Texts of user prompts still waiting in the send queue. They are on screen but not in the
      * runtime's transcript yet, so a reload driven by the previous turn would erase them until the
-     * drained prompt is persisted. Kept here, they survive that reload exactly once.
+     * drained prompt is persisted. Kept here, they survive that reload.
      */
     retainUserTexts: Set<String> = emptySet(),
+    /**
+     * Ids of user bubbles for prompts the runtime accepted but has not recorded yet. Matched by id
+     * rather than text, so a prompt that repeats an earlier one ("continue") or carries only an
+     * image is kept too. A bubble the transcript's own copy has replaced is not kept twice.
+     */
+    retainUserIds: Set<String> = emptySet(),
 ): List<ChatMessage> {
     // Nothing persisted yet means nothing to reconcile against: keeping what is on screen is both
     // correct and what callers did with an empty result before this could ever retain anything.
@@ -213,23 +220,49 @@ internal fun mergeReloadedMessages(
                 }
             }
     }
-    if (retainUserTexts.isNotEmpty()) {
-        val reloadedUserTexts = reloaded.filter { it.isUser }.map { it.text }.toSet()
-        existing
-            .asSequence()
-            .filter { it.isUser && it.text in retainUserTexts && it.text !in reloadedUserTexts && it !in merged }
-            .forEach { message ->
-                // Queued before the reply it is sitting behind finished, so it keeps that place
-                // rather than jumping to the bottom of a timeline it did not take part in yet.
-                val index = merged.indexOfFirst { it.timestamp > message.timestamp }
-                if (index >= 0) {
-                    merged.add(index, message)
-                } else {
-                    merged.add(message)
-                }
-            }
-    }
+    retainUnrecordedUserBubbles(merged, existing, reloaded, usedExisting, retainUserTexts, retainUserIds)
     return merged
+}
+
+/**
+ * Puts back the user bubbles [mergeReloadedMessages] is told to keep that the reload left out: by
+ * id for prompts sent but not recorded yet, by text for prompts waiting in the send queue. A bubble
+ * the reload matched to its own copy ([usedExisting]) is not kept a second time.
+ */
+private fun retainUnrecordedUserBubbles(
+    merged: MutableList<ChatMessage>,
+    existing: List<ChatMessage>,
+    reloaded: List<ChatMessage>,
+    usedExisting: Set<Int>,
+    retainUserTexts: Set<String>,
+    retainUserIds: Set<String>,
+) {
+    if (retainUserTexts.isEmpty() && retainUserIds.isEmpty()) return
+    val reloadedUserTexts = reloaded.filter { it.isUser }.map { it.text }.toSet()
+    val reloadedIds = reloaded.mapTo(mutableSetOf()) { it.id }
+
+    fun retained(
+        index: Int,
+        message: ChatMessage,
+    ): Boolean =
+        when {
+            !message.isUser || index in usedExisting || message.id in reloadedIds -> false
+            message.id in retainUserIds -> true
+            else -> message.text in retainUserTexts && message.text !in reloadedUserTexts && message !in merged
+        }
+    existing
+        .withIndex()
+        .filter { (index, message) -> retained(index, message) }
+        .forEach { (_, message) ->
+            // Sent before the reply it is sitting behind finished, so it keeps that place rather
+            // than jumping to the bottom of a timeline it did not take part in yet.
+            val index = merged.indexOfFirst { it.timestamp > message.timestamp }
+            if (index >= 0) {
+                merged.add(index, message)
+            } else {
+                merged.add(message)
+            }
+        }
 }
 
 data class PendingQuestionUi(
@@ -310,6 +343,29 @@ private data class QueuedPrompt(
      * the user is looking at when that turn ends (Antigravity always queues, so it hit this often).
      */
     val sessionId: String?,
+    /**
+     * Whether the prompt already has a bubble in the transcript. A prompt held behind a running
+     * turn is listed above the composer instead: drawn under a reply that is still streaming, it
+     * read as if that reply had ended and the agent had moved on to it. Prompts held while offline
+     * have no such list and keep their bubble, also after they move to this queue on reconnect.
+     */
+    val drawn: Boolean = true,
+)
+
+/**
+ * A prompt the runtime accepted but has not written into the transcript yet. OpenCode 2.x holds a
+ * prompt that arrives mid-turn in its inbox and only records it once the turn in flight has ended,
+ * which can take minutes; until then every reload of the transcript erased the bubble, so the send
+ * looked lost. [recordedAtSend] counts the recorded user messages on screen when it was sent. The
+ * runtime records waiting prompts in the order they were sent, so once more have been recorded
+ * since than the [waitingAhead] prompts sent before this one, this one has been recorded too, even
+ * under other wording.
+ */
+private data class UndeliveredPrompt(
+    val sessionId: String,
+    val bubble: ChatMessage,
+    val recordedAtSend: Int,
+    val waitingAhead: Int,
 )
 
 internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
@@ -780,6 +836,7 @@ class ChatViewModel(
 
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
+    private val undeliveredPrompts = MutableStateFlow<List<UndeliveredPrompt>>(emptyList())
 
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
@@ -1173,11 +1230,16 @@ class ChatViewModel(
                 used to summarizeSessionUsage(messages)
             }.onSuccess { (used, usage) ->
                 _uiState.update {
-                    it.copy(
-                        contextTokensUsed = used,
-                        // Only onto the chat it was read for: a slow read must not give another chat these totals.
-                        sessionUsage = if (it.sessionId == sessionId) usage else it.sessionUsage,
-                    )
+                    // Only onto the chat it was read for: a slow read must not give another chat
+                    // these totals or its context-window token count.
+                    if (it.sessionId != sessionId) {
+                        it
+                    } else {
+                        it.copy(
+                            contextTokensUsed = used,
+                            sessionUsage = usage,
+                        )
+                    }
                 }
             }
         }
@@ -1268,15 +1330,24 @@ class ChatViewModel(
                     val selectedModel =
                         messages.asReversed()
                             .firstNotNullOfOrNull { it.info.model }
+                    val reloaded = messages.mapNotNull(::toUiMessage)
+                    // Restored bubbles of prompts recorded meanwhile are left out of the merge.
+                    pruneUndeliveredRecordedIn(sessionId, reloaded)
+                    val retainedSentIds =
+                        undeliveredPrompts.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.bubble.id }
                     _uiState.update {
+                        // Those still waiting are known not to be in the transcript, so they are kept
+                        // out of the merge, where they could be taken for an earlier message with the
+                        // same text (or an earlier image), and go after it: they were sent last.
+                        val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
                         it.copy(
                             isLoadingHistory = false,
                             messages =
                                 mergeReloadedMessages(
-                                    messages.mapNotNull(::toUiMessage),
-                                    it.messages,
+                                    reloaded,
+                                    restored,
                                     retainUserTexts = retainedQueuedTexts,
-                                ),
+                                ) + stillWaiting,
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
                         )
@@ -1743,21 +1814,62 @@ class ChatViewModel(
         sessionId: String,
     ) {
         val messages = currentBackend.listMessages(sessionId)
-        _uiState.update {
-            it.copy(
-                messages =
-                    mergeReloadedMessages(
-                        messages.mapNotNull(::toUiMessage),
-                        it.messages,
-                        retainUserTexts = pendingQueuedTexts(sessionId),
-                    ),
-            )
+        val reloaded = messages.mapNotNull(::toUiMessage)
+        // Read outside the update below: it also drops prompts that are no longer waiting.
+        val retainUserTexts = pendingQueuedTexts(sessionId)
+        val retainUserIds = pendingUndeliveredIds(sessionId)
+        _uiState.update { state ->
+            if (state.sessionId != sessionId) {
+                state
+            } else {
+                state.copy(
+                    messages =
+                        mergeReloadedMessages(
+                            reloaded,
+                            state.messages,
+                            retainUserTexts = retainUserTexts,
+                            retainUserIds = retainUserIds,
+                        ),
+                )
+            }
         }
     }
 
     /** Clears [ChatUiState.editDraft] once the composer has copied it into its own input state. */
     fun consumeEditDraft() {
         _uiState.update { it.copy(editDraft = null) }
+    }
+
+    /**
+     * The inline parts of a prompt for [providerId]/[modelId]. A file that model's catalogue entry
+     * says it cannot take (a PDF on a text+image model, issue #644) is left out when it has a
+     * workspace copy, because the server would reject the whole turn for that one part; the prompt's
+     * path note points the agent at the copy. The guest path itself is never sent.
+     */
+    private fun requestAttachments(
+        attachments: List<PromptAttachment>,
+        providerId: String?,
+        modelId: String?,
+    ): List<PromptAttachment> {
+        val model = catalogueModel(providerId, modelId)
+        return attachments
+            .filterNot { it.hasWorkspaceCopy() && model.refuses(it.mime) }
+            .map { it.copy(workspacePath = null) }
+    }
+
+    /** [modelId]'s entry in this runtime's catalogue, or null when it is not known. */
+    private fun catalogueModel(
+        providerId: String?,
+        modelId: String?,
+    ): OpenCodeModel? {
+        if (modelId == null) return null
+        return runtimeCatalogue()
+            ?.takeIf { catalogue -> catalogue.runtimeId == backend?.id }
+            ?.providers
+            ?.all
+            ?.firstOrNull { it.id == providerId }
+            ?.models
+            ?.get(modelId)
     }
 
     /**
@@ -1781,14 +1893,15 @@ class ChatViewModel(
     }
 
     /**
-     * [fromQueue] means the prompt was already drawn as the user's bubble when it was queued, so
-     * sending it now must not add a second copy to the transcript.
+     * [fromQueue] means the prompt comes off the send queue. [alreadyDrawn] says whether it has a
+     * bubble already (see [QueuedPrompt.drawn]), so sending it now does not add a second copy.
      */
     private fun sendMessage(
         text: String,
         fromQueue: Boolean,
         queuedMessageId: String? = null,
         queuedPreviewText: String? = null,
+        alreadyDrawn: Boolean = fromQueue,
     ) {
         if (_uiState.value.isReadOnly) return
         val normalized = text.trim()
@@ -1811,12 +1924,15 @@ class ChatViewModel(
             _uiState.update { it.copy(error = videoNotSupportedMessage) }
             return
         }
-        // Attachments whose MIME a provider would reject as a file part were copied into the
-        // workspace at attach time. They stay visible as chips but must not reach the runtime: the
-        // outgoing text points the agent at the on-disk copy instead.
-        val (modelAttachments, workspaceAttachments) =
-            pendingAttachments.partition { it.workspacePath.isNullOrBlank() }
-        val outgoingText = appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
+        // On a local runtime every attachment was copied into the workspace at attach time, and the
+        // outgoing text points the agent at each copy. Only those that still carry inline content
+        // reach the runtime as file parts: a MIME a provider would reject was copied with a blank url
+        // and stays visible as a chip only. They keep their guest path until the request is built
+        // (see [requestAttachments]), so a prompt held in a queue can still fall back to its copy. A
+        // held prompt's text already carries the path notes, so they are not appended twice.
+        val modelAttachments = pendingAttachments.filter { it.url.isNotBlank() }
+        val workspaceAttachments = pendingAttachments.filterNot { it.workspacePath.isNullOrBlank() }
+        val outgoingText = if (fromQueue) normalized else appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
         val currentBackend = backend
         if (currentBackend == null) {
             _uiState.update { it.copy(error = "OpenCode connection is not configured") }
@@ -1827,7 +1943,7 @@ class ChatViewModel(
         // (OpenCode expands the template server-side) rather than sent as a plain prompt.
         val slashCommand = matchSlashCommand(normalized)
         if (slashCommand != null) {
-            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId)
+            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId, alreadyDrawn)
             return
         }
 
@@ -1842,7 +1958,7 @@ class ChatViewModel(
             offlineMessageQueue.update {
                 it +
                     QueuedPrompt(
-                        messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
                         text = outgoingText,
                         previewText = queuedPreviewText ?: normalized,
                         attachments = modelAttachments,
@@ -1852,7 +1968,7 @@ class ChatViewModel(
             }
             _uiState.update {
                 it.copy(
-                    messages = if (fromQueue) it.messages else it.messages + userMessage,
+                    messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
                     offlineQueue = it.offlineQueue + outgoingText,
                     isOfflineQueued = true,
                     attachments = emptyList(),
@@ -1881,20 +1997,21 @@ class ChatViewModel(
             updateMessageQueue {
                 it +
                     QueuedPrompt(
-                        messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        messageId = if (alreadyDrawn) queuedMessageId else null,
                         text = outgoingText,
                         previewText = queuedPreviewText ?: normalized,
                         attachments = modelAttachments,
                         imagePreviews = _uiState.value.imagePreviews,
                         sessionId = _uiState.value.sessionId,
+                        drawn = alreadyDrawn,
                     )
             }
-            // The prompt waits for the running turn, but it has to be visible while it waits: the
-            // old path dropped it from the screen entirely, which read as if the send had been
-            // swallowed. When it is already drawn (a drain), only the attachments are consumed.
+            // The prompt waits for the running turn. It stays visible in the list above the
+            // composer and gets its bubble when it is sent: drawn under a reply that is still
+            // streaming, it read as if that reply had ended. A prompt that already has a bubble
+            // (one held while offline) keeps it, so only the attachments are consumed here.
             _uiState.update {
                 it.copy(
-                    messages = if (fromQueue) it.messages else it.messages + userMessage,
                     attachments = emptyList(),
                     imagePreviews = emptyList(),
                 )
@@ -1905,7 +2022,7 @@ class ChatViewModel(
 
         _uiState.update {
             it.copy(
-                messages = if (fromQueue) it.messages else it.messages + userMessage,
+                messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
                 isRunning = true,
                 isThinking = true,
                 retry = null,
@@ -1913,6 +2030,11 @@ class ChatViewModel(
                 error = null,
             )
         }
+        val bubbleId = if (alreadyDrawn) queuedMessageId else userMessage.id
+        // A prompt sent into a turn that is still running may be held by the runtime until that
+        // turn ends (see [UndeliveredPrompt]). Other sends are recorded straight away and need no
+        // help, so only these are noted, before any reload under way can erase the bubble.
+        if (interrupting) _uiState.value.sessionId?.let { trackUndelivered(it, bubbleId) }
         // A turn that replaces or queues behind a running one leaves isRunning true, so the stall
         // clock has to be restarted here rather than only on the idle-to-running transition.
         recordProgress()
@@ -1962,15 +2084,19 @@ class ChatViewModel(
                     refreshContextUsage(targetSessionId)
                 }
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
+                // Read once, so the attachment check and the request name the same model even if the
+                // picker changed while the session was being created or summarised.
+                val requestProviderId = _uiState.value.selectedProviderId
+                val requestModelId = _uiState.value.selectedModelId
                 currentBackend.sendMessage(
                     targetSessionId,
                     PromptRequest(
                         text = outgoingText,
-                        providerId = _uiState.value.selectedProviderId,
-                        modelId = _uiState.value.selectedModelId,
+                        providerId = requestProviderId,
+                        modelId = requestModelId,
                         agent = _uiState.value.selectedAgentId,
                         variant = _uiState.value.selectedVariant,
-                        attachments = modelAttachments,
+                        attachments = requestAttachments(modelAttachments, requestProviderId, requestModelId),
                         serviceTier = serviceTierForPrompt(),
                     ),
                 )
@@ -2014,6 +2140,7 @@ class ChatViewModel(
                                             pendingPreviewsByFilename,
                                             retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2057,6 +2184,7 @@ class ChatViewModel(
                                     pendingPreviewsByFilename,
                                     retainedIds,
                                     retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
                                 )
                             _uiState.update {
                                 it.copy(
@@ -2076,6 +2204,7 @@ class ChatViewModel(
                 }
             }.onFailure { error ->
                 capturedSessionId?.let(::closeInterruptWindow)
+                bubbleId?.let(::forgetUndelivered)
                 if (capturedSessionId == null || _uiState.value.sessionId == capturedSessionId) {
                     _uiState.update {
                         it.copy(
@@ -2108,6 +2237,7 @@ class ChatViewModel(
         arguments: String,
         fromQueue: Boolean,
         queuedMessageId: String? = null,
+        alreadyDrawn: Boolean = fromQueue,
     ) {
         if (_uiState.value.isReadOnly) return
         val currentBackend = backend
@@ -2127,7 +2257,7 @@ class ChatViewModel(
             offlineMessageQueue.update {
                 it +
                     QueuedPrompt(
-                        messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
                         text = displayText,
                         previewText = displayText,
                         attachments = emptyList(),
@@ -2137,7 +2267,7 @@ class ChatViewModel(
             }
             _uiState.update {
                 it.copy(
-                    messages = if (fromQueue) it.messages else it.messages + userMessage,
+                    messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
                     offlineQueue = it.offlineQueue + displayText,
                     isOfflineQueued = true,
                 )
@@ -2153,19 +2283,18 @@ class ChatViewModel(
 
         val mustQueue = (currentBackend as? RuntimeTarget)?.capabilities?.forcesQueue == true
         if ((_sendBehavior.value == "queue" || mustQueue) && _uiState.value.isRunning) {
+            // Listed above the composer while it waits, as in sendMessage.
             updateMessageQueue {
                 it +
                     QueuedPrompt(
-                        messageId = if (fromQueue) queuedMessageId else userMessage.id,
+                        messageId = if (alreadyDrawn) queuedMessageId else null,
                         text = displayText,
                         previewText = displayText,
                         attachments = emptyList(),
                         imagePreviews = emptyList(),
                         sessionId = _uiState.value.sessionId,
+                        drawn = alreadyDrawn,
                     )
-            }
-            if (!fromQueue) {
-                _uiState.update { it.copy(messages = it.messages + userMessage) }
             }
             return
         }
@@ -2173,7 +2302,7 @@ class ChatViewModel(
 
         _uiState.update {
             it.copy(
-                messages = if (fromQueue) it.messages else it.messages + userMessage,
+                messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
                 isRunning = true,
                 isThinking = true,
                 retry = null,
@@ -2265,6 +2394,7 @@ class ChatViewModel(
                                             _uiState.value.messages,
                                             retainIds = retainIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         )
                                     if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
                                         _uiState.update { it.copy(messages = uiMessages) }
@@ -2296,6 +2426,7 @@ class ChatViewModel(
                                             it.messages,
                                             retainIds = retainedIds,
                                             retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
                                         ),
                                     isRunning = false,
                                     isThinking = false,
@@ -2354,6 +2485,11 @@ class ChatViewModel(
      * The newest message being a completed assistant turn is the signal every runtime reports;
      * requiring a reply that did not exist before the prompt keeps the previous turn's completion
      * from ending the new one instantly.
+     *
+     * A provider failure recorded on the reply ends the turn too. OpenCode persists a dropped
+     * provider stream (ECONNRESET and friends) as `info.error` and often never stamps
+     * `time.completed` on it, so waiting for the timestamp left the failed turn's red card in the
+     * transcript under a spinner that only the two-minute fallback timeout cleared.
      */
     private fun turnFinished(
         messages: List<OpenCodeMessage>,
@@ -2363,7 +2499,7 @@ class ChatViewModel(
         if (newest.role == "user") return false
         val answeredThisPrompt =
             messages.any { it.info.role != "user" && it.info.id !in messageIdsBeforeSend }
-        return answeredThisPrompt && newest.time.completed != null
+        return answeredThisPrompt && (newest.error != null || newest.time.completed != null)
     }
 
     private fun shouldSummarizeBeforePrompt(): Boolean =
@@ -2787,21 +2923,7 @@ class ChatViewModel(
                 if (session != null && currentBackend != null && inlineSubagentCallId == null) {
                     viewModelScope.launch {
                         runCatching { currentBackend.listMessages(session) }
-                            .onSuccess { messages ->
-                                val retainedIds = streamedParts.keys.toSet()
-                                streamedParts.clear()
-                                _uiState.update {
-                                    it.copy(
-                                        messages =
-                                            mergeReloadedMessages(
-                                                messages.mapNotNull(::toUiMessage),
-                                                it.messages,
-                                                retainIds = retainedIds,
-                                                retainUserTexts = pendingQueuedTexts(session),
-                                            ),
-                                    )
-                                }
-                            }
+                            .onSuccess { messages -> applyReconnectMessages(session, messages) }
                     }
                     refreshPendingQuestions(session)
                 }
@@ -2926,6 +3048,16 @@ class ChatViewModel(
                     )
                 }
             }
+            is OpenCodeEvent.QuestionReplied -> {
+                // Answered or cancelled elsewhere — another device, the TUI, or a turn stop. Drop the stale card.
+                if (event.sessionId != activeSession) return
+                onQuestionResolved(event.requestId)
+                _uiState.update { state ->
+                    state.copy(
+                        pendingQuestions = state.pendingQuestions.filterNot { it.request.id == event.requestId },
+                    )
+                }
+            }
             is OpenCodeEvent.PermissionReplied -> {
                 // Answered elsewhere — another device, or the TUI. Drop the stale card.
                 if (event.sessionId != activeSession) return
@@ -3035,18 +3167,25 @@ class ChatViewModel(
         // so reading it inside the coroutine would already see the queue emptied and drop the
         // just-queued bubble from the reload.
         val retainUserTexts = pendingQueuedTexts(sessionId)
+        val retainUserIds = pendingUndeliveredIds(sessionId)
         viewModelScope.launch {
             runCatching { currentBackend.listMessages(sessionId) }
                 .onSuccess { messages ->
-                    val uiMessages =
-                        mergeReloadedMessages(
-                            messages.mapNotNull(::toUiMessage),
-                            _uiState.value.messages,
-                            retainIds = retainIds,
-                            retainUserTexts = retainUserTexts,
-                        )
-                    if (uiMessages.isNotEmpty()) {
-                        _uiState.update { it.copy(messages = uiMessages) }
+                    val reloaded = messages.mapNotNull(::toUiMessage)
+                    _uiState.update { state ->
+                        if (state.sessionId != sessionId) {
+                            state
+                        } else {
+                            val uiMessages =
+                                mergeReloadedMessages(
+                                    reloaded,
+                                    state.messages,
+                                    retainIds = retainIds,
+                                    retainUserTexts = retainUserTexts,
+                                    retainUserIds = retainUserIds,
+                                )
+                            if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
+                        }
                     }
                 }
         }
@@ -3216,37 +3355,127 @@ class ChatViewModel(
      * Prompts waiting in [messageQueue] for [sessionId], by text. A transcript reload must keep
      * their optimistic bubbles on screen even though the runtime has not been given them yet, and
      * only for the chat they belong to: another chat's held prompt must not be drawn into this
-     * transcript.
+     * transcript. Prompts still listed above the composer count too: the idle reload snapshots this
+     * just before the drain draws the first of them, and must not erase that bubble.
      */
     private fun pendingQueuedTexts(sessionId: String? = _uiState.value.sessionId): Set<String> =
         messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.text }
 
     /**
-     * The optimistic bubbles for [sessionId]'s held prompts, live or offline. Reopening a chat shows
-     * them again, since they were never persisted and the transcript alone would read as if the
-     * send had been swallowed.
+     * Bubble ids of [sessionId]'s prompts that were sent but are not recorded yet
+     * ([UndeliveredPrompt]), for a transcript reload to keep on screen.
      */
-    private fun queuedUserMessages(sessionId: String?): List<ChatMessage> =
-        (messageQueue.value + offlineMessageQueue.value)
-            .filter { it.sessionId == sessionId }
-            .map { queued ->
-                ChatMessage(
-                    id = queued.messageId ?: UUID.randomUUID().toString(),
-                    isUser = true,
-                    parts =
-                        queued.text.takeIf { it.isNotEmpty() }?.let {
-                            listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
-                        }.orEmpty(),
-                    attachments = queued.attachments,
-                    imagePreviews = queued.imagePreviews,
+    private fun pendingUndeliveredIds(sessionId: String?): Set<String> = liveUndelivered(sessionId).mapTo(mutableSetOf()) { it.bubble.id }
+
+    /**
+     * Notes that the prompt drawn as [bubbleId] was handed to [sessionId], so the bubble outlives
+     * the reloads that come before the runtime records it. See [UndeliveredPrompt].
+     */
+    private fun trackUndelivered(
+        sessionId: String,
+        bubbleId: String?,
+    ) {
+        val messages = _uiState.value.messages
+        val bubble = messages.lastOrNull { it.id == bubbleId } ?: return
+        // An image sent without text is held the same way, so only an empty bubble is skipped.
+        if (bubble.text.isBlank() && bubble.attachments.isEmpty()) return
+        undeliveredPrompts.update { list ->
+            val others = list.filterNot { it.bubble.id == bubble.id }
+            val onScreen = messages.mapTo(mutableSetOf()) { it.id }
+            others +
+                UndeliveredPrompt(
+                    sessionId = sessionId,
+                    bubble = bubble,
+                    recordedAtSend = recordedUserCount(messages) - 1,
+                    // Only those still drawn as this client's own bubble: one the runtime's copy has
+                    // already replaced is counted in recordedAtSend and is not waited on.
+                    waitingAhead = others.count { it.sessionId == sessionId && it.bubble.id in onScreen },
                 )
-            }
+        }
+    }
+
+    /** User messages in [messages] that are not this client's own bubbles for unrecorded prompts. */
+    private fun recordedUserCount(messages: List<ChatMessage>): Int {
+        val localIds =
+            undeliveredPrompts.value.mapTo(mutableSetOf()) { it.bubble.id } +
+                (messageQueue.value + offlineMessageQueue.value).mapNotNull { it.messageId }
+        return messages.count { it.isUser && it.id !in localIds }
+    }
+
+    private fun forgetUndelivered(bubbleId: String) {
+        undeliveredPrompts.update { list -> list.filterNot { it.bubble.id == bubbleId } }
+    }
+
+    /**
+     * [sessionId]'s prompts that are still waiting to be recorded. Checked against the chat on
+     * screen, so reading it also drops the ones that are done: a bubble the last reload replaced
+     * with the runtime's own copy (or removed), and a prompt the runtime has recorded under other
+     * wording (see [UndeliveredPrompt.waitingAhead]).
+     */
+    private fun liveUndelivered(sessionId: String?): List<UndeliveredPrompt> {
+        if (sessionId == null) return emptyList()
+        if (sessionId == _uiState.value.sessionId) {
+            val messages = _uiState.value.messages
+            val onScreen = messages.mapTo(mutableSetOf()) { it.id }
+            val recordedNow = recordedUserCount(messages)
+
+            fun recorded(prompt: UndeliveredPrompt): Boolean =
+                prompt.bubble.id !in onScreen || recordedNow - prompt.recordedAtSend > prompt.waitingAhead
+
+            undeliveredPrompts.update { list -> list.filterNot { it.sessionId == sessionId && recorded(it) } }
+        }
+        return undeliveredPrompts.value.filter { it.sessionId == sessionId }
+    }
+
+    /**
+     * The optimistic bubbles for [sessionId]'s prompts that are not persisted yet: sent but not
+     * recorded, or held while offline. Reopening a chat shows them again, since the transcript alone
+     * would read as if the send had been swallowed.
+     */
+    private fun queuedUserMessages(sessionId: String?): List<ChatMessage> {
+        // Sent but not recorded yet (see [UndeliveredPrompt]), so the transcript alone lacks them.
+        val sent = undeliveredPrompts.value.filter { it.sessionId == sessionId }.map { it.bubble }
+        // Prompts still waiting behind a running turn are listed above the composer instead.
+        val held =
+            (messageQueue.value + offlineMessageQueue.value)
+                .filter { it.sessionId == sessionId && it.drawn }
+                .map { queued ->
+                    ChatMessage(
+                        id = queued.messageId ?: UUID.randomUUID().toString(),
+                        isUser = true,
+                        parts =
+                            queued.text.takeIf { it.isNotEmpty() }?.let {
+                                listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
+                            }.orEmpty(),
+                        attachments = queued.attachments,
+                        imagePreviews = queued.imagePreviews,
+                    )
+                }
+        return sent + held
+    }
 
     /** Texts held for [sessionId] in either queue, for retaining their bubbles through a reload. */
     private fun heldQueuedTexts(sessionId: String?): Set<String> =
         (messageQueue.value + offlineMessageQueue.value)
             .filter { it.sessionId == sessionId }
             .mapTo(mutableSetOf()) { it.text }
+
+    /**
+     * Drops [sessionId]'s unrecorded prompts that the freshly loaded [transcript] already carries.
+     * A chat reopened after the runtime recorded one under other wording would otherwise show the
+     * restored bubble beside the runtime's copy, and nothing reloads an idle chat to clear it. The
+     * runtime's copy is told apart by count, as in [liveUndelivered]; the transcript holds only
+     * recorded messages, so all of its user messages count.
+     */
+    private fun pruneUndeliveredRecordedIn(
+        sessionId: String,
+        transcript: List<ChatMessage>,
+    ) {
+        val recordedNow = transcript.count { it.isUser }
+        undeliveredPrompts.update { list ->
+            list.filterNot { it.sessionId == sessionId && recordedNow - it.recordedAtSend > it.waitingAhead }
+        }
+    }
 
     /**
      * Prompts queued while a brand-new chat was still creating its session carry no id yet. Once
@@ -3330,12 +3559,13 @@ class ChatViewModel(
                 imagePreviews = queuedPrompt.imagePreviews,
             )
         }
-        // The bubble was drawn when this prompt was queued, so it is not added again here.
+        // A prompt that already has a bubble (one held while offline) is not drawn a second time.
         sendMessage(
             queuedPrompt.text,
             fromQueue = true,
             queuedMessageId = queuedPrompt.messageId,
             queuedPreviewText = queuedPrompt.previewText,
+            alreadyDrawn = queuedPrompt.drawn,
         )
     }
 
@@ -3431,21 +3661,7 @@ class ChatViewModel(
         val refreshed =
             if (session != null) {
                 runCatching { currentBackend.listMessages(session) }
-                    .onSuccess { messages ->
-                        val retainedIds = streamedParts.keys.toSet()
-                        streamedParts.clear()
-                        _uiState.update {
-                            it.copy(
-                                messages =
-                                    mergeReloadedMessages(
-                                        messages.mapNotNull(::toUiMessage),
-                                        it.messages,
-                                        retainIds = retainedIds,
-                                        retainUserTexts = pendingQueuedTexts(session),
-                                    ),
-                            )
-                        }
-                    }
+                    .onSuccess { messages -> applyReconnectMessages(session, messages) }
                     .isSuccess
             } else {
                 true
@@ -3455,6 +3671,35 @@ class ChatViewModel(
             drainOfflineQueue()
         }
         return refreshed
+    }
+
+    private fun applyReconnectMessages(
+        session: String,
+        messages: List<OpenCodeMessage>,
+    ) {
+        if (_uiState.value.sessionId != session) return
+        val retainedIds = streamedParts.keys.toSet()
+        streamedParts.clear()
+        val reloaded = messages.mapNotNull(::toUiMessage)
+        // Read outside the update below: it also drops prompts that are no longer waiting.
+        val retainUserTexts = pendingQueuedTexts(session)
+        val retainUserIds = pendingUndeliveredIds(session)
+        _uiState.update { state ->
+            if (state.sessionId != session) {
+                state
+            } else {
+                state.copy(
+                    messages =
+                        mergeReloadedMessages(
+                            reloaded,
+                            state.messages,
+                            retainIds = retainedIds,
+                            retainUserTexts = retainUserTexts,
+                            retainUserIds = retainUserIds,
+                        ),
+                )
+            }
+        }
     }
 }
 
@@ -3535,4 +3780,18 @@ internal fun forkBoundaryAfter(
     val index = messages.indexOfFirst { it.id == messageId }
     if (index < 0) return messageId
     return messages.getOrNull(index + 1)?.id
+}
+
+private fun PromptAttachment.hasWorkspaceCopy(): Boolean = !workspacePath.isNullOrBlank()
+
+/** True only when the model's catalogue entry says it cannot take a file of [mime] as input. */
+private fun OpenCodeModel?.refuses(mime: String): Boolean {
+    val normalized = mime.substringBefore(';').trim().lowercase()
+    val kind =
+        when {
+            normalized == "application/pdf" -> "pdf"
+            normalized.startsWith("image/") -> "image"
+            else -> return false
+        }
+    return this?.acceptsInput(kind) == false
 }

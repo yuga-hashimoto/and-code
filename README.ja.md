@@ -26,18 +26,15 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a>
+  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
+
+> 独立したローカルファーストのMITクライアントです（ご自身のアカウント／APIキーで利用）。OpenCode、Anthropic、Google、OpenAIとは無関係であり、プロンプトやトークンを独自サーバーへ中継しません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
 
 <div align="center">
 
-<p align="center">
-  <img src="screenshots/demo.gif" width="260" alt="AndCode デモ：ナビゲーション、モデル選択、リポジトリチャット、画像生成、スケジュール">
-</p>
+### スクリーンショット
 
-<details>
-<summary><strong>他のスクリーンショット（6枚）を見る</strong>（ドロワー、モデル選択、リポジトリチャット、画像生成、スケジュール）</summary>
-<br>
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="エージェント、プロジェクト、最近のチャットを表示するナビゲーションドロワー"><br><em>ナビゲーションドロワー</em></td>
@@ -50,11 +47,8 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="チャットを開ける完了済みスケジュール実行"><br><em>実行結果</em></td>
   </tr>
 </table>
-</details>
 
 </div>
-
-> 独立したローカルファーストのMITクライアントです（ご自身のアカウント／APIキーで利用）。OpenCode、Anthropic、Google、OpenAIとは無関係であり、プロンプトやトークンを独自サーバーへ中継しません。詳細は[法的情報・第三者ソフトウェア](#法的情報第三者ソフトウェア)を参照してください。
 
 ---
 
@@ -126,7 +120,7 @@ AndCodeはAIコーディングエージェントをスマートフォンで快�
 - **デジタルアシスタント** — Androidの既定アシスタントとして登録（ホームジェスチャー／コーナースワイプ）
 - **ホーム画面ウィジェット** — アプリを開かずにランチャーから直接プロンプトを送信
 - **安全な保存** — 接続情報をAndroid Keystoreで暗号化
-- **多言語UI** — 英語、日本語、中国語（簡体字）、ロシア語、スペイン語、フランス語、ポルトガル語（ブラジル）、アラビア語、ベンガル語に対応。設定画面から切替可能
+- **多言語UI** — [対応言語](docs/TRANSLATION.md#currently-supported-languages)は設定画面で切り替え可能
 
 ## Antigravity
 
@@ -234,7 +228,7 @@ npx qrcode "opencode://connect?name=Mac%20mini&url=http%3A%2F%2F192.168.1.10%3A4
 
 - Alpine Linux 3.24.1
 - OpenCode 1.19.6
-- Google Antigravity CLI 1.5.25（Debian Bookworm rootfs）
+- Google Antigravity CLI 1.5.27（Debian Bookworm rootfs）
 - 対応アーキテクチャ: arm64-v8a, x86_64
 
 ## ハンドオフ（会話途中での実行先切替）

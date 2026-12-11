@@ -1,6 +1,6 @@
 # Antigravity local runtime
 
-The Android app provisions the official Google Antigravity CLI in the shared Alpine/PRoot environment. Install and update resolve Google's newest release from GitHub's `latest` API; every archive is downloaded through `VerifiedRuntimeDownloader` and SHA-256 checked before activation. `AntigravityManifest` (pinned at 1.5.25) is the offline fallback and the version assumed for a sandbox with no version marker.
+The Android app provisions the official Google Antigravity CLI in the shared Alpine/PRoot environment. Install and update resolve Google's newest release from GitHub's `latest` API; every archive is downloaded through `VerifiedRuntimeDownloader` and SHA-256 checked before activation. `AntigravityManifest` (pinned at 1.5.27) is the offline fallback and the version assumed for a sandbox with no version marker.
 
 ## Versions and updates
 
@@ -23,7 +23,7 @@ OAuth is a remote PTY flow. The browser URL and one-time code are passed to the 
 
 The flags the app passes (`--print`, `--output-format`, `--conversation`, `--mode plan|accept-edits`, `--dangerously-skip-permissions`, `--model`, `--effort`) were checked against the real `agy 1.5.10 --help`, and all exist. 1.5.7 changed the default Agent Mode to Auto, but every invocation passes an explicit mode, so the app is unaffected. 1.5.0 made headless `-p` runs without `--print-timeout` wait for background tasks; the app does not pass `--print-timeout`, so this is a watch item only. The archives roughly doubled (92 MB arm64 / 100 MB x64, ~225 MB unpacked), so the installer's free-space gate was raised from 300 MB to 800 MB: the extra space needed at the peak is archive + extracted binary + `agy.new` copy, about 550 MB (backing up the old binary is a same-directory rename and needs no new space), and 800 MB adds headroom. The glibc assets are kept deliberately; the new `*_musl` builds are not used because the runtime is Debian Bookworm. Not yet device-validated for 1.5.x: install, sign-in, a smoke prompt, and the permission flow.
 
-By 1.5.25 the archives are 99 MB (arm64) / 109 MB (x64) and the binary unpacks to ~300-320 MB, so the peak is about 750 MB and the free-space gate is now 1 GB. The official archive ships the binary as `antigravity`; the installer accepts that name as well as `agy`.
+By 1.5.27 the archives are 101 MB (arm64) / 110 MB (x64) and the binary unpacks to ~300-320 MB, so the peak is about 750 MB and the free-space gate is now 1 GB. The official archive ships the binary as `antigravity`; the installer accepts that name as well as `agy`.
 
 ## Why the sign-in URL needs an explicit PTY window size
 
