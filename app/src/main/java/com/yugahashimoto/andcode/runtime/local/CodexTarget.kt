@@ -16,6 +16,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
@@ -59,16 +60,17 @@ class CodexTarget(
     override val kind = BackendKind.LOCAL
     override val type = RuntimeType.LOCAL
 
-    // permissions is unconditionally true, unlike ClaudeCodeTarget's bridge-gated flag: Codex's
-    // command/file-change approvals (CodexRuntime.emitApproval) work whenever the app-server process
-    // is up, with no separate bridge-install step. toolEvents is true because CodexItemParser
-    // streams commandExecution/fileChange/mcpToolCall items as live "tool" part updates the same way
-    // ClaudeStreamJsonParser does. questions stays false: item/tool/requestUserInput has no UI wired
-    // up (see CodexRuntime.handleServerRequest's else branch). Each turn is a multiplexed RPC call
-    // rather than a fresh process, so forcesQueue does not apply the way it does for Antigravity.
+    // permissions and questions are unconditionally true, unlike ClaudeCodeTarget's bridge-gated
+    // flags: Codex's command/file-change/permissions approvals and item/tool/requestUserInput
+    // prompts work whenever the app-server process is up, with no separate bridge-install step.
+    // toolEvents is true because CodexItemParser streams commandExecution/fileChange/mcpToolCall
+    // items as live "tool" part updates the same way ClaudeStreamJsonParser does. Each turn is a
+    // multiplexed RPC call rather than a fresh process, so forcesQueue does not apply the way it
+    // does for Antigravity.
     override val capabilities =
         RuntimeCapabilities(
             permissions = true,
+            questions = true,
             toolEvents = true,
             providerModelList = true,
             diffCapable = true,
@@ -326,6 +328,20 @@ class CodexTarget(
         response: PermissionResponse,
         remember: Boolean,
     ): Boolean = withContext(Dispatchers.IO) { runtime.respondToPermission(permissionId, response, remember) }
+
+    override suspend fun answerQuestion(
+        requestId: String,
+        answers: List<List<String>>,
+        directory: String?,
+    ): Boolean = withContext(Dispatchers.IO) { runtime.answerQuestion(requestId, answers) }
+
+    override suspend fun rejectQuestion(
+        requestId: String,
+        directory: String?,
+    ): Boolean = withContext(Dispatchers.IO) { runtime.rejectQuestion(requestId) }
+
+    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> =
+        withContext(Dispatchers.IO) { runtime.pendingQuestions() }
 
     override fun events(): Flow<OpenCodeEvent> = runtime.events()
 

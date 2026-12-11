@@ -193,16 +193,20 @@ class LocalRuntimeProcessLauncher(
                 }
                 .distinct()
 
-        if (current.isAlive) {
-            current.destroy()
-            current.waitFor(750, TimeUnit.MILLISECONDS)
-        }
+        // Signal the captured tree before touching the root: destroying the PRoot root first lets
+        // the guest tree exit and reparent to init during the wait, and whatever has not exited by
+        // then (an MCP server ignoring stdin EOF, notably one launched through `uv tool uvx`) is
+        // only reachable through the orphan sweep on the next start. Killing the captured PIDs
+        // while the tree is still intact leaves nothing behind to sweep.
         terminationOrder.forEach { pid ->
             runCatching { processSignal(pid) }
         }
-        if (current.isAlive && !current.waitFor(2, TimeUnit.SECONDS)) {
-            current.destroyForcibly()
-            current.waitFor(1, TimeUnit.SECONDS)
+        if (current.isAlive) {
+            current.destroy()
+            if (!current.waitFor(2, TimeUnit.SECONDS)) {
+                current.destroyForcibly()
+                current.waitFor(1, TimeUnit.SECONDS)
+            }
         }
     }
 
@@ -213,6 +217,17 @@ class LocalRuntimeProcessLauncher(
             }
             .distinct()
             .forEach { pid -> runCatching { processSignal(pid) } }
+        stopOrphanedOpenCodeMcpProcesses()
+    }
+
+    /**
+     * Kills MCP servers that outlived the previous server. The sweep itself lives in
+     * [killOrphanedMcpServers] so a future ACP process launcher reclaims orphans the same way
+     * instead of growing its own copy; this only adapts it to the launcher's injected proc root
+     * and signal.
+     */
+    private fun stopOrphanedOpenCodeMcpProcesses() {
+        killOrphanedMcpServers(procRoot = procRoot, processSignal = processSignal)
     }
 
     /**
@@ -222,17 +237,22 @@ class LocalRuntimeProcessLauncher(
      */
     private fun stopResidualOpenCodeServers(port: Int) {
         val roots = findResidualOpenCodeServerPids(runtimeDirectory, port, procRoot)
-        if (roots.isEmpty()) return
-        roots
-            .flatMap { rootPid ->
-                processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
+        if (roots.isNotEmpty()) {
+            roots
+                .flatMap { rootPid ->
+                    processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
+                }
+                .distinct()
+                .forEach { pid -> runCatching { processSignal(pid) } }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RESIDUAL_STOP_TIMEOUT_SECONDS)
+            while (portProbe(port) && System.nanoTime() < deadline) {
+                Thread.sleep(100)
             }
-            .distinct()
-            .forEach { pid -> runCatching { processSignal(pid) } }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RESIDUAL_STOP_TIMEOUT_SECONDS)
-        while (portProbe(port) && System.nanoTime() < deadline) {
-            Thread.sleep(100)
         }
+        // Even with no residual server to stop - the common case, where the previous server died
+        // on its own - its orphaned MCP servers are still here. Every (re)start is the one
+        // moment they can be reclaimed, so sweep them before binding the port.
+        stopOrphanedOpenCodeMcpProcesses()
     }
 
     private fun waitUntilReady(

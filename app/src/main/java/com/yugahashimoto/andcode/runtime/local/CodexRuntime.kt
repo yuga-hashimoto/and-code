@@ -9,6 +9,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
+import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
 import kotlinx.coroutines.CancellationException
@@ -55,6 +56,7 @@ import java.util.concurrent.TimeUnit
  * Verified against the real protocol schema and a live, unauthenticated `codex app-server` process
  * for every shape used here that does not require a signed-in account; see docs/CODEX.md.
  */
+@Suppress("LargeClass")
 class CodexRuntime(
     internal val runtimeDirectory: File,
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
@@ -100,11 +102,25 @@ class CodexRuntime(
     @Volatile private var server: ServerProcess? = null
 
     /** An approval request Codex is waiting on, keyed by the id this app hands out for it. */
-    private data class PendingApproval(val rpcId: JsonElement, val kind: ApprovalKind)
+    private data class PendingApproval(
+        val rpcId: JsonElement,
+        val sessionId: String,
+        val kind: ApprovalKind,
+        val requestedPermissions: JsonObject? = null,
+    )
 
-    private enum class ApprovalKind { COMMAND, FILE_CHANGE }
+    private enum class ApprovalKind { COMMAND, FILE_CHANGE, PERMISSIONS }
+
+    /** A `requestUserInput` prompt Codex is waiting on, keyed by the id this app hands out for it. */
+    private data class PendingQuestion(
+        val rpcId: JsonElement,
+        val sessionId: String,
+        val questionIds: List<String>,
+        val request: QuestionRequest,
+    )
 
     private val pendingApprovals = ConcurrentHashMap<String, PendingApproval>()
+    private val pendingQuestions = ConcurrentHashMap<String, PendingQuestion>()
 
     private val logins = CodexLoginTracker()
 
@@ -579,18 +595,74 @@ class CodexRuntime(
         response: PermissionResponse,
         remember: Boolean,
     ): Boolean {
-        val pending = pendingApprovals.remove(permissionId) ?: return false
-        val decision =
-            when {
-                response == PermissionResponse.REJECT -> "decline"
-                response == PermissionResponse.ALWAYS || remember -> "acceptForSession"
-                else -> "accept"
-            }
+        val pending = pendingApprovals[permissionId] ?: return false
         val server = server ?: return false
-        return runCatching {
-            server.client.respond(pending.rpcId, buildJsonObject { put("decision", JsonPrimitive(decision)) })
-            true
-        }.getOrDefault(false)
+        val payload =
+            if (pending.kind == ApprovalKind.PERMISSIONS) {
+                CodexItemParser.permissionsApprovalResponse(
+                    requestedPermissions = pending.requestedPermissions ?: JsonObject(emptyMap()),
+                    response = response,
+                    remember = remember,
+                )
+            } else {
+                val decision =
+                    when {
+                        response == PermissionResponse.REJECT -> "decline"
+                        response == PermissionResponse.ALWAYS || remember -> "acceptForSession"
+                        else -> "accept"
+                    }
+                buildJsonObject { put("decision", JsonPrimitive(decision)) }
+            }
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingApprovals.remove(permissionId, pending)) {
+            events.tryEmit(OpenCodeEvent.PermissionReplied(pending.sessionId, permissionId))
+        }
+        return true
+    }
+
+    /** Answers an `item/tool/requestUserInput` request raised by [handleServerRequest]. */
+    suspend fun answerQuestion(
+        requestId: String,
+        answers: List<List<String>>,
+    ): Boolean {
+        val pending = pendingQuestions[requestId] ?: return false
+        val server = server ?: return false
+        val payload = CodexItemParser.toolUserInputResponse(pending.questionIds, answers)
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingQuestions.remove(requestId, pending)) {
+            events.tryEmit(OpenCodeEvent.QuestionReplied(pending.sessionId, requestId))
+        }
+        return true
+    }
+
+    /** Declines an `item/tool/requestUserInput` request by replying with an empty answers map. */
+    suspend fun rejectQuestion(requestId: String): Boolean {
+        val pending = pendingQuestions[requestId] ?: return false
+        val server = server ?: return false
+        val payload = buildJsonObject { put("answers", JsonObject(emptyMap())) }
+        val result = runCatching { server.client.respond(pending.rpcId, payload) }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+            return false
+        }
+        if (pendingQuestions.remove(requestId, pending)) {
+            events.tryEmit(OpenCodeEvent.QuestionReplied(pending.sessionId, requestId))
+        }
+        return true
+    }
+
+    /** Questions still waiting on the live app-server process, so a reopened chat can recover them. */
+    fun pendingQuestions(): List<QuestionRequest> {
+        if (server?.process?.isAlive != true) return emptyList()
+        return pendingQuestions.values.map { it.request }
     }
 
     fun stopAll() {
@@ -733,11 +805,19 @@ class CodexRuntime(
             events.tryEmit(OpenCodeEvent.SessionError(sessionId, error))
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
         }
-        // Every pending approval was waiting on a reply from this process: its rpcId means nothing
-        // to a server that isn't running any more (respondToPermission already no-ops once `server`
-        // is null, but without this the map entry itself would otherwise sit forever, since nothing
-        // else ever removes an entry the user never actually answered).
-        pendingApprovals.clear()
+        // Every pending approval/question was waiting on a reply from this process: its rpcId means
+        // nothing to a server that isn't running any more. Clear both maps and tell listeners to
+        // drop any open cards or notifications.
+        pendingApprovals.toMap().forEach { (requestId, pending) ->
+            if (pendingApprovals.remove(requestId) != null) {
+                events.tryEmit(OpenCodeEvent.PermissionReplied(pending.sessionId, requestId))
+            }
+        }
+        pendingQuestions.toMap().forEach { (requestId, pending) ->
+            if (pendingQuestions.remove(requestId) != null) {
+                events.tryEmit(OpenCodeEvent.QuestionReplied(pending.sessionId, requestId))
+            }
+        }
         // A sign-in that was waiting on this process can no longer complete.
         logins.abandon()
         refreshForegroundNeed()
@@ -748,15 +828,23 @@ class CodexRuntime(
         params: JsonElement?,
     ) {
         val body = params as? JsonObject ?: return
-        if (method == LOGIN_COMPLETED_METHOD) {
-            logins.onCompleted(body)
-            refreshForegroundNeed()
-            return
+        when (method) {
+            LOGIN_COMPLETED_METHOD -> {
+                logins.onCompleted(body)
+                refreshForegroundNeed()
+            }
+            RATE_LIMITS_UPDATED_METHOD -> {
+                CodexRateLimits.parse(body)?.let { mutableRateLimits.value = it }
+            }
+            SERVER_REQUEST_RESOLVED_METHOD -> handleServerRequestResolved(body)
+            else -> handleThreadNotification(method, body)
         }
-        if (method == RATE_LIMITS_UPDATED_METHOD) {
-            CodexRateLimits.parse(body)?.let { mutableRateLimits.value = it }
-            return
-        }
+    }
+
+    private fun handleThreadNotification(
+        method: String,
+        body: JsonObject,
+    ) {
         val sessionId = body.string("threadId") ?: return
         val parsed = itemParser.handleNotification(sessionId, method, body)
         if (parsed.events.any { it is OpenCodeEvent.SessionIdle }) {
@@ -784,6 +872,7 @@ class CodexRuntime(
             when (method) {
                 "item/commandExecution/requestApproval" -> ApprovalKind.COMMAND
                 "item/fileChange/requestApproval" -> ApprovalKind.FILE_CHANGE
+                "item/permissions/requestApproval" -> ApprovalKind.PERMISSIONS
                 else -> null
             }
         // sessionId is derived from body?.string(...), so sessionId != null already implies body is
@@ -792,12 +881,15 @@ class CodexRuntime(
             emitApproval(id, sessionId, approvalKind, body)
             return
         }
+        if (method == REQUEST_USER_INPUT_METHOD && sessionId != null && emitQuestion(id, sessionId, body)) {
+            return
+        }
         // Every unhandled server-initiated request reaches here: either a method with no UI wired up
-        // yet (permissions policy, MCP elicitation, tool calls, ChatGPT token refresh), or an
-        // approval request missing a field this app relies on (threadId, params) - an unverified
-        // shape per docs/CODEX.md. Either way, refusing loudly is safer than silently hanging the
-        // server for a reply that will never come and leaving that thread's turn stuck forever.
-        val reason = if (approvalKind != null) "Malformed $method request" else "Method not supported: $method"
+        // yet (MCP elicitation, tool calls, ChatGPT token refresh), or a supported request missing a
+        // field this app relies on (threadId, params, valid questions). Refusing loudly is safer than
+        // silently hanging the server for a reply that will never come and leaving the turn stuck.
+        val supported = approvalKind != null || method == REQUEST_USER_INPUT_METHOD
+        val reason = if (supported) "Malformed $method request" else "Method not supported: $method"
         scope.launch { runCatching { client.respondError(id, -32601, reason) } }
     }
 
@@ -808,13 +900,40 @@ class CodexRuntime(
         body: JsonObject,
     ) {
         val requestId = "codex-approval-${rpcId.jsonPrimitive.contentOrNull ?: rpcId}"
-        pendingApprovals[requestId] = PendingApproval(rpcId, kind)
+        val requestedPermissions = if (kind == ApprovalKind.PERMISSIONS) body["permissions"] as? JsonObject else null
+        pendingApprovals[requestId] = PendingApproval(rpcId, sessionId, kind, requestedPermissions)
         val request: PermissionRequest =
             when (kind) {
                 ApprovalKind.COMMAND -> CodexItemParser.commandApprovalToPermissionRequest(sessionId, requestId, body)
                 ApprovalKind.FILE_CHANGE -> CodexItemParser.fileChangeApprovalToPermissionRequest(sessionId, requestId, body)
+                ApprovalKind.PERMISSIONS -> CodexItemParser.permissionsApprovalToPermissionRequest(sessionId, requestId, body)
             }
         events.tryEmit(OpenCodeEvent.PermissionAsked(request))
+    }
+
+    private fun emitQuestion(
+        rpcId: JsonElement,
+        sessionId: String,
+        body: JsonObject,
+    ): Boolean {
+        val requestId = "codex-question-${rpcId.jsonPrimitive.contentOrNull ?: rpcId}"
+        val parsed = CodexItemParser.toolUserInputToQuestionRequest(sessionId, requestId, body) ?: return false
+        pendingQuestions[requestId] = PendingQuestion(rpcId, sessionId, parsed.questionIds, parsed.request)
+        events.tryEmit(OpenCodeEvent.QuestionAsked(parsed.request))
+        return true
+    }
+
+    private fun handleServerRequestResolved(body: JsonObject) {
+        val threadId = body.string("threadId") ?: return
+        val rpcId = body["requestId"] ?: return
+        val approvalKey = "codex-approval-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
+        if (pendingApprovals.remove(approvalKey) != null) {
+            events.tryEmit(OpenCodeEvent.PermissionReplied(threadId, approvalKey))
+        }
+        val questionKey = "codex-question-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
+        if (pendingQuestions.remove(questionKey) != null) {
+            events.tryEmit(OpenCodeEvent.QuestionReplied(threadId, questionKey))
+        }
     }
 
     private fun threadToSession(thread: JsonObject): OpenCodeSession {
@@ -855,6 +974,8 @@ class CodexRuntime(
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
         const val RATE_LIMITS_UPDATED_METHOD = "account/rateLimits/updated"
         const val HOOKS_LIST_TIMEOUT_MS = 15_000L
+        const val REQUEST_USER_INPUT_METHOD = "item/tool/requestUserInput"
+        const val SERVER_REQUEST_RESOLVED_METHOD = "serverRequest/resolved"
         const val MCP_TIMEOUT_SECONDS = 30L
         const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
 

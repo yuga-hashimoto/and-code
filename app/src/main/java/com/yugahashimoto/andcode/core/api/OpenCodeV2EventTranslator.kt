@@ -233,11 +233,15 @@ class OpenCodeV2EventTranslator(
                 formRegistry.remember(form)
                 listOf(OpenCodeEvent.QuestionAsked(form.toQuestionRequest(directory = envelopeDirectory)))
             }
-            // No event on the chat side removes a card that was answered or cancelled elsewhere, and V1
-            // has the same gap for questions. Forgetting the form keeps the registry from growing.
             "form.replied", "form.cancelled" -> {
-                formRegistry.forget(data.required("id"))
-                emptyList()
+                val formId = data.required("id")
+                val sessionId = data.string("sessionID") ?: formRegistry.get(formId)?.sessionId
+                formRegistry.forget(formId)
+                if (sessionId != null) {
+                    listOf(OpenCodeEvent.QuestionReplied(sessionId = sessionId, requestId = formId))
+                } else {
+                    emptyList()
+                }
             }
             // `session.created` and `session.forked` are dropped on purpose. Neither names a subagent's
             // parent: `parentID` on a fork is the session it was forked FROM, which is not the parent the

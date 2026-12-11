@@ -26,18 +26,15 @@ AndCode brings official AI coding agents to your phone in a touch-first Kotlin/J
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a>
+  <a href="README.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.es.md">Español</a> | <a href="README.fr.md">Français</a> | <a href="README.pt-BR.md">Português (Brasil)</a> | <a href="README.ru.md">Русский</a> | <a href="README.ar.md">العربية</a> | <a href="README.bn.md">বাংলা</a> | <a href="README.fa.md">فارسی</a>
 </p>
+
+> Independent, local-first MIT client — bring your own account or API key. Not affiliated with OpenCode, Anthropic, Google, or OpenAI. No AndCode backend relays your prompts or tokens. See [Legal & Third-Party Software](#legal--third-party-software).
 
 <div align="center">
 
-<p align="center">
-  <img src="screenshots/demo.gif" width="260" alt="AndCode mobile demo: navigation, model picker, repository chat, image generation, and schedules">
-</p>
+### Screenshots
 
-<details>
-<summary><strong>View 6 more screenshots</strong> (drawer, model picker, repo chat, image gen, schedules)</summary>
-<br>
 <table>
   <tr>
     <td align="center"><img src="screenshots/navigation-drawer.jpg" width="180" alt="Navigation drawer with agents, projects, and recent chats"><br><em>Navigation drawer</em></td>
@@ -50,11 +47,8 @@ AndCode brings official AI coding agents to your phone in a touch-first Kotlin/J
     <td align="center"><img src="screenshots/run-result.jpg" width="180" alt="Completed scheduled run with an option to open the chat"><br><em>Run result</em></td>
   </tr>
 </table>
-</details>
 
 </div>
-
-> Independent, local-first MIT client — bring your own account or API key. Not affiliated with OpenCode, Anthropic, Google, or OpenAI. No AndCode backend relays your prompts or tokens. See [Legal & Third-Party Software](#legal--third-party-software).
 
 ---
 
@@ -126,7 +120,7 @@ On-device agents run inside a Linux environment via PRoot. OpenCode, Claude Code
 - **Digital assistant** — Register as Android's default assistant (home gesture / corner swipe)
 - **Home screen widget** — Fire off a prompt straight from the launcher without opening the app first
 - **Secure storage** — Connection credentials encrypted with Android Keystore
-- **Localized UI** — English, Japanese, Chinese (Simplified), Russian, Spanish, French, Portuguese (Brazil), Arabic, and Bengali, switchable from Settings
+- **Localized UI** — Switch between [supported languages](docs/TRANSLATION.md#currently-supported-languages) from Settings
 
 ## Antigravity
 

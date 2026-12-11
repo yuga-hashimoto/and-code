@@ -6,10 +6,16 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PermissionRequest
+import com.yugahashimoto.andcode.core.api.QuestionOption
+import com.yugahashimoto.andcode.core.api.QuestionPrompt
+import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.api.RunRetry
+import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
@@ -571,9 +577,157 @@ class CodexItemParser {
                 metadata = params,
             )
 
+        private const val PERMISSIONS_KEY = "permissions"
+
+        /**
+         * Builds the [PermissionRequest] shown for an `item/permissions/requestApproval` request
+         * (sandbox filesystem/network escalation).
+         */
+        fun permissionsApprovalToPermissionRequest(
+            sessionId: String,
+            requestId: String,
+            params: JsonObject,
+        ): PermissionRequest {
+            val permissions = params[PERMISSIONS_KEY] as? JsonObject
+            val patterns =
+                buildList {
+                    params.string("reason")?.takeIf(String::isNotBlank)?.let(::add)
+                    addAll(summarizeRequestedPermissions(permissions))
+                    if (isEmpty()) {
+                        params.string("cwd")?.takeIf(String::isNotBlank)?.let(::add)
+                    }
+                }
+            return PermissionRequest(
+                id = requestId,
+                sessionId = sessionId,
+                permission = PERMISSIONS_KEY,
+                patterns = patterns,
+                metadata = params,
+            )
+        }
+
+        /** Builds the `PermissionsRequestApprovalResponse` payload for `item/permissions/requestApproval`. */
+        fun permissionsApprovalResponse(
+            requestedPermissions: JsonObject,
+            response: PermissionResponse,
+            remember: Boolean,
+        ): JsonObject {
+            val granted = if (response == PermissionResponse.REJECT) JsonObject(emptyMap()) else requestedPermissions
+            val scope = if (response == PermissionResponse.ALWAYS || remember) "session" else "turn"
+            return buildJsonObject {
+                put(PERMISSIONS_KEY, granted)
+                put("scope", JsonPrimitive(scope))
+            }
+        }
+
+        /**
+         * Translates a Codex `item/tool/requestUserInput` (`ToolRequestUserInputParams`) payload
+         * into this app's [QuestionRequest] alongside the ordered Codex question ids needed to
+         * key the `ToolRequestUserInputResponse`. Returns null when no valid question is present.
+         */
+        fun toolUserInputToQuestionRequest(
+            sessionId: String,
+            requestId: String,
+            params: JsonObject,
+        ): ParsedCodexQuestion? {
+            val rawQuestions = params["questions"] as? JsonArray ?: return null
+            val prompts = mutableListOf<QuestionPrompt>()
+            val questionIds = mutableListOf<String>()
+            rawQuestions.forEach { element ->
+                val obj = element as? JsonObject ?: return@forEach
+                val qId = obj.string("id")?.takeIf(String::isNotBlank) ?: return@forEach
+                val question = obj.string("question")?.takeIf(String::isNotBlank) ?: return@forEach
+                val options =
+                    (obj["options"] as? JsonArray)
+                        ?.mapNotNull { opt ->
+                            val o = opt as? JsonObject ?: return@mapNotNull null
+                            val label = o.string("label")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                            QuestionOption(
+                                label = label,
+                                description = o.string("description")?.takeIf(String::isNotBlank),
+                            )
+                        }.orEmpty()
+                val isOther = (obj["isOther"] as? JsonPrimitive)?.booleanOrNull == true
+                questionIds += qId
+                prompts +=
+                    QuestionPrompt(
+                        question = question,
+                        header = obj.string("header")?.takeIf(String::isNotBlank),
+                        options = options,
+                        multiple = false,
+                        custom = isOther || options.isEmpty(),
+                    )
+            }
+            if (prompts.isEmpty()) return null
+            return ParsedCodexQuestion(
+                request = QuestionRequest(id = requestId, sessionId = sessionId, questions = prompts),
+                questionIds = questionIds,
+            )
+        }
+
+        /**
+         * Builds the `ToolRequestUserInputResponse` JSON payload mapping each Codex question id to
+         * `{"answers": [...]}`.
+         */
+        fun toolUserInputResponse(
+            questionIds: List<String>,
+            answers: List<List<String>>,
+        ): JsonObject =
+            buildJsonObject {
+                put(
+                    "answers",
+                    buildJsonObject {
+                        questionIds.forEachIndexed { index, questionId ->
+                            val selected = answers.getOrNull(index).orEmpty().filter(String::isNotBlank)
+                            put(
+                                questionId,
+                                buildJsonObject {
+                                    put("answers", JsonArray(selected.map(::JsonPrimitive)))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+
+        private fun summarizeRequestedPermissions(permissions: JsonObject?): List<String> {
+            if (permissions == null) return emptyList()
+            return buildList {
+                val fs = permissions["fileSystem"] as? JsonObject
+                if (fs != null) {
+                    (fs["read"] as? JsonArray)
+                        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+                        ?.forEach { add("read: $it") }
+                    (fs["write"] as? JsonArray)
+                        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+                        ?.forEach { add("write: $it") }
+                    (fs["entries"] as? JsonArray)?.forEach { entry ->
+                        val obj = entry as? JsonObject ?: return@forEach
+                        val access = obj.string("access") ?: return@forEach
+                        val pathObj = obj["path"] as? JsonObject
+                        val target =
+                            pathObj?.string("path")
+                                ?: pathObj?.string("pattern")
+                                ?: (pathObj?.get("value") as? JsonObject)?.string("kind")
+                        if (!target.isNullOrBlank()) add("$access: $target")
+                    }
+                }
+                val network = permissions["network"] as? JsonObject
+                if ((network?.get("enabled") as? JsonPrimitive)?.booleanOrNull == true) {
+                    add("network")
+                }
+            }
+        }
+
         internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     }
 }
+
+/** A parsed Codex `item/tool/requestUserInput` prompt paired with the server's question ids. */
+data class ParsedCodexQuestion(
+    val request: QuestionRequest,
+    val questionIds: List<String>,
+)
 
 /** `2/5` in Codex's `Reconnecting... 2/5`; other retry messages carry no attempt. */
 private val RETRY_ATTEMPT = Regex("(\\d+)\\s*/\\s*\\d+")

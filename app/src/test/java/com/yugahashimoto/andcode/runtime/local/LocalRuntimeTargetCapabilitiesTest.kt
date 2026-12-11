@@ -53,6 +53,7 @@ class LocalRuntimeTargetCapabilitiesTest {
             assertFalse(capabilities.configEditing)
             assertFalse(capabilities.mcpOAuth)
             assertTrue(capabilities.customProviders)
+            assertTrue(capabilities.questions)
         }
 
     @Test

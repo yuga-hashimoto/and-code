@@ -4,24 +4,23 @@ import com.yugahashimoto.andcode.R
 
 /**
  * How the official `agy` CLI handles tool permissions for a session.
- *
- * Mirrors [ClaudePermissionMode]: agy's own `default` mode expects an interactive TUI to answer
- * per-call prompts, which the one-shot `--print` bridge this app drives has no channel for, so it is
- * deliberately not offered here.
  */
 enum class AntigravityPermissionMode(
     val cliArgs: List<String>,
+    val acpModeId: String,
     val labelRes: Int,
     val descriptionRes: Int,
 ) {
-    PLAN(listOf("--mode", "plan"), R.string.claude_permission_plan, R.string.antigravity_permission_plan_desc),
+    PLAN(listOf("--mode", "plan"), "plan", R.string.claude_permission_plan, R.string.antigravity_permission_plan_desc),
     ACCEPT_EDITS(
         listOf("--mode", "accept-edits"),
+        "accept-edits",
         R.string.claude_permission_accept_edits,
         R.string.antigravity_permission_accept_edits_desc,
     ),
     FULL_ACCESS(
         listOf("--dangerously-skip-permissions"),
+        "auto",
         R.string.claude_permission_full_access,
         R.string.antigravity_permission_full_access_desc,
     ),

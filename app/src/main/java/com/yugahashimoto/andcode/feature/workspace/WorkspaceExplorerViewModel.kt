@@ -10,6 +10,8 @@ import com.yugahashimoto.andcode.core.util.isNonGitWorkspaceError
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +54,13 @@ class WorkspaceExplorerViewModel(
         )
     val state: StateFlow<WorkspaceExplorerUiState> = mutableState.asStateFlow()
 
+    private var directoryJob: Job? = null
+    private var directoryGeneration: Long = 0L
+    private var searchJob: Job? = null
+    private var searchGeneration: Long = 0L
+    private var changesJob: Job? = null
+    private var changesGeneration: Long = 0L
+
     init {
         refresh()
     }
@@ -79,13 +88,16 @@ class WorkspaceExplorerViewModel(
      * backend cannot give one. [node]'s path is relative to [WorkspaceExplorerUiState.currentPath].
      */
     suspend fun localFile(node: OpenCodeFileNode): File? =
-        runCatching { backend.localFile(mutableState.value.currentPath, node.path) }.getOrNull()
+        runCatchingCancellable { backend.localFile(mutableState.value.currentPath, node.path) }.getOrNull()
 
     fun delete(node: OpenCodeFileNode) {
         val path = mutableState.value.currentPath
         viewModelScope.launch {
-            runCatching { backend.deleteFile(path, node.path) }
-                .onSuccess { if (mutableState.value.currentPath == path) loadDirectory(path) }
+            runCatchingCancellable { backend.deleteFile(path, node.path) }
+                .onSuccess {
+                    if (mutableState.value.currentPath == path) loadDirectory(path)
+                    refreshChanges()
+                }
                 .onFailure { error ->
                     mutableState.update { it.copy(error = error.safeMessage("Could not delete ${node.name}")) }
                 }
@@ -93,6 +105,8 @@ class WorkspaceExplorerViewModel(
     }
 
     fun search(query: String) {
+        searchJob?.cancel()
+        val generation = ++searchGeneration
         val normalized = query.trim()
         mutableState.update {
             it.copy(
@@ -105,65 +119,82 @@ class WorkspaceExplorerViewModel(
         }
         if (normalized.isEmpty()) return
 
-        viewModelScope.launch {
-            val directory = mutableState.value.workspace.path
-            val result =
-                coroutineScope {
-                    val text = async { runCatching { backend.searchText(directory, normalized) } }
-                    val files =
-                        async {
-                            runCatching {
-                                backend.findFiles(
-                                    directory = directory,
-                                    query = normalized,
-                                    includeDirectories = false,
-                                    type = "file",
-                                    limit = 100,
-                                )
+        searchJob =
+            viewModelScope.launch {
+                val directory = mutableState.value.workspace.path
+                val result =
+                    coroutineScope {
+                        val text = async { runCatchingCancellable { backend.searchText(directory, normalized) } }
+                        val files =
+                            async {
+                                runCatchingCancellable {
+                                    backend.findFiles(
+                                        directory = directory,
+                                        query = normalized,
+                                        includeDirectories = false,
+                                        type = "file",
+                                        limit = SEARCH_FILE_LIMIT,
+                                    )
+                                }
                             }
-                        }
-                    text.await() to files.await()
+                        text.await() to files.await()
+                    }
+                val error = result.first.exceptionOrNull() ?: result.second.exceptionOrNull()
+                mutableState.update { state ->
+                    if (generation != searchGeneration) {
+                        state
+                    } else {
+                        state.copy(
+                            textMatches = result.first.getOrDefault(emptyList()),
+                            fileMatches = result.second.getOrDefault(emptyList()),
+                            isSearching = false,
+                            error = error?.safeMessage("OpenCode workspace operation failed"),
+                        )
+                    }
                 }
-            val error = result.first.exceptionOrNull() ?: result.second.exceptionOrNull()
-            mutableState.update {
-                it.copy(
-                    textMatches = result.first.getOrDefault(emptyList()),
-                    fileMatches = result.second.getOrDefault(emptyList()),
-                    isSearching = false,
-                    error = error?.safeMessage("OpenCode workspace operation failed"),
-                )
             }
-        }
     }
 
     fun refreshChanges() {
+        changesJob?.cancel()
+        val generation = ++changesGeneration
         mutableState.update { it.copy(isLoadingChanges = true, error = null) }
-        viewModelScope.launch {
-            val directory = mutableState.value.workspace.path
-            val result =
-                coroutineScope {
-                    val info = async { runCatching { backend.vcsInfo(directory) } }
-                    val status = async { runCatching { backend.vcsStatus(directory) } }
-                    val diff = async { runCatching { backend.vcsDiff(directory) } }
-                    Triple(info.await(), status.await(), diff.await())
+        changesJob =
+            viewModelScope.launch {
+                val directory = mutableState.value.workspace.path
+                val result =
+                    coroutineScope {
+                        val info = async { runCatchingCancellable { backend.vcsInfo(directory) } }
+                        val status = async { runCatchingCancellable { backend.vcsStatus(directory) } }
+                        val diff = async { runCatchingCancellable { backend.vcsDiff(directory) } }
+                        Triple(info.await(), status.await(), diff.await())
+                    }
+                val error =
+                    result.first.exceptionOrNull()
+                        ?: result.second.exceptionOrNull()
+                        ?: result.third.exceptionOrNull()
+                mutableState.update { state ->
+                    if (generation != changesGeneration) {
+                        state
+                    } else {
+                        state.copy(
+                            vcsInfo = result.first.getOrNull(),
+                            changes = result.second.getOrDefault(emptyList()),
+                            diff = result.third.getOrDefault(emptyList()),
+                            isLoadingChanges = false,
+                            error =
+                                error
+                                    ?.takeUnless(Throwable::isNonGitWorkspaceError)
+                                    ?.safeMessage("OpenCode workspace operation failed"),
+                        )
+                    }
                 }
-            val error =
-                result.first.exceptionOrNull()
-                    ?: result.second.exceptionOrNull()
-                    ?: result.third.exceptionOrNull()
-            mutableState.update {
-                it.copy(
-                    vcsInfo = result.first.getOrNull(),
-                    changes = result.second.getOrDefault(emptyList()),
-                    diff = result.third.getOrDefault(emptyList()),
-                    isLoadingChanges = false,
-                    error = error?.takeUnless(Throwable::isNonGitWorkspaceError)?.safeMessage("OpenCode workspace operation failed"),
-                )
             }
-        }
     }
 
     private fun loadDirectory(path: String) {
+        directoryJob?.cancel()
+        val generation = ++directoryGeneration
         mutableState.update {
             it.copy(
                 currentPath = path,
@@ -172,25 +203,47 @@ class WorkspaceExplorerViewModel(
                 error = null,
             )
         }
-        viewModelScope.launch {
-            runCatching { backend.listFiles(path, ".") }
-                .onSuccess { files ->
-                    mutableState.update {
-                        it.copy(
-                            files =
-                                files.sortedWith(
-                                    compareBy<OpenCodeFileNode> { node -> node.type != "directory" }
-                                        .thenBy { node -> node.name.lowercase() },
-                                ),
-                            isLoadingFiles = false,
-                        )
+        directoryJob =
+            viewModelScope.launch {
+                runCatchingCancellable { backend.listFiles(path, ".") }
+                    .onSuccess { files ->
+                        val sorted =
+                            files.sortedWith(
+                                compareBy<OpenCodeFileNode> { node -> node.type != "directory" }
+                                    .thenBy { node -> node.name.lowercase() },
+                            )
+                        mutableState.update { state ->
+                            if (generation != directoryGeneration || state.currentPath != path) {
+                                state
+                            } else {
+                                state.copy(
+                                    files = sorted,
+                                    isLoadingFiles = false,
+                                )
+                            }
+                        }
                     }
-                }
-                .onFailure { error ->
-                    mutableState.update {
-                        it.copy(isLoadingFiles = false, error = error.safeMessage("OpenCode workspace operation failed"))
+                    .onFailure { error ->
+                        mutableState.update { state ->
+                            if (generation != directoryGeneration || state.currentPath != path) {
+                                state
+                            } else {
+                                state.copy(
+                                    isLoadingFiles = false,
+                                    error = error.safeMessage("OpenCode workspace operation failed"),
+                                )
+                            }
+                        }
                     }
-                }
+            }
+    }
+
+    private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+        runCatching(block).onFailure { error ->
+            if (error is CancellationException) throw error
         }
+
+    private companion object {
+        const val SEARCH_FILE_LIMIT = 100
     }
 }

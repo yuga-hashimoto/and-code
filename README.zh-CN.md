@@ -17,7 +17,7 @@ AndCode 是一款原生 Android 图形界面应用，将 AI 编程智能体带�
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
 
 > [!IMPORTANT]
 > AndCode 是一个独立的本地优先图形界面，可在用户自己的 Android 设备上安装或启动受支持的第三方命令行工具。AndCode 本身不提供或转售底层 AI 服务、订阅、模型访问权限或账户权益。身份验证、模型访问、推理以及与提供商的通信均由相应的官方 CLI 或用户配置的提供商处理。AndCode 与 OpenCode、Anthropic、Google 或 OpenAI 无关联，也未获得其认可、赞助或官方支持。详见下方[法律与第三方软件](#法律与第三方软件)。
@@ -25,10 +25,6 @@ AndCode 是一款原生 Android 图形界面应用，将 AI 编程智能体带�
 <div align="center">
 
 ### 截图
-
-<p align="center">
-  <img src="screenshots/demo.gif" width="240" alt="AndCode 演示：导航、模型选择、仓库聊天、图像生成与定时任务">
-</p>
 
 <table>
   <tr>
@@ -102,7 +98,7 @@ AndCode 是一款原生 Android 图形界面应用，将 AI 编程智能体带�
 - **数字助手** — 注册为 Android 默认助手（主页手势 / 角落滑动）
 - **主屏幕小组件** — 无需先打开应用，直接从启动器发送提示词
 - **安全存储** — 连接凭据使用 Android Keystore 加密
-- **本地化界面** — 英语、日语、简体中文、俄语、西班牙语、法语、葡萄牙语（巴西）和阿拉伯语，可在设置中切换
+- **本地化界面** — 可在设置中切换[支持的语言](docs/TRANSLATION.md#currently-supported-languages)
 
 ## Antigravity
 
