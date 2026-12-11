@@ -606,15 +606,16 @@ class CodexItemParserTest {
         val answersKey = "answers"
         val qStyle = "q-style"
         val qNote = "q-note"
+        val minimalOption = "Minimal"
         val payload =
             CodexItemParser.toolUserInputResponse(
                 questionIds = listOf(qStyle, qNote),
-                answers = listOf(listOf("Minimal"), listOf("Keep API stable")),
+                answers = listOf(listOf(minimalOption), listOf("Keep API stable")),
             )
 
         val answersObj = payload.getValue(answersKey).jsonObject
         assertEquals(
-            listOf("Minimal"),
+            listOf(minimalOption),
             (answersObj.getValue(qStyle).jsonObject.getValue(answersKey) as JsonArray).map { it.jsonPrimitive.content },
         )
         assertEquals(

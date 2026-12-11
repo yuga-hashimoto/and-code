@@ -577,6 +577,8 @@ class CodexItemParser {
                 metadata = params,
             )
 
+        private const val PERMISSIONS_KEY = "permissions"
+
         /**
          * Builds the [PermissionRequest] shown for an `item/permissions/requestApproval` request
          * (sandbox filesystem/network escalation).
@@ -586,7 +588,7 @@ class CodexItemParser {
             requestId: String,
             params: JsonObject,
         ): PermissionRequest {
-            val permissions = params["permissions"] as? JsonObject
+            val permissions = params[PERMISSIONS_KEY] as? JsonObject
             val patterns =
                 buildList {
                     params.string("reason")?.takeIf(String::isNotBlank)?.let(::add)
@@ -598,7 +600,7 @@ class CodexItemParser {
             return PermissionRequest(
                 id = requestId,
                 sessionId = sessionId,
-                permission = "permissions",
+                permission = PERMISSIONS_KEY,
                 patterns = patterns,
                 metadata = params,
             )
@@ -613,7 +615,7 @@ class CodexItemParser {
             val granted = if (response == PermissionResponse.REJECT) JsonObject(emptyMap()) else requestedPermissions
             val scope = if (response == PermissionResponse.ALWAYS || remember) "session" else "turn"
             return buildJsonObject {
-                put("permissions", granted)
+                put(PERMISSIONS_KEY, granted)
                 put("scope", JsonPrimitive(scope))
             }
         }

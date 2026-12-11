@@ -134,19 +134,22 @@ class OpenCodeV2EventTranslatorTest {
 
     @Test
     fun `form replied and cancelled forget the form and emit QuestionReplied`() {
-        formRegistry.remember(V2Form(id = "frm_1", sessionId = session, fields = emptyList()))
+        val formId = "frm_1"
+        formRegistry.remember(V2Form(id = formId, sessionId = session, fields = emptyList()))
 
         val replied =
-            """{"id":"evt_1","type":"form.replied","location":{"directory":"/w"},"data":{"id":"frm_1","sessionID":"$session","answer":{"q0":"Red"}}}"""
+            """{"id":"evt_1","type":"form.replied","location":{"directory":"/w"},""" +
+                """"data":{"id":"$formId","sessionID":"$session","answer":{"q0":"Red"}}}"""
         assertEquals(
-            listOf(OpenCodeEvent.QuestionReplied(sessionId = session, requestId = "frm_1")),
+            listOf(OpenCodeEvent.QuestionReplied(sessionId = session, requestId = formId)),
             translator.translate(replied),
         )
-        assertNull(formRegistry.get("frm_1"))
+        assertNull(formRegistry.get(formId))
 
-        val cancelled = """{"id":"evt_2","type":"form.cancelled","data":{"id":"frm_2","sessionID":"$session"}}"""
+        val cancelledId = "frm_2"
+        val cancelled = """{"id":"evt_2","type":"form.cancelled","data":{"id":"$cancelledId","sessionID":"$session"}}"""
         assertEquals(
-            listOf(OpenCodeEvent.QuestionReplied(sessionId = session, requestId = "frm_2")),
+            listOf(OpenCodeEvent.QuestionReplied(sessionId = session, requestId = cancelledId)),
             translator.translate(cancelled),
         )
     }
