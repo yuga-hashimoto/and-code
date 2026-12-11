@@ -1684,21 +1684,24 @@ private fun ChatErrorCard(
                     )
                 }
                 if (historyLoadFailed) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onRetryHistoryLoad) {
-                        Text(stringResource(R.string.chat_reconnect_retry))
-                    }
+                    HistoryLoadRetryButton(onRetryHistoryLoad)
                 }
             } else {
                 Text(text = error, color = MaterialTheme.colorScheme.error)
                 if (historyLoadFailed) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onRetryHistoryLoad) {
-                        Text(stringResource(R.string.chat_reconnect_retry))
-                    }
+                    HistoryLoadRetryButton(onRetryHistoryLoad)
                 }
             }
         }
+    }
+}
+
+/** The Try again button offered when the initial transcript read failed or timed out (#652). */
+@Composable
+private fun HistoryLoadRetryButton(onRetry: () -> Unit) {
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onRetry) {
+        Text(stringResource(R.string.chat_reconnect_retry))
     }
 }
 

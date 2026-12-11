@@ -719,7 +719,7 @@ class SubagentCardTest {
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
             if (listMessagesDelayMillis > 0) delay(listMessagesDelayMillis)
-            if (sessionId in failingSessions) throw IllegalStateException("boom-$sessionId")
+            if (sessionId in failingSessions) error("boom-$sessionId")
             return messagesBySession[sessionId].orEmpty()
         }
 

@@ -210,27 +210,40 @@ internal fun mergeReloadedMessages(
                 }
             message.copy(attachments = attachments, imagePreviews = previews)
         }.toMutableList()
-    if (retainIds.isNotEmpty() || retainMissingAssistant) {
-        val reloadedIds = reloaded.map { it.id }.toSet()
-        existing
-            .asSequence()
-            .filter { message ->
-                !message.isUser && message.parts.isNotEmpty() &&
-                    (message.id in retainIds || retainMissingAssistant) && message.id !in reloadedIds
-            }
-            .forEach { message ->
-                // The bubble belongs where it streamed, ahead of everything that came after it,
-                // not pinned to the bottom of a timeline that has moved on.
-                val index = merged.indexOfFirst { it.timestamp > message.timestamp }
-                if (index >= 0) {
-                    merged.add(index, message)
-                } else {
-                    merged.add(message)
-                }
-            }
-    }
+    insertRetainedAssistantMessages(merged, existing, reloaded, retainIds, retainMissingAssistant)
     retainUnrecordedUserBubbles(merged, existing, reloaded, usedExisting, retainUserTexts, retainUserIds)
     return merged
+}
+
+/**
+ * Puts back the assistant bubbles the reload left out that retention covers: the ones named by
+ * [retainIds], plus every missing one when [retainMissingAssistant] is set (#652).
+ */
+private fun insertRetainedAssistantMessages(
+    merged: MutableList<ChatMessage>,
+    existing: List<ChatMessage>,
+    reloaded: List<ChatMessage>,
+    retainIds: Set<String>,
+    retainMissingAssistant: Boolean,
+) {
+    if (retainIds.isEmpty() && !retainMissingAssistant) return
+    val reloadedIds = reloaded.map { it.id }.toSet()
+    existing
+        .asSequence()
+        .filter { message ->
+            !message.isUser && message.parts.isNotEmpty() &&
+                (message.id in retainIds || retainMissingAssistant) && message.id !in reloadedIds
+        }
+        .forEach { message ->
+            // The bubble belongs where it streamed, ahead of everything that came after it,
+            // not pinned to the bottom of a timeline that has moved on.
+            val index = merged.indexOfFirst { it.timestamp > message.timestamp }
+            if (index >= 0) {
+                merged.add(index, message)
+            } else {
+                merged.add(message)
+            }
+        }
 }
 
 /**
@@ -1362,6 +1375,19 @@ class ChatViewModel(
         // Snapshotted before the load so a drain below (which removes the prompt from the queue)
         // cannot make the in-flight reload drop the bubble it had already drawn.
         val retainedQueuedTexts = heldQueuedTexts(sessionId)
+        loadSessionHistory(currentBackend, sessionId, retainedQueuedTexts, readOnly)
+    }
+
+    /**
+     * The bounded transcript read [openSession] launches: timeout, session guards, model
+     * restore, and the held-prompt drain once the transcript is back (#652).
+     */
+    private fun loadSessionHistory(
+        currentBackend: OpenCodeBackend,
+        sessionId: String,
+        retainedQueuedTexts: Set<String>,
+        readOnly: Boolean,
+    ) {
         viewModelScope.launch {
             runCatching {
                 withTimeoutOrNull(HISTORY_LOAD_TIMEOUT_MS) { currentBackend.listMessages(sessionId) }
