@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">ارتباط با runtime(محیط اجرا) قطع شد. در حال اتصال دوباره…</string>
     <string name="chat_reconnect_stalled">اتصال دوباره به runtime(محیط اجرا) نشد.</string>
     <string name="chat_reconnect_retry">دوباره امتحان کن</string>
+    <string name="chat_history_load_timeout">بارگذاری سابقه گفت‌وگو بیش از حد طول کشید. اتصال را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="chat_welcome_title">روی چی کار کنیم؟</string>
     <string name="chat_welcome_subtitle">درباره کد بپرس، یک باگ را رفع کن، یا چیز جدیدی شروع کن.</string>
     <string name="chat_suggest_explain">توضیح بده این پروژه چطور ساخته شده</string>

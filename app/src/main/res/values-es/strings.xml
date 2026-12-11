@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">Se interrumpió la conexión con el entorno. Reconectando…</string>
     <string name="chat_reconnect_stalled">No se pudo volver a conectar con el entorno.</string>
     <string name="chat_reconnect_retry">Reintentar</string>
+    <string name="chat_history_load_timeout">La carga del historial del chat tardó demasiado. Comprueba la conexión y vuelve a intentarlo.</string>
     <string name="chat_welcome_title">¿En qué trabajamos?</string>
     <string name="chat_welcome_subtitle">Pregunta sobre el código, corrige un error o empieza algo nuevo.</string>
     <string name="chat_suggest_explain">Explica cómo está estructurado este proyecto</string>

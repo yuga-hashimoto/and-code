@@ -34,6 +34,7 @@
     <string name="chat_reconnecting">রানটাইমের সাথে কানেকশন বিচ্ছিন্ন হয়ে গেছে। পুনরায় সংযোগ করা হচ্ছে…</string>
     <string name="chat_reconnect_stalled">রানটাইমের সাথে আবার সংযোগ করা যায়নি।</string>
     <string name="chat_reconnect_retry">আবার চেষ্টা করুন</string>
+    <string name="chat_history_load_timeout">চ্যাটের ইতিহাস লোড হতে অনেক সময় লেগেছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
     <string name="chat_welcome_title">আমরা কী নিয়ে কাজ করব?</string>
     <string name="chat_welcome_subtitle">কোড সম্পর্কে জিজ্ঞাসা করুন, কোনো বাগ ফিক্স করুন, বা নতুন কিছু শুরু করুন।</string>
     <string name="chat_suggest_explain">এই প্রজেক্টটি কীভাবে সাজানো হয়েছে তা ব্যাখ্যা করুন</string>

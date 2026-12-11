@@ -47,6 +47,8 @@ val viewModelModule =
                 awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
                 isMeteredNetwork = { isActiveNetworkMetered(app) },
                 videoNotSupportedMessage = androidContext().getString(com.yugahashimoto.andcode.R.string.error_video_not_supported),
+                historyLoadTimeoutMessage =
+                    androidContext().getString(com.yugahashimoto.andcode.R.string.chat_history_load_timeout),
                 subagentDefaultTitle = androidContext().getString(com.yugahashimoto.andcode.R.string.subagent_default_type),
                 workspaceAttachmentNoteTemplate =
                     androidContext().getString(

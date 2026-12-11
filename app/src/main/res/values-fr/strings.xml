@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">La connexion à l’environnement a été interrompue. Reconnexion…</string>
     <string name="chat_reconnect_stalled">Impossible de se reconnecter à l’environnement.</string>
     <string name="chat_reconnect_retry">Réessayer</string>
+    <string name="chat_history_load_timeout">Le chargement de l’historique de discussion a pris trop de temps. Vérifiez la connexion et réessayez.</string>
     <string name="chat_welcome_title">Sur quoi travaille-t-on ?</string>
     <string name="chat_welcome_subtitle">Posez une question sur le code, corrigez un bug ou commencez quelque chose de nouveau.</string>
     <string name="chat_suggest_explain">Explique comment ce projet est structuré</string>

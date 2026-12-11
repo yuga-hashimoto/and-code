@@ -144,4 +144,41 @@ class ChatTranscriptReloadTest {
 
         assertEquals("partial answer", (merged.first { it.id == "m-aborted" }).text)
     }
+
+    @Test
+    fun `retainMissingAssistant keeps an earlier assistant bubble a partial read left out`() {
+        val partial =
+            listOf(
+                user("u1", "first", timestamp = 100),
+                assistant("m2", "second", timestamp = 300),
+            )
+        val onScreen =
+            listOf(
+                user("u1", "first", timestamp = 100),
+                assistant("m1", "first answer", timestamp = 200),
+                assistant("m2", "second", timestamp = 300),
+            )
+
+        val merged =
+            mergeReloadedMessages(
+                reloaded = partial,
+                existing = onScreen,
+                retainMissingAssistant = true,
+            )
+
+        assertEquals(listOf("u1", "m1", "m2"), merged.map { it.id })
+        assertEquals("first answer", (merged.first { it.id == "m1" }).text)
+    }
+
+    @Test
+    fun `retainMissingAssistant never keeps user bubbles`() {
+        val merged =
+            mergeReloadedMessages(
+                reloaded = listOf(user("u1", "first", timestamp = 100)),
+                existing = listOf(user("u-local", "second", timestamp = 300)),
+                retainMissingAssistant = true,
+            )
+
+        assertEquals(listOf("u1"), merged.map { it.id })
+    }
 }
