@@ -1531,6 +1531,14 @@
     <string name="android_control_status_not_granted">مجاز نیست</string>
     <string name="android_control_status_connected">وصل</string>
     <string name="android_control_status_disconnected">وصل نیست</string>
+    <string name="android_agent_display_title">اجرای برنامه‌های عامل در پس‌زمینه</string>
+    <string name="android_agent_display_subtitle">برنامه‌هایی که عامل باز می‌کند روی یک نمایشگر نامرئی اجرا می‌شوند، پس می‌توانید به استفاده از صفحهٔ خودتان ادامه دهید. نیازمند اشکال‌زدایی بی‌سیم و اندروید ۱۱ یا بالاتر است. پیش‌فرض خاموش است.</string>
+    <string name="android_agent_display_needs_control">ابتدا کنترل دستگاه اندروید را روشن کنید.</string>
+    <string name="android_agent_display_needs_android_11">نیازمند اندروید ۱۱ یا بالاتر است.</string>
+    <string name="android_agent_display_needs_adb">ابتدا اشکال‌زدایی بی‌سیم را وصل کنید.</string>
+    <string name="android_agent_display_status_running">در حال اجرا (نمایشگر %1$d)</string>
+    <string name="android_agent_display_status_starting">در حال شروع…</string>
+    <string name="android_agent_display_status_lost">در حال اجرا نیست: %1$s</string>
     <string name="android_adb_settings_row">اشکال‌زدایی بی‌سیم (ADB)</string>
     <string name="android_control_setup_title">راه‌اندازی کنترل دستگاه اندروید</string>
     <string name="android_control_setup_description">اندروید فقط به خود شما اجازه می‌دهد این اجازه‌ها را بدهید. برای باز کردن صفحه تنظیمات مربوطه روی یک مورد بزنید؛ بعد از اجازه، عامل می‌تواند از کنترل صفحه و اعلان‌ها، به‌علاوه ADB(پل اشکال‌زدایی) بی‌سیم در اندروید ۱۱ و بالاتر استفاده کند. بعداً می‌توانید این را در تنظیمات عوض کنید.</string>
