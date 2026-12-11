@@ -98,14 +98,14 @@ class WorkspaceDiscoveryTest {
                         OpenCodeSession(
                             id = "alpha-chat",
                             title = "Alpha",
-                            directory = "/workspace/alpha",
+                            directory = ALPHA,
                             projectId = GLOBAL,
                             time = OpenCodeTime(created = 1),
                         ),
                         OpenCodeSession(
                             id = "beta-chat",
                             title = "Beta",
-                            directory = "/workspace/beta",
+                            directory = BETA,
                             projectId = GLOBAL,
                             time = OpenCodeTime(created = 2),
                         ),
@@ -118,8 +118,8 @@ class WorkspaceDiscoveryTest {
 
         assertEquals(
             listOf(
-                WorkspaceRef("/workspace/alpha", "alpha", "/workspace/alpha"),
-                WorkspaceRef("/workspace/beta", "beta", "/workspace/beta"),
+                WorkspaceRef(ALPHA, "alpha", ALPHA),
+                WorkspaceRef(BETA, "beta", BETA),
             ),
             result,
         )
@@ -156,9 +156,11 @@ class WorkspaceDiscoveryTest {
     }
 
     private companion object {
+        const val ALPHA = "/workspace/alpha"
         const val APP = "/workspace/app"
         const val APP_NAME = "App"
         const val APP_PROJECT = "app-project"
+        const val BETA = "/workspace/beta"
         const val GLOBAL = "global"
         const val WORKSPACE = "/workspace"
     }

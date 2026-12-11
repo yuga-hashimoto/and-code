@@ -168,7 +168,7 @@ class DrawerModelTest {
                 session(
                     "misplaced",
                     "Mundane title",
-                    "/tmp/opencode/worktree/2741ca/x",
+                    MISPLACED_PATH,
                     projectId = PROJECT_ONE,
                     projectPath = AND_CODE,
                     projectName = AND_CODE_NAME,
@@ -457,7 +457,7 @@ class DrawerModelTest {
 
         assertEquals(listOf(AND_CODE), groups.map { it.first })
         assertEquals(listOf("leaf", "sibling", "main"), groups.single().second.map { it.id })
-        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel("project"))
+        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel(DEFAULT_LABEL))
     }
 
     @Test
@@ -465,15 +465,15 @@ class DrawerModelTest {
         val chats =
             listOf(
                 session("leaf", "Leaf", AND_CODE_LEAF, projectId = PROJECT_ONE),
-                session("misplaced", "Misplaced", "/tmp/opencode/worktree/2741ca/x", projectId = PROJECT_ONE),
-                session("other", "Other", OTHER, projectId = "p2"),
+                session("misplaced", "Misplaced", MISPLACED_PATH, projectId = PROJECT_ONE),
+                session("second-project", "Second project", OTHER, projectId = "p2"),
             )
 
         val groups = groupedByProject(chats)
 
         assertEquals(2, groups.size)
         assertEquals(listOf("leaf", "misplaced"), groups.first().second.map { it.id })
-        assertEquals(AND_CODE_NAME, groups.first().second.first().projectLabel("project"))
+        assertEquals(AND_CODE_NAME, groups.first().second.first().projectLabel(DEFAULT_LABEL))
     }
 
     @Test
@@ -487,7 +487,7 @@ class DrawerModelTest {
         val groups = groupedByProject(chats)
 
         assertEquals(listOf(AND_CODE), groups.map { it.first })
-        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel("project"))
+        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel(DEFAULT_LABEL))
     }
 
     @Test
@@ -528,7 +528,7 @@ class DrawerModelTest {
             listOf(
                 session("leaf", "Leaf", AND_CODE_LEAF, projectId = GLOBAL),
                 session("main", "Main", AND_CODE, projectId = GLOBAL),
-                session("other", "Other", OTHER, projectId = GLOBAL),
+                session("other-folder", "Other folder", OTHER, projectId = GLOBAL),
                 session("blank", "Blank", "/workspace/blank", projectId = ""),
             )
 
@@ -583,7 +583,7 @@ class DrawerModelTest {
                 session("leaf", "Leaf", AND_CODE_LEAF),
             )
 
-        assertEquals("AndCode", projectGroupLabel(chats, "project"))
+        assertEquals("AndCode", projectGroupLabel(chats, DEFAULT_LABEL))
     }
 
     private fun workspace(name: String) =
@@ -638,7 +638,9 @@ class DrawerModelTest {
         const val AND_CODE = "/workspace/and-code"
         const val AND_CODE_LEAF = "/workspace/and-code/.worktree/fix/x"
         const val AND_CODE_NAME = "and-code"
+        const val DEFAULT_LABEL = "project"
         const val GLOBAL = "global"
+        const val MISPLACED_PATH = "/tmp/opencode/worktree/2741ca/x"
         const val OTHER = "/workspace/other"
         const val PROJECT_ONE = "p1"
     }
