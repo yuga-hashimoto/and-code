@@ -1170,8 +1170,10 @@ internal fun resolveChatProjectLabel(
  * prefix-matching `/workspace` would relabel every folder under it, including ones never
  * registered.
  */
-private fun prefixOwnsFolder(path: String, normalized: String): Boolean =
-    path != "/" && path != "/workspace" && path != "/root" && normalized.startsWith("$path/")
+private fun prefixOwnsFolder(
+    path: String,
+    normalized: String,
+): Boolean = path != "/" && path != "/workspace" && path != "/root" && normalized.startsWith("$path/")
 
 /**
  * Whether the chat's run needs the user, is working, or is idle, for the dot in the top bar. An
