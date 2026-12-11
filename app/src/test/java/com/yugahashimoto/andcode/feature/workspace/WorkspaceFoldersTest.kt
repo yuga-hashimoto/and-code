@@ -48,15 +48,15 @@ class WorkspaceFoldersTest {
                 runtimeWorkspaces =
                     listOf(
                         WorkspaceRef(
-                            id = "/workspace/app",
+                            id = APP,
                             name = "runtime name",
-                            path = "/workspace/app",
+                            path = APP,
                             projectId = "app-project",
                         ),
                     ),
                 registered =
                     listOf(
-                        WorkspaceRef(id = "/workspace/app", name = "my app", path = "/workspace/app"),
+                        WorkspaceRef(id = APP, name = "my app", path = APP),
                     ),
                 hidden = emptySet(),
             )
@@ -161,5 +161,9 @@ class WorkspaceFoldersTest {
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/workspace"))
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/workspaces/app"))
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/root/app"))
+    }
+
+    private companion object {
+        const val APP = "/workspace/app"
     }
 }

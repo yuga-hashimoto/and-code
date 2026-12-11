@@ -22,23 +22,23 @@ class WorkspaceDiscoveryTest {
                         ),
                         OpenCodeSession(
                             id = "s2",
-                            title = "App",
-                            directory = "/workspace/app",
+                            title = APP_NAME,
+                            directory = APP,
                             time = OpenCodeTime(created = 2),
                         ),
                     ),
                 projects =
                     listOf(
-                        OpenCodeProject(id = "global", worktree = "/"),
+                        OpenCodeProject(id = GLOBAL, worktree = "/"),
                         OpenCodeProject(id = "demo", worktree = "/root/demo", name = "Demo project"),
-                        OpenCodeProject(id = "duplicate", worktree = "/workspace/app"),
+                        OpenCodeProject(id = "duplicate", worktree = APP),
                     ),
             )
 
         assertEquals(
             listOf(
                 WorkspaceRef("/root", "root", "/root"),
-                WorkspaceRef("/workspace/app", "app", "/workspace/app", projectId = "duplicate"),
+                WorkspaceRef(APP, "app", APP, projectId = "duplicate"),
                 WorkspaceRef("/root/demo", "Demo project", "/root/demo", projectId = "demo"),
             ),
             result,
@@ -56,14 +56,14 @@ class WorkspaceDiscoveryTest {
                             id = "leaf",
                             title = "Leaf",
                             directory = "/workspace/app/.worktree/feat/thing",
-                            projectId = "app-project",
+                            projectId = APP_PROJECT,
                             time = OpenCodeTime(created = 1),
                         ),
                         OpenCodeSession(
                             id = "sibling",
                             title = "Sibling",
                             directory = "/workspace/app-feat-thing",
-                            projectId = "app-project",
+                            projectId = APP_PROJECT,
                             time = OpenCodeTime(created = 2),
                         ),
                         OpenCodeSession(
@@ -75,13 +75,13 @@ class WorkspaceDiscoveryTest {
                     ),
                 projects =
                     listOf(
-                        OpenCodeProject(id = "app-project", worktree = "/workspace/app", name = "App"),
+                        OpenCodeProject(id = APP_PROJECT, worktree = APP, name = APP_NAME),
                     ),
             )
 
         assertEquals(
             listOf(
-                WorkspaceRef("/workspace/app", "App", "/workspace/app", projectId = "app-project"),
+                WorkspaceRef(APP, APP_NAME, APP, projectId = APP_PROJECT),
                 WorkspaceRef("/workspace/other", "other", "/workspace/other"),
             ),
             result,
@@ -99,20 +99,20 @@ class WorkspaceDiscoveryTest {
                             id = "alpha-chat",
                             title = "Alpha",
                             directory = "/workspace/alpha",
-                            projectId = "global",
+                            projectId = GLOBAL,
                             time = OpenCodeTime(created = 1),
                         ),
                         OpenCodeSession(
                             id = "beta-chat",
                             title = "Beta",
                             directory = "/workspace/beta",
-                            projectId = "global",
+                            projectId = GLOBAL,
                             time = OpenCodeTime(created = 2),
                         ),
                     ),
                 projects =
                     listOf(
-                        OpenCodeProject(id = "global", worktree = "/"),
+                        OpenCodeProject(id = GLOBAL, worktree = "/"),
                     ),
             )
 
@@ -134,24 +134,32 @@ class WorkspaceDiscoveryTest {
                     listOf(
                         OpenCodeSession(
                             id = "app-chat",
-                            title = "App",
-                            directory = "/workspace/app",
+                            title = APP_NAME,
+                            directory = APP,
                             time = OpenCodeTime(created = 1),
                         ),
                     ),
                 projects =
                     listOf(
-                        OpenCodeProject(id = "root-project", worktree = "/workspace"),
-                        OpenCodeProject(id = "app-project", worktree = "/workspace/app"),
+                        OpenCodeProject(id = "root-project", worktree = WORKSPACE),
+                        OpenCodeProject(id = APP_PROJECT, worktree = APP),
                     ),
             )
 
         assertEquals(
             listOf(
-                WorkspaceRef("/workspace/app", "app", "/workspace/app", projectId = "app-project"),
-                WorkspaceRef("/workspace", "workspace", "/workspace", projectId = "root-project"),
+                WorkspaceRef(APP, "app", APP, projectId = APP_PROJECT),
+                WorkspaceRef(WORKSPACE, "workspace", WORKSPACE, projectId = "root-project"),
             ),
             result,
         )
+    }
+
+    private companion object {
+        const val APP = "/workspace/app"
+        const val APP_NAME = "App"
+        const val APP_PROJECT = "app-project"
+        const val GLOBAL = "global"
+        const val WORKSPACE = "/workspace"
     }
 }

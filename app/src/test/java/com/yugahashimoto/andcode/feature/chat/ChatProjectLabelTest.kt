@@ -10,11 +10,11 @@ class ChatProjectLabelTest {
     fun `blank chat uses selected workspace name when it matches a known workspace`() {
         val label =
             resolveChatProjectLabel(
-                state = ChatUiState(selectedWorkspacePath = "/workspace/and-code"),
-                workspaces = listOf(WorkspaceRef("/workspace/and-code", "AndCode", "/workspace/and-code")),
+                state = ChatUiState(selectedWorkspacePath = AND_CODE),
+                workspaces = listOf(WorkspaceRef(AND_CODE, AND_CODE_NAME, AND_CODE)),
             )
 
-        assertEquals("AndCode", label)
+        assertEquals(AND_CODE_NAME, label)
     }
 
     @Test
@@ -71,12 +71,12 @@ class ChatProjectLabelTest {
                 state =
                     ChatUiState(
                         sessionId = "s1",
-                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                        sessionDirectory = AND_CODE_LEAF,
                     ),
-                workspaces = listOf(WorkspaceRef("/workspace/and-code", "AndCode", "/workspace/and-code")),
+                workspaces = listOf(WorkspaceRef(AND_CODE, AND_CODE_NAME, AND_CODE)),
             )
 
-        assertEquals("AndCode", label)
+        assertEquals(AND_CODE_NAME, label)
     }
 
     @Test
@@ -86,7 +86,7 @@ class ChatProjectLabelTest {
                 state =
                     ChatUiState(
                         sessionId = "s1",
-                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                        sessionDirectory = AND_CODE_LEAF,
                     ),
                 workspaces = emptyList(),
             )
@@ -103,7 +103,7 @@ class ChatProjectLabelTest {
                         sessionId = "s1",
                         sessionDirectory = "/workspace/myrepo",
                     ),
-                workspaces = listOf(WorkspaceRef("/workspace", "workspace", "/workspace")),
+                workspaces = listOf(WorkspaceRef(WORKSPACE, "workspace", WORKSPACE)),
             )
 
         assertEquals("myrepo", label)
@@ -116,20 +116,27 @@ class ChatProjectLabelTest {
                 state =
                     ChatUiState(
                         sessionId = "s1",
-                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                        sessionDirectory = AND_CODE_LEAF,
                     ),
                 workspaces =
                     listOf(
-                        WorkspaceRef("/workspace", "workspace", "/workspace"),
-                        WorkspaceRef("/workspace/and-code", "AndCode", "/workspace/and-code"),
+                        WorkspaceRef(WORKSPACE, "workspace", WORKSPACE),
+                        WorkspaceRef(AND_CODE, AND_CODE_NAME, AND_CODE),
                     ),
             )
 
-        assertEquals("AndCode", label)
+        assertEquals(AND_CODE_NAME, label)
     }
 
     @Test
     fun `blank chat with no selected workspace returns null`() {
         assertNull(resolveChatProjectLabel(ChatUiState(), workspaces = emptyList()))
+    }
+
+    private companion object {
+        const val AND_CODE = "/workspace/and-code"
+        const val AND_CODE_LEAF = "/workspace/and-code/.worktree/fix/x"
+        const val AND_CODE_NAME = "AndCode"
+        const val WORKSPACE = "/workspace"
     }
 }

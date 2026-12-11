@@ -43,18 +43,21 @@ internal fun mergeWorkspaceRefs(
     sessions.forEach { merger.add(it.directory, projectId = it.projectId) }
     projects
         .asSequence()
-        .filterNot { it.id == "global" }
+        .filterNot { it.id == GLOBAL_PROJECT_ID }
         .forEach { merger.add(it.worktree, it.name, projectId = it.id) }
     return merger.workspaces()
 }
+
+/** The server's project-less sentinel ID. */
+private const val GLOBAL_PROJECT_ID = "global"
 
 /** Bare mount points that must never own the folders beneath them by prefix alone. */
 private val BROAD_WORKSPACE_ROOTS = setOf("/", "/workspace", "/root")
 
 private fun normalizedWorkspacePath(path: String?): String? = path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
 
-/** "global" (and blank) IDs mark project-less sessions, not a project worth grouping by. */
-private fun String?.validProjectId(): String? = this?.takeIf { it.isNotBlank() && it != "global" }
+/** GLOBAL_PROJECT_ID (and blank) IDs mark project-less sessions, not a project worth grouping by. */
+private fun String?.validProjectId(): String? = this?.takeIf { it.isNotBlank() && it != GLOBAL_PROJECT_ID }
 
 // Without a matching project (the project list failed to load), a `.worktree/<branch>`
 // leaf still folds back to the repository root it was cut from.
@@ -73,7 +76,7 @@ private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
     // would otherwise swallow every project beneath it.
     private val projectRoots =
         projects
-            .filterNot { it.id == "global" }
+            .filterNot { it.id == GLOBAL_PROJECT_ID }
             .mapNotNull { project ->
                 normalizedWorkspacePath(project.worktree)?.let { it to project }
             }
@@ -84,7 +87,7 @@ private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
     // for this project by ID, unlike the prefix match above.
     private val projectsById =
         projects
-            .filterNot { it.id == "global" }
+            .filterNot { it.id == GLOBAL_PROJECT_ID }
             .filter { normalizedWorkspacePath(it.worktree) != null }
             .associateBy { it.id }
 

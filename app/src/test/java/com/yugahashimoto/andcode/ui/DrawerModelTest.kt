@@ -167,15 +167,15 @@ class DrawerModelTest {
             listOf(
                 session(
                     "misplaced",
-                    "Plain title",
+                    "Mundane title",
                     "/tmp/opencode/worktree/2741ca/x",
-                    projectId = "p1",
-                    projectPath = "/workspace/and-code",
-                    projectName = "and-code",
+                    projectId = PROJECT_ONE,
+                    projectPath = AND_CODE,
+                    projectName = AND_CODE_NAME,
                 ),
             )
 
-        assertEquals(listOf("misplaced"), filterDrawerSessions(sessions, "and-code").map { it.id })
+        assertEquals(listOf("misplaced"), filterDrawerSessions(sessions, AND_CODE_NAME).map { it.id })
     }
 
     @Test
@@ -436,58 +436,58 @@ class DrawerModelTest {
                 session(
                     "leaf",
                     "Leaf",
-                    "/workspace/and-code/.worktree/fix/x",
-                    projectId = "p1",
-                    projectPath = "/workspace/and-code",
-                    projectName = "and-code",
+                    AND_CODE_LEAF,
+                    projectId = PROJECT_ONE,
+                    projectPath = AND_CODE,
+                    projectName = AND_CODE_NAME,
                 ),
                 session(
                     "sibling",
                     "Sibling",
                     "/workspace/and-code-fix-x",
-                    projectId = "p1",
-                    projectPath = "/workspace/and-code",
-                    projectName = "and-code",
+                    projectId = PROJECT_ONE,
+                    projectPath = AND_CODE,
+                    projectName = AND_CODE_NAME,
                 ),
                 // A runtime without a project ID, started in the same folder, joins the group.
-                session("main", "Main", "/workspace/and-code"),
+                session("main", "Main", AND_CODE),
             )
 
         val groups = groupedByProject(chats)
 
-        assertEquals(listOf("/workspace/and-code"), groups.map { it.first })
+        assertEquals(listOf(AND_CODE), groups.map { it.first })
         assertEquals(listOf("leaf", "sibling", "main"), groups.single().second.map { it.id })
-        assertEquals("and-code", groups.single().second.first().projectLabel("project"))
+        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel("project"))
     }
 
     @Test
     fun `chats of one project group together even without a known project folder`() {
         val chats =
             listOf(
-                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x", projectId = "p1"),
-                session("misplaced", "Misplaced", "/tmp/opencode/worktree/2741ca/x", projectId = "p1"),
-                session("other", "Other", "/workspace/other", projectId = "p2"),
+                session("leaf", "Leaf", AND_CODE_LEAF, projectId = PROJECT_ONE),
+                session("misplaced", "Misplaced", "/tmp/opencode/worktree/2741ca/x", projectId = PROJECT_ONE),
+                session("other", "Other", OTHER, projectId = "p2"),
             )
 
         val groups = groupedByProject(chats)
 
         assertEquals(2, groups.size)
         assertEquals(listOf("leaf", "misplaced"), groups.first().second.map { it.id })
-        assertEquals("and-code", groups.first().second.first().projectLabel("project"))
+        assertEquals(AND_CODE_NAME, groups.first().second.first().projectLabel("project"))
     }
 
     @Test
     fun `a worktree leaf without a project groups with its repository root`() {
         val chats =
             listOf(
-                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x"),
-                session("main", "Main", "/workspace/and-code"),
+                session("leaf", "Leaf", AND_CODE_LEAF),
+                session("main", "Main", AND_CODE),
             )
 
         val groups = groupedByProject(chats)
 
-        assertEquals(listOf("/workspace/and-code"), groups.map { it.first })
-        assertEquals("and-code", groups.single().second.first().projectLabel("project"))
+        assertEquals(listOf(AND_CODE), groups.map { it.first })
+        assertEquals(AND_CODE_NAME, groups.single().second.first().projectLabel("project"))
     }
 
     @Test
@@ -496,8 +496,8 @@ class DrawerModelTest {
             drawerRecentSessions(
                 allSessions =
                     listOf(
-                        ref("leaf", projectId = "p1", directory = "/workspace/and-code/.worktree/fix/x"),
-                        ref("main", projectId = "p1", directory = "/workspace/and-code"),
+                        ref("leaf", projectId = PROJECT_ONE, directory = AND_CODE_LEAF),
+                        ref("main", projectId = PROJECT_ONE, directory = AND_CODE),
                     ),
                 activeSessionIds = emptySet(),
                 completedSessionIds = emptySet(),
@@ -506,19 +506,19 @@ class DrawerModelTest {
                 projectWorkspaces =
                     listOf(
                         WorkspaceRef(
-                            id = "/workspace/and-code",
-                            name = "and-code",
-                            path = "/workspace/and-code",
-                            projectId = "p1",
+                            id = AND_CODE,
+                            name = AND_CODE_NAME,
+                            path = AND_CODE,
+                            projectId = PROJECT_ONE,
                         ),
                     ),
                 timeLabel = { it.toString() },
             )
 
         val leaf = built.first { it.id == "leaf" }
-        assertEquals("p1", leaf.projectId)
-        assertEquals("/workspace/and-code", leaf.projectPath)
-        assertEquals("and-code", leaf.projectName)
+        assertEquals(PROJECT_ONE, leaf.projectId)
+        assertEquals(AND_CODE, leaf.projectPath)
+        assertEquals(AND_CODE_NAME, leaf.projectName)
         assertEquals(listOf("leaf", "main"), groupedByProject(built).single().second.map { it.id })
     }
 
@@ -526,16 +526,16 @@ class DrawerModelTest {
     fun `global project chats group by folder like chats without a project`() {
         val chats =
             listOf(
-                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x", projectId = "global"),
-                session("main", "Main", "/workspace/and-code", projectId = "global"),
-                session("other", "Other", "/workspace/other", projectId = "global"),
+                session("leaf", "Leaf", AND_CODE_LEAF, projectId = GLOBAL),
+                session("main", "Main", AND_CODE, projectId = GLOBAL),
+                session("other", "Other", OTHER, projectId = GLOBAL),
                 session("blank", "Blank", "/workspace/blank", projectId = ""),
             )
 
         val groups = groupedByProject(chats)
 
         assertEquals(
-            listOf("/workspace/and-code", "/workspace/other", "/workspace/blank"),
+            listOf(AND_CODE, OTHER, "/workspace/blank"),
             groups.map { it.first },
         )
         assertEquals(listOf("leaf", "main"), groups.first().second.map { it.id })
@@ -545,7 +545,7 @@ class DrawerModelTest {
     fun `builder treats the global project sentinel as no project`() {
         val built =
             drawerRecentSessions(
-                allSessions = listOf(ref("plain", projectId = "global")),
+                allSessions = listOf(ref("plain", projectId = GLOBAL)),
                 activeSessionIds = emptySet(),
                 completedSessionIds = emptySet(),
                 pinnedSessionIds = emptySet(),
@@ -556,7 +556,7 @@ class DrawerModelTest {
                             id = "/workspace/elsewhere",
                             name = "Elsewhere",
                             path = "/workspace/elsewhere",
-                            projectId = "global",
+                            projectId = GLOBAL,
                         ),
                     ),
                 timeLabel = { it.toString() },
@@ -571,16 +571,16 @@ class DrawerModelTest {
     fun `group label prefers a resolved project name anywhere in the group`() {
         val chats =
             listOf(
-                session("plain", "Plain", "/workspace/and-code"),
+                session("plain", "Plain", AND_CODE),
                 session(
                     "resolved",
                     "Resolved",
                     "/workspace/and-code-fix-x",
-                    projectId = "p1",
-                    projectPath = "/workspace/and-code",
+                    projectId = PROJECT_ONE,
+                    projectPath = AND_CODE,
                     projectName = "AndCode",
                 ),
-                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x"),
+                session("leaf", "Leaf", AND_CODE_LEAF),
             )
 
         assertEquals("AndCode", projectGroupLabel(chats, "project"))
@@ -633,4 +633,13 @@ class DrawerModelTest {
                 time = OpenCodeTime(created = updated, updated = updated),
             ),
     )
+
+    private companion object {
+        const val AND_CODE = "/workspace/and-code"
+        const val AND_CODE_LEAF = "/workspace/and-code/.worktree/fix/x"
+        const val AND_CODE_NAME = "and-code"
+        const val GLOBAL = "global"
+        const val OTHER = "/workspace/other"
+        const val PROJECT_ONE = "p1"
+    }
 }

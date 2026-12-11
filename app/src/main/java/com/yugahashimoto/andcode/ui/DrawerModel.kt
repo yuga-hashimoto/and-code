@@ -56,6 +56,11 @@ data class DrawerAgent(
  */
 private fun String?.normalizedProjectId(): String? = this?.takeIf { it.isNotBlank() && it != "global" }
 
+/** Mount points that are not a project folder a chat can belong to. */
+private val NON_PROJECT_PATHS = setOf("/", "/root", "/workspace")
+
+private fun String?.usableProjectPath(): String? = this?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() && it !in NON_PROJECT_PATHS }
+
 /**
  * Turns the catalog into drawer rows. Top-level chats only, and pinned ones are kept regardless of
  * the cap so pinning one never has to push another chat out to stay visible. Catalog order is
@@ -158,15 +163,7 @@ internal fun filterDrawerProjects(
  */
 internal fun DrawerRecentSession.projectKey(): String {
     val resolvedProjectId = projectId.normalizedProjectId()
-    val resolvedPath =
-        if (resolvedProjectId == null) {
-            null
-        } else {
-            projectPath
-                ?.trim()
-                ?.trimEnd('/')
-                ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
-        }
+    val resolvedPath = if (resolvedProjectId == null) null else projectPath.usableProjectPath()
     return when {
         resolvedPath != null -> resolvedPath
         resolvedProjectId != null -> "project:${runtimeId.orEmpty()}:$resolvedProjectId"
@@ -180,11 +177,7 @@ internal fun DrawerRecentSession.projectKey(): String {
  * is also where chats of runtimes without a project ID (Claude/Codex) are started.
  */
 internal fun projectKeyOf(directory: String?): String {
-    val usable =
-        directory
-            ?.trimEnd('/')
-            ?.takeIf { it.isNotBlank() && it != "/root" && it != "/workspace" }
-            .orEmpty()
+    val usable = directory.usableProjectPath().orEmpty()
     val marker = "/.worktree/"
     val index = usable.indexOf(marker)
     return if (index > 0) usable.substring(0, index) else usable
@@ -197,11 +190,7 @@ internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String {
     if (named != null) return named
     val keyPath =
         if (hasProject) {
-            projectPath
-                ?.trim()
-                ?.trimEnd('/')
-                ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
-                ?: projectKeyOf(directory)
+            projectPath.usableProjectPath() ?: projectKeyOf(directory)
         } else {
             projectKeyOf(directory)
         }
