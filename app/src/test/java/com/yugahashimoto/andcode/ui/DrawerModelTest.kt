@@ -166,7 +166,7 @@ class DrawerModelTest {
         val sessions =
             listOf(
                 session(
-                    "misplaced",
+                    MISPLACED_ID,
                     "Mundane title",
                     MISPLACED_PATH,
                     projectId = PROJECT_ONE,
@@ -175,7 +175,7 @@ class DrawerModelTest {
                 ),
             )
 
-        assertEquals(listOf("misplaced"), filterDrawerSessions(sessions, AND_CODE_NAME).map { it.id })
+        assertEquals(listOf(MISPLACED_ID), filterDrawerSessions(sessions, AND_CODE_NAME).map { it.id })
     }
 
     @Test
@@ -465,14 +465,14 @@ class DrawerModelTest {
         val chats =
             listOf(
                 session("leaf", "Leaf", AND_CODE_LEAF, projectId = PROJECT_ONE),
-                session("misplaced", "Misplaced", MISPLACED_PATH, projectId = PROJECT_ONE),
+                session(MISPLACED_ID, "Misplaced", MISPLACED_PATH, projectId = PROJECT_ONE),
                 session("second-project", "Second project", OTHER, projectId = "p2"),
             )
 
         val groups = groupedByProject(chats)
 
         assertEquals(2, groups.size)
-        assertEquals(listOf("leaf", "misplaced"), groups.first().second.map { it.id })
+        assertEquals(listOf("leaf", MISPLACED_ID), groups.first().second.map { it.id })
         assertEquals(AND_CODE_NAME, groups.first().second.first().projectLabel(DEFAULT_LABEL))
     }
 
@@ -640,6 +640,7 @@ class DrawerModelTest {
         const val AND_CODE_NAME = "and-code"
         const val DEFAULT_LABEL = "project"
         const val GLOBAL = "global"
+        const val MISPLACED_ID = "misplaced"
         const val MISPLACED_PATH = "/tmp/opencode/worktree/2741ca/x"
         const val OTHER = "/workspace/other"
         const val PROJECT_ONE = "p1"
