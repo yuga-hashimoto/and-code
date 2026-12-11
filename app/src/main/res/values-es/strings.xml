@@ -1292,6 +1292,7 @@
     <string name="adb_discovery_failed">No se pudo iniciar la búsqueda</string>
     <string name="adb_discovery_start_failed">No se pudo iniciar la búsqueda (código %1$d)</string>
     <string name="adb_pair_failed">No se pudo emparejar</string>
+    <string name="adb_pair_code_expired_hint">Probablemente el código de vinculación caducó: Android lo cierra en cuanto se cierra el diálogo de vinculación de Ajustes. Usa la pantalla dividida o una ventana emergente para que el diálogo de Ajustes siga abierto e introduce el nuevo código.</string>
     <string name="adb_connect_failed">No se pudo conectar</string>
     <string name="diagnostics_tool_available">Disponible</string>
     <string name="diagnostics_tool_exit_code">Código de salida %1$d</string>

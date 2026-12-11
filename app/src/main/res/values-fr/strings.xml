@@ -1292,6 +1292,7 @@
     <string name="adb_discovery_failed">Impossible de démarrer la découverte</string>
     <string name="adb_discovery_start_failed">Impossible de démarrer la découverte (code %1$d)</string>
     <string name="adb_pair_failed">Échec de l’association</string>
+    <string name="adb_pair_code_expired_hint">Le code d’association a probablement expiré : Android le ferme dès que la boîte de dialogue d’association des Paramètres se ferme. Utilisez l’écran partagé ou une fenêtre contextuelle pour la garder ouverte, puis saisissez le nouveau code.</string>
     <string name="adb_connect_failed">Échec de la connexion</string>
     <string name="diagnostics_tool_available">Disponible</string>
     <string name="diagnostics_tool_exit_code">Code de sortie %1$d</string>

@@ -338,6 +338,68 @@ class AdbConnectionManagerTest {
         private const val LAN_PAIR_COMMAND = "echo '$PAIRING_CODE' | adb pair $PAIRING_HOST:$PAIRING_PORT"
         private const val LOOPBACK_PAIR_COMMAND = "echo '$PAIRING_CODE' | adb pair localhost:$PAIRING_PORT"
     }
+
+    @Test
+    fun `discovery leaves a pair in progress and a pairing error in place`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager = manager(runner)
+
+            manager.publishDiscovered(40097, "adb-test")
+            assertEquals(AdbConnectionState.Discovered(40097, "adb-test"), manager.state.value)
+
+            // A port found while the pair command runs must not hide that pairing is in progress.
+            var stateDuringPair: AdbConnectionState? = null
+            runner.onCommand = { command ->
+                if (command.contains("adb pair")) {
+                    manager.publishDiscovered(40098, "adb-test")
+                    stateDuringPair = manager.state.value
+                }
+            }
+            runner.pairOk = false
+            manager.pair(PAIRING_PORT, PAIRING_CODE)
+            assertEquals(AdbConnectionState.Pairing(PAIRING_PORT), stateDuringPair)
+
+            // The failed pair's error stays, and gains the port so the card can still offer Connect.
+            val error = manager.state.value as AdbConnectionState.Error
+            assertEquals("error: protocol fault (couldn't read status message): Success", error.message)
+            manager.publishDiscovered(40099, "adb-test")
+            assertEquals(error.copy(retryPort = 40099), manager.state.value)
+        }
+
+    @Test
+    fun `a successful pair connects to the discovered port`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager = manager(runner)
+            manager.publishDiscovered(40097, "adb-test")
+
+            val result = manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(result.isSuccess)
+            assertEquals(AdbConnectionState.Connected(40097), manager.state.value)
+            assertTrue(runner.commands.last().contains("adb connect localhost:40097"))
+        }
+
+    @Test
+    fun `a successful pair with no port seen yet leaves Pairing`() =
+        runTest {
+            val manager = manager(FakeShellRunner())
+
+            val result = manager.pair(PAIRING_PORT, PAIRING_CODE)
+
+            assertTrue(result.isSuccess)
+            assertEquals(AdbConnectionState.Disconnected, manager.state.value)
+        }
+
+    private fun manager(runner: FakeShellRunner) =
+        AdbConnectionManager(
+            runner,
+            InMemoryAdbConnectionStore(),
+            nsdManagerProvider = { null },
+            localAddressProvider = { PAIRING_HOST },
+            runtimeWork = RuntimeWorkTracker(),
+        )
 }
 
 private class FakeShellRunner : AdbShellRunner {
@@ -349,11 +411,17 @@ private class FakeShellRunner : AdbShellRunner {
     @Volatile
     var connectOk: Boolean = true
 
+    @Volatile
+    var pairOk: Boolean = true
+
+    var onCommand: ((String) -> Unit)? = null
+
     override fun runShell(
         command: String,
         timeoutSeconds: Long,
     ): LocalRuntimeCommandResult {
         commands.add(command)
+        onCommand?.invoke(command)
         return when {
             command.contains("get-state") ->
                 if (deviceConnected) {
@@ -368,7 +436,16 @@ private class FakeShellRunner : AdbShellRunner {
                     LocalRuntimeCommandResult(1, "failed to connect")
                 }
             command.contains("adb disconnect") -> LocalRuntimeCommandResult(0, "disconnected")
-            command.contains("adb pair") -> LocalRuntimeCommandResult(0, "Successfully paired")
+            command.contains("adb pair") ->
+                if (pairOk) {
+                    LocalRuntimeCommandResult(0, "Successfully paired")
+                } else {
+                    LocalRuntimeCommandResult(
+                        1,
+                        "Enter pairing code: * daemon not running; starting now at tcp:5037\n" +
+                            "* daemon started successfully\nerror: protocol fault (couldn't read status message): Success\n",
+                    )
+                }
             else -> LocalRuntimeCommandResult(0, "")
         }
     }

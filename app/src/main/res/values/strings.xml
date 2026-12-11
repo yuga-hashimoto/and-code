@@ -1142,6 +1142,7 @@
     <string name="adb_discovery_failed">Could not start discovery</string>
     <string name="adb_discovery_start_failed">Could not start discovery (code %1$d)</string>
     <string name="adb_pair_failed">Pairing failed</string>
+    <string name="adb_pair_code_expired_hint">The pairing code has probably expired: Android closes it as soon as the Settings pairing dialog closes. Use split screen or a pop-up window so the Settings dialog stays open, then enter the new code.</string>
     <string name="adb_connect_failed">Connection failed</string>
     <string name="diagnostics_tool_available">Available</string>
     <string name="diagnostics_tool_exit_code">Exit code %1$d</string>

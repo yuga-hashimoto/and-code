@@ -206,7 +206,7 @@ class LocalRuntimeManagementViewModelTest {
         }
 
     @Test
-    fun `adb pair dialog opens and triggers discovery`() =
+    fun `adb discovery starts with the screen and again when the pair dialog opens`() =
         runTest(dispatcher) {
             val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
             var discoveryCalls = 0
@@ -217,10 +217,13 @@ class LocalRuntimeManagementViewModelTest {
                 )
             advanceUntilIdle()
 
+            // A paired device should be found without opening the pair dialog first (#606).
+            assertEquals(1, discoveryCalls)
+
             viewModel.showAdbPairDialog()
 
             assertTrue(viewModel.state.value.showAdbPairDialog)
-            assertEquals(1, discoveryCalls)
+            assertEquals(2, discoveryCalls)
 
             viewModel.dismissAdbPairDialog()
             assertFalse(viewModel.state.value.showAdbPairDialog)
@@ -256,11 +259,46 @@ class LocalRuntimeManagementViewModelTest {
                 )
             advanceUntilIdle()
 
+            viewModel.showAdbPairDialog()
             viewModel.adbPair(37123, "123456")
             advanceUntilIdle()
 
-            assertEquals("pair failed", viewModel.state.value.error)
+            // Shown in the dialog the user is looking at, not behind it.
+            assertEquals("pair failed", viewModel.state.value.adbPairError)
+            assertTrue(viewModel.state.value.showAdbPairDialog)
+            assertEquals(null, viewModel.state.value.error)
             assertFalse(viewModel.state.value.isAdbPairing)
+
+            viewModel.dismissAdbPairDialog()
+            assertEquals(null, viewModel.state.value.adbPairError)
+        }
+
+    @Test
+    fun `adb pair protocol fault explains that the code expired`() =
+        runTest(dispatcher) {
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
+            val viewModel =
+                viewModel(
+                    runtimeState = runtimeState,
+                    adbPairAction = { _, _ ->
+                        Result.failure(
+                            RuntimeException(
+                                "Enter pairing code: * daemon not running; starting now at tcp:5037\n" +
+                                    "* daemon started successfully\n" +
+                                    "error: protocol fault (couldn't read status message): Success\n",
+                            ),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+
+            viewModel.adbPair(37123, "123456")
+            advanceUntilIdle()
+
+            val message = viewModel.state.value.adbPairError.orEmpty()
+            // adb's prompt echo and daemon lines are dropped.
+            assertTrue(message, message.startsWith("error: protocol fault (couldn't read status message): Success\n\n"))
+            assertTrue(message.endsWith("string/${R.string.adb_pair_code_expired_hint}"))
         }
 
     @Test

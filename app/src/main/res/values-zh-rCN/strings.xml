@@ -1274,6 +1274,7 @@
     <string name="adb_discovery_failed">无法开始发现设备</string>
     <string name="adb_discovery_start_failed">无法开始发现设备（代码 %1$d）</string>
     <string name="adb_pair_failed">配对失败</string>
+    <string name="adb_pair_code_expired_hint">配对码可能已过期：设置中的配对对话框一关闭，Android 就会使其失效。请使用分屏或弹出窗口让设置对话框保持打开，然后输入新的配对码。</string>
     <string name="adb_connect_failed">连接失败</string>
     <string name="diagnostics_tool_available">可用</string>
     <string name="diagnostics_tool_exit_code">退出代码 %1$d</string>
