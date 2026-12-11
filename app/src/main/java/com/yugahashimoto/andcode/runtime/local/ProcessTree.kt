@@ -62,9 +62,7 @@ internal fun killOrphanedMcpServers(
  * (`node linejs mcp`). Children of a matched process (the Python under a `uvx` wrapper) have a
  * living parent and are collected by the caller's tree walk, not here.
  */
-internal fun findOrphanedMcpServerPids(
-    procRoot: File = File("/proc"),
-): List<Long> =
+internal fun findOrphanedMcpServerPids(procRoot: File = File("/proc")): List<Long> =
     procRoot.listFiles()
         .orEmpty()
         .asSequence()
@@ -89,25 +87,32 @@ internal fun findOrphanedMcpServerPids(
         .toList()
 
 internal fun looksLikeMcpServerCommand(arguments: List<String>): Boolean {
-    // Only the launch positions count: the program itself or, behind an interpreter or package
-    // runner, the script, module or package it starts, plus a subcommand right after that. A
-    // detached job of the user's whose other arguments happen to mention MCP (a `-mcp.json`
-    // config, a `my-mcp-project/` folder in a path) is not an MCP server and must survive.
-    var index = 0
-    if (arguments.firstOrNull()?.let { MCP_LAUNCHER.matches(it.substringAfterLast('/')) } == true) {
-        index = 1
-        while (index < arguments.size) {
-            val argument = arguments[index]
-            when {
-                argument == "-m" -> return arguments.getOrNull(index + 1)?.contains("_mcp") == true
-                argument.startsWith("-") || argument in LAUNCHER_SUBCOMMANDS -> index++
-                else -> break
+    // Only the launch positions count: the program itself, the script or module an interpreter
+    // runs, the package a runner fetches, and a subcommand right after the entry. A detached job
+    // of the user's whose other arguments happen to mention MCP (a `-mcp.json` config, a
+    // `my-mcp-project/` folder in a path) is not an MCP server and must survive.
+    val program = arguments.firstOrNull()?.substringAfterLast('/') ?: return false
+    val rest = arguments.drop(1)
+    return when {
+        PACKAGE_RUNNER.matches(program) ->
+            // `uv tool uvx --python 3.13 <package>`: option values sit between the runner and the
+            // package, so any positional that names an `-mcp` package counts.
+            rest.any { !it.startsWith("-") && it !in RUNNER_SUBCOMMANDS && it.isMcpEntry() }
+        INTERPRETER.matches(program) -> {
+            val moduleFlag = rest.indexOf("-m")
+            val entryIndex = rest.indexOfFirst { !it.startsWith("-") }
+            if (moduleFlag >= 0 && (entryIndex < 0 || moduleFlag < entryIndex)) {
+                rest.getOrNull(moduleFlag + 1)?.contains("_mcp") == true
+            } else {
+                entryIndex >= 0 && (rest[entryIndex].isMcpEntry() || rest.getOrNull(entryIndex + 1) == "mcp")
             }
         }
+        else -> program.contains("-mcp") || rest.firstOrNull() == "mcp"
     }
-    val entry = arguments.getOrNull(index) ?: return false
-    return entry.trimEnd('/').substringAfterLast('/').contains("-mcp") || arguments.getOrNull(index + 1) == "mcp"
 }
 
-private val MCP_LAUNCHER = Regex("python[0-9.]*|node|nodejs|bun|deno|uv|uvx|npx|pipx")
-private val LAUNCHER_SUBCOMMANDS = setOf("tool", "run", "uvx", "exec", "x")
+private fun String.isMcpEntry(): Boolean = trimEnd('/').substringAfterLast('/').contains("-mcp")
+
+private val INTERPRETER = Regex("python[0-9.]*|node|nodejs|bun|deno")
+private val PACKAGE_RUNNER = Regex("uv|uvx|npx|pipx")
+private val RUNNER_SUBCOMMANDS = setOf("tool", "run", "uvx", "exec", "x")
