@@ -862,10 +862,6 @@ class LocalRuntimeServiceController(private val context: Context) {
         tryStart()
     }
 
-    fun stop() {
-        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_STOP)
-    }
-
     fun restart() {
         LocalRuntimeService.send(context, LocalRuntimeService.ACTION_RESTART)
     }
