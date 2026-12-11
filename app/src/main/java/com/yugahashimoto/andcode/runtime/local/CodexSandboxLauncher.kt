@@ -15,6 +15,9 @@ import java.io.File
 object CodexSandboxLauncher {
     const val CODEX_BINARY = "/usr/local/bin/codex"
 
+    // Default mode needs this feature to expose the native question tool.
+    val appServerArguments = listOf("-c", "features.default_mode_request_user_input=true", "app-server")
+
     fun command(
         runtime: LocalRuntimeInstaller.InstalledRuntime,
         workspaceHostDir: String,
