@@ -722,7 +722,7 @@ class CodexRuntime(
 
             val stderrLog = File(runtimeDirectory, "logs/codex-stderr.log").also { it.parentFile?.mkdirs() }
             val process =
-                buildCodexProcess(runtime, listOf("app-server"))
+                buildCodexProcess(runtime, CodexSandboxLauncher.appServerArguments)
                     .redirectError(ProcessBuilder.Redirect.appendTo(stderrLog))
                     .start()
 
