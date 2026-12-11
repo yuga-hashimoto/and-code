@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.util.SparseArray
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayWindowReader
@@ -26,8 +27,15 @@ import java.util.concurrent.atomic.AtomicReference
  * Android system settings.
  */
 class AndCodeAccessibilityService : AccessibilityService() {
-    /** Reads the windows of one display; see [AgentDisplayWindowReader]. */
-    val displayWindows = AgentDisplayWindowReader { windowsOnAllDisplays }
+    /**
+     * Reads the windows of one display; see [AgentDisplayWindowReader]. Below API 30 there is no
+     * per-display window list, and the routing never sends a call to the agent display there, so
+     * an empty list is enough.
+     */
+    val displayWindows =
+        AgentDisplayWindowReader {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) windowsOnAllDisplays else SparseArray()
+        }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
