@@ -222,6 +222,29 @@ class RuntimeCatalogRepositoryTest {
             assertEquals(listOf("opencode"), repository.state.value.providers.connected)
         }
 
+    @Test
+    fun `a runtime whose session read fails keeps its chats in the drawer`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = FakeTarget("local-android", RuntimeType.LOCAL)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = "mac"),
+                    localTarget = local,
+                    remoteFactory = { FakeTarget("mac") },
+                )
+            val repository = RuntimeCatalogRepository(registry, TestScope(dispatcher))
+            advanceUntilIdle()
+            val before = repository.allSessions.value.map { it.runtimeId }.sorted()
+            assertTrue("local-android" in before)
+
+            local.sessionsError = IllegalStateException("server stopped")
+            repository.refreshAllSessions()
+            advanceUntilIdle()
+
+            assertEquals(before, repository.allSessions.value.map { it.runtimeId }.sorted())
+        }
+
     private fun profile(id: String) =
         ConnectionProfile(
             id = id,
@@ -682,8 +705,11 @@ class RuntimeCatalogRepositoryTest {
 
         override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, version)
 
+        /** Thrown by [listSessions] while set, like a local server that is stopped or still starting. */
+        var sessionsError: Throwable? = null
+
         override suspend fun listSessions(directory: String?): List<OpenCodeSession> =
-            listOf(
+            sessionsError?.let { throw it } ?: listOf(
                 OpenCodeSession(id = "s1", title = "Test", directory = "/workspace/app", time = OpenCodeTime(created = 1)),
             )
 
