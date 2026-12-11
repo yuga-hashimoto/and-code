@@ -163,8 +163,9 @@ class RuntimeCatalogRepository(
     /** Puts [target]'s freshly read chats in the drawer's list, for a runtime that has just connected. */
     private fun publishSessionsOf(
         target: RuntimeTarget,
-        sessions: List<OpenCodeSession>,
+        read: Result<List<OpenCodeSession>>,
     ) {
+        val sessions = read.getOrNull() ?: return
         if (registry.targets.value.none { it.id == target.id }) return
         mutableAllSessions.update { current ->
             (current.filterNot { it.runtimeId == target.id } + sessions.map { RuntimeSessionRef(target.id, target.agent, it) })
@@ -290,7 +291,7 @@ class RuntimeCatalogRepository(
                     )
                 }
 
-            catalog.sessions.getOrNull()?.let { publishSessionsOf(target, it) }
+            publishSessionsOf(target, catalog.sessions)
             if (registry.selected.value?.id != target.id) return
             // Only this runtime's own providers are ever kept: [previousProviders] is taken from the
             // state only while it still belongs to [target], so a switch can never leave one
