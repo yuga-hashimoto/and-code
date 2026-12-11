@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
@@ -114,7 +115,7 @@ class AntigravityRuntime(
     private val adapter = AntigravityTranscriptAdapter(json)
     private val authCoordinator = AntigravityAuthCoordinator(runtimeDirectory, installedRuntimeProvider, githubToken)
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val acpBridge = AntigravityAcpBridge(::launchAcpTransport, events::tryEmit)
+    private val acpBridge = AntigravityAcpBridge(::launchAcpTransport, events::tryEmit, BuildConfig.VERSION_NAME)
     private val mutableRateLimits = MutableStateFlow<SubscriptionRateLimit?>(null)
     val rateLimits: StateFlow<SubscriptionRateLimit?> = mutableRateLimits.asStateFlow()
 
@@ -682,16 +683,20 @@ class AntigravityRuntime(
     ): T {
         val created = Mutex()
         val lock = sessionLocks.putIfAbsent(sessionId, created) ?: created
+        // The timeout can fire just after lock() succeeds, in which case withTimeoutOrNull still
+        // returns null; the owner token lets that case be told apart, so a lock taken at the last
+        // moment is used (and released) instead of being held by nobody forever.
+        val owner = Any()
         val acquired =
             withTimeoutOrNull(TimeUnit.MINUTES.toMillis(SESSION_LOCK_WAIT_MINUTES)) {
-                lock.lock()
+                lock.lock(owner)
                 true
-            } ?: false
+            } ?: lock.holdsLock(owner)
         if (!acquired) error("Antigravity is busy with this chat")
         try {
             return block()
         } finally {
-            lock.unlock()
+            lock.unlock(owner)
         }
     }
 

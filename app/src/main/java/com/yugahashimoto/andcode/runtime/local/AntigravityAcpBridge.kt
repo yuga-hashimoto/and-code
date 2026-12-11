@@ -125,10 +125,11 @@ internal class AntigravityAcpBridge(
         response: PermissionResponse,
         remember: Boolean,
     ): Boolean {
-        val pending = pendingPermissions.remove(permissionId) ?: return false
+        // Kept until the reply is written, so a failed write can be retried from the same card.
+        val pending = pendingPermissions[permissionId] ?: return false
         val optionId = AcpElicitationMapper.selectPermissionOptionId(pending.options, response, remember)
         val sent = runCatching { pending.client.respondPermission(pending.requestId, optionId) }.isSuccess
-        if (sent) {
+        if (sent && pendingPermissions.remove(permissionId, pending)) {
             onEvent(OpenCodeEvent.PermissionReplied(pending.appSessionId, permissionId))
         }
         return sent
@@ -138,14 +139,18 @@ internal class AntigravityAcpBridge(
         requestId: String,
         answers: List<List<String>>,
     ): Boolean {
-        val pending = pendingQuestions.remove(requestId) ?: return false
+        val pending = pendingQuestions[requestId] ?: return false
         val content = AcpElicitationMapper.buildResponseContent(pending.fields, answers)
-        return runCatching { pending.client.respondElicitation(pending.requestId, "accept", content) }.isSuccess
+        val sent = runCatching { pending.client.respondElicitation(pending.requestId, "accept", content) }.isSuccess
+        if (sent) pendingQuestions.remove(requestId, pending)
+        return sent
     }
 
     suspend fun rejectQuestion(requestId: String): Boolean {
-        val pending = pendingQuestions.remove(requestId) ?: return false
-        return runCatching { pending.client.respondElicitation(pending.requestId, "cancel") }.isSuccess
+        val pending = pendingQuestions[requestId] ?: return false
+        val sent = runCatching { pending.client.respondElicitation(pending.requestId, "cancel") }.isSuccess
+        if (sent) pendingQuestions.remove(requestId, pending)
+        return sent
     }
 
     fun forgetSession(appSessionId: String) {
@@ -427,7 +432,7 @@ internal class AntigravityAcpBridge(
     }
 
     private companion object {
-        const val DEFAULT_CLIENT_VERSION = "1.2.47"
+        const val DEFAULT_CLIENT_VERSION = "dev"
         const val CONFIG_MODE = "mode"
         const val CONFIG_MODEL = "model"
         const val CONFIG_THOUGHT_LEVEL = "thought_level"
