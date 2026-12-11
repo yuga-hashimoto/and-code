@@ -281,6 +281,15 @@
 
     <string name="todo_timeline_progress">%1$d sur %2$d Todo terminé</string>
     <string name="todo_bar_dismiss">Fermer la liste Todo</string>
+    <string name="floating_todo_overlay_row">Superposition flottante des tâches</string>
+    <string name="floating_todo_overlay_row_description">Garde la liste des tâches de l\'agent visible sous forme de carte flottante au-dessus des autres applications pendant l\'exécution d\'un chat, afin que la progression reste à l\'écran lorsque l\'agent change d\'application. Nécessite l\'autorisation d\'affichage par-dessus les autres applications.</string>
+    <string name="floating_todo_overlay_rationale_title">Autoriser l\'affichage par-dessus les autres applications ?</string>
+    <string name="floating_todo_overlay_rationale_body">La superposition flottante des tâches reste visible au-dessus des autres applications pendant l\'exécution d\'un chat, vous pouvez ainsi suivre la liste des tâches de l\'agent sans rester dans AndCode. AndCode dessine uniquement la carte et ne collecte rien tant qu\'elle est affichée. Android vous demandera d\'accorder cette autorisation dans les paramètres système.</string>
+    <string name="floating_todo_overlay_rationale_action">Ouvrir les paramètres d\'autorisation</string>
+    <string name="floating_todo_overlay_permission_row">Affichage par-dessus les autres applications</string>
+    <string name="floating_todo_overlay_permission_not_granted">Non accordée</string>
+    <string name="floating_todo_overlay_expand">Développer la liste des tâches</string>
+    <string name="floating_todo_overlay_collapse">Réduire la liste des tâches</string>
 
     <string name="tab_files">Fichiers</string>
     <string name="tab_search">Rechercher</string>

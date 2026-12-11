@@ -265,6 +265,15 @@
 
     <string name="todo_timeline_progress">%2$d 個中 %1$d 個の Todo が完了</string>
     <string name="todo_bar_dismiss">Todo リストを閉じる</string>
+    <string name="floating_todo_overlay_row">フローティング Todo オーバーレイ</string>
+    <string name="floating_todo_overlay_row_description">チャットの実行中、エージェントのタスク一覧を他のアプリの上にフローティングカードとして表示し続けます。エージェントがアプリを切り替えても進捗が画面に残ります。他のアプリの上に表示する権限が必要です。</string>
+    <string name="floating_todo_overlay_rationale_title">他のアプリの上に表示を許可しますか？</string>
+    <string name="floating_todo_overlay_rationale_body">フローティング Todo オーバーレイは、チャットの実行中に他のアプリの上に表示され続けます。そのため、AndCode に留まらなくてもエージェントのタスク一覧を確認できます。AndCode が描画するのはカードのみで、表示中に情報を収集することはありません。この権限は Android のシステム設定で許可してください。</string>
+    <string name="floating_todo_overlay_rationale_action">権限の設定を開く</string>
+    <string name="floating_todo_overlay_permission_row">他のアプリの上に表示</string>
+    <string name="floating_todo_overlay_permission_not_granted">未許可</string>
+    <string name="floating_todo_overlay_expand">Todo 一覧を展開</string>
+    <string name="floating_todo_overlay_collapse">Todo 一覧を折りたたむ</string>
 
     <string name="tab_files">ファイル</string>
     <string name="tab_search">検索</string>

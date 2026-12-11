@@ -265,6 +265,15 @@
 
     <string name="todo_timeline_progress">%2$d 个中 %1$d 个 Todo 已完成</string>
     <string name="todo_bar_dismiss">关闭 Todo 列表</string>
+    <string name="floating_todo_overlay_row">悬浮待办事项</string>
+    <string name="floating_todo_overlay_row_description">在聊天运行期间，将智能体的任务列表以悬浮卡片形式显示在其他应用上方，这样当智能体切换应用时，进度仍会保留在屏幕上。需要“在其他应用上方显示”权限。</string>
+    <string name="floating_todo_overlay_rationale_title">允许在其他应用上方显示吗？</string>
+    <string name="floating_todo_overlay_rationale_body">悬浮待办事项在聊天运行期间会保持显示在其他应用上方，这样您无需停留在 AndCode 中也能查看智能体的任务列表。AndCode 仅绘制该卡片，显示期间不会收集任何内容。Android 会要求您在系统设置中授予此权限。</string>
+    <string name="floating_todo_overlay_rationale_action">打开权限设置</string>
+    <string name="floating_todo_overlay_permission_row">在其他应用上方显示</string>
+    <string name="floating_todo_overlay_permission_not_granted">未授予</string>
+    <string name="floating_todo_overlay_expand">展开待办列表</string>
+    <string name="floating_todo_overlay_collapse">收起待办列表</string>
 
     <string name="tab_files">文件</string>
     <string name="tab_search">搜索</string>

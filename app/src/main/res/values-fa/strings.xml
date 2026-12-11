@@ -259,6 +259,15 @@
 
     <string name="todo_timeline_progress">%1$d از %2$d کار انجام شد</string>
     <string name="todo_bar_dismiss">رد کردن فهرست کارها</string>
+    <string name="floating_todo_overlay_row">هم‌پوشانی شناور وظایف</string>
+    <string name="floating_todo_overlay_row_description">فهرست وظایف عامل را هنگام اجرای یک گفتگو به‌صورت کارتی شناور بالای سایر برنامه‌ها نمایش می‌دهد تا وقتی عامل بین برنامه‌ها جابه‌جا می‌شود، پیشرفت روی صفحه بماند. به مجوز نمایش روی برنامه‌های دیگر نیاز دارد.</string>
+    <string name="floating_todo_overlay_rationale_title">اجازه نمایش روی برنامه‌های دیگر داده شود؟</string>
+    <string name="floating_todo_overlay_rationale_body">هم‌پوشانی شناور وظایف هنگام اجرای گفتگو بالای سایر برنامه‌ها باقی می‌ماند تا بتوانید بدون ماندن در AndCode فهرست وظایف عامل را دنبال کنید. AndCode فقط کارت را رسم می‌کند و هنگام نمایش آن چیزی جمع‌آوری نمی‌کند. Android از شما می‌خواهد این مجوز را در تنظیمات سیستم اعطا کنید.</string>
+    <string name="floating_todo_overlay_rationale_action">باز کردن تنظیمات مجوز</string>
+    <string name="floating_todo_overlay_permission_row">نمایش روی برنامه‌های دیگر</string>
+    <string name="floating_todo_overlay_permission_not_granted">اعطا نشده</string>
+    <string name="floating_todo_overlay_expand">گسترش فهرست وظایف</string>
+    <string name="floating_todo_overlay_collapse">جمع کردن فهرست وظایف</string>
 
     <string name="tab_files">فایل‌ها</string>
     <string name="tab_search">جستجو</string>

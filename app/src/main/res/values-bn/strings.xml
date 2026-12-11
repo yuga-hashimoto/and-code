@@ -214,6 +214,15 @@
     <string name="unsupported_abi">অসমর্থিত ABI: %1$s</string>
     <string name="todo_timeline_progress">%2$dটির মধ্যে %1$dটি টোডো সম্পন্ন</string>
     <string name="todo_bar_dismiss">টোডো তালিকা বন্ধ করুন</string>
+    <string name="floating_todo_overlay_row">ভাসমান টোডো ওভারলে</string>
+    <string name="floating_todo_overlay_row_description">একটি চ্যাট চলার সময় এজেন্টের কাজের তালিকা অন্য অ্যাপের উপরে ভাসমান কার্ড হিসেবে দৃশ্যমান রাখে, যাতে এজেন্ট অ্যাপ বদলালেও অগ্রগতি স্ক্রিনে থাকে। অন্য অ্যাপের উপরে আঁকার অনুমতি প্রয়োজন।</string>
+    <string name="floating_todo_overlay_rationale_title">অন্য অ্যাপের উপরে আঁকার অনুমতি দেবেন?</string>
+    <string name="floating_todo_overlay_rationale_body">একটি চ্যাট চলার সময় ভাসমান টোডো ওভারলে অন্য অ্যাপের উপরে দৃশ্যমান থাকে, যাতে আপনি AndCode-এ না থেকেও এজেন্টের কাজের তালিকা অনুসরণ করতে পারেন। AndCode শুধু কার্ডটি আঁকে; এটি প্রদর্শিত থাকাকালে কিছু সংগ্রহ করে না। Android সিস্টেম সেটিংসে এই অনুমতি দেওয়ার জন্য বলবে।</string>
+    <string name="floating_todo_overlay_rationale_action">অনুমতি সেটিংস খুলুন</string>
+    <string name="floating_todo_overlay_permission_row">অন্য অ্যাপের উপরে আঁকুন</string>
+    <string name="floating_todo_overlay_permission_not_granted">দেওয়া হয়নি</string>
+    <string name="floating_todo_overlay_expand">টোডো তালিকা প্রসারিত করুন</string>
+    <string name="floating_todo_overlay_collapse">টোডো তালিকা সংকুচিত করুন</string>
     <string name="tab_files">ফাইল</string>
     <string name="tab_search">খুঁজুন</string>
     <string name="tab_changes">পরিবর্তন</string>
