@@ -32,8 +32,10 @@ class FloatingTodoOverlayController(
 ) {
     private val chatSnapshot = MutableStateFlow<FloatingTodoChatSnapshot?>(null)
 
-    private val mutableDismissals = MutableStateFlow<String?>(null)
-    val dismissals: StateFlow<String?> = mutableDismissals.asStateFlow()
+    private val mutableDismissals = MutableStateFlow<Pair<String, Int>?>(null)
+    val dismissals: StateFlow<Pair<String, Int>?> = mutableDismissals.asStateFlow()
+
+    private var dismissalSequence = 0
 
     private val mutableViewState = MutableStateFlow<FloatingTodoViewState?>(null)
     val viewState: StateFlow<FloatingTodoViewState?> = mutableViewState.asStateFlow()
@@ -52,7 +54,8 @@ class FloatingTodoOverlayController(
      * the same dismissal once it has applied it.
      */
     fun dismiss(entryId: String) {
-        mutableDismissals.value = entryId
+        dismissalSequence++
+        mutableDismissals.value = entryId to dismissalSequence
         chatSnapshot.update { snapshot -> snapshot?.copy(dismissedTodoBarId = entryId) }
     }
 

@@ -9,6 +9,11 @@ import com.yugahashimoto.andcode.feature.chat.TodoItem
  * which task list is current or whether it was dismissed.
  */
 data class FloatingTodoChatSnapshot(
+    /**
+     * Session the snapshot belongs to, so tapping the card can deep-link straight back to its
+     * chat instead of merely bringing the app forward (which may be showing Settings).
+     */
+    val sessionId: String? = null,
     /** Id of the latest `todowrite` timeline entry, or null when the chat has none. */
     val entryId: String? = null,
     val todos: List<TodoItem> = emptyList(),
@@ -20,6 +25,7 @@ data class FloatingTodoChatSnapshot(
 /** Everything shown on the floating card while [floatingTodoViewState] deems it visible. */
 data class FloatingTodoViewState(
     val entryId: String,
+    val sessionId: String?,
     val todos: List<TodoItem>,
     val completedCount: Int,
     val totalCount: Int,
@@ -53,6 +59,7 @@ fun floatingTodoViewState(
     val todos = snapshot.todos
     return FloatingTodoViewState(
         entryId = entryId,
+        sessionId = snapshot.sessionId,
         todos = todos,
         completedCount = todos.count { it.status == "completed" },
         totalCount = todos.size,

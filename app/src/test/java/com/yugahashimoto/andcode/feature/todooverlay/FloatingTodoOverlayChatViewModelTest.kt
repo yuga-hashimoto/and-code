@@ -18,6 +18,10 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloatingTodoOverlayChatViewModelTest {
+    private companion object {
+        const val ENTRY_ID = "todo:t1"
+    }
+
     private val dispatcher = StandardTestDispatcher()
 
     @Before
@@ -33,7 +37,7 @@ class FloatingTodoOverlayChatViewModelTest {
     @Test
     fun `overlay dismissal lands in the shared dismissed todo bar state`() =
         runTest(dispatcher) {
-            val dismissals = MutableStateFlow<String?>(null)
+            val dismissals = MutableStateFlow<Pair<String, Int>?>(null)
             val snapshots = mutableListOf<FloatingTodoChatSnapshot>()
             val viewModel =
                 ChatViewModel(
@@ -45,11 +49,11 @@ class FloatingTodoOverlayChatViewModelTest {
                 )
             advanceUntilIdle()
 
-            dismissals.value = "todo:t1"
+            dismissals.value = ENTRY_ID to 1
             runCurrent()
 
-            assertEquals("todo:t1", viewModel.uiState.value.dismissedTodoBarId)
-            assertTrue(snapshots.any { it.dismissedTodoBarId == "todo:t1" })
+            assertEquals(ENTRY_ID, viewModel.uiState.value.dismissedTodoBarId)
+            assertTrue(snapshots.any { it.dismissedTodoBarId == ENTRY_ID })
         }
 
     @Test

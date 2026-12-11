@@ -759,11 +759,13 @@ class ChatViewModel(
     private val onFloatingTodoSnapshot: (FloatingTodoChatSnapshot) -> Unit = {},
     private val floatingTodoOverlayEnabledFlow: Flow<Boolean> = flowOf(false),
     /**
-     * Todo entry id the floating overlay's dismiss button most recently reported (null before the
-     * first); see [dismissTodoBar]. A state flow, not a one-shot event, so a dismissal reported
-     * while this view model is not collecting is still applied when it next runs.
+     * The floating overlay's most recent dismissal as entry id to a sequence number (null before
+     * the first); see [dismissTodoBar]. A state flow, not a one-shot event, so a dismissal
+     * reported while this view model is not collecting is still applied when it next runs, and
+     * the sequence keeps a repeat dismissal of the same entry (after a chat reopen cleared
+     * [ChatUiState.dismissedTodoBarId]) from being conflated away.
      */
-    private val floatingTodoDismissals: Flow<String?> = emptyFlow(),
+    private val floatingTodoDismissals: Flow<Pair<String, Int>?> = emptyFlow(),
     /** The event stream's last failure, so a silent run can be blamed on a dead stream. */
     private val streamErrorFlow: Flow<String?>? = null,
     /** Wall clock, replaced in tests by the virtual one the watchdog is advanced against. */
@@ -927,7 +929,7 @@ class ChatViewModel(
             // share one via this flow: a dismissal from either surface lands in
             // [ChatUiState.dismissedTodoBarId] and re-publishes, hiding the other surface too.
             viewModelScope.launch {
-                floatingTodoDismissals.collect { entryId -> entryId?.let(::dismissTodoBar) }
+                floatingTodoDismissals.collect { dismissal -> dismissal?.first?.let(::dismissTodoBar) }
             }
             viewModelScope.launch {
                 floatingTodoOverlayEnabledFlow.collectLatest { enabled ->
@@ -936,6 +938,7 @@ class ChatViewModel(
                         .map { state ->
                             val latest = latestTodoEntry(state.messages)
                             FloatingTodoChatSnapshot(
+                                sessionId = state.sessionId,
                                 entryId = latest?.id,
                                 todos = latest?.todos.orEmpty(),
                                 dismissedTodoBarId = state.dismissedTodoBarId,

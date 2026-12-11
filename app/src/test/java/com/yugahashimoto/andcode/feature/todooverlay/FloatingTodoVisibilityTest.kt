@@ -12,17 +12,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingTodoVisibilityTest {
+    private companion object {
+        const val COMPLETED = "completed"
+        const val IN_PROGRESS = "in_progress"
+        const val PENDING = "pending"
+        const val ENTRY_ID = "todo:t1"
+        const val NEXT_ENTRY_ID = "todo:t2"
+        const val SESSION_ID = "session-1"
+    }
+
     private fun todo(
         content: String,
         status: String,
     ) = TodoItem(content = content, status = status, priority = "medium")
 
     private fun snapshot(
-        entryId: String? = "todo:t1",
-        todos: List<TodoItem> = listOf(todo("First", "completed"), todo("Second", "in_progress"), todo("Third", "pending")),
+        entryId: String? = ENTRY_ID,
+        todos: List<TodoItem> = listOf(todo("First", COMPLETED), todo("Second", IN_PROGRESS), todo("Third", PENDING)),
         dismissedTodoBarId: String? = null,
         isRunning: Boolean = true,
     ) = FloatingTodoChatSnapshot(
+        sessionId = SESSION_ID,
         entryId = entryId,
         todos = todos,
         dismissedTodoBarId = dismissedTodoBarId,
@@ -49,7 +59,8 @@ class FloatingTodoVisibilityTest {
 
         assertNotNull(state)
         checkNotNull(state)
-        assertEquals("todo:t1", state.entryId)
+        assertEquals(ENTRY_ID, state.entryId)
+        assertEquals(SESSION_ID, state.sessionId)
         assertEquals(1, state.completedCount)
         assertEquals(3, state.totalCount)
         assertTrue(state.progressFraction > 0.33f && state.progressFraction < 0.34f)
@@ -88,16 +99,16 @@ class FloatingTodoVisibilityTest {
 
     @Test
     fun `hidden for the dismissed todo update`() {
-        assertNull(visibleFor(chatSnapshot = snapshot(dismissedTodoBarId = "todo:t1")))
+        assertNull(visibleFor(chatSnapshot = snapshot(dismissedTodoBarId = ENTRY_ID)))
     }
 
     @Test
     fun `shown again for the next todo update after a dismissal`() {
-        val state = visibleFor(chatSnapshot = snapshot(entryId = "todo:t2", dismissedTodoBarId = "todo:t1"))
+        val state = visibleFor(chatSnapshot = snapshot(entryId = NEXT_ENTRY_ID, dismissedTodoBarId = ENTRY_ID))
 
         assertNotNull(state)
         checkNotNull(state)
-        assertEquals("todo:t2", state.entryId)
+        assertEquals(NEXT_ENTRY_ID, state.entryId)
     }
 
     @Test
@@ -107,13 +118,13 @@ class FloatingTodoVisibilityTest {
 
     @Test
     fun `hidden when every item is completed`() {
-        val todos = listOf(todo("First", "completed"), todo("Second", "completed"))
+        val todos = listOf(todo("First", COMPLETED), todo("Second", COMPLETED))
         assertNull(visibleFor(chatSnapshot = snapshot(todos = todos)))
     }
 
     @Test
     fun `shows the card with no current step when nothing is in progress`() {
-        val todos = listOf(todo("First", "completed"), todo("Second", "pending"))
+        val todos = listOf(todo("First", COMPLETED), todo("Second", PENDING))
         val state = visibleFor(chatSnapshot = snapshot(todos = todos))
 
         assertNotNull(state)
@@ -136,8 +147,8 @@ class FloatingTodoVisibilityTest {
             vararg parts: ChatPart,
         ) = ChatMessage(id = id, isUser = false, parts = parts.toList())
 
-        val first = listOf(todo("Old", "pending"))
-        val latest = listOf(todo("New", "in_progress"))
+        val first = listOf(todo("Old", PENDING))
+        val latest = listOf(todo("New", IN_PROGRESS))
         val messages =
             listOf(
                 assistant("m1", tool("t1", "todowrite", first), tool("b1", "bash")),
@@ -148,7 +159,7 @@ class FloatingTodoVisibilityTest {
 
         assertNotNull(entry)
         checkNotNull(entry)
-        assertEquals("todo:t2", entry.id)
+        assertEquals(NEXT_ENTRY_ID, entry.id)
         assertEquals(latest, entry.todos)
     }
 

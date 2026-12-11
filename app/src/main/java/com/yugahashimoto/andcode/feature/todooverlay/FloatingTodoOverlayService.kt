@@ -15,16 +15,20 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.MainActivity
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.min
 
 /**
  * Draws the floating todo card in a [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY] window
@@ -150,7 +154,7 @@ class FloatingTodoOverlayService : Service() {
                 orientation = LinearLayout.VERTICAL
                 background = cardBackground()
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                setOnClickListener { openChat() }
+                setOnClickListener { openChat(state.sessionId) }
             }
         card.addView(headerRow(state))
         card.addView(progressBar(state))
@@ -242,13 +246,24 @@ class FloatingTodoOverlayService : Service() {
         val list =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+            }
+        state.todos.forEach { todo -> list.addView(todoRow(todo.content, todo.status)) }
+        // Long lists must stay reachable: the scroll view wraps the list's height up to a cap,
+        // applied once the list has been measured instead of clipping whatever does not fit.
+        val scroll =
+            ScrollView(this).apply {
                 layoutParams =
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         topMargin = dp(8)
                     }
+                addView(list)
             }
-        state.todos.forEach { todo -> list.addView(todoRow(todo.content, todo.status)) }
-        return list
+        list.post {
+            val maxHeight = (resources.displayMetrics.heightPixels * MAX_EXPANDED_LIST_HEIGHT_FRACTION).toInt()
+            scroll.layoutParams.height = min(list.height, maxHeight)
+            scroll.requestLayout()
+        }
+        return scroll
     }
 
     private fun todoRow(
@@ -310,10 +325,15 @@ class FloatingTodoOverlayService : Service() {
         return row
     }
 
-    private fun openChat() {
+    private fun openChat(sessionId: String?) {
         val intent =
             Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                // Bringing the task forward alone could land on Settings if the user left it
+                // there mid-run; the session extra takes them straight back to this chat.
+                sessionId?.takeIf { it.isNotBlank() }?.let {
+                    putExtra(RuntimeNotificationHelper.EXTRA_TARGET_SESSION_ID, it)
+                }
             }
         runCatching { startActivity(intent) }
             .onFailure { error -> Log.w(TAG, "Floating todo overlay could not open the chat", error) }
@@ -346,7 +366,14 @@ class FloatingTodoOverlayService : Service() {
         fallback: Int,
     ): Int {
         val typed = TypedValue()
-        return if (theme.resolveAttribute(attr, typed, true)) typed.data else fallback
+        if (!theme.resolveAttribute(attr, typed, true)) return fallback
+        // Framework text-color attributes commonly resolve to a @color reference, whose raw
+        // data is a resource id rather than a color; only inline values are colors as-is.
+        return if (typed.type == TypedValue.TYPE_REFERENCE) {
+            runCatching { ContextCompat.getColor(this, typed.data) }.getOrDefault(fallback)
+        } else {
+            typed.data
+        }
     }
 
     private fun dp(value: Int): Int =
@@ -355,6 +382,7 @@ class FloatingTodoOverlayService : Service() {
     private companion object {
         const val TAG = "FloatingTodoOverlay"
         const val WIDTH_FRACTION = 0.92f
+        const val MAX_EXPANDED_LIST_HEIGHT_FRACTION = 0.45f
         const val ADD_RETRY_MS = 3_000L
         const val MAX_ADD_ATTEMPTS = 3
         const val FALLBACK_SURFACE = 0xFF2B2B2B.toInt()
