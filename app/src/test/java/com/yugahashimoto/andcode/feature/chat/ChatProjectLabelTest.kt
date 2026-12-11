@@ -95,6 +95,40 @@ class ChatProjectLabelTest {
     }
 
     @Test
+    fun `the workspace root matches only itself and not folders beneath it`() {
+        val label =
+            resolveChatProjectLabel(
+                state =
+                    ChatUiState(
+                        sessionId = "s1",
+                        sessionDirectory = "/workspace/myrepo",
+                    ),
+                workspaces = listOf(WorkspaceRef("/workspace", "workspace", "/workspace")),
+            )
+
+        assertEquals("myrepo", label)
+    }
+
+    @Test
+    fun `a worktree leaf prefers its repository over the workspace root`() {
+        val label =
+            resolveChatProjectLabel(
+                state =
+                    ChatUiState(
+                        sessionId = "s1",
+                        sessionDirectory = "/workspace/and-code/.worktree/fix/x",
+                    ),
+                workspaces =
+                    listOf(
+                        WorkspaceRef("/workspace", "workspace", "/workspace"),
+                        WorkspaceRef("/workspace/and-code", "AndCode", "/workspace/and-code"),
+                    ),
+            )
+
+        assertEquals("AndCode", label)
+    }
+
+    @Test
     fun `blank chat with no selected workspace returns null`() {
         assertNull(resolveChatProjectLabel(ChatUiState(), workspaces = emptyList()))
     }

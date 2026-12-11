@@ -82,7 +82,11 @@ internal fun mergeWorkspaceRefs(
         projectId: String? = null,
     ) {
         val raw = normalize(path) ?: return
-        val owner = projectId?.let { projectsById[it] } ?: owningProject(raw)
+        // "global" (and blank) IDs mark project-less sessions; stamping them would merge
+        // unrelated folders into whichever workspace happens to carry that ID.
+        val resolvedProjectId =
+            projectId?.takeIf { it.isNotBlank() && it != "global" }
+        val owner = resolvedProjectId?.let { projectsById[it] } ?: owningProject(raw)
         val normalized = owner?.let { normalize(it.worktree) } ?: withoutWorktreeLeaf(raw)
         val existing = workspaces[normalized]
         val name =
@@ -94,7 +98,10 @@ internal fun mergeWorkspaceRefs(
                 id = normalized,
                 name = name,
                 path = normalized,
-                projectId = projectId ?: owner?.id ?: existing?.projectId,
+                projectId =
+                    resolvedProjectId
+                        ?: owner?.id?.takeIf { it.isNotBlank() && it != "global" }
+                        ?: existing?.projectId,
             )
     }
 

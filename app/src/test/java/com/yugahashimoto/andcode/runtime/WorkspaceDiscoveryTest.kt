@@ -89,6 +89,43 @@ class WorkspaceDiscoveryTest {
     }
 
     @Test
+    fun `global project sessions keep their own folders`() {
+        val result =
+            mergeWorkspaceRefs(
+                currentDirectory = null,
+                sessions =
+                    listOf(
+                        OpenCodeSession(
+                            id = "alpha-chat",
+                            title = "Alpha",
+                            directory = "/workspace/alpha",
+                            projectId = "global",
+                            time = OpenCodeTime(created = 1),
+                        ),
+                        OpenCodeSession(
+                            id = "beta-chat",
+                            title = "Beta",
+                            directory = "/workspace/beta",
+                            projectId = "global",
+                            time = OpenCodeTime(created = 2),
+                        ),
+                    ),
+                projects =
+                    listOf(
+                        OpenCodeProject(id = "global", worktree = "/"),
+                    ),
+            )
+
+        assertEquals(
+            listOf(
+                WorkspaceRef("/workspace/alpha", "alpha", "/workspace/alpha"),
+                WorkspaceRef("/workspace/beta", "beta", "/workspace/beta"),
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun `the workspace mount point does not swallow projects beneath it`() {
         val result =
             mergeWorkspaceRefs(

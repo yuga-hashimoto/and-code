@@ -42,6 +42,31 @@ class WorkspaceFoldersTest {
     }
 
     @Test
+    fun `registered folder inherits the project id the runtime reports for the same path`() {
+        val visible =
+            WorkspaceFolders.visibleWorkspaces(
+                runtimeWorkspaces =
+                    listOf(
+                        WorkspaceRef(
+                            id = "/workspace/app",
+                            name = "runtime name",
+                            path = "/workspace/app",
+                            projectId = "app-project",
+                        ),
+                    ),
+                registered =
+                    listOf(
+                        WorkspaceRef(id = "/workspace/app", name = "my app", path = "/workspace/app"),
+                    ),
+                hidden = emptySet(),
+            )
+
+        assertEquals(1, visible.size)
+        assertEquals("my app", visible.single().name)
+        assertEquals("app-project", visible.single().projectId)
+    }
+
+    @Test
     fun `nested workspace resolves to its own folder rather than a same-named one at the top`() {
         val root = temporaryFolder.newFolder("workspace")
         val nested = File(root, "team/app").apply { mkdirs() }

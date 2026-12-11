@@ -50,6 +50,14 @@ data class DrawerAgent(
 )
 
 /**
+ * The project ID worth grouping by, or null when there is none. `"global"` is the server's
+ * sentinel for project-less sessions, not a project: grouping by it would merge unrelated
+ * folders into one section.
+ */
+private fun String?.normalizedProjectId(): String? =
+    this?.takeIf { it.isNotBlank() && it != "global" }
+
+/**
  * Turns the catalog into drawer rows. Top-level chats only, and pinned ones are kept regardless of
  * the cap so pinning one never has to push another chat out to stay visible. Catalog order is
  * preserved for both groups.
@@ -70,7 +78,9 @@ internal fun drawerRecentSessions(
     // follow the project, not wherever the chat happened to be started.
     val projectById =
         projectWorkspaces
-            .mapNotNull { workspace -> workspace.projectId?.let { it to workspace } }
+            .mapNotNull { workspace ->
+                workspace.projectId.normalizedProjectId()?.let { it to workspace }
+            }
             .toMap()
     var unpinnedCount = 0
     return allSessions.mapNotNull { ref ->
@@ -83,6 +93,7 @@ internal fun drawerRecentSessions(
             unpinnedCount++
         }
 
+        val resolvedProjectId = session.projectId.normalizedProjectId()
         DrawerRecentSession(
             id = session.id,
             title = session.title.ifBlank { session.slug ?: session.id },
@@ -100,14 +111,17 @@ internal fun drawerRecentSessions(
             agent = ref.agent,
             pullRequest = pullRequestStatuses[session.id]?.firstOrNull(),
             isPinned = pinned,
-            projectId = session.projectId,
-            projectPath = session.projectId?.let { projectById[it]?.path },
-            projectName = session.projectId?.let { projectById[it]?.name },
+            projectId = resolvedProjectId,
+            projectPath = resolvedProjectId?.let { projectById[it]?.path },
+            projectName = resolvedProjectId?.let { projectById[it]?.name },
         )
     }
 }
 
-/** Every term has to appear somewhere in the title or directory, so "fix api" narrows the list. */
+/**
+ * Every term has to appear somewhere in the title, directory, or resolved project, so "fix
+ * api" narrows the list and a misplaced worktree chat still matches its project's name.
+ */
 internal fun filterDrawerSessions(
     sessions: List<DrawerRecentSession>,
     query: String,
@@ -115,7 +129,13 @@ internal fun filterDrawerSessions(
     val terms = query.split(Regex("\\s+")).filter { it.isNotBlank() }
     if (terms.isEmpty()) return sessions
     return sessions.filter { session ->
-        val haystack = "${session.title} ${session.directory.orEmpty()}"
+        val haystack =
+            listOf(
+                session.title,
+                session.directory.orEmpty(),
+                session.projectName.orEmpty(),
+                session.projectPath.orEmpty(),
+            ).joinToString(" ")
         terms.all { term -> haystack.contains(term, ignoreCase = true) }
     }
 }
@@ -138,14 +158,19 @@ internal fun filterDrawerProjects(
  * but the same folder). Without a known folder, the project ID itself is the key.
  */
 internal fun DrawerRecentSession.projectKey(): String {
+    val resolvedProjectId = projectId.normalizedProjectId()
     val resolvedPath =
-        projectPath
-            ?.trim()
-            ?.trimEnd('/')
-            ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
+        if (resolvedProjectId == null) {
+            null
+        } else {
+            projectPath
+                ?.trim()
+                ?.trimEnd('/')
+                ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
+        }
     return when {
         resolvedPath != null -> resolvedPath
-        projectId != null -> "project:${runtimeId.orEmpty()}:$projectId"
+        resolvedProjectId != null -> "project:${runtimeId.orEmpty()}:$resolvedProjectId"
         else -> projectKeyOf(directory)
     }
 }
@@ -168,15 +193,36 @@ internal fun projectKeyOf(directory: String?): String {
 
 /** The name of the chat's project, falling back to [defaultLabel]. */
 internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String {
-    val named = projectName?.trim()?.takeIf { it.isNotEmpty() }
+    val hasProject = projectId.normalizedProjectId() != null
+    val named = if (hasProject) projectName?.trim()?.takeIf { it.isNotEmpty() } else null
     if (named != null) return named
     val keyPath =
-        projectPath
-            ?.trim()
-            ?.trimEnd('/')
-            ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
-            ?: projectKeyOf(directory)
+        if (hasProject) {
+            projectPath
+                ?.trim()
+                ?.trimEnd('/')
+                ?.takeIf { it.isNotBlank() && it != "/" && it != "/root" && it != "/workspace" }
+                ?: projectKeyOf(directory)
+        } else {
+            projectKeyOf(directory)
+        }
     return keyPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
+}
+
+/**
+ * The label for a whole project group. A chat whose project resolved by name anywhere in the
+ * group names it, so the heading does not flip between the project name and a folder name as
+ * chats move within the group.
+ */
+internal fun projectGroupLabel(
+    sessions: List<DrawerRecentSession>,
+    defaultLabel: String,
+): String {
+    val named =
+        sessions.firstOrNull {
+            it.projectId.normalizedProjectId() != null && !it.projectName.isNullOrBlank()
+        }
+    return (named ?: sessions.firstOrNull())?.projectLabel(defaultLabel) ?: defaultLabel
 }
 
 /**

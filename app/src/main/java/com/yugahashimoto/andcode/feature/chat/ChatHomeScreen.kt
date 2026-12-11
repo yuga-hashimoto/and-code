@@ -1158,7 +1158,15 @@ internal fun resolveChatProjectLabel(
     val matched =
         workspaces
             .map { WorkspaceFolders.normalize(it.path) to it }
-            .filter { (path, _) -> normalized == path || normalized.startsWith("$path/") }
+            .filter { (path, _) ->
+                // The bare mounts own only themselves: prefix-matching `/workspace` would
+                // relabel every folder under it, including ones never registered.
+                normalized == path ||
+                    (path != "/" &&
+                        path != "/workspace" &&
+                        path != "/root" &&
+                        normalized.startsWith("$path/"))
+            }
             .maxByOrNull { it.first.length }
             ?.second
     val fallbackPath = projectKeyOf(normalized).takeIf { it.isNotBlank() } ?: normalized

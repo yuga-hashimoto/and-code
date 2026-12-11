@@ -162,6 +162,23 @@ class DrawerModelTest {
     }
 
     @Test
+    fun `search matches the resolved project name of a misplaced chat`() {
+        val sessions =
+            listOf(
+                session(
+                    "misplaced",
+                    "Plain title",
+                    "/tmp/opencode/worktree/2741ca/x",
+                    projectId = "p1",
+                    projectPath = "/workspace/and-code",
+                    projectName = "and-code",
+                ),
+            )
+
+        assertEquals(listOf("misplaced"), filterDrawerSessions(sessions, "and-code").map { it.id })
+    }
+
+    @Test
     fun `search with no match returns an empty list`() {
         val sessions = listOf(session("one", "Plain title", "/workspace/api"))
 
@@ -503,6 +520,70 @@ class DrawerModelTest {
         assertEquals("/workspace/and-code", leaf.projectPath)
         assertEquals("and-code", leaf.projectName)
         assertEquals(listOf("leaf", "main"), groupedByProject(built).single().second.map { it.id })
+    }
+
+    @Test
+    fun `global project chats group by folder like chats without a project`() {
+        val chats =
+            listOf(
+                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x", projectId = "global"),
+                session("main", "Main", "/workspace/and-code", projectId = "global"),
+                session("other", "Other", "/workspace/other", projectId = "global"),
+                session("blank", "Blank", "/workspace/blank", projectId = ""),
+            )
+
+        val groups = groupedByProject(chats)
+
+        assertEquals(
+            listOf("/workspace/and-code", "/workspace/other", "/workspace/blank"),
+            groups.map { it.first },
+        )
+        assertEquals(listOf("leaf", "main"), groups.first().second.map { it.id })
+    }
+
+    @Test
+    fun `builder treats the global project sentinel as no project`() {
+        val built =
+            drawerRecentSessions(
+                allSessions = listOf(ref("plain", projectId = "global")),
+                activeSessionIds = emptySet(),
+                completedSessionIds = emptySet(),
+                pinnedSessionIds = emptySet(),
+                pendingRemoval = emptySet(),
+                projectWorkspaces =
+                    listOf(
+                        WorkspaceRef(
+                            id = "/workspace/elsewhere",
+                            name = "Elsewhere",
+                            path = "/workspace/elsewhere",
+                            projectId = "global",
+                        ),
+                    ),
+                timeLabel = { it.toString() },
+            )
+
+        assertNull(built.single().projectId)
+        assertNull(built.single().projectPath)
+        assertNull(built.single().projectName)
+    }
+
+    @Test
+    fun `group label prefers a resolved project name anywhere in the group`() {
+        val chats =
+            listOf(
+                session("plain", "Plain", "/workspace/and-code"),
+                session(
+                    "resolved",
+                    "Resolved",
+                    "/workspace/and-code-fix-x",
+                    projectId = "p1",
+                    projectPath = "/workspace/and-code",
+                    projectName = "AndCode",
+                ),
+                session("leaf", "Leaf", "/workspace/and-code/.worktree/fix/x"),
+            )
+
+        assertEquals("AndCode", projectGroupLabel(chats, "project"))
     }
 
     private fun workspace(name: String) =
