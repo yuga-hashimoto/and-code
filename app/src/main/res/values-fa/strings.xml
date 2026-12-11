@@ -1138,6 +1138,7 @@
     <string name="adb_discovery_failed">شروع پیدا کردن نشد</string>
     <string name="adb_discovery_start_failed">شروع پیدا کردن نشد (کد %1$d)</string>
     <string name="adb_pair_failed">جفت کردن نشد</string>
+    <string name="adb_pair_code_expired_hint">احتمالاً کد جفت‌سازی منقضی شده است: اندروید به‌محض بسته شدن گفت‌وگوی جفت‌سازی در تنظیمات، آن را می‌بندد. برای اینکه گفت‌وگوی تنظیمات باز بماند، از حالت تقسیم صفحه یا پنجرهٔ بازشو استفاده کنید و سپس کد جدید را وارد کنید.</string>
     <string name="adb_connect_failed">اتصال نشد</string>
     <string name="diagnostics_tool_available">در دسترس</string>
     <string name="diagnostics_tool_exit_code">کد خروج %1$d</string>
