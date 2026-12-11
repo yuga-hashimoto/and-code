@@ -1290,6 +1290,43 @@ class ChatViewModelTest {
             assertEquals("model-from-history", viewModel.uiState.value.selectedModelId)
         }
 
+    /** #661: a new chat starts on the user's own pick, not on the model of the chat just left. */
+    @Test
+    fun `a new chat goes back to the saved model after a restored chat`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "hist-model",
+                                sessionId = "s1",
+                                role = "assistant",
+                                model =
+                                    com.yugahashimoto.andcode.core.api.OpenCodeModelReference(
+                                        providerId = "provider-from-history",
+                                        modelId = "model-from-history",
+                                    ),
+                                time = OpenCodeTime(created = 1),
+                            ),
+                        parts = emptyList(),
+                    ),
+                )
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.selectConfiguration("saved-provider", "saved-model", null)
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("model-from-history", viewModel.uiState.value.selectedModelId)
+
+            viewModel.newSession()
+
+            assertEquals("saved-provider", viewModel.uiState.value.selectedProviderId)
+            assertEquals("saved-model", viewModel.uiState.value.selectedModelId)
+        }
+
     /**
      * A chat can outlive a model: the runtime catalogue drops it, but the transcript still names
      * it. Restoring it verbatim made the next prompt fail with `ProviderModelNotFoundError`, so the

@@ -1125,6 +1125,22 @@ class ChatViewModel(
         _uiState.update { it.copy(selectedWorkspacePath = path) }
     }
 
+    /**
+     * The user's own pick, as the settings effect last passed it. Opening a chat replaces the
+     * selection with that chat's transcript model, so a new chat goes back to this one (#661).
+     */
+    private var preferredConfiguration: ModelConfiguration? = null
+
+    private data class ModelConfiguration(
+        val providerId: String?,
+        val modelId: String?,
+        val agentId: String?,
+        val contextLimit: Long,
+        val fastServiceTier: String?,
+        val fastByDefault: Boolean,
+        val fastDescription: String?,
+    )
+
     fun selectConfiguration(
         providerId: String?,
         modelId: String?,
@@ -1134,9 +1150,20 @@ class ChatViewModel(
         fastByDefault: Boolean = false,
         fastDescription: String? = null,
     ) {
-        this.contextLimit = contextLimit
-        selectedFastServiceTier = fastServiceTier
-        selectedFastByDefault = fastByDefault
+        val preferred =
+            ModelConfiguration(providerId, modelId, agentId, contextLimit, fastServiceTier, fastByDefault, fastDescription)
+        preferredConfiguration = preferred
+        applyConfiguration(preferred)
+    }
+
+    private fun applyConfiguration(configuration: ModelConfiguration) {
+        val providerId = configuration.providerId
+        val modelId = configuration.modelId
+        val agentId = configuration.agentId
+        val fastDescription = configuration.fastDescription
+        this.contextLimit = configuration.contextLimit
+        selectedFastServiceTier = configuration.fastServiceTier
+        selectedFastByDefault = configuration.fastByDefault
         _uiState.update {
             val modelChanged = providerId != it.selectedProviderId || modelId != it.selectedModelId
             it.copy(
@@ -1485,12 +1512,18 @@ class ChatViewModel(
                 .firstOrNull { it.id == corrected.providerId }
                 ?.models
                 ?.get(corrected.modelId)
-        // Through selectConfiguration so the old model's reasoning variant and context limit go too.
-        selectConfiguration(
-            corrected.providerId,
-            corrected.modelId,
-            state.selectedAgentId,
-            contextLimit = model?.limit?.context ?: 0L,
+        // Through applyConfiguration so the old model's reasoning variant and context limit go too.
+        // Not through selectConfiguration: a correction for this chat is not the user's own pick.
+        applyConfiguration(
+            ModelConfiguration(
+                corrected.providerId,
+                corrected.modelId,
+                state.selectedAgentId,
+                contextLimit = model?.limit?.context ?: 0L,
+                fastServiceTier = null,
+                fastByDefault = false,
+                fastDescription = null,
+            ),
         )
     }
 
@@ -1711,6 +1744,8 @@ class ChatViewModel(
                 historyLoadFailed = false,
             )
         }
+        // The chat just left may have put its own transcript model in place of the user's pick.
+        preferredConfiguration?.let(::applyConfiguration)
     }
 
     /**
