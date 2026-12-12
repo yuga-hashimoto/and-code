@@ -272,6 +272,19 @@ Checked on 2026-11-30 against a real `codex-cli 0.170.0` app-server with a mock 
 - `thread/items/list` pages in both directions for `paginated` history threads, without a resume.
 - For `legacy` history threads, and for threads with no turn yet, it answers `-32601`. `thread/read` with `includeTurns` returns a legacy thread's turns, with `startedAt`/`completedAt` in Unix seconds.
 
+## MCP approvals and forms
+
+Codex app-server can ask for confirmation with `mcpServer/elicitation/request`. Even a form with
+no fields needs a decision. The chat displays the server, message and available tool details.
+Allow once sends `accept` without a persistent grant. Reject sends `decline`, and closing the card
+sends `cancel`. Automatic permission approval does not apply to these requests.
+
+Required form fields are marked with an asterisk. The client encodes strings, numbers, booleans
+and single or multiple choices, omitting optional blanks. URL requests display a selectable URL
+for manual review and completion. The app does not automatically launch links. Unsupported
+request shapes are cancelled. Outstanding cards belong to the process that requested them and
+can be recovered by reopening the chat while that process is alive.
+
 ## Testing
 
 `CodexJsonRpcClientTest`, `CodexItemParserTest` and `CodexModelsTest` use JSON fixtures taken

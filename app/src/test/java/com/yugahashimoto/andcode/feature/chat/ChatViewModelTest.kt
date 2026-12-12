@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import com.yugahashimoto.andcode.core.api.McpDecision
+import com.yugahashimoto.andcode.core.api.McpElicitation
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
@@ -18,6 +20,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.runtime.BackendKind
@@ -49,6 +52,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,6 +91,34 @@ class ChatViewModelTest {
      * consumed by whichever session was created first, including one a schedule, a voice turn, or
      * the quick-input widget made in the meantime.
      */
+    @Test
+    fun `MCP questions wait for an explicit accept decline or cancel even when no fields are required`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(questions = true))
+            val vm = ChatViewModel(backend)
+            advanceUntilIdle()
+            vm.openSession("s1")
+            advanceUntilIdle()
+            val params =
+                Json.parseToJsonElement(
+                    """{"mode":"form","serverName":"codex_apps","message":"Proceed?",
+                    "requestedSchema":{"type":"object","properties":{}}}""",
+                )
+            val form = requireNotNull(McpElicitation.parse(params.jsonObject))
+            val actions = listOf(vm::submitQuestion, vm::cancelQuestion, vm::dismissQuestion)
+            actions.forEachIndexed { index, action ->
+                val request = QuestionRequest("mcp-$index", "s1", form.questions, elicitation = form)
+                backend.events.tryEmit(OpenCodeEvent.QuestionAsked(request))
+                runCurrent()
+                assertTrue(vm.uiState.value.pendingQuestions.single().canSubmit)
+                assertEquals(index, backend.decisions.size)
+                action(request.id)
+                runCurrent()
+                assertTrue(vm.uiState.value.pendingQuestions.isEmpty())
+            }
+            assertEquals(listOf(McpDecision.ACCEPT, McpDecision.DECLINE, McpDecision.CANCEL), backend.decisions)
+        }
+
     @Test
     fun `a preset picked before the first message is applied to the session it creates`() =
         runTest(dispatcher) {
@@ -3453,6 +3485,14 @@ class ChatViewModelTest {
 
         /** What the transcript endpoint reports; defaults to nothing being persisted. */
         var transcript: List<OpenCodeMessage> = emptyList()
+
+        val decisions = mutableListOf<McpDecision>()
+
+        override suspend fun respondToElicitation(
+            requestId: String,
+            decision: McpDecision,
+            answers: List<List<String>>,
+        ): Boolean = decisions.add(decision)
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "test"))
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yugahashimoto.andcode.core.api.ConnectionQuality
 import com.yugahashimoto.andcode.core.api.ConnectionQualityMonitor
+import com.yugahashimoto.andcode.core.api.McpDecision
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
@@ -295,14 +296,15 @@ data class PendingQuestionUi(
 ) {
     val canSubmit: Boolean
         get() =
-            request.questions.indices.all { index ->
-                val prompt = request.questions[index]
-                sanitizeQuestionAnswer(
-                    prompt = prompt,
-                    answers = selectedAnswers.getOrElse(index) { emptyList() },
-                    multiple = prompt.multiple,
-                ).isNotEmpty()
-            }
+            request.elicitation?.let { it.response(McpDecision.ACCEPT, selectedAnswers) != null }
+                ?: request.questions.indices.all { index ->
+                    val prompt = request.questions[index]
+                    sanitizeQuestionAnswer(
+                        prompt = prompt,
+                        answers = selectedAnswers.getOrElse(index) { emptyList() },
+                        multiple = prompt.multiple,
+                    ).isNotEmpty()
+                }
 
     companion object {
         fun from(request: QuestionRequest) =
@@ -2764,53 +2766,52 @@ class ChatViewModel(
     }
 
     fun submitQuestion(questionId: String) {
+        sendQuestionResponse(questionId, McpDecision.ACCEPT)
+    }
+
+    private fun PendingQuestionUi.answersForSubmission(): List<List<String>> {
+        if (request.elicitation != null) return selectedAnswers
+        return request.questions.mapIndexed { index, prompt ->
+            sanitizeQuestionAnswer(prompt, selectedAnswers.getOrElse(index) { emptyList() }, prompt.multiple)
+        }
+    }
+
+    private fun updateQuestion(
+        id: String,
+        transform: (PendingQuestionUi) -> PendingQuestionUi,
+    ) {
+        _uiState.update { state ->
+            state.copy(pendingQuestions = state.pendingQuestions.map { if (it.request.id == id) transform(it) else it })
+        }
+    }
+
+    private fun sendQuestionResponse(
+        questionId: String,
+        decision: McpDecision,
+    ) {
         val currentBackend = backend ?: return
         val pendingQuestion = _uiState.value.pendingQuestions.firstOrNull { it.request.id == questionId } ?: return
-        val answers =
-            pendingQuestion.request.questions.indices.map { index ->
-                val prompt = pendingQuestion.request.questions[index]
-                sanitizeQuestionAnswer(
-                    prompt = prompt,
-                    answers = pendingQuestion.selectedAnswers.getOrElse(index) { emptyList() },
-                    multiple = prompt.multiple,
-                )
-            }
-        if (answers.any { it.isEmpty() }) {
-            _uiState.update { state ->
-                state.copy(
-                    pendingQuestions =
-                        state.pendingQuestions.map { pending ->
-                            if (pending.request.id == questionId) {
-                                pending.copy(error = "Answer required")
-                            } else {
-                                pending
-                            }
-                        },
-                )
-            }
+        if (pendingQuestion.isSubmitting) return
+        val form = pendingQuestion.request.elicitation
+        val answers = pendingQuestion.answersForSubmission()
+        if (form == null && answers.any { it.isEmpty() }) {
+            updateQuestion(questionId) { it.copy(error = "Answer required") }
             return
         }
 
-        _uiState.update { state ->
-            state.copy(
-                pendingQuestions =
-                    state.pendingQuestions.map { pending ->
-                        if (pending.request.id == questionId) {
-                            pending.copy(isSubmitting = true, error = null)
-                        } else {
-                            pending
-                        }
-                    },
-            )
-        }
+        updateQuestion(questionId) { it.copy(isSubmitting = true, error = null) }
 
         viewModelScope.launch {
             runCatching {
-                currentBackend.answerQuestion(
-                    requestId = questionId,
-                    answers = answers,
-                    directory = pendingQuestion.workspaceDirectory(),
-                )
+                if (form != null) {
+                    currentBackend.respondToElicitation(questionId, decision, answers)
+                } else {
+                    currentBackend.answerQuestion(
+                        requestId = questionId,
+                        answers = answers,
+                        directory = pendingQuestion.workspaceDirectory(),
+                    )
+                }
             }.onSuccess { accepted ->
                 if (accepted) onQuestionResolved(questionId)
                 _uiState.update { state ->
@@ -2909,6 +2910,10 @@ class ChatViewModel(
      * chat shows.
      */
     fun dismissQuestion(questionId: String) {
+        if (_uiState.value.pendingQuestions.any { it.request.id == questionId && it.request.elicitation != null }) {
+            sendQuestionResponse(questionId, McpDecision.CANCEL)
+            return
+        }
         dismissedQuestionIds += questionId
         _uiState.update { state ->
             state.copy(
@@ -2933,6 +2938,10 @@ class ChatViewModel(
      * card and leaves the request open.
      */
     fun cancelQuestion(questionId: String) {
+        if (_uiState.value.pendingQuestions.any { it.request.id == questionId && it.request.elicitation != null }) {
+            sendQuestionResponse(questionId, McpDecision.DECLINE)
+            return
+        }
         val pendingQuestion = _uiState.value.pendingQuestions.firstOrNull { it.request.id == questionId } ?: return
         _uiState.update { state ->
             state.copy(

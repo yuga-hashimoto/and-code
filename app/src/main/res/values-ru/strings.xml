@@ -47,6 +47,8 @@
     <string name="processing">Обработка…</string>
     <string name="model">Модель</string>
     <string name="agent">Агент</string>
+    <string name="mcp_boolean_yes">Да</string>
+    <string name="mcp_boolean_no">Нет</string>
     <string name="permission_required">Требуется одобрение</string>
     <string name="allow_once">Разрешить один раз</string>
     <string name="always_allow">Всегда разрешать</string>

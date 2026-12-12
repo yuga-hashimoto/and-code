@@ -47,6 +47,8 @@
     <string name="processing">处理中…</string>
     <string name="model">模型</string>
     <string name="agent">代理</string>
+    <string name="mcp_boolean_yes">是</string>
+    <string name="mcp_boolean_no">否</string>
     <string name="permission_required">需要批准</string>
     <string name="allow_once">允许一次</string>
     <string name="always_allow">始终允许</string>
