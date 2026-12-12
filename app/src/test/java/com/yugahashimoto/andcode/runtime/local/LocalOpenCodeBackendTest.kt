@@ -478,7 +478,9 @@ class LocalOpenCodeBackendTest {
                     val alive = AtomicBoolean(true)
                     val writeLock = Any()
                     onSpawn?.invoke {
-                        alive.set(false)
+                        // Close stdout without flipping `alive` early so `runtime.isProcessRunning()`
+                        // remains true until `handleProcessEnded` actually processes EOF and tears
+                        // down the active process handle.
                         runCatching { serverToClientOut.close() }
                     }
 
