@@ -3420,7 +3420,10 @@ class ChatViewModel(
             }
 
             val incomingText = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
-            val userEchoIndex = state.messages.indexOfLast { it.isUser && it.text == incomingText }
+            // An echo of the sender's prompt arrives with its workspace path notes still in it,
+            // while the bubble on screen shows the sender's words only.
+            val visibleIncomingText = stripWorkspaceAttachmentRefs(incomingText).first
+            val userEchoIndex = state.messages.indexOfLast { it.isUser && it.text == visibleIncomingText }
             if (incomingText.isNotBlank() && userEchoIndex >= 0) {
                 val updated =
                     state.messages.toMutableList().apply {
@@ -3449,9 +3452,11 @@ class ChatViewModel(
         messageRoles[message.info.id] = message.info.role
         val isUser = message.info.role == "user"
         // The transcript carries the workspace path notes the prompt went out with; they are for
-        // the agent, so a reloaded bubble shows only the sender's words. A note stripped from a
-        // message that has no file part may be the only trace of its attachment (a workspace-only
-        // copy never reaches the transcript as a part), so it comes back as a named chip below.
+        // the agent, so a reloaded bubble shows only the sender's words. A stripped note whose
+        // file is not already in the transcript as a part may be the only trace of its attachment
+        // (a workspace-only copy never reaches the transcript as a part), so it comes back as a
+        // named chip below. Matching is by file name, so a runtime that renames the file part
+        // can leave a duplicate chip next to the part it renamed.
         var referencedPaths = emptyList<String>()
         val mappedParts = message.parts.mapNotNull { it.toChatPart(message.info.id) }
         val parts =
@@ -3478,19 +3483,25 @@ class ChatViewModel(
                     url = part.url ?: "",
                 )
             }
-        val attachments =
-            fileAttachments +
-                if (isUser && fileAttachments.isEmpty() && mappedParts.none { it is ChatPart.Image }) {
-                    referencedPaths.map { path ->
+        val representedFilenames =
+            (fileAttachments.map { it.filename } +
+                mappedParts.filterIsInstance<ChatPart.Image>().mapNotNull { it.filename }).toSet()
+        val referencedChips =
+            if (isUser) {
+                referencedPaths
+                    .map { path -> path.substringAfterLast('/').ifBlank { "attachment" } }
+                    .filterNot { it in representedFilenames }
+                    .map { filename ->
                         PromptAttachment(
-                            filename = path.substringAfterLast('/').ifBlank { "attachment" },
+                            filename = filename,
                             mime = "application/octet-stream",
                             url = "",
                         )
                     }
-                } else {
-                    emptyList()
-                }
+            } else {
+                emptyList()
+            }
+        val attachments = fileAttachments + referencedChips
         if (parts.isEmpty() && attachments.isEmpty()) return null
         return ChatMessage(
             id = message.info.id,
@@ -3722,7 +3733,7 @@ class ChatViewModel(
     ): List<QueuedMessageUi> =
         queue
             .filter { it.sessionId == sessionId }
-            .map { QueuedMessageUi(id = it.id, text = it.previewText) }
+            .map { QueuedMessageUi(id = it.id, text = stripWorkspaceAttachmentRefs(it.previewText).first) }
 
     private fun updateMessageQueue(transform: (List<QueuedPrompt>) -> List<QueuedPrompt>) {
         val updated = messageQueue.updateAndGet(transform)

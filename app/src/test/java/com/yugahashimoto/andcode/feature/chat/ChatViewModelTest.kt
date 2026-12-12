@@ -3105,6 +3105,38 @@ class ChatViewModelTest {
                         "[file: /workspace/proj/.andcode-attachments/spec.pdf]",
                         created = 2,
                     ),
+                    // An inline image next to a workspace-only zip: the image is already a file
+                    // part, so only the zip comes back as a chip.
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "u3",
+                                sessionId = "s1",
+                                role = "user",
+                                time = OpenCodeTime(created = 3),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "u3-p",
+                                    sessionId = "s1",
+                                    messageId = "u3",
+                                    type = "text",
+                                    text =
+                                        "look\n\n[file: /workspace/proj/.andcode-attachments/photo.png]\n" +
+                                            "[file: /workspace/proj/.andcode-attachments/archive.zip]",
+                                ),
+                                OpenCodePart(
+                                    id = "u3-file",
+                                    sessionId = "s1",
+                                    messageId = "u3",
+                                    type = "file",
+                                    filename = "photo.png",
+                                    mime = "image/png",
+                                    url = "data:image/png;base64,AAAA",
+                                ),
+                            ),
+                    ),
                 )
             val viewModel =
                 ChatViewModel(backend, workspaceAttachmentNoteTemplate = "[file: %s]")
@@ -3114,9 +3146,10 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             val messages = viewModel.uiState.value.messages
-            assertEquals(listOf("please read this", ""), messages.map { it.text })
+            assertEquals(listOf("please read this", "", "look"), messages.map { it.text })
             assertEquals(listOf("archive.zip"), messages[0].attachments.map { it.filename })
             assertEquals(listOf("spec.pdf"), messages[1].attachments.map { it.filename })
+            assertEquals(listOf("photo.png", "archive.zip"), messages[2].attachments.map { it.filename })
         }
 
     @Test
