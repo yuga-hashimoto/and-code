@@ -31,7 +31,6 @@
     <ID>CyclomaticComplexMethod:ChatMessageComponents.kt$@Composable private fun MarkdownText( text: String, onImageClick: (ChatImageSource) -&gt; Unit = {}, onPreviewRequested: (String) -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:ChatViewModel.kt$ChatViewModel$private fun handleEvent(event: OpenCodeEvent)</ID>
     <ID>CyclomaticComplexMethod:ChatViewModel.kt$ChatViewModel$private fun sendMessage( text: String, fromQueue: Boolean, queuedMessageId: String? = null, queuedPreviewText: String? = null, overrideBehavior: SendBehavior? = null, alreadyDrawn: Boolean = fromQueue, )</ID>
-    <ID>CyclomaticComplexMethod:ChatViewModel.kt$ChatViewModel$private fun sendSlashCommand( command: String, arguments: String, fromQueue: Boolean, queuedMessageId: String? = null, alreadyDrawn: Boolean = fromQueue, behavior: SendBehavior, )</ID>
     <ID>CyclomaticComplexMethod:ClaudeCodeRuntime.kt$ClaudeCodeRuntime$private fun ensureProcess( sessionId: String, directory: String, permissionMode: ClaudePermissionMode, model: String?, effort: String?, systemPrompt: String? = null, ): SessionProcess</ID>
     <ID>CyclomaticComplexMethod:ClaudeStreamJsonParser.kt$ClaudeStreamJsonParser$private fun applyMessageBlocks( root: JsonObject, message: JsonObject, blocks: List&lt;JsonObject&gt;, effectiveRole: String, routeToolResults: Boolean, fallbackMessageId: String?, timestampMillis: Long?, ): Parsed</ID>
     <ID>CyclomaticComplexMethod:ClaudeStreamJsonParser.kt$ClaudeStreamJsonParser$private fun applyTaskNotifications(notices: List&lt;TaskNotification&gt;): Parsed</ID>
@@ -107,7 +106,6 @@
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$fun submitQuestion(questionId: String)</ID>
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$private fun handleEvent(event: OpenCodeEvent)</ID>
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$private fun sendMessage( text: String, fromQueue: Boolean, queuedMessageId: String? = null, queuedPreviewText: String? = null, overrideBehavior: SendBehavior? = null, alreadyDrawn: Boolean = fromQueue, )</ID>
-    <ID>LongMethod:ChatViewModel.kt$ChatViewModel$private fun sendSlashCommand( command: String, arguments: String, fromQueue: Boolean, queuedMessageId: String? = null, alreadyDrawn: Boolean = fromQueue, behavior: SendBehavior, )</ID>
     <ID>LongMethod:ClaudeStreamJsonParser.kt$ClaudeStreamJsonParser$private fun applyMessageBlocks( root: JsonObject, message: JsonObject, blocks: List&lt;JsonObject&gt;, effectiveRole: String, routeToolResults: Boolean, fallbackMessageId: String?, timestampMillis: Long?, ): Parsed</ID>
     <ID>LongMethod:CodeViewerScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun CodeViewerScreen( state: CodeViewerUiState, onBack: () -&gt; Unit, syntaxThemeKey: String? = null, onStartEditing: () -&gt; Unit = {}, onDraftChange: (String) -&gt; Unit = {}, onSave: () -&gt; Unit = {}, onStopEditing: () -&gt; Unit = {}, )</ID>
     <ID>LongMethod:CodexHistoryTest.kt$CodexHistoryTest$@Test fun `entries convert into ordered user and assistant messages across two turns with tools and timestamps`()</ID>

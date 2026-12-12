@@ -2493,54 +2493,15 @@ class ChatViewModel(
         val displayText = "/$command${arguments.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()}"
         val messageIdsBeforeSend = _uiState.value.messages.map { it.id }.toSet()
 
-        if (!_uiState.value.isConnected) {
-            val userMessage =
-                ChatMessage(
-                    isUser = true,
-                    parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = displayText)),
-                )
-            offlineMessageQueue.update {
-                it +
-                    QueuedPrompt(
-                        messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
-                        text = displayText,
-                        previewText = displayText,
-                        attachments = emptyList(),
-                        imagePreviews = emptyList(),
-                        sessionId = _uiState.value.sessionId,
-                    )
-            }
-            _uiState.update {
-                it.copy(
-                    messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
-                    offlineQueue = it.offlineQueue + displayText,
-                    isOfflineQueued = true,
-                )
-            }
-            return
-        }
-
         val userMessage =
             ChatMessage(
                 isUser = true,
                 parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = displayText)),
             )
-
-        // Slash commands have a separate execution endpoint and cannot steer.
-        if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
-            // Listed above the composer while it waits, as in sendMessage.
-            updateMessageQueue {
-                it +
-                    QueuedPrompt(
-                        messageId = if (alreadyDrawn) queuedMessageId else null,
-                        text = displayText,
-                        previewText = displayText,
-                        attachments = emptyList(),
-                        imagePreviews = emptyList(),
-                        sessionId = _uiState.value.sessionId,
-                        drawn = alreadyDrawn,
-                    )
-            }
+        val offline = !_uiState.value.isConnected
+        // Slash commands use a separate endpoint and cannot steer.
+        if (offline || (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning)) {
+            holdCommand(userMessage, alreadyDrawn, queuedMessageId, offline)
             return
         }
         val interrupting = _uiState.value.isRunning
@@ -2559,6 +2520,45 @@ class ChatViewModel(
         // clock has to be restarted here rather than only on the idle-to-running transition.
         recordProgress()
 
+        launchCommand(currentBackend, command, arguments, interrupting, messageIdsBeforeSend)
+    }
+
+    private fun holdCommand(
+        message: ChatMessage,
+        alreadyDrawn: Boolean,
+        queuedMessageId: String?,
+        offline: Boolean,
+    ) {
+        val prompt =
+            QueuedPrompt(
+                messageId = if (alreadyDrawn) queuedMessageId else message.id.takeIf { offline },
+                text = message.text,
+                attachments = emptyList(),
+                imagePreviews = emptyList(),
+                sessionId = _uiState.value.sessionId,
+                drawn = offline || alreadyDrawn,
+            )
+        if (!offline) {
+            updateMessageQueue { it + prompt }
+            return
+        }
+        offlineMessageQueue.update { it + prompt }
+        _uiState.update {
+            it.copy(
+                messages = if (alreadyDrawn) it.messages else it.messages + message,
+                offlineQueue = it.offlineQueue + message.text,
+                isOfflineQueued = true,
+            )
+        }
+    }
+
+    private fun launchCommand(
+        currentBackend: OpenCodeBackend,
+        command: String,
+        arguments: String,
+        interrupting: Boolean,
+        messageIdsBeforeSend: Set<String>,
+    ) {
         // As in sendMessage - which chat asked, so a preset is not applied to a different one.
         val draftGeneration = _uiState.value.chatGeneration
         viewModelScope.launch {
@@ -2604,16 +2604,7 @@ class ChatViewModel(
                     }.onFailure { error -> reportError(error) }
                 }
 
-                runCatching { currentBackend.session(targetSessionId).title }
-                    .onSuccess { title ->
-                        if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
-                            _uiState.update { it.copy(sessionTitle = title) }
-                            // Local runtimes like Claude Code derive the stand-in title from the
-                            // first prompt inside sendMessage, after the createSession refresh
-                            // above already populated the drawer with the default name.
-                            onSessionCreated()
-                        }
-                    }
+                refreshCommandTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
@@ -2629,6 +2620,22 @@ class ChatViewModel(
                 reportError(error)
             }
         }
+    }
+
+    private suspend fun refreshCommandTitle(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+    ) {
+        runCatching { currentBackend.session(targetSessionId).title }
+            .onSuccess { title ->
+                if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
+                    _uiState.update { it.copy(sessionTitle = title) }
+                    // Local runtimes like Claude Code derive the stand-in title from the
+                    // first prompt inside sendMessage, after the createSession refresh
+                    // above already populated the drawer with the default name.
+                    onSessionCreated()
+                }
+            }
     }
 
     private suspend fun pollCommand(
@@ -2647,65 +2654,84 @@ class ChatViewModel(
                     // transcript then. Another fetch here would merge against a stream
                     // cache it has already cleared and drop what only this client has.
                     if (!isStillActive() || !_uiState.value.isRunning) return@withTimeoutOrNull
-                    // Snapshotted before the fetch: the idle can clear the stream cache
-                    // while it is in flight, and merging against an empty live view would
-                    // drop what only this client has.
-                    val retainIds = streamedParts.keys.toSet()
-                    runCatching { currentBackend.listMessages(targetSessionId) }
-                        .onSuccess { serverMessages ->
-                            if (!isStillActive()) return@onSuccess
-                            val uiMessages =
-                                mergeReloadedMessages(
-                                    serverMessages.mapNotNull(::toUiMessage),
-                                    _uiState.value.messages,
-                                    retainIds = retainIds,
-                                    retainUserTexts = pendingQueuedTexts(targetSessionId),
-                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
-                                    retainMissingAssistant = true,
-                                )
-                            if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
-                                _uiState.update { it.copy(messages = uiMessages) }
-                            }
-                            if (turnFinished(serverMessages, messageIdsBeforeSend)) {
-                                sessionCompleted = true
-                                _uiState.update { it.copy(isRunning = false, isThinking = false) }
-                            }
-                        }
+                    sessionCompleted = refreshCommandMessages(currentBackend, targetSessionId, messageIdsBeforeSend)
                 }
             }
         closeInterruptWindow(targetSessionId)
         if (isStillActive() && (sessionCompleted || pollFinished == null)) {
-            runCatching { currentBackend.listMessages(targetSessionId) }
-                .onSuccess { serverMessages ->
-                    if (!isStillActive()) return@onSuccess
-                    val hasResponse =
-                        serverMessages.any { message ->
-                            message.info.role == "assistant" && message.info.id !in messageIdsBeforeSend
-                        }
-                    if (!sessionCompleted && !hasResponse) return@onSuccess
-                    val retainedIds = streamedParts.keys.toSet()
-                    streamedParts.clear()
-                    _uiState.update {
-                        it.copy(
-                            messages =
-                                mergeReloadedMessages(
-                                    serverMessages.mapNotNull(::toUiMessage),
-                                    it.messages,
-                                    retainIds = retainedIds,
-                                    retainUserTexts = pendingQueuedTexts(targetSessionId),
-                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
-                                    retainMissingAssistant = true,
-                                ),
-                            isRunning = false,
-                            isThinking = false,
-                        )
-                    }
-                    refreshContextUsage(targetSessionId)
-                    // See sendMessage: a turn ended by this fallback still has to drain
-                    // prompts the user queued while it ran.
-                    drainQueue()
-                }
+            settleCommand(currentBackend, targetSessionId, messageIdsBeforeSend, sessionCompleted)
         }
+    }
+
+    private suspend fun refreshCommandMessages(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+        messageIdsBeforeSend: Set<String>,
+    ): Boolean {
+        var completed = false
+        // Snapshotted before the fetch: the idle can clear the stream cache
+        // while it is in flight, and merging against an empty live view would
+        // drop what only this client has.
+        val retainIds = streamedParts.keys.toSet()
+        runCatching { currentBackend.listMessages(targetSessionId) }
+            .onSuccess { serverMessages ->
+                if (_uiState.value.sessionId != targetSessionId) return@onSuccess
+                val uiMessages =
+                    mergeReloadedMessages(
+                        serverMessages.mapNotNull(::toUiMessage),
+                        _uiState.value.messages,
+                        retainIds = retainIds,
+                        retainUserTexts = pendingQueuedTexts(targetSessionId),
+                        retainUserIds = pendingUndeliveredIds(targetSessionId),
+                        retainMissingAssistant = true,
+                    )
+                if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
+                    _uiState.update { it.copy(messages = uiMessages) }
+                }
+                if (turnFinished(serverMessages, messageIdsBeforeSend)) {
+                    completed = true
+                    _uiState.update { it.copy(isRunning = false, isThinking = false) }
+                }
+            }
+        return completed
+    }
+
+    private suspend fun settleCommand(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+        messageIdsBeforeSend: Set<String>,
+        sessionCompleted: Boolean,
+    ) {
+        runCatching { currentBackend.listMessages(targetSessionId) }
+            .onSuccess { serverMessages ->
+                if (_uiState.value.sessionId != targetSessionId) return@onSuccess
+                val hasResponse =
+                    serverMessages.any { message ->
+                        message.info.role == "assistant" && message.info.id !in messageIdsBeforeSend
+                    }
+                if (!sessionCompleted && !hasResponse) return@onSuccess
+                val retainedIds = streamedParts.keys.toSet()
+                streamedParts.clear()
+                _uiState.update {
+                    it.copy(
+                        messages =
+                            mergeReloadedMessages(
+                                serverMessages.mapNotNull(::toUiMessage),
+                                it.messages,
+                                retainIds = retainedIds,
+                                retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                retainMissingAssistant = true,
+                            ),
+                        isRunning = false,
+                        isThinking = false,
+                    )
+                }
+                refreshContextUsage(targetSessionId)
+                // See sendMessage: a turn ended by this fallback still has to drain
+                // prompts the user queued while it ran.
+                drainQueue()
+            }
     }
 
     /**
