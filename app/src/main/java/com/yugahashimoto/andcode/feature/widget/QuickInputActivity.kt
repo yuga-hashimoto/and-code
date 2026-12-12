@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.locale.AppLanguage
+import com.yugahashimoto.andcode.feature.assistant.RecognitionServices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -172,7 +173,7 @@ class QuickInputActivity : ComponentActivity() {
             return
         }
 
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        val recognizer = RecognitionServices.create(this)
         speechRecognizer = recognizer
 
         recognizer.setRecognitionListener(

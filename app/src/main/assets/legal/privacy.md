@@ -120,13 +120,14 @@ Each provider's own privacy policy and terms of service apply to that traffic �
 - **Wake-word detection** runs fully on-device using bundled TensorFlow Lite models
   (`app/src/main/assets/wakeword/`); no audio leaves the device for this step.
 - **Speech-to-text (push-to-talk and voice input)** is implemented with Android's standard
-  `SpeechRecognizer.createSpeechRecognizer()` API (`SpeechRecognizerManager`), which delegates
-  recognition to **whatever speech-recognition service is set as the device's default** — this is
-  commonly a cloud-backed service (e.g. Google's), and audio and/or the recognized text may be sent
-  to that service's servers depending on which service is installed and configured, and on that
-  service's own settings (an on-device/offline recognizer, if one is installed and selected, would
-  not need to). AndCode does not choose or restrict which recognition service handles this, and does
-  not request the platform's "prefer offline" recognition flag.
+  `SpeechRecognizer` API (`SpeechRecognizerManager`). AndCode explicitly selects an installed
+  external speech-recognition service — preferring Google's when present, and never its own
+  placeholder service — because the platform-default service can be unset or point at that
+  placeholder. The selected service is commonly cloud-backed (e.g. Google's), and audio and/or
+  the recognized text may be sent to that service's servers depending on which service is
+  installed and configured, and on that service's own settings (an on-device/offline recognizer,
+  if one is installed and selected, would not need to). AndCode does not request the platform's
+  "prefer offline" recognition flag.
 - **Camera (`CAMERA`)** is used only to scan a connection QR code (via the bundled
   ZXing scanner) when adding a remote OpenCode connection. AndCode does not otherwise access or
   store camera images.
