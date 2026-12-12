@@ -84,7 +84,7 @@ class CodexRateLimitsTest {
                 """.trimIndent(),
             ).jsonObject
 
-        val group = CodexRateLimits.parse(payload)!!.groups.single()
+        val group = checkNotNull(CodexRateLimits.parse(payload)).groups.single()
         assertNull(group.fiveHour)
         assertEquals(6f, group.weekly?.usedPercent)
         assertEquals(1731552000L, group.weekly?.resetsAtEpochSeconds)
@@ -106,7 +106,7 @@ class CodexRateLimitsTest {
                 """.trimIndent(),
             ).jsonObject
 
-        val group = CodexRateLimits.parse(payload)!!.groups.single()
+        val group = checkNotNull(CodexRateLimits.parse(payload)).groups.single()
         assertEquals(67f, group.fiveHour?.usedPercent)
         assertEquals(12f, group.weekly?.usedPercent)
     }
