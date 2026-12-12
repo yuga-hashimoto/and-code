@@ -2406,17 +2406,10 @@ class ChatViewModel(
                         serviceTier = serviceTierForPrompt(),
                     ),
                 )
-                runCatching { currentBackend.session(targetSessionId).title }
-                    .onSuccess { title ->
-                        if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
-                            _uiState.update { it.copy(sessionTitle = title) }
-                            // Local runtimes like Claude Code derive the stand-in title from the
-                            // first prompt inside sendMessage, after the createSession refresh
-                            // above already populated the drawer with the default name.
-                            onSessionCreated()
-                        }
-                    }
-                _uiState.update { it.copy(attachments = emptyList(), imagePreviews = emptyList()) }
+                refreshSentTitle(currentBackend, targetSessionId)
+                _uiState.update {
+                    if (it.sessionId == targetSessionId) it.copy(attachments = emptyList(), imagePreviews = emptyList()) else it
+                }
                 clearDraft(targetSessionId)
                 var sessionCompleted = false
 
@@ -2669,7 +2662,7 @@ class ChatViewModel(
                     }.onFailure { error -> reportError(error) }
                 }
 
-                refreshCommandTitle(currentBackend, targetSessionId)
+                refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
@@ -2687,13 +2680,13 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun refreshCommandTitle(
+    private suspend fun refreshSentTitle(
         currentBackend: OpenCodeBackend,
         targetSessionId: String,
     ) {
         runCatching { currentBackend.session(targetSessionId).title }
             .onSuccess { title ->
-                if (title.isNotBlank() && title != _uiState.value.sessionTitle) {
+                if (_uiState.value.sessionId == targetSessionId && title.isNotBlank() && title != _uiState.value.sessionTitle) {
                     _uiState.update { it.copy(sessionTitle = title) }
                     // Local runtimes like Claude Code derive the stand-in title from the
                     // first prompt inside sendMessage, after the createSession refresh
