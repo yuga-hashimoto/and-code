@@ -16,6 +16,9 @@ import kotlinx.serialization.json.longOrNull
  * `account/rateLimits/updated` notifications.
  */
 object CodexRateLimits {
+    private const val FIVE_HOUR_MINUTES = 5L * 60
+    private const val WEEK_MINUTES = 7L * 24 * 60
+
     fun parse(
         body: JsonObject,
         nowMs: Long = System.currentTimeMillis(),
@@ -40,21 +43,32 @@ object CodexRateLimits {
         snapshot: JsonObject,
         fallbackId: String,
     ): RateLimitGroup? {
-        val primary = parseWindow(snapshot["primary"] as? JsonObject)
-        val secondary = parseWindow(snapshot["secondary"] as? JsonObject)
-        if (primary == null && secondary == null) return null
+        // Weekly-only plans can report their weekly window as primary.
+        var fiveHour: RateLimitWindow? = null
+        var weekly: RateLimitWindow? = null
+        for (key in listOf("primary", "secondary")) {
+            val raw = snapshot[key] as? JsonObject
+            val window = raw?.let(::parseWindow) ?: continue
+            val duration = raw.long("windowDurationMins") ?: raw.long("window_duration_mins")
+            when {
+                duration == FIVE_HOUR_MINUTES -> fiveHour = window
+                duration == WEEK_MINUTES -> weekly = window
+                key == "primary" -> fiveHour = window
+                weekly == null -> weekly = window
+            }
+        }
+        if (fiveHour == null && weekly == null) return null
         val id = snapshot.string("limitId")?.takeIf(String::isNotBlank) ?: fallbackId
         val label = snapshot.string("limitName")?.takeIf(String::isNotBlank)
         return RateLimitGroup(
             id = id,
             label = label,
-            fiveHour = primary,
-            weekly = secondary,
+            fiveHour = fiveHour,
+            weekly = weekly,
         )
     }
 
-    private fun parseWindow(window: JsonObject?): RateLimitWindow? {
-        if (window == null) return null
+    private fun parseWindow(window: JsonObject): RateLimitWindow? {
         val rawPercent =
             window.double("usedPercent")
                 ?: window.double("used_percent")
@@ -73,6 +87,8 @@ object CodexRateLimits {
     }
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
     private fun JsonObject.double(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
 }

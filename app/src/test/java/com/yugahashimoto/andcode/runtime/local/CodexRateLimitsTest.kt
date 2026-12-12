@@ -71,6 +71,47 @@ class CodexRateLimitsTest {
     }
 
     @Test
+    fun `weekly-only primary is not shown as a five-hour limit`() {
+        val payload =
+            json.parseToJsonElement(
+                """
+                {
+                  "rateLimits": {
+                    "primary": {"usedPercent": 6, "windowDurationMins": 10080, "resetsAt": 1731552000},
+                    "secondary": null
+                  }
+                }
+                """.trimIndent(),
+            ).jsonObject
+
+        val group = checkNotNull(CodexRateLimits.parse(payload)).groups.single()
+        assertNull(group.fiveHour)
+        assertEquals(6f, group.weekly?.usedPercent)
+        assertEquals(1731552000L, group.weekly?.resetsAtEpochSeconds)
+    }
+
+    @Test
+    fun `window durations take precedence over position in a limit group`() {
+        val payload =
+            json.parseToJsonElement(
+                """
+                {
+                  "rateLimitsByLimitId": {
+                    "codex": {
+                      "primary": {"used_percent": 12, "window_duration_mins": 10080},
+                      "secondary": {"usedPercent": 67, "windowDurationMins": 300}
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ).jsonObject
+
+        val group = checkNotNull(CodexRateLimits.parse(payload)).groups.single()
+        assertEquals(67f, group.fiveHour?.usedPercent)
+        assertEquals(12f, group.weekly?.usedPercent)
+    }
+
+    @Test
     fun `returns null when no windows are present`() {
         val payload = json.parseToJsonElement("""{"rateLimitsByLimitId": {}}""").jsonObject
         assertNull(CodexRateLimits.parse(payload))
