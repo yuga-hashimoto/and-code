@@ -61,6 +61,9 @@ import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
+    private val secondPromptCall = "prompt:second"
+    private val abortCall = "abort:s1"
+    private val firstPromptCall = "prompt:first"
     private val dispatcher = StandardTestDispatcher()
 
     // Shared by the workspace-attachment tests below, which send and then assert on the same
@@ -1970,7 +1973,7 @@ class ChatViewModelTest {
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
-            assertEquals(listOf("prompt:first", "abort:s1", "prompt:second"), backend.calls)
+            assertEquals(listOf(firstPromptCall, abortCall, secondPromptCall), backend.calls)
             assertTrue(viewModel.uiState.value.isRunning)
         }
 
@@ -2325,7 +2328,7 @@ class ChatViewModelTest {
 
             viewModel.sendMessage("second")
             runCurrent()
-            assertEquals(listOf("prompt:first", "abort:s1", "prompt:second"), backend.calls)
+            assertEquals(listOf(firstPromptCall, abortCall, secondPromptCall), backend.calls)
 
             // The transcript now carries the two prompts (the interrupted turn is not persisted
             // yet), so the polls reconcile against a real, non-empty transcript.
@@ -2368,15 +2371,15 @@ class ChatViewModelTest {
 
             backend.events.tryEmit(OpenCodeEvent.ServerConnected)
             advanceUntilIdle()
-            assertEquals(listOf("prompt:first"), backend.calls)
+            assertEquals(listOf(firstPromptCall), backend.calls)
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
-            assertEquals(listOf("prompt:first", "prompt:second"), backend.calls)
+            assertEquals(listOf(firstPromptCall, secondPromptCall), backend.calls)
 
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
-            assertEquals(listOf("prompt:first", "prompt:second", "prompt:third"), backend.calls)
+            assertEquals(listOf(firstPromptCall, secondPromptCall, "prompt:third"), backend.calls)
         }
 
     /**
@@ -2399,7 +2402,7 @@ class ChatViewModelTest {
             viewModel.sendMessage("second")
             advanceUntilIdle()
 
-            assertEquals(listOf("prompt:first", "prompt:second"), backend.calls)
+            assertEquals(listOf(firstPromptCall, secondPromptCall), backend.calls)
             assertEquals(listOf("s1"), aborted)
         }
 
@@ -3380,7 +3383,7 @@ class ChatViewModelTest {
             lastCreateDirectory = directory
             return OpenCodeSession(
                 id = "s1",
-                title = title ?: "",
+                title = title.orEmpty(),
                 directory = directory,
                 time = OpenCodeTime(created = 1),
             )
@@ -3449,7 +3452,7 @@ class ChatViewModelTest {
             assertEquals(2, vm.uiState.value.messages.count { it.steered })
             vm.openSession("s2")
             runCurrent()
-            assertEquals(listOf("prompt:first", "prompt:add tests", "prompt:include images"), backend.calls)
+            assertEquals(listOf(firstPromptCall, "prompt:add tests", "prompt:include images"), backend.calls)
             assertTrue(backend.sentPrompts.all { it.first == "s1" })
             assertFalse(vm.uiState.value.messages.any { it.steered })
         }
@@ -3466,11 +3469,11 @@ class ChatViewModelTest {
             runCurrent()
             vm.sendMessage("later")
             assertEquals(1, vm.uiState.value.queuedMessages.size)
-            assertEquals(listOf("prompt:first", "prompt:now"), backend.calls)
+            assertEquals(listOf(firstPromptCall, "prompt:now"), backend.calls)
             vm.cancelQueuedMessage(vm.uiState.value.queuedMessages.single().id)
             vm.abort()
             runCurrent()
-            assertTrue("abort:s1" in backend.calls)
+            assertTrue(abortCall in backend.calls)
             assertFalse(vm.uiState.value.isRunning)
         }
 
@@ -3490,7 +3493,7 @@ class ChatViewModelTest {
             vm.resolveUnconfirmedSteer(pending.id, restore = true)
             assertEquals("keep this", vm.uiState.value.editDraft)
             assertNull(vm.uiState.value.unconfirmedSteer)
-            assertEquals(listOf("prompt:first"), backend.calls)
+            assertEquals(listOf(firstPromptCall), backend.calls)
             vm.abort()
             runCurrent()
         }
@@ -3563,7 +3566,7 @@ class ChatViewModelTest {
             runCurrent()
             gate.complete(Unit)
             runCurrent()
-            assertEquals(listOf("prompt:first", "abort:s1"), backend.calls)
+            assertEquals(listOf(firstPromptCall, abortCall), backend.calls)
             assertFalse(vm.uiState.value.isRunning)
         }
 
@@ -3604,7 +3607,7 @@ class ChatViewModelTest {
             directory: String?,
         ): OpenCodeSession {
             beforeCreate()
-            return OpenCodeSession(id = "s1", title = title ?: "", directory = directory, time = OpenCodeTime(created = 1))
+            return OpenCodeSession(id = "s1", title = title.orEmpty(), directory = directory, time = OpenCodeTime(created = 1))
         }
 
         var beforeCreate: suspend () -> Unit = {}

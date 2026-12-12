@@ -15,6 +15,9 @@ import org.junit.Test
  * `effort` or `serviceTier` is omitted. Callers resolve first, so every real turn states both.
  */
 class CodexTurnStartParamsTest {
+    private val threadKey = "threadId"
+    private val inputKey = "input"
+
     @Test
     fun `steering targets the original turn with the same text and image encoding as start`() {
         val image =
@@ -24,10 +27,10 @@ class CodexTurnStartParamsTest {
                 url = "data:image/png;base64,YQ==",
             )
         val params = codexSteerParams("thread", "turn", "also", listOf(image))
-        assertEquals(setOf("threadId", "expectedTurnId", "input"), params.keys)
-        assertEquals("thread", params.getValue("threadId").jsonPrimitive.content)
+        assertEquals(setOf(threadKey, "expectedTurnId", inputKey), params.keys)
+        assertEquals("thread", params.getValue(threadKey).jsonPrimitive.content)
         assertEquals("turn", params.getValue("expectedTurnId").jsonPrimitive.content)
-        assertEquals(codexTurnInput("also", listOf(image)), params["input"])
+        assertEquals(codexTurnInput("also", listOf(image)), params[inputKey])
     }
 
     private fun params(
@@ -71,8 +74,8 @@ class CodexTurnStartParamsTest {
     fun `the thread, input and model are always present`() {
         val result = params(effort = "low")
 
-        assertEquals("thr_1", result.getValue("threadId").jsonPrimitive.content)
-        assertTrue(result.containsKey("input"))
+        assertEquals("thr_1", result.getValue(threadKey).jsonPrimitive.content)
+        assertTrue(result.containsKey(inputKey))
         assertEquals("gpt-6-astra", result.getValue("model").jsonPrimitive.content)
     }
 
