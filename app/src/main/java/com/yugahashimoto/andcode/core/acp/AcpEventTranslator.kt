@@ -109,7 +109,7 @@ class AcpEventTranslator(
         // Keep numeric 1 and string "1" apart: both may be pending at once.
         val key = requestKey(requestId)
         synchronized(lock) {
-            permissionIds[key] = PendingPermission(requestId = requestId, options = options)
+            permissionIds[key] = PendingPermission(requestId = requestId, sessionId = sessionId, options = options)
         }
         return OpenCodeEvent.PermissionAsked(
             PermissionRequest(
@@ -245,6 +245,7 @@ class AcpEventTranslator(
     fun clearPendingForSession(sessionId: String) {
         synchronized(lock) {
             turns.remove(sessionId)
+            permissionIds.entries.removeAll { it.value.sessionId == sessionId }
             elicitationRequests.entries.removeAll { it.value.request.sessionId == sessionId }
         }
     }
@@ -459,6 +460,7 @@ class AcpEventTranslator(
 
     private data class PendingPermission(
         val requestId: JsonPrimitive,
+        val sessionId: String,
         val options: List<AcpPermissionOption>,
     )
 
