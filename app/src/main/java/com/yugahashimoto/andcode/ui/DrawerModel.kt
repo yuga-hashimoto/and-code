@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.PullRequestStatus
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.isSystemWorkspacePath
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -59,7 +60,10 @@ private fun String?.normalizedProjectId(): String? = this?.takeIf { it.isNotBlan
 /** Mount points that are not a project folder a chat can belong to. */
 private val NON_PROJECT_PATHS = setOf("/", "/root", "/workspace")
 
-private fun String?.usableProjectPath(): String? = this?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() && it !in NON_PROJECT_PATHS }
+private fun String?.usableProjectPath(): String? =
+    this?.trim()?.trimEnd('/')?.takeIf {
+        it.isNotBlank() && it !in NON_PROJECT_PATHS && !isSystemWorkspacePath(it)
+    }
 
 /**
  * Turns the catalog into drawer rows. Top-level chats only, and pinned ones are kept regardless of
@@ -154,6 +158,10 @@ internal fun filterDrawerProjects(
     return workspaces.filter { it.name.contains(needle, ignoreCase = true) }
 }
 
+private fun DrawerRecentSession.isSystemDirectorySession(): Boolean =
+    projectPath?.let(::isSystemWorkspacePath) == true ||
+        (projectPath == null && directory?.let(::isSystemWorkspacePath) == true)
+
 /**
  * The project a chat belongs to, or an empty key for chats without a usable project. The
  * project's canonical folder wins when it is known, so chats started in the main tree, in a
@@ -166,6 +174,7 @@ internal fun DrawerRecentSession.projectKey(): String {
     val resolvedPath = if (resolvedProjectId == null) null else projectPath.usableProjectPath()
     return when {
         resolvedPath != null -> resolvedPath
+        isSystemDirectorySession() -> ""
         resolvedProjectId != null -> "project:${runtimeId.orEmpty()}:$resolvedProjectId"
         else -> projectKeyOf(directory)
     }
@@ -185,16 +194,16 @@ internal fun projectKeyOf(directory: String?): String {
 
 /** The name of the chat's project, falling back to [defaultLabel]. */
 internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String {
+    if (isSystemDirectorySession()) return defaultLabel
     val hasProject = projectId.normalizedProjectId() != null
     val named = if (hasProject) projectName?.trim()?.takeIf { it.isNotEmpty() } else null
-    if (named != null) return named
     val keyPath =
         if (hasProject) {
             projectPath.usableProjectPath() ?: projectKeyOf(directory)
         } else {
             projectKeyOf(directory)
         }
-    return keyPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
+    return named ?: keyPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
 }
 
 /**
@@ -208,7 +217,10 @@ internal fun projectGroupLabel(
 ): String {
     val named =
         sessions.firstOrNull {
-            it.projectId.normalizedProjectId() != null && !it.projectName.isNullOrBlank()
+            !it.isSystemDirectorySession() &&
+                it.projectId.normalizedProjectId() != null &&
+                !it.projectName.isNullOrBlank() &&
+                it.projectKey().isNotEmpty()
         }
     return (named ?: sessions.firstOrNull())?.projectLabel(defaultLabel) ?: defaultLabel
 }

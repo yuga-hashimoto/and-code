@@ -596,6 +596,50 @@ class DrawerModelTest {
         assertEquals("AndCode", projectGroupLabel(chats, DEFAULT_LABEL))
     }
 
+    @Test
+    fun `system directories do not create drawer project groups`() {
+        assertEquals("", projectKeyOf("/workspace/.andcode"))
+        assertEquals("", projectKeyOf("/workspace/.andcode/terminal"))
+        assertEquals("", projectKeyOf("/root/.config/opencode"))
+        assertEquals("/workspace/opencode", projectKeyOf("/workspace/opencode"))
+        assertEquals(
+            DEFAULT_LABEL,
+            session(id = "s1", title = "T", directory = "/workspace/.andcode/terminal").projectLabel(DEFAULT_LABEL),
+        )
+    }
+
+    @Test
+    fun `system directory sessions with a project id stay ungrouped without leaking project names`() {
+        val sysDirOnly =
+            session(
+                id = "sys-dir",
+                title = "Terminal",
+                directory = "/workspace/.andcode/terminal",
+                projectId = "p-terminal",
+            )
+        val sysWithProjectPath =
+            session(
+                id = "sys-project",
+                title = "OpenCode config",
+                directory = "/root/.config/opencode",
+                projectId = "p-opencode",
+                projectPath = "/root/.config/opencode",
+                projectName = "opencode",
+            )
+        val ungrouped = session(id = "plain", title = "Plain", directory = null)
+
+        assertEquals("", sysDirOnly.projectKey())
+        assertEquals(DEFAULT_LABEL, sysDirOnly.projectLabel(DEFAULT_LABEL))
+        assertEquals("", sysWithProjectPath.projectKey())
+        assertEquals(DEFAULT_LABEL, sysWithProjectPath.projectLabel(DEFAULT_LABEL))
+
+        val groups = groupedByProject(listOf(sysWithProjectPath, sysDirOnly, ungrouped))
+        assertEquals(1, groups.size)
+        assertEquals("", groups.single().first)
+        assertEquals(listOf("sys-project", "sys-dir", "plain"), groups.single().second.map { it.id })
+        assertEquals(DEFAULT_LABEL, projectGroupLabel(groups.single().second, DEFAULT_LABEL))
+    }
+
     private fun workspace(name: String) =
         WorkspaceRef(
             id = name,

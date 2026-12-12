@@ -55,6 +55,46 @@ private const val GLOBAL_PROJECT_ID = "global"
 /** Bare mount points that must never own the folders beneath them by prefix alone. */
 private val BROAD_WORKSPACE_ROOTS = setOf("/", "/workspace", "/root")
 
+/**
+ * Internal app, runtime, and XDG state directories inside the sandbox that are never user
+ * projects (for example `/workspace/.andcode/terminal` or `/root/.config/opencode`).
+ */
+private val SYSTEM_WORKSPACE_PREFIXES =
+    listOf(
+        "/workspace/.andcode",
+        "/workspace/.and-code",
+        "/workspace/.andcode-attachments",
+        "/workspace/.andcode-prompts",
+        "/root/.andcode",
+        "/root/.and-code",
+        "/root/.config",
+        "/root/.cache",
+        "/root/.local",
+        "/root/.claude",
+        "/root/.codex",
+        "/root/.gemini",
+        "/root/.android",
+    )
+
+internal fun isSystemWorkspacePath(path: String): Boolean {
+    val segments = ArrayDeque<String>()
+    path
+        .trim()
+        .replace('\\', '/')
+        .split('/')
+        .forEach { segment ->
+            when (segment) {
+                "", "." -> Unit
+                ".." -> segments.removeLastOrNull()
+                else -> segments.addLast(segment)
+            }
+        }
+    val normalized = segments.joinToString(separator = "/", prefix = "/")
+    return SYSTEM_WORKSPACE_PREFIXES.any { prefix ->
+        normalized == prefix || normalized.startsWith("$prefix/")
+    }
+}
+
 private fun normalizedWorkspacePath(path: String?): String? = path?.trim()?.trimEnd('/', '\\')?.takeIf { it.isNotEmpty() && it != "/" }
 
 /** GLOBAL_PROJECT_ID (and blank) IDs mark project-less sessions, not a project worth grouping by. */
@@ -104,6 +144,7 @@ private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
         val owner = resolvedProjectId?.let { projectsById[it] } ?: owningProject(raw)
         val normalized =
             owner?.let { normalizedWorkspacePath(it.worktree) } ?: withoutWorktreeLeaf(raw)
+        if (isSystemWorkspacePath(normalized)) return
         val existing = workspaces[normalized]
         val name =
             preferredName?.trim()?.takeIf(String::isNotEmpty)
