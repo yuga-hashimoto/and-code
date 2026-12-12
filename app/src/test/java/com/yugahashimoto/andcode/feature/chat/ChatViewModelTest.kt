@@ -67,6 +67,13 @@ import java.io.IOException
 class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
+    // Shared by the workspace-attachment tests below, which send and then assert on the same
+    // file names and prompt words.
+    private val archiveZipFilename = "archive.zip"
+    private val specPdfFilename = "spec.pdf"
+    private val pleaseReadThisPrompt = "please read this"
+    private val summarisePrompt = "summarise"
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -3018,14 +3025,14 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "archive.zip",
+                    filename = archiveZipFilename,
                     mime = "application/zip",
                     url = "",
                     workspacePath = "/workspace/proj/.andcode-attachments/archive.zip",
                 ),
             )
 
-            viewModel.sendMessage("please read this")
+            viewModel.sendMessage(pleaseReadThisPrompt)
             advanceUntilIdle()
 
             val request = backend.sentPrompts.single().second
@@ -3034,6 +3041,8 @@ class ChatViewModelTest {
                 "please read this\n\n[file: /workspace/proj/.andcode-attachments/archive.zip]",
                 request.text,
             )
+            // The path note is for the agent: the bubble shows only what was typed.
+            assertEquals(pleaseReadThisPrompt, viewModel.uiState.value.messages.single { it.isUser }.text)
         }
 
     @Test
@@ -3081,6 +3090,78 @@ class ChatViewModelTest {
                 "clean this up\n\n[file: /workspace/proj/.andcode-attachments/photo.png]",
                 request.text,
             )
+            assertEquals("clean this up", viewModel.uiState.value.messages.single { it.isUser }.text)
+        }
+
+    /**
+     * The path notes go out in the prompt text, so the transcript records them; reading the
+     * transcript back must not put them in front of the user again. A workspace-only copy has
+     * no file part in the transcript, so its note comes back as a chip under its file name.
+     */
+    @Test
+    fun `a recorded workspace note is stripped when the transcript is read back`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages =
+                listOf(
+                    sessionUserMessage(
+                        "s1",
+                        "u1",
+                        "please read this\n\n[file: /workspace/proj/.andcode-attachments/archive.zip]",
+                        created = 1,
+                    ),
+                    sessionUserMessage(
+                        "s1",
+                        "u2",
+                        "[file: /workspace/proj/.andcode-attachments/spec.pdf]",
+                        created = 2,
+                    ),
+                    // An inline image next to a workspace-only zip: the image is already a file
+                    // part, so only the zip comes back as a chip.
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "u3",
+                                sessionId = "s1",
+                                role = "user",
+                                time = OpenCodeTime(created = 3),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "u3-p",
+                                    sessionId = "s1",
+                                    messageId = "u3",
+                                    type = "text",
+                                    text =
+                                        "look\n\n[file: /workspace/proj/.andcode-attachments/photo.png]\n" +
+                                            "[file: /workspace/proj/.andcode-attachments/archive.zip]",
+                                ),
+                                OpenCodePart(
+                                    id = "u3-file",
+                                    sessionId = "s1",
+                                    messageId = "u3",
+                                    type = "file",
+                                    filename = "photo.png",
+                                    mime = "image/png",
+                                    url = "data:image/png;base64,AAAA",
+                                ),
+                            ),
+                    ),
+                )
+            val viewModel =
+                ChatViewModel(backend, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            val messages = viewModel.uiState.value.messages
+            assertEquals(listOf(pleaseReadThisPrompt, "", "look"), messages.map { it.text })
+            assertEquals(listOf(archiveZipFilename), messages[0].attachments.map { it.filename })
+            assertEquals(listOf(specPdfFilename), messages[1].attachments.map { it.filename })
+            assertEquals(2, messages[2].attachments.size)
+            assertEquals(archiveZipFilename, messages[2].attachments[1].filename)
         }
 
     @Test
@@ -3119,7 +3200,7 @@ class ChatViewModelTest {
             viewModel.selectConfiguration("p", "m", null)
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "spec.pdf",
+                    filename = specPdfFilename,
                     mime = "application/pdf",
                     url = "data:application/pdf;base64,AAAA",
                     workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
@@ -3134,7 +3215,7 @@ class ChatViewModelTest {
                 ),
             )
 
-            viewModel.sendMessage("summarise")
+            viewModel.sendMessage(summarisePrompt)
             advanceUntilIdle()
 
             val request = backend.sentPrompts.single().second
@@ -3179,13 +3260,13 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "spec.pdf",
+                    filename = specPdfFilename,
                     mime = "application/pdf",
                     url = "data:application/pdf;base64,AAAA",
                     workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
                 ),
             )
-            viewModel.sendMessage("summarise")
+            viewModel.sendMessage(summarisePrompt)
             advanceUntilIdle()
             viewModel.selectConfiguration("p", "no-pdf", null)
 
@@ -3196,6 +3277,10 @@ class ChatViewModelTest {
             assertEquals("no-pdf", request.modelId)
             assertTrue(request.attachments.isEmpty())
             assertEquals("summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]", request.text)
+            // Drained from the queue, the bubble still shows only the sender's words.
+            val userTexts = viewModel.uiState.value.messages.filter { it.isUser }.map { it.text }
+            assertTrue(summarisePrompt in userTexts)
+            assertTrue(userTexts.none { "[file:" in it })
         }
 
     @Test
