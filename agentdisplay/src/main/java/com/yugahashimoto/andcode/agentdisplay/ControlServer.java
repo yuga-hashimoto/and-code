@@ -92,6 +92,7 @@ final class ControlServer {
         Thread watcher = new Thread(this::watch, "agent-display-watchdog");
         watcher.setDaemon(true);
         watcher.start();
+        FocusGuard.start(display.displayId(), stop::isStopping);
         acceptLoop();
         cleanUp();
         return 0;

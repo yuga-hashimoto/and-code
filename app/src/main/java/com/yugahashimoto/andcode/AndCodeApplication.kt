@@ -45,6 +45,7 @@ import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecuto
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayStatusProvider
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
@@ -755,24 +756,35 @@ class AndCodeApplication : Application() {
                 commandRunner,
                 androidControlWorkspace,
             )
+        val androidAdbState = { adbConnectionManager.state.value }
+        // Same runner as the connection manager, so all adb shells share one lock (an overlapping
+        // shell could kill the adb server another is using), with the agents' workspace mounted
+        // because the tools take /workspace paths.
+        val androidAdbShell =
+            AdbShellRunner { command, timeoutSeconds ->
+                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
+            }
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
                 isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
                 executor =
-                    AppAndroidControlExecutor(
+                    withAgentDisplay(
+                        base =
+                            AppAndroidControlExecutor(
+                                context = this,
+                                adbStateProvider = androidAdbState,
+                                adbShellRunner = androidAdbShell,
+                                apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
+                                agentDisplayStatus = agentDisplayStatusProvider(agentDisplaySession, preferences.state),
+                            ),
                         context = this,
-                        adbStateProvider = { adbConnectionManager.state.value },
-                        // Same runner as the connection manager, so all adb shells share one lock
-                        // (an overlapping shell could kill the adb server another is using), with
-                        // the agents' workspace mounted because the tools take /workspace paths.
-                        adbShellRunner =
-                            AdbShellRunner { command, timeoutSeconds ->
-                                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
-                            },
-                        apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
-                        agentDisplayStatus = agentDisplayStatusProvider(agentDisplaySession, preferences.state),
+                        session = agentDisplaySession,
+                        preferences = preferences.state,
+                        adbStateProvider = androidAdbState,
+                        adbShellRunner = androidAdbShell,
+                        workspaceDir = androidControlWorkspace,
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
