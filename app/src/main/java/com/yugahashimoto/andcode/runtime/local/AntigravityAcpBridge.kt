@@ -232,7 +232,7 @@ internal class AntigravityAcpBridge(
         variant: String?,
         permissionMode: AntigravityPermissionMode,
     ) {
-        client.setConfigOption(acpSessionId, CONFIG_MODE, permissionMode.acpModeId)
+        setMode(client, acpSessionId, permissionMode)
         val normalizedModel = model?.trim()?.takeIf { it.isNotEmpty() && it != "default" }
         if (normalizedModel != null) {
             val parsed = AntigravityModels.parse(normalizedModel).firstOrNull()
@@ -242,6 +242,24 @@ internal class AntigravityAcpBridge(
             if (effort != null) {
                 client.setConfigOption(acpSessionId, CONFIG_THOUGHT_LEVEL, effort)
             }
+        }
+    }
+
+    /**
+     * `agy` refuses its "auto" mode where its OS terminal sandbox is unavailable, as in the PRoot
+     * runtime (#699). Full access then runs in "accept-edits", and [handlePermissionRequest] approves
+     * every remaining permission request for the session, so the user still gets full access.
+     */
+    private suspend fun setMode(
+        client: AcpStdioClient,
+        acpSessionId: String,
+        permissionMode: AntigravityPermissionMode,
+    ) {
+        try {
+            client.setConfigOption(acpSessionId, CONFIG_MODE, permissionMode.acpModeId)
+        } catch (error: AcpRpcException) {
+            if (permissionMode != AntigravityPermissionMode.FULL_ACCESS) throw error
+            client.setConfigOption(acpSessionId, CONFIG_MODE, AntigravityPermissionMode.ACCEPT_EDITS.acpModeId)
         }
     }
 
