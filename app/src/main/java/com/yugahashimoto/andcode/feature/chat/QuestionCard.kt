@@ -1,7 +1,6 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -56,45 +56,7 @@ fun QuestionCard(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Ordinary questions can be hidden. An MCP close explicitly cancels the request.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                if (form != null) {
-                    Text(
-                        text = stringResource(R.string.permission_required) + " · " + form.server,
-                        modifier = Modifier.weight(1f),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                IconButton(
-                    onClick = { onDismiss(question.request.id) },
-                    enabled = !question.isSubmitting,
-                    modifier =
-                        Modifier
-                            .size(28.dp)
-                            .testTag("question-dismiss-${question.request.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(if (form == null) R.string.question_dismiss else R.string.cancel),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (form != null) {
-                SelectionContainer {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(form.message)
-                        form.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        // Never navigate on receipt. Let the user inspect and copy a URL.
-                        form.url?.let { Text(it) }
-                    }
-                }
-            }
+            QuestionHeader(question, onDismiss)
 
             question.request.questions.forEachIndexed { index, prompt ->
                 val selectedAnswers = question.selectedAnswers.getOrElse(index) { emptyList() }
@@ -208,6 +170,53 @@ fun QuestionCard(
                         Text(stringResource(if (form != null && form.url == null) R.string.allow_once else R.string.continue_label))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionHeader(
+    question: PendingQuestionUi,
+    onDismiss: (String) -> Unit,
+) {
+    val form = question.request.elicitation
+    // Ordinary questions can be hidden. An MCP close explicitly cancels the request.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        if (form != null) {
+            Text(
+                text = stringResource(R.string.permission_required) + " · " + form.server,
+                modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        IconButton(
+            onClick = { onDismiss(question.request.id) },
+            enabled = !question.isSubmitting,
+            modifier =
+                Modifier
+                    .size(28.dp)
+                    .testTag("question-dismiss-${question.request.id}"),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(if (form == null) R.string.question_dismiss else R.string.cancel),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    if (form != null) {
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(form.message)
+                form.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                // Never navigate on receipt. Let the user inspect and copy a URL.
+                form.url?.let { Text(it) }
             }
         }
     }

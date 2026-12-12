@@ -34,8 +34,7 @@ internal class CodexElicitations(private val emit: (OpenCodeEvent) -> Unit) {
         reply: suspend (JsonObject) -> Unit,
     ): Boolean {
         if (params == null) return false
-        val thread = (params.get("threadId") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
-        if (thread.isBlank()) return false
+        val thread = (params.get("threadId") as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return false
         val form = McpElicitation.parse(params) ?: return false
         // JSON-RPC ids can be reused by a replacement process. Never let a stale UI tap authorize it.
         val id = "codex-mcp-" + UUID.randomUUID()
@@ -60,7 +59,10 @@ internal class CodexElicitations(private val emit: (OpenCodeEvent) -> Unit) {
         }
     }
 
-    fun resolve(threadId: String, rpcId: JsonElement) {
+    fun resolve(
+        threadId: String,
+        rpcId: JsonElement,
+    ) {
         requests.values.filter { it.request.sessionId == threadId && it.rpcId == rpcId }.forEach(::finish)
     }
 
@@ -73,9 +75,10 @@ internal class CodexElicitations(private val emit: (OpenCodeEvent) -> Unit) {
 
     companion object {
         const val METHOD = "mcpServer/elicitation/request"
-        val cancelled = buildJsonObject {
-            put("action", JsonPrimitive("cancel"))
-            put("content", JsonNull)
-        }
+        val cancelled =
+            buildJsonObject {
+                put("action", JsonPrimitive("cancel"))
+                put("content", JsonNull)
+            }
     }
 }

@@ -23,9 +23,10 @@ class McpApprovalInstrumentedTest {
 
     @Test
     fun emptyFormShowsApprovalWithThreeDistinctActions() {
-        val params = Json.parseToJsonElement(
-            """{"mode":"form","serverName":"codex_apps","message":"Create pull request?","requestedSchema":{"type":"object","properties":{}}}""",
-        )
+        val params =
+            Json.parseToJsonElement(
+                """{"mode":"form","serverName":"codex_apps","message":"Create pull request?","requestedSchema":{"type":"object","properties":{}}}""",
+            )
         val form = requireNotNull(McpElicitation.parse(params.jsonObject))
         val request = QuestionRequest("rpc", "thread", form.questions, elicitation = form)
         val decisions = mutableListOf<String>()
@@ -43,6 +44,6 @@ class McpApprovalInstrumentedTest {
         compose.onNodeWithTag("question-submit-rpc").performClick()
         compose.onNodeWithTag("question-cancel-rpc").performClick()
         compose.onNodeWithTag("question-dismiss-rpc").performClick()
-        compose.runOnIdle { assertEquals(listOf("accept","decline","cancel"), decisions) }
+        compose.runOnIdle { assertEquals(listOf("accept", "decline", "cancel"), decisions) }
     }
 }
