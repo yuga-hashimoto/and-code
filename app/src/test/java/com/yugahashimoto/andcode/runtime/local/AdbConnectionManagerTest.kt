@@ -284,6 +284,24 @@ class AdbConnectionManagerTest {
         }
 
     @Test
+    fun `explicit connect after restart reuses the matching IP transport without loopback`() =
+        runTest {
+            val store = InMemoryAdbConnectionStore().apply { markDisconnected(39681) }
+            val serial = "$PAIRING_HOST:39681"
+            val runner =
+                FakeShellRunner().apply {
+                    devices = "localhost:4567\tdevice\n$serial\tdevice"
+                    connectOk = false
+                }
+            val manager = manager(runner, store)
+            assertTrue(manager.connect(39681).isSuccess)
+            assertEquals(listOf(DEVICES_COMMAND), runner.commands)
+            assertEquals(AdbConnectionState.Connected(39681, observedSerial = serial), manager.state.value)
+            assertNull(store.manuallyDisconnectedPort())
+            assertNull(store.loadConnectedPort())
+        }
+
+    @Test
     fun `an in-flight reconnect cannot undo a manual disconnect`() =
         runTest {
             val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
@@ -486,7 +504,7 @@ class AdbConnectionManagerTest {
         nsdManagerProvider = { null },
         localAddressProvider = { PAIRING_HOST },
         runtimeWork = RuntimeWorkTracker(),
-        interfaceAddresses = { setOf("2001:db8:0:0:0:0:0:2") },
+        interfaceAddresses = { setOf(PAIRING_HOST, "2001:db8:0:0:0:0:0:2") },
     )
 }
 

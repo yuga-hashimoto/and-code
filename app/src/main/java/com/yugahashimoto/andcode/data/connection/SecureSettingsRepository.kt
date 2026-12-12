@@ -76,6 +76,11 @@ class SecureSettingsRepository(context: Context) :
     override fun manuallyDisconnectedPort(): Int? = preferences.getInt(KEY_ADB_MANUAL_DISCONNECT, 0).takeIf { it > 0 }
 
     @Synchronized
+    override fun resumeObservation() {
+        preferences.edit().remove(KEY_ADB_MANUAL_DISCONNECT).apply()
+    }
+
+    @Synchronized
     override fun markDisconnected(port: Int) {
         preferences.edit().remove(KEY_ADB_CONNECTION_PORT).putInt(KEY_ADB_MANUAL_DISCONNECT, port).apply()
     }

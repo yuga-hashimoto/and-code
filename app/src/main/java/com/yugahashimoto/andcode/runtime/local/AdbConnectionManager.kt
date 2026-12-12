@@ -296,6 +296,14 @@ class AdbConnectionManager(
 
     suspend fun connect(port: Int): Result<Unit> =
         withContext(Dispatchers.IO) {
+            if (connectionStore.manuallyDisconnectedPort() != null) {
+                val existing = listDevices()?.let { localDevice(it, port) }
+                if (existing != null) {
+                    connectionStore.resumeObservation()
+                    mutableState.value = existing
+                    return@withContext Result.success(Unit)
+                }
+            }
             val result =
                 runtimeWork.withLease(ADB_LEASE_TAG) {
                     shellRunner.runShell(
@@ -334,16 +342,8 @@ class AdbConnectionManager(
             if (before is AdbConnectionState.Pairing || (before is AdbConnectionState.Connected && before.observedSerial == null)) {
                 return@withContext
             }
-            val result =
-                try {
-                    runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell("adb devices", timeoutSeconds = 10L) }
-                } catch (error: java.io.IOException) {
-                    Log.w(TAG, "Could not list ADB devices", error)
-                    return@withContext
-                }
-            if (result.exitCode != 0) return@withContext
-            val hosts = runCatching { interfaceAddresses() }.getOrDefault(emptySet()) + setOf(LOOPBACK_HOST, "127.0.0.1")
-            val device = localDevice(result.output, hosts)
+            val output = listDevices() ?: return@withContext
+            val device = localDevice(output)
             mutableState.update { current ->
                 when {
                     current !== before && current !is AdbConnectionState.Discovered -> current
@@ -353,6 +353,30 @@ class AdbConnectionManager(
                 }
             }
         }
+    }
+
+    private suspend fun listDevices(): String? =
+        try {
+            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell("adb devices", timeoutSeconds = 10L) }
+            result.output.takeIf { result.exitCode == 0 }
+        } catch (error: java.io.IOException) {
+            Log.w(TAG, "Could not list ADB devices", error)
+            null
+        }
+
+    private fun localDevice(
+        output: String,
+        requiredPort: Int? = null,
+    ): AdbConnectionState.Connected? {
+        val hosts = runCatching { interfaceAddresses() }.getOrDefault(emptySet()) + setOf(LOOPBACK_HOST, "127.0.0.1")
+        return output.lineSequence().mapNotNull { line ->
+            val serial = line.substringBefore('\t')
+            val host = serial.substringBeforeLast(':', "").removeSurrounding("[", "]")
+            if (line.substringAfter('\t', "").trim() != "device" || !isLocalHost(host, hosts)) return@mapNotNull null
+            val port = serial.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
+            if (port !in 1..65535 || '\'' in serial) return@mapNotNull null
+            AdbConnectionState.Connected(port, observedSerial = serial)
+        }.firstOrNull { requiredPort == null || it.port == requiredPort }
     }
 
     suspend fun checkConnection(): Boolean =
@@ -464,19 +488,6 @@ internal fun cleanAdbOutput(output: String): String =
         .filterNot { it.trimStart().startsWith("* daemon") }
         .joinToString("\n")
         .trim()
-
-private fun localDevice(
-    output: String,
-    hosts: Set<String>,
-): AdbConnectionState.Connected? =
-    output.lineSequence().mapNotNull { line ->
-        val serial = line.substringBefore('\t')
-        val host = serial.substringBeforeLast(':', "").removeSurrounding("[", "]")
-        if (line.substringAfter('\t', "").trim() != "device" || !isLocalHost(host, hosts)) return@mapNotNull null
-        val port = serial.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
-        if (port !in 1..65535 || '\'' in serial) return@mapNotNull null
-        AdbConnectionState.Connected(port, observedSerial = serial)
-    }.firstOrNull()
 
 // IPv6 serials may use compressed notation while NetworkInterface reports expanded addresses.
 // Only parse numeric literals here: never resolve a device name from adb output through DNS.

@@ -15,6 +15,8 @@ interface AdbConnectionStore {
     fun manuallyDisconnectedPort(): Int?
 
     fun markDisconnected(port: Int)
+
+    fun resumeObservation()
 }
 
 /** Volatile in-memory store used as a safe default and by unit tests. */
@@ -33,6 +35,10 @@ class InMemoryAdbConnectionStore : AdbConnectionStore {
     override fun loadConnectedPort(): Int? = port
 
     override fun manuallyDisconnectedPort(): Int? = retryPort
+
+    override fun resumeObservation() {
+        retryPort = null
+    }
 
     override fun markDisconnected(port: Int) {
         this.port = null
