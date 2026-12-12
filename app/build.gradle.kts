@@ -257,6 +257,11 @@ android {
         // they need are built). AndCodeApplication initializes them itself instead. Without this,
         // lintVitalRelease fails the check and no release APK can be produced.
         disable += "EnsureInitializerMetadata"
+        // AGP 8.5.2's ForegroundServiceType detector inspects the flavor overlay manifest
+        // (app/src/play/AndroidManifest.xml) without seeing <service> declarations from
+        // src/main/AndroidManifest.xml, producing false positives on all four foreground services
+        // even though the merged play manifest retains their android:foregroundServiceType values.
+        disable += "ForegroundServiceType"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
