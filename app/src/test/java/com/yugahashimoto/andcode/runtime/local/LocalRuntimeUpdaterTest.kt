@@ -307,7 +307,6 @@ class LocalRuntimeUpdaterTest {
     private fun metadata(version: String) =
         LocalRuntimeMetadata(
             version = version,
-            port = 4097,
             installedAt = 123,
             runtimeVersion = "2026.07.18.1",
             abi = "arm64-v8a",

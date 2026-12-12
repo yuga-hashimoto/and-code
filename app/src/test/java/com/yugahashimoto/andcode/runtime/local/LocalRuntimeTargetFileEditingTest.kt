@@ -61,9 +61,18 @@ class LocalRuntimeTargetFileEditingTest {
         assertEquals("API_URL=http://localhost:3000\n", File(workspace, "app/.env").readText())
     }
 
-    private fun target(files: ClaudeWorkspaceFiles?): LocalRuntimeTarget =
-        LocalRuntimeTarget(
-            LocalRuntimeManager(runtimeDirectory = temporaryFolder.newFolder(), abi = "arm64-v8a"),
+    private fun target(files: ClaudeWorkspaceFiles?): LocalRuntimeTarget {
+        val runtimeDir = temporaryFolder.newFolder()
+        val acpRuntime =
+            LocalOpenCodeAcpRuntime(
+                runtimeDirectory = runtimeDir,
+                installedRuntimeProvider = { null },
+                processStarter = { error("not launched in file editing tests") },
+            )
+        return LocalRuntimeTarget(
+            LocalRuntimeManager(runtimeDirectory = runtimeDir, abi = "arm64-v8a"),
+            backend = LocalOpenCodeBackend(acpRuntime = acpRuntime, files = files),
             files = files,
         ).also(targets::add)
+    }
 }

@@ -1,0 +1,1556 @@
+package com.yugahashimoto.andcode.runtime.local
+
+import com.yugahashimoto.andcode.core.acp.AcpAvailableCommand
+import com.yugahashimoto.andcode.core.acp.AcpConfigOption
+import com.yugahashimoto.andcode.core.acp.AcpEventTranslator
+import com.yugahashimoto.andcode.core.acp.AcpProtocolCodec
+import com.yugahashimoto.andcode.core.acp.AcpRpcException
+import com.yugahashimoto.andcode.core.acp.AcpSessionInfo
+import com.yugahashimoto.andcode.core.acp.AcpSessionUpdate
+import com.yugahashimoto.andcode.core.acp.AcpStdioClient
+import com.yugahashimoto.andcode.core.api.ConfiguredProvider
+import com.yugahashimoto.andcode.core.api.McpServer
+import com.yugahashimoto.andcode.core.api.OpenCodeAgent
+import com.yugahashimoto.andcode.core.api.OpenCodeCommand
+import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeHealth
+import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
+import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeModelLimit
+import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.core.api.OpenCodeSession
+import com.yugahashimoto.andcode.core.api.OpenCodeSessionTokens
+import com.yugahashimoto.andcode.core.api.OpenCodeSkill
+import com.yugahashimoto.andcode.core.api.OpenCodeTime
+import com.yugahashimoto.andcode.core.api.PromptAttachment
+import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
+import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.QuestionRequest
+import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Drives the on-device OpenCode CLI over ACP (`opencode acp` stdio JSON-RPC 2.0) without a
+ * persistent `opencode serve` HTTP daemon or fixed local port.
+ *
+ * The child process is spawned lazily on the first ACP call and multiplexes all local OpenCode
+ * sessions over stdin/stdout. Operations not covered by ACP (provider catalog metadata, auth file
+ * edits, MCP config management, workspace git/files) use official OpenCode CLI commands and the
+ * guest config files directly.
+ */
+@Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
+class LocalOpenCodeAcpRuntime(
+    internal val runtimeDirectory: File,
+    private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
+    private val processStarter: (LocalRuntimeInstaller.InstalledRuntime) -> AcpProcessHandle,
+    private val commandRunner: (
+        commandText: String,
+        timeoutSeconds: Long,
+        workspaceDirectory: File?,
+    ) -> LocalRuntimeCommandResult = { _, _, _ ->
+        LocalRuntimeCommandResult(exitCode = 1, output = "")
+    },
+    private val providerCredentials: LocalProviderCredentialStore? = null,
+    private val customProviders: CustomProviderStore? = null,
+    private val systemPrompt: () -> String? = { null },
+    private val clientVersion: String = "1.0.0",
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) {
+    interface AcpProcessHandle {
+        val stdin: OutputStream
+        val stdout: InputStream
+        val pid: Long?
+        val isAlive: Boolean
+
+        fun destroy()
+    }
+
+    private val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            encodeDefaults = true
+        }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
+    private val processLock = Mutex()
+    private val translator = AcpEventTranslator(idGenerator = idGenerator)
+    private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
+    private val archivedSessionStore = ArchivedSessionIdsStore(File(runtimeDirectory, "opencode-archived-sessions.json"))
+
+    private val sessionDirectories = ConcurrentHashMap<String, String>()
+    private val sessionTitles = ConcurrentHashMap<String, String>()
+    private val attachedSessions = ConcurrentHashMap.newKeySet<String>()
+    private val activeTurns = ConcurrentHashMap<String, Job>()
+    private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
+    private val liveAssistantMessages = ConcurrentHashMap<String, LiveAssistantMessage>()
+
+    @Volatile private var latestConfigOptions: List<AcpConfigOption> = emptyList()
+
+    @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
+
+    @Volatile private var activeProcess: ActiveAcpProcess? = null
+
+    @Volatile private var lastVersion: String? = null
+
+    @Volatile private var startedAtMillis: Long? = null
+
+    @Volatile private var restartCount: Int = 0
+
+    @Volatile private var lastExitCode: Int? = null
+
+    @Volatile private var lastExitAtMillis: Long? = null
+
+    private val mutableNeedsForeground = MutableStateFlow(false)
+    val needsForeground: StateFlow<Boolean> = mutableNeedsForeground.asStateFlow()
+
+    private class ActiveAcpProcess(
+        val handle: AcpProcessHandle,
+        val client: AcpStdioClient,
+        val readerJob: Job,
+    )
+
+    fun events(): Flow<OpenCodeEvent> = events
+
+    fun announceConnected() {
+        events.tryEmit(OpenCodeEvent.ServerConnected)
+    }
+
+    fun isProcessRunning(): Boolean = activeProcess?.handle?.isAlive == true
+
+    fun metrics(): LocalRuntimeProcessMetrics? {
+        val current = activeProcess?.handle?.takeIf { it.isAlive }
+        val pid = current?.pid
+        val rssBytes =
+            pid?.let { rootPid ->
+                totalResidentSetBytes(
+                    rootPid = rootPid,
+                    statusReader = { processId ->
+                        runCatching { File("/proc/$processId/status").readText() }.getOrNull()
+                    },
+                    childrenReader = ::readDirectChildPids,
+                )
+            }
+        val uptime =
+            if (current != null) (nowMillis() - (startedAtMillis ?: nowMillis())).coerceAtLeast(0L) else 0L
+        if (current == null && lastExitCode == null) return null
+        return LocalRuntimeProcessMetrics(
+            pid = pid,
+            rssBytes = rssBytes,
+            uptimeMillis = uptime,
+            restartCount = restartCount,
+            lastExitCode = lastExitCode,
+            lastExitAtMillis = lastExitAtMillis,
+        )
+    }
+
+    suspend fun health(): OpenCodeHealth =
+        withContext(Dispatchers.IO) {
+            val installed = installedRuntimeProvider()
+            val version =
+                installed?.metadata?.version?.takeIf(String::isNotBlank)
+                    ?: lastVersion
+                    ?: return@withContext OpenCodeHealth(healthy = false, version = "")
+            val hasBinary = installed?.openCode?.isFile == true
+            if (!hasBinary) return@withContext OpenCodeHealth(healthy = false, version = "")
+            OpenCodeHealth(healthy = true, version = version)
+        }
+
+    suspend fun stop() {
+        processLock.withLock {
+            stopLocked()
+        }
+    }
+
+    private fun stopLocked() {
+        val current = activeProcess ?: return
+        activeProcess = null
+        attachedSessions.clear()
+        val runningSessionIds = activeTurns.keys.toList()
+        runningSessionIds.forEach { sessionId ->
+            activeTurns.remove(sessionId)?.cancel()
+            settleInterruptedTurn(sessionId)
+        }
+        refreshForegroundNeed()
+        runCatching { current.client.close() }
+        runCatching { current.readerJob.cancel() }
+        runCatching { current.handle.destroy() }
+        startedAtMillis = null
+    }
+
+    private suspend fun stopIfIdle() {
+        processLock.withLock {
+            if (activeTurns.isEmpty()) {
+                stopLocked()
+            }
+        }
+    }
+
+    private suspend fun ensureClient(): AcpStdioClient {
+        activeProcess?.takeIf { it.handle.isAlive && !it.client.isClosed }?.let { return it.client }
+        return processLock.withLock {
+            activeProcess?.takeIf { it.handle.isAlive && !it.client.isClosed }?.let { return@withLock it.client }
+            stopLocked()
+            val installed =
+                installedRuntimeProvider()
+                    ?: error("Android local OpenCode runtime is not installed")
+            require(installed.openCode?.isFile == true) { "Local OpenCode binary is missing" }
+            applyOpenCodeSystemPrompt(installed.rootfs, systemPrompt())
+            val handle = processStarter(installed)
+            val client =
+                AcpStdioClient(
+                    output = handle.stdin,
+                    codec = AcpProtocolCodec(json),
+                    json = json,
+                    onSessionUpdate = ::handleSessionUpdate,
+                    onPermissionRequest = ::handlePermissionRequest,
+                    onElicitationRequest = ::handleElicitationRequest,
+                    onReaderFailure = { error -> handleProcessEnded(error) },
+                )
+            val readerJob = client.startReader(scope, handle.stdout)
+            val created = ActiveAcpProcess(handle, client, readerJob)
+            activeProcess = created
+            startedAtMillis = nowMillis()
+            try {
+                val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
+                init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
+                events.tryEmit(OpenCodeEvent.ServerConnected)
+                client
+            } catch (error: Throwable) {
+                stopLocked()
+                throw error
+            }
+        }
+    }
+
+    private fun handleProcessEnded(cause: Throwable) {
+        val ended = activeProcess ?: return
+        if (ended.handle.isAlive && !ended.client.isClosed) return
+        activeProcess = null
+        attachedSessions.clear()
+        lastExitAtMillis = nowMillis()
+        restartCount++
+        val inFlight = activeTurns.keys.toList()
+        inFlight.forEach { sessionId ->
+            activeTurns.remove(sessionId)?.cancel()
+            settleInterruptedTurn(sessionId)
+            events.tryEmit(
+                OpenCodeEvent.SessionError(
+                    sessionId = sessionId,
+                    message = cause.message ?: "Local OpenCode ACP process exited",
+                ),
+            )
+        }
+        refreshForegroundNeed()
+    }
+
+    private fun settleInterruptedTurn(sessionId: String) {
+        liveAssistantMessages.remove(sessionId)?.let { live ->
+            messageStore.upsert(sessionId, live.toOpenCodeMessage(completedAt = nowMillis()))
+            messageStore.flush()
+        }
+        messageStore.settleRunningTools(sessionId, "Local OpenCode ACP process exited")
+        translator.clearPendingForSession(sessionId)
+    }
+
+    private suspend fun fetchAllSessions(
+        client: AcpStdioClient,
+        directory: String?,
+    ): List<AcpSessionInfo> {
+        val all = mutableListOf<AcpSessionInfo>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val page = client.listSessions(cwd = directory, cursor = cursor)
+            all += page.sessions
+            cursor = page.nextCursor?.takeIf(String::isNotBlank)
+            pages++
+        } while (cursor != null && pages < MAX_SESSION_PAGES)
+        return all
+    }
+
+    suspend fun listSessions(directory: String? = null): List<OpenCodeSession> =
+        withContext(Dispatchers.IO) {
+            val client = ensureClient()
+            val archived = archivedSessionStore.all()
+            fetchAllSessions(client, directory).map { info ->
+                val cwd = info.cwd?.takeIf(String::isNotBlank) ?: directory ?: WORKSPACE_ROOT
+                sessionDirectories[info.sessionId] = cwd
+                info.title?.takeIf(String::isNotBlank)?.let { sessionTitles[info.sessionId] = it }
+                toOpenCodeSession(info, archivedAt = archived[info.sessionId])
+            }.filter { it.time.archived == null }
+        }
+
+    suspend fun listArchivedSessions(directory: String? = null): List<OpenCodeSession> =
+        withContext(Dispatchers.IO) {
+            val archived = archivedSessionStore.all()
+            if (archived.isEmpty()) return@withContext emptyList()
+            val client = ensureClient()
+            fetchAllSessions(client, directory)
+                .filter { it.sessionId in archived }
+                .map { info -> toOpenCodeSession(info, archivedAt = archived[info.sessionId]) }
+        }
+
+    suspend fun session(sessionId: String): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            val archived = archivedSessionStore.all()[sessionId]
+            val client = ensureClient()
+            val found = fetchAllSessions(client, directory = null).firstOrNull { it.sessionId == sessionId }
+            if (found != null) {
+                val cwd = found.cwd?.takeIf(String::isNotBlank) ?: WORKSPACE_ROOT
+                sessionDirectories[found.sessionId] = cwd
+                found.title?.takeIf(String::isNotBlank)?.let { sessionTitles[found.sessionId] = it }
+                return@withContext toOpenCodeSession(found, archivedAt = archived)
+            }
+            val knownCwd = sessionDirectories[sessionId]
+            if (knownCwd != null) {
+                return@withContext OpenCodeSession(
+                    id = sessionId,
+                    directory = knownCwd,
+                    title = sessionTitles[sessionId].orEmpty(),
+                    time = OpenCodeTime(created = nowMillis(), archived = archived),
+                )
+            }
+            error("Session not found: $sessionId")
+        }
+
+    suspend fun createSession(
+        title: String? = null,
+        directory: String? = null,
+    ): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            val client = ensureClient()
+            val cwd = normalizeGuestCwd(directory)
+            val result = client.newSession(cwd = cwd, mcpServers = emptyList())
+            if (result.configOptions.isNotEmpty()) {
+                latestConfigOptions = result.configOptions
+            }
+            sessionDirectories[result.sessionId] = cwd
+            val resolvedTitle = title?.takeIf(String::isNotBlank).orEmpty()
+            if (resolvedTitle.isNotEmpty()) {
+                sessionTitles[result.sessionId] = resolvedTitle
+            }
+            attachedSessions.add(result.sessionId)
+            val now = nowMillis()
+            OpenCodeSession(
+                id = result.sessionId,
+                directory = cwd,
+                title = resolvedTitle,
+                time = OpenCodeTime(created = now, updated = now),
+            )
+        }
+
+    suspend fun forkSession(sessionId: String): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            val client = ensureClient()
+            val cwd = resolveSessionCwd(sessionId)
+            val result =
+                try {
+                    client.forkSession(sessionId = sessionId, cwd = cwd)
+                } catch (error: AcpRpcException) {
+                    val corrected = extractDirectoryFromRpcError(error)
+                    if (corrected != null && corrected != cwd) {
+                        sessionDirectories[sessionId] = corrected
+                        client.forkSession(sessionId = sessionId, cwd = corrected)
+                    } else {
+                        throw error
+                    }
+                }
+            if (result.configOptions.isNotEmpty()) {
+                latestConfigOptions = result.configOptions
+            }
+            sessionDirectories[result.sessionId] = cwd
+            attachedSessions.add(result.sessionId)
+            val now = nowMillis()
+            OpenCodeSession(
+                id = result.sessionId,
+                directory = cwd,
+                title = sessionTitles[sessionId].orEmpty(),
+                time = OpenCodeTime(created = now, updated = now),
+            )
+        }
+
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
+        withContext(Dispatchers.IO) {
+            if (activeTurns.containsKey(sessionId)) {
+                return@withContext messageStore.list(sessionId)
+            }
+            val existing = messageStore.list(sessionId)
+            if (existing.isNotEmpty() && sessionId in attachedSessions) {
+                return@withContext existing
+            }
+            // Replay persisted history from OpenCode via ACP `session/load`. This works for both
+            // sessions created by ACP and pre-existing sessions created by `opencode serve`.
+            val replayed = loadSessionHistory(sessionId)
+            if (replayed.isNotEmpty()) {
+                messageStore.remove(sessionId)
+                replayed.forEach { messageStore.upsert(sessionId, it) }
+                messageStore.flush()
+                return@withContext replayed
+            }
+            existing
+        }
+
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+
+    private suspend fun loadSessionHistory(sessionId: String): List<OpenCodeMessage> {
+        val client = ensureClient()
+        val cwd = resolveSessionCwd(sessionId)
+        val collector = ReplayCollector(sessionId = sessionId, nowMillis = nowMillis)
+        replayCollectors[sessionId] = collector
+        return try {
+            val result =
+                try {
+                    client.loadSession(sessionId = sessionId, cwd = cwd)
+                } catch (error: AcpRpcException) {
+                    val corrected = extractDirectoryFromRpcError(error)
+                    if (corrected != null && corrected != cwd) {
+                        sessionDirectories[sessionId] = corrected
+                        collector.reset()
+                        client.loadSession(sessionId = sessionId, cwd = corrected)
+                    } else {
+                        throw error
+                    }
+                }
+            if (result.configOptions.isNotEmpty()) {
+                latestConfigOptions = result.configOptions
+            }
+            attachedSessions.add(sessionId)
+            collector.buildMessages()
+        } finally {
+            replayCollectors.remove(sessionId, collector)
+        }
+    }
+
+    private suspend fun ensureSessionAttached(sessionId: String) {
+        if (sessionId in attachedSessions) return
+        val client = ensureClient()
+        val cwd = resolveSessionCwd(sessionId)
+        val result =
+            try {
+                client.resumeSession(sessionId = sessionId, cwd = cwd)
+            } catch (error: AcpRpcException) {
+                val corrected = extractDirectoryFromRpcError(error)
+                if (corrected != null && corrected != cwd) {
+                    sessionDirectories[sessionId] = corrected
+                    client.resumeSession(sessionId = sessionId, cwd = corrected)
+                } else {
+                    throw error
+                }
+            }
+        if (result.configOptions.isNotEmpty()) {
+            latestConfigOptions = result.configOptions
+        }
+        attachedSessions.add(sessionId)
+    }
+
+    private suspend fun resolveSessionCwd(sessionId: String): String {
+        sessionDirectories[sessionId]?.let { return it }
+        val listed = runCatching { listSessions() }.getOrDefault(emptyList())
+        return listed.firstOrNull { it.id == sessionId }?.directory
+            ?.takeIf(String::isNotBlank)
+            ?: WORKSPACE_ROOT
+    }
+
+    suspend fun sendMessage(
+        sessionId: String,
+        request: PromptRequest,
+    ) = withContext(Dispatchers.IO) {
+        val client = ensureClient()
+        ensureSessionAttached(sessionId)
+
+        applySessionConfigForPrompt(client, sessionId, request)
+        recordUserPromptMessage(sessionId, request)
+
+        val blocks = buildPromptBlocks(request)
+        val beginEvents = translator.beginTurn(sessionId)
+        val assistantMsgId =
+            beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
+        liveAssistantMessages[sessionId] =
+            LiveAssistantMessage(messageId = assistantMsgId, sessionId = sessionId, createdAt = nowMillis())
+        beginEvents.forEach { events.tryEmit(it) }
+        events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "busy"))
+
+        val job = scope.launch { executePromptTurn(client, sessionId, blocks) }
+        activeTurns[sessionId] = job
+        refreshForegroundNeed()
+    }
+
+    private fun recordUserPromptMessage(
+        sessionId: String,
+        request: PromptRequest,
+    ) {
+        val userMessageId = idGenerator()
+        val now = nowMillis()
+        val userParts =
+            buildList {
+                if (request.text.isNotEmpty()) {
+                    add(
+                        OpenCodePart(
+                            id = "$userMessageId:text",
+                            sessionId = sessionId,
+                            messageId = userMessageId,
+                            type = "text",
+                            text = request.text,
+                        ),
+                    )
+                }
+                request.attachments.forEachIndexed { index, attachment ->
+                    add(
+                        OpenCodePart(
+                            id = "$userMessageId:file:$index",
+                            sessionId = sessionId,
+                            messageId = userMessageId,
+                            type = "file",
+                            filename = attachment.filename,
+                            mime = attachment.mime,
+                            url = attachment.url.ifBlank { attachment.workspacePath },
+                        ),
+                    )
+                }
+            }
+        val userInfo =
+            OpenCodeMessageInfo(
+                id = userMessageId,
+                sessionId = sessionId,
+                role = "user",
+                time = OpenCodeTime(created = now, completed = now),
+                agent = request.agent,
+            )
+        messageStore.upsert(sessionId, OpenCodeMessage(info = userInfo, parts = userParts))
+        messageStore.flush()
+        events.tryEmit(OpenCodeEvent.MessageUpdated(userInfo))
+        userParts.forEach { events.tryEmit(OpenCodeEvent.MessagePartUpdated(it)) }
+    }
+
+    private suspend fun executePromptTurn(
+        client: AcpStdioClient,
+        sessionId: String,
+        blocks: List<JsonObject>,
+    ) {
+        try {
+            val response = client.promptBlocks(sessionId = sessionId, blocks = blocks)
+            val finishedAt = nowMillis()
+            val tokens =
+                response.usage?.let { usage ->
+                    OpenCodeSessionTokens(input = usage.inputTokens, output = usage.outputTokens)
+                }
+            liveAssistantMessages.remove(sessionId)?.let { live ->
+                val finalized = live.toOpenCodeMessage(completedAt = finishedAt, tokens = tokens)
+                messageStore.upsert(sessionId, finalized)
+                messageStore.flush()
+                events.tryEmit(OpenCodeEvent.MessageUpdated(finalized.info))
+            }
+            if (response.stopReason == "cancelled") {
+                events.tryEmit(
+                    OpenCodeEvent.SessionError(
+                        sessionId = sessionId,
+                        message = "Aborted",
+                        name = "MessageAbortedError",
+                    ),
+                )
+            }
+            translator.endTurn(sessionId).forEach { events.tryEmit(it) }
+            events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "idle"))
+        } catch (cancel: CancellationException) {
+            settleInterruptedTurn(sessionId)
+            throw cancel
+        } catch (error: Throwable) {
+            handlePromptTurnError(sessionId, error)
+        } finally {
+            activeTurns.remove(sessionId)
+            refreshForegroundNeed()
+        }
+    }
+
+    private fun handlePromptTurnError(
+        sessionId: String,
+        error: Throwable,
+    ) {
+        val errorName = extractErrorName(error)
+        val message = error.message?.takeIf(String::isNotBlank) ?: error.javaClass.simpleName
+        liveAssistantMessages.remove(sessionId)?.let { live ->
+            val failed =
+                live.toOpenCodeMessage(
+                    completedAt = nowMillis(),
+                    error =
+                        OpenCodeMessageError(
+                            name = errorName,
+                            data = mapOf("message" to JsonPrimitive(message)),
+                        ),
+                )
+            messageStore.upsert(sessionId, failed)
+            messageStore.flush()
+            events.tryEmit(OpenCodeEvent.MessageUpdated(failed.info))
+        }
+        translator.clearPendingForSession(sessionId)
+        events.tryEmit(OpenCodeEvent.SessionError(sessionId = sessionId, message = message, name = errorName))
+        events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+        events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "idle"))
+    }
+
+    private suspend fun applySessionConfigForPrompt(
+        client: AcpStdioClient,
+        sessionId: String,
+        request: PromptRequest,
+    ) {
+        if (!request.providerId.isNullOrBlank() && !request.modelId.isNullOrBlank()) {
+            val baseModel = "${request.providerId}/${request.modelId}"
+            val result = runCatching { client.setConfigOption(sessionId, "model", baseModel) }.getOrNull()
+            if (result != null && result.configOptions.isNotEmpty()) {
+                latestConfigOptions = result.configOptions
+            }
+        }
+        val variant = request.variant?.takeIf(String::isNotBlank)
+        if (variant != null) {
+            runCatching { client.setConfigOption(sessionId, "effort", variant) }
+        }
+        val agent = request.agent?.takeIf(String::isNotBlank)
+        if (agent != null) {
+            runCatching { client.setMode(sessionId, agent) }
+        }
+    }
+
+    suspend fun abortSession(sessionId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = activeProcess?.client ?: return@withContext false
+            runCatching { client.cancel(sessionId) }.isSuccess
+        }
+
+    suspend fun renameSession(
+        sessionId: String,
+        title: String,
+    ): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            sessionTitles[sessionId] = title
+            val current = session(sessionId)
+            val updated = current.copy(title = title)
+            events.tryEmit(OpenCodeEvent.SessionUpdated(updated))
+            updated
+        }
+
+    suspend fun deleteSession(sessionId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = ensureClient()
+            client.deleteSession(sessionId)
+            attachedSessions.remove(sessionId)
+            sessionDirectories.remove(sessionId)
+            sessionTitles.remove(sessionId)
+            archivedSessionStore.unarchive(sessionId)
+            messageStore.remove(sessionId)
+            true
+        }
+
+    suspend fun archiveSession(sessionId: String): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            val now = nowMillis()
+            archivedSessionStore.archive(sessionId, now)
+            session(sessionId).let { it.copy(time = it.time.copy(archived = now)) }
+        }
+
+    suspend fun unarchiveSession(sessionId: String): OpenCodeSession =
+        withContext(Dispatchers.IO) {
+            archivedSessionStore.unarchive(sessionId)
+            session(sessionId).let { it.copy(time = it.time.copy(archived = null)) }
+        }
+
+    suspend fun respondToPermission(
+        sessionId: String,
+        permissionId: String,
+        response: PermissionResponse,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = activeProcess?.client ?: return@withContext false
+            val (rpcId, optionId) = translator.takePermissionResponse(permissionId, response) ?: return@withContext false
+            client.respondPermission(rpcId, optionId)
+            events.tryEmit(OpenCodeEvent.PermissionReplied(sessionId = sessionId, requestId = permissionId))
+            true
+        }
+
+    suspend fun answerQuestion(
+        requestId: String,
+        answers: List<List<String>>,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = activeProcess?.client ?: return@withContext false
+            val (rpcId, content) = translator.takeElicitationAnswer(requestId, answers) ?: return@withContext false
+            client.respondElicitation(rpcId, action = "accept", content = content)
+            true
+        }
+
+    suspend fun rejectQuestion(requestId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = activeProcess?.client ?: return@withContext false
+            val rpcId = translator.takeElicitationRejection(requestId) ?: return@withContext false
+            client.respondElicitation(rpcId, action = "decline")
+            true
+        }
+
+    fun pendingQuestions(sessionId: String? = null): List<QuestionRequest> = translator.pendingQuestions(sessionId)
+
+    suspend fun executeCommand(
+        sessionId: String,
+        command: String,
+        arguments: String,
+    ) {
+        val text =
+            buildString {
+                append('/')
+                append(command.trim().removePrefix("/"))
+                if (arguments.isNotBlank()) {
+                    append(' ')
+                    append(arguments.trim())
+                }
+            }
+        sendMessage(sessionId, PromptRequest(text = text))
+    }
+
+    suspend fun summarizeSession(sessionId: String): Boolean {
+        executeCommand(sessionId, "compact", "")
+        return true
+    }
+
+    fun commands(): List<OpenCodeCommand> =
+        latestCommands.map { cmd ->
+            OpenCodeCommand(name = cmd.name, description = cmd.description)
+        }
+
+    fun skills(): List<OpenCodeSkill> = emptyList()
+
+    suspend fun listProviders(): ProviderCatalog =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs
+            val connectedFromAuth = readConnectedProviderIds(rootfs)
+            val customDefs = customProviders?.definitions().orEmpty()
+
+            // Prefer official CLI `opencode models --verbose` for rich model metadata (context limits,
+            // names, providers). Fall back to ACP configOptions if the CLI command is unavailable.
+            val cliResult = runCatching { commandRunner("/usr/local/bin/opencode models --verbose", 30L, null) }.getOrNull()
+            val fromCli =
+                if (cliResult != null && cliResult.exitCode == 0) {
+                    parseModelsVerboseOutput(cliResult.output)
+                } else {
+                    emptyMap()
+                }
+
+            val fromAcp = parseModelsFromConfigOptions(latestConfigOptions)
+            val mergedProviders = linkedMapOf<String, MutableMap<String, OpenCodeModel>>()
+            val providerNames = linkedMapOf<String, String>()
+
+            fromCli.forEach { (providerId, models) ->
+                mergedProviders.getOrPut(providerId) { linkedMapOf() }.putAll(models)
+            }
+            fromAcp.forEach { (providerId, pair) ->
+                val (displayName, models) = pair
+                if (displayName.isNotBlank()) providerNames[providerId] = displayName
+                val bucket = mergedProviders.getOrPut(providerId) { linkedMapOf() }
+                models.forEach { (modelId, model) -> bucket.putIfAbsent(modelId, model) }
+            }
+            customDefs.forEach { def ->
+                providerNames[def.id] = def.name
+                val bucket = mergedProviders.getOrPut(def.id) { linkedMapOf() }
+                def.models.forEach { modelId ->
+                    bucket.putIfAbsent(modelId, OpenCodeModel(id = modelId, providerId = def.id, name = modelId))
+                }
+            }
+
+            val allProviders =
+                mergedProviders.entries.map { (providerId, models) ->
+                    OpenCodeProvider(
+                        id = providerId,
+                        name = providerNames[providerId] ?: defaultProviderDisplayName(providerId),
+                        models = models,
+                    )
+                }
+            val connected =
+                buildSet {
+                    addAll(connectedFromAuth)
+                    if ("opencode" in mergedProviders) add("opencode")
+                    customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
+                }.toList()
+
+            val defaults =
+                latestConfigOptions
+                    .firstOrNull { it.id == "model" }
+                    ?.currentValue
+                    ?.takeIf { '/' in it }
+                    ?.let { value ->
+                        val providerId = value.substringBefore('/')
+                        val modelId = value.substringAfter('/')
+                        mapOf(providerId to modelId)
+                    }
+                    .orEmpty()
+
+            ProviderCatalog(all = allProviders, default = defaults, connected = connected)
+        }
+
+    suspend fun listAgents(): List<OpenCodeAgent> =
+        withContext(Dispatchers.IO) {
+            val fromAcp =
+                latestConfigOptions
+                    .firstOrNull { it.id == "mode" }
+                    ?.options
+                    ?.map { option -> OpenCodeAgent(name = option.value, description = option.name, mode = "primary") }
+                    .orEmpty()
+            if (fromAcp.isNotEmpty()) return@withContext fromAcp
+
+            val cliResult = runCatching { commandRunner("/usr/local/bin/opencode agent list", 20L, null) }.getOrNull()
+            val fromCli =
+                if (cliResult != null && cliResult.exitCode == 0) {
+                    parseAgentListOutput(cliResult.output)
+                } else {
+                    emptyList()
+                }
+            fromCli.ifEmpty {
+                listOf(
+                    OpenCodeAgent(name = "build", mode = "primary", native = true),
+                    OpenCodeAgent(name = "plan", mode = "primary", native = true),
+                )
+            }
+        }
+
+    suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> =
+        withContext(Dispatchers.IO) {
+            val catalog = runCatching { listProviders() }.getOrDefault(ProviderCatalog())
+            catalog.all.associate { provider ->
+                provider.id to listOf(ProviderAuthMethod(type = "api", label = "API key"))
+            }
+        }
+
+    suspend fun setProviderApiKey(
+        providerId: String,
+        apiKey: String,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            providerCredentials?.setCredential(providerId, apiKey)
+            if (providerCredentials != null) {
+                providerCredentials.syncToRuntime(rootfs)
+            } else {
+                writeAuthEntry(rootfs, providerId, apiKey)
+            }
+            stopIfIdle()
+            true
+        }
+
+    suspend fun removeProviderAuth(providerId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            providerCredentials?.clearCredential(providerId)
+            removeAuthEntry(rootfs, providerId)
+            stopIfIdle()
+            true
+        }
+
+    suspend fun config(): JsonElement =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext JsonObject(emptyMap())
+            val file = File(rootfs, OPENCODE_CONFIG_PATH)
+            if (!file.isFile) return@withContext JsonObject(emptyMap())
+            runCatching { json.parseToJsonElement(file.readText()) }.getOrDefault(JsonObject(emptyMap()))
+        }
+
+    suspend fun updateConfig(patch: JsonObject): JsonElement =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: error("Android local OpenCode runtime is not installed")
+            val file = File(rootfs, OPENCODE_CONFIG_PATH)
+            val existing =
+                if (file.isFile) {
+                    runCatching { json.parseToJsonElement(file.readText()).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+                } else {
+                    JsonObject(emptyMap())
+                }
+            val merged = JsonObject(existing + patch)
+            file.parentFile?.mkdirs()
+            file.writeText(json.encodeToString(JsonObject.serializer(), merged) + "\n")
+            stopIfIdle()
+            merged
+        }
+
+    suspend fun configProviders(): List<ConfiguredProvider> =
+        listProviders().all.map { provider ->
+            ConfiguredProvider(id = provider.id, name = provider.name)
+        }
+
+    suspend fun mcpServers(): List<McpServer> =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext emptyList()
+            val configServers = readMcpServersFromConfig(rootfs)
+            val cliStatus =
+                runCatching { commandRunner("/usr/local/bin/opencode mcp list", 20L, null) }
+                    .getOrNull()
+                    ?.takeIf { it.exitCode == 0 }
+                    ?.let { parseMcpListStatus(it.output) }
+                    .orEmpty()
+            configServers.map { server ->
+                val liveStatus = cliStatus[server.name]
+                if (liveStatus != null) server.copy(status = liveStatus) else server
+            }
+        }
+
+    suspend fun setMcpServerEnabled(
+        name: String,
+        enabled: Boolean,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            val file = File(rootfs, OPENCODE_CONFIG_PATH)
+            if (!file.isFile) return@withContext false
+            val root = runCatching { json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return@withContext false
+            val mcp = (root["mcp"] as? JsonObject)?.toMutableMap() ?: return@withContext false
+            val entry = (mcp[name] as? JsonObject) ?: return@withContext false
+            mcp[name] = JsonObject(entry + ("enabled" to JsonPrimitive(enabled)))
+            val updated = JsonObject(root + ("mcp" to JsonObject(mcp)))
+            file.writeText(json.encodeToString(JsonObject.serializer(), updated) + "\n")
+            stopIfIdle()
+            true
+        }
+
+    private fun handleSessionUpdate(update: AcpSessionUpdate) {
+        when (update) {
+            is AcpSessionUpdate.ConfigOptionUpdate -> {
+                if (update.configOptions.isNotEmpty()) latestConfigOptions = update.configOptions
+                return
+            }
+            is AcpSessionUpdate.AvailableCommandsUpdate -> {
+                latestCommands = update.commands
+                return
+            }
+            else -> Unit
+        }
+
+        // If `session/load` is currently replaying history for this session, route updates to the
+        // replay collector instead of emitting live turn events.
+        replayCollectors[update.sessionId]?.let { collector ->
+            collector.accept(update)
+            return
+        }
+
+        val translated = translator.translateUpdate(update)
+        translated.forEach { event ->
+            when (event) {
+                is OpenCodeEvent.MessagePartUpdated -> {
+                    liveAssistantMessages[update.sessionId]?.upsertPart(event.part)
+                }
+                is OpenCodeEvent.SessionUpdated -> {
+                    if (event.session.title.isNotBlank()) {
+                        sessionTitles[event.session.id] = event.session.title
+                    }
+                }
+                else -> Unit
+            }
+            events.tryEmit(event)
+        }
+    }
+
+    private fun handlePermissionRequest(
+        requestId: JsonPrimitive,
+        params: JsonObject?,
+    ) {
+        translator.translatePermissionRequest(requestId, params)?.let { events.tryEmit(it) }
+    }
+
+    private fun handleElicitationRequest(
+        requestId: JsonPrimitive,
+        params: JsonObject?,
+    ) {
+        translator.translateElicitationRequest(requestId, params)?.let { events.tryEmit(it) }
+    }
+
+    private fun refreshForegroundNeed() {
+        mutableNeedsForeground.value = activeTurns.isNotEmpty()
+    }
+
+    private fun toOpenCodeSession(
+        info: AcpSessionInfo,
+        archivedAt: Long?,
+    ): OpenCodeSession {
+        val updatedMillis = parseIsoMillis(info.updatedAt) ?: nowMillis()
+        val childMeta = info.meta?.get("opencode/child-session") as? JsonObject
+        val parentId = (childMeta?.get("parentID") as? JsonPrimitive)?.contentOrNull
+        return OpenCodeSession(
+            id = info.sessionId,
+            parentId = parentId,
+            directory = info.cwd ?: WORKSPACE_ROOT,
+            title = info.title.orEmpty(),
+            time = OpenCodeTime(created = updatedMillis, updated = updatedMillis, archived = archivedAt),
+        )
+    }
+
+    private fun readConnectedProviderIds(rootfs: File?): Set<String> {
+        if (rootfs == null) return emptySet()
+        val authFile = File(rootfs, OPENCODE_AUTH_PATH)
+        if (!authFile.isFile) return emptySet()
+        val obj = runCatching { json.parseToJsonElement(authFile.readText()).jsonObject }.getOrNull() ?: return emptySet()
+        return obj.keys
+    }
+
+    private fun writeAuthEntry(
+        rootfs: File,
+        providerId: String,
+        apiKey: String,
+    ) {
+        val authFile = File(rootfs, OPENCODE_AUTH_PATH)
+        val existing =
+            if (authFile.isFile) {
+                runCatching { json.parseToJsonElement(authFile.readText()).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            } else {
+                JsonObject(emptyMap())
+            }
+        val updated =
+            JsonObject(
+                existing + (
+                    providerId to
+                        buildJsonObject {
+                            put("type", "api")
+                            put("key", apiKey)
+                        }
+                ),
+            )
+        authFile.parentFile?.mkdirs()
+        authFile.writeText(json.encodeToString(JsonObject.serializer(), updated))
+    }
+
+    private fun removeAuthEntry(
+        rootfs: File,
+        providerId: String,
+    ) {
+        val authFile = File(rootfs, OPENCODE_AUTH_PATH)
+        if (!authFile.isFile) return
+        val existing = runCatching { json.parseToJsonElement(authFile.readText()).jsonObject }.getOrNull() ?: return
+        if (providerId !in existing) return
+        val updated = JsonObject(existing - providerId)
+        authFile.writeText(json.encodeToString(JsonObject.serializer(), updated))
+    }
+
+    private fun readMcpServersFromConfig(rootfs: File): List<McpServer> {
+        val file = File(rootfs, OPENCODE_CONFIG_PATH)
+        if (!file.isFile) return emptyList()
+        val root = runCatching { json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return emptyList()
+        val mcp = root["mcp"] as? JsonObject ?: return emptyList()
+        return mcp.entries.sortedBy { it.key }.mapNotNull { (name, raw) ->
+            val obj = raw as? JsonObject ?: return@mapNotNull null
+            val enabled = (obj["enabled"] as? JsonPrimitive)?.contentOrNull != "false"
+            val url = (obj["url"] as? JsonPrimitive)?.contentOrNull
+            val command =
+                (obj["command"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    ?.joinToString(" ")
+                    ?.takeIf(String::isNotBlank)
+            val type = (obj["type"] as? JsonPrimitive)?.contentOrNull ?: if (url != null) "remote" else "local"
+            McpServer(
+                name = name,
+                status = if (enabled) "connected" else "disabled",
+                type = type,
+                command = command,
+                url = url,
+            )
+        }
+    }
+
+    private class LiveAssistantMessage(
+        val messageId: String,
+        val sessionId: String,
+        val createdAt: Long,
+    ) {
+        private val partsById = linkedMapOf<String, OpenCodePart>()
+
+        @Synchronized
+        fun upsertPart(part: OpenCodePart) {
+            val key = part.id ?: "${part.type}:${partsById.size}"
+            partsById[key] = part
+        }
+
+        @Synchronized
+        fun toOpenCodeMessage(
+            completedAt: Long,
+            tokens: OpenCodeSessionTokens? = null,
+            error: OpenCodeMessageError? = null,
+        ): OpenCodeMessage =
+            OpenCodeMessage(
+                info =
+                    OpenCodeMessageInfo(
+                        id = messageId,
+                        sessionId = sessionId,
+                        role = "assistant",
+                        time = OpenCodeTime(created = createdAt, completed = completedAt),
+                        tokens = tokens,
+                        error = error,
+                    ),
+                parts = partsById.values.toList(),
+            )
+    }
+
+    /** Accumulates `session/update` notifications emitted during `session/load` into ordered messages. */
+    private class ReplayCollector(
+        private val sessionId: String,
+        private val nowMillis: () -> Long,
+    ) {
+        private val lock = Any()
+        private val messages = mutableListOf<MutableReplayMessage>()
+
+        fun reset() {
+            synchronized(lock) { messages.clear() }
+        }
+
+        fun accept(update: AcpSessionUpdate) {
+            synchronized(lock) {
+                when (update) {
+                    is AcpSessionUpdate.UserMessageChunk -> {
+                        val msg = currentMessage(role = "user")
+                        msg.appendText("text", update.text)
+                    }
+                    is AcpSessionUpdate.AgentMessageChunk -> {
+                        val msg = currentMessage(role = "assistant")
+                        msg.appendText("text", update.text)
+                    }
+                    is AcpSessionUpdate.AgentThoughtChunk -> {
+                        val msg = currentMessage(role = "assistant")
+                        msg.appendText("reasoning", update.text)
+                    }
+                    is AcpSessionUpdate.ToolCall -> {
+                        val msg = currentMessage(role = "assistant")
+                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                    }
+                    is AcpSessionUpdate.ToolCallUpdate -> {
+                        val msg = currentMessage(role = "assistant")
+                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        fun buildMessages(): List<OpenCodeMessage> =
+            synchronized(lock) {
+                val baseTime = nowMillis()
+                messages.mapIndexed { idx, msg ->
+                    val ts = baseTime - ((messages.size - idx) * 1000L)
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = msg.id,
+                                sessionId = sessionId,
+                                role = msg.role,
+                                time = OpenCodeTime(created = ts, completed = ts),
+                            ),
+                        parts = msg.buildParts(),
+                    )
+                }
+            }
+
+        private fun currentMessage(role: String): MutableReplayMessage {
+            val last = messages.lastOrNull()
+            if (last != null && last.role == role) return last
+            val created = MutableReplayMessage(id = "replay-$sessionId-${messages.size}", sessionId = sessionId, role = role)
+            messages += created
+            return created
+        }
+
+        private class MutableReplayMessage(
+            val id: String,
+            val sessionId: String,
+            val role: String,
+        ) {
+            private val parts = mutableListOf<MutablePart>()
+            private val toolsById = mutableMapOf<String, MutablePart.Tool>()
+
+            fun appendText(
+                type: String,
+                chunk: String,
+            ) {
+                val last = parts.lastOrNull() as? MutablePart.Text
+                if (last != null && last.type == type) {
+                    last.builder.append(chunk)
+                } else {
+                    parts += MutablePart.Text(type = type, builder = StringBuilder(chunk))
+                }
+            }
+
+            fun upsertTool(
+                toolCallId: String,
+                title: String?,
+                status: String?,
+                rawInput: JsonElement?,
+                rawOutput: JsonElement?,
+            ) {
+                val existing = toolsById[toolCallId]
+                if (existing != null) {
+                    if (!title.isNullOrBlank()) existing.title = title
+                    if (!status.isNullOrBlank()) existing.status = status
+                    if (rawInput != null) existing.rawInput = rawInput
+                    if (rawOutput != null) existing.rawOutput = rawOutput
+                } else {
+                    val created =
+                        MutablePart.Tool(
+                            toolCallId = toolCallId,
+                            title = title.orEmpty(),
+                            status = status ?: "completed",
+                            rawInput = rawInput,
+                            rawOutput = rawOutput,
+                        )
+                    toolsById[toolCallId] = created
+                    parts += created
+                }
+            }
+
+            fun buildParts(): List<OpenCodePart> =
+                parts.mapIndexed { index, part ->
+                    when (part) {
+                        is MutablePart.Text ->
+                            OpenCodePart(
+                                id = "$id:${part.type}:$index",
+                                sessionId = sessionId,
+                                messageId = id,
+                                type = part.type,
+                                text = part.builder.toString(),
+                            )
+                        is MutablePart.Tool -> {
+                            val normalizedStatus =
+                                when (part.status.lowercase()) {
+                                    "in_progress", "running" -> "running"
+                                    "completed", "done" -> "completed"
+                                    "failed", "error", "cancelled" -> "error"
+                                    else -> "pending"
+                                }
+                            val state =
+                                buildMap<String, JsonElement> {
+                                    put("status", JsonPrimitive(normalizedStatus))
+                                    part.rawInput?.let { put("input", it) }
+                                    part.rawOutput?.let { put("output", it) }
+                                }
+                            OpenCodePart(
+                                id = "$id:tool:${part.toolCallId}",
+                                sessionId = sessionId,
+                                messageId = id,
+                                type = "tool",
+                                tool = part.title.ifBlank { part.toolCallId },
+                                callID = part.toolCallId,
+                                state = state,
+                            )
+                        }
+                    }
+                }
+
+            sealed interface MutablePart {
+                class Text(val type: String, val builder: StringBuilder) : MutablePart
+
+                class Tool(
+                    val toolCallId: String,
+                    var title: String,
+                    var status: String,
+                    var rawInput: JsonElement?,
+                    var rawOutput: JsonElement?,
+                ) : MutablePart
+            }
+        }
+    }
+
+    private class ArchivedSessionIdsStore(private val file: File) {
+        private val lock = Any()
+
+        fun all(): Map<String, Long> =
+            synchronized(lock) {
+                if (!file.isFile) return emptyMap()
+                runCatching {
+                    val obj = Json.parseToJsonElement(file.readText()).jsonObject
+                    obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.longOrNull?.let { k to it } }.toMap()
+                }.getOrDefault(emptyMap())
+            }
+
+        fun archive(
+            sessionId: String,
+            timestamp: Long,
+        ) = synchronized(lock) {
+            val next = all().toMutableMap().apply { put(sessionId, timestamp) }
+            write(next)
+        }
+
+        fun unarchive(sessionId: String) =
+            synchronized(lock) {
+                val current = all()
+                if (sessionId !in current) return
+                write(current - sessionId)
+            }
+
+        private fun write(entries: Map<String, Long>) {
+            file.parentFile?.mkdirs()
+            val obj = JsonObject(entries.mapValues { JsonPrimitive(it.value) })
+            file.writeText(obj.toString())
+        }
+    }
+
+    companion object {
+        const val WORKSPACE_ROOT = "/workspace"
+        private const val MAX_SESSION_PAGES = 20
+        private const val OPENCODE_CONFIG_PATH = "root/.config/opencode/opencode.json"
+        private const val OPENCODE_AUTH_PATH = "root/.local/share/opencode/auth.json"
+
+        fun normalizeGuestCwd(directory: String?): String {
+            val trimmed = directory?.trim().orEmpty()
+            return if (trimmed.startsWith("/")) trimmed else WORKSPACE_ROOT
+        }
+
+        internal fun buildPromptBlocks(request: PromptRequest): List<JsonObject> =
+            buildList {
+                if (request.text.isNotEmpty() || request.attachments.isEmpty()) {
+                    add(
+                        buildJsonObject {
+                            put("type", "text")
+                            put("text", request.text)
+                        },
+                    )
+                }
+                request.attachments.forEach { attachment ->
+                    add(attachmentToBlock(attachment))
+                }
+            }
+
+        private fun attachmentToBlock(attachment: PromptAttachment): JsonObject {
+            val dataUrl = parseBase64DataUrl(attachment.url)
+            if (dataUrl != null) {
+                val (mime, base64) = dataUrl
+                if (mime.startsWith("image/", ignoreCase = true)) {
+                    return buildJsonObject {
+                        put("type", "image")
+                        put("data", base64)
+                        put("mimeType", mime)
+                    }
+                }
+                return buildJsonObject {
+                    put("type", "resource")
+                    put(
+                        "resource",
+                        buildJsonObject {
+                            put("uri", "file:///workspace/${attachment.filename}")
+                            put("mimeType", mime)
+                            put("blob", base64)
+                        },
+                    )
+                }
+            }
+            val workspacePath = attachment.workspacePath?.takeIf(String::isNotBlank)
+            val uri =
+                when {
+                    workspacePath != null -> if (workspacePath.startsWith("file://")) workspacePath else "file://$workspacePath"
+                    attachment.url.isNotBlank() -> attachment.url
+                    else -> "file:///workspace/${attachment.filename}"
+                }
+            return buildJsonObject {
+                put("type", "resource_link")
+                put("uri", uri)
+                put("name", attachment.filename)
+                if (attachment.mime.isNotBlank()) put("mimeType", attachment.mime)
+            }
+        }
+
+        private fun parseBase64DataUrl(url: String): Pair<String, String>? {
+            if (!url.startsWith("data:")) return null
+            val comma = url.indexOf(',')
+            if (comma <= 5) return null
+            val header = url.substring(5, comma)
+            if (!header.endsWith(";base64", ignoreCase = true)) return null
+            val mime = header.substringBefore(';').ifBlank { "application/octet-stream" }
+            val data = url.substring(comma + 1)
+            return mime to data
+        }
+
+        internal fun parseModelsFromConfigOptions(options: List<AcpConfigOption>): Map<String, Pair<String, Map<String, OpenCodeModel>>> {
+            val modelOption = options.firstOrNull { it.id == "model" } ?: return emptyMap()
+            val grouped = linkedMapOf<String, Pair<String, MutableMap<String, OpenCodeModel>>>()
+            modelOption.options.forEach { choice ->
+                val slash = choice.value.indexOf('/')
+                if (slash <= 0 || slash >= choice.value.lastIndex) return@forEach
+                val providerId = choice.value.substring(0, slash)
+                val modelId = choice.value.substring(slash + 1)
+                val nameParts = choice.name.split(" / ", "/", limit = 2)
+                val providerName = nameParts.getOrNull(0)?.trim().orEmpty()
+                val modelName = nameParts.getOrNull(1)?.trim()?.ifBlank { modelId } ?: modelId
+                val entry = grouped.getOrPut(providerId) { providerName to linkedMapOf() }
+                entry.second[modelId] = OpenCodeModel(id = modelId, providerId = providerId, name = modelName)
+            }
+            return grouped
+        }
+
+        internal fun parseModelsVerboseOutput(output: String): Map<String, Map<String, OpenCodeModel>> {
+            val parser =
+                Json {
+                    ignoreUnknownKeys = true
+                    isLenient = true
+                }
+            val result = linkedMapOf<String, MutableMap<String, OpenCodeModel>>()
+            val lines = output.lines()
+            var index = 0
+            while (index < lines.size) {
+                val line = lines[index].trim()
+                if (isModelHeaderLine(line)) {
+                    val providerId = line.substringBefore('/')
+                    val modelId = line.substringAfter('/')
+                    if (index + 1 < lines.size && lines[index + 1].trim().startsWith("{")) {
+                        val (rawJson, endIndex) = readJsonBlock(lines, index + 1)
+                        index = endIndex
+                        val model = parseVerboseModelEntry(parser, rawJson, providerId, modelId)
+                        result.getOrPut(model.providerId ?: providerId) { linkedMapOf() }[model.id] = model
+                    } else if (providerId.isNotBlank() && modelId.isNotBlank()) {
+                        result.getOrPut(providerId) { linkedMapOf() }[modelId] =
+                            OpenCodeModel(id = modelId, providerId = providerId, name = modelId)
+                    }
+                }
+                index++
+            }
+            return result
+        }
+
+        private fun isModelHeaderLine(line: String): Boolean = line.contains('/') && !line.startsWith("{") && !line.startsWith("}")
+
+        private fun readJsonBlock(
+            lines: List<String>,
+            startIndex: Int,
+        ): Pair<String, Int> {
+            val jsonLines = StringBuilder()
+            var depth = 0
+            var index = startIndex
+            while (index < lines.size) {
+                val current = lines[index]
+                jsonLines.appendLine(current)
+                depth += current.count { it == '{' } - current.count { it == '}' }
+                if (depth <= 0) break
+                index++
+            }
+            return jsonLines.toString() to index
+        }
+
+        private fun parseVerboseModelEntry(
+            parser: Json,
+            rawJson: String,
+            providerId: String,
+            modelId: String,
+        ): OpenCodeModel {
+            val obj =
+                runCatching { parser.parseToJsonElement(rawJson).jsonObject }.getOrNull()
+                    ?: return OpenCodeModel(id = modelId, providerId = providerId, name = modelId)
+            val resolvedProvider = (obj["providerID"] as? JsonPrimitive)?.contentOrNull ?: providerId
+            val resolvedId = (obj["id"] as? JsonPrimitive)?.contentOrNull ?: modelId
+            val name = (obj["name"] as? JsonPrimitive)?.contentOrNull ?: resolvedId
+            val status = (obj["status"] as? JsonPrimitive)?.contentOrNull
+            val limit =
+                (obj["limit"] as? JsonObject)?.let {
+                    OpenCodeModelLimit(
+                        context = (it["context"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        output = (it["output"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                    )
+                }
+            val variants = (obj["variants"] as? JsonObject)?.toMap().orEmpty()
+            return OpenCodeModel(
+                id = resolvedId,
+                providerId = resolvedProvider,
+                name = name,
+                status = status,
+                limit = limit,
+                variants = variants,
+            )
+        }
+
+        internal fun parseAgentListOutput(output: String): List<OpenCodeAgent> {
+            val pattern = Regex("""^([A-Za-z0-9_.-]+)\s+\((primary|subagent|all)\)\s*$""")
+            return output.lineSequence()
+                .map(String::trim)
+                .mapNotNull { line ->
+                    val match = pattern.matchEntire(line) ?: return@mapNotNull null
+                    OpenCodeAgent(name = match.groupValues[1], mode = match.groupValues[2])
+                }
+                .toList()
+        }
+
+        internal fun parseMcpListStatus(output: String): Map<String, String> {
+            val ansi = Regex("""\u001B\[[0-9;]*[A-Za-z]""")
+            val rowPattern =
+                Regex("""^[●○*•]\s*(?:[✓✗×!]\s+)?([A-Za-z0-9_.-]+)\s+(connected|disconnected|disabled|failed|error|needs_auth).*$""")
+            return output.lineSequence()
+                .map { ansi.replace(it, "").trim() }
+                .mapNotNull { line ->
+                    val match = rowPattern.matchEntire(line) ?: return@mapNotNull null
+                    match.groupValues[1] to match.groupValues[2]
+                }
+                .toMap()
+        }
+
+        private fun parseIsoMillis(iso: String?): Long? =
+            iso?.takeIf(String::isNotBlank)?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+
+        private fun extractDirectoryFromRpcError(error: AcpRpcException): String? =
+            ((error.data as? JsonObject)?.get("directory") as? JsonPrimitive)?.contentOrNull
+
+        private fun extractErrorName(error: Throwable): String? =
+            ((error as? AcpRpcException)?.data as? JsonObject)?.get("errorName")?.let {
+                (it as? JsonPrimitive)?.contentOrNull
+            }
+
+        private fun defaultProviderDisplayName(providerId: String): String =
+            providerId.split('-', '_').joinToString(" ") { part ->
+                part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            }
+    }
+}
+
+/** Wraps a real JVM [Process] launched for `opencode acp` into [LocalOpenCodeAcpRuntime.AcpProcessHandle]. */
+class JvmAcpProcessHandle(
+    private val process: Process,
+    private val onDestroy: () -> Unit = {},
+) : LocalOpenCodeAcpRuntime.AcpProcessHandle {
+    override val stdin: OutputStream get() = process.outputStream
+    override val stdout: InputStream get() = process.inputStream
+    override val pid: Long? get() = processId(process)
+    override val isAlive: Boolean get() = process.isAlive
+
+    override fun destroy() {
+        runCatching { process.outputStream.close() }
+        if (process.isAlive) {
+            process.waitFor(500, TimeUnit.MILLISECONDS)
+        }
+        if (process.isAlive) {
+            process.destroy()
+            process.waitFor(750, TimeUnit.MILLISECONDS)
+        }
+        if (process.isAlive) {
+            process.destroyForcibly()
+            process.waitFor(1, TimeUnit.SECONDS)
+        }
+        onDestroy()
+    }
+}

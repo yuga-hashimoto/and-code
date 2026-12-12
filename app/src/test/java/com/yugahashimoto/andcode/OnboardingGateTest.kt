@@ -30,7 +30,7 @@ class OnboardingGateTest {
     fun installedLocalRuntimeIsUsableWithoutProviderCredential() {
         assertTrue(
             hasUsableRuntimeSetup(
-                localRuntimeStatus = LocalRuntimeStatus.Stopped("1.0.0", 4097),
+                localRuntimeStatus = LocalRuntimeStatus.Ready("1.0.0"),
                 hasRemoteConnection = false,
             ),
         )
@@ -40,7 +40,7 @@ class OnboardingGateTest {
     fun readyLocalRuntimeIsUsable() {
         assertTrue(
             hasUsableRuntimeSetup(
-                localRuntimeStatus = LocalRuntimeStatus.Ready("1.0.0", 4097),
+                localRuntimeStatus = LocalRuntimeStatus.Ready("1.0.0"),
                 hasRemoteConnection = false,
             ),
         )

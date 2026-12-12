@@ -345,7 +345,9 @@ class WorkspaceViewModel(
         installFullDevelopmentTools: Boolean = false,
     ) = localRuntimeController.installAndStart(agents, installFullDevelopmentTools)
 
-    fun restartLocalRuntime() = localRuntimeController.restart()
+    fun restartLocalRuntime() {
+        viewModelScope.launch { localRuntimeManager.restart() }
+    }
 
     fun reinstallLocalRuntime() = localRuntimeController.reinstall()
 

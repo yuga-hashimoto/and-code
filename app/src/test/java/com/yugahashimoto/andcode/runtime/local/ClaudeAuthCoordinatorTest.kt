@@ -276,7 +276,7 @@ class ClaudeAuthCoordinatorTest {
         val unused = folder.newFolder()
         val runtime =
             LocalRuntimeInstaller.InstalledRuntime(
-                metadata = LocalRuntimeMetadata(version = "test", port = 0, installedAt = 0),
+                metadata = LocalRuntimeMetadata(version = "test", installedAt = 0),
                 commandSuite = EmbeddedCommandSuite.Paths(unused, unused, unused, unused, unused, unused),
                 rootfs = unused,
                 openCode = null,

@@ -12,7 +12,6 @@ class DebianToolsSelectionTest {
         debianFull: Boolean,
     ) = LocalRuntimeMetadata(
         version = "",
-        port = 0,
         installedAt = 0,
         runtimeVersion = "",
         abi = "arm64-v8a",

@@ -258,8 +258,7 @@ fun WorkspacesScreen(
                                 when (target.agent) {
                                     LocalAgent.CLAUDE_CODE -> state.claude.installed
                                     LocalAgent.OPEN_CODE ->
-                                        state.localStatus is LocalRuntimeStatus.Ready ||
-                                            state.localStatus is LocalRuntimeStatus.Stopped
+                                        state.localStatus is LocalRuntimeStatus.Ready
                                     LocalAgent.ANTIGRAVITY -> target.state is RuntimeState.Connected
                                     LocalAgent.CODEX -> target.state is RuntimeState.Connected
                                     null -> true
@@ -869,7 +868,6 @@ private fun targetSubtitle(
                 when (localStatus) {
                     LocalRuntimeStatus.NotInstalled -> stringResource(R.string.runtime_status_not_installed)
                     is LocalRuntimeStatus.Installing -> stringResource(R.string.setting_up_with_step, localStatus.step)
-                    is LocalRuntimeStatus.Starting -> stringResource(R.string.starting_opencode_version, localStatus.version)
                     is LocalRuntimeStatus.Updating ->
                         stringResource(
                             R.string.updating_with_step,
@@ -877,7 +875,6 @@ private fun targetSubtitle(
                             localStatus.targetVersion,
                             localStatus.step,
                         )
-                    is LocalRuntimeStatus.Stopped -> stringResource(R.string.opencode_installed_version, localStatus.version)
                     is LocalRuntimeStatus.Ready -> stringResource(R.string.opencode_installed_version, localStatus.version)
                     is LocalRuntimeStatus.Broken -> compactRuntimeError(localStatus.reason)
                     is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.unsupported_abi, localStatus.abi)

@@ -41,7 +41,6 @@ data class LocalRuntimeDiagnostics(
     val status: LocalRuntimeStatus,
     val version: String?,
     val abi: String,
-    val port: Int?,
     val runtimeBytes: Long,
     val freeBytes: Long,
     val process: LocalRuntimeProcessMetrics?,
@@ -135,7 +134,6 @@ class LocalRuntimeDiagnosticsCollector(
             status = status,
             version = status.versionOrNull(),
             abi = abi,
-            port = status.portOrNull(),
             runtimeBytes = if (runtimeDirectory.isDirectory) runtimeDirectory.recursiveFileBytes() else 0L,
             freeBytes = freeBytesProvider().coerceAtLeast(0L),
             process = processMetricsProvider(),
@@ -332,17 +330,6 @@ private fun File.recursiveFileBytes(): Long {
 private fun LocalRuntimeStatus.versionOrNull(): String? =
     when (this) {
         is LocalRuntimeStatus.Ready -> version
-        is LocalRuntimeStatus.Starting -> version
         is LocalRuntimeStatus.Updating -> currentVersion
-        is LocalRuntimeStatus.Stopped -> version
-        else -> null
-    }
-
-private fun LocalRuntimeStatus.portOrNull(): Int? =
-    when (this) {
-        is LocalRuntimeStatus.Ready -> port
-        is LocalRuntimeStatus.Starting -> port
-        is LocalRuntimeStatus.Updating -> null
-        is LocalRuntimeStatus.Stopped -> port
         else -> null
     }

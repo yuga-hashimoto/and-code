@@ -24,9 +24,9 @@ that implement each flow, not from how the feature is expected to behave.
   SHA-256 digest GitHub reports for it. See [Release and update lookups](#release-and-update-lookups).
 - **Install location:** extracted into the app's private on-device Alpine rootfs by
   `LocalRuntimeInstaller`/`LocalOpenCodeBackend`, after SHA-256 verification.
-- **Launch:** started as a local HTTP server bound to `127.0.0.1:4097` inside the Alpine PRoot
-  sandbox (`LocalOpenCodeBackend`); AndCode talks to it over `OpenCodeApiClient` like any OpenCode
-  client would. `OPENCODE_DISABLE_AUTOUPDATE=true` is set so version updates stay app-controlled
+- **Launch:** started on demand as a child process (`opencode acp`) inside the Alpine PRoot
+  sandbox (`LocalOpenCodeAcpRuntime`/`LocalOpenCodeBackend`); AndCode communicates with it over
+  stdin/stdout JSON-RPC (ACP) without opening a local HTTP port. `OPENCODE_DISABLE_AUTOUPDATE=true` is set so version updates stay app-controlled
   instead of OpenCode updating itself. For **remote OpenCode**, AndCode instead connects to an OpenCode server you already
   run on your own PC/Mac/Linux (`RemoteOpenCodeBackend`), given a URL/username/password you supply.
 - **Authentication:** OpenCode's own provider authentication (for example, an Anthropic or OpenAI
