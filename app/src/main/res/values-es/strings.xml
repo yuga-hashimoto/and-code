@@ -490,6 +490,7 @@
     <string name="cd_search_projects">Buscar proyectos</string>
     <string name="drawer_project_search_hint">Buscar proyectos</string>
     <string name="drawer_search_more">Mostrando los primeros %1$d chats. Sigue escribiendo para acotar la búsqueda.</string>
+    <string name="drawer_show_older_chats">Mostrar chats anteriores (%1$d)</string>
     <string name="drawer_pin_session">Fijar</string>
     <string name="drawer_unpin_session">Dejar de fijar</string>
     <string name="drawer_chat_deleted">Chat eliminado</string>
