@@ -42,7 +42,9 @@ sealed interface AdbConnectionState {
     data class Connected(
         val port: Int,
         val observedSerial: String? = null,
-    ) : AdbConnectionState
+    ) : AdbConnectionState {
+        val target: String get() = observedSerial ?: "127.0.0.1:$port"
+    }
 
     /** [retryPort] is a wireless-debugging port to offer Connect for, when one is known. */
     data class Error(

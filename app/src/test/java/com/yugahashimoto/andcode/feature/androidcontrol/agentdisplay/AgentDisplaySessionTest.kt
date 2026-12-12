@@ -385,6 +385,8 @@ class AgentDisplaySessionTest {
         runTest {
             val commands = mutableListOf<String>()
             val f = Fixture(this)
+            val serial = "192.168.0.2:37123"
+            f.adbFlow.value = AdbConnectionState.Connected(37123, observedSerial = serial)
             val session =
                 AgentDisplaySession(
                     wanted = f.wantedFlow,
@@ -400,8 +402,8 @@ class AgentDisplaySessionTest {
             runCurrent()
 
             assertTrue(commands.isNotEmpty())
-            assertTrue(commands.all { it.startsWith("adb connect '$target' >/dev/null 2>&1; ") })
-            assertEquals(withAdbConnect(target, AgentDisplayCommands.ping(target, hash)), commands.first())
+            assertTrue(commands.all { it.startsWith("adb connect '$serial' >/dev/null 2>&1; ") })
+            assertEquals(withAdbConnect(serial, AgentDisplayCommands.ping(serial, hash)), commands.first())
         }
 
     @Test

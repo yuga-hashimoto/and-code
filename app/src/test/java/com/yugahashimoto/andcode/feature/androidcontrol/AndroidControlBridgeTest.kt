@@ -427,7 +427,7 @@ class AndroidControlBridgeTest {
         val executor =
             AppAndroidControlExecutor(
                 context = ContextWrapper(null),
-                adbStateProvider = { AdbConnectionState.Connected(40097) },
+                adbStateProvider = { AdbConnectionState.Connected(40097, observedSerial = "192.168.0.2:40097") },
                 adbShellRunner =
                     AdbShellRunner { command, _ ->
                         commands += command
@@ -441,11 +441,11 @@ class AndroidControlBridgeTest {
 
         assertEquals(3, commands.size)
         commands.forEach { command ->
-            assertTrue(command, command.startsWith(withAdbConnect("127.0.0.1:40097", "")))
+            assertTrue(command, command.startsWith(withAdbConnect("192.168.0.2:40097", "")))
         }
-        assertTrue(commands[0].endsWith("adb -s '127.0.0.1:40097' install -r '/workspace/app.apk'"))
-        assertTrue(commands[1].contains("adb -s '127.0.0.1:40097' shell screencap -p"))
-        assertTrue(commands[2].endsWith("adb -s '127.0.0.1:40097' logcat -d -t 10"))
+        assertTrue(commands[0].endsWith("adb -s '192.168.0.2:40097' install -r '/workspace/app.apk'"))
+        assertTrue(commands[1].contains("adb -s '192.168.0.2:40097' shell screencap -p"))
+        assertTrue(commands[2].endsWith("adb -s '192.168.0.2:40097' logcat -d -t 10"))
     }
 
     @Test
