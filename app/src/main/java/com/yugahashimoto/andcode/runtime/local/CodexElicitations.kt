@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Keep MCP decisions out of permission auto-accept. A reply belongs to the originating client. */
 internal class CodexElicitations(private val emit: (OpenCodeEvent) -> Unit) {
-    private class Pending(
+    private data class Pending(
         val rpcId: JsonElement,
         val request: QuestionRequest,
         val reply: suspend (JsonObject) -> Unit,

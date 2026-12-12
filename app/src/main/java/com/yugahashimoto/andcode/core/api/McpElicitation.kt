@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 
+private const val BOOLEAN_TYPE = "boolean"
+private const val ARRAY_TYPE = "array"
+
 enum class McpDecision { ACCEPT, DECLINE, CANCEL }
 
 /** App-server confirmations use an empty object schema. They still require a human decision. */
@@ -20,7 +23,7 @@ class McpElicitation private constructor(
 ) {
     val questions = fields.map { it.prompt }
 
-    fun isBoolean(index: Int): Boolean = fields[index].type == "boolean"
+    fun isBoolean(index: Int): Boolean = fields[index].type == BOOLEAN_TYPE
 
     fun required(index: Int): Boolean = fields[index].required
 
@@ -39,7 +42,7 @@ class McpElicitation private constructor(
         if (answers.size != fields.size) return null
         val content = mutableMapOf<String, JsonElement>()
         fields.forEachIndexed { i, field ->
-            val values = answers[i].filter(String::isNotBlank)
+            val values = answers[i]
             if (values.isNotEmpty() || field.required) content[field.key] = field.encode(values) ?: return null
         }
         return JsonObject(content)
@@ -57,20 +60,25 @@ class McpElicitation private constructor(
                 header = schema.text("title") ?: key,
                 question = schema.text("description") ?: key,
                 options = choices.keys.map { QuestionOption(it) },
-                multiple = type == "array",
+                multiple = type == ARRAY_TYPE,
                 custom = choices.isEmpty(),
             )
 
         fun encode(values: List<String>): JsonElement? {
-            if (values.isEmpty() || (choices.isNotEmpty() && values.any { it !in choices })) return null
-            if (type == "array") {
+            if (choices.isNotEmpty() && values.any { it !in choices }) return null
+            if (type == ARRAY_TYPE) {
                 return JsonArray(values.distinct().map { JsonPrimitive(choices.getValue(it)) })
                     .takeIf { within(it.size.toDouble(), "minItems", "maxItems") }
             }
+            // A required key can still permit an empty string or an empty selection.
+            if (values.isEmpty() && choices.isEmpty()) return encodeScalar("")
             val label = values.singleOrNull() ?: return null
-            val value = choices[label] ?: label
-            return when (type) {
-                "boolean" -> value.toBooleanStrictOrNull()?.let { JsonPrimitive(it) }
+            return encodeScalar(choices[label] ?: label)
+        }
+
+        private fun encodeScalar(value: String): JsonPrimitive? =
+            when (type) {
+                BOOLEAN_TYPE -> value.toBooleanStrictOrNull()?.let { JsonPrimitive(it) }
                 "integer" -> value.toLongOrNull()?.takeIf { within(it.toDouble()) }?.let { JsonPrimitive(it) }
                 "number" -> value.toDoubleOrNull()?.takeIf { it.isFinite() && within(it) }?.let { JsonPrimitive(it) }
                 else ->
@@ -82,7 +90,6 @@ class McpElicitation private constructor(
                         )
                     }?.let { JsonPrimitive(it) }
             }
-        }
 
         private fun within(
             value: Double,
@@ -141,10 +148,10 @@ class McpElicitation private constructor(
                 val prop = requireNotNull(element as? JsonObject)
                 val choices =
                     when (prop.text("type")) {
-                        "boolean" -> mapOf("true" to "true", "false" to "false")
+                        BOOLEAN_TYPE -> mapOf("true" to "true", "false" to "false")
                         "integer", "number" -> emptyMap()
                         "string" -> options(prop, "oneOf")
-                        "array" -> options(requireNotNull(prop["items"] as? JsonObject), "anyOf").also { require(it.isNotEmpty()) }
+                        ARRAY_TYPE -> options(requireNotNull(prop["items"] as? JsonObject), "anyOf").also { require(it.isNotEmpty()) }
                         else -> throw IllegalArgumentException("Unsupported MCP field")
                     }
                 Field(key, key in required, prop, choices)

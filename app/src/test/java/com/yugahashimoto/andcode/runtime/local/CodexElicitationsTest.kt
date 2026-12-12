@@ -118,6 +118,22 @@ class CodexElicitationsTest {
     }
 
     @Test
+    fun requiredFieldsCanContainEmptyValuesWhenTheirBoundsPermitIt() {
+        val schema =
+            obj(
+                """{"type":"object","required":["text","tags"],"properties":{
+                "text":{"type":"string","maxLength":0},
+                "tags":{"type":"array","minItems":0,"maxItems":0,"items":{"type":"string","enum":["a"]}}}}""",
+            )
+        val form = requireNotNull(McpElicitation.parse(JsonObject(approval + ("requestedSchema" to schema))))
+        assertEquals(
+            obj("""{"action":"accept","content":{"text":"","tags":[]}}"""),
+            form.response(McpDecision.ACCEPT, listOf(emptyList(), emptyList())),
+        )
+        assertNull(form.response(McpDecision.ACCEPT, listOf(emptyList(), listOf("a"))))
+    }
+
+    @Test
     fun unsupportedAndMalformedFormsNeverBecomeEmptyApprovals() {
         assertFalse(pending.receive(rpc, null) {})
         assertFalse(pending.receive(rpc, JsonObject(approval - "requestedSchema")) {})

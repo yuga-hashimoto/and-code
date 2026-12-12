@@ -59,83 +59,8 @@ fun QuestionCard(
         ) {
             QuestionHeader(question, onDismiss)
 
-            question.request.questions.forEachIndexed { index, prompt ->
-                val selectedAnswers = question.selectedAnswers.getOrElse(index) { emptyList() }
-                val optionLabels = prompt.options.map { it.label }.toSet()
-                val fallbackText = selectedAnswers.lastOrNull { it !in optionLabels }.orEmpty()
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    prompt.header?.takeIf { it.isNotBlank() }?.let { header ->
-                        Text(
-                            text = if (form?.required(index) == true) "$header *" else header,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Text(
-                        text = prompt.question,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-
-                    prompt.options.forEach { option ->
-                        val selected = option.label in selectedAnswers
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onAnswerSelected(question.request.id, index, option.label) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (prompt.multiple) {
-                                Checkbox(
-                                    checked = selected,
-                                    onCheckedChange = { onAnswerSelected(question.request.id, index, option.label) },
-                                )
-                            } else {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = { onAnswerSelected(question.request.id, index, option.label) },
-                                )
-                            }
-                            Column {
-                                Text(optionLabel(form, index, option.label), style = MaterialTheme.typography.bodyMedium)
-                                option.description?.takeIf { it.isNotBlank() }?.let { description ->
-                                    Text(
-                                        text = description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Offered alongside the options too, because the presented choices are not
-                    // always exhaustive. `custom` is how OpenCode says a prompt only accepts its
-                    // own options, so a typed answer is dropped when it is off.
-                    if (prompt.options.isEmpty() || prompt.custom) {
-                        if (prompt.options.isNotEmpty()) {
-                            Text(
-                                text = stringResource(R.string.question_free_text_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        OutlinedTextField(
-                            value = fallbackText,
-                            onValueChange = { onAnswerSelected(question.request.id, index, it) },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("question-free-text-${question.request.id}-$index"),
-                            placeholder = {
-                                Text(prompt.placeholder ?: stringResource(R.string.message_hint))
-                            },
-                            singleLine = !prompt.multiple,
-                        )
-                    }
-                }
+            question.request.questions.indices.forEach { index ->
+                QuestionField(question, index, onAnswerSelected)
             }
 
             question.error?.let { error ->
@@ -228,6 +153,104 @@ private fun QuestionHeader(
                 form.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 // Never navigate on receipt. Let the user inspect and copy a URL.
                 form.url?.let { Text(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuestionField(
+    question: PendingQuestionUi,
+    index: Int,
+    onAnswerSelected: (String, Int, String) -> Unit,
+) {
+    val form = question.request.elicitation
+    val prompt = question.request.questions[index]
+    val selectedAnswers = question.selectedAnswers.getOrElse(index) { emptyList() }
+    val optionLabels = prompt.options.map { it.label }.toSet()
+    val fallbackText = selectedAnswers.lastOrNull { it !in optionLabels }.orEmpty()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        prompt.header?.takeIf { it.isNotBlank() }?.let { header ->
+            Text(
+                text = if (form?.required(index) == true) "$header *" else header,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Text(
+            text = prompt.question,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+
+        QuestionChoices(question, index, onAnswerSelected)
+
+        // Offered alongside the options too, because the presented choices are not
+        // always exhaustive. `custom` is how OpenCode says a prompt only accepts its
+        // own options, so a typed answer is dropped when it is off.
+        if (prompt.options.isEmpty() || prompt.custom) {
+            if (prompt.options.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.question_free_text_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedTextField(
+                value = fallbackText,
+                onValueChange = { onAnswerSelected(question.request.id, index, it) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("question-free-text-${question.request.id}-$index"),
+                placeholder = {
+                    Text(prompt.placeholder ?: stringResource(R.string.message_hint))
+                },
+                singleLine = !prompt.multiple,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuestionChoices(
+    question: PendingQuestionUi,
+    index: Int,
+    onAnswerSelected: (String, Int, String) -> Unit,
+) {
+    val form = question.request.elicitation
+    val prompt = question.request.questions[index]
+    val selectedAnswers = question.selectedAnswers.getOrElse(index) { emptyList() }
+    prompt.options.forEach { option ->
+        val selected = option.label in selectedAnswers
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onAnswerSelected(question.request.id, index, option.label) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (prompt.multiple) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onAnswerSelected(question.request.id, index, option.label) },
+                )
+            } else {
+                RadioButton(
+                    selected = selected,
+                    onClick = { onAnswerSelected(question.request.id, index, option.label) },
+                )
+            }
+            Column {
+                Text(optionLabel(form, index, option.label), style = MaterialTheme.typography.bodyMedium)
+                option.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
