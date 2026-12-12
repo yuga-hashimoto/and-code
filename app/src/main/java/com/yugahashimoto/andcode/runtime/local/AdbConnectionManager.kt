@@ -422,8 +422,7 @@ class AdbConnectionManager(
         }
 
     // A fresh guest shell may need to start its own server and reconnect first.
-    private fun checkConnectionCommand(port: Int): String =
-        "adb connect localhost:$port >/dev/null 2>&1; adb -s localhost:$port get-state"
+    private fun checkConnectionCommand(port: Int): String = "adb connect localhost:$port >/dev/null 2>&1; adb -s localhost:$port get-state"
 
     private fun isConnectedOutput(result: LocalRuntimeCommandResult): Boolean =
         result.exitCode == 0 && result.output.contains("connected", ignoreCase = true)
