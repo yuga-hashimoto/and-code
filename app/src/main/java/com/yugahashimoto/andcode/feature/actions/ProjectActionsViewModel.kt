@@ -35,6 +35,7 @@ sealed interface ProjectActionPrompt {
     /** The action asked for `"confirm": true`; [command] is what will run. */
     data class Confirm(
         override val action: ProjectAction,
+        val projectPath: String,
         val command: String,
     ) : ProjectActionPrompt
 }
@@ -101,19 +102,39 @@ class ProjectActionsViewModel(
     private val _state = MutableStateFlow(ProjectActionsUiState())
     val state: StateFlow<ProjectActionsUiState> = _state.asStateFlow()
 
+    private var refreshJob: Job? = null
+    private var selectJob: Job? = null
     private var runJob: Job? = null
+    private var loadGeneration: Long = 0L
 
     /** Reads the actions for [directory]; called when the Tools panel opens or the project changes. */
     fun refresh(directory: String?) {
-        viewModelScope.launch { load(directory) }
+        val generation = ++loadGeneration
+        refreshJob?.cancel()
+        selectJob?.cancel()
+        selectJob = null
+        val target = directory?.takeIf { it.isNotBlank() }
+        if (target == null || target != _state.value.directory) {
+            _state.update {
+                it.copy(
+                    directory = null,
+                    actions = emptyList(),
+                    projectFileMalformed = false,
+                    projectFileHash = null,
+                    prompt = null,
+                )
+            }
+        }
+        if (target == null) return
+        refreshJob = viewModelScope.launch { load(target, generation) }
     }
 
-    private suspend fun load(directory: String?): ProjectActionsFile? {
-        if (directory.isNullOrBlank()) {
-            _state.update { it.copy(directory = null, actions = emptyList(), projectFileMalformed = false, projectFileHash = null) }
-            return null
-        }
+    private suspend fun load(
+        directory: String,
+        generation: Long,
+    ): ProjectActionsFile? {
         val (file, global) = withContext(ioDispatcher) { readProjectFile(directory) to globalActionsJson() }
+        if (generation != loadGeneration) return null
         val globalActions =
             when (val parsed = ProjectActionsParser.parse(global, ProjectActionSource.GLOBAL)) {
                 is ProjectActionsParse.Parsed -> parsed.actions
@@ -138,12 +159,20 @@ class ProjectActionsViewModel(
 
     /** A row was tapped. */
     fun select(action: ProjectAction) {
-        val directory = _state.value.directory ?: return
-        if (_state.value.run?.status == ProjectActionRunStatus.Running || _state.value.prompt != null) return
-        viewModelScope.launch {
-            if (action.source == ProjectActionSource.PROJECT) {
-                val listedHash = _state.value.projectFileHash
-                val file = load(directory)
+        val current = _state.value
+        val directory = current.directory ?: return
+        if (current.run?.status == ProjectActionRunStatus.Running || current.prompt != null || selectJob?.isActive == true) return
+        if (action.source != ProjectActionSource.PROJECT) {
+            dispatchSelected(action, directory)
+            return
+        }
+        val generation = ++loadGeneration
+        refreshJob?.cancel()
+        selectJob =
+            viewModelScope.launch {
+                val listedHash = current.projectFileHash
+                val file = load(directory, generation)
+                if (generation != loadGeneration) return@launch
                 // The file changed after the panel listed it: the rows are now up to date, and the
                 // tapped one may not even exist any more. The user taps again on what they now see.
                 if (file == null || file.hash != listedHash || action !in _state.value.actions) return@launch
@@ -152,13 +181,19 @@ class ProjectActionsViewModel(
                     _state.update { it.copy(prompt = ProjectActionPrompt.Trust(action, directory, file.hash, commands)) }
                     return@launch
                 }
+                dispatchSelected(action, directory)
             }
-            if (action.confirm) {
-                val command = ProjectActionCommand.resolve(action.command, directory)
-                _state.update { it.copy(prompt = ProjectActionPrompt.Confirm(action, command)) }
-            } else {
-                execute(action, directory)
-            }
+    }
+
+    private fun dispatchSelected(
+        action: ProjectAction,
+        directory: String,
+    ) {
+        if (action.confirm) {
+            val command = ProjectActionCommand.resolve(action.command, directory)
+            _state.update { it.copy(prompt = ProjectActionPrompt.Confirm(action, directory, command)) }
+        } else {
+            execute(action, directory)
         }
     }
 
@@ -175,9 +210,8 @@ class ProjectActionsViewModel(
 
     fun confirm() {
         val prompt = _state.value.prompt as? ProjectActionPrompt.Confirm ?: return
-        val directory = _state.value.directory ?: return
         _state.update { it.copy(prompt = null) }
-        execute(prompt.action, directory)
+        execute(prompt.action, prompt.projectPath)
     }
 
     fun dismissPrompt() {
@@ -193,6 +227,7 @@ class ProjectActionsViewModel(
             _state.update { it.copy(terminalRequest = ProjectActionTerminalRequest(directory, command)) }
             return
         }
+        if (runJob?.isActive == true) return
         _state.update { it.copy(run = ProjectActionRunState(label = action.label, command = command)) }
         runJob =
             viewModelScope.launch {
@@ -238,6 +273,8 @@ class ProjectActionsViewModel(
     }
 
     override fun onCleared() {
+        refreshJob?.cancel()
+        selectJob?.cancel()
         runJob?.cancel()
     }
 
