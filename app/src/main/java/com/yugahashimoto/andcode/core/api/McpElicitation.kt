@@ -71,8 +71,7 @@ class McpElicitation private constructor(
                     .takeIf { within(it.size.toDouble(), "minItems", "maxItems") }
             }
             // A required key can still permit an empty string or an empty selection.
-            if (values.isEmpty() && choices.isEmpty()) return encodeScalar("")
-            val label = values.singleOrNull() ?: return null
+            val label = if (values.isEmpty() && choices.isEmpty()) "" else values.singleOrNull() ?: return null
             return encodeScalar(choices[label] ?: label)
         }
 
