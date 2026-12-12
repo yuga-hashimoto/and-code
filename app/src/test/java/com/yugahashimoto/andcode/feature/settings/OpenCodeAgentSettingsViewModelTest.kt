@@ -39,7 +39,7 @@ class OpenCodeAgentSettingsViewModelTest {
         runTest(dispatcher) {
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3")),
                     updateCheckProvider = { Result.success(upToDate()) },
                     rollbackVersionProvider = { "1.17.0" },
                 )
@@ -59,7 +59,7 @@ class OpenCodeAgentSettingsViewModelTest {
             var updateCalls = 0
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3")),
                     updateCheckProvider = { Result.success(available()) },
                     updateAction = { updateCalls++ },
                 )
@@ -80,7 +80,7 @@ class OpenCodeAgentSettingsViewModelTest {
             var rollbackCalls = 0
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.0", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.0")),
                     updateCheckProvider = { Result.success(upToDate("1.19.0")) },
                     rollbackVersionProvider = { "1.18.3" },
                     rollbackAction = { rollbackCalls++ },
@@ -102,7 +102,7 @@ class OpenCodeAgentSettingsViewModelTest {
             var rollbackCalls = 0
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3")),
                     rollbackVersionProvider = { null },
                     rollbackAction = { rollbackCalls++ },
                 )
@@ -119,7 +119,7 @@ class OpenCodeAgentSettingsViewModelTest {
         runTest(dispatcher) {
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.18.3")),
                     updateCheckProvider = { Result.failure(IllegalStateException("network failed")) },
                 )
 
@@ -146,7 +146,7 @@ class OpenCodeAgentSettingsViewModelTest {
             advanceUntilIdle()
 
             rollbackVersion = "1.18.3"
-            runtimeState.value = LocalRuntimeStatus.Ready("1.19.0", 4097)
+            runtimeState.value = LocalRuntimeStatus.Ready("1.19.0")
             advanceUntilIdle()
 
             assertEquals("1.19.0", viewModel.state.value.version)
@@ -159,7 +159,7 @@ class OpenCodeAgentSettingsViewModelTest {
             val lastOperation = MutableStateFlow<LocalRuntimeOperationResult?>(null)
             val viewModel =
                 viewModel(
-                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.0", 4097)),
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.0")),
                     lastOperationState = lastOperation,
                 )
             advanceUntilIdle()

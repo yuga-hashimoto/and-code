@@ -1,130 +1,292 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
-import com.yugahashimoto.andcode.data.connection.ConnectionProfile
-import com.yugahashimoto.andcode.runtime.remote.RemoteOpenCodeBackend
+import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import okhttp3.Credentials
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalOpenCodeBackendTest {
-    private lateinit var server: MockWebServer
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
 
-    @Before
-    fun setUp() {
-        server = MockWebServer()
-        server.start()
-    }
+    private val runtimes = mutableListOf<LocalOpenCodeAcpRuntime>()
+    private val serverThreads = mutableListOf<Thread>()
 
     @After
     fun tearDown() {
-        server.shutdown()
+        runBlocking { runtimes.forEach { runCatching { it.stop() } } }
+        serverThreads.forEach { it.interrupt() }
     }
 
     @Test
-    fun `reuses backend for same port and rebuilds after invalidate or port change`() {
-        var port = 4097
-        val created = mutableListOf<RemoteOpenCodeBackend>()
-        val backend =
-            LocalOpenCodeBackend(
-                portProvider = { port },
-                backendFactory = { profile ->
-                    RemoteOpenCodeBackend(profile).also { created += it }
-                },
-            )
-
-        val first = backend.delegate()
-        val second = backend.delegate()
-        assertSame(first, second)
-        assertEquals(1, created.size)
-
-        backend.invalidate()
-        val third = backend.delegate()
-        assertNotSame(first, third)
-        assertEquals(2, created.size)
-
-        port = 4098
-        val fourth = backend.delegate()
-        assertNotSame(third, fourth)
-        assertEquals(3, created.size)
-    }
-
-    @Test
-    fun `delegates answerQuestion through remote backend`() =
+    fun `listSessions and listArchivedSessions paginate across cursors`() =
         runBlocking {
-            server.enqueue(MockResponse().setBody("true"))
-
             val backend =
-                LocalOpenCodeBackend(
-                    portProvider = { server.port },
-                    backendFactory = { profile ->
-                        val pinned = profile.copy(baseUrl = server.url("/").toString())
-                        RemoteOpenCodeBackend(pinned, OpenCodeApiClient(pinned))
-                    },
-                )
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> {
+                            val cursor = (params?.get("cursor") as? JsonPrimitive)?.contentOrNull
+                            val page =
+                                if (cursor == null) {
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_1", "/workspace/app", "First"))
+                                        }
+                                        put("nextCursor", "page-2")
+                                    }
+                                } else {
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_2", "/workspace/app", "Second"))
+                                            add(sessionObj("ses_3", "/workspace/app", "Archived on page 2"))
+                                        }
+                                    }
+                                }
+                            send(rpcResult(id, page))
+                        }
+                    }
+                }
 
-            assertTrue(backend.answerQuestion("q-1", listOf(listOf("src"), listOf("docs", "tests")), "/workspace/repo"))
+            backend.archiveSession("ses_3")
 
-            val request = server.takeRequest()
-            assertEquals("/question/q-1/reply?directory=%2Fworkspace%2Frepo", request.path)
-            assertEquals("""{"answers":[["src"],["docs","tests"]]}""", request.body.readUtf8())
+            val active = backend.listSessions()
+            val archived = backend.listArchivedSessions()
+            val single = backend.session("ses_3")
+
+            assertEquals(listOf("ses_1", "ses_2"), active.map { it.id })
+            assertEquals(listOf("ses_3"), archived.map { it.id })
+            assertEquals("ses_3", single.id)
+            assertTrue(single.time.archived != null)
         }
 
     @Test
-    fun `supplies the local server password and rebuilds when it changes`() {
-        var password: String? = "first-secret"
-        val profiles = mutableListOf<ConnectionProfile>()
-        val backend =
-            LocalOpenCodeBackend(
-                portProvider = { 4097 },
-                passwordProvider = { password },
-                backendFactory = { profile ->
-                    profiles += profile
-                    RemoteOpenCodeBackend(profile)
-                },
+    fun `prompt streams text and handles permission and elicitation requests over ACP stdio`() =
+        runBlocking {
+            val recordedResponses = CopyOnWriteArrayList<JsonObject>()
+            val backend =
+                createBackend(
+                    onClientResponse = { recordedResponses += it },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_live") }))
+                        "session/prompt" -> {
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("id", "perm-1")
+                                    put("method", "session/request_permission")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_live")
+                                        putJsonObject("toolCall") {
+                                            put("toolCallId", "tc-1")
+                                            put("title", "Bash")
+                                        }
+                                        putJsonArray("options") {
+                                            add(
+                                                buildJsonObject {
+                                                    put("optionId", "opt-allow")
+                                                    put("name", "Allow once")
+                                                    put("kind", "allow_once")
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_live")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "agent_message_chunk")
+                                            putJsonObject("content") {
+                                                put("type", "text")
+                                                put("text", "Hello over ACP")
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            val session = backend.createSession(title = "ACP Chat", directory = "/workspace/app")
+            assertEquals("ses_live", session.id)
+
+            val permissionDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionAsked } as OpenCodeEvent.PermissionAsked
+                    }
+                }
+            val idleDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_live" }
+                    }
+                }
+
+            backend.sendMessage(
+                sessionId = "ses_live",
+                request = PromptRequest(text = "hi"),
             )
 
-        val first = backend.delegate()
-        assertSame(first, backend.delegate())
-        assertEquals(1, profiles.size)
-        assertEquals("first-secret", profiles.single().password)
-        assertEquals(LocalServerAuth.USERNAME, profiles.single().username)
+            val asked = permissionDeferred.await()
+            assertTrue(backend.respondToPermission("ses_live", asked.request.id, PermissionResponse.ONCE, remember = false))
+            idleDeferred.await()
 
-        password = "second-secret"
-        val second = backend.delegate()
-        assertNotSame(first, second)
-        assertEquals("second-secret", profiles.last().password)
+            val stored = backend.storedMessages("ses_live")
+            assertTrue(stored.any { msg -> msg.parts.any { it.text?.contains("Hello over ACP") == true } })
+            assertTrue(recordedResponses.any { it["id"]?.jsonPrimitive?.content == "perm-1" })
+            assertFalse(backend.health().version.isNullOrBlank())
+        }
+
+    private fun createBackend(
+        onClientResponse: (JsonObject) -> Unit = {},
+        handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
+    ): LocalOpenCodeBackend {
+        val runtimeDir = temporaryFolder.newFolder()
+        val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
+        val installed =
+            LocalRuntimeInstaller.InstalledRuntime(
+                metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+                commandSuite =
+                    EmbeddedCommandSuite.Paths(
+                        home = rootfs,
+                        tmp = rootfs,
+                        nativeLibraryDirectory = rootfs,
+                        proot = rootfs,
+                        loader = rootfs,
+                        loader32 = rootfs,
+                    ),
+                rootfs = rootfs,
+                openCode =
+                    File(rootfs, "usr/local/bin/opencode").apply {
+                        parentFile?.mkdirs()
+                        writeText("bin")
+                    },
+            )
+
+        val acpRuntime =
+            LocalOpenCodeAcpRuntime(
+                runtimeDirectory = runtimeDir,
+                installedRuntimeProvider = { installed },
+                processStarter = {
+                    val clientToServerIn = PipedInputStream(64 * 1024)
+                    val clientToServerOut = PipedOutputStream(clientToServerIn)
+                    val serverToClientIn = PipedInputStream(64 * 1024)
+                    val serverToClientOut = PipedOutputStream(serverToClientIn)
+                    val alive = AtomicBoolean(true)
+                    val writeLock = Any()
+
+                    fun send(obj: JsonObject) {
+                        val line = (Json.encodeToString(JsonObject.serializer(), obj) + "\n").toByteArray()
+                        synchronized(writeLock) {
+                            serverToClientOut.write(line)
+                            serverToClientOut.flush()
+                        }
+                    }
+
+                    val thread =
+                        Thread {
+                            try {
+                                BufferedReader(InputStreamReader(clientToServerIn)).use { reader ->
+                                    while (alive.get()) {
+                                        val line = reader.readLine() ?: break
+                                        val frame = Json.parseToJsonElement(line).jsonObject
+                                        val method = (frame["method"] as? JsonPrimitive)?.content
+                                        val id = frame["id"] as? JsonPrimitive
+                                        if (method != null) {
+                                            handler(method, id, frame["params"] as? JsonObject, ::send)
+                                        } else {
+                                            onClientResponse(frame)
+                                        }
+                                    }
+                                }
+                            } catch (_: Throwable) {
+                                // Closed during teardown.
+                            } finally {
+                                alive.set(false)
+                                runCatching { serverToClientOut.close() }
+                            }
+                        }.apply {
+                            isDaemon = true
+                            start()
+                        }
+                    serverThreads += thread
+
+                    object : LocalOpenCodeAcpRuntime.AcpProcessHandle {
+                        override val stdin: OutputStream = clientToServerOut
+                        override val stdout: InputStream = serverToClientIn
+                        override val pid: Long? = null
+                        override val isAlive: Boolean get() = alive.get()
+
+                        override fun destroy() {
+                            alive.set(false)
+                            runCatching { clientToServerOut.close() }
+                            runCatching { serverToClientOut.close() }
+                            thread.interrupt()
+                        }
+                    }
+                },
+            ).also(runtimes::add)
+
+        return LocalOpenCodeBackend(acpRuntime = acpRuntime)
     }
 
-    @Test
-    fun `sends basic auth to the local server when a password is set`() =
-        runBlocking {
-            server.enqueue(MockResponse().setBody("true"))
+    private fun rpcResult(
+        id: JsonPrimitive?,
+        result: JsonObject,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            if (id != null) put("id", id)
+            put("result", result)
+        }
 
-            val backend =
-                LocalOpenCodeBackend(
-                    portProvider = { server.port },
-                    passwordProvider = { "local-server-secret" },
-                    backendFactory = { profile ->
-                        val pinned = profile.copy(baseUrl = server.url("/").toString())
-                        RemoteOpenCodeBackend(pinned, OpenCodeApiClient(pinned))
-                    },
-                )
-
-            assertTrue(backend.answerQuestion("q-1", emptyList(), "/workspace/repo"))
-
-            val request = server.takeRequest()
-            assertEquals(
-                Credentials.basic(LocalServerAuth.USERNAME, "local-server-secret"),
-                request.getHeader("Authorization"),
-            )
+    private fun sessionObj(
+        id: String,
+        cwd: String,
+        title: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("sessionId", id)
+            put("cwd", cwd)
+            put("title", title)
         }
 }

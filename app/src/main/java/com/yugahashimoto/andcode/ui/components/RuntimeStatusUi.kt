@@ -41,9 +41,7 @@ fun LocalRuntimeStatus.displayName(): String =
     when (this) {
         LocalRuntimeStatus.NotInstalled -> stringResource(R.string.runtime_status_not_installed)
         is LocalRuntimeStatus.Installing -> stringResource(R.string.runtime_status_setting_up)
-        is LocalRuntimeStatus.Starting -> stringResource(R.string.runtime_status_starting)
         is LocalRuntimeStatus.Updating -> stringResource(R.string.runtime_status_updating)
-        is LocalRuntimeStatus.Stopped -> stringResource(R.string.runtime_status_stopped)
         is LocalRuntimeStatus.Ready -> stringResource(R.string.runtime_status_ready_running)
         is LocalRuntimeStatus.Broken -> stringResource(R.string.runtime_status_problem)
         is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.runtime_status_unsupported)

@@ -134,7 +134,6 @@ class LocalRuntimeUpdaterInstrumentedTest {
     private fun metadata(version: String) =
         LocalRuntimeMetadata(
             version = version,
-            port = 4097,
             installedAt = 123L,
             runtimeVersion = "2026.07.19.1",
             abi = supportedUpdateAbi(),

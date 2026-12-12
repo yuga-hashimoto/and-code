@@ -323,12 +323,10 @@ class LocalRuntimeManagementViewModel(
 
 private fun LocalRuntimeStatus.isBusy(): Boolean =
     this is LocalRuntimeStatus.Installing ||
-        this is LocalRuntimeStatus.Starting ||
         this is LocalRuntimeStatus.Updating
 
 private fun LocalRuntimeStatus.isTerminal(): Boolean =
     this is LocalRuntimeStatus.Ready ||
-        this is LocalRuntimeStatus.Stopped ||
         this is LocalRuntimeStatus.Broken ||
         this is LocalRuntimeStatus.NotInstalled ||
         this is LocalRuntimeStatus.UnsupportedAbi

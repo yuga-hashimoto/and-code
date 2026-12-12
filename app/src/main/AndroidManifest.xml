@@ -210,15 +210,6 @@
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name=".startup.RuntimeAutoStartReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
         <!--
             App widget providers must stay exported so the system can deliver APPWIDGET_UPDATE.
             BIND_APPWIDGET limits those broadcasts to the system widget service and widget hosts,

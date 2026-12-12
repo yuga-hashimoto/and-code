@@ -29,7 +29,7 @@ data class AcpElicitationCapabilities(
 data class AcpClientCapabilities(
     val fs: AcpFsCapabilities = AcpFsCapabilities(),
     val terminal: Boolean = true,
-    val elicitation: AcpElicitationCapabilities = AcpElicitationCapabilities(),
+    val elicitation: AcpElicitationCapabilities? = AcpElicitationCapabilities(),
 )
 
 @Serializable
@@ -59,6 +59,22 @@ data class AcpInitializeResult(
 )
 
 @Serializable
+data class AcpConfigOptionChoice(
+    val value: String,
+    val name: String = value,
+)
+
+@Serializable
+data class AcpConfigOption(
+    val id: String,
+    val name: String = id,
+    val category: String? = null,
+    val type: String = "select",
+    val currentValue: String? = null,
+    val options: List<AcpConfigOptionChoice> = emptyList(),
+)
+
+@Serializable
 data class AcpNewSessionParams(
     val cwd: String,
     val mcpServers: List<JsonObject> = emptyList(),
@@ -67,6 +83,40 @@ data class AcpNewSessionParams(
 @Serializable
 data class AcpNewSessionResult(
     val sessionId: String,
+    val configOptions: List<AcpConfigOption> = emptyList(),
+)
+
+@Serializable
+data class AcpSessionListParams(
+    val cwd: String? = null,
+    val cursor: String? = null,
+)
+
+@Serializable
+data class AcpSessionInfo(
+    val sessionId: String,
+    val cwd: String? = null,
+    val title: String? = null,
+    val updatedAt: String? = null,
+    @SerialName("_meta") val meta: JsonObject? = null,
+)
+
+@Serializable
+data class AcpSessionListResult(
+    val sessions: List<AcpSessionInfo> = emptyList(),
+    val nextCursor: String? = null,
+)
+
+@Serializable
+data class AcpLoadSessionParams(
+    val sessionId: String,
+    val cwd: String,
+    val mcpServers: List<JsonObject> = emptyList(),
+)
+
+@Serializable
+data class AcpLoadSessionResult(
+    val configOptions: List<AcpConfigOption> = emptyList(),
 )
 
 @Serializable
@@ -77,10 +127,44 @@ data class AcpResumeSessionParams(
 )
 
 @Serializable
+data class AcpResumeSessionResult(
+    val configOptions: List<AcpConfigOption> = emptyList(),
+)
+
+@Serializable
+data class AcpForkSessionParams(
+    val sessionId: String,
+    val cwd: String,
+    val mcpServers: List<JsonObject> = emptyList(),
+)
+
+@Serializable
+data class AcpForkSessionResult(
+    val sessionId: String,
+    val configOptions: List<AcpConfigOption> = emptyList(),
+)
+
+@Serializable
+data class AcpSessionIdParams(
+    val sessionId: String,
+)
+
+@Serializable
 data class AcpSetConfigOptionParams(
     val sessionId: String,
     val configId: String,
     val value: String,
+)
+
+@Serializable
+data class AcpSetConfigOptionResult(
+    val configOptions: List<AcpConfigOption> = emptyList(),
+)
+
+@Serializable
+data class AcpSetModeParams(
+    val sessionId: String,
+    val modeId: String,
 )
 
 @Serializable
@@ -98,8 +182,16 @@ data class AcpPromptParams(
 )
 
 @Serializable
+data class AcpPromptUsage(
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val totalTokens: Long = 0L,
+)
+
+@Serializable
 data class AcpPromptResult(
     val stopReason: String = "end_turn",
+    val usage: AcpPromptUsage? = null,
 )
 
 @Serializable
@@ -111,6 +203,19 @@ data class AcpCancelParams(
 data class AcpElicitationResponseResult(
     val action: String,
     val content: JsonObject? = null,
+)
+
+@Serializable
+data class AcpAvailableCommand(
+    val name: String,
+    val description: String? = null,
+)
+
+@Serializable
+data class AcpRetryInfo(
+    val attempt: Int = 1,
+    val message: String? = null,
+    val nextRetryAt: String? = null,
 )
 
 @Serializable
@@ -159,9 +264,14 @@ sealed interface AcpInboundFrame {
     ) : AcpInboundFrame
 }
 
-/** Normalized `session/update` payload emitted during an ACP prompt turn. */
+/** Normalized `session/update` payload emitted during an ACP prompt turn or `session/load` replay. */
 sealed interface AcpSessionUpdate {
     val sessionId: String
+
+    data class UserMessageChunk(
+        override val sessionId: String,
+        val text: String,
+    ) : AcpSessionUpdate
 
     data class AgentMessageChunk(
         override val sessionId: String,
@@ -195,6 +305,30 @@ sealed interface AcpSessionUpdate {
     data class ModeChanged(
         override val sessionId: String,
         @SerialName("currentModeId") val modeId: String,
+    ) : AcpSessionUpdate
+
+    data class ConfigOptionUpdate(
+        override val sessionId: String,
+        val configOptions: List<AcpConfigOption>,
+    ) : AcpSessionUpdate
+
+    data class AvailableCommandsUpdate(
+        override val sessionId: String,
+        val commands: List<AcpAvailableCommand>,
+    ) : AcpSessionUpdate
+
+    data class SessionInfoUpdate(
+        override val sessionId: String,
+        val title: String? = null,
+        val retry: AcpRetryInfo? = null,
+        val retryCleared: Boolean = false,
+    ) : AcpSessionUpdate
+
+    data class UsageUpdate(
+        override val sessionId: String,
+        val used: Long,
+        val size: Long,
+        val costUsd: Double? = null,
     ) : AcpSessionUpdate
 
     data class Unknown(
