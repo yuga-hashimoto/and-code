@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.api.McpDecision
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
@@ -334,6 +335,12 @@ class CodexTarget(
         answers: List<List<String>>,
         directory: String?,
     ): Boolean = withContext(Dispatchers.IO) { runtime.answerQuestion(requestId, answers) }
+
+    override suspend fun respondToElicitation(
+        requestId: String,
+        decision: McpDecision,
+        answers: List<List<String>>,
+    ): Boolean = withContext(Dispatchers.IO) { runtime.elicitations.respond(requestId, decision, answers) }
 
     override suspend fun rejectQuestion(
         requestId: String,

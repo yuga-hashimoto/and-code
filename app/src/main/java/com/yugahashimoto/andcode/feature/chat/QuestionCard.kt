@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ fun QuestionCard(
     onCancel: (String) -> Unit = {},
     onDismiss: (String) -> Unit = {},
 ) {
+    val form = question.request.elicitation
     Card(
         modifier =
             Modifier
@@ -54,12 +56,18 @@ fun QuestionCard(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Closing the card leaves the turn running, so the question can simply be ignored and
-            // a normal message typed instead.
+            // Ordinary questions can be hidden. An MCP close explicitly cancels the request.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
+                if (form != null) {
+                    Text(
+                        text = stringResource(R.string.permission_required) + " · " + form.server,
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 IconButton(
                     onClick = { onDismiss(question.request.id) },
                     enabled = !question.isSubmitting,
@@ -70,10 +78,21 @@ fun QuestionCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.question_dismiss),
+                        contentDescription = stringResource(if (form == null) R.string.question_dismiss else R.string.cancel),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            if (form != null) {
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(form.message)
+                        form.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        // Never navigate on receipt. Let the user inspect and copy a URL.
+                        form.url?.let { Text(it) }
+                    }
                 }
             }
 
@@ -85,7 +104,7 @@ fun QuestionCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     prompt.header?.takeIf { it.isNotBlank() }?.let { header ->
                         Text(
-                            text = header,
+                            text = if (form?.required(index) == true) "$header *" else header,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -158,7 +177,7 @@ fun QuestionCard(
 
             question.error?.let { error ->
                 Text(
-                    text = error,
+                    text = if (form == null) error else stringResource(R.string.error_question_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -176,7 +195,7 @@ fun QuestionCard(
                     enabled = !question.isSubmitting,
                     modifier = Modifier.testTag("question-cancel-${question.request.id}"),
                 ) {
-                    Text(stringResource(R.string.question_cancel))
+                    Text(stringResource(if (form == null) R.string.question_cancel else R.string.reject))
                 }
                 Button(
                     onClick = { onSubmit(question.request.id) },
@@ -186,7 +205,7 @@ fun QuestionCard(
                     if (question.isSubmitting) {
                         CircularProgressIndicator(modifier = Modifier.height(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text(stringResource(R.string.continue_label))
+                        Text(stringResource(if (form != null && form.url == null) R.string.allow_once else R.string.continue_label))
                     }
                 }
             }

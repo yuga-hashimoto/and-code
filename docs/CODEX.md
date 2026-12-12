@@ -215,6 +215,19 @@ non-functional, second sandboxing layer.
   live, signed-in account. `CodexItemParser` maps the image back out of the echoed `userMessage`
   content into a `file` part, so the attachment shows in the transcript and survives a reload.
 
+## MCP approvals and forms
+
+Codex app-server can ask for confirmation with `mcpServer/elicitation/request`. Even a form with
+no fields needs a decision. The chat displays the server, message and available tool details.
+Allow once sends `accept` without a persistent grant. Reject sends `decline`, and closing the card
+sends `cancel`. Automatic permission approval does not apply to these requests.
+
+Required form fields are marked with an asterisk. The client encodes strings, numbers, booleans
+and single or multiple choices, omitting optional blanks. URL requests display a selectable URL
+for manual review and completion. The app does not automatically launch links. Unsupported
+request shapes are cancelled. Outstanding cards belong to the process that requested them and
+can be recovered by reopening the chat while that process is alive.
+
 ## Reasoning effort and Fast mode
 
 Both come from `model/list` (verified live against `codex-cli 0.163.0`; a Codex version whose models

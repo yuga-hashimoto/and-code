@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import com.yugahashimoto.andcode.core.api.McpDecision
 import android.graphics.Bitmap
 import android.speech.tts.TextToSpeech
 import androidx.lifecycle.ViewModel
@@ -295,7 +296,8 @@ data class PendingQuestionUi(
 ) {
     val canSubmit: Boolean
         get() =
-            request.questions.indices.all { index ->
+            request.elicitation?.let { it.response(McpDecision.ACCEPT, selectedAnswers) != null }
+                ?: request.questions.indices.all { index ->
                 val prompt = request.questions[index]
                 sanitizeQuestionAnswer(
                     prompt = prompt,
@@ -2699,9 +2701,17 @@ class ChatViewModel(
     }
 
     fun submitQuestion(questionId: String) {
+        sendQuestionResponse(questionId, McpDecision.ACCEPT)
+    }
+
+    private fun sendQuestionResponse(questionId: String, decision: McpDecision) {
         val currentBackend = backend ?: return
         val pendingQuestion = _uiState.value.pendingQuestions.firstOrNull { it.request.id == questionId } ?: return
-        val answers =
+        if (pendingQuestion.isSubmitting) return
+        val form = pendingQuestion.request.elicitation
+        val answers = if (form != null) {
+            pendingQuestion.selectedAnswers
+        } else {
             pendingQuestion.request.questions.indices.map { index ->
                 val prompt = pendingQuestion.request.questions[index]
                 sanitizeQuestionAnswer(
@@ -2710,7 +2720,8 @@ class ChatViewModel(
                     multiple = prompt.multiple,
                 )
             }
-        if (answers.any { it.isEmpty() }) {
+        }
+        if (form == null && answers.any { it.isEmpty() }) {
             _uiState.update { state ->
                 state.copy(
                     pendingQuestions =
@@ -2741,11 +2752,15 @@ class ChatViewModel(
 
         viewModelScope.launch {
             runCatching {
-                currentBackend.answerQuestion(
-                    requestId = questionId,
-                    answers = answers,
-                    directory = pendingQuestion.workspaceDirectory(),
-                )
+                if (form != null) {
+                    currentBackend.respondToElicitation(questionId, decision, answers)
+                } else {
+                    currentBackend.answerQuestion(
+                        requestId = questionId,
+                        answers = answers,
+                        directory = pendingQuestion.workspaceDirectory(),
+                    )
+                }
             }.onSuccess { accepted ->
                 if (accepted) onQuestionResolved(questionId)
                 _uiState.update { state ->
@@ -2844,6 +2859,10 @@ class ChatViewModel(
      * chat shows.
      */
     fun dismissQuestion(questionId: String) {
+        if (_uiState.value.pendingQuestions.any { it.request.id == questionId && it.request.elicitation != null }) {
+            sendQuestionResponse(questionId, McpDecision.CANCEL)
+            return
+        }
         dismissedQuestionIds += questionId
         _uiState.update { state ->
             state.copy(
@@ -2868,6 +2887,10 @@ class ChatViewModel(
      * card and leaves the request open.
      */
     fun cancelQuestion(questionId: String) {
+        if (_uiState.value.pendingQuestions.any { it.request.id == questionId && it.request.elicitation != null }) {
+            sendQuestionResponse(questionId, McpDecision.DECLINE)
+            return
+        }
         val pendingQuestion = _uiState.value.pendingQuestions.firstOrNull { it.request.id == questionId } ?: return
         _uiState.update { state ->
             state.copy(
