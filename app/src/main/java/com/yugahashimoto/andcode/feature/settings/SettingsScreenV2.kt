@@ -83,6 +83,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
+import com.yugahashimoto.andcode.feature.chat.SendBehavior
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.AppTheme
@@ -290,24 +291,11 @@ fun SettingsScreenV2(
                 SettingsRow(
                     icon = Icons.AutoMirrored.Filled.Send,
                     title = stringResource(R.string.send_behavior_row),
-                    value =
-                        stringResource(
-                            when (sendBehavior) {
-                                "steer" -> R.string.send_behavior_steer
-                                "queue" -> R.string.send_behavior_queue
-                                "interrupt" -> R.string.send_behavior_interrupt
-                                else -> R.string.send_behavior_auto
-                            },
-                        ),
+                    value = stringResource(SendBehavior.entries.find { it.key == sendBehavior }?.label ?: R.string.send_behavior_auto),
                     onClick = {
-                        onSendBehaviorChange(
-                            when (sendBehavior) {
-                                "auto" -> "steer"
-                                "steer" -> "queue"
-                                "queue" -> "interrupt"
-                                else -> "auto"
-                            },
-                        )
+                        val modes = SendBehavior.entries
+                        val next = modes.indexOfFirst { it.key == sendBehavior } + 1
+                        onSendBehaviorChange(modes.getOrNull(next)?.key ?: "auto")
                     },
                 )
                 SettingsDivider()

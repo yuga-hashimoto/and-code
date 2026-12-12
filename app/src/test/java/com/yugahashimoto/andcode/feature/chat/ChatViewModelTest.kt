@@ -3419,6 +3419,27 @@ class ChatViewModelTest {
         assertEquals(SendBehavior.INTERRUPT, resolveSendBehavior("interrupt", RuntimeCapabilities(supportsSteering = true)))
     }
 
+    @Test
+    fun `stop cancels in-flight and waiting steers before they can wake the agent`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = "auto")
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            backend.waitBeforeSend = { gate.await() }
+            vm.sendMessage("slow")
+            vm.sendMessage("waiting")
+            runCurrent()
+            vm.abort()
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("prompt:first", "abort:s1"), backend.calls)
+            assertFalse(vm.uiState.value.isRunning)
+        }
+
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
         private val healthy: Boolean = true,
@@ -3432,6 +3453,7 @@ class ChatViewModelTest {
         val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 20)
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
 
+        var waitBeforeSend: suspend () -> Unit = {}
         var failSend = false
 
         /** Aborts and prompt sends in the order the ViewModel issued them. */
@@ -3494,6 +3516,7 @@ class ChatViewModelTest {
             sessionId: String,
             request: PromptRequest,
         ) {
+            waitBeforeSend()
             check(!failSend)
             sentPrompts += sessionId to request
             calls += "prompt:${request.text}"

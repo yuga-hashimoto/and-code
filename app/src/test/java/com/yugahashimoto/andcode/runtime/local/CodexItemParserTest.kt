@@ -14,6 +14,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ITEM_STARTED = "item/started"
+private const val ITEM_COMPLETED = "item/completed"
+private const val MESSAGE_DELTA = "item/agentMessage/delta"
+
 /**
  * The `userMessage`/`error` fixtures below are the real notification lines a live, unauthenticated
  * `codex app-server` (0.155.1) sent back when driven directly over stdio - see docs/CODEX.md. The
@@ -41,17 +45,17 @@ class CodexItemParserTest {
 
         fun messageId(
             item: JsonObject,
-            method: String = "item/completed",
+            method: String = ITEM_COMPLETED,
         ) = parser.handleNotification("s", method, item).messages.single().info.id
 
         fun delta(id: String): String {
             val params = json.parseToJsonElement("""{"turnId":"t","itemId":"$id","delta":"x"}""").jsonObject
-            val event = parser.handleNotification("s", "item/agentMessage/delta", params).events.single()
+            val event = parser.handleNotification("s", MESSAGE_DELTA, params).events.single()
             return (event as OpenCodeEvent.MessagePartDelta).messageId
         }
 
-        val first = messageId(before, "item/started")
-        assertEquals("u", messageId(steer, "item/started"))
+        val first = messageId(before, ITEM_STARTED)
+        assertEquals("u", messageId(steer, ITEM_STARTED))
         val second = delta("b")
         assertFalse(first == second)
         assertEquals("u", messageId(steer))
@@ -69,7 +73,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/started",
+                ITEM_STARTED,
                 """
                 {"item":{"type":"userMessage","id":"01a0baa0-2b85-7782-bb09-972122d20be2","clientId":null,
                  "content":[{"type":"text","text":"say hi","text_elements":[]}]},
@@ -87,7 +91,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/started",
+                ITEM_STARTED,
                 """
                 {"item":{"type":"userMessage","id":"um-1","clientId":null,
                  "content":[{"type":"text","text":"What's on the picture?","text_elements":[]},
@@ -118,7 +122,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/started",
+                ITEM_STARTED,
                 """
                 {"item":{"type":"userMessage","id":"um-2","clientId":null,
                  "content":[{"type":"text","text":"look","text_elements":[]},
@@ -137,7 +141,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/started",
+                ITEM_STARTED,
                 """
                 {"item":{"type":"userMessage","id":"um-3","clientId":null,
                  "content":[{"type":"text","text":"speak","text_elements":[]},
@@ -224,7 +228,7 @@ class CodexItemParserTest {
         val first =
             parser.handleNotification(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 json.parseToJsonElement(
                     """{"item":{"type":"agentMessage","id":"item-1","text":"Hello!","delivery":"async","phase":null,
                         "memoryCitation":null,"questions":null},"threadId":"t1","turnId":"turn-1","completedAtMs":1}""",
@@ -242,7 +246,7 @@ class CodexItemParserTest {
         val delta =
             parse(
                 "t1",
-                "item/agentMessage/delta",
+                MESSAGE_DELTA,
                 """{"threadId":"t1","turnId":"turn-1","itemId":"item-1","delta":"Hel"}""",
             )
 
@@ -257,7 +261,7 @@ class CodexItemParserTest {
         val delta =
             parse(
                 "t1",
-                "item/agentMessage/delta",
+                MESSAGE_DELTA,
                 """{"threadId":"t1","turnId":"turn-1","delta":"Hel"}""",
             )
 
@@ -269,7 +273,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"commandExecution","id":"cmd-1","command":"ls -la","status":"completed",
                  "aggregatedOutput":"total 0\n","exitCode":0,"durationMs":12,"cwd":null,"source":null,
@@ -289,7 +293,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"commandExecution","id":"cmd-2","command":"rm -rf build","status":"declined",
                  "aggregatedOutput":null,"exitCode":null,"durationMs":null,"cwd":null,"source":null,
@@ -319,7 +323,7 @@ class CodexItemParserTest {
     @Test
     fun `a completed imageGeneration item becomes an image part pointing at the saved file`() {
         val path = "/root/.codex/generated_images/t1/exec-8cc1.png"
-        val part = parse("t1", "item/completed", imageGenerationItem("completed", path)).messages.single().parts.single()
+        val part = parse("t1", ITEM_COMPLETED, imageGenerationItem("completed", path)).messages.single().parts.single()
 
         assertEquals("file", part.type)
         assertEquals("image/png", part.mime)
@@ -329,7 +333,7 @@ class CodexItemParserTest {
 
     @Test
     fun `a completed imageGeneration with no saved file falls back to a data uri`() {
-        val part = parse("t1", "item/completed", imageGenerationItem("completed", null)).messages.single().parts.single()
+        val part = parse("t1", ITEM_COMPLETED, imageGenerationItem("completed", null)).messages.single().parts.single()
 
         assertEquals("file", part.type)
         assertEquals("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg", part.url)
@@ -338,7 +342,7 @@ class CodexItemParserTest {
     @Test
     fun `an imageGeneration in progress is a running tool part without the image bytes`() {
         val part =
-            parse("t1", "item/started", imageGenerationItem("inProgress", null, result = "")).messages.single().parts.single()
+            parse("t1", ITEM_STARTED, imageGenerationItem("inProgress", null, result = "")).messages.single().parts.single()
 
         assertEquals("tool", part.type)
         assertEquals("image_gen", part.tool)
@@ -354,9 +358,9 @@ class CodexItemParserTest {
             method: String,
             body: String,
         ) = parser.handleNotification("t1", method, json.parseToJsonElement(body).jsonObject)
-        val started = parseWith("item/started", imageGenerationItem("inProgress", null, result = "")).messages.single().parts.single()
+        val started = parseWith(ITEM_STARTED, imageGenerationItem("inProgress", null, result = "")).messages.single().parts.single()
         val completed =
-            parseWith("item/completed", imageGenerationItem("completed", "/root/.codex/generated_images/t1/exec-8cc1.png"))
+            parseWith(ITEM_COMPLETED, imageGenerationItem("completed", "/root/.codex/generated_images/t1/exec-8cc1.png"))
                 .messages.single().parts
 
         assertEquals(started.id, completed.single().id)
@@ -367,7 +371,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """{"item":{"type":"webSearch","id":"ws-1","query":"kotlin coroutines","action":null,"results":null},
                     "threadId":"t1","turnId":"turn-3","completedAtMs":1}""",
             )
@@ -382,7 +386,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"subAgentActivity","id":"call-sub-1","kind":"started",
                  "agentThreadId":"01a00000-0000-7000-8000-000000000001",
@@ -409,7 +413,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"subAgentActivity","id":"call-sub-2","kind":"interrupted",
                  "agentThreadId":"01a00000-0000-7000-8000-000000000002",
@@ -431,7 +435,7 @@ class CodexItemParserTest {
         val parsed =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"collabAgentToolCall","id":"call-collab-1","tool":"spawnAgent",
                  "status":"completed","senderThreadId":"t1",
@@ -458,7 +462,7 @@ class CodexItemParserTest {
         val inProgress =
             parse(
                 "t1",
-                "item/started",
+                ITEM_STARTED,
                 """
                 {"item":{"type":"collabAgentToolCall","id":"call-c-1","tool":"wait","status":"inProgress",
                  "senderThreadId":"t1","receiverThreadIds":[],"prompt":null,"model":null,
@@ -472,7 +476,7 @@ class CodexItemParserTest {
             val failed =
                 parse(
                     "t1",
-                    "item/completed",
+                    ITEM_COMPLETED,
                     """
                     {"item":{"type":"collabAgentToolCall","id":"call-c-err-$index","tool":"closeAgent",
                      "status":"$status","senderThreadId":"t1","receiverThreadIds":[],"prompt":null,
@@ -510,7 +514,7 @@ class CodexItemParserTest {
                 "webSearch",
             )
         types.forEachIndexed { index, type ->
-            listOf("item/started", "item/completed").forEach { method ->
+            listOf(ITEM_STARTED, ITEM_COMPLETED).forEach { method ->
                 val parsed =
                     parse(
                         "t1",
@@ -535,7 +539,7 @@ class CodexItemParserTest {
         val part =
             parse(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 """
                 {"item":{"type":"reasoning","id":"r-1","summary":[{"type":"summary_text","text":"think"}]},
                  "threadId":"t1","turnId":"turn-1","completedAtMs":1}
@@ -551,7 +555,7 @@ class CodexItemParserTest {
         val parser = CodexItemParser()
         parser.handleNotification(
             "t1",
-            "item/completed",
+            ITEM_COMPLETED,
             json.parseToJsonElement(
                 """{"item":{"type":"agentMessage","id":"item-1","text":"partial"},"threadId":"t1","turnId":"turn-9","completedAtMs":1}""",
             ).jsonObject,
@@ -567,7 +571,7 @@ class CodexItemParserTest {
         val after =
             parser.handleNotification(
                 "t1",
-                "item/completed",
+                ITEM_COMPLETED,
                 json.parseToJsonElement(
                     """{"item":{"type":"agentMessage","id":"item-2","text":"fresh"},"threadId":"t1","turnId":"turn-9","completedAtMs":2}""",
                 ).jsonObject,
