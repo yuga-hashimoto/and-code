@@ -1,0 +1,5 @@
+- Steer a running Codex or OpenCode V2 reply: long-press Send to queue or interrupt instead.
+- Gallery, pasted and camera images are attached at a readable size; the camera takes a full-size photo.
+- Antigravity Full access works again on the device runtime.
+- Voice input names a missing microphone permission and offers the fix.
+- Fixes for wireless debugging reconnects, reasoning cards and attachment notes in chat.
