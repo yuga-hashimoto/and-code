@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.async
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
+@Suppress("LargeClass")
 class LocalOpenCodeBackendTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
@@ -434,17 +436,209 @@ class LocalOpenCodeBackendTest {
         assertEquals("openai", gpt?.providerId)
     }
 
+    @Test
+    fun `renameSession persists custom title across listSessions and runtime restart`() =
+        runBlocking {
+            val sharedDir = temporaryFolder.newFolder("rename-persist")
+            val serverHandler: (String, JsonPrimitive?, JsonObject?, (JsonObject) -> Unit) -> Unit =
+                { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_rename", "/workspace/app", "Original Server Title"))
+                                        }
+                                    },
+                                ),
+                            )
+                    }
+                }
+
+            val (firstBackend, _) = createBackendWithRuntime(runtimeDir = sharedDir, handler = serverHandler)
+            val renamed = firstBackend.renameSession("ses_rename", "My Custom Title")
+            assertEquals("My Custom Title", renamed.title)
+            assertEquals("My Custom Title", firstBackend.listSessions().single().title)
+            assertEquals("My Custom Title", firstBackend.session("ses_rename").title)
+            firstBackend.stopProcess()
+
+            // Fresh runtime pointing at the same runtimeDirectory simulates an app restart.
+            val (restartedBackend, _) = createBackendWithRuntime(runtimeDir = sharedDir, handler = serverHandler)
+            assertEquals("My Custom Title", restartedBackend.listSessions().single().title)
+            assertEquals("My Custom Title", restartedBackend.session("ses_rename").title)
+        }
+
+    @Test
+    fun `listMessages preserves saved file attachments when session load replays text only`() =
+        runBlocking {
+            val sharedDir = temporaryFolder.newFolder("attachments-persist")
+            val (firstBackend, _) =
+                createBackendWithRuntime(runtimeDir = sharedDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_att") }))
+                        "session/prompt" -> {
+                            send(sessionUpdateText("ses_att", "agent_message_chunk", "Looks good"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            firstBackend.createSession(title = "Attach Test", directory = "/workspace/app")
+            val idleDeferred =
+                async {
+                    withTimeout(5_000) {
+                        firstBackend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_att" }
+                    }
+                }
+            firstBackend.sendMessage(
+                sessionId = "ses_att",
+                request =
+                    PromptRequest(
+                        text = "Inspect this screenshot",
+                        attachments =
+                            listOf(
+                                PromptAttachment(
+                                    filename = "screen.png",
+                                    mime = "image/png",
+                                    url = "data:image/png;base64,iVBORw0KGgo=",
+                                    workspacePath = "/workspace/screen.png",
+                                ),
+                            ),
+                    ),
+            )
+            idleDeferred.await()
+            firstBackend.stopProcess()
+
+            val (restartedBackend, _) =
+                createBackendWithRuntime(runtimeDir = sharedDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_att", "/workspace/app", "Attach Test"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/load" -> {
+                            send(sessionUpdateText("ses_att", "user_message_chunk", "Inspect this screenshot"))
+                            send(sessionUpdateText("ses_att", "agent_message_chunk", "Looks good"))
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+
+            val messages = restartedBackend.listMessages("ses_att")
+            val fileParts = messages.first { it.info.role == "user" }.parts.filter { it.type == "file" }
+            assertEquals(1, fileParts.size)
+            assertEquals("screen.png", fileParts.single().filename)
+            assertEquals("image/png", fileParts.single().mime)
+
+            val persistedUser = restartedBackend.storedMessages("ses_att").first { it.info.role == "user" }
+            assertEquals(1, persistedUser.parts.count { it.type == "file" })
+        }
+
+    @Test
+    fun `abortSession waits for cancelled turn and replacement prompt reply is preserved`() =
+        runBlocking {
+            val promptCount = AtomicInteger(0)
+            val firstPromptStarted = CountDownLatch(1)
+            val pendingFirstId = AtomicReference<JsonPrimitive?>(null)
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_race") }))
+                        "session/prompt" -> {
+                            if (promptCount.incrementAndGet() == 1) {
+                                pendingFirstId.set(id)
+                                firstPromptStarted.countDown()
+                            } else {
+                                send(sessionUpdateText("ses_race", "agent_message_chunk", "Replacement reply"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                        "session/cancel" -> {
+                            pendingFirstId.getAndSet(null)?.let { promptId ->
+                                Thread.sleep(50)
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            }
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Race Test", directory = "/workspace/app")
+            backend.sendMessage("ses_race", PromptRequest(text = "first"))
+            assertTrue(firstPromptStarted.await(5, TimeUnit.SECONDS))
+
+            assertTrue(backend.abortSession("ses_race"))
+
+            val secondIdle =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_race" }
+                    }
+                }
+            backend.sendMessage("ses_race", PromptRequest(text = "second"))
+            secondIdle.await()
+
+            val stored = backend.storedMessages("ses_race")
+            assertTrue(
+                stored.any { msg ->
+                    msg.info.role == "assistant" && msg.parts.any { it.text == "Replacement reply" }
+                },
+            )
+        }
+
+    @Test
+    fun `stop emits SessionIdle and clears needsForeground for running turn`() =
+        runBlocking {
+            val promptStarted = CountDownLatch(1)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_stop") }))
+                        "session/prompt" -> promptStarted.countDown()
+                    }
+                }
+
+            backend.createSession(title = "Stop Test", directory = "/workspace/app")
+            val idleDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_stop" }
+                    }
+                }
+
+            backend.sendMessage("ses_stop", PromptRequest(text = "hang forever"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.needsForeground.value)
+
+            backend.stopProcess()
+            idleDeferred.await()
+            assertFalse(runtime.needsForeground.value)
+        }
+
     private fun createBackend(
         onClientResponse: (JsonObject) -> Unit = {},
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): LocalOpenCodeBackend = createBackendWithRuntime(onClientResponse = onClientResponse, handler = handler).first
 
     private fun createBackendWithRuntime(
+        runtimeDir: File = temporaryFolder.newFolder(),
         onClientResponse: (JsonObject) -> Unit = {},
         onSpawn: ((closeStdout: () -> Unit) -> Unit)? = null,
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
-        val runtimeDir = temporaryFolder.newFolder()
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
         val installed =
             LocalRuntimeInstaller.InstalledRuntime(
@@ -584,5 +778,25 @@ class LocalOpenCodeBackendTest {
             put("sessionId", id)
             put("cwd", cwd)
             put("title", title)
+        }
+
+    private fun sessionUpdateText(
+        sessionId: String,
+        updateType: String,
+        text: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("method", "session/update")
+            putJsonObject("params") {
+                put("sessionId", sessionId)
+                putJsonObject("update") {
+                    put("sessionUpdate", updateType)
+                    putJsonObject("content") {
+                        put("type", "text")
+                        put("text", text)
+                    }
+                }
+            }
         }
 }
