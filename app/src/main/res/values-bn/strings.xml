@@ -103,7 +103,7 @@
     <string name="home_assistant">হোম অ্যাসিস্ট্যান্ট</string>
     <string name="set_default_assistant">ডিফল্ট ডিজিটাল অ্যাসিস্ট্যান্ট হিসেবে সেট করুন</string>
     <string name="voice">ভয়েস</string>
-    <string name="mic_permission_required">ভয়েস ফিচারের জন্য মাইক্রোফোনের অনুমতি প্রয়োজন</string>
+    <string name="mic_permission_required">ভয়েস ইনপুটের জন্য মাইক্রোফোন অনুমতি (RECORD_AUDIO) প্রয়োজন</string>
     <string name="voice_response">উত্তরগুলো জোরে পড়ুন</string>
     <string name="continuous_conversation">একটানা কথোপকথন</string>
     <string name="auto_start_mic">প্রতিটি উত্তরের পর আবার শোনা শুরু করুন</string>
@@ -373,7 +373,10 @@
     <string name="tts_error_code">ভয়েস ত্রুটি: %1$d</string>
     <string name="speech_error_audio">অডিও ত্রুটি</string>
     <string name="speech_error_client">ক্লায়েন্ট ত্রুটি</string>
-    <string name="speech_error_permissions">অনুমতি নেই</string>
+    <string name="speech_error_permissions">মাইক্রোফোন অনুমতি (RECORD_AUDIO) নেই</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCode-কে মাইক্রোফোন অনুমতি দেওয়া হয়েছে, কিন্তু ভয়েস রিকগনিশন পরিষেবা (%1$s) ভয়েস ইনপুট প্রত্যাখ্যান করেছে। ওই পরিষেবার জন্য মাইক্রোফোন অ্যাক্সেস অনুমোদন করুন, অথবা Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode হল Android-এর ডিফল্ট ভয়েস রিকগনিশন পরিষেবা, তাই ভয়েস ইনপুট AndCode নিজেই পরিচালনা করবে, যার কোনো স্পিচ রিকগনিশন ইঞ্জিন নেই। Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
+    <string name="speech_error_permission_permanently_denied">মাইক্রোফোন অনুমতি (RECORD_AUDIO) স্থায়ীভাবে অস্বীকার করা হয়েছে। ভয়েস ইনপুট ব্যবহার করতে Android সেটিংসে এটি অনুমোদন করুন।</string>
     <string name="speech_error_network">নেটওয়ার্ক ত্রুটি</string>
     <string name="speech_error_network_timeout">নেটওয়ার্ক টাইমআউট</string>
     <string name="speech_error_no_match">কথা বোঝা যায়নি</string>

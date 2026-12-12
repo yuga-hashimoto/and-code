@@ -133,7 +133,7 @@
     <string name="home_assistant">دستیار خانه</string>
     <string name="set_default_assistant">تنظیم به‌عنوان دستیار دیجیتال پیش‌فرض</string>
     <string name="voice">صدا</string>
-    <string name="mic_permission_required">برای ویژگی‌های صوتی اجازه میکروفون لازم است</string>
+    <string name="mic_permission_required">برای ورودی صوتی، مجوز میکروفون (RECORD_AUDIO) لازم است</string>
     <string name="voice_response">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="continuous_conversation">گفتگوی پیوسته</string>
     <string name="auto_start_mic">بعد از هر پاسخ دوباره شروع به شنیدن کن</string>
@@ -424,7 +424,10 @@
     <string name="tts_error_code">خطای گفتار: %1$d</string>
     <string name="speech_error_audio">خطای صدا</string>
     <string name="speech_error_client">خطای کلاینت</string>
-    <string name="speech_error_permissions">اجازه داده نشده</string>
+    <string name="speech_error_permissions">مجوز میکروفون (RECORD_AUDIO) وجود ندارد</string>
+    <string name="speech_error_permissions_recognizer_rejected">مجوز میکروفون به AndCode داده شده است، اما سرویس تشخیص صدا (%1$s) ورودی صوتی را رد کرد. دسترسی به میکروفون را برای آن سرویس مجاز کنید، یا سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode سرویس پیش‌فرض تشخیص صدای Android است، بنابراین ورودی صوتی توسط خود AndCode پردازش می‌شود که موتور تشخیص گفتار ندارد. سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
+    <string name="speech_error_permission_permanently_denied">مجوز میکروفون (RECORD_AUDIO) به‌طور دائمی رد شده است. برای استفاده از ورودی صوتی، آن را در تنظیمات Android مجاز کنید.</string>
     <string name="speech_error_network">خطای شبکه</string>
     <string name="speech_error_network_timeout">زمان شبکه تمام شد</string>
     <string name="speech_error_no_match">حرف شنیده نشد</string>

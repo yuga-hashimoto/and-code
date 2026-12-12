@@ -127,7 +127,7 @@
     <string name="home_assistant">主屏幕助手</string>
     <string name="set_default_assistant">设为默认数字助手</string>
     <string name="voice">语音</string>
-    <string name="mic_permission_required">语音功能需要麦克风权限</string>
+    <string name="mic_permission_required">语音输入需要麦克风权限（RECORD_AUDIO）</string>
     <string name="voice_response">朗读回复</string>
     <string name="continuous_conversation">连续对话</string>
     <string name="auto_start_mic">每次回复后重新开始监听</string>
@@ -430,7 +430,10 @@
     <string name="tts_error_code">语音错误：%1$d</string>
     <string name="speech_error_audio">音频错误</string>
     <string name="speech_error_client">客户端错误</string>
-    <string name="speech_error_permissions">缺少权限</string>
+    <string name="speech_error_permissions">缺少麦克风权限（RECORD_AUDIO）</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCode 已获得麦克风权限，但语音识别服务（%1$s）拒绝了语音输入。请为该服务允许麦克风访问，或在 Android 设置中选择其他语音输入服务。</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode 是 Android 默认的语音识别服务，因此语音输入将由 AndCode 本身处理，而 AndCode 没有语音识别引擎。请在 Android 设置中选择其他语音输入服务。</string>
+    <string name="speech_error_permission_permanently_denied">麦克风权限（RECORD_AUDIO）已被永久拒绝。请在 Android 设置中允许它以使用语音输入。</string>
     <string name="speech_error_network">网络错误</string>
     <string name="speech_error_network_timeout">网络超时</string>
     <string name="speech_error_no_match">无法识别语音</string>

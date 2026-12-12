@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.locale.AppLanguage
+import com.yugahashimoto.andcode.feature.assistant.SpeechPermissions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -172,7 +173,9 @@ class QuickInputActivity : ComponentActivity() {
             return
         }
 
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        // Same bypass as chat dictation: never bind this app's own stub recognition service.
+        val (recognizer, boundComponent) = SpeechPermissions.createSpeechRecognizerWithBoundComponent(this)
+        val boundRecognitionPackage = boundComponent?.packageName
         speechRecognizer = recognizer
 
         recognizer.setRecognitionListener(
@@ -192,7 +195,15 @@ class QuickInputActivity : ComponentActivity() {
                 }
 
                 override fun onError(error: Int) {
-                    statusText.text = getString(R.string.widget_voice_error)
+                    statusText.text =
+                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            SpeechPermissions.permissionErrorMessage(
+                                this@QuickInputActivity,
+                                boundRecognitionPackage,
+                            )
+                        } else {
+                            getString(R.string.widget_voice_error)
+                        }
                     statusText.setTextColor(0xFFFF5555.toInt())
                     finishAfterDelay()
                 }

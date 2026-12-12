@@ -127,7 +127,7 @@
     <string name="home_assistant">ホームアシスト</string>
     <string name="set_default_assistant">既定のデジタルアシスタントに設定</string>
     <string name="voice">音声</string>
-    <string name="mic_permission_required">音声機能にはマイクの権限が必要です</string>
+    <string name="mic_permission_required">音声入力にはマイクの権限（RECORD_AUDIO）が必要です</string>
     <string name="voice_response">応答を音声で読み上げる</string>
     <string name="continuous_conversation">連続会話</string>
     <string name="auto_start_mic">回答後に自動で聞き取りを再開する</string>
@@ -430,7 +430,10 @@
     <string name="tts_error_code">読み上げエラー: %1$d</string>
     <string name="speech_error_audio">オーディオエラー</string>
     <string name="speech_error_client">クライアントエラー</string>
-    <string name="speech_error_permissions">権限が不足しています</string>
+    <string name="speech_error_permissions">マイクの権限（RECORD_AUDIO）が不足しています</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCodeのマイク権限は許可されていますが、音声認識サービス（%1$s）が音声入力を拒否しました。そのサービスのマイクを許可するか、Android設定で別の音声入力サービスを選んでください。</string>
+    <string name="speech_error_permissions_self_recognizer">AndCodeがAndroidの既定の音声入力サービスになっているため、音声入力をAndCode自身が引き受けてしまい認識できません。Android設定で別の音声入力サービスを選んでください。</string>
+    <string name="speech_error_permission_permanently_denied">マイクの権限（RECORD_AUDIO）が恒久的に拒否されています。音声入力を使うにはAndroid設定で許可してください。</string>
     <string name="speech_error_network">ネットワークエラー</string>
     <string name="speech_error_network_timeout">ネットワークタイムアウト</string>
     <string name="speech_error_no_match">認識できませんでした</string>
