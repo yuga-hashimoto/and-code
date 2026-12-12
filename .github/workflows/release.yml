@@ -84,7 +84,7 @@ jobs:
             echo "AND_CODE_GITHUB_CLIENT_ID repo variable is not set - the published APK would have no GitHub sign-in" >&2
             exit 1
           fi
-           ./gradlew detekt spotlessCheck :app:lintGithubDebug :app:testGithubDebugUnitTest assembleGithubDebug assembleGithubRelease
+           ./gradlew detekt spotlessCheck :app:lintGithubDebug :app:lintPlayDebug :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest assembleGithubDebug assembleGithubRelease :app:bundlePlayRelease
           # Separate invocation, deliberately without GITHUB_CLIENT_ID: this is the same flavor and
           # signing config F-Droid's own build server produces (gradleprops: andcode.fdroidBuild=true,
           # no client ID), so this asset is what fdroiddata's Binaries:/AllowedAPKSigningKeys: verify
@@ -136,5 +136,10 @@ jobs:
           if [ -f app/build/outputs/apk/fdroid/release/app-fdroid-release.apk ]; then
             cp app/build/outputs/apk/fdroid/release/app-fdroid-release.apk "and-code-$TAG-fdroid-release.apk"
             ASSETS+=("and-code-$TAG-fdroid-release.apk")
+          fi
+          # Google Play Store Android App Bundle (play flavor, targetSdk 36, restricted permissions stripped).
+          if [ -f app/build/outputs/bundle/playRelease/app-play-release.aab ]; then
+            cp app/build/outputs/bundle/playRelease/app-play-release.aab "and-code-$TAG-play-release.aab"
+            ASSETS+=("and-code-$TAG-play-release.aab")
           fi
           gh release upload "$TAG" --clobber "${ASSETS[@]}"
