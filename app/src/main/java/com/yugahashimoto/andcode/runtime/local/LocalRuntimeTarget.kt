@@ -75,7 +75,9 @@ class LocalRuntimeTarget(
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
                 editMessages = false,
-                forkSessions = true,
+                // ACP session/fork has no messageId boundary; disable native fork so ChatViewModel
+                // uses the transcript-based fallback and honors the selected fork point.
+                forkSessions = false,
                 diffCapable = true,
                 configEditing = false,
                 customProviders = true,

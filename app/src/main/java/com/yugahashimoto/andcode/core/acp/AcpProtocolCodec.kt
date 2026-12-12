@@ -187,9 +187,9 @@ class AcpProtocolCodec(
     fun encodeCancel(sessionId: String): String {
         val payload =
             buildJsonObject {
-                put("jsonrpc", ACP_JSONRPC_VERSION)
-                put("method", METHOD_SESSION_CANCEL)
-                put("params", json.encodeToJsonElement(AcpCancelParams(sessionId = sessionId)))
+                put(KEY_JSONRPC, ACP_JSONRPC_VERSION)
+                put(KEY_METHOD, METHOD_SESSION_CANCEL)
+                put(KEY_PARAMS, json.encodeToJsonElement(AcpCancelParams(sessionId = sessionId)))
             }
         return json.encodeToString(JsonObject.serializer(), payload)
     }
@@ -206,9 +206,9 @@ class AcpProtocolCodec(
             }
         val payload =
             buildJsonObject {
-                put("jsonrpc", ACP_JSONRPC_VERSION)
-                put("id", id)
-                put("result", json.encodeToJsonElement(AcpPermissionResponseResult(outcome = outcome)))
+                put(KEY_JSONRPC, ACP_JSONRPC_VERSION)
+                put(KEY_ID, id)
+                put(KEY_RESULT, json.encodeToJsonElement(AcpPermissionResponseResult(outcome = outcome)))
             }
         return json.encodeToString(JsonObject.serializer(), payload)
     }
@@ -220,9 +220,9 @@ class AcpProtocolCodec(
     ): String {
         val payload =
             buildJsonObject {
-                put("jsonrpc", ACP_JSONRPC_VERSION)
-                put("id", id)
-                put("result", json.encodeToJsonElement(AcpElicitationResponseResult(action = action, content = content)))
+                put(KEY_JSONRPC, ACP_JSONRPC_VERSION)
+                put(KEY_ID, id)
+                put(KEY_RESULT, json.encodeToJsonElement(AcpElicitationResponseResult(action = action, content = content)))
             }
         return json.encodeToString(JsonObject.serializer(), payload)
     }
@@ -231,17 +231,17 @@ class AcpProtocolCodec(
         val trimmed = line.trim()
         if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
         val obj = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return null
-        val rawId = (obj["id"] as? JsonPrimitive)?.takeUnless { it is JsonNull }
+        val rawId = (obj[KEY_ID] as? JsonPrimitive)?.takeUnless { it is JsonNull }
         // Replies to our own requests carry the numeric ids we sent.
         val id = rawId?.longOrNull
-        val method = obj.string("method")
+        val method = obj.string(KEY_METHOD)
 
         return when {
             rawId != null && method != null ->
                 AcpInboundFrame.ServerRequest(
                     id = rawId,
                     method = method,
-                    params = obj["params"] as? JsonObject,
+                    params = obj[KEY_PARAMS] as? JsonObject,
                 )
 
             id != null -> {
@@ -249,13 +249,13 @@ class AcpProtocolCodec(
                     obj["error"]?.let { errEl ->
                         runCatching { json.decodeFromJsonElement<AcpRpcError>(errEl) }.getOrNull()
                     }
-                AcpInboundFrame.Response(id = id, result = obj["result"], error = error)
+                AcpInboundFrame.Response(id = id, result = obj[KEY_RESULT], error = error)
             }
 
             method != null ->
                 AcpInboundFrame.Notification(
                     method = method,
-                    params = obj["params"] as? JsonObject,
+                    params = obj[KEY_PARAMS] as? JsonObject,
                 )
 
             else -> null
@@ -298,7 +298,7 @@ class AcpProtocolCodec(
         return AcpSessionUpdate.ToolCall(
             sessionId = sessionId,
             toolCallId = toolCallId,
-            title = update.string("title").orEmpty(),
+            title = update.string(KEY_TITLE).orEmpty(),
             status = update.string("status") ?: "pending",
             kind = update.string("kind"),
             rawInput = extractToolInput(update),
@@ -315,7 +315,7 @@ class AcpProtocolCodec(
             sessionId = sessionId,
             toolCallId = toolCallId,
             status = update.string("status"),
-            title = update.string("title"),
+            title = update.string(KEY_TITLE),
             rawInput = extractToolInput(update),
             rawOutput = extractToolOutput(update),
         )
@@ -359,7 +359,7 @@ class AcpProtocolCodec(
         (update["rawInput"] ?: update["input"] ?: update["args"])?.takeUnless { it is JsonNull }
 
     private fun extractToolOutput(update: JsonObject): JsonElement? {
-        val direct = (update["rawOutput"] ?: update["output"] ?: update["result"])?.takeUnless { it is JsonNull }
+        val direct = (update["rawOutput"] ?: update["output"] ?: update[KEY_RESULT])?.takeUnless { it is JsonNull }
         if (direct != null) return direct
         val contentItems = update[KEY_CONTENT] as? kotlinx.serialization.json.JsonArray ?: return null
         val texts =
@@ -375,7 +375,7 @@ class AcpProtocolCodec(
         sessionId: String,
         update: JsonObject,
     ): AcpSessionUpdate.SessionInfoUpdate {
-        val title = update.string("title")
+        val title = update.string(KEY_TITLE)
         val meta = update["_meta"] as? JsonObject
         val retryEl = meta?.get("opencode/retry")
         val retryCleared = meta != null && "opencode/retry" in meta && retryEl is JsonNull
@@ -410,10 +410,10 @@ class AcpProtocolCodec(
     ): String {
         val payload =
             buildJsonObject {
-                put("jsonrpc", ACP_JSONRPC_VERSION)
-                put("id", id)
-                put("method", method)
-                put("params", params)
+                put(KEY_JSONRPC, ACP_JSONRPC_VERSION)
+                put(KEY_ID, id)
+                put(KEY_METHOD, method)
+                put(KEY_PARAMS, params)
             }
         return json.encodeToString(JsonObject.serializer(), payload)
     }
@@ -434,6 +434,12 @@ class AcpProtocolCodec(
         const val METHOD_SESSION_UPDATE = "session/update"
         const val METHOD_SESSION_REQUEST_PERMISSION = "session/request_permission"
         const val METHOD_ELICITATION_CREATE = "elicitation/create"
+        private const val KEY_JSONRPC = "jsonrpc"
+        private const val KEY_ID = "id"
+        private const val KEY_METHOD = "method"
+        private const val KEY_PARAMS = "params"
+        private const val KEY_RESULT = "result"
+        private const val KEY_TITLE = "title"
         private const val KEY_CONTENT = "content"
         private const val KEY_TEXT = "text"
     }

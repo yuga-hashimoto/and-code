@@ -103,7 +103,7 @@ class AcpEventTranslator(
     ): OpenCodeEvent.PermissionAsked? {
         val sessionId = (params?.get("sessionId") as? JsonPrimitive)?.contentOrNull ?: return null
         val toolCall = params["toolCall"] as? JsonObject
-        val title = (toolCall?.get("title") as? JsonPrimitive)?.contentOrNull ?: "Tool permission"
+        val title = (toolCall?.get(KEY_TITLE) as? JsonPrimitive)?.contentOrNull ?: "Tool permission"
         val kind = (toolCall?.get("kind") as? JsonPrimitive)?.contentOrNull ?: "tool"
         val options = parsePermissionOptions(params["options"] as? JsonArray)
         // Keep numeric 1 and string "1" apart: both may be pending at once.
@@ -394,7 +394,7 @@ class AcpEventTranslator(
         val choiceContainer = if (multiple) (prop["items"] as? JsonObject ?: prop) else prop
         val parsedChoices = parseSchemaChoices(choiceContainer)
         val customKey = "${key}$CUSTOM_SUFFIX".takeIf { it in customKeys }
-        val title = (prop["title"] as? JsonPrimitive)?.contentOrNull
+        val title = (prop[KEY_TITLE] as? JsonPrimitive)?.contentOrNull
         val description = (prop["description"] as? JsonPrimitive)?.contentOrNull
         val questionText =
             description?.takeIf(String::isNotBlank)
@@ -425,7 +425,7 @@ class AcpEventTranslator(
             return oneOf.mapNotNull { el ->
                 val obj = el as? JsonObject ?: return@mapNotNull null
                 val constVal = (obj["const"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-                val label = (obj["title"] as? JsonPrimitive)?.contentOrNull ?: constVal
+                val label = (obj[KEY_TITLE] as? JsonPrimitive)?.contentOrNull ?: constVal
                 val desc = (obj["description"] as? JsonPrimitive)?.contentOrNull
                 Triple(constVal, label, desc)
             }
@@ -480,5 +480,6 @@ class AcpEventTranslator(
 
     private companion object {
         const val CUSTOM_SUFFIX = "_custom"
+        const val KEY_TITLE = "title"
     }
 }

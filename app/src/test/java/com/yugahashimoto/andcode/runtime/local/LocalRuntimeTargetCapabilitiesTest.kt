@@ -45,7 +45,7 @@ class LocalRuntimeTargetCapabilitiesTest {
         assertTrue(capabilities.questions)
         assertTrue(capabilities.permissions)
         assertTrue(capabilities.toolEvents)
-        assertTrue(capabilities.forkSessions)
+        assertFalse(capabilities.forkSessions)
     }
 
     @Test
