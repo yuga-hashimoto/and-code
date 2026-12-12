@@ -383,22 +383,6 @@ fun ChatHomeScreen(
             }
         }
 
-    val cameraLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.TakePicturePreview(),
-        ) { bitmap ->
-            if (bitmap != null) {
-                onImageAttachment(bitmap)
-            }
-        }
-    val cameraPermissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { granted ->
-            if (granted) {
-                cameraLauncher.launch(null)
-            }
-        }
     val showAttachFailure = {
         android.widget.Toast.makeText(
             context,
@@ -412,6 +396,37 @@ fun ChatHomeScreen(
             if (bitmap != null) onImageAttachment(bitmap) else showAttachFailure()
         }
     }
+    // The full-size photo goes to a cache file first: TakePicturePreview only returns a small
+    // thumbnail (#693). The path survives the activity being recreated while the camera is open.
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.TakePicture(),
+        ) { saved ->
+            val file = pendingCameraPath?.let(::File)
+            pendingCameraPath = null
+            if (file != null) {
+                coroutineScope.launch {
+                    if (saved && file.length() > 0) attachImageUris(listOf(Uri.fromFile(file)))
+                    file.delete()
+                }
+            }
+        }
+    val launchCamera = {
+        runCatching { newCameraCapture(context) }
+            .onSuccess { (file, uri) ->
+                pendingCameraPath = file.absolutePath
+                cameraLauncher.launch(uri)
+            }.onFailure { showAttachFailure() }
+    }
+    val cameraPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) {
+                launchCamera()
+            }
+        }
     val galleryLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(),
@@ -930,7 +945,7 @@ fun ChatHomeScreen(
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
                             == PackageManager.PERMISSION_GRANTED
                         ) {
-                            cameraLauncher.launch(null)
+                            launchCamera()
                         } else {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
