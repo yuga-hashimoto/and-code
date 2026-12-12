@@ -6,11 +6,7 @@ import org.junit.Test
 
 class RecognitionServiceSelectorTest {
     private val own = RecognitionServiceCandidate(OWN_PACKAGE, "com.example.own.StubRecognitionService")
-    private val google =
-        RecognitionServiceCandidate(
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.voicesearch.serviceapi.GoogleRecognitionService",
-        )
+    private val google = RecognitionServiceCandidate(GOOGLE_PACKAGE, GOOGLE_CLASS)
     private val other = RecognitionServiceCandidate("com.example.other", "com.example.other.Recognizer")
 
     @Test
@@ -20,22 +16,14 @@ class RecognitionServiceSelectorTest {
 
     @Test
     fun `prefers the exact Google service over other Google-package services`() {
-        val variant =
-            RecognitionServiceCandidate(
-                "com.google.android.googlequicksearchbox",
-                "com.google.android.voicesearch.SomeVariantService",
-            )
+        val variant = RecognitionServiceCandidate(GOOGLE_PACKAGE, GOOGLE_VARIANT_CLASS)
 
         assertEquals(google, RecognitionServiceSelector.select(listOf(own, variant, google), OWN_PACKAGE))
     }
 
     @Test
     fun `falls back to any service from the Google package`() {
-        val variant =
-            RecognitionServiceCandidate(
-                "com.google.android.googlequicksearchbox",
-                "com.google.android.voicesearch.SomeVariantService",
-            )
+        val variant = RecognitionServiceCandidate(GOOGLE_PACKAGE, GOOGLE_VARIANT_CLASS)
 
         assertEquals(variant, RecognitionServiceSelector.select(listOf(own, variant, other), OWN_PACKAGE))
     }
@@ -53,5 +41,8 @@ class RecognitionServiceSelectorTest {
 
     private companion object {
         const val OWN_PACKAGE = "com.example.app"
+        const val GOOGLE_PACKAGE = "com.google.android.googlequicksearchbox"
+        const val GOOGLE_CLASS = "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+        const val GOOGLE_VARIANT_CLASS = "com.google.android.voicesearch.SomeVariantService"
     }
 }
