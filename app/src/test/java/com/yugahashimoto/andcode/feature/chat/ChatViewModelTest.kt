@@ -92,6 +92,34 @@ class ChatViewModelTest {
      * the quick-input widget made in the meantime.
      */
     @Test
+    fun `MCP questions wait for an explicit accept decline or cancel even when no fields are required`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(questions = true))
+            val vm = ChatViewModel(backend)
+            advanceUntilIdle()
+            vm.openSession("s1")
+            advanceUntilIdle()
+            val params =
+                Json.parseToJsonElement(
+                    """{"mode":"form","serverName":"codex_apps","message":"Proceed?",
+                    "requestedSchema":{"type":"object","properties":{}}}""",
+                )
+            val form = requireNotNull(McpElicitation.parse(params.jsonObject))
+            val actions = listOf(vm::submitQuestion, vm::cancelQuestion, vm::dismissQuestion)
+            actions.forEachIndexed { index, action ->
+                val request = QuestionRequest("mcp-$index", "s1", form.questions, elicitation = form)
+                backend.events.tryEmit(OpenCodeEvent.QuestionAsked(request))
+                runCurrent()
+                assertTrue(vm.uiState.value.pendingQuestions.single().canSubmit)
+                assertEquals(index, backend.decisions.size)
+                action(request.id)
+                runCurrent()
+                assertTrue(vm.uiState.value.pendingQuestions.isEmpty())
+            }
+            assertEquals(listOf(McpDecision.ACCEPT, McpDecision.DECLINE, McpDecision.CANCEL), backend.decisions)
+        }
+
+    @Test
     fun `a preset picked before the first message is applied to the session it creates`() =
         runTest(dispatcher) {
             val applied = mutableListOf<Pair<String, String?>>()
@@ -3439,34 +3467,6 @@ class ChatViewModelTest {
      * [com.yugahashimoto.andcode.runtime.local.AntigravityTarget], aborting before an interrupt for
      * the OpenCode targets - can be exercised without standing up a real runtime.
      */
-    @Test
-    fun `MCP questions wait for an explicit accept decline or cancel even when no fields are required`() =
-        runTest(dispatcher) {
-            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(questions = true))
-            val vm = ChatViewModel(backend)
-            advanceUntilIdle()
-            vm.openSession("s1")
-            advanceUntilIdle()
-            val params =
-                Json.parseToJsonElement(
-                    """{"mode":"form","serverName":"codex_apps","message":"Proceed?",
-                    "requestedSchema":{"type":"object","properties":{}}}""",
-                )
-            val form = requireNotNull(McpElicitation.parse(params.jsonObject))
-            val actions = listOf(vm::submitQuestion, vm::cancelQuestion, vm::dismissQuestion)
-            actions.forEachIndexed { index, action ->
-                val request = QuestionRequest("mcp-$index", "s1", form.questions, elicitation = form)
-                backend.events.tryEmit(OpenCodeEvent.QuestionAsked(request))
-                runCurrent()
-                assertTrue(vm.uiState.value.pendingQuestions.single().canSubmit)
-                assertEquals(index, backend.decisions.size)
-                action(request.id)
-                runCurrent()
-                assertTrue(vm.uiState.value.pendingQuestions.isEmpty())
-            }
-            assertEquals(listOf(McpDecision.ACCEPT, McpDecision.DECLINE, McpDecision.CANCEL), backend.decisions)
-        }
-
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
         private val healthy: Boolean = true,
@@ -3480,6 +3480,12 @@ class ChatViewModelTest {
         val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 20)
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
 
+        /** Aborts and prompt sends in the order the ViewModel issued them. */
+        val calls = mutableListOf<String>()
+
+        /** What the transcript endpoint reports; defaults to nothing being persisted. */
+        var transcript: List<OpenCodeMessage> = emptyList()
+
         val decisions = mutableListOf<McpDecision>()
 
         override suspend fun respondToElicitation(
@@ -3487,12 +3493,6 @@ class ChatViewModelTest {
             decision: McpDecision,
             answers: List<List<String>>,
         ): Boolean = decisions.add(decision)
-
-        /** Aborts and prompt sends in the order the ViewModel issued them. */
-        val calls = mutableListOf<String>()
-
-        /** What the transcript endpoint reports; defaults to nothing being persisted. */
-        var transcript: List<OpenCodeMessage> = emptyList()
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "test"))
 

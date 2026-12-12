@@ -19,6 +19,7 @@ import org.junit.Test
 class CodexElicitationsTest {
     private val events = mutableListOf<OpenCodeEvent>()
     private val pending = CodexElicitations { events.add(it) }
+    private val schemaKey = "requestedSchema"
     private val rpc = JsonPrimitive(42)
     private val approval =
         obj(
@@ -105,7 +106,7 @@ class CodexElicitationsTest {
               "enabled":{"type":"boolean"},
               "name":{"type":"string"}}}""",
             )
-        val form = requireNotNull(McpElicitation.parse(JsonObject(approval + ("requestedSchema" to fields))))
+        val form = requireNotNull(McpElicitation.parse(JsonObject(approval + (schemaKey to fields))))
         assertTrue(form.isBoolean(3))
         assertFalse(form.isBoolean(2))
         val answers = listOf(listOf("2"), listOf("One", "Two"), listOf("red"), listOf("false"), emptyList())
@@ -125,7 +126,7 @@ class CodexElicitationsTest {
                 "text":{"type":"string","maxLength":0},
                 "tags":{"type":"array","minItems":0,"maxItems":0,"items":{"type":"string","enum":["a"]}}}}""",
             )
-        val form = requireNotNull(McpElicitation.parse(JsonObject(approval + ("requestedSchema" to schema))))
+        val form = requireNotNull(McpElicitation.parse(JsonObject(approval + (schemaKey to schema))))
         assertEquals(
             obj("""{"action":"accept","content":{"text":"","tags":[]}}"""),
             form.response(McpDecision.ACCEPT, listOf(emptyList(), emptyList())),
@@ -136,7 +137,7 @@ class CodexElicitationsTest {
     @Test
     fun unsupportedAndMalformedFormsNeverBecomeEmptyApprovals() {
         assertFalse(pending.receive(rpc, null) {})
-        assertFalse(pending.receive(rpc, JsonObject(approval - "requestedSchema")) {})
+        assertFalse(pending.receive(rpc, JsonObject(approval - schemaKey)) {})
         assertFalse(pending.receive(rpc, JsonObject(approval + ("mode" to JsonPrimitive("unknown")))) {})
         assertTrue(pending.pending().isEmpty())
     }
