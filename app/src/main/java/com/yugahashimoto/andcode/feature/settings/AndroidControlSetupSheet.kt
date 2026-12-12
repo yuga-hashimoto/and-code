@@ -74,28 +74,14 @@ fun AndroidControlSetupSheet(
                         PermissionSetupRow(
                             icon = Icons.Default.Build,
                             title = stringResource(R.string.android_accessibility_settings_row),
-                            statusText =
-                                stringResource(
-                                    if (status.accessibilityGranted) {
-                                        R.string.android_control_status_granted
-                                    } else {
-                                        R.string.android_control_status_not_granted
-                                    },
-                                ),
+                            statusText = grantStatusText(status.accessibilityGranted),
                             granted = status.accessibilityGranted,
                             onClick = onOpenAccessibility,
                         )
                         PermissionSetupRow(
                             icon = Icons.Default.Notifications,
                             title = stringResource(R.string.android_notification_access_settings_row),
-                            statusText =
-                                stringResource(
-                                    if (status.notificationAccessGranted) {
-                                        R.string.android_control_status_granted
-                                    } else {
-                                        R.string.android_control_status_not_granted
-                                    },
-                                ),
+                            statusText = grantStatusText(status.notificationAccessGranted),
                             granted = status.notificationAccessGranted,
                             onClick = onOpenNotificationAccess,
                         )
@@ -164,3 +150,9 @@ private fun PermissionSetupRow(
         )
     }
 }
+
+@Composable
+private fun grantStatusText(granted: Boolean): String =
+    stringResource(
+        if (granted) R.string.android_control_status_granted else R.string.android_control_status_not_granted,
+    )
