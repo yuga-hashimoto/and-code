@@ -412,7 +412,7 @@ class AppAndroidControlExecutor(
         val state =
             adbStateProvider() as? AdbConnectionState.Connected
                 ?: error("Wireless ADB is not connected. Pair and connect Wireless Debugging in AndCode Settings first.")
-        return "127.0.0.1:${state.port}"
+        return state.target
     }
 
     private fun runAdbCommand(
