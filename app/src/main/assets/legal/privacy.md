@@ -101,7 +101,10 @@ Each provider's own privacy policy and terms of service apply to that traffic �
   Service, Notification Access, or Wireless Debugging ADB — inspect/operate the screen, read/reply
   to notifications, capture screenshots, read `logcat`, or install workspace APKs; it is disabled by
   default and only runs if you turn on **Let the agent control this Android device** (the settings
-  server cannot change it). Password fields are redacted and password managers are blocked during UI
+  server cannot change it). If you also turn on **Run agent apps in the background** (off by default; the
+  settings server cannot change it), AndCode installs a small helper in the device's `/data/local/tmp` over
+  Wireless Debugging, and the apps the agent opens run on an invisible display; in that mode the UI tools and
+  screenshots read only that display, never your own screen. Password fields are redacted and password managers are blocked during UI
   snapshots.
 - **Other MCP servers.** If you add an MCP server (local command or remote URL) in **Settings →
   Agents → (agent) → MCP servers**, the agent CLI or OpenCode server it is added to starts or
