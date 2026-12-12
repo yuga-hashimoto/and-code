@@ -466,7 +466,8 @@ private fun AdbSetupCard(
         Spacer(Modifier.height(10.dp))
         val statusText =
             when (adbState) {
-                is AdbConnectionState.Disconnected -> stringResource(R.string.adb_status_disconnected)
+                is AdbConnectionState.Disconnected, is AdbConnectionState.ManuallyDisconnected ->
+                    stringResource(R.string.adb_status_disconnected)
                 is AdbConnectionState.Discovered -> stringResource(R.string.adb_status_discovered, adbState.port)
                 is AdbConnectionState.Pairing -> stringResource(R.string.adb_pairing_in_progress)
                 is AdbConnectionState.Connected -> stringResource(R.string.adb_status_connected, adbState.port)
@@ -499,9 +500,14 @@ private fun AdbSetupCard(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (adbState) {
-                is AdbConnectionState.Disconnected, is AdbConnectionState.Error, is AdbConnectionState.Discovered -> {
+                is AdbConnectionState.Disconnected,
+                is AdbConnectionState.ManuallyDisconnected,
+                is AdbConnectionState.Error,
+                is AdbConnectionState.Discovered,
+                -> {
                     val connectPort =
                         (adbState as? AdbConnectionState.Discovered)?.port
+                            ?: (adbState as? AdbConnectionState.ManuallyDisconnected)?.retryPort
                             ?: (adbState as? AdbConnectionState.Error)?.retryPort
                     if (connectPort != null) {
                         Button(

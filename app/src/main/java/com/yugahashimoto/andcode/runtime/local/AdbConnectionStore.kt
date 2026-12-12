@@ -11,7 +11,10 @@ interface AdbConnectionStore {
 
     fun loadConnectedPort(): Int?
 
-    fun clearConnectedPort()
+    /** A retry hint only. Suppresses automatic adoption until an explicit connect succeeds. */
+    fun manuallyDisconnectedPort(): Int?
+
+    fun markDisconnected(port: Int)
 }
 
 /** Volatile in-memory store used as a safe default and by unit tests. */
@@ -19,13 +22,20 @@ class InMemoryAdbConnectionStore : AdbConnectionStore {
     @Volatile
     private var port: Int? = null
 
+    @Volatile
+    private var retryPort: Int? = null
+
     override fun saveConnectedPort(port: Int) {
+        retryPort = null
         this.port = port
     }
 
     override fun loadConnectedPort(): Int? = port
 
-    override fun clearConnectedPort() {
-        port = null
+    override fun manuallyDisconnectedPort(): Int? = retryPort
+
+    override fun markDisconnected(port: Int) {
+        this.port = null
+        retryPort = port
     }
 }

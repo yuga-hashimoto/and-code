@@ -61,7 +61,7 @@ class SecureSettingsRepository(context: Context) :
 
     @Synchronized
     override fun saveConnectedPort(port: Int) {
-        preferences.edit().putInt(KEY_ADB_CONNECTION_PORT, port).apply()
+        preferences.edit().remove(KEY_ADB_MANUAL_DISCONNECT).putInt(KEY_ADB_CONNECTION_PORT, port).apply()
     }
 
     @Synchronized
@@ -73,8 +73,11 @@ class SecureSettingsRepository(context: Context) :
         }
 
     @Synchronized
-    override fun clearConnectedPort() {
-        preferences.edit().remove(KEY_ADB_CONNECTION_PORT).apply()
+    override fun manuallyDisconnectedPort(): Int? = preferences.getInt(KEY_ADB_MANUAL_DISCONNECT, 0).takeIf { it > 0 }
+
+    @Synchronized
+    override fun markDisconnected(port: Int) {
+        preferences.edit().remove(KEY_ADB_CONNECTION_PORT).putInt(KEY_ADB_MANUAL_DISCONNECT, port).apply()
     }
 
     var ttsEnabled: Boolean
@@ -657,6 +660,7 @@ class SecureSettingsRepository(context: Context) :
         private const val PREFS_NAME = "opencode_android_secure_settings"
         private const val KEY_CONNECTIONS = "connections"
         private const val KEY_SELECTED_CONNECTION = "selected_connection"
+        private const val KEY_ADB_MANUAL_DISCONNECT = "adb_manually_disconnected_port"
         private const val KEY_ADB_CONNECTION_PORT = "adb_connection_port"
         private const val KEY_TTS_ENABLED = "tts_enabled"
         private const val KEY_TTS_PROVIDER = "tts_provider"

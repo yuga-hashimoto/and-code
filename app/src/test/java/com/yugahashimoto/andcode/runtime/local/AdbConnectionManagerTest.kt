@@ -178,7 +178,8 @@ class AdbConnectionManagerTest {
             manager.disconnect()
 
             assertNull(store.loadConnectedPort())
-            assertEquals(AdbConnectionState.Disconnected, manager.state.value)
+            assertEquals(AdbConnectionState.ManuallyDisconnected(5555), manager.state.value)
+            assertTrue(runner.commands.isEmpty())
         }
 
     @Test
@@ -229,7 +230,7 @@ class AdbConnectionManagerTest {
             val manager =
                 AdbConnectionManager(
                     AdbShellRunner { command, _ ->
-                        assertEquals("adb devices", command)
+                        assertEquals(DEVICES_COMMAND, command)
                         LocalRuntimeCommandResult(0, devices)
                     },
                     store,
@@ -250,26 +251,58 @@ class AdbConnectionManagerTest {
         }
 
     @Test
-    fun `disconnect targets only the observed device and reports a remaining local transport`() =
+    fun `manual disconnect leaves shared transports alone until explicit reconnect succeeds`() =
         runTest {
-            val commands = mutableListOf<String>()
-            val manager =
-                AdbConnectionManager(
-                    AdbShellRunner { command, _ ->
-                        commands.add(command)
-                        val remaining = "127.0.0.1:4567\tdevice"
-                        val output = if (commands.size == 1) "localhost:4567\tdevice\n$remaining" else remaining
-                        LocalRuntimeCommandResult(0, output)
-                    },
-                    nsdManagerProvider = { null },
-                    localAddressProvider = { null },
-                    runtimeWork = RuntimeWorkTracker(),
-                )
+            val store = InMemoryAdbConnectionStore()
+            val runner = FakeShellRunner().apply { devices = "localhost:4567\tdevice\n127.0.0.1:4567\tdevice" }
+            val first = manager(runner, store)
+            first.refreshExistingConnection()
+            assertTrue(first.state.value is AdbConnectionState.Connected)
+            first.disconnect()
+            first.refreshExistingConnection()
+            assertEquals(AdbConnectionState.ManuallyDisconnected(4567), first.state.value)
 
+            val restarted = manager(runner, store)
+            restarted.refreshExistingConnection()
+            assertFalse(restarted.restoreAndReconnect())
+            assertFalse(restarted.checkConnection())
+            assertEquals(AdbConnectionState.ManuallyDisconnected(4567), restarted.state.value)
+            restarted.publishDiscovered(5555, "new port")
+            assertEquals(AdbConnectionState.ManuallyDisconnected(5555), restarted.state.value)
+            assertEquals(listOf(DEVICES_COMMAND), runner.commands)
+
+            runner.connectOk = false
+            assertTrue(restarted.connect(5555).isFailure)
+            restarted.refreshExistingConnection()
+            assertTrue(restarted.state.value is AdbConnectionState.Error)
+            assertNull(store.loadConnectedPort())
+            runner.connectOk = true
+            assertTrue(restarted.connect(5555).isSuccess)
+            assertEquals(AdbConnectionState.Connected(5555), restarted.state.value)
+            assertNull(store.manuallyDisconnectedPort())
+            assertEquals(5555, store.loadConnectedPort())
+        }
+
+    @Test
+    fun `an in-flight reconnect cannot undo a manual disconnect`() =
+        runTest {
+            val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
+            val runner = FakeShellRunner()
+            val manager = manager(runner, store)
+            runner.onCommand = { runBlocking { manager.disconnect() } }
+            assertFalse(manager.restoreAndReconnect())
+            assertNull(store.loadConnectedPort())
+            assertEquals(AdbConnectionState.ManuallyDisconnected(5555), manager.state.value)
+        }
+
+    @Test
+    fun `compressed IPv6 matches an expanded interface address and preserves the serial`() =
+        runTest {
+            val serial = "[2001:db8::2]:39681"
+            val runner = FakeShellRunner().apply { devices = "[2001:db8::3]:5555\tdevice\n$serial\tdevice" }
+            val manager = manager(runner)
             manager.refreshExistingConnection()
-            manager.disconnect()
-            assertEquals(listOf("adb devices", "adb disconnect 'localhost:4567'", "adb devices"), commands)
-            assertEquals(AdbConnectionState.Connected(4567, observedSerial = "127.0.0.1:4567"), manager.state.value)
+            assertEquals(AdbConnectionState.Connected(39681, observedSerial = serial), manager.state.value)
         }
 
     @Test
@@ -444,21 +477,28 @@ class AdbConnectionManagerTest {
             assertEquals(AdbConnectionState.Disconnected, manager.state.value)
         }
 
-    private fun manager(runner: FakeShellRunner) =
-        AdbConnectionManager(
-            runner,
-            InMemoryAdbConnectionStore(),
-            nsdManagerProvider = { null },
-            localAddressProvider = { PAIRING_HOST },
-            runtimeWork = RuntimeWorkTracker(),
-        )
+    private fun manager(
+        runner: FakeShellRunner,
+        store: AdbConnectionStore = InMemoryAdbConnectionStore(),
+    ) = AdbConnectionManager(
+        runner,
+        store,
+        nsdManagerProvider = { null },
+        localAddressProvider = { PAIRING_HOST },
+        runtimeWork = RuntimeWorkTracker(),
+        interfaceAddresses = { setOf("2001:db8:0:0:0:0:0:2") },
+    )
 }
+
+private const val DEVICES_COMMAND = "adb devices"
 
 private class FakeShellRunner : AdbShellRunner {
     val commands = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Volatile
     var deviceConnected: Boolean = true
+
+    var devices = ""
 
     @Volatile
     var connectOk: Boolean = true
@@ -487,7 +527,7 @@ private class FakeShellRunner : AdbShellRunner {
                 } else {
                     LocalRuntimeCommandResult(1, "failed to connect")
                 }
-            command.contains("adb disconnect") -> LocalRuntimeCommandResult(0, "disconnected")
+            command == DEVICES_COMMAND -> LocalRuntimeCommandResult(0, devices)
             command.contains("adb pair") ->
                 if (pairOk) {
                     LocalRuntimeCommandResult(0, "Successfully paired")
