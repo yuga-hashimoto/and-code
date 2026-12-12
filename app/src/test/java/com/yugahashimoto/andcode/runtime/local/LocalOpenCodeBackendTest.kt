@@ -253,7 +253,7 @@ class LocalOpenCodeBackendTest {
             backend.createSession(title = "Abort Test", directory = "/workspace/app")
 
             val abortedDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first {
                             it is OpenCodeEvent.SessionError &&
@@ -263,7 +263,7 @@ class LocalOpenCodeBackendTest {
                     }
                 }
             val idleDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_abort" }
                     }
@@ -320,7 +320,7 @@ class LocalOpenCodeBackendTest {
 
             backend.createSession(title = "Elicit", directory = "/workspace/app")
             val idleDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_elicit" }
                     }
@@ -489,7 +489,7 @@ class LocalOpenCodeBackendTest {
 
             firstBackend.createSession(title = "Attach Test", directory = "/workspace/app")
             val idleDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         firstBackend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_att" }
                     }
@@ -582,7 +582,7 @@ class LocalOpenCodeBackendTest {
             assertTrue(backend.abortSession("ses_race"))
 
             val secondIdle =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_race" }
                     }
@@ -613,7 +613,7 @@ class LocalOpenCodeBackendTest {
 
             backend.createSession(title = "Stop Test", directory = "/workspace/app")
             val idleDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_stop" }
                     }
