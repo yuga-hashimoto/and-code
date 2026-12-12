@@ -222,6 +222,54 @@ class AdbConnectionManagerTest {
         }
 
     @Test
+    fun `observe an existing local transport without saving or reconnecting it`() =
+        runTest {
+            val store = InMemoryAdbConnectionStore()
+            var devices = "List of devices attached\n192.168.0.3:5555\tdevice\n$PAIRING_HOST:39681\tdevice\n"
+            val manager =
+                AdbConnectionManager(
+                    AdbShellRunner { command, _ ->
+                        assertEquals("adb devices", command)
+                        LocalRuntimeCommandResult(0, devices)
+                    },
+                    store,
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                    interfaceAddresses = { setOf(PAIRING_HOST) },
+                )
+
+            manager.publishDiscovered(12345, "another service")
+            assertTrue(manager.checkConnection())
+            assertEquals(AdbConnectionState.Connected(39681, observedSerial = "$PAIRING_HOST:39681"), manager.state.value)
+            assertNull(store.loadConnectedPort())
+
+            devices = "$PAIRING_HOST:39681\toffline\nlocalhost:0\tdevice\n192.168.0.3:5555\tdevice\n127.0.0.1:1234\tunauthorized"
+            assertFalse(manager.checkConnection())
+            assertEquals(AdbConnectionState.Disconnected, manager.state.value)
+        }
+
+    @Test
+    fun `disconnect targets only the observed device`() =
+        runTest {
+            val commands = mutableListOf<String>()
+            val manager =
+                AdbConnectionManager(
+                    AdbShellRunner { command, _ ->
+                        commands.add(command)
+                        LocalRuntimeCommandResult(0, "localhost:4567\tdevice")
+                    },
+                    nsdManagerProvider = { null },
+                    localAddressProvider = { null },
+                    runtimeWork = RuntimeWorkTracker(),
+                )
+
+            manager.refreshExistingConnection()
+            manager.disconnect()
+            assertEquals(listOf("adb devices", "adb disconnect 'localhost:4567'"), commands)
+        }
+
+    @Test
     fun `checkConnection sets connected state from persisted port`() =
         runTest {
             val store = InMemoryAdbConnectionStore().apply { saveConnectedPort(5555) }
@@ -235,6 +283,7 @@ class AdbConnectionManagerTest {
                     runtimeWork = RuntimeWorkTracker(),
                 )
 
+            manager.publishDiscovered(12345, "unrelated")
             val connected = manager.checkConnection()
 
             assertTrue(connected)

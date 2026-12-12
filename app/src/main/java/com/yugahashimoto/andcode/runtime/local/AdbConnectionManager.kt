@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.NetworkInterface
 
 /** Narrow seam over [LocalRuntimeCommandRunner] so the manager stays unit-testable without proot. */
 fun interface AdbShellRunner {
@@ -40,6 +41,7 @@ sealed interface AdbConnectionState {
 
     data class Connected(
         val port: Int,
+        val observedSerial: String? = null,
     ) : AdbConnectionState
 
     /** [retryPort] is a wireless-debugging port to offer Connect for, when one is known. */
@@ -77,6 +79,12 @@ class AdbConnectionManager(
      */
     private val runtimeWork: RuntimeWorkTracker,
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
+    private val interfaceAddresses: () -> Set<String> = {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .flatMap { it.inetAddresses.toList() }
+            .mapNotNull { it.hostAddress }
+            .toSet()
+    },
 ) {
     private val mutableState = MutableStateFlow<AdbConnectionState>(AdbConnectionState.Disconnected)
     val state: StateFlow<AdbConnectionState> = mutableState.asStateFlow()
@@ -152,7 +160,7 @@ class AdbConnectionManager(
                     serviceType: String,
                     errorCode: Int,
                 ) {
-                    mutableState.value = AdbConnectionState.Error(messages.adbDiscoveryStartFailed(errorCode))
+                    reportDiscoveryFailure(messages.adbDiscoveryStartFailed(errorCode))
                     discoveryListener = null
                 }
 
@@ -165,8 +173,17 @@ class AdbConnectionManager(
         runCatching {
             nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure { error ->
-            mutableState.value = AdbConnectionState.Error(error.message?.takeIf(String::isNotBlank) ?: messages.adbDiscoveryFailed)
+            reportDiscoveryFailure(error.message?.takeIf(String::isNotBlank) ?: messages.adbDiscoveryFailed)
             discoveryListener = null
+        }
+    }
+
+    private fun reportDiscoveryFailure(message: String) {
+        mutableState.update { current ->
+            when (current) {
+                is AdbConnectionState.Connected, is AdbConnectionState.Pairing -> current
+                else -> AdbConnectionState.Error(message)
+            }
         }
     }
 
@@ -286,28 +303,55 @@ class AdbConnectionManager(
 
     suspend fun disconnect(): Result<Unit> =
         withContext(Dispatchers.IO) {
-            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell("adb disconnect", timeoutSeconds = 10L) }
+            val serial = (mutableState.value as? AdbConnectionState.Connected)?.observedSerial
+            val command = if (serial == null) "adb disconnect" else "adb disconnect '$serial'"
+            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(command, timeoutSeconds = 10L) }
             connectionStore.clearConnectedPort()
             mutableState.value = AdbConnectionState.Disconnected
             if (result.exitCode == 0) Result.success(Unit) else Result.failure(RuntimeException(result.output))
         }
 
+    // A guest terminal may already have connected to this phone by IP, including a VPN
+    // interface. Observe that transport without opening a second one or opting into reconnect.
+    suspend fun refreshExistingConnection() {
+        withContext(Dispatchers.IO) {
+            val before = mutableState.value
+            if (before is AdbConnectionState.Pairing || (before is AdbConnectionState.Connected && before.observedSerial == null)) {
+                return@withContext
+            }
+            val result =
+                try {
+                    runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell("adb devices", timeoutSeconds = 10L) }
+                } catch (error: java.io.IOException) {
+                    Log.w(TAG, "Could not list ADB devices", error)
+                    return@withContext
+                }
+            if (result.exitCode != 0) return@withContext
+            val hosts = runCatching { interfaceAddresses() }.getOrDefault(emptySet()) + setOf(LOOPBACK_HOST, "127.0.0.1")
+            val device = localDevice(result.output, hosts)
+            mutableState.update { current ->
+                when {
+                    current !== before && current !is AdbConnectionState.Discovered -> current
+                    device != null -> device
+                    current is AdbConnectionState.Connected -> AdbConnectionState.Disconnected
+                    else -> current
+                }
+            }
+        }
+    }
+
     suspend fun checkConnection(): Boolean =
         withContext(Dispatchers.IO) {
-            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(checkConnectionCommand(), timeoutSeconds = 10L) }
-            val connected = result.exitCode == 0 && result.output.trim() == "device"
-            if (connected) {
-                mutableState.update { current ->
-                    if (current !is AdbConnectionState.Connected) {
-                        val port =
-                            (current as? AdbConnectionState.Discovered)?.port
-                                ?: discoveredPort
-                                ?: connectionStore.loadConnectedPort()
-                        if (port != null) AdbConnectionState.Connected(port) else current
-                    } else {
-                        current
-                    }
-                }
+            val before = mutableState.value
+            val port = (before as? AdbConnectionState.Connected)?.port ?: connectionStore.loadConnectedPort()
+            if (port == null || (before is AdbConnectionState.Connected && before.observedSerial != null)) {
+                refreshExistingConnection()
+                return@withContext mutableState.value is AdbConnectionState.Connected
+            }
+            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(checkConnectionCommand(port), timeoutSeconds = 10L) }
+            val connected = result.exitCode == 0 && cleanAdbOutput(result.output) == "device"
+            if (connected && before !is AdbConnectionState.Pairing) {
+                mutableState.compareAndSet(before, AdbConnectionState.Connected(port))
             }
             connected
         }
@@ -347,6 +391,10 @@ class AdbConnectionManager(
     }
 
     private suspend fun ensureConnection() {
+        if ((mutableState.value as? AdbConnectionState.Connected)?.observedSerial != null) {
+            refreshExistingConnection()
+            return
+        }
         val port = connectionStore.loadConnectedPort() ?: return
         if (checkConnection()) return
         reconnectQuietly(port)
@@ -371,18 +419,9 @@ class AdbConnectionManager(
             }
         }
 
-    /**
-     * Every shell starts its own adb server, which ends with the shell, so a bare `adb get-state`
-     * would always find a server with no device. Connect to the known port first, in the same shell,
-     * and ask that device; with no known port there is nothing to check.
-     */
-    private fun checkConnectionCommand(): String {
-        val port =
-            (mutableState.value as? AdbConnectionState.Connected)?.port
-                ?: connectionStore.loadConnectedPort()
-                ?: return "adb get-state"
-        return "adb connect localhost:$port >/dev/null 2>&1; adb -s localhost:$port get-state"
-    }
+    // A fresh guest shell may need to start its own server and reconnect first.
+    private fun checkConnectionCommand(port: Int): String =
+        "adb connect localhost:$port >/dev/null 2>&1; adb -s localhost:$port get-state"
 
     private fun isConnectedOutput(result: LocalRuntimeCommandResult): Boolean =
         result.exitCode == 0 && result.output.contains("connected", ignoreCase = true)
@@ -410,3 +449,16 @@ internal fun cleanAdbOutput(output: String): String =
         .filterNot { it.trimStart().startsWith("* daemon") }
         .joinToString("\n")
         .trim()
+
+private fun localDevice(
+    output: String,
+    hosts: Set<String>,
+): AdbConnectionState.Connected? =
+    output.lineSequence().mapNotNull { line ->
+        val serial = line.substringBefore('\t')
+        val host = serial.substringBeforeLast(':', "").removeSurrounding("[", "]")
+        if (line.substringAfter('\t', "").trim() != "device" || host !in hosts) return@mapNotNull null
+        val port = serial.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
+        if (port !in 1..65535 || '\'' in serial) return@mapNotNull null
+        AdbConnectionState.Connected(port, observedSerial = serial)
+    }.firstOrNull()
