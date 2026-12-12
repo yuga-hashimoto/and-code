@@ -20,16 +20,22 @@ class StartupCommandsRunnerTest {
     /** Returns the process for a launch, or null to simulate a spawn failure. */
     private var nextProcess: (RecordedLaunch) -> Process? = { FakeProcess() }
 
-    private lateinit var runtimeDirectory: File
+    private var runtimeDirectoryValue: File? = null
+    private val runtimeDirectory: File
+        get() = checkNotNull(runtimeDirectoryValue)
 
-    private lateinit var workspaceDirectory: File
+    private var workspaceDirectoryValue: File? = null
+    private val workspaceDirectory: File
+        get() = checkNotNull(workspaceDirectoryValue)
 
     private fun setUpRunner(githubToken: String? = null): StartupCommandsRunner {
-        runtimeDirectory = temporaryFolder.newFolder("runtime")
-        workspaceDirectory = temporaryFolder.newFolder("workspace")
+        val runtimeDir = temporaryFolder.newFolder("runtime")
+        val workspaceDir = temporaryFolder.newFolder("workspace")
+        runtimeDirectoryValue = runtimeDir
+        workspaceDirectoryValue = workspaceDir
         return StartupCommandsRunner(
-            runtimeDirectory = runtimeDirectory,
-            workspaceDirectory = workspaceDirectory,
+            runtimeDirectory = runtimeDir,
+            workspaceDirectory = workspaceDir,
             githubToken = { githubToken },
             processStarter = { command, environment, logFile ->
                 val launch = RecordedLaunch(command, environment, logFile)
