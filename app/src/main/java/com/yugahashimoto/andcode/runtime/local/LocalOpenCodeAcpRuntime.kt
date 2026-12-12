@@ -143,7 +143,7 @@ class LocalOpenCodeAcpRuntime(
     private val mutableNeedsForeground = MutableStateFlow(false)
     val needsForeground: StateFlow<Boolean> = mutableNeedsForeground.asStateFlow()
 
-    private class ActiveAcpProcess(
+    private data class ActiveAcpProcess(
         val handle: AcpProcessHandle,
         val client: AcpStdioClient,
         val readerJob: Job,
@@ -213,6 +213,8 @@ class LocalOpenCodeAcpRuntime(
         runningSessionIds.forEach { sessionId ->
             activeTurns.remove(sessionId)?.cancel()
             settleInterruptedTurn(sessionId)
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+            events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "idle"))
         }
         refreshForegroundNeed()
         runCatching { current.client.close() }
@@ -259,14 +261,17 @@ class LocalOpenCodeAcpRuntime(
             }
             startedAtMillis = nowMillis()
             readerJob.invokeOnCompletion { cause -> handleProcessEnded(created, cause) }
+            var initialized = false
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
                 events.tryEmit(OpenCodeEvent.ServerConnected)
+                initialized = true
                 client
-            } catch (error: Throwable) {
-                stopLocked()
-                throw error
+            } finally {
+                if (!initialized) {
+                    stopLocked()
+                }
             }
         }
     }
@@ -277,12 +282,13 @@ class LocalOpenCodeAcpRuntime(
     ) {
         synchronized(processStateLock) {
             if (activeProcess !== ended) return
+            attachedSessions.clear()
+            lastExitAtMillis = nowMillis()
+            restartCount++
             activeProcess = null
         }
-        attachedSessions.clear()
-        lastExitAtMillis = nowMillis()
-        restartCount++
         runCatching { if (cause != null) ended.client.close(cause) else ended.client.close() }
+        runCatching { ended.handle.destroy() }
         val inFlight = activeTurns.keys.toList()
         inFlight.forEach { sessionId ->
             activeTurns.remove(sessionId)?.cancel()
@@ -293,6 +299,8 @@ class LocalOpenCodeAcpRuntime(
                     message = cause?.message ?: "Local OpenCode ACP process exited",
                 ),
             )
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+            events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "idle"))
         }
         refreshForegroundNeed()
     }
@@ -1389,11 +1397,9 @@ class LocalOpenCodeAcpRuntime(
             }
             val workspacePath = attachment.workspacePath?.takeIf(String::isNotBlank)
             val uri =
-                when {
-                    workspacePath != null -> if (workspacePath.startsWith("file://")) workspacePath else "file://$workspacePath"
-                    attachment.url.isNotBlank() -> attachment.url
-                    else -> "file:///workspace/${attachment.filename}"
-                }
+                workspacePath?.let { path ->
+                    if (path.startsWith("file://")) path else "file://$path"
+                } ?: attachment.url.ifBlank { "file:///workspace/${attachment.filename}" }
             return buildJsonObject {
                 put("type", "resource_link")
                 put("uri", uri)
