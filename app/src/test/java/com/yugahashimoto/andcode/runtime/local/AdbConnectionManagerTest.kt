@@ -250,14 +250,16 @@ class AdbConnectionManagerTest {
         }
 
     @Test
-    fun `disconnect targets only the observed device`() =
+    fun `disconnect targets only the observed device and reports a remaining local transport`() =
         runTest {
             val commands = mutableListOf<String>()
             val manager =
                 AdbConnectionManager(
                     AdbShellRunner { command, _ ->
                         commands.add(command)
-                        LocalRuntimeCommandResult(0, "localhost:4567\tdevice")
+                        val remaining = "127.0.0.1:4567\tdevice"
+                        val output = if (commands.size == 1) "localhost:4567\tdevice\n$remaining" else remaining
+                        LocalRuntimeCommandResult(0, output)
                     },
                     nsdManagerProvider = { null },
                     localAddressProvider = { null },
@@ -266,7 +268,8 @@ class AdbConnectionManagerTest {
 
             manager.refreshExistingConnection()
             manager.disconnect()
-            assertEquals(listOf("adb devices", "adb disconnect 'localhost:4567'"), commands)
+            assertEquals(listOf("adb devices", "adb disconnect 'localhost:4567'", "adb devices"), commands)
+            assertEquals(AdbConnectionState.Connected(4567, observedSerial = "127.0.0.1:4567"), manager.state.value)
         }
 
     @Test

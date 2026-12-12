@@ -310,6 +310,8 @@ class AdbConnectionManager(
             val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(command, timeoutSeconds = 10L) }
             connectionStore.clearConnectedPort()
             mutableState.value = AdbConnectionState.Disconnected
+            // A second local transport (for example localhost alongside the LAN IP) may still be online.
+            if (serial != null) refreshExistingConnection()
             if (result.exitCode == 0) Result.success(Unit) else Result.failure(RuntimeException(result.output))
         }
 
