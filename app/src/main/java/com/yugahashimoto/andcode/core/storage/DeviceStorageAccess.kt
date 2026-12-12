@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import com.yugahashimoto.andcode.BuildConfig
 import java.io.File
 
 /**
@@ -22,20 +23,22 @@ import java.io.File
 class DeviceStorageAccess(
     private val context: Context,
 ) {
-    fun isGranted(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    fun isGranted(): Boolean {
+        if (BuildConfig.IS_PLAY_DISTRIBUTION) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
             context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_GRANTED
         }
+    }
 
     /** True when the grant lives on a settings screen instead of a runtime permission dialog. */
-    fun needsSettingsScreen(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    fun needsSettingsScreen(): Boolean = !BuildConfig.IS_PLAY_DISTRIBUTION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     /** The runtime permissions to request on the releases that still use them. */
     fun runtimePermissions(): Array<String> =
-        if (needsSettingsScreen()) {
+        if (BuildConfig.IS_PLAY_DISTRIBUTION || needsSettingsScreen()) {
             emptyArray()
         } else {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)

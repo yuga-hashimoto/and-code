@@ -136,7 +136,7 @@ val hasReleaseSigning =
 
 android {
     namespace = "com.yugahashimoto.andcode"
-    compileSdk = 35
+    compileSdk = 36
 
     // F-Droid's scanner rejects the encrypted "Dependency metadata" signing block AGP adds.
     dependenciesInfo {
@@ -151,6 +151,7 @@ android {
         versionCode = 80
         versionName = "1.2.49"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
         // only exists for these two ABIs. Without the filter JNA and Vosk drag in libraries for
@@ -177,6 +178,14 @@ android {
         // "githubImplementation" dependencies below.
         create("fdroid") {
             dimension = "distribution"
+        }
+        // Google Play Store compliant build: targets API 36 (Android 16) and strips restricted
+        // permissions/services (MANAGE_EXTERNAL_STORAGE, AccessibilityService, NotificationListener)
+        // via app/src/play/AndroidManifest.xml and BuildConfig.IS_PLAY_DISTRIBUTION.
+        create("play") {
+            dimension = "distribution"
+            targetSdk = 36
+            buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "true")
         }
     }
 
@@ -307,6 +316,9 @@ dependencies {
     "githubImplementation"(platform("com.google.firebase:firebase-bom:33.6.0"))
     "githubImplementation"("com.google.firebase:firebase-analytics")
     "githubImplementation"("com.google.firebase:firebase-crashlytics")
+    "playImplementation"(platform("com.google.firebase:firebase-bom:33.6.0"))
+    "playImplementation"("com.google.firebase:firebase-analytics")
+    "playImplementation"("com.google.firebase:firebase-crashlytics")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")

@@ -591,7 +591,7 @@ private fun FolderPickerDialog(
                     }
                     // Only at the root: that is where the device's own storage would be listed, so
                     // it is where its absence is the thing the user is looking at.
-                    if (atRoot && !picker.deviceStorageAvailable) {
+                    if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION && atRoot && !picker.deviceStorageAvailable) {
                         item {
                             FolderPickerRow(
                                 icon = Icons.Default.PhoneAndroid,
