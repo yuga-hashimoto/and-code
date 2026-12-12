@@ -140,7 +140,7 @@ fun SettingsScreenV2(
     onToolCallDetailLevelChange: (String) -> Unit = {},
     autoExpandReasoning: Boolean = false,
     onAutoExpandReasoningChange: (Boolean) -> Unit = {},
-    sendBehavior: String = "interrupt",
+    sendBehavior: String = "auto",
     onSendBehaviorChange: (String) -> Unit = {},
     enterToSend: Boolean = false,
     onEnterToSendChange: (Boolean) -> Unit = {},
@@ -291,14 +291,22 @@ fun SettingsScreenV2(
                     icon = Icons.AutoMirrored.Filled.Send,
                     title = stringResource(R.string.send_behavior_row),
                     value =
-                        if (sendBehavior == "interrupt") {
-                            stringResource(R.string.send_behavior_interrupt)
-                        } else {
-                            stringResource(R.string.send_behavior_queue)
-                        },
+                        stringResource(
+                            when (sendBehavior) {
+                                "steer" -> R.string.send_behavior_steer
+                                "queue" -> R.string.send_behavior_queue
+                                "interrupt" -> R.string.send_behavior_interrupt
+                                else -> R.string.send_behavior_auto
+                            },
+                        ),
                     onClick = {
                         onSendBehaviorChange(
-                            if (sendBehavior == "interrupt") "queue" else "interrupt",
+                            when (sendBehavior) {
+                                "auto" -> "steer"
+                                "steer" -> "queue"
+                                "queue" -> "interrupt"
+                                else -> "auto"
+                            },
                         )
                     },
                 )

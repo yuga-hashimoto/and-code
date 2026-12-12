@@ -476,7 +476,6 @@ fun AndCodeApp(
         )
     val projectActionsState by projectActionsViewModel.state.collectAsState()
     val runtimeCatalogState by app.catalogRepository.state.collectAsState()
-    val sendBehavior by chatViewModel.sendBehavior.collectAsState()
     // The setting is read once as the ViewModel starts, so a change made in Settings while the chat
     // is alive has to be pushed in rather than waiting for the ViewModel to be recreated.
     LaunchedEffect(preferences.sendBehavior) {
@@ -1802,7 +1801,12 @@ fun AndCodeApp(
                                 onDismissPullRequest = chatViewModel::dismissPullRequest,
                                 autoAcceptPermissions = settingsState.autoAcceptPermissions,
                                 onToggleAutoAccept = settingsViewModel::setAutoAcceptPermissions,
-                                sendBehavior = sendBehavior,
+                                supportsSteering = selectedRuntime?.capabilities?.supportsSteering == true,
+                                onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
+                                onSendWithBehavior = { text, mode ->
+                                    stopVoiceInput()
+                                    chatViewModel.sendWithBehavior(text, mode)
+                                },
                                 forcesQueue = selectedRuntime?.capabilities?.forcesQueue == true,
                                 enterToSend = preferences.enterToSend,
                                 autoExpandReasoning = preferences.autoExpandReasoning,
