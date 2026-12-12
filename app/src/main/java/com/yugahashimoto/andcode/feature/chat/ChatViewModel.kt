@@ -3492,8 +3492,10 @@ class ChatViewModel(
                 )
             }
         val representedFilenames =
-            (fileAttachments.map { it.filename } +
-                mappedParts.filterIsInstance<ChatPart.Image>().mapNotNull { it.filename }).toSet()
+            (
+                fileAttachments.map { it.filename } +
+                    mappedParts.filterIsInstance<ChatPart.Image>().mapNotNull { it.filename }
+            ).toSet()
         val referencedChips =
             if (isUser) {
                 referencedPaths
