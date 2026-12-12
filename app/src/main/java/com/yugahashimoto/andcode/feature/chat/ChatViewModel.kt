@@ -2505,6 +2505,7 @@ class ChatViewModel(
             }.onFailure { error ->
                 capturedSessionId?.let(::closeInterruptWindow)
                 bubbleId?.let(::forgetUndelivered)
+                if (_uiState.value.chatGeneration != draftGeneration) return@onFailure
                 if (capturedSessionId == null || _uiState.value.sessionId == capturedSessionId) {
                     _uiState.update {
                         it.copy(

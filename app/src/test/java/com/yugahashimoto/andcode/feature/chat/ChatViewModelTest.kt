@@ -3505,6 +3505,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `failed session creation cannot restore a previous chat attachment into the active chat`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val vm = ChatViewModel(backend)
+            advanceUntilIdle()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            backend.beforeCreate = { gate.await() }
+            vm.addAttachment(PromptAttachment("previous.png", "image/png", "data:image/png;base64,Yg=="))
+            vm.sendMessage("")
+            runCurrent()
+            vm.openSession("other")
+            runCurrent()
+            gate.completeExceptionally(IllegalStateException("session creation failed"))
+            runCurrent()
+            assertEquals("other", vm.uiState.value.sessionId)
+            assertTrue(vm.uiState.value.attachments.isEmpty())
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
     fun `a slow send consumes only its own attachments`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
@@ -3582,7 +3602,12 @@ class ChatViewModelTest {
         override suspend fun createSession(
             title: String?,
             directory: String?,
-        ): OpenCodeSession = OpenCodeSession(id = "s1", title = title ?: "", directory = directory, time = OpenCodeTime(created = 1))
+        ): OpenCodeSession {
+            beforeCreate()
+            return OpenCodeSession(id = "s1", title = title ?: "", directory = directory, time = OpenCodeTime(created = 1))
+        }
+
+        var beforeCreate: suspend () -> Unit = {}
 
         /** When set, [listMessages] throws this instead of returning [transcript] - simulates the reload itself failing. */
         var listMessagesFailure: Throwable? = null
