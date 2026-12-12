@@ -684,6 +684,9 @@
     <string name="tool_call_overview">Visão geral</string>
     <string name="tool_call_detailed">Detalhado</string>
     <string name="auto_expand_reasoning_row">Expandir raciocínio automaticamente</string>
+    <string name="send_behavior_auto">Automático (orientar se possível)</string>
+    <string name="send_behavior_steer">Orientar</string>
+    <string name="steer_unconfirmed">Entrega não confirmada · %1$s</string>
     <string name="send_behavior_row">Comportamento de envio</string>
     <string name="send_behavior_interrupt">Interromper</string>
     <string name="send_behavior_queue">Fila</string>

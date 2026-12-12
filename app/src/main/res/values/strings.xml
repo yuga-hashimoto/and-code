@@ -685,6 +685,9 @@
     <string name="tool_call_overview">Overview</string>
     <string name="tool_call_detailed">Detailed</string>
     <string name="auto_expand_reasoning_row">Auto-expand reasoning</string>
+    <string name="send_behavior_auto">Auto (steer when supported)</string>
+    <string name="send_behavior_steer">Steer</string>
+    <string name="steer_unconfirmed">Delivery unconfirmed · %1$s</string>
     <string name="send_behavior_row">Send behavior</string>
     <string name="send_behavior_interrupt">Interrupt</string>
     <string name="send_behavior_queue">Queue</string>

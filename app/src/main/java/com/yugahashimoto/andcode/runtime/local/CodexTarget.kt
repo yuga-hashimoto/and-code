@@ -69,6 +69,8 @@ class CodexTarget(
     // does for Antigravity.
     override val capabilities =
         RuntimeCapabilities(
+            supportsSteering = true,
+            abortsBeforeInterrupt = true,
             permissions = true,
             questions = true,
             toolEvents = true,
@@ -269,6 +271,18 @@ class CodexTarget(
                 activeLoginId = null
                 runtime.forgetChatgptLogin(loginId)
                 throw IllegalStateException(outcome.message)
+            }
+        }
+    }
+
+    override fun prepareSteer(
+        sessionId: String,
+        request: PromptRequest,
+    ): (suspend () -> Unit)? {
+        val turnId = runtime.activeTurnId(sessionId) ?: return null
+        return {
+            withContext(Dispatchers.IO) {
+                runtime.steer(sessionId, turnId, request.text, request.attachments)
             }
         }
     }

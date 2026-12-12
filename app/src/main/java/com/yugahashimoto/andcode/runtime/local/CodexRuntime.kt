@@ -557,6 +557,18 @@ class CodexRuntime(
         }
     }
 
+    fun activeTurnId(sessionId: String): String? = sessionsWithTurnInFlight[sessionId]
+
+    suspend fun steer(
+        sessionId: String,
+        turnId: String,
+        prompt: String,
+        attachments: List<PromptAttachment>,
+    ) {
+        // Do not emit SessionIdle on failure. The original turn can still be working.
+        call("turn/steer", codexSteerParams(sessionId, turnId, prompt, attachments))
+    }
+
     /**
      * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
      * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
@@ -842,7 +854,13 @@ class CodexRuntime(
             // carries a turnId, but a terminal error can arrive without one (TurnErrorNotification's
             // schema does not require it) - fall back to the turnId this runtime captured from
             // turn/start's own response so that case cannot leak an assistantMessages entry either.
-            sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
+            val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string("turnId")
+            if (completedId == null) {
+                sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
+            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) && activeTurnId(sessionId) != null) {
+                // A delayed completion of the interrupted turn must not settle its replacement.
+                return
+            }
             refreshForegroundNeed()
         }
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
@@ -1097,6 +1115,18 @@ internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
         put("threadId", JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
+    }
+
+internal fun codexSteerParams(
+    sessionId: String,
+    turnId: String,
+    prompt: String,
+    attachments: List<PromptAttachment>,
+): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(sessionId))
+        put("expectedTurnId", JsonPrimitive(turnId))
+        put("input", codexTurnInput(prompt, attachments))
     }
 
 /** The `turn/interrupt` params: Codex requires both the thread id and the id of the turn to stop. */

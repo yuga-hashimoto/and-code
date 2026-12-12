@@ -39,12 +39,23 @@ class CodexItemParser {
         val messages: List<OpenCodeMessage> = emptyList(),
     )
 
-    /**
-     * Assistant messages assembled so far, keyed by turn id, so a later item in the same turn merges
-     * in. Evicted once the turn ends (see [forgetTurn]): the persisted truth for a finished turn is
-     * Codex's own `thread/items/list`, so nothing here needs to outlive the turn it was built for.
-     */
-    private val assistantMessages = linkedMapOf<String, OpenCodeMessage>()
+    /** Steers split the reply in the timeline. Late events still update their original item. */
+    private class Turn(val id: String) {
+        val messages = mutableMapOf<String, OpenCodeMessage>()
+        private val userItems = mutableSetOf<String>()
+        private val itemMessages = mutableMapOf<String, String>()
+        private var current = "codex-turn-$id"
+
+        fun userItem(itemId: String) {
+            if (userItems.add(itemId) && itemMessages.isNotEmpty()) current = "codex-turn-$id-after-$itemId"
+        }
+
+        fun messageId(itemId: String): String = itemMessages.getOrPut(itemId) { current }
+    }
+
+    private val turns = mutableMapOf<String, Turn>()
+
+    private fun turn(id: String): Turn = turns.getOrPut(id) { Turn(id) }
 
     fun handleNotification(
         sessionId: String,
@@ -75,7 +86,7 @@ class CodexItemParser {
 
     /** Drops the in-progress assistant message this parser was assembling for [turnId], if any. */
     fun forgetTurn(turnId: String) {
-        assistantMessages.remove(assistantMessageId(turnId))
+        turns.remove(turnId)
     }
 
     private fun handleAgentMessageDelta(
@@ -90,7 +101,7 @@ class CodexItemParser {
         // (stale streamed text plus the final text) that never coalesce into one.
         val itemId = body.string("itemId") ?: return Parsed()
         val delta = body.string("delta") ?: return Parsed()
-        val messageId = assistantMessageId(turnId)
+        val messageId = turn(turnId).messageId(itemId)
         return Parsed(events = listOf(OpenCodeEvent.MessagePartDelta(sessionId, messageId, "$itemId-text", "text", delta)))
     }
 
@@ -136,7 +147,10 @@ class CodexItemParser {
         val item = body["item"]?.jsonObject ?: return Parsed()
         val turnId = body.string("turnId") ?: return Parsed()
         return when (item.string("type")) {
-            "userMessage" -> handleUserMessage(sessionId, item)
+            "userMessage" -> {
+                item.string("id")?.let { turn(turnId).userItem(it) }
+                handleUserMessage(sessionId, item)
+            }
             else -> handleAssistantItem(sessionId, turnId, item)
         }
     }
@@ -223,9 +237,10 @@ class CodexItemParser {
         turnId: String,
         item: JsonObject,
     ): Parsed {
-        val messageId = assistantMessageId(turnId)
+        val turn = turn(turnId)
+        val messageId = turn.messageId(item.string("id") ?: return Parsed())
         val part = itemToPart(sessionId, messageId, item) ?: return Parsed()
-        val existing = assistantMessages[messageId]
+        val existing = turn.messages[messageId]
         val mergedParts =
             if (existing != null) {
                 val byId = linkedMapOf<String?, OpenCodePart>()
@@ -247,7 +262,7 @@ class CodexItemParser {
                     ),
                 parts = mergedParts,
             )
-        assistantMessages[messageId] = message
+        turn.messages[messageId] = message
         return Parsed(events = listOf(OpenCodeEvent.MessagePartUpdated(part)), messages = listOf(message))
     }
 
@@ -541,8 +556,6 @@ class CodexItemParser {
             "failed", "error", "declined" -> "error"
             else -> "running"
         }
-
-    private fun assistantMessageId(turnId: String): String = "codex-turn-$turnId"
 
     private fun now(): OpenCodeTime {
         val timestamp = System.currentTimeMillis()

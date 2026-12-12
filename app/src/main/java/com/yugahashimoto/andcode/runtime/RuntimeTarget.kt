@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeProject
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
+import com.yugahashimoto.andcode.core.api.PromptRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -153,6 +154,21 @@ interface RuntimeTarget : OpenCodeBackend {
 
     val capabilities: RuntimeCapabilities
         get() = RuntimeCapabilities()
+
+    /**
+     * Capture the destination at tap time. OpenCode V2 defaults to steer on its normal prompt
+     * endpoint. Omitting agent and model keeps the active session settings unchanged.
+     * A null action means the turn is not ready yet, so the caller should queue the input.
+     */
+    fun prepareSteer(
+        sessionId: String,
+        request: PromptRequest,
+    ): (suspend () -> Unit)? =
+        if (capabilities.supportsSteering) {
+            { sendMessage(sessionId, request) }
+        } else {
+            null
+        }
 
     /** Latest known subscription rate-limit snapshot for this target, or null when unsupported/unknown. */
     val rateLimits: StateFlow<SubscriptionRateLimit?>

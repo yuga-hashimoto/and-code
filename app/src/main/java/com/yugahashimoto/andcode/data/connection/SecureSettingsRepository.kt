@@ -496,7 +496,7 @@ class SecureSettingsRepository(context: Context) :
         }
 
     var sendBehavior: String
-        get() = preferences.getString(KEY_SEND_BEHAVIOR, "interrupt") ?: "interrupt"
+        get() = preferences.getString(KEY_SEND_BEHAVIOR, "auto") ?: "auto"
         set(value) = preferences.edit().putString(KEY_SEND_BEHAVIOR, value).apply()
 
     var enterToSend: Boolean
