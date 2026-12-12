@@ -53,7 +53,7 @@ class CodexSandboxLauncherTest {
 
     private fun mockRuntime(rootfs: File): LocalRuntimeInstaller.InstalledRuntime =
         LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "test", port = 0, installedAt = 0),
+            metadata = LocalRuntimeMetadata(version = "test", installedAt = 0),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = rootfs,

@@ -68,7 +68,6 @@ class AppAgentSettingsStore(
             "autoArchiveStaleDays" -> preferences.setAutoArchiveStaleDays(value as Int)
             "autoArchiveMaxSessionsEnabled" -> preferences.setAutoArchiveMaxSessionsEnabled(value as Boolean)
             "autoArchiveMaxSessions" -> preferences.setAutoArchiveMaxSessions(value as Int)
-            "localRuntimeIdleStopEnabled" -> preferences.setLocalRuntimeIdleStopEnabled(value as Boolean)
             "ttsEnabled" -> preferences.setTtsEnabled(value as Boolean)
             "ttsProvider" -> preferences.setTtsProvider(value as String)
             "ttsAndroidEngine" -> preferences.setTtsAndroidEngine(value as String?)

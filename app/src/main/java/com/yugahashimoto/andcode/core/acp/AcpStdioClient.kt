@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
 class AcpRpcException(
     val code: Int,
     override val message: String,
+    val data: JsonElement? = null,
 ) : IllegalStateException("ACP JSON-RPC error $code: $message")
 
 /**
@@ -37,18 +38,20 @@ class AcpRpcException(
  *
  * Outbound requests are serialized through [writeLock] and correlated by monotonic request id.
  * Inbound stdout lines are read on [Dispatchers.IO] by [startReader], completing pending calls,
- * dispatching `session/update` notifications, and forwarding `session/request_permission` prompts.
+ * dispatching `session/update` notifications, and forwarding `session/request_permission` and
+ * `elicitation/create` server requests.
  *
  * Stop the client with [close], which also closes the input. Cancelling the reader's job alone does
  * not interrupt a `readLine()` that is waiting on a quiet agent.
  */
+@Suppress("TooManyFunctions")
 class AcpStdioClient(
     private val output: OutputStream,
     private val codec: AcpProtocolCodec = AcpProtocolCodec(),
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val onSessionUpdate: (AcpSessionUpdate) -> Unit = {},
     private val onPermissionRequest: (requestId: JsonPrimitive, params: JsonObject?) -> Unit = { _, _ -> },
-    private val onElicitationRequest: (requestId: JsonPrimitive, params: JsonObject?) -> Unit = { _, _ -> },
+    private val onElicitationRequest: ((requestId: JsonPrimitive, params: JsonObject?) -> Unit)? = null,
     private val onReaderFailure: (Throwable) -> Unit = {},
 ) {
     private val nextId = AtomicLong(1L)
@@ -58,6 +61,9 @@ class AcpStdioClient(
     private val closeCause = AtomicReference<Throwable?>(null)
     private val activeInput = AtomicReference<InputStream?>(null)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement?>>()
+
+    val isClosed: Boolean
+        get() = closed.get()
 
     fun startReader(
         scope: CoroutineScope,
@@ -87,8 +93,11 @@ class AcpStdioClient(
         }
     }
 
-    suspend fun initialize(clientVersion: String): AcpInitializeResult {
-        val result = sendRequest { id -> codec.encodeInitialize(id, clientVersion) }
+    suspend fun initialize(
+        clientVersion: String,
+        supportsElicitationForm: Boolean = onElicitationRequest != null,
+    ): AcpInitializeResult {
+        val result = sendRequest { id -> codec.encodeInitialize(id, clientVersion, supportsElicitationForm) }
         return result?.let { json.decodeFromJsonElement<AcpInitializeResult>(it) } ?: AcpInitializeResult()
     }
 
@@ -101,20 +110,64 @@ class AcpStdioClient(
         return json.decodeFromJsonElement(result)
     }
 
+    suspend fun listSessions(
+        cwd: String? = null,
+        cursor: String? = null,
+    ): AcpSessionListResult {
+        val result = sendRequest { id -> codec.encodeListSessions(id, cwd, cursor) }
+        return result?.let { json.decodeFromJsonElement<AcpSessionListResult>(it) } ?: AcpSessionListResult()
+    }
+
+    suspend fun loadSession(
+        sessionId: String,
+        cwd: String,
+        mcpServers: List<JsonObject> = emptyList(),
+    ): AcpLoadSessionResult {
+        val result = sendRequest { id -> codec.encodeLoadSession(id, sessionId, cwd, mcpServers) }
+        return result?.let { json.decodeFromJsonElement<AcpLoadSessionResult>(it) } ?: AcpLoadSessionResult()
+    }
+
     suspend fun resumeSession(
         sessionId: String,
         cwd: String,
         mcpServers: List<JsonObject> = emptyList(),
-    ) {
-        sendRequest { id -> codec.encodeResumeSession(id, sessionId, cwd, mcpServers) }
+    ): AcpResumeSessionResult {
+        val result = sendRequest { id -> codec.encodeResumeSession(id, sessionId, cwd, mcpServers) }
+        return result?.let { json.decodeFromJsonElement<AcpResumeSessionResult>(it) } ?: AcpResumeSessionResult()
+    }
+
+    suspend fun forkSession(
+        sessionId: String,
+        cwd: String,
+        mcpServers: List<JsonObject> = emptyList(),
+    ): AcpForkSessionResult {
+        val result = sendRequest { id -> codec.encodeForkSession(id, sessionId, cwd, mcpServers) }
+        requireNotNull(result) { "ACP session/fork returned null result" }
+        return json.decodeFromJsonElement(result)
+    }
+
+    suspend fun closeSession(sessionId: String) {
+        sendRequest { id -> codec.encodeCloseSession(id, sessionId) }
+    }
+
+    suspend fun deleteSession(sessionId: String) {
+        sendRequest { id -> codec.encodeDeleteSession(id, sessionId) }
     }
 
     suspend fun setConfigOption(
         sessionId: String,
         configId: String,
         value: String,
+    ): AcpSetConfigOptionResult {
+        val result = sendRequest { id -> codec.encodeSetConfigOption(id, sessionId, configId, value) }
+        return result?.let { json.decodeFromJsonElement<AcpSetConfigOptionResult>(it) } ?: AcpSetConfigOptionResult()
+    }
+
+    suspend fun setMode(
+        sessionId: String,
+        modeId: String,
     ) {
-        sendRequest { id -> codec.encodeSetConfigOption(id, sessionId, configId, value) }
+        sendRequest { id -> codec.encodeSetMode(id, sessionId, modeId) }
     }
 
     suspend fun prompt(
@@ -127,6 +180,14 @@ class AcpStdioClient(
         blocks: List<AcpPromptBlock>,
     ): AcpPromptResult {
         val result = sendRequest { id -> codec.encodePromptBlocks(id, sessionId, blocks) }
+        return result?.let { json.decodeFromJsonElement<AcpPromptResult>(it) } ?: AcpPromptResult()
+    }
+
+    suspend fun promptBlocks(
+        sessionId: String,
+        blocks: List<JsonObject>,
+    ): AcpPromptResult {
+        val result = sendRequest { id -> codec.encodeRawPromptBlocks(id, sessionId, blocks) }
         return result?.let { json.decodeFromJsonElement<AcpPromptResult>(it) } ?: AcpPromptResult()
     }
 
@@ -214,7 +275,7 @@ class AcpStdioClient(
         val deferred = pending.remove(frame.id) ?: return
         val error = frame.error
         if (error != null) {
-            deferred.completeExceptionally(AcpRpcException(error.code, error.message))
+            deferred.completeExceptionally(AcpRpcException(error.code, error.message, error.data))
         } else {
             deferred.complete(frame.result)
         }
@@ -231,15 +292,18 @@ class AcpStdioClient(
         scope: CoroutineScope,
         frame: AcpInboundFrame.ServerRequest,
     ) {
-        when (frame.method) {
-            AcpProtocolCodec.METHOD_SESSION_REQUEST_PERMISSION ->
+        when {
+            frame.method == AcpProtocolCodec.METHOD_SESSION_REQUEST_PERMISSION ->
                 onPermissionRequest(frame.id, frame.params)
-            AcpProtocolCodec.METHOD_ELICITATION_CREATE ->
-                onElicitationRequest(frame.id, frame.params)
-            else ->
+
+            frame.method == AcpProtocolCodec.METHOD_ELICITATION_CREATE && onElicitationRequest != null ->
+                onElicitationRequest.invoke(frame.id, frame.params)
+
+            else -> {
                 scope.launch(Dispatchers.IO) {
                     runCatching { writeLine(encodeMethodNotFound(frame.id, frame.method)) }
                 }
+            }
         }
     }
 

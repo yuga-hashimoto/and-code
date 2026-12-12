@@ -22,8 +22,6 @@ internal fun hasUsableRuntimeSetup(
     if (hasRemoteConnection || hasOtherLocalAgent) return true
 
     return when (localRuntimeStatus) {
-        is LocalRuntimeStatus.Stopped,
-        is LocalRuntimeStatus.Starting,
         is LocalRuntimeStatus.Updating,
         is LocalRuntimeStatus.Ready,
         -> true

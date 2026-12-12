@@ -24,7 +24,6 @@ class LocalRuntimeManifestTest {
                 runtimeVersion = "2026.07.18.1",
                 openCodeVersion = "1.18.3",
                 alpineVersion = "3.24.1",
-                port = 4097,
                 architectures = mapOf("arm64-v8a" to architecture),
             )
 

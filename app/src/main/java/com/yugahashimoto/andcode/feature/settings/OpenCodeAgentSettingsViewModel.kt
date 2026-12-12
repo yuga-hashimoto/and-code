@@ -28,7 +28,6 @@ data class OpenCodeAgentUiState(
     val busy: Boolean
         get() =
             status is LocalRuntimeStatus.Installing ||
-                status is LocalRuntimeStatus.Starting ||
                 status is LocalRuntimeStatus.Updating
 
     val installed: Boolean
@@ -38,8 +37,6 @@ data class OpenCodeAgentUiState(
         get() =
             when (val current = status) {
                 is LocalRuntimeStatus.Ready -> current.version
-                is LocalRuntimeStatus.Starting -> current.version
-                is LocalRuntimeStatus.Stopped -> current.version
                 is LocalRuntimeStatus.Updating -> current.currentVersion
                 else -> null
             }
@@ -48,15 +45,8 @@ data class OpenCodeAgentUiState(
 /**
  * Drives the OpenCode agent settings screen.
  *
- * OpenCode's version, update and rollback used to live on the shared local runtime screen,
- * next to facts that belong to every agent — the container's storage, the ADB pairing, the tool
- * checks. They are OpenCode's alone, so they are read and acted on here instead. Deliberately
- * separate from [com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel]: this
- * screen must not pay for that one's diagnostics sweep, which shells out once per required tool.
- *
- * Like the other agents, this screen exposes no start/stop controls: the local server is brought
- * up on demand by the runtime target (selection, sending, provider screens, foreground return)
- * and taken down by the idle auto-stop, so there is nothing here for the user to manually operate.
+ * OpenCode runs on-demand over ACP stdio with no persistent local HTTP server or port, so this
+ * screen focuses on installation status, release updates, rollback, providers, and MCP servers.
  */
 class OpenCodeAgentSettingsViewModel(
     runtimeState: StateFlow<LocalRuntimeStatus>,
@@ -83,8 +73,6 @@ class OpenCodeAgentSettingsViewModel(
             runtimeState.collect { status ->
                 val settled = mutableState.value.busy && status.isTerminal()
                 mutableState.update { it.copy(status = status) }
-                // The version and the rollback target both move with an update, so a finished
-                // operation has to re-read them or the card keeps reporting the old release.
                 if (settled) refresh()
             }
         }
@@ -171,7 +159,6 @@ class OpenCodeAgentSettingsViewModel(
 
 private fun LocalRuntimeStatus.isTerminal(): Boolean =
     this is LocalRuntimeStatus.Ready ||
-        this is LocalRuntimeStatus.Stopped ||
         this is LocalRuntimeStatus.Broken ||
         this is LocalRuntimeStatus.NotInstalled ||
         this is LocalRuntimeStatus.UnsupportedAbi

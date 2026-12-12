@@ -13,7 +13,6 @@ import com.yugahashimoto.andcode.core.diagnostics.AnalyticsReporter
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
 import com.yugahashimoto.andcode.core.diagnostics.CrashReporter
 import com.yugahashimoto.andcode.core.lifecycle.AppForeground
-import com.yugahashimoto.andcode.core.lifecycle.ForegroundReturnDetector
 import com.yugahashimoto.andcode.core.lifecycle.ProcessLifecycleAppForeground
 import com.yugahashimoto.andcode.core.locale.AppLanguage
 import com.yugahashimoto.andcode.core.notification.RuntimeNotificationHelper
@@ -81,6 +80,8 @@ import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.DefaultLocalRuntimeUpdateEngine
 import com.yugahashimoto.andcode.runtime.local.GitCloneRepository
 import com.yugahashimoto.andcode.runtime.local.GitCredentialHelper
+import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeAcpRuntime
+import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeBackend
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeAccessCoordinator
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandRunner
@@ -101,23 +102,18 @@ import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
-import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
-import com.yugahashimoto.andcode.startup.RuntimeAutoStartTrigger
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
-import com.yugahashimoto.andcode.startup.shouldRestoreOnForegroundReturn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -147,23 +143,6 @@ class AndCodeApplication : Application() {
     /** Whether an activity of the app is on screen; see [AppForeground]. */
     lateinit var appForeground: AppForeground
         private set
-
-    private val mutableIdleStopInProgress = MutableStateFlow(false)
-
-    /**
-     * True for the brief window between [LocalRuntimeService.checkIdleStop] deciding to shut the
-     * idle runtime down and [LocalRuntimeManager.stop] actually finishing. The status is still read
-     * as [LocalRuntimeStatus.Ready] for that whole window - there is no `Stopping` state - so
-     * without this a foreground return landing inside it would fail
-     * [shouldRestoreOnForegroundReturn]'s `Stopped` check and leave the runtime down until the
-     * *next* return instead of this one. Set by [LocalRuntimeService] itself via
-     * [setIdleStopInProgress].
-     */
-    val idleStopInProgress: StateFlow<Boolean> = mutableIdleStopInProgress.asStateFlow()
-
-    fun setIdleStopInProgress(inProgress: Boolean) {
-        mutableIdleStopInProgress.value = inProgress
-    }
 
     lateinit var localRuntimeManager: LocalRuntimeManager
         private set
@@ -374,7 +353,6 @@ class AndCodeApplication : Application() {
         val launcher =
             LocalRuntimeProcessLauncher(
                 runtimeDirectory = runtimeDirectory,
-                portProbe = LocalRuntimeManager::defaultPortProbe,
                 githubToken = { settings.githubToken },
                 isMeteredNetwork = { isActiveNetworkMetered(this) },
                 beforeStart = { installed ->
@@ -501,6 +479,39 @@ class AndCodeApplication : Application() {
                 releaseClient = LocalRuntimeReleaseClient(publicHttpClient, tokenProvider = { settings.githubToken }),
                 updater = updater,
             )
+        val localOpenCodeFiles =
+            ClaudeWorkspaceFiles(
+                workspaceHostDir = File(runtimeDirectory, "workspace"),
+                rootfsHostDir = File(runtimeDirectory, "environment/rootfs"),
+                deviceStorage = DeviceStorage::mounts,
+            )
+        val localOpenCodeAcpRuntime =
+            LocalOpenCodeAcpRuntime(
+                runtimeDirectory = runtimeDirectory,
+                installedRuntimeProvider = installer::installedRuntime,
+                processStarter = launcher::startAcp,
+                commandRunner = { commandText, timeoutSeconds, workspaceDir ->
+                    commandRunner.runShell(commandText, timeoutSeconds, workspaceDirectory = workspaceDir)
+                },
+                providerCredentials = providerCredentials,
+                customProviders = customProviders,
+                systemPrompt = { systemPromptStore.selectedPrompt() },
+            )
+        val localOpenCodeBackend =
+            LocalOpenCodeBackend(
+                acpRuntime = localOpenCodeAcpRuntime,
+                files = localOpenCodeFiles,
+                runInWorkspace = { directory, script ->
+                    val quotedDir = "'" + directory.replace("'", "'\\''") + "'"
+                    val res =
+                        commandRunner.runShell(
+                            commandText = "cd $quotedDir && $script",
+                            timeoutSeconds = 30L,
+                            workspaceDirectory = File(runtimeDirectory, "workspace"),
+                        )
+                    res.output.takeIf { res.exitCode == 0 }
+                },
+            )
         localRuntimeManager =
             LocalRuntimeManager(
                 runtimeDirectory = runtimeDirectory,
@@ -508,6 +519,7 @@ class AndCodeApplication : Application() {
                 installer = installer,
                 processLauncher = launcher,
                 updateEngine = updateEngine,
+                onStopActiveProcess = { localOpenCodeAcpRuntime.stop() },
                 systemPrompt = { systemPromptStore.selectedPrompt() },
                 messages = runtimeMessages,
             )
@@ -537,7 +549,7 @@ class AndCodeApplication : Application() {
                 runtimeDirectory = runtimeDirectory,
                 abi = abi,
                 statusProvider = localRuntimeManager::status,
-                processMetricsProvider = launcher::metrics,
+                processMetricsProvider = { localOpenCodeAcpRuntime.metrics() ?: launcher.metrics() },
                 commandExecutor = commandRunner::run,
                 fullDevelopmentToolsInstalledProvider = localRuntimeManager::fullDevelopmentToolsInstalled,
                 environmentInstalledProvider = localRuntimeManager::runtimeEnvironmentInstalled,
@@ -561,28 +573,27 @@ class AndCodeApplication : Application() {
         // debugging that state is re-established every 30 seconds and would hold the lock forever;
         // it instead blocks the idle auto-stop directly, in LocalRuntimeService.checkIdleStop.
         adbConnectionManager.startAutoReconnect(applicationScope)
+        applicationScope.launch {
+            localOpenCodeAcpRuntime.needsForeground
+                .dropWhile { !it }
+                .collectLatest { needed ->
+                    if (needed) {
+                        localRuntimeController.startKeepAlive()
+                    } else {
+                        delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
+                        localRuntimeController.stopKeepAlive()
+                    }
+                }
+        }
         runtimeRegistry =
             RuntimeRegistry(
                 store = settings,
                 localTarget =
                     LocalRuntimeTarget(
-                        localRuntimeManager,
+                        runtimeManager = localRuntimeManager,
+                        backend = localOpenCodeBackend,
                         messages = runtimeMessages,
-                        // Same folders the other on-device agents browse, so an edit lands in the
-                        // directory the OpenCode server in the guest is working in.
-                        files =
-                            ClaudeWorkspaceFiles(
-                                workspaceHostDir = File(runtimeDirectory, "workspace"),
-                                rootfsHostDir = File(runtimeDirectory, "environment/rootfs"),
-                                deviceStorage = DeviceStorage::mounts,
-                            ),
-                        allowPassiveAutoStart = {
-                            appForeground.foreground.value &&
-                                runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
-                        },
-                        onDemandStart = { ensureLocalOpenCodeRunning() },
-                        onAfterLocalRestart = { localRuntimeController.tryStart() },
-                        // Saves servers added from the MCP screen, so they survive a restart or update.
+                        files = localOpenCodeFiles,
                         mcpConfig = AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) },
                     ),
                 additionalTargets = listOf(claudeCodeTarget, antigravityTarget, codexTarget),
@@ -812,30 +823,11 @@ class AndCodeApplication : Application() {
      * skipped this time.
      */
     private fun observeForegroundForRuntimeRestart() {
-        val detector = ForegroundReturnDetector()
         applicationScope.launch {
             appForeground.foreground.collect { inForeground ->
-                if (!detector.onForegroundChanged(inForeground)) return@collect
-                // On a worker here, so the metadata is read under the runtime lock.
+                if (!inForeground) return@collect
                 val installedMetadata = localRuntimeInstaller::installedMetadata
                 RuntimeAutoStartInitializer.syncOnboardingCompleted(this@AndCodeApplication, installedMetadata)
-                val shouldRestore =
-                    shouldRestoreOnForegroundReturn(
-                        status = localRuntimeManager.status(),
-                        idleStopInProgress = idleStopInProgress.value,
-                    )
-                if (
-                    shouldRestore &&
-                    RuntimeAutoStartInitializer.shouldRestoreConfigured(
-                        this@AndCodeApplication,
-                        RuntimeAutoStartTrigger.AppLaunch,
-                        installedMetadata,
-                    )
-                ) {
-                    if (!localRuntimeController.tryStart()) {
-                        ensureLocalOpenCodeRunning()
-                    }
-                }
             }
         }
     }
@@ -851,21 +843,6 @@ class AndCodeApplication : Application() {
             catalog = catalogRepository,
             localStatus = localRuntimeManager.state.value,
         )
-    }
-
-    /**
-     * Ensures the local OpenCode server is running on demand and attaches [LocalRuntimeService]
-     * on a best-effort basis for its notification, wake lock, exit monitor, and watchdog.
-     */
-    internal suspend fun ensureLocalOpenCodeRunning(): Result<LocalRuntimeStatus.Ready> {
-        val result =
-            runtimeWork.withLease(OPENCODE_ON_DEMAND_START_LEASE_TAG) {
-                localRuntimeManager.ensureRunning()
-            }
-        if (result.isSuccess) {
-            localRuntimeController.tryStart()
-        }
-        return result
     }
 
     /**
@@ -933,7 +910,6 @@ class AndCodeApplication : Application() {
 
     private companion object {
         private const val CODEX_KEEPALIVE_STOP_GRACE_MS = 2_000L
-        private const val OPENCODE_ON_DEMAND_START_LEASE_TAG = "opencode-on-demand-start"
         private const val HTTP_CACHE_SIZE_BYTES = 10L * 1024L * 1024L
 
         /**

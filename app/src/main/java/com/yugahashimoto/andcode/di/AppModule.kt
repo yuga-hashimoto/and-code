@@ -26,6 +26,8 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityTarget
 import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.DefaultLocalRuntimeUpdateEngine
 import com.yugahashimoto.andcode.runtime.local.GitCredentialHelper
+import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeAcpRuntime
+import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeBackend
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeAccessCoordinator
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandRunner
@@ -106,7 +108,6 @@ val appModule =
                 )
             LocalRuntimeProcessLauncher(
                 runtimeDirectory = runtimeDirectory,
-                portProbe = LocalRuntimeManager::defaultPortProbe,
                 githubToken = { settings.githubToken },
                 isMeteredNetwork = { isActiveNetworkMetered(androidContext()) },
                 beforeStart = { installed ->
@@ -192,15 +193,27 @@ val appModule =
             RuntimeRegistry(
                 store = get(),
                 localTarget =
-                    LocalRuntimeTarget(
-                        get(),
-                        messages = get(),
-                        onAfterLocalRestart = { get<LocalRuntimeServiceController>().tryStart() },
-                        mcpConfig =
-                            get<File>().let { runtimeDirectory ->
-                                AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) }
-                            },
-                    ),
+                    run {
+                        val runtimeDirectory: File = get()
+                        val installer: LocalRuntimeInstaller = get()
+                        val launcher: LocalRuntimeProcessLauncher = get()
+                        val runner: LocalRuntimeCommandRunner = get()
+                        val acpRuntime =
+                            LocalOpenCodeAcpRuntime(
+                                runtimeDirectory = runtimeDirectory,
+                                installedRuntimeProvider = installer::installedRuntime,
+                                processStarter = launcher::startAcp,
+                                commandRunner = { cmd, timeout, ws -> runner.runShell(cmd, timeout, workspaceDirectory = ws) },
+                                providerCredentials = get(),
+                                customProviders = get(),
+                            )
+                        LocalRuntimeTarget(
+                            runtimeManager = get(),
+                            backend = LocalOpenCodeBackend(acpRuntime = acpRuntime),
+                            messages = get(),
+                            mcpConfig = AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) },
+                        )
+                    },
                 additionalTargets =
                     listOf(
                         AntigravityTarget(

@@ -307,7 +307,6 @@ class LocalRuntimeUpdaterTest {
     private fun metadata(version: String) =
         LocalRuntimeMetadata(
             version = version,
-            port = 4097,
             installedAt = 123,
             runtimeVersion = "2026.07.18.1",
             abi = "arm64-v8a",
@@ -329,16 +328,19 @@ class LocalRuntimeUpdaterTest {
 }
 
 class VerifiedRuntimeDownloaderTest {
-    private lateinit var server: MockWebServer
+    private var serverInstance: MockWebServer? = null
+    private val server: MockWebServer
+        get() = checkNotNull(serverInstance)
 
     @Before
     fun setUp() {
-        server = MockWebServer().apply { start() }
+        serverInstance = MockWebServer().apply { start() }
     }
 
     @After
     fun tearDown() {
-        server.shutdown()
+        serverInstance?.shutdown()
+        serverInstance = null
     }
 
     @Test

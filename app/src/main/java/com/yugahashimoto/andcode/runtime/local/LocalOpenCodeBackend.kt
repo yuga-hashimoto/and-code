@@ -1,9 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.ConfiguredProvider
-import com.yugahashimoto.andcode.core.api.McpAuthRemoval
-import com.yugahashimoto.andcode.core.api.McpAuthStart
-import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
@@ -15,170 +12,162 @@ import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodePathInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeProject
-import com.yugahashimoto.andcode.core.api.OpenCodeProtocol
 import com.yugahashimoto.andcode.core.api.OpenCodeSearchMatch
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 import com.yugahashimoto.andcode.core.api.PromptRequest
-import com.yugahashimoto.andcode.core.api.ProtocolDetectingOpenCodeApi
-import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
-import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
-import com.yugahashimoto.andcode.runtime.remote.RemoteOpenCodeBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.io.File
 
+/**
+ * On-device OpenCode backend backed by [LocalOpenCodeAcpRuntime] (`opencode acp` over stdio),
+ * host-side workspace file access ([ClaudeWorkspaceFiles]), and sandboxed git via [runInWorkspace].
+ *
+ * Unlike [com.yugahashimoto.andcode.runtime.remote.RemoteOpenCodeBackend], this never opens or
+ * talks to a local HTTP server or fixed port.
+ */
+@Suppress("TooManyFunctions")
 class LocalOpenCodeBackend(
-    private val portProvider: () -> Int?,
-    private val passwordProvider: () -> String? = { null },
-    private val backendFactory: (ConnectionProfile) -> RemoteOpenCodeBackend = { profile ->
-        RemoteOpenCodeBackend(profile, ProtocolDetectingOpenCodeApi(profile))
-    },
+    private val acpRuntime: LocalOpenCodeAcpRuntime,
+    private val files: ClaudeWorkspaceFiles? =
+        ClaudeWorkspaceFiles(
+            workspaceHostDir = File(acpRuntime.runtimeDirectory, "workspace"),
+            rootfsHostDir = File(acpRuntime.runtimeDirectory, "environment/rootfs"),
+        ),
+    private val runInWorkspace: suspend (directory: String, script: String) -> String? = { _, _ -> null },
 ) : OpenCodeBackend {
-    constructor(runtimeManager: LocalRuntimeManager) : this(
-        portProvider = runtimeManager::installedPort,
-        passwordProvider = runtimeManager::localServerPassword,
-    )
-
     override val id: String = "local-android"
     override val displayName: String = "Android local"
     override val kind: BackendKind = BackendKind.LOCAL
 
-    @Volatile
-    private var cached: CachedDelegate? = null
-    private val lock = Any()
+    suspend fun stopProcess() = acpRuntime.stop()
 
-    internal fun delegate(): RemoteOpenCodeBackend {
-        val port =
-            portProvider()
-                ?: error("Android local OpenCode runtime is not installed")
-        val password = passwordProvider()
-        cached?.takeIf { it.port == port && it.password == password }?.let { return it.backend }
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = acpRuntime.storedMessages(sessionId)
 
-        synchronized(lock) {
-            cached?.takeIf { it.port == port && it.password == password }?.let { return it.backend }
-            val backend =
-                backendFactory(
-                    ConnectionProfile(
-                        id = id,
-                        name = displayName,
-                        baseUrl = "http://127.0.0.1:$port/",
-                        username = LocalServerAuth.USERNAME,
-                        password = password,
-                        allowInsecureLan = true,
-                    ),
-                )
-            cached = CachedDelegate(port, password, backend)
-            return backend
-        }
-    }
+    override suspend fun health(): OpenCodeHealth = acpRuntime.health()
 
-    /**
-     * [delegate], resolved off the caller's thread.
-     *
-     * Resolving reads the runtime metadata and the server password from disk on every call, and
-     * ChatViewModel calls in from the main thread, where a slow disk showed up as an ANR in
-     * Crashlytics. Only the resolution moves: the request itself still runs where the caller put it.
-     */
-    private suspend fun backend(): RemoteOpenCodeBackend = withContext(Dispatchers.IO) { delegate() }
+    override suspend fun listSessions(directory: String?): List<OpenCodeSession> = acpRuntime.listSessions(directory)
 
-    fun invalidate() {
-        cached = null
-    }
+    override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = acpRuntime.listSessions(directory)
 
-    /**
-     * Protocol of the current local server, or null when the runtime is not installed yet or has
-     * not been probed. Reads only the already-built delegate: capability checks run from Compose on
-     * the main thread, and building a delegate reads runtime metadata and the password from disk.
-     */
-    val protocol: OpenCodeProtocol?
-        get() = cached?.backend?.protocol
-
-    override suspend fun health(): OpenCodeHealth = backend().health()
-
-    override suspend fun listSessions(directory: String?): List<OpenCodeSession> = backend().listSessions(directory)
-
-    override suspend fun listProjectSessions(directory: String): List<OpenCodeSession> = backend().listProjectSessions(directory)
-
-    override suspend fun session(sessionId: String): OpenCodeSession = backend().session(sessionId)
+    override suspend fun session(sessionId: String): OpenCodeSession = acpRuntime.session(sessionId)
 
     override suspend fun createSession(
         title: String?,
         directory: String?,
-    ): OpenCodeSession = backend().createSession(title, directory)
+    ): OpenCodeSession = acpRuntime.createSession(title, directory)
 
-    override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = backend().listMessages(sessionId)
-
-    override suspend fun deleteMessage(
-        sessionId: String,
-        messageId: String,
-    ): Boolean = backend().deleteMessage(sessionId, messageId)
+    override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = acpRuntime.listMessages(sessionId)
 
     override suspend fun forkSession(
         sessionId: String,
         messageId: String?,
-    ): OpenCodeSession = backend().forkSession(sessionId, messageId)
+    ): OpenCodeSession = acpRuntime.forkSession(sessionId)
 
-    override suspend fun listProviders(): ProviderCatalog = backend().listProviders()
+    override suspend fun listProviders(): ProviderCatalog = acpRuntime.listProviders()
 
-    override suspend fun listAgents(): List<OpenCodeAgent> = backend().listAgents()
+    override suspend fun listAgents(): List<OpenCodeAgent> = acpRuntime.listAgents()
 
-    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = backend().providerAuthMethods()
-
-    override suspend fun authorizeProvider(
-        providerId: String,
-        methodIndex: Int,
-        inputs: Map<String, String>,
-    ): ProviderAuthAuthorization = backend().authorizeProvider(providerId, methodIndex, inputs)
+    override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = acpRuntime.providerAuthMethods()
 
     override suspend fun setProviderApiKey(
         providerId: String,
         apiKey: String,
         metadata: Map<String, String>,
-    ): Boolean = backend().setProviderApiKey(providerId, apiKey, metadata)
+    ): Boolean = acpRuntime.setProviderApiKey(providerId, apiKey)
 
-    override suspend fun removeProviderAuth(providerId: String): Boolean = backend().removeProviderAuth(providerId)
+    override suspend fun removeProviderAuth(providerId: String): Boolean = acpRuntime.removeProviderAuth(providerId)
 
-    override suspend fun completeProviderOAuth(
-        providerId: String,
-        methodIndex: Int,
-        code: String?,
-    ): Boolean = backend().completeProviderOAuth(providerId, methodIndex, code)
+    override suspend fun listProjects(directory: String?): List<OpenCodeProject> {
+        val worktree = LocalOpenCodeAcpRuntime.normalizeGuestCwd(directory)
+        return listOf(OpenCodeProject(id = worktree, worktree = worktree, name = worktree.substringAfterLast('/')))
+    }
 
-    override suspend fun listProjects(directory: String?): List<OpenCodeProject> = backend().listProjects(directory)
+    override suspend fun currentProject(directory: String?): OpenCodeProject {
+        val worktree = LocalOpenCodeAcpRuntime.normalizeGuestCwd(directory)
+        return OpenCodeProject(id = worktree, worktree = worktree, name = worktree.substringAfterLast('/'))
+    }
 
-    override suspend fun currentProject(directory: String?): OpenCodeProject = backend().currentProject(directory)
-
-    override suspend fun pathInfo(directory: String?): OpenCodePathInfo = backend().pathInfo(directory)
+    override suspend fun pathInfo(directory: String?): OpenCodePathInfo {
+        val worktree = LocalOpenCodeAcpRuntime.normalizeGuestCwd(directory)
+        return OpenCodePathInfo(
+            home = "/root",
+            state = "/root/.local/state",
+            config = "/root/.config/opencode",
+            worktree = worktree,
+            directory = worktree,
+        )
+    }
 
     override suspend fun listFiles(
         directory: String,
         path: String,
-    ): List<OpenCodeFileNode> = backend().listFiles(directory, path)
+    ): List<OpenCodeFileNode> {
+        val hostFiles = files ?: return super.listFiles(directory, path)
+        return withContext(Dispatchers.IO) { hostFiles.list(directory, path) }
+    }
 
     override suspend fun readFile(
         directory: String,
         path: String,
-    ): OpenCodeFileContent = backend().readFile(directory, path)
+    ): OpenCodeFileContent {
+        val hostFiles = files ?: return super.readFile(directory, path)
+        return withContext(Dispatchers.IO) { hostFiles.read(directory, path) }
+    }
 
-    override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = backend().fileStatus(directory)
+    override suspend fun readFileForEditing(
+        directory: String,
+        path: String,
+    ): String {
+        val hostFiles = files ?: return super.readFileForEditing(directory, path)
+        return withContext(Dispatchers.IO) { hostFiles.readForEditing(directory, path) }
+    }
+
+    override suspend fun writeFile(
+        directory: String,
+        path: String,
+        content: String,
+        expectedContent: String?,
+    ) {
+        val hostFiles = files ?: return super.writeFile(directory, path, content, expectedContent)
+        withContext(Dispatchers.IO) { hostFiles.write(directory, path, content, expectedContent) }
+    }
+
+    override suspend fun localFile(
+        directory: String,
+        path: String,
+    ): File? {
+        val hostFiles = files ?: return null
+        return withContext(Dispatchers.IO) { hostFiles.localFile(directory, path) }
+    }
+
+    override suspend fun deleteFile(
+        directory: String,
+        path: String,
+    ) {
+        val hostFiles = files ?: return super.deleteFile(directory, path)
+        withContext(Dispatchers.IO) { hostFiles.delete(directory, path) }
+    }
 
     override suspend fun searchText(
         directory: String,
         pattern: String,
-    ): List<OpenCodeSearchMatch> = backend().searchText(directory, pattern)
+    ): List<OpenCodeSearchMatch> {
+        val hostFiles = files ?: return super.searchText(directory, pattern)
+        return withContext(Dispatchers.IO) { hostFiles.search(directory, pattern) }
+    }
 
     override suspend fun findFiles(
         directory: String,
@@ -186,113 +175,139 @@ class LocalOpenCodeBackend(
         includeDirectories: Boolean?,
         type: String?,
         limit: Int?,
-    ): List<String> = backend().findFiles(directory, query, includeDirectories, type, limit)
+    ): List<String> {
+        val hostFiles = files ?: return super.findFiles(directory, query, includeDirectories, type, limit)
+        return withContext(Dispatchers.IO) { hostFiles.find(directory, query, includeDirectories, limit) }
+    }
 
-    override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo = backend().vcsInfo(directory)
+    override suspend fun vcsInfo(directory: String): OpenCodeVcsInfo =
+        withContext(Dispatchers.IO) {
+            val output =
+                runInWorkspace(directory, WorkspaceGit.INFO_SCRIPT)
+                    ?: error("$directory is not a git repository")
+            WorkspaceGit.parseInfo(output)
+        }
 
-    override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> = backend().vcsStatus(directory)
+    override suspend fun vcsStatus(directory: String): List<OpenCodeFileChange> =
+        withContext(Dispatchers.IO) {
+            val status = runInWorkspace(directory, WorkspaceGit.STATUS_SCRIPT).orEmpty()
+            val counts = WorkspaceGit.parseNumstat(runInWorkspace(directory, WorkspaceGit.NUMSTAT_SCRIPT).orEmpty())
+            WorkspaceGit.parseStatus(status, counts).map { change ->
+                if (change.status != "added" || change.added > 0) return@map change
+                val lines = change.path?.let { files?.countLines(directory, it) } ?: return@map change
+                change.copy(added = lines, additions = lines.toDouble())
+            }
+        }
+
+    override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = vcsStatus(directory)
 
     override suspend fun vcsDiff(
         directory: String,
         mode: String,
         context: Int?,
-    ): List<OpenCodeFileChange> = backend().vcsDiff(directory, mode, context)
+    ): List<OpenCodeFileChange> =
+        withContext(Dispatchers.IO) {
+            WorkspaceGit.parseDiff(runInWorkspace(directory, WorkspaceGit.diffScript(context)).orEmpty())
+        }
 
     override suspend fun sessionDiff(
         sessionId: String,
         directory: String?,
         messageId: String?,
-    ): List<OpenCodeFileChange> = backend().sessionDiff(sessionId, directory, messageId)
+    ): List<OpenCodeFileChange> {
+        val dir =
+            directory
+                ?: runCatching { acpRuntime.session(sessionId).directory }.getOrNull()
+                ?: LocalOpenCodeAcpRuntime.WORKSPACE_ROOT
+        return vcsDiff(dir, mode = "unified", context = 3)
+    }
 
     override suspend fun sessionTodo(
         sessionId: String,
         directory: String?,
-    ): List<OpenCodeTodo> = backend().sessionTodo(sessionId, directory)
+    ): List<OpenCodeTodo> = emptyList()
 
     override suspend fun sendMessage(
         sessionId: String,
         request: PromptRequest,
-    ) = backend().sendMessage(sessionId, request)
+    ) = acpRuntime.sendMessage(sessionId, request)
 
     override suspend fun summarizeSession(
         sessionId: String,
         providerId: String,
         modelId: String,
-    ): Boolean = backend().summarizeSession(sessionId, providerId, modelId)
+    ): Boolean = acpRuntime.summarizeSession(sessionId)
 
-    override suspend fun abortSession(sessionId: String): Boolean = backend().abortSession(sessionId)
+    override suspend fun abortSession(sessionId: String): Boolean = acpRuntime.abortSession(sessionId)
 
     override suspend fun renameSession(
         sessionId: String,
         title: String,
-    ): OpenCodeSession = backend().renameSession(sessionId, title)
+    ): OpenCodeSession = acpRuntime.renameSession(sessionId, title)
 
-    override suspend fun deleteSession(sessionId: String): Boolean = backend().deleteSession(sessionId)
+    override suspend fun deleteSession(sessionId: String): Boolean = acpRuntime.deleteSession(sessionId)
 
     override suspend fun respondToPermission(
         sessionId: String,
         permissionId: String,
         response: PermissionResponse,
         remember: Boolean,
-    ): Boolean = backend().respondToPermission(sessionId, permissionId, response, remember)
+    ): Boolean {
+        val effective = if (remember && response == PermissionResponse.ONCE) PermissionResponse.ALWAYS else response
+        return acpRuntime.respondToPermission(sessionId, permissionId, effective)
+    }
 
     override suspend fun answerQuestion(
         requestId: String,
         answers: List<List<String>>,
         directory: String?,
-    ): Boolean = backend().answerQuestion(requestId, answers, directory)
+    ): Boolean = acpRuntime.answerQuestion(requestId, answers)
 
     override suspend fun rejectQuestion(
         requestId: String,
         directory: String?,
-    ): Boolean = backend().rejectQuestion(requestId, directory)
+    ): Boolean = acpRuntime.rejectQuestion(requestId)
 
-    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> = backend().pendingQuestions(directory)
+    override suspend fun pendingQuestions(directory: String?): List<QuestionRequest> = acpRuntime.pendingQuestions()
 
-    override suspend fun archiveSession(sessionId: String): OpenCodeSession = backend().archiveSession(sessionId)
+    override suspend fun archiveSession(sessionId: String): OpenCodeSession = acpRuntime.archiveSession(sessionId)
 
-    override suspend fun listArchivedSessions(directory: String?): List<OpenCodeSession> = backend().listArchivedSessions(directory)
+    override suspend fun listArchivedSessions(directory: String?): List<OpenCodeSession> = acpRuntime.listArchivedSessions(directory)
 
-    override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = backend().unarchiveSession(sessionId)
+    override suspend fun unarchiveSession(sessionId: String): OpenCodeSession = acpRuntime.unarchiveSession(sessionId)
 
-    override suspend fun mcpServers(): List<McpServer> = backend().mcpServers()
+    override suspend fun mcpServers(): List<McpServer> = acpRuntime.mcpServers()
 
-    override suspend fun addMcpServer(body: JsonObject): McpServer = backend().addMcpServer(body)
+    override suspend fun addMcpServer(body: JsonObject): McpServer {
+        val spec = OpenCodeMcpBody.toSpec(body)
+        return McpServer(
+            name = spec.name,
+            status = "connected",
+            type = if (spec.url != null) "remote" else "local",
+            command = spec.command?.joinToString(" "),
+            url = spec.url,
+        )
+    }
 
-    override suspend fun connectMcpServer(name: String): Boolean = backend().connectMcpServer(name)
+    override suspend fun connectMcpServer(name: String): Boolean = acpRuntime.setMcpServerEnabled(name, enabled = true)
 
-    override suspend fun disconnectMcpServer(name: String): Boolean = backend().disconnectMcpServer(name)
+    override suspend fun disconnectMcpServer(name: String): Boolean = acpRuntime.setMcpServerEnabled(name, enabled = false)
 
-    override suspend fun removeMcpAuth(name: String): McpAuthRemoval = backend().removeMcpAuth(name)
+    override suspend fun config(): JsonElement = acpRuntime.config()
 
-    override suspend fun mcpAuth(name: String): McpAuthStart = backend().mcpAuth(name)
+    override suspend fun updateConfig(patch: JsonObject): JsonElement = acpRuntime.updateConfig(patch)
 
-    override suspend fun mcpAuthCallback(
-        name: String,
-        code: String,
-    ): McpAuthStatus = backend().mcpAuthCallback(name, code)
+    override suspend fun configProviders(): List<ConfiguredProvider> = acpRuntime.configProviders()
 
-    override suspend fun config(): JsonElement = backend().config()
+    override suspend fun commands(): List<OpenCodeCommand> = acpRuntime.commands()
 
-    override suspend fun updateConfig(patch: JsonObject): JsonElement = backend().updateConfig(patch)
-
-    override suspend fun configProviders(): List<ConfiguredProvider> = backend().configProviders()
-
-    override suspend fun commands(): List<OpenCodeCommand> = backend().commands()
-
-    override suspend fun skills(): List<OpenCodeSkill> = backend().skills()
+    override suspend fun skills(): List<OpenCodeSkill> = acpRuntime.skills()
 
     override suspend fun executeCommand(
         sessionId: String,
         command: String,
         arguments: String,
-    ) = backend().executeCommand(sessionId, command, arguments)
+    ) = acpRuntime.executeCommand(sessionId, command, arguments)
 
-    override fun events(): Flow<OpenCodeEvent> = flow { emitAll(backend().events()) }
-
-    private data class CachedDelegate(
-        val port: Int,
-        val password: String?,
-        val backend: RemoteOpenCodeBackend,
-    )
+    override fun events(): Flow<OpenCodeEvent> = acpRuntime.events()
 }
