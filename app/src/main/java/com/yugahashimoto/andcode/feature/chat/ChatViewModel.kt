@@ -2062,6 +2062,12 @@ class ChatViewModel(
         return visible.trimEnd('\n', '\r') to paths
     }
 
+    /** What a bubble drawn for a send shows: the preview text, or the text as normalized, without path notes. */
+    private fun visiblePromptText(
+        queuedPreviewText: String?,
+        normalized: String,
+    ): String = stripWorkspaceAttachmentRefs(queuedPreviewText ?: normalized).first
+
     /** The path named by [line] when it is a workspace path note, or null when it is not one. */
     private fun workspaceNotePath(line: String): String? {
         val (prefix, suffix) = workspaceNoteAffixes ?: return null
@@ -2117,7 +2123,7 @@ class ChatViewModel(
         // What the bubble shows: the sender's own words, without the path notes the agent gets.
         // A prompt drained from the queue arrives carrying its notes in [normalized], so its
         // preview text (the words as first sent) wins when there is one.
-        val displayText = stripWorkspaceAttachmentRefs(queuedPreviewText ?: normalized).first
+        val displayText = visiblePromptText(queuedPreviewText, normalized)
         val currentBackend = backend
         if (currentBackend == null) {
             _uiState.update { it.copy(error = "OpenCode connection is not configured") }

@@ -63,6 +63,14 @@ import java.io.IOException
 class ChatViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
+    // Shared by the workspace-attachment tests below, which send and then assert on the same
+    // file names and prompt words.
+    private val archiveZipFilename = "archive.zip"
+    private val specPdfFilename = "spec.pdf"
+    private val photoPngFilename = "photo.png"
+    private val pleaseReadThisPrompt = "please read this"
+    private val summarisePrompt = "summarise"
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
@@ -3014,14 +3022,14 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "archive.zip",
+                    filename = archiveZipFilename,
                     mime = "application/zip",
                     url = "",
                     workspacePath = "/workspace/proj/.andcode-attachments/archive.zip",
                 ),
             )
 
-            viewModel.sendMessage("please read this")
+            viewModel.sendMessage(pleaseReadThisPrompt)
             advanceUntilIdle()
 
             val request = backend.sentPrompts.single().second
@@ -3031,7 +3039,7 @@ class ChatViewModelTest {
                 request.text,
             )
             // The path note is for the agent: the bubble shows only what was typed.
-            assertEquals("please read this", viewModel.uiState.value.messages.single { it.isUser }.text)
+            assertEquals(pleaseReadThisPrompt, viewModel.uiState.value.messages.single { it.isUser }.text)
         }
 
     @Test
@@ -3131,7 +3139,7 @@ class ChatViewModelTest {
                                     sessionId = "s1",
                                     messageId = "u3",
                                     type = "file",
-                                    filename = "photo.png",
+                                    filename = photoPngFilename,
                                     mime = "image/png",
                                     url = "data:image/png;base64,AAAA",
                                 ),
@@ -3146,10 +3154,10 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             val messages = viewModel.uiState.value.messages
-            assertEquals(listOf("please read this", "", "look"), messages.map { it.text })
-            assertEquals(listOf("archive.zip"), messages[0].attachments.map { it.filename })
-            assertEquals(listOf("spec.pdf"), messages[1].attachments.map { it.filename })
-            assertEquals(listOf("photo.png", "archive.zip"), messages[2].attachments.map { it.filename })
+            assertEquals(listOf(pleaseReadThisPrompt, "", "look"), messages.map { it.text })
+            assertEquals(listOf(archiveZipFilename), messages[0].attachments.map { it.filename })
+            assertEquals(listOf(specPdfFilename), messages[1].attachments.map { it.filename })
+            assertEquals(listOf(photoPngFilename, archiveZipFilename), messages[2].attachments.map { it.filename })
         }
 
     @Test
@@ -3188,7 +3196,7 @@ class ChatViewModelTest {
             viewModel.selectConfiguration("p", "m", null)
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "spec.pdf",
+                    filename = specPdfFilename,
                     mime = "application/pdf",
                     url = "data:application/pdf;base64,AAAA",
                     workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
@@ -3203,7 +3211,7 @@ class ChatViewModelTest {
                 ),
             )
 
-            viewModel.sendMessage("summarise")
+            viewModel.sendMessage(summarisePrompt)
             advanceUntilIdle()
 
             val request = backend.sentPrompts.single().second
@@ -3248,13 +3256,13 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment(
                 PromptAttachment(
-                    filename = "spec.pdf",
+                    filename = specPdfFilename,
                     mime = "application/pdf",
                     url = "data:application/pdf;base64,AAAA",
                     workspacePath = "/workspace/proj/.andcode-attachments/spec.pdf",
                 ),
             )
-            viewModel.sendMessage("summarise")
+            viewModel.sendMessage(summarisePrompt)
             advanceUntilIdle()
             viewModel.selectConfiguration("p", "no-pdf", null)
 
@@ -3267,7 +3275,7 @@ class ChatViewModelTest {
             assertEquals("summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]", request.text)
             // Drained from the queue, the bubble still shows only the sender's words.
             val userTexts = viewModel.uiState.value.messages.filter { it.isUser }.map { it.text }
-            assertTrue("summarise" in userTexts)
+            assertTrue(summarisePrompt in userTexts)
             assertTrue(userTexts.none { "[file:" in it })
         }
 
