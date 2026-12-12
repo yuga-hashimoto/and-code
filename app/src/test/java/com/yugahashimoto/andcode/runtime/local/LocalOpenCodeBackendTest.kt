@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -32,7 +33,11 @@ import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class LocalOpenCodeBackendTest {
     @get:Rule
@@ -176,10 +181,269 @@ class LocalOpenCodeBackendTest {
             assertFalse(backend.health().version.isNullOrBlank())
         }
 
+    @Test
+    fun `forkSession directory mismatch retry updates returned directory and sessionDirectories`() =
+        runBlocking {
+            val forkCwds = CopyOnWriteArrayList<Pair<String, String>>()
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        "session/fork" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            val cwd = params?.get("cwd")?.jsonPrimitive?.content.orEmpty()
+                            forkCwds += sid to cwd
+                            if (sid == "ses_orig" && cwd != "/workspace/real-repo") {
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        if (id != null) put("id", id)
+                                        putJsonObject("error") {
+                                            put("code", -32000)
+                                            put("message", "Directory mismatch")
+                                            putJsonObject("data") {
+                                                put("directory", "/workspace/real-repo")
+                                            }
+                                        }
+                                    },
+                                )
+                            } else {
+                                val nextId = if (sid == "ses_orig") "ses_forked" else "ses_forked_2"
+                                send(rpcResult(id, buildJsonObject { put("sessionId", nextId) }))
+                            }
+                        }
+                    }
+                }
+
+            val forked = backend.forkSession("ses_orig")
+            assertEquals("ses_forked", forked.id)
+            assertEquals("/workspace/real-repo", forked.directory)
+
+            val secondFork = backend.forkSession("ses_forked")
+            assertEquals("ses_forked_2", secondFork.id)
+            assertEquals("/workspace/real-repo", secondFork.directory)
+            assertEquals("ses_forked" to "/workspace/real-repo", forkCwds.last())
+        }
+
+    @Test
+    fun `abortSession and cancelled stopReason emit MessageAbortedError and clear needsForeground`() =
+        runBlocking {
+            val pendingPromptId = AtomicReference<JsonPrimitive?>(null)
+            val promptStarted = CountDownLatch(1)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_abort") }))
+                        "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            promptStarted.countDown()
+                        }
+                        "session/cancel" -> {
+                            pendingPromptId.getAndSet(null)?.let { promptId ->
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            }
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Abort Test", directory = "/workspace/app")
+
+            val abortedDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first {
+                            it is OpenCodeEvent.SessionError &&
+                                it.sessionId == "ses_abort" &&
+                                it.name == "MessageAbortedError"
+                        } as OpenCodeEvent.SessionError
+                    }
+                }
+            val idleDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_abort" }
+                    }
+                }
+
+            backend.sendMessage("ses_abort", PromptRequest(text = "long task"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.needsForeground.value)
+
+            assertTrue(backend.abortSession("ses_abort"))
+
+            val aborted = abortedDeferred.await()
+            assertEquals("MessageAbortedError", aborted.name)
+            idleDeferred.await()
+
+            withTimeout(5_000) {
+                while (runtime.needsForeground.value) {
+                    delay(10)
+                }
+            }
+            assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `elicitation round trip answers and rejects questions over ACP`() =
+        runBlocking {
+            val recordedResponses = CopyOnWriteArrayList<JsonObject>()
+            val pendingPromptId = AtomicReference<JsonPrimitive?>(null)
+            val sendRef = AtomicReference<((JsonObject) -> Unit)?>(null)
+            val remaining = AtomicInteger(2)
+            val backend =
+                createBackend(
+                    onClientResponse = { frame ->
+                        recordedResponses += frame
+                        if (remaining.decrementAndGet() == 0) {
+                            val promptId = pendingPromptId.getAndSet(null)
+                            if (promptId != null) {
+                                sendRef.get()?.invoke(rpcResult(promptId, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    },
+                ) { method, id, _, send ->
+                    sendRef.set(send)
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_elicit") }))
+                        "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            send(elicitationRequest("elicit-1", "ses_elicit", "target", "Target"))
+                            send(elicitationRequest("elicit-2", "ses_elicit", "confirm", "Confirm"))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Elicit", directory = "/workspace/app")
+            val idleDeferred =
+                async {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_elicit" }
+                    }
+                }
+
+            backend.sendMessage("ses_elicit", PromptRequest(text = "ask me"))
+
+            val pending =
+                withTimeout(5_000) {
+                    while (backend.pendingQuestions(directory = null).size < 2) {
+                        delay(10)
+                    }
+                    backend.pendingQuestions(directory = null)
+                }
+            val firstQuestion = pending.first { it.questions.firstOrNull()?.question == "Target" }
+            val secondQuestion = pending.first { it.questions.firstOrNull()?.question == "Confirm" }
+
+            assertTrue(backend.answerQuestion(firstQuestion.id, listOf(listOf("staging")), directory = null))
+            assertTrue(backend.rejectQuestion(secondQuestion.id, directory = null))
+            idleDeferred.await()
+
+            val acceptResp = recordedResponses.first { it["id"]?.jsonPrimitive?.content == "elicit-1" }
+            val acceptResult = acceptResp["result"]?.jsonObject
+            assertEquals("accept", acceptResult?.get("action")?.jsonPrimitive?.content)
+            assertEquals("staging", acceptResult?.get("content")?.jsonObject?.get("target")?.jsonPrimitive?.content)
+
+            val rejectResp = recordedResponses.first { it["id"]?.jsonPrimitive?.content == "elicit-2" }
+            val rejectAction = rejectResp["result"]?.jsonObject?.get("action")?.jsonPrimitive?.content
+            assertTrue(rejectAction == "decline" || rejectAction == "cancel")
+        }
+
+    @Test
+    fun `process stdout EOF triggers handleProcessEnded cleanly and respawns lazily on next call`() =
+        runBlocking {
+            val spawnCount = AtomicInteger(0)
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    onSpawn = { closeStdout ->
+                        spawnCount.incrementAndGet()
+                        closeStdoutRef.set(closeStdout)
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_spawn_${spawnCount.get()}", "/workspace/app", "Live"))
+                                        }
+                                    },
+                                ),
+                            )
+                    }
+                }
+
+            val firstList = backend.listSessions()
+            assertEquals(listOf("ses_spawn_1"), firstList.map { it.id })
+            assertEquals(1, spawnCount.get())
+
+            // Simulate sudden stdout EOF without explicit stop().
+            closeStdoutRef.get()?.invoke()
+
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+
+            // Next call lazily spawns a fresh ACP process.
+            val secondList = backend.listSessions()
+            assertEquals(listOf("ses_spawn_2"), secondList.map { it.id })
+            assertEquals(2, spawnCount.get())
+            assertEquals(1, runtime.metrics()?.restartCount)
+        }
+
+    @Test
+    fun `parseModelsVerboseOutput parses JSON metadata blocks cleanly`() {
+        val sample =
+            """
+            anthropic/claude-sonnet-4-5
+            {
+              "id": "claude-sonnet-4-5",
+              "providerID": "anthropic",
+              "name": "Claude Sonnet 4.5",
+              "status": "active",
+              "limit": {
+                "context": 200000,
+                "output": 16384
+              },
+              "variants": {
+                "high": {
+                  "thinking": true
+                }
+              }
+            }
+            openai/gpt-5
+            """.trimIndent()
+
+        val parsed = LocalOpenCodeAcpRuntime.parseModelsVerboseOutput(sample)
+        val claude = parsed["anthropic"]?.get("claude-sonnet-4-5")
+        assertEquals("Claude Sonnet 4.5", claude?.name)
+        assertEquals("active", claude?.status)
+        assertEquals(200_000L, claude?.limit?.context)
+        assertEquals(16_384L, claude?.limit?.output)
+        assertTrue(claude?.variants?.containsKey("high") == true)
+
+        val gpt = parsed["openai"]?.get("gpt-5")
+        assertEquals("gpt-5", gpt?.id)
+        assertEquals("openai", gpt?.providerId)
+    }
+
     private fun createBackend(
         onClientResponse: (JsonObject) -> Unit = {},
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
-    ): LocalOpenCodeBackend {
+    ): LocalOpenCodeBackend = createBackendWithRuntime(onClientResponse = onClientResponse, handler = handler).first
+
+    private fun createBackendWithRuntime(
+        onClientResponse: (JsonObject) -> Unit = {},
+        onSpawn: ((closeStdout: () -> Unit) -> Unit)? = null,
+        handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
+    ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
         val runtimeDir = temporaryFolder.newFolder()
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
         val installed =
@@ -213,6 +477,10 @@ class LocalOpenCodeBackendTest {
                     val serverToClientOut = PipedOutputStream(serverToClientIn)
                     val alive = AtomicBoolean(true)
                     val writeLock = Any()
+                    onSpawn?.invoke {
+                        alive.set(false)
+                        runCatching { serverToClientOut.close() }
+                    }
 
                     fun send(obj: JsonObject) {
                         val line = (Json.encodeToString(JsonObject.serializer(), obj) + "\n").toByteArray()
@@ -266,7 +534,7 @@ class LocalOpenCodeBackendTest {
                 },
             ).also(runtimes::add)
 
-        return LocalOpenCodeBackend(acpRuntime = acpRuntime)
+        return LocalOpenCodeBackend(acpRuntime = acpRuntime) to acpRuntime
     }
 
     private fun rpcResult(
@@ -277,6 +545,32 @@ class LocalOpenCodeBackendTest {
             put("jsonrpc", "2.0")
             if (id != null) put("id", id)
             put("result", result)
+        }
+
+    private fun elicitationRequest(
+        id: String,
+        sessionId: String,
+        fieldKey: String,
+        title: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", id)
+            put("method", "elicitation/create")
+            putJsonObject("params") {
+                put("sessionId", sessionId)
+                put("mode", "form")
+                put("message", title)
+                putJsonObject("requestedSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject(fieldKey) {
+                            put("type", "string")
+                            put("title", title)
+                        }
+                    }
+                }
+            }
         }
 
     private fun sessionObj(

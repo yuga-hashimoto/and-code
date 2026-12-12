@@ -252,7 +252,10 @@ class LocalOpenCodeBackend(
         permissionId: String,
         response: PermissionResponse,
         remember: Boolean,
-    ): Boolean = acpRuntime.respondToPermission(sessionId, permissionId, response)
+    ): Boolean {
+        val effective = if (remember && response == PermissionResponse.ONCE) PermissionResponse.ALWAYS else response
+        return acpRuntime.respondToPermission(sessionId, permissionId, effective)
+    }
 
     override suspend fun answerQuestion(
         requestId: String,

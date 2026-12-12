@@ -33,6 +33,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,8 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.coroutineContext
 
 /**
  * Drives the on-device OpenCode CLI over ACP (`opencode acp` stdio JSON-RPC 2.0) without a
@@ -109,6 +112,7 @@ class LocalOpenCodeAcpRuntime(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val processLock = Mutex()
+    private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
     private val archivedSessionStore = ArchivedSessionIdsStore(File(runtimeDirectory, "opencode-archived-sessions.json"))
@@ -198,8 +202,12 @@ class LocalOpenCodeAcpRuntime(
     }
 
     private fun stopLocked() {
-        val current = activeProcess ?: return
-        activeProcess = null
+        val current =
+            synchronized(processStateLock) {
+                val existing = activeProcess ?: return
+                activeProcess = null
+                existing
+            }
         attachedSessions.clear()
         val runningSessionIds = activeTurns.keys.toList()
         runningSessionIds.forEach { sessionId ->
@@ -232,6 +240,7 @@ class LocalOpenCodeAcpRuntime(
             require(installed.openCode?.isFile == true) { "Local OpenCode binary is missing" }
             applyOpenCodeSystemPrompt(installed.rootfs, systemPrompt())
             val handle = processStarter(installed)
+            val activeRef = AtomicReference<ActiveAcpProcess?>(null)
             val client =
                 AcpStdioClient(
                     output = handle.stdin,
@@ -240,12 +249,16 @@ class LocalOpenCodeAcpRuntime(
                     onSessionUpdate = ::handleSessionUpdate,
                     onPermissionRequest = ::handlePermissionRequest,
                     onElicitationRequest = ::handleElicitationRequest,
-                    onReaderFailure = { error -> handleProcessEnded(error) },
+                    onReaderFailure = { error -> activeRef.get()?.let { handleProcessEnded(it, error) } },
                 )
             val readerJob = client.startReader(scope, handle.stdout)
             val created = ActiveAcpProcess(handle, client, readerJob)
-            activeProcess = created
+            activeRef.set(created)
+            synchronized(processStateLock) {
+                activeProcess = created
+            }
             startedAtMillis = nowMillis()
+            readerJob.invokeOnCompletion { cause -> handleProcessEnded(created, cause) }
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
@@ -258,13 +271,18 @@ class LocalOpenCodeAcpRuntime(
         }
     }
 
-    private fun handleProcessEnded(cause: Throwable) {
-        val ended = activeProcess ?: return
-        if (ended.handle.isAlive && !ended.client.isClosed) return
-        activeProcess = null
+    private fun handleProcessEnded(
+        ended: ActiveAcpProcess,
+        cause: Throwable? = null,
+    ) {
+        synchronized(processStateLock) {
+            if (activeProcess !== ended) return
+            activeProcess = null
+        }
         attachedSessions.clear()
         lastExitAtMillis = nowMillis()
         restartCount++
+        runCatching { if (cause != null) ended.client.close(cause) else ended.client.close() }
         val inFlight = activeTurns.keys.toList()
         inFlight.forEach { sessionId ->
             activeTurns.remove(sessionId)?.cancel()
@@ -272,7 +290,7 @@ class LocalOpenCodeAcpRuntime(
             events.tryEmit(
                 OpenCodeEvent.SessionError(
                     sessionId = sessionId,
-                    message = cause.message ?: "Local OpenCode ACP process exited",
+                    message = cause?.message ?: "Local OpenCode ACP process exited",
                 ),
             )
         }
@@ -379,6 +397,7 @@ class LocalOpenCodeAcpRuntime(
         withContext(Dispatchers.IO) {
             val client = ensureClient()
             val cwd = resolveSessionCwd(sessionId)
+            var resolvedCwd = cwd
             val result =
                 try {
                     client.forkSession(sessionId = sessionId, cwd = cwd)
@@ -386,6 +405,7 @@ class LocalOpenCodeAcpRuntime(
                     val corrected = extractDirectoryFromRpcError(error)
                     if (corrected != null && corrected != cwd) {
                         sessionDirectories[sessionId] = corrected
+                        resolvedCwd = corrected
                         client.forkSession(sessionId = sessionId, cwd = corrected)
                     } else {
                         throw error
@@ -394,12 +414,12 @@ class LocalOpenCodeAcpRuntime(
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
             }
-            sessionDirectories[result.sessionId] = cwd
+            sessionDirectories[result.sessionId] = resolvedCwd
             attachedSessions.add(result.sessionId)
             val now = nowMillis()
             OpenCodeSession(
                 id = result.sessionId,
-                directory = cwd,
+                directory = resolvedCwd,
                 title = sessionTitles[sessionId].orEmpty(),
                 time = OpenCodeTime(created = now, updated = now),
             )
@@ -490,26 +510,29 @@ class LocalOpenCodeAcpRuntime(
     suspend fun sendMessage(
         sessionId: String,
         request: PromptRequest,
-    ) = withContext(Dispatchers.IO) {
-        val client = ensureClient()
-        ensureSessionAttached(sessionId)
+    ): Unit =
+        withContext(Dispatchers.IO) {
+            val client = ensureClient()
+            ensureSessionAttached(sessionId)
 
-        applySessionConfigForPrompt(client, sessionId, request)
-        recordUserPromptMessage(sessionId, request)
+            applySessionConfigForPrompt(client, sessionId, request)
+            recordUserPromptMessage(sessionId, request)
 
-        val blocks = buildPromptBlocks(request)
-        val beginEvents = translator.beginTurn(sessionId)
-        val assistantMsgId =
-            beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
-        liveAssistantMessages[sessionId] =
-            LiveAssistantMessage(messageId = assistantMsgId, sessionId = sessionId, createdAt = nowMillis())
-        beginEvents.forEach { events.tryEmit(it) }
-        events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "busy"))
+            val blocks = buildPromptBlocks(request)
+            val beginEvents = translator.beginTurn(sessionId)
+            val assistantMsgId =
+                beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
+            liveAssistantMessages[sessionId] =
+                LiveAssistantMessage(messageId = assistantMsgId, sessionId = sessionId, createdAt = nowMillis())
+            beginEvents.forEach { events.tryEmit(it) }
+            events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = "busy"))
 
-        val job = scope.launch { executePromptTurn(client, sessionId, blocks) }
-        activeTurns[sessionId] = job
-        refreshForegroundNeed()
-    }
+            val job = scope.launch(start = CoroutineStart.LAZY) { executePromptTurn(client, sessionId, blocks) }
+            activeTurns[sessionId] = job
+            refreshForegroundNeed()
+            job.start()
+            Unit
+        }
 
     private fun recordUserPromptMessage(
         sessionId: String,
@@ -593,7 +616,7 @@ class LocalOpenCodeAcpRuntime(
         } catch (error: Throwable) {
             handlePromptTurnError(sessionId, error)
         } finally {
-            activeTurns.remove(sessionId)
+            activeTurns.remove(sessionId, coroutineContext[Job])
             refreshForegroundNeed()
         }
     }
@@ -1531,6 +1554,7 @@ class LocalOpenCodeAcpRuntime(
 /** Wraps a real JVM [Process] launched for `opencode acp` into [LocalOpenCodeAcpRuntime.AcpProcessHandle]. */
 class JvmAcpProcessHandle(
     private val process: Process,
+    private val terminator: ((Process) -> Unit)? = null,
     private val onDestroy: () -> Unit = {},
 ) : LocalOpenCodeAcpRuntime.AcpProcessHandle {
     override val stdin: OutputStream get() = process.outputStream
@@ -1539,17 +1563,21 @@ class JvmAcpProcessHandle(
     override val isAlive: Boolean get() = process.isAlive
 
     override fun destroy() {
-        runCatching { process.outputStream.close() }
-        if (process.isAlive) {
-            process.waitFor(500, TimeUnit.MILLISECONDS)
-        }
-        if (process.isAlive) {
-            process.destroy()
-            process.waitFor(750, TimeUnit.MILLISECONDS)
-        }
-        if (process.isAlive) {
-            process.destroyForcibly()
-            process.waitFor(1, TimeUnit.SECONDS)
+        if (terminator != null) {
+            terminator(process)
+        } else {
+            runCatching { process.outputStream.close() }
+            if (process.isAlive) {
+                process.waitFor(500, TimeUnit.MILLISECONDS)
+            }
+            if (process.isAlive) {
+                process.destroy()
+                process.waitFor(750, TimeUnit.MILLISECONDS)
+            }
+            if (process.isAlive) {
+                process.destroyForcibly()
+                process.waitFor(1, TimeUnit.SECONDS)
+            }
         }
         onDestroy()
     }

@@ -114,6 +114,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -502,7 +503,7 @@ class AndCodeApplication : Application() {
                 acpRuntime = localOpenCodeAcpRuntime,
                 files = localOpenCodeFiles,
                 runInWorkspace = { directory, script ->
-                    val quotedDir = "'" + directory.replace("'", "'\''") + "'"
+                    val quotedDir = "'" + directory.replace("'", "'\\''") + "'"
                     val res =
                         commandRunner.runShell(
                             commandText = "cd $quotedDir && $script",
@@ -574,14 +575,16 @@ class AndCodeApplication : Application() {
         // it instead blocks the idle auto-stop directly, in LocalRuntimeService.checkIdleStop.
         adbConnectionManager.startAutoReconnect(applicationScope)
         applicationScope.launch {
-            localOpenCodeAcpRuntime.needsForeground.collectLatest { needed ->
-                if (needed) {
-                    localRuntimeController.startKeepAlive()
-                } else {
-                    delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
-                    localRuntimeController.stopKeepAlive()
+            localOpenCodeAcpRuntime.needsForeground
+                .dropWhile { !it }
+                .collectLatest { needed ->
+                    if (needed) {
+                        localRuntimeController.startKeepAlive()
+                    } else {
+                        delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
+                        localRuntimeController.stopKeepAlive()
+                    }
                 }
-            }
         }
         runtimeRegistry =
             RuntimeRegistry(

@@ -44,6 +44,7 @@ class LocalRuntimeProcessLauncher(
             if (current.isAlive) terminate(current)
             process = null
         }
+        stopOrphanedOpenCodeMcpProcesses()
         beforeStart(runtime)
         val rootfs = runtime.rootfs
         val suite = runtime.commandSuite
@@ -82,14 +83,18 @@ class LocalRuntimeProcessLauncher(
         process = started
         startedAtMillis = nowMillis()
         startExitMonitor(started)
-        return JvmAcpProcessHandle(started) {
-            synchronized(this) {
-                if (process === started) {
-                    process = null
-                    startedAtMillis = null
+        return JvmAcpProcessHandle(
+            process = started,
+            terminator = ::terminate,
+            onDestroy = {
+                synchronized(this) {
+                    if (process === started) {
+                        process = null
+                        startedAtMillis = null
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 
     @Synchronized
