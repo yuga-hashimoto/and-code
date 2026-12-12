@@ -52,7 +52,7 @@ data class AppPreferences(
     val autoExpandReasoning: Boolean = false,
     /** Codex fast mode: null follows each model's default, otherwise the user's explicit choice. */
     val codexFastMode: Boolean? = null,
-    val sendBehavior: String = "interrupt",
+    val sendBehavior: String = "auto",
     val enterToSend: Boolean = false,
     val sidebarGrouping: String = "project",
     val workspaceTitleSource: String = "title",

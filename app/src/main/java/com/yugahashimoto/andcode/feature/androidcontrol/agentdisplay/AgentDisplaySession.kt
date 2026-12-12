@@ -102,11 +102,11 @@ class AgentDisplaySession(
         }
 
     private suspend fun handle(inputs: Inputs) {
-        val port = (inputs.adb as? AdbConnectionState.Connected)?.port
+        val target = (inputs.adb as? AdbConnectionState.Connected)?.target
         when {
-            !inputs.wanted || sdkInt < MIN_SDK -> turnOff(port)
-            port == null -> loseIfRunning(REASON_ADB_DISCONNECTED)
-            else -> keepRunning("127.0.0.1:$port")
+            !inputs.wanted || sdkInt < MIN_SDK -> turnOff(target)
+            target == null -> loseIfRunning(REASON_ADB_DISCONNECTED)
+            else -> keepRunning(target)
         }
     }
 
@@ -127,9 +127,8 @@ class AgentDisplaySession(
         }
     }
 
-    private suspend fun turnOff(port: Int?) {
-        if (helperMayBeRunning && port != null) {
-            val target = "127.0.0.1:$port"
+    private suspend fun turnOff(target: String?) {
+        if (helperMayBeRunning && target != null) {
             // A failure here is fine: the helper's watchdog ends the display within 30 seconds.
             val staged = stagedHelper ?: runCatching { stageHelper() }.getOrNull()
             if (staged != null) exec(target, AgentDisplayCommands.stop(target, staged.sha256), SHORT_TIMEOUT_SECONDS)

@@ -210,15 +210,21 @@ class LocalRuntimeManagementViewModelTest {
         runTest(dispatcher) {
             val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             var discoveryCalls = 0
+            var checks = 0
             val viewModel =
                 viewModel(
                     runtimeState = runtimeState,
                     adbStartDiscovery = { discoveryCalls++ },
+                    adbRefreshConnection = { checks++ },
                 )
             advanceUntilIdle()
 
             // A paired device should be found without opening the pair dialog first (#606).
             assertEquals(1, discoveryCalls)
+            assertEquals(1, checks)
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertEquals(2, checks)
 
             viewModel.showAdbPairDialog()
 
@@ -332,6 +338,7 @@ class LocalRuntimeManagementViewModelTest {
         adbPairAction: (suspend (Int, String) -> Result<Unit>)? = null,
         adbConnectAction: (suspend (Int) -> Result<Unit>)? = null,
         adbDisconnectAction: (suspend () -> Result<Unit>)? = null,
+        adbRefreshConnection: (suspend () -> Unit)? = null,
         adbStartDiscovery: (() -> Unit)? = null,
     ) = LocalRuntimeManagementViewModel(
         runtimeState = runtimeState,
@@ -348,6 +355,7 @@ class LocalRuntimeManagementViewModelTest {
         adbPairAction = adbPairAction,
         adbConnectAction = adbConnectAction,
         adbDisconnectAction = adbDisconnectAction,
+        adbRefreshConnection = adbRefreshConnection,
         adbStartDiscovery = adbStartDiscovery,
     )
 

@@ -708,6 +708,9 @@
     <string name="tool_call_overview">نظرة عامة</string>
     <string name="tool_call_detailed">مفصل</string>
     <string name="auto_expand_reasoning_row">توسيع الاستدلال تلقائيًا</string>
+    <string name="send_behavior_auto">تلقائي (التوجيه عند توفره)</string>
+    <string name="send_behavior_steer">توجيه</string>
+    <string name="steer_unconfirmed">لم يتم تأكيد التسليم · %1$s</string>
     <string name="send_behavior_row">سلوك الإرسال</string>
     <string name="send_behavior_interrupt">مقاطعة</string>
     <string name="send_behavior_queue">قائمة انتظار</string>

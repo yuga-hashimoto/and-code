@@ -50,6 +50,7 @@ class LocalRuntimeManagementViewModel(
     private val adbPairAction: (suspend (Int, String) -> Result<Unit>)? = null,
     private val adbConnectAction: (suspend (Int) -> Result<Unit>)? = null,
     private val adbDisconnectAction: (suspend () -> Result<Unit>)? = null,
+    private val adbRefreshConnection: (suspend () -> Unit)? = null,
     private val adbStartDiscovery: (() -> Unit)? = null,
 ) : ViewModel() {
     init {
@@ -123,6 +124,7 @@ class LocalRuntimeManagementViewModel(
     }
 
     fun refresh() {
+        adbRefreshConnection?.let { check -> viewModelScope.launch { check() } }
         mutableState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             runCatching { diagnosticsProvider() }

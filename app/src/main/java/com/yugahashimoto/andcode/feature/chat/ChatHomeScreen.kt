@@ -82,7 +82,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +92,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -264,12 +264,9 @@ fun ChatHomeScreen(
     /** False for a runtime that never raises permission prompts, so Run settings leaves out auto-accept. */
     supportsPermissions: Boolean = true,
     onToggleAutoAccept: (Boolean) -> Unit = {},
-    sendBehavior: String = "interrupt",
-    /**
-     * True for a runtime that always queues a send behind a running turn instead of interrupting it
-     * (Antigravity), so the composer offers send-while-running the same way the "queue" setting
-     * does rather than hiding the send action behind the stop button.
-     */
+    supportsSteering: Boolean = false,
+    onSendWithBehavior: ((String, SendBehavior) -> Unit)? = null,
+    onResolveSteer: (String, Boolean) -> Unit = { _, _ -> },
     forcesQueue: Boolean = false,
     enterToSend: Boolean = false,
     /** Whether reasoning/thinking cards should start expanded when the activity sheet opens. */
@@ -840,10 +837,14 @@ fun ChatHomeScreen(
                         showSlashCommands = it.text.startsWith("/")
                     },
                     isRunning = state.isRunning,
-                    onSend = {
+                    onSend = { mode ->
                         if (input.isNotBlank() || state.attachments.isNotEmpty()) {
                             haptics.perform(HapticEvent.CONFIRM)
-                            onSendMessage(input)
+                            if (mode == null || onSendWithBehavior == null) {
+                                onSendMessage(input)
+                            } else {
+                                onSendWithBehavior(input, mode)
+                            }
                             inputValue = TextFieldValue("")
                             showSlashCommands = false
                         }
@@ -894,7 +895,9 @@ fun ChatHomeScreen(
                     selectedSystemPromptId = selectedSystemPromptId,
                     onSelectSystemPrompt = onSelectSystemPrompt,
                     onToggleAutoAccept = onToggleAutoAccept,
-                    sendBehavior = sendBehavior,
+                    supportsSteering = supportsSteering,
+                    unconfirmedSteer = state.unconfirmedSteer,
+                    onResolveSteer = onResolveSteer,
                     forcesQueue = forcesQueue,
                     enterToSend = enterToSend,
                     contextTokensUsed = state.contextTokensUsed,
@@ -1855,7 +1858,7 @@ private fun ChatComposer(
     inputValue: TextFieldValue,
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
-    onSend: () -> Unit,
+    onSend: (SendBehavior?) -> Unit,
     queuedMessages: List<QueuedMessageUi> = emptyList(),
     onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
@@ -1889,7 +1892,9 @@ private fun ChatComposer(
     systemPromptPresets: List<SystemPromptPreset>,
     selectedSystemPromptId: String?,
     onSelectSystemPrompt: (String?) -> Unit,
-    sendBehavior: String,
+    supportsSteering: Boolean,
+    unconfirmedSteer: ChatMessage?,
+    onResolveSteer: (String, Boolean) -> Unit,
     forcesQueue: Boolean,
     enterToSend: Boolean,
     contextTokensUsed: Long,
@@ -2032,6 +2037,25 @@ private fun ChatComposer(
             }
         }
 
+        unconfirmedSteer?.let { message ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(
+                        R.string.steer_unconfirmed,
+                        message.text.ifBlank { message.attachments.firstOrNull()?.filename.orEmpty() },
+                    ),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = { onResolveSteer(message.id, false) }) { Text(stringResource(R.string.cancel)) }
+                TextButton(
+                    enabled = input.isEmpty() && attachments.isEmpty(),
+                    onClick = { onResolveSteer(message.id, true) },
+                ) { Text(stringResource(R.string.edit_description)) }
+            }
+        }
+
         if (queuedMessages.isNotEmpty()) {
             QueuedMessagesBar(
                 queuedMessages = queuedMessages,
@@ -2107,7 +2131,7 @@ private fun ChatComposer(
                                 KeyboardActions(
                                     onSend = {
                                         if (enterToSend) {
-                                            onSend()
+                                            onSend(null)
                                         }
                                     },
                                 ),
@@ -2225,40 +2249,14 @@ private fun ChatComposer(
                             )
                         }
                     }
-                    if (isRunning) {
-                        // A queueing runtime (the "queue" setting, or Antigravity which always
-                        // queues) keeps the send action available mid-turn: the prompt waits behind
-                        // the running turn instead of interrupting it, and rejecting it here left
-                        // the user with no way to add to a long-running turn at all.
-                        if (sendBehavior == "queue" || forcesQueue) {
-                            FilledIconButton(
-                                onClick = onSend,
-                                enabled = input.isNotBlank() || attachments.isNotEmpty(),
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = stringResource(R.string.send_description),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        FilledIconButton(onClick = onAbort, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.stop_run))
-                        }
-                    } else {
-                        FilledIconButton(
-                            onClick = onSend,
-                            enabled = input.isNotBlank() || attachments.isNotEmpty(),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.send_description),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
+                    ComposerAction(
+                        isRunning = isRunning,
+                        hasContent = input.isNotBlank() || attachments.isNotEmpty(),
+                        supportsSteering = supportsSteering,
+                        forcesQueue = forcesQueue,
+                        onSend = onSend,
+                        onAbort = onAbort,
+                    )
                 }
             }
         }

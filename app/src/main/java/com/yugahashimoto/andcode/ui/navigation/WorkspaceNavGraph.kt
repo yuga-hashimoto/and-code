@@ -112,6 +112,7 @@ fun NavGraphBuilder.workspaceNavGraph(
                             adbPairAction = app.adbConnectionManager::pair,
                             adbConnectAction = app.adbConnectionManager::connect,
                             adbDisconnectAction = app.adbConnectionManager::disconnect,
+                            adbRefreshConnection = app.adbConnectionManager::refreshExistingConnection,
                             adbStartDiscovery = app.adbConnectionManager::startDiscovery,
                         )
                     },

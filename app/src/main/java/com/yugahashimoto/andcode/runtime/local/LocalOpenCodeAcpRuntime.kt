@@ -632,7 +632,7 @@ class LocalOpenCodeAcpRuntime(
         userParts.forEach { events.tryEmit(OpenCodeEvent.MessagePartUpdated(it)) }
     }
 
-    @Suppress("TooGenericExceptionCaught", "InstanceOfCheckForException")
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun executePromptTurn(
         client: AcpStdioClient,
         sessionId: String,
@@ -668,22 +668,31 @@ class LocalOpenCodeAcpRuntime(
                 events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
             }
         } catch (error: Exception) {
-            if (error is CancellationException) {
-                val ownsTurn = activeTurns[sessionId]?.turnId == turnId
-                settleInterruptedTurn(sessionId, liveMessage, clearTranslator = ownsTurn)
-                if (ownsTurn) {
-                    events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                    events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
-                }
-                throw error
-            }
-            handlePromptTurnError(sessionId, turnId, liveMessage, error)
+            handlePromptTurnException(sessionId, turnId, liveMessage, error)
         } finally {
             activeTurns[sessionId]
                 ?.takeIf { it.turnId == turnId && it.job === coroutineContext[Job] }
                 ?.let { activeTurns.remove(sessionId, it) }
             refreshForegroundNeed()
         }
+    }
+
+    private fun handlePromptTurnException(
+        sessionId: String,
+        turnId: String,
+        liveMessage: LiveAssistantMessage,
+        error: Exception,
+    ) {
+        if (error is CancellationException) {
+            val ownsTurn = activeTurns[sessionId]?.turnId == turnId
+            settleInterruptedTurn(sessionId, liveMessage, clearTranslator = ownsTurn)
+            if (ownsTurn) {
+                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+            }
+            throw error
+        }
+        handlePromptTurnError(sessionId, turnId, liveMessage, error)
     }
 
     private fun handlePromptTurnError(
