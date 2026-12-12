@@ -318,6 +318,7 @@ data class PendingQuestionUi(
 
 internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
+private const val STEER_TIMEOUT_MS = 30_000L
 private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 
 /**
@@ -2074,7 +2075,9 @@ class ChatViewModel(
         clearDraft(sessionId)
         viewModelScope.launch {
             try {
-                steerLock.withLock { deliver() }
+                steerLock.withLock {
+                    checkNotNull(withTimeoutOrNull(STEER_TIMEOUT_MS) { deliver() })
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -2191,8 +2194,8 @@ class ChatViewModel(
                 imagePreviews = _uiState.value.imagePreviews,
             )
 
-        val activeId = _uiState.value.sessionId
-        if (_uiState.value.isRunning && behavior == SendBehavior.STEER && activeId != null && !fromQueue) {
+        val activeId = _uiState.value.sessionId?.takeIf { _uiState.value.isRunning }
+        if (behavior == SendBehavior.STEER && activeId != null && !fromQueue) {
             val state = _uiState.value
             val request =
                 PromptRequest(
