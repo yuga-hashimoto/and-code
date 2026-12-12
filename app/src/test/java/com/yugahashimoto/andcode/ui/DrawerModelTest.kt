@@ -303,6 +303,16 @@ class DrawerModelTest {
         )
     }
 
+    /** #666: chats past the first 25 are counted and listed once the cap is raised. */
+    @Test
+    fun `older chats beyond the browse cap are counted and shown when the cap grows`() {
+        val sessions = (1..30).map { session(id = "chat-$it", title = "chat-$it", directory = null) }
+
+        assertEquals(5, olderChatCount(sessions))
+        assertEquals(0, olderChatCount(sessions, maxUnpinned = 50))
+        assertEquals((1..30).map { "chat-$it" }, browsableSessions(sessions, maxUnpinned = 50).map { it.id })
+    }
+
     @Test
     fun `builder can keep every chat when the browse cap is disabled`() {
         val sessions = (1..30).map { ref("chat-$it") }

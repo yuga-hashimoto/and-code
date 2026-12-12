@@ -474,6 +474,7 @@
     <string name="cd_search_projects">搜索项目</string>
     <string name="drawer_project_search_hint">搜索项目</string>
     <string name="drawer_search_more">仅显示前 %1$d 个聊天。继续输入以缩小范围。</string>
+    <string name="drawer_show_older_chats">显示更早的聊天（%1$d 个）</string>
     <string name="drawer_pin_session">固定</string>
     <string name="drawer_unpin_session">取消固定</string>
     <string name="drawer_chat_deleted">聊天已删除</string>

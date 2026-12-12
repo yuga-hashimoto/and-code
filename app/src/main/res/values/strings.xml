@@ -469,6 +469,7 @@
     <string name="cd_search_projects">Search projects</string>
     <string name="drawer_project_search_hint">Search projects</string>
     <string name="drawer_search_more">Showing the first %1$d chats. Keep typing to narrow it down.</string>
+    <string name="drawer_show_older_chats">Show older chats (%1$d)</string>
     <string name="drawer_pin_session">Pin</string>
     <string name="drawer_unpin_session">Unpin</string>
     <string name="drawer_chat_deleted">Chat deleted</string>

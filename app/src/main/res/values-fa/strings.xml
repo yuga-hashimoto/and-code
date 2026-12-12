@@ -469,6 +469,7 @@
     <string name="cd_search_projects">جستجوی پروژه‌ها</string>
     <string name="drawer_project_search_hint">جستجوی پروژه‌ها</string>
     <string name="drawer_search_more">%1$d گفتگوی اول نشان داده شد. برای محدودتر کردن تایپ کنید.</string>
+    <string name="drawer_show_older_chats">نمایش گفتگوهای قدیمی‌تر (%1$d)</string>
     <string name="drawer_pin_session">سنجاق</string>
     <string name="drawer_unpin_session">برداشتن سنجاق</string>
     <string name="drawer_chat_deleted">گفتگو حذف شد</string>
