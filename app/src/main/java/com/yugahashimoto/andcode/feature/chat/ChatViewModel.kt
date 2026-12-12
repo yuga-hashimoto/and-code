@@ -878,7 +878,7 @@ class ChatViewModel(
      */
     private val pendingInterrupts = mutableSetOf<String>()
 
-    private val steerLock = Mutex()
+    private val steerLocks = mutableMapOf<String, Mutex>()
     private val unconfirmed = mutableMapOf<String, MutableList<ChatMessage>>()
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
@@ -2074,8 +2074,9 @@ class ChatViewModel(
         trackUndelivered(sessionId, bubble.id)
         clearDraft(sessionId)
         viewModelScope.launch {
+            val lock = steerLocks.getOrPut(sessionId) { Mutex() }
             try {
-                steerLock.withLock {
+                lock.withLock {
                     checkNotNull(withTimeoutOrNull(STEER_TIMEOUT_MS) { deliver() })
                 }
             } catch (cancelled: CancellationException) {
@@ -2090,6 +2091,8 @@ class ChatViewModel(
                     if (state.sessionId != sessionId) return@update state
                     state.copy(messages = state.messages.filterNot { it.id == bubble.id }, unconfirmedSteer = pending.first())
                 }
+            } finally {
+                if (!lock.isLocked) steerLocks.remove(sessionId)
             }
         }
     }

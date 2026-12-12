@@ -31,6 +31,40 @@ class CodexItemParserTest {
     ) = CodexItemParser().handleNotification(sessionId, method, json.parseToJsonElement(params).jsonObject)
 
     @Test
+    fun `a steer splits the live reply and history while late updates keep their original position`() {
+        val parser = CodexItemParser()
+
+        fun entry(item: String) = json.parseToJsonElement("""{"turnId":"t","item":$item}""").jsonObject
+        val before = entry("""{"id":"a","type":"agentMessage","text":"checking"}""")
+        val steer = entry("""{"id":"u","type":"userMessage","content":[{"type":"text","text":"also"}]}""")
+        val after = entry("""{"id":"b","type":"agentMessage","text":"done"}""")
+
+        fun messageId(
+            item: JsonObject,
+            method: String = "item/completed",
+        ) = parser.handleNotification("s", method, item).messages.single().info.id
+
+        fun delta(id: String): String {
+            val params = json.parseToJsonElement("""{"turnId":"t","itemId":"$id","delta":"x"}""").jsonObject
+            val event = parser.handleNotification("s", "item/agentMessage/delta", params).events.single()
+            return (event as OpenCodeEvent.MessagePartDelta).messageId
+        }
+
+        val first = messageId(before, "item/started")
+        assertEquals("u", messageId(steer, "item/started"))
+        val second = delta("b")
+        assertFalse(first == second)
+        assertEquals("u", messageId(steer))
+        assertEquals(first, delta("a"))
+        assertEquals(first, messageId(before))
+        assertEquals(second, messageId(after))
+        val history = codexHistoryMessages("s", listOf(before, steer, after))
+        assertEquals(listOf(first, "u", second), history.map { it.info.id })
+        parser.forgetTurn("t")
+        assertEquals(first, messageId(after))
+    }
+
+    @Test
     fun `a userMessage item becomes its own user message`() {
         val parsed =
             parse(

@@ -215,6 +215,17 @@ non-functional, second sandboxing layer.
   live, signed-in account. `CodexItemParser` maps the image back out of the echoed `userMessage`
   content into a `file` part, so the attachment shows in the transcript and survives a reload.
 
+## Adding instructions while Codex is working
+
+With Send behavior set to Auto or Steer, typing or attaching a file replaces Stop with Send.
+Clear the composer to show Stop again. Long-press Send to choose Steer, Queue or Interrupt
+for just that message. Existing explicit Queue and Interrupt preferences are preserved.
+
+A steer uses `turn/steer` with the thread ID, the original `expectedTurnId` and the same text
+and image encoding as a normal turn. If the turn ID is not available yet, the message waits
+in the queue. If delivery is uncertain, check the conversation before choosing Edit to resend.
+This avoids automatically duplicating a request that may have reached the server.
+
 ## Reasoning effort and Fast mode
 
 Both come from `model/list` (verified live against `codex-cli 0.163.0`; a Codex version whose models
