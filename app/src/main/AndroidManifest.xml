@@ -33,6 +33,13 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!--
+        Only for the opt-in floating todo overlay: it draws the running chat's task list over
+        other apps so progress stays visible while the agent works elsewhere. Declaring the
+        permission never shows anything by itself - drawing also needs the user's toggle in
+        Settings, which is the single place the system grant is requested from.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!--
         Firebase Analytics pulls in the advertising-ID permission; the app never uses the ad ID, so
         it is removed here and its collection is disabled in the manifest metadata below.
     -->
@@ -165,6 +172,10 @@
             android:name=".feature.wakeword.WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".feature.todooverlay.FloatingTodoOverlayService"
+            android:exported="false" />
 
         <service
             android:name=".feature.androidcontrol.AndCodeAccessibilityService"

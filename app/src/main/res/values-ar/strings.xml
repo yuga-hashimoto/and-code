@@ -306,6 +306,15 @@
 
     <string name="todo_timeline_progress">اكتمل %1$d من %2$d Todo</string>
     <string name="todo_bar_dismiss">إغلاق قائمة Todo</string>
+    <string name="floating_todo_overlay_row">تراكب المهام العائمة</string>
+    <string name="floating_todo_overlay_row_description">يبقي قائمة مهام الوكيل مرئية كبطاقة عائمة فوق التطبيقات الأخرى أثناء تشغيل محادثة، بحيث يبقى التقدم على الشاشة عندما يبدّل الوكيل بين التطبيقات. يتطلب إذن الرسم فوق التطبيقات الأخرى.</string>
+    <string name="floating_todo_overlay_rationale_title">السماح بالرسم فوق التطبيقات الأخرى؟</string>
+    <string name="floating_todo_overlay_rationale_body">يبقى تراكب المهام العائمة مرئيًا فوق التطبيقات الأخرى أثناء تشغيل المحادثة، بحيث يمكنك متابعة قائمة مهام الوكيل دون البقاء في AndCode. يرسم AndCode البطاقة فقط ولا يجمع أي شيء أثناء ظهورها. سيطلب منك Android منح هذا الإذن في إعدادات النظام.</string>
+    <string name="floating_todo_overlay_rationale_action">فتح إعدادات الإذن</string>
+    <string name="floating_todo_overlay_permission_row">الرسم فوق التطبيقات الأخرى</string>
+    <string name="floating_todo_overlay_permission_not_granted">غير ممنوح</string>
+    <string name="floating_todo_overlay_expand">توسيع قائمة المهام</string>
+    <string name="floating_todo_overlay_collapse">طي قائمة المهام</string>
 
     <string name="tab_files">الملفات</string>
     <string name="tab_search">بحث</string>

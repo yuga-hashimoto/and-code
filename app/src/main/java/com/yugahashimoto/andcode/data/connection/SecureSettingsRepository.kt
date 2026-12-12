@@ -630,6 +630,15 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, false)
         set(value) = preferences.edit().putBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, value).apply()
 
+    /**
+     * Shows the running chat's task list as a floating card over other apps. Opt-in (default OFF):
+     * it needs the draw-over-other-apps system permission on top of this toggle, which is only
+     * requested once the user turns this on.
+     */
+    var floatingTodoOverlayEnabled: Boolean
+        get() = preferences.getBoolean(KEY_FLOATING_TODO_OVERLAY, false)
+        set(value) = preferences.edit().putBoolean(KEY_FLOATING_TODO_OVERLAY, value).apply()
+
     companion object {
         /**
          * Reads the saved app language before the Application exists, so it opens the file itself.
@@ -742,5 +751,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS_ENABLED = "auto_archive_max_sessions_enabled"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS = "auto_archive_max_sessions"
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
+        private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
     }
 }

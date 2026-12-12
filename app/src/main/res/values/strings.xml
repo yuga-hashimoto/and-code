@@ -260,6 +260,15 @@
 
     <string name="todo_timeline_progress">%1$d of %2$d Todo completed</string>
     <string name="todo_bar_dismiss">Dismiss todo list</string>
+    <string name="floating_todo_overlay_row">Floating todo overlay</string>
+    <string name="floating_todo_overlay_row_description">Keeps the agent\'s task list visible as a floating card over other apps while a chat runs, so progress stays on screen when the agent switches apps. Needs the draw-over-other-apps permission.</string>
+    <string name="floating_todo_overlay_rationale_title">Allow drawing over other apps?</string>
+    <string name="floating_todo_overlay_rationale_body">The floating todo overlay stays visible over other apps while a chat is running, so you can follow the agent\'s task list without staying in AndCode. AndCode only draws the card; it collects nothing while it is up. Android asks you to grant this in system settings.</string>
+    <string name="floating_todo_overlay_rationale_action">Open permission settings</string>
+    <string name="floating_todo_overlay_permission_row">Draw over other apps</string>
+    <string name="floating_todo_overlay_permission_not_granted">Not granted</string>
+    <string name="floating_todo_overlay_expand">Expand todo list</string>
+    <string name="floating_todo_overlay_collapse">Collapse todo list</string>
 
     <string name="tab_files">Files</string>
     <string name="tab_search">Search</string>

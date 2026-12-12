@@ -75,6 +75,8 @@ data class AppPreferences(
     val autoArchiveMaxSessions: Int = 50,
     /** Opt-in: shows the drawer action to import Claude Code sessions started in the terminal. */
     val claudeImportTerminalSessionsEnabled: Boolean = false,
+    /** Opt-in: floats the running chat's task list over other apps; see the overlay feature. */
+    val floatingTodoOverlayEnabled: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -137,6 +139,7 @@ class AppPreferencesRepository(
                 autoArchiveMaxSessionsEnabled = settings.autoArchiveMaxSessionsEnabled,
                 autoArchiveMaxSessions = settings.autoArchiveMaxSessions,
                 claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
+                floatingTodoOverlayEnabled = settings.floatingTodoOverlayEnabled,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -482,6 +485,11 @@ class AppPreferencesRepository(
     fun setClaudeImportTerminalSessionsEnabled(enabled: Boolean) {
         settings.claudeImportTerminalSessionsEnabled = enabled
         mutableState.update { it.copy(claudeImportTerminalSessionsEnabled = enabled) }
+    }
+
+    fun setFloatingTodoOverlayEnabled(enabled: Boolean) {
+        settings.floatingTodoOverlayEnabled = enabled
+        mutableState.update { it.copy(floatingTodoOverlayEnabled = enabled) }
     }
 }
 

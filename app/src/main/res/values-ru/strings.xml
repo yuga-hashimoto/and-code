@@ -290,6 +290,15 @@
 
     <string name="todo_timeline_progress">Выполнено %1$d из %2$d Todo</string>
     <string name="todo_bar_dismiss">Закрыть список Todo</string>
+    <string name="floating_todo_overlay_row">Плавающая панель задач</string>
+    <string name="floating_todo_overlay_row_description">Показывает список задач агента в виде плавающей карточки поверх других приложений во время работы чата, чтобы прогресс оставался на экране, когда агент переключается между приложениями. Требуется разрешение на отображение поверх других приложений.</string>
+    <string name="floating_todo_overlay_rationale_title">Разрешить отображение поверх других приложений?</string>
+    <string name="floating_todo_overlay_rationale_body">Плавающая панель задач остаётся поверх других приложений, пока чат работает, поэтому вы можете следить за списком задач агента, не оставаясь в AndCode. AndCode только рисует карточку и ничего не собирает, пока она видна. Android предложит предоставить это разрешение в системных настройках.</string>
+    <string name="floating_todo_overlay_rationale_action">Открыть настройки разрешений</string>
+    <string name="floating_todo_overlay_permission_row">Отображение поверх других приложений</string>
+    <string name="floating_todo_overlay_permission_not_granted">Не предоставлено</string>
+    <string name="floating_todo_overlay_expand">Развернуть список задач</string>
+    <string name="floating_todo_overlay_collapse">Свернуть список задач</string>
 
     <string name="tab_files">Файлы</string>
     <string name="tab_search">Поиск</string>

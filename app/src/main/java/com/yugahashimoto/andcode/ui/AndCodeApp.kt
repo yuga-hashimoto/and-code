@@ -448,6 +448,12 @@ fun AndCodeApp(
                         // backgrounded - neither loop's result is visible to anyone until it is
                         // foreground again.
                         awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
+                        // Kept in step with di/ViewModelModule.kt.
+                        publishFloatingTodoOverlay = true,
+                        onFloatingTodoSnapshot = app.floatingTodoOverlay::publish,
+                        floatingTodoOverlayEnabledFlow =
+                            app.preferences.state.map { it.floatingTodoOverlayEnabled }.distinctUntilChanged(),
+                        floatingTodoDismissals = app.floatingTodoOverlay.dismissals,
                         isMeteredNetwork = { com.yugahashimoto.andcode.core.util.isActiveNetworkMetered(app) },
                         videoNotSupportedMessage = context.getString(R.string.error_video_not_supported),
                         historyLoadTimeoutMessage = context.getString(R.string.chat_history_load_timeout),

@@ -282,6 +282,15 @@
 
     <string name="todo_timeline_progress">%1$d de %2$d Todo concluído</string>
     <string name="todo_bar_dismiss">Fechar lista de Todo</string>
+    <string name="floating_todo_overlay_row">Sobreposição flutuante de tarefas</string>
+    <string name="floating_todo_overlay_row_description">Mantém a lista de tarefas do agente visível como um cartão flutuante sobre outros apps enquanto um chat está em execução, para que o progresso permaneça na tela quando o agente muda de app. Precisa da permissão para desenhar sobre outros apps.</string>
+    <string name="floating_todo_overlay_rationale_title">Permitir desenhar sobre outros apps?</string>
+    <string name="floating_todo_overlay_rationale_body">A sobreposição flutuante de tarefas permanece visível sobre outros apps enquanto um chat está em execução, para que você possa acompanhar a lista de tarefas do agente sem ficar no AndCode. O AndCode apenas desenha o cartão; ele não coleta nada enquanto está visível. O Android pedirá que você conceda isso nas configurações do sistema.</string>
+    <string name="floating_todo_overlay_rationale_action">Abrir configurações de permissão</string>
+    <string name="floating_todo_overlay_permission_row">Desenhar sobre outros apps</string>
+    <string name="floating_todo_overlay_permission_not_granted">Não concedido</string>
+    <string name="floating_todo_overlay_expand">Expandir lista de tarefas</string>
+    <string name="floating_todo_overlay_collapse">Recolher lista de tarefas</string>
 
     <string name="tab_files">Arquivos</string>
     <string name="tab_search">Pesquisar</string>

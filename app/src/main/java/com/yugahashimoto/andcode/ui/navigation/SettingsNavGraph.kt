@@ -1,6 +1,9 @@
 package com.yugahashimoto.andcode.ui.navigation
 
 import android.content.Context
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
 import com.yugahashimoto.andcode.feature.settings.SystemPromptScreen
 import com.yugahashimoto.andcode.feature.settings.VoiceSettingsScreen
 import com.yugahashimoto.andcode.feature.support.GitHubSupportSheetHost
+import com.yugahashimoto.andcode.feature.todooverlay.rememberCanDrawOverlays
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelState
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordSettingsPolicy
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -68,6 +72,19 @@ fun NavGraphBuilder.settingsNavGraph(
     composable(ROUTE_SETTINGS) {
         val settingsState by settingsViewModel.state.collectAsState()
         var showSupportSheet by remember { mutableStateOf(false) }
+        var showOverlayRationale by remember { mutableStateOf(false) }
+        val overlayPermissionGranted = rememberCanDrawOverlays()
+        val openOverlayPermissionSettings: () -> Unit = {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${context.packageName}"),
+                    ),
+                )
+            }
+            Unit
+        }
 
         SettingsScreenV2(
             assistantConfigured = assistantActive(),
@@ -132,6 +149,18 @@ fun NavGraphBuilder.settingsNavGraph(
             onSendBehaviorChange = { appPreferences.setSendBehavior(it) },
             enterToSend = preferences().enterToSend,
             onEnterToSendChange = { appPreferences.setEnterToSend(it) },
+            floatingTodoOverlayEnabled = preferences().floatingTodoOverlayEnabled,
+            onToggleFloatingTodoOverlay = { enabled ->
+                if (enabled && !overlayPermissionGranted) {
+                    // The system permission is asked for only from this switch, with its rationale
+                    // in front of it - never on first run and never by a chat or an agent.
+                    showOverlayRationale = true
+                } else {
+                    appPreferences.setFloatingTodoOverlayEnabled(enabled)
+                }
+            },
+            floatingTodoOverlayPermissionGranted = overlayPermissionGranted,
+            onOpenFloatingTodoOverlayPermission = openOverlayPermissionSettings,
             onOpenAgentInstructions = { navController.navigate(ROUTE_SETTINGS_AGENT_INSTRUCTIONS) },
             onOpenProjectActions = { navController.navigate(ROUTE_SETTINGS_PROJECT_ACTIONS) },
             autoArchiveStaleEnabled = preferences().autoArchiveStaleEnabled,
@@ -144,6 +173,30 @@ fun NavGraphBuilder.settingsNavGraph(
             onAutoArchiveMaxSessionsChange = appPreferences::setAutoArchiveMaxSessions,
             wakeWordEnabled = settingsState.wakeWordEnabled,
         )
+
+        if (showOverlayRationale) {
+            AlertDialog(
+                onDismissRequest = { showOverlayRationale = false },
+                title = { Text(stringResource(R.string.floating_todo_overlay_rationale_title)) },
+                text = { Text(stringResource(R.string.floating_todo_overlay_rationale_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showOverlayRationale = false
+                            appPreferences.setFloatingTodoOverlayEnabled(true)
+                            openOverlayPermissionSettings()
+                        },
+                    ) {
+                        Text(stringResource(R.string.floating_todo_overlay_rationale_action))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showOverlayRationale = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
 
         if (showSupportSheet) {
             GitHubSupportSheetHost(

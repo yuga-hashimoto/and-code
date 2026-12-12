@@ -10,7 +10,9 @@ import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
 import com.yugahashimoto.andcode.runtime.local.CustomProviderModelFetcher
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -45,6 +47,12 @@ val viewModelModule =
                 // backgrounded, or whichever one the screen happens to use decides whether those
                 // 30-second loops keep polling out of sight.
                 awaitForeground = { app.appForeground.foreground.first { visible -> visible } },
+                // Kept in step with ui/AndCodeApp.kt's factory.
+                publishFloatingTodoOverlay = true,
+                onFloatingTodoSnapshot = app.floatingTodoOverlay::publish,
+                floatingTodoOverlayEnabledFlow =
+                    preferences.state.map { it.floatingTodoOverlayEnabled }.distinctUntilChanged(),
+                floatingTodoDismissals = app.floatingTodoOverlay.dismissals,
                 isMeteredNetwork = { isActiveNetworkMetered(app) },
                 videoNotSupportedMessage = androidContext().getString(com.yugahashimoto.andcode.R.string.error_video_not_supported),
                 historyLoadTimeoutMessage =
