@@ -19,6 +19,37 @@ final class TaskFocus {
 
     private TaskFocus() {}
 
+    /** The focused root task and the display it is on ({@code -1} when unknown). */
+    static final class Focused {
+        final int taskId;
+        final int displayId;
+
+        Focused(int taskId, int displayId) {
+            this.taskId = taskId;
+            this.displayId = displayId;
+        }
+    }
+
+    static Focused focused() throws ReflectiveOperationException {
+        Object info = call(find(new String[] {"getFocusedRootTaskInfo", "getFocusedStackInfo"}));
+        if (info == null) {
+            throw new IllegalStateException("no focused task");
+        }
+        int taskId = intField(info, "taskId", "stackId");
+        int displayId;
+        try {
+            displayId = intField(info, "displayId", "displayId");
+        } catch (NoSuchFieldException e) {
+            displayId = -1;
+        }
+        return new Focused(taskId, displayId);
+    }
+
+    /** Gives focus to a root task, which also makes its display the top focused one. */
+    static void setFocused(int rootTaskId) throws ReflectiveOperationException {
+        call(find(new String[] {"setFocusedRootTask", "setFocusedStack"}, int.class), rootTaskId);
+    }
+
     /** IDs of the root tasks (stacks, before Android 12) on display [displayId]. */
     static List<Integer> rootTaskIdsOnDisplay(int displayId) throws ReflectiveOperationException {
         Method method = find(new String[] {"getAllRootTaskInfosOnDisplay", "getAllStackInfosOnDisplay"}, int.class);

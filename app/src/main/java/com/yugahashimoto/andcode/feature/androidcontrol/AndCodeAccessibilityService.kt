@@ -10,8 +10,11 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.util.SparseArray
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayMessages
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayWindowReader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,6 +28,16 @@ import java.util.concurrent.atomic.AtomicReference
  * Android system settings.
  */
 class AndCodeAccessibilityService : AccessibilityService() {
+    /**
+     * Reads the windows of one display; see [AgentDisplayWindowReader]. Below API 30 there is no
+     * per-display window list, and the routing never sends a call to the agent display there, so
+     * an empty list is enough.
+     */
+    val displayWindows =
+        AgentDisplayWindowReader {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) windowsOnAllDisplays else SparseArray()
+        }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance.set(this)
@@ -48,14 +61,31 @@ class AndCodeAccessibilityService : AccessibilityService() {
         instance.compareAndSet(this, null)
     }
 
-    fun captureSnapshot(maxNodes: Int = AndroidUiTreeSerializer.DEFAULT_MAX_NODES): UiNodeSnapshot? {
-        ensureScreenAllowed()
-        val root = rootInActiveWindow ?: return null
-        return try {
+    /**
+     * The tree of the active window, or, with [displayId], of the windows on that display only.
+     * With a display the user's screen is never read, and `rootInActiveWindow` is not used.
+     */
+    fun captureSnapshot(
+        maxNodes: Int = AndroidUiTreeSerializer.DEFAULT_MAX_NODES,
+        displayId: Int? = null,
+    ): UiNodeSnapshot? {
+        ensureScreenAllowed(displayId)
+        return withRoots(displayId) { roots ->
             val rawBudget = AtomicInteger(maxNodes.coerceIn(1, AndroidUiTreeSerializer.MAX_NODES_LIMIT) * RAW_NODE_BUDGET_MULTIPLIER)
-            toSnapshot(root, depth = 0, maxDepth = AndroidUiTreeSerializer.DEFAULT_MAX_DEPTH, remainingBudget = rawBudget)
-        } finally {
-            recycleCompat(root)
+            val maxDepth = AndroidUiTreeSerializer.DEFAULT_MAX_DEPTH
+            if (displayId == null) {
+                roots.firstOrNull()?.let { toSnapshot(it, depth = 0, maxDepth = maxDepth, remainingBudget = rawBudget) }
+            } else {
+                val snapshots =
+                    roots
+                        .filterNot { AndroidUiTreeSerializer.isPackageBlocked(it.packageName?.toString()) }
+                        .map { toSnapshot(it, depth = 0, maxDepth = maxDepth, remainingBudget = rawBudget) }
+                when (snapshots.size) {
+                    0 -> error("UI access is blocked for the sensitive app on the agent display")
+                    1 -> snapshots.first()
+                    else -> AgentDisplayWindowReader.windowsContainer(snapshots)
+                }
+            }
         }
     }
 
@@ -63,11 +93,12 @@ class AndCodeAccessibilityService : AccessibilityService() {
         x: Float,
         y: Float,
         durationMs: Long = DEFAULT_TAP_DURATION_MS,
+        displayId: Int? = null,
     ): Boolean {
-        ensureScreenAllowed()
+        ensureScreenAllowed(displayId)
         val path = Path().apply { moveTo(x, y) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(MIN_GESTURE_MS, MAX_GESTURE_MS))
-        return dispatchBlocking(GestureDescription.Builder().addStroke(stroke).build())
+        return dispatchBlocking(gestureOn(displayId, stroke))
     }
 
     fun performSwipe(
@@ -76,39 +107,48 @@ class AndCodeAccessibilityService : AccessibilityService() {
         endX: Float,
         endY: Float,
         durationMs: Long = DEFAULT_SWIPE_DURATION_MS,
+        displayId: Int? = null,
     ): Boolean {
-        ensureScreenAllowed()
+        ensureScreenAllowed(displayId)
         val path =
             Path().apply {
                 moveTo(startX, startY)
                 lineTo(endX, endY)
             }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(MIN_GESTURE_MS, MAX_GESTURE_MS))
-        return dispatchBlocking(GestureDescription.Builder().addStroke(stroke).build())
+        return dispatchBlocking(gestureOn(displayId, stroke))
     }
 
     fun clickNode(
         text: String?,
         contentDescription: String?,
         resourceId: String?,
+        displayId: Int? = null,
     ): Boolean {
-        ensureScreenAllowed()
-        val root = rootInActiveWindow ?: return false
+        ensureScreenAllowed(displayId)
+        return withRoots(displayId) { roots ->
+            roots.any { root -> clickInRoot(root, text, contentDescription, resourceId, displayId) }
+        }
+    }
+
+    private fun clickInRoot(
+        root: AccessibilityNodeInfo,
+        text: String?,
+        contentDescription: String?,
+        resourceId: String?,
+        displayId: Int?,
+    ): Boolean {
+        val target = findNode(root, text, contentDescription, resourceId) ?: return false
         return try {
-            val target = findNode(root, text, contentDescription, resourceId) ?: return false
-            try {
-                if (clickClickableAncestor(target)) return true
-                val rect = Rect()
-                target.getBoundsInScreen(rect)
-                val cx = rect.exactCenterX()
-                val cy = rect.exactCenterY()
-                if (rect.isEmpty || cx < 0f || cy < 0f) return false
-                performTapAt(cx, cy)
-            } finally {
-                if (target !== root) recycleCompat(target)
-            }
+            if (clickClickableAncestor(target)) return true
+            val rect = Rect()
+            target.getBoundsInScreen(rect)
+            val cx = rect.exactCenterX()
+            val cy = rect.exactCenterY()
+            if (rect.isEmpty || cx < 0f || cy < 0f) return false
+            performTapAt(cx, cy, displayId = displayId)
         } finally {
-            recycleCompat(root)
+            if (target !== root) recycleCompat(target)
         }
     }
 
@@ -116,27 +156,34 @@ class AndCodeAccessibilityService : AccessibilityService() {
         text: String,
         resourceId: String?,
         hintOrText: String?,
+        displayId: Int? = null,
     ): Boolean {
-        ensureScreenAllowed()
-        val root = rootInActiveWindow ?: return false
+        ensureScreenAllowed(displayId)
+        return withRoots(displayId) { roots ->
+            roots.any { root -> inputInRoot(root, text, resourceId, hintOrText) }
+        }
+    }
+
+    private fun inputInRoot(
+        root: AccessibilityNodeInfo,
+        text: String,
+        resourceId: String?,
+        hintOrText: String?,
+    ): Boolean {
+        val target =
+            if (!resourceId.isNullOrBlank() || !hintOrText.isNullOrBlank()) {
+                findNode(root, hintOrText, hintOrText, resourceId)
+            } else {
+                root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root)
+            } ?: return false
         return try {
-            val target =
-                if (!resourceId.isNullOrBlank() || !hintOrText.isNullOrBlank()) {
-                    findNode(root, hintOrText, hintOrText, resourceId)
-                } else {
-                    root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditable(root)
-                } ?: return false
-            try {
-                if (target.isPassword || AndroidUiTreeSerializer.isPackageBlocked(target.packageName?.toString())) {
-                    return false
-                }
-                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-                target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            } finally {
-                if (target !== root) recycleCompat(target)
+            if (target.isPassword || AndroidUiTreeSerializer.isPackageBlocked(target.packageName?.toString())) {
+                return false
             }
+            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         } finally {
-            recycleCompat(root)
+            if (target !== root) recycleCompat(target)
         }
     }
 
@@ -157,18 +204,60 @@ class AndCodeAccessibilityService : AccessibilityService() {
     }
 
     private fun ensureScreenUnlocked() {
-        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        check(keyguard?.isKeyguardLocked != true) { "UI access is blocked while the lock screen is active" }
+        check(!isScreenLocked()) { AgentDisplayMessages.LOCKED }
     }
 
-    private fun ensureScreenAllowed() {
+    fun isScreenLocked(): Boolean = (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+
+    /**
+     * The checks before a UI tool touches the screen. The lock screen check applies everywhere: the
+     * agent acting while the phone is locked is not something the user has agreed to. The
+     * foreground-app check is about the user's screen (display 0) and is skipped for the agent
+     * display; there the sensitive-package check is made on each window root
+     * ([AgentDisplayWindowReader.roots]) and, for gestures, on the topmost window.
+     */
+    private fun ensureScreenAllowed(displayId: Int? = null) {
         ensureScreenUnlocked()
+        if (displayId != null) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString()
         recycleCompat(root)
         check(!AndroidUiTreeSerializer.isPackageBlocked(pkg)) {
             "UI access is blocked for sensitive package: $pkg"
         }
+    }
+
+    /**
+     * The roots to search: the active window's, or with [displayId] those of that display's
+     * windows. Recycles them afterwards. With a display this never touches `rootInActiveWindow`.
+     */
+    private fun <T> withRoots(
+        displayId: Int?,
+        block: (List<AccessibilityNodeInfo>) -> T,
+    ): T {
+        val roots = if (displayId == null) listOfNotNull(rootInActiveWindow) else displayWindows.roots(displayId)
+        try {
+            return block(roots)
+        } finally {
+            roots.forEach(::recycleCompat)
+        }
+    }
+
+    private fun gestureOn(
+        displayId: Int?,
+        stroke: GestureDescription.StrokeDescription,
+    ): GestureDescription {
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (displayId != null) {
+            // Fail on an empty display rather than let Android pick another one.
+            displayWindows.requireGestureAllowed(displayId)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setDisplayId(displayId)
+            } else {
+                error("gestures on another display need Android 11")
+            }
+        }
+        return builder.build()
     }
 
     private fun clickClickableAncestor(target: AccessibilityNodeInfo): Boolean {

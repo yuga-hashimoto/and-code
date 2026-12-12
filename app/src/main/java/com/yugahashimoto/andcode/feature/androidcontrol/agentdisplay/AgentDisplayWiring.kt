@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.view.WindowManager
 import com.yugahashimoto.andcode.data.settings.AppPreferences
+import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlExecutor
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionManager
+import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandRunner
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +48,25 @@ internal fun createAgentDisplaySession(
     session.start(scope)
     return session
 }
+
+/**
+ * Makes [base] act on the agent display while the session has one, and fail clearly while the user
+ * wants one that is not there. With the setting off it passes everything straight to [base].
+ */
+internal fun withAgentDisplay(
+    base: AndroidControlExecutor,
+    context: Context,
+    session: AgentDisplaySession,
+    preferences: StateFlow<AppPreferences>,
+    adbStateProvider: () -> AdbConnectionState,
+    adbShellRunner: AdbShellRunner,
+    workspaceDir: File,
+): AndroidControlExecutor =
+    AgentDisplayRoutingExecutor(
+        base = base,
+        route = { routeUiTools(preferences.value.androidAgentDisplayEnabled, session.state.value, Build.VERSION.SDK_INT) },
+        tools = AppAgentDisplayTools(context, adbStateProvider, adbShellRunner, workspaceDir = workspaceDir),
+    )
 
 /** What `android_capabilities_status` reports for [session], with the user's setting. */
 internal fun agentDisplayStatusProvider(

@@ -142,7 +142,9 @@ TOOL_TABLE = {
         "launchApp",
         _tool(
             "android_launch_app",
-            "Launch an installed Android app by its package name (use android_list_apps to discover package names).",
+            "Launch an installed Android app by its package name (use android_list_apps to discover package names)."
+            " When background mode is on, this acts on the agent's invisible display: the app opens there, and if it is already "
+            "open in the background it moves to the agent display. An app that is open on the user's screen is refused.",
             {
                 "packageName": {"type": "string", "description": "Android application package name, e.g. com.android.settings."},
             },
@@ -153,7 +155,8 @@ TOOL_TABLE = {
         "openUrl",
         _tool(
             "android_open_url",
-            "Open an http(s) URL on the Android device via ACTION_VIEW.",
+            "Open an http(s) URL on the Android device via ACTION_VIEW."
+            " When background mode is on, this acts on the agent's invisible display.",
             {
                 "url": {"type": "string", "description": "URL to open (http:// or https://)."},
             },
@@ -189,7 +192,8 @@ TOOL_TABLE = {
         _tool(
             "android_ui_snapshot",
             "Capture a compact structured UI hierarchy snapshot of the active screen via Accessibility Service. "
-            "Password fields are redacted and password managers/lock screens are blocked.",
+            "Password fields are redacted and password managers/lock screens are blocked."
+            " When background mode is on, this acts on the agent's invisible display.",
             {
                 "maxNodes": {"type": "integer", "description": "Max UI elements to include (default 120, max 300)."},
             },
@@ -200,7 +204,8 @@ TOOL_TABLE = {
         "uiTap",
         _tool(
             "android_ui_tap",
-            "Tap a UI element via Accessibility Service by (x, y) coordinates OR by text / contentDescription / resourceId.",
+            "Tap a UI element via Accessibility Service by (x, y) coordinates OR by text / contentDescription / resourceId."
+            " When background mode is on, this acts on the agent's invisible display.",
             {
                 "x": {"type": "number", "description": "Screen X coordinate in pixels."},
                 "y": {"type": "number", "description": "Screen Y coordinate in pixels."},
@@ -215,7 +220,8 @@ TOOL_TABLE = {
         "uiSwipe",
         _tool(
             "android_ui_swipe",
-            "Perform a swipe gesture on screen via Accessibility Service.",
+            "Perform a swipe gesture on screen via Accessibility Service."
+            " When background mode is on, this acts on the agent's invisible display.",
             {
                 "startX": {"type": "number", "description": "Start X coordinate in pixels."},
                 "startY": {"type": "number", "description": "Start Y coordinate in pixels."},
@@ -232,7 +238,8 @@ TOOL_TABLE = {
         _tool(
             "android_ui_input_text",
             "Set text on the currently focused editable field (or one matching resourceId/targetText) via Accessibility Service. "
-            "Refuses password fields.",
+            "Refuses password fields."
+            " When background mode is on, this acts on the agent's invisible display.",
             {
                 "text": {"type": "string", "description": "Text to enter."},
                 "resourceId": {"type": "string", "description": "Optional target view resource ID suffix."},
@@ -246,7 +253,8 @@ TOOL_TABLE = {
         "uiGlobalAction",
         _tool(
             "android_ui_global_action",
-            "Perform an Android global navigation action via Accessibility Service.",
+            "Perform an Android global navigation action via Accessibility Service."
+            " When background mode is on, this acts on the agent's invisible display. Only back works there (there is no home screen).",
             {
                 "action": {
                     "type": "string",
@@ -311,7 +319,7 @@ TOOL_TABLE = {
         "adbScreenshot",
         _tool(
             "android_adb_screenshot",
-            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/.",
+            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/. When background mode is on, this captures the agent's invisible display.",
             {},
             read_only=True,
         ),
