@@ -112,6 +112,7 @@ On-device agents run inside a Linux environment via PRoot. OpenCode, Claude Code
 - **Scheduled tasks** — Run prompts automatically on a one-time or recurring (cron) schedule, with run history
 - **Agent-managed settings** — Ask any agent to change AndCode's settings (theme, fonts, model picks, voice, auto-archive, ...) or to register an MCP server with all agents, via the built-in `and-code-settings` MCP server. Security-sensitive switches stay user-only
 - **Android device control MCP (opt-in)** — Enable the built-in `and-code-android` MCP server to let agents automate UI interactions (Accessibility), read notifications, or run wireless ADB dev/QA loops directly on-device (off by default)
+  - **Agent display (opt-in, Android 11+)** — With **Run agent apps in the background** on, the apps an agent opens run on an invisible display, so you keep using your own screen; see [docs/AGENT_DISPLAY.md](docs/AGENT_DISPLAY.md)
 - **Dynamic models** — Models, providers, and agents fetched live from your connected agent instance
 - **Real-time streaming** — SSE-based live responses, tool execution, and approval requests
 - **Structured timeline** — Collapsible reasoning, tool calls, and command output
