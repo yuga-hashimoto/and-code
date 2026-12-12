@@ -3591,9 +3591,9 @@ class ChatViewModel(
      * their optimistic bubbles on screen even though the runtime has not been given them yet, and
      * only for the chat they belong to: another chat's held prompt must not be drawn into this
      * transcript. Prompts still listed above the composer count too: the idle reload snapshots this
-     * just before the drain draws the first of them, and must not erase that bubble.
+     * just before the drain draws the first of them, and must not erase that bubble. Matched
+     * against what bubbles show: the preview text without the workspace path notes.
      */
-    // Matched against what bubbles show, which is the preview text without the path notes.
     private fun pendingQueuedTexts(sessionId: String? = _uiState.value.sessionId): Set<String> =
         messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) {
             stripWorkspaceAttachmentRefs(it.previewText).first
