@@ -84,7 +84,9 @@ jobs:
             echo "AND_CODE_GITHUB_CLIENT_ID repo variable is not set - the published APK would have no GitHub sign-in" >&2
             exit 1
           fi
-           ./gradlew detekt spotlessCheck :app:lintGithubDebug :app:lintPlayDebug :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest assembleGithubDebug assembleGithubRelease :app:bundlePlayRelease
+          # One invocation compiles several variants in parallel in a single Kotlin daemon, which
+          # inherits the 4 GB Gradle heap and ran out of memory (GC overhead limit) on the v1.2.51 run.
+           ./gradlew -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" detekt spotlessCheck :app:lintGithubDebug :app:lintPlayDebug :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest assembleGithubDebug assembleGithubRelease :app:bundlePlayRelease
           # Separate invocation, deliberately without GITHUB_CLIENT_ID: this is the same flavor and
           # signing config F-Droid's own build server produces (gradleprops: andcode.fdroidBuild=true,
           # no client ID), so this asset is what fdroiddata's Binaries:/AllowedAPKSigningKeys: verify
