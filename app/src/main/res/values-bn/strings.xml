@@ -44,6 +44,8 @@
     <string name="processing">প্রসেসিং…</string>
     <string name="model">মডেল</string>
     <string name="agent">এজেন্ট</string>
+    <string name="mcp_boolean_yes">হ্যাঁ</string>
+    <string name="mcp_boolean_no">না</string>
     <string name="permission_required">অনুমোদনের প্রয়োজন</string>
     <string name="allow_once">একবার অ্যালাউ করুন</string>
     <string name="always_allow">সবসময় অ্যালাউ করুন</string>

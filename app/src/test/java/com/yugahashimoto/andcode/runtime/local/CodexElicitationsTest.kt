@@ -23,8 +23,8 @@ class CodexElicitationsTest {
     private val approval =
         obj(
             """{"threadId":"a","mode":"form","serverName":"codex_apps","message":"Create PR?",
-            "_meta":{"tool_name":"create_pull_request","persist":"always","tool_params":{"base":"main"}},
-            "requestedSchema":{"type":"object","properties":{}}}""",
+            "_meta":{"tool_name":"create_pull_request","persist":"always","tool_params_display":null,"tool_params":{"base":"main"}},
+            "requestedSchema":{"type":"object","properties":{},"required":null}}""",
         )
 
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
@@ -37,6 +37,7 @@ class CodexElicitationsTest {
             val request = (events.single() as OpenCodeEvent.QuestionAsked).request
             assertTrue(request.questions.isEmpty())
             assertTrue(request.elicitation?.details.orEmpty().contains("create_pull_request"))
+            assertTrue(request.elicitation?.details.orEmpty().contains("main"))
             assertTrue(replies.isEmpty())
             assertTrue(pending.respond(request.id, McpDecision.ACCEPT, emptyList()))
             assertFalse(pending.respond(request.id, McpDecision.ACCEPT, emptyList()))
@@ -105,6 +106,8 @@ class CodexElicitationsTest {
               "name":{"type":"string"}}}""",
             )
         val form = requireNotNull(McpElicitation.parse(JsonObject(approval + ("requestedSchema" to fields))))
+        assertTrue(form.isBoolean(3))
+        assertFalse(form.isBoolean(2))
         val answers = listOf(listOf("2"), listOf("One", "Two"), listOf("red"), listOf("false"), emptyList())
         assertNull(form.response(McpDecision.ACCEPT, listOf(listOf("0")) + answers.drop(1)))
         assertNull(form.response(McpDecision.ACCEPT, List(5) { emptyList() }))

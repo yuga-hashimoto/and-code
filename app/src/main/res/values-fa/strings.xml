@@ -47,6 +47,8 @@
     <string name="processing">در حال پردازش…</string>
     <string name="model">مدل</string>
     <string name="agent">عامل</string>
+    <string name="mcp_boolean_yes">بله</string>
+    <string name="mcp_boolean_no">خیر</string>
     <string name="permission_required">نیاز به تأیید</string>
     <string name="allow_once">یک‌بار اجازه بده</string>
     <string name="always_allow">همیشه اجازه بده</string>

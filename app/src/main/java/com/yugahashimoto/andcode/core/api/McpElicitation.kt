@@ -20,6 +20,8 @@ class McpElicitation private constructor(
 ) {
     val questions = fields.map { it.prompt }
 
+    fun isBoolean(index: Int): Boolean = fields[index].type == "boolean"
+
     fun required(index: Int): Boolean = fields[index].required
 
     fun response(
@@ -110,7 +112,8 @@ class McpElicitation private constructor(
                 listOfNotNull(
                     meta?.text("connector_name"),
                     meta?.text("tool_name"),
-                    (meta?.get("tool_params_display") ?: meta?.get("tool_params"))?.takeUnless { it == JsonNull }?.toString(),
+                    listOf(meta?.get("tool_params_display"), meta?.get("tool_params"))
+                        .firstOrNull { it != null && it != JsonNull && it != JsonArray(emptyList()) }?.toString(),
                 ).joinToString("\n").ifBlank { null }
             return when (body.text("mode")) {
                 "form" ->
@@ -129,7 +132,10 @@ class McpElicitation private constructor(
         private fun fields(schema: JsonObject): List<Field> {
             require(schema.text("type") == "object")
             val properties = requireNotNull(schema["properties"] as? JsonObject)
-            val required = schema["required"]?.let { requireNotNull(it as? JsonArray) }.orEmpty().map { requireNotNull(it.stringValue()) }
+            val required =
+                schema["required"]?.takeUnless {
+                    it == JsonNull
+                }?.let { requireNotNull(it as? JsonArray) }.orEmpty().map { requireNotNull(it.stringValue()) }
             require(properties.keys.containsAll(required))
             return properties.map { (key, element) ->
                 val prop = requireNotNull(element as? JsonObject)

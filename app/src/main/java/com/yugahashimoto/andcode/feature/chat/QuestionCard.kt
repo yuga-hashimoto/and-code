@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.core.api.McpElicitation
 
 @Composable
 fun QuestionCard(
@@ -98,7 +99,7 @@ fun QuestionCard(
                                 )
                             }
                             Column {
-                                Text(option.label, style = MaterialTheme.typography.bodyMedium)
+                                Text(optionLabel(form, index, option.label), style = MaterialTheme.typography.bodyMedium)
                                 option.description?.takeIf { it.isNotBlank() }?.let { description ->
                                     Text(
                                         text = description,
@@ -173,6 +174,16 @@ fun QuestionCard(
             }
         }
     }
+}
+
+@Composable
+private fun optionLabel(
+    form: McpElicitation?,
+    index: Int,
+    label: String,
+): String {
+    if (form?.isBoolean(index) != true) return label
+    return stringResource(if (label.toBoolean()) R.string.mcp_boolean_yes else R.string.mcp_boolean_no)
 }
 
 @Composable
