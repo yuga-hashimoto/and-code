@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Play Store builds operate strictly within app-scoped / SAF storage. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:node="remove" />
+
+    <application tools:remove="android:requestLegacyExternalStorage">
+        <!--
+            Strip AccessibilityService and NotificationListenerService from Play Store builds so the
+            app does not declare restricted automation/notification-access APIs.
+        -->
+        <service
+            android:name=".feature.androidcontrol.AndCodeAccessibilityService"
+            tools:node="remove" />
+        <service
+            android:name=".feature.androidcontrol.AndCodeNotificationListenerService"
+            tools:node="remove" />
+    </application>
+</manifest>

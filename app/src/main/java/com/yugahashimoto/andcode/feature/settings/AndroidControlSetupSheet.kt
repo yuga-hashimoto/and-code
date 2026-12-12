@@ -70,34 +70,22 @@ fun AndroidControlSetupSheet(
             )
             SectionCard {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PermissionSetupRow(
-                        icon = Icons.Default.Build,
-                        title = stringResource(R.string.android_accessibility_settings_row),
-                        statusText =
-                            stringResource(
-                                if (status.accessibilityGranted) {
-                                    R.string.android_control_status_granted
-                                } else {
-                                    R.string.android_control_status_not_granted
-                                },
-                            ),
-                        granted = status.accessibilityGranted,
-                        onClick = onOpenAccessibility,
-                    )
-                    PermissionSetupRow(
-                        icon = Icons.Default.Notifications,
-                        title = stringResource(R.string.android_notification_access_settings_row),
-                        statusText =
-                            stringResource(
-                                if (status.notificationAccessGranted) {
-                                    R.string.android_control_status_granted
-                                } else {
-                                    R.string.android_control_status_not_granted
-                                },
-                            ),
-                        granted = status.notificationAccessGranted,
-                        onClick = onOpenNotificationAccess,
-                    )
+                    if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION) {
+                        PermissionSetupRow(
+                            icon = Icons.Default.Build,
+                            title = stringResource(R.string.android_accessibility_settings_row),
+                            statusText = grantStatusText(status.accessibilityGranted),
+                            granted = status.accessibilityGranted,
+                            onClick = onOpenAccessibility,
+                        )
+                        PermissionSetupRow(
+                            icon = Icons.Default.Notifications,
+                            title = stringResource(R.string.android_notification_access_settings_row),
+                            statusText = grantStatusText(status.notificationAccessGranted),
+                            granted = status.notificationAccessGranted,
+                            onClick = onOpenNotificationAccess,
+                        )
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         PermissionSetupRow(
                             icon = Icons.Default.Terminal,
@@ -162,3 +150,9 @@ private fun PermissionSetupRow(
         )
     }
 }
+
+@Composable
+private fun grantStatusText(granted: Boolean): String =
+    stringResource(
+        if (granted) R.string.android_control_status_granted else R.string.android_control_status_not_granted,
+    )

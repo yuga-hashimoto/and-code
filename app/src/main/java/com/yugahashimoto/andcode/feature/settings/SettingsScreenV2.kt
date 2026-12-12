@@ -403,44 +403,46 @@ fun SettingsScreenV2(
                 )
                 if (androidDeviceControlEnabled) {
                     val androidControlStatus = rememberAndroidControlStatus()
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Build,
-                        title = stringResource(R.string.android_accessibility_settings_row),
-                        trailing = {
-                            StatusPill(
-                                text =
-                                    stringResource(
-                                        if (androidControlStatus.accessibilityGranted) {
-                                            R.string.android_control_status_granted
-                                        } else {
-                                            R.string.android_control_status_not_granted
-                                        },
-                                    ),
-                                active = androidControlStatus.accessibilityGranted,
-                            )
-                        },
-                        onClick = onOpenAndroidAccessibilitySettings,
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Notifications,
-                        title = stringResource(R.string.android_notification_access_settings_row),
-                        trailing = {
-                            StatusPill(
-                                text =
-                                    stringResource(
-                                        if (androidControlStatus.notificationAccessGranted) {
-                                            R.string.android_control_status_granted
-                                        } else {
-                                            R.string.android_control_status_not_granted
-                                        },
-                                    ),
-                                active = androidControlStatus.notificationAccessGranted,
-                            )
-                        },
-                        onClick = onOpenAndroidNotificationAccessSettings,
-                    )
+                    if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION) {
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Build,
+                            title = stringResource(R.string.android_accessibility_settings_row),
+                            trailing = {
+                                StatusPill(
+                                    text =
+                                        stringResource(
+                                            if (androidControlStatus.accessibilityGranted) {
+                                                R.string.android_control_status_granted
+                                            } else {
+                                                R.string.android_control_status_not_granted
+                                            },
+                                        ),
+                                    active = androidControlStatus.accessibilityGranted,
+                                )
+                            },
+                            onClick = onOpenAndroidAccessibilitySettings,
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Notifications,
+                            title = stringResource(R.string.android_notification_access_settings_row),
+                            trailing = {
+                                StatusPill(
+                                    text =
+                                        stringResource(
+                                            if (androidControlStatus.notificationAccessGranted) {
+                                                R.string.android_control_status_granted
+                                            } else {
+                                                R.string.android_control_status_not_granted
+                                            },
+                                        ),
+                                    active = androidControlStatus.notificationAccessGranted,
+                                )
+                            },
+                            onClick = onOpenAndroidNotificationAccessSettings,
+                        )
+                    }
                     SettingsDivider()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         SettingsRow(
