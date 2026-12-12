@@ -2062,6 +2062,22 @@ class ChatViewModel(
         return visible.trimEnd('\n', '\r') to paths
     }
 
+    /** The bubble drawn for a send before the runtime records it: [displayText], unless it is blank, plus the attachments. */
+    private fun optimisticBubble(
+        displayText: String,
+        attachments: List<PromptAttachment>,
+        imagePreviews: List<Bitmap>,
+    ): ChatMessage =
+        ChatMessage(
+            isUser = true,
+            parts =
+                displayText.takeIf { it.isNotEmpty() }?.let {
+                    listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
+                }.orEmpty(),
+            attachments = attachments,
+            imagePreviews = imagePreviews,
+        )
+
     /** What a bubble drawn for a send shows: the preview text, or the text as normalized, without path notes. */
     private fun visiblePromptText(
         queuedPreviewText: String?,
@@ -2169,16 +2185,7 @@ class ChatViewModel(
             return
         }
 
-        val userMessage =
-            ChatMessage(
-                isUser = true,
-                parts =
-                    displayText.takeIf { it.isNotEmpty() }?.let {
-                        listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
-                    }.orEmpty(),
-                attachments = pendingAttachments,
-                imagePreviews = _uiState.value.imagePreviews,
-            )
+        val userMessage = optimisticBubble(displayText, pendingAttachments, _uiState.value.imagePreviews)
 
         // Some runtimes (Antigravity) must always queue behind a running turn rather than interrupt
         // it - interrupting there kills the in-flight one-shot process instead of cancelling a

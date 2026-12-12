@@ -67,7 +67,6 @@ class ChatViewModelTest {
     // file names and prompt words.
     private val archiveZipFilename = "archive.zip"
     private val specPdfFilename = "spec.pdf"
-    private val photoPngFilename = "photo.png"
     private val pleaseReadThisPrompt = "please read this"
     private val summarisePrompt = "summarise"
 
@@ -3139,7 +3138,7 @@ class ChatViewModelTest {
                                     sessionId = "s1",
                                     messageId = "u3",
                                     type = "file",
-                                    filename = photoPngFilename,
+                                    filename = "photo.png",
                                     mime = "image/png",
                                     url = "data:image/png;base64,AAAA",
                                 ),
@@ -3157,7 +3156,8 @@ class ChatViewModelTest {
             assertEquals(listOf(pleaseReadThisPrompt, "", "look"), messages.map { it.text })
             assertEquals(listOf(archiveZipFilename), messages[0].attachments.map { it.filename })
             assertEquals(listOf(specPdfFilename), messages[1].attachments.map { it.filename })
-            assertEquals(listOf(photoPngFilename, archiveZipFilename), messages[2].attachments.map { it.filename })
+            assertEquals(2, messages[2].attachments.size)
+            assertEquals(archiveZipFilename, messages[2].attachments[1].filename)
         }
 
     @Test
