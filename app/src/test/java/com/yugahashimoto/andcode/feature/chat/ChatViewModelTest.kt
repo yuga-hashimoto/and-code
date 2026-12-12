@@ -3505,6 +3505,28 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a slow send consumes only its own attachments`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+            val vm = ChatViewModel(backend)
+            advanceUntilIdle()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            backend.waitBeforeSend = { gate.await() }
+            val photo = PromptAttachment("first.png", "image/png", "data:image/png;base64,YQ==")
+            vm.addAttachment(photo)
+            vm.sendMessage("")
+            runCurrent()
+            assertTrue(vm.uiState.value.attachments.isEmpty())
+            val next = photo.copy(filename = "next.png")
+            vm.addAttachment(next)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(next), vm.uiState.value.attachments)
+            vm.abort()
+            runCurrent()
+        }
+
+    @Test
     fun `stop cancels in-flight and waiting steers before they can wake the agent`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))

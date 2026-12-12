@@ -2329,6 +2329,8 @@ class ChatViewModel(
         _uiState.update {
             it.copy(
                 messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
+                attachments = emptyList(),
+                imagePreviews = emptyList(),
                 isRunning = true,
                 isThinking = true,
                 retry = null,
@@ -2407,9 +2409,6 @@ class ChatViewModel(
                     ),
                 )
                 refreshSentTitle(currentBackend, targetSessionId)
-                _uiState.update {
-                    if (it.sessionId == targetSessionId) it.copy(attachments = emptyList(), imagePreviews = emptyList()) else it
-                }
                 clearDraft(targetSessionId)
                 var sessionCompleted = false
 
@@ -2509,6 +2508,8 @@ class ChatViewModel(
                 if (capturedSessionId == null || _uiState.value.sessionId == capturedSessionId) {
                     _uiState.update {
                         it.copy(
+                            attachments = it.attachments.ifEmpty { pendingAttachments },
+                            imagePreviews = if (it.attachments.isEmpty()) pendingPreviews else it.imagePreviews,
                             isRunning = false,
                             isThinking = false,
                         )
