@@ -328,16 +328,19 @@ class LocalRuntimeUpdaterTest {
 }
 
 class VerifiedRuntimeDownloaderTest {
-    private lateinit var server: MockWebServer
+    private var serverInstance: MockWebServer? = null
+    private val server: MockWebServer
+        get() = checkNotNull(serverInstance)
 
     @Before
     fun setUp() {
-        server = MockWebServer().apply { start() }
+        serverInstance = MockWebServer().apply { start() }
     }
 
     @After
     fun tearDown() {
-        server.shutdown()
+        serverInstance?.shutdown()
+        serverInstance = null
     }
 
     @Test
