@@ -1805,7 +1805,10 @@ fun AndCodeApp(
                                                 )
                                             }
                                         }.onSuccess { attachment ->
-                                            chatViewModel.addImageAttachment(attachment, bitmap)
+                                            chatViewModel.addImageAttachment(
+                                                attachment,
+                                                com.yugahashimoto.andcode.feature.chat.composerPreviewOf(bitmap),
+                                            )
                                         }
                                     }
                                 },
