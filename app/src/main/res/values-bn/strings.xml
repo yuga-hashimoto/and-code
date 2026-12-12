@@ -414,6 +414,7 @@
     <string name="cd_search_projects">প্রজেক্ট খুঁজুন</string>
     <string name="drawer_project_search_hint">প্রজেক্ট খুঁজুন</string>
     <string name="drawer_search_more">প্রথম %1$dটি চ্যাট দেখানো হচ্ছে। আরও লিখলে তালিকা ছোট হবে।</string>
+    <string name="drawer_show_older_chats">পুরোনো চ্যাট দেখান (%1$d)</string>
     <string name="drawer_pin_session">পিন করুন</string>
     <string name="drawer_unpin_session">পিন সরান</string>
     <string name="drawer_chat_deleted">চ্যাট ডিলিট হয়েছে</string>

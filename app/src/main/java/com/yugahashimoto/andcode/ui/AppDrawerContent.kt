@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -398,7 +399,9 @@ private fun DrawerChatList(
         return
     }
 
-    val browsable = browsableSessions(recentSessions)
+    // Older chats are one tap away rather than only reachable through search (#666).
+    var browseLimit by rememberSaveable { mutableIntStateOf(MAX_UNPINNED_SESSIONS) }
+    val browsable = browsableSessions(recentSessions, browseLimit)
     val pinned = browsable.filter { it.isPinned }
     if (pinned.isNotEmpty()) {
         DrawerSectionHeader(
@@ -450,6 +453,23 @@ private fun DrawerChatList(
                 )
             }
         }
+        OlderChatsButton(olderChatCount(recentSessions, browseLimit)) {
+            browseLimit += MAX_UNPINNED_SESSIONS
+        }
+    }
+}
+
+@Composable
+private fun OlderChatsButton(
+    hidden: Int,
+    onShowMore: () -> Unit,
+) {
+    if (hidden <= 0) return
+    TextButton(
+        onClick = onShowMore,
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Text(stringResource(R.string.drawer_show_older_chats, hidden))
     }
 }
 

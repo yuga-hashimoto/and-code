@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Unpinned chats beyond this many are left out of the drawer; pinned chats are always kept. */
-private const val MAX_UNPINNED_SESSIONS = 25
+internal const val MAX_UNPINNED_SESSIONS = 25
 
 /** How long a removal waits for the session catalog to catch up before letting the row reappear. */
 internal const val REMOVAL_REFRESH_WAIT_MILLIS = 5_000L
@@ -232,7 +232,16 @@ internal fun toggledSection(
     section: String,
 ): Set<String> = if (section in collapsed) collapsed - section else collapsed + section
 
-/** The browse view keeps the same cap the catalog builder used to apply, without hiding search hits. */
+/** Unpinned chats [browsableSessions] leaves out at [maxUnpinned], offered behind "Show older chats" (#666). */
+internal fun olderChatCount(
+    sessions: List<DrawerRecentSession>,
+    maxUnpinned: Int = MAX_UNPINNED_SESSIONS,
+): Int = (sessions.count { !it.isPinned } - maxUnpinned).coerceAtLeast(0)
+
+/**
+ * The browse view starts at the same cap the catalog builder used to apply, without hiding search
+ * hits. The drawer raises [maxUnpinned] when the user asks for older chats.
+ */
 internal fun browsableSessions(
     sessions: List<DrawerRecentSession>,
     maxUnpinned: Int = MAX_UNPINNED_SESSIONS,
