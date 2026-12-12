@@ -1612,4 +1612,18 @@
     <string name="diagnostics_android">اندروید</string>
     <string name="diagnostics_share_button">اشتراک‌گذاری تشخیص‌ها</string>
     <string name="diagnostics_share_subject">تشخیص‌های AndCode</string>
+
+    <string name="codex_hooks_title">هوک‌های Codex</string>
+    <string name="codex_hooks_review_hint">در ترمینال این پروژه %1$s را اجرا کنید و برای بازبینی هوک‌ها یا تغییر وضعیت اعتماد از %2$s استفاده کنید.</string>
+    <string name="codex_hooks_unavailable">این محیط اجرای Codex از نمایش فهرست هوک‌ها پشتیبانی نمی‌کند.</string>
+    <string name="codex_hooks_load_failed">بارگیری هوک‌های Codex ممکن نبود. دوباره تازه‌سازی کنید.</string>
+    <string name="codex_hooks_empty">این پروژه هوکی ندارد.</string>
+    <string name="codex_hooks_source">منبع (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">مهلت: %1$d ثانیه</string>
+    <string name="codex_hooks_async">ناهمگام</string>
+    <string name="codex_hooks_trust">وضعیت اعتماد: %1$s</string>
+    <string name="codex_hooks_trusted">مورد اعتماد</string>
+    <string name="codex_hooks_untrusted">نامطمئن</string>
+    <string name="codex_hooks_modified">تغییریافته</string>
+    <string name="codex_hooks_managed">مدیریت‌شده</string>
 </resources>

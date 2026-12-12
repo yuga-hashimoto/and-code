@@ -1606,4 +1606,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Compartir diagnóstico</string>
     <string name="diagnostics_share_subject">Diagnóstico de AndCode</string>
+
+    <string name="codex_hooks_title">Hooks de Codex</string>
+    <string name="codex_hooks_review_hint">Ejecuta %1$s en la terminal de este proyecto y usa %2$s para revisar los hooks o cambiar su estado de confianza.</string>
+    <string name="codex_hooks_unavailable">Este entorno de Codex no permite listar los hooks.</string>
+    <string name="codex_hooks_load_failed">No se pudieron cargar los hooks de Codex. Intenta actualizar.</string>
+    <string name="codex_hooks_empty">No hay hooks para este proyecto.</string>
+    <string name="codex_hooks_source">Origen (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Tiempo límite: %1$d s</string>
+    <string name="codex_hooks_async">Asíncrono</string>
+    <string name="codex_hooks_trust">Confianza: %1$s</string>
+    <string name="codex_hooks_trusted">De confianza</string>
+    <string name="codex_hooks_untrusted">Sin confianza</string>
+    <string name="codex_hooks_modified">Modificado</string>
+    <string name="codex_hooks_managed">Administrado</string>
 </resources>

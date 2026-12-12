@@ -1519,4 +1519,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">ডায়াগনস্টিকস শেয়ার করুন</string>
     <string name="diagnostics_share_subject">AndCode ডায়াগনস্টিকস</string>
+
+    <string name="codex_hooks_title">Codex হুক</string>
+    <string name="codex_hooks_review_hint">এই প্রকল্পের টার্মিনালে %1$s চালান এবং হুক পর্যালোচনা বা আস্থার অবস্থা বদলাতে %2$s ব্যবহার করুন।</string>
+    <string name="codex_hooks_unavailable">এই Codex রানটাইমে হুকের তালিকা দেখানো যায় না।</string>
+    <string name="codex_hooks_load_failed">Codex হুক লোড করা যায়নি। আবার রিফ্রেশ করুন।</string>
+    <string name="codex_hooks_empty">এই প্রকল্পে কোনো হুক নেই।</string>
+    <string name="codex_hooks_source">উৎস (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">সময়সীমা: %1$d সেকেন্ড</string>
+    <string name="codex_hooks_async">অ্যাসিঙ্ক্রোনাস</string>
+    <string name="codex_hooks_trust">আস্থার অবস্থা: %1$s</string>
+    <string name="codex_hooks_trusted">বিশ্বস্ত</string>
+    <string name="codex_hooks_untrusted">অবিশ্বস্ত</string>
+    <string name="codex_hooks_modified">পরিবর্তিত</string>
+    <string name="codex_hooks_managed">পরিচালিত</string>
 </resources>

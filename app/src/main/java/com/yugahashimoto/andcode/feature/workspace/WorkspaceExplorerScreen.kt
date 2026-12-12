@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
@@ -124,6 +125,7 @@ fun WorkspaceExplorerScreen(
     workspaceDeck: List<String> = emptyList(),
     onOpenTerminal: () -> Unit = {},
     onOpenChange: (OpenCodeFileChange) -> Unit = {},
+    onOpenCodexHooks: (() -> Unit)? = null,
     fileActions: ExplorerFileActions? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -163,6 +165,11 @@ fun WorkspaceExplorerScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (onOpenCodexHooks != null) {
+                IconButton(onClick = onOpenCodexHooks) {
+                    Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = stringResource(R.string.codex_hooks_title))
+                }
             }
             IconButton(onClick = onOpenTerminal) {
                 Icon(Icons.Default.Terminal, contentDescription = stringResource(R.string.tab_type_terminal))

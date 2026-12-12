@@ -102,6 +102,14 @@ the emulator against the installed 0.155.1, where `config.toml` gained and lost 
 `config/mcpServer/reload` (params `null` per the schema). Like Claude Code and Antigravity, a configured
 server is always used, so the screen offers removal rather than a connect toggle.
 
+### Project hooks
+
+Open a workspace with Codex selected and tap **Codex hooks** in the workspace toolbar. The
+screen lists the effective hooks for that project's directory, including user and project sources.
+It is read-only. To review hooks or change their trust, open the project terminal, run
+`codex` and use `/hooks`. If the installed runtime does not expose the listing method, the
+screen still points to this terminal workflow.
+
 ## Why this is more tractable than Antigravity's integration
 
 Antigravity's CLI is a full-screen terminal program with no scriptable protocol, so that integration

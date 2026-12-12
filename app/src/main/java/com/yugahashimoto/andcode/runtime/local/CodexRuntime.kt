@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -374,6 +375,15 @@ class CodexRuntime(
     }
 
     suspend fun modelList(): JsonObject = call("model/list")
+
+    internal suspend fun listHooks(directory: String): CodexHooksListing? =
+        withContext(Dispatchers.IO) {
+            val client = ensureServer()
+            listCodexHooks(directory) { method, params ->
+                withTimeoutOrNull(HOOKS_LIST_TIMEOUT_MS) { client.call(method, params) }
+                    ?: error("Timed out listing Codex hooks")
+            }
+        }
 
     /** The configured MCP servers, from `codex mcp list --json`. */
     suspend fun mcpServers(): List<McpServer> =
@@ -981,6 +991,7 @@ class CodexRuntime(
         const val LOGIN_COMPLETED_METHOD = "account/login/completed"
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
         const val RATE_LIMITS_UPDATED_METHOD = "account/rateLimits/updated"
+        const val HOOKS_LIST_TIMEOUT_MS = 15_000L
         const val REQUEST_USER_INPUT_METHOD = "item/tool/requestUserInput"
         const val SERVER_REQUEST_RESOLVED_METHOD = "serverRequest/resolved"
         const val MCP_TIMEOUT_SECONDS = 30L

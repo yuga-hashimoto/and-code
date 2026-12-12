@@ -1570,4 +1570,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">分享诊断信息</string>
     <string name="diagnostics_share_subject">AndCode 诊断信息</string>
+
+    <string name="codex_hooks_title">Codex 钩子</string>
+    <string name="codex_hooks_review_hint">在此项目的终端中运行 %1$s，然后使用 %2$s 审查钩子或更改信任状态。</string>
+    <string name="codex_hooks_unavailable">此 Codex 运行时不支持列出钩子。</string>
+    <string name="codex_hooks_load_failed">无法加载 Codex 钩子。请尝试刷新。</string>
+    <string name="codex_hooks_empty">此项目没有钩子。</string>
+    <string name="codex_hooks_source">来源（%1$s）：%2$s</string>
+    <string name="codex_hooks_timeout">超时：%1$d 秒</string>
+    <string name="codex_hooks_async">异步</string>
+    <string name="codex_hooks_trust">信任状态：%1$s</string>
+    <string name="codex_hooks_trusted">受信任</string>
+    <string name="codex_hooks_untrusted">不受信任</string>
+    <string name="codex_hooks_modified">已修改</string>
+    <string name="codex_hooks_managed">受管理</string>
 </resources>

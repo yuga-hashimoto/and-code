@@ -1627,4 +1627,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Поделиться диагностикой</string>
     <string name="diagnostics_share_subject">Диагностика AndCode</string>
+
+    <string name="codex_hooks_title">Хуки Codex</string>
+    <string name="codex_hooks_review_hint">Запустите %1$s в терминале проекта и используйте %2$s, чтобы проверить хуки или изменить статус доверия.</string>
+    <string name="codex_hooks_unavailable">Эта среда Codex не поддерживает просмотр списка хуков.</string>
+    <string name="codex_hooks_load_failed">Не удалось загрузить хуки Codex. Попробуйте обновить список.</string>
+    <string name="codex_hooks_empty">В этом проекте нет хуков.</string>
+    <string name="codex_hooks_source">Источник (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Тайм-аут: %1$d с</string>
+    <string name="codex_hooks_async">Асинхронный</string>
+    <string name="codex_hooks_trust">Доверие: %1$s</string>
+    <string name="codex_hooks_trusted">Доверенный</string>
+    <string name="codex_hooks_untrusted">Недоверенный</string>
+    <string name="codex_hooks_modified">Изменённый</string>
+    <string name="codex_hooks_managed">Управляемый</string>
 </resources>
