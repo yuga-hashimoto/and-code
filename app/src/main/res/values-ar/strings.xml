@@ -157,7 +157,7 @@
     <string name="home_assistant">المساعد الرئيسي</string>
     <string name="set_default_assistant">تعيين كمساعد رقمي افتراضي</string>
     <string name="voice">الصوت</string>
-    <string name="mic_permission_required">مطلوب إذن الميكروفون لميزات الصوت</string>
+    <string name="mic_permission_required">يلزم إذن الميكروفون (RECORD_AUDIO) للإدخال الصوتي</string>
     <string name="voice_response">قراءة الردود بصوت عالٍ</string>
     <string name="continuous_conversation">محادثة مستمرة</string>
     <string name="auto_start_mic">بدء الاستماع مرة أخرى بعد كل رد</string>
@@ -470,7 +470,10 @@
     <string name="tts_error_code">خطأ في الكلام: %1$d</string>
     <string name="speech_error_audio">خطأ صوتي</string>
     <string name="speech_error_client">خطأ في العميل</string>
-    <string name="speech_error_permissions">إذن مفقود</string>
+    <string name="speech_error_permissions">إذن الميكروفون (RECORD_AUDIO) مفقود</string>
+    <string name="speech_error_permissions_recognizer_rejected">تم منح إذن الميكروفون لـ AndCode، لكن خدمة التعرف على الصوت (%1$s) رفضت الإدخال الصوتي. اسمح بالوصول إلى الميكروفون لهذه الخدمة، أو اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode هو خدمة التعرف على الصوت الافتراضية في Android، لذا ستتم معالجة الإدخال الصوتي بواسطة AndCode نفسه، الذي ليس لديه محرك للتعرف على الصوت. اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
+    <string name="speech_error_permission_permanently_denied">تم رفض إذن الميكروفون (RECORD_AUDIO) نهائيًا. اسمح به في إعدادات Android لاستخدام الإدخال الصوتي.</string>
     <string name="speech_error_network">خطأ في الشبكة</string>
     <string name="speech_error_network_timeout">انتهاء مهلة الشبكة</string>
     <string name="speech_error_no_match">تعذر التعرف على الكلام</string>

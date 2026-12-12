@@ -96,6 +96,7 @@ import com.yugahashimoto.andcode.feature.androidcontrol.shouldShowAndroidControl
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
 import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
 import com.yugahashimoto.andcode.feature.archive.listArchivedChats
+import com.yugahashimoto.andcode.feature.assistant.SpeechPermissions
 import com.yugahashimoto.andcode.feature.assistant.SpeechRecognizerManager
 import com.yugahashimoto.andcode.feature.assistant.SpeechResult
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
@@ -563,6 +564,9 @@ fun AndCodeApp(
     var voiceJob by remember { mutableStateOf<Job?>(null) }
     var startVoiceAfterPermission by remember { mutableStateOf(false) }
     var startWakeWordAfterPermission by remember { mutableStateOf(false) }
+    // Assigned after microphonePermissionLauncher exists below; startOrStopVoiceInput is declared
+    // above it and reaches the handler through this holder instead of the launcher directly.
+    var speechPermissionErrorHandler: (() -> Unit)? = null
 
     fun hasMicrophonePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -618,7 +622,14 @@ fun AndCodeApp(
                                             keepListeningThroughPauses = true,
                                         )
                                     if (outcome == VoiceDictationOutcome.REPORT) {
-                                        chatViewModel.reportSpeechError(result.message)
+                                        SpeechPermissions.reportDictationError(
+                                            context = context,
+                                            code = result.code,
+                                            fallbackMessage = result.message,
+                                            boundRecognitionPackage = speechManager.boundRecognitionPackage,
+                                            onReportError = chatViewModel::reportSpeechError,
+                                            permissionErrorHandler = speechPermissionErrorHandler,
+                                        )
                                     }
                                 }
                             }
@@ -682,9 +693,21 @@ fun AndCodeApp(
             } else if (!granted) {
                 startVoiceAfterPermission = false
                 startWakeWordAfterPermission = false
-                chatViewModel.reportSpeechError(context.getString(R.string.mic_permission_required))
+                SpeechPermissions.reportDeniedPermission(context, chatViewModel::reportSpeechError)
             }
         }
+
+    speechPermissionErrorHandler = {
+        SpeechPermissions.reportPermissionError(
+            context = context,
+            boundRecognitionPackage = speechManager.boundRecognitionPackage,
+            onReportError = chatViewModel::reportSpeechError,
+            onRequestPermission = {
+                startVoiceAfterPermission = true
+                microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+        )
+    }
 
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(

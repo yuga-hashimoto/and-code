@@ -139,7 +139,7 @@
     <string name="home_assistant">Assistant d\'accueil</string>
     <string name="set_default_assistant">Définir comme assistant numérique par défaut</string>
     <string name="voice">Voix</string>
-    <string name="mic_permission_required">L\'autorisation du microphone est requise pour les fonctionnalités vocales</string>
+    <string name="mic_permission_required">L\'autorisation du microphone (RECORD_AUDIO) est requise pour la saisie vocale</string>
     <string name="voice_response">Lire les réponses à voix haute</string>
     <string name="continuous_conversation">Conversation continue</string>
     <string name="auto_start_mic">Recommencer l\'écoute après chaque réponse</string>
@@ -446,7 +446,10 @@
     <string name="tts_error_code">Erreur de synthèse vocale : %1$d</string>
     <string name="speech_error_audio">Erreur audio</string>
     <string name="speech_error_client">Erreur client</string>
-    <string name="speech_error_permissions">Autorisation manquante</string>
+    <string name="speech_error_permissions">L\'autorisation du microphone (RECORD_AUDIO) est manquante</string>
+    <string name="speech_error_permissions_recognizer_rejected">L\'autorisation du microphone est accordée à AndCode, mais le service de reconnaissance vocale (%1$s) a refusé la saisie vocale. Autorisez l\'accès au microphone pour ce service, ou choisissez un autre service de saisie vocale dans les paramètres Android.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode est le service de reconnaissance vocale par défaut d\'Android, donc la saisie vocale serait gérée par AndCode lui-même, qui n\'a pas de moteur de reconnaissance vocale. Choisissez un autre service de saisie vocale dans les paramètres Android.</string>
+    <string name="speech_error_permission_permanently_denied">L\'autorisation du microphone (RECORD_AUDIO) a été refusée définitivement. Autorisez-la dans les paramètres Android pour utiliser la saisie vocale.</string>
     <string name="speech_error_network">Erreur réseau</string>
     <string name="speech_error_network_timeout">Délai réseau dépassé</string>
     <string name="speech_error_no_match">Impossible de reconnaître la voix</string>

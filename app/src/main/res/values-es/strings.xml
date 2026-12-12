@@ -139,7 +139,7 @@
     <string name="home_assistant">Asistente de inicio</string>
     <string name="set_default_assistant">Establecer como asistente digital predeterminado</string>
     <string name="voice">Voz</string>
-    <string name="mic_permission_required">Se requiere permiso de micrófono para las funciones de voz</string>
+    <string name="mic_permission_required">Se requiere el permiso de micrófono (RECORD_AUDIO) para la entrada de voz</string>
     <string name="voice_response">Leer respuestas en voz alta</string>
     <string name="continuous_conversation">Conversación continua</string>
     <string name="auto_start_mic">Volver a escuchar después de cada respuesta</string>
@@ -446,7 +446,10 @@
     <string name="tts_error_code">Error de voz: %1$d</string>
     <string name="speech_error_audio">Error de audio</string>
     <string name="speech_error_client">Error del cliente</string>
-    <string name="speech_error_permissions">Falta permiso</string>
+    <string name="speech_error_permissions">Falta el permiso de micrófono (RECORD_AUDIO)</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCode tiene el permiso de micrófono, pero el servicio de reconocimiento de voz (%1$s) rechazó la entrada de voz. Permite el acceso al micrófono para ese servicio o elige otro servicio de entrada de voz en los ajustes de Android.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode es el servicio de reconocimiento de voz predeterminado de Android, así que la entrada de voz la gestionaría el propio AndCode, que no tiene motor de reconocimiento de voz. Elige otro servicio de entrada de voz en los ajustes de Android.</string>
+    <string name="speech_error_permission_permanently_denied">El permiso de micrófono (RECORD_AUDIO) se ha denegado permanentemente. Permítelo en los ajustes de Android para usar la entrada de voz.</string>
     <string name="speech_error_network">Error de red</string>
     <string name="speech_error_network_timeout">Tiempo de espera de red agotado</string>
     <string name="speech_error_no_match">No se pudo reconocer el habla</string>
