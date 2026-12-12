@@ -3350,6 +3350,75 @@ class ChatViewModelTest {
      * [com.yugahashimoto.andcode.runtime.local.AntigravityTarget], aborting before an interrupt for
      * the OpenCode targets - can be exercised without standing up a real runtime.
      */
+    @Test
+    fun `automatic steering preserves the active run and binds consecutive prompts to the original session`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true, abortsBeforeInterrupt = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = "auto")
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            vm.sendMessage("add tests")
+            vm.sendMessage("include images")
+            assertTrue(vm.uiState.value.isRunning)
+            assertEquals(2, vm.uiState.value.messages.count { it.steered })
+            vm.openSession("s2")
+            runCurrent()
+            assertEquals(listOf("prompt:first", "prompt:add tests", "prompt:include images"), backend.calls)
+            assertTrue(backend.sentPrompts.all { it.first == "s1" })
+            assertFalse(vm.uiState.value.messages.any { it.steered })
+        }
+
+    @Test
+    fun `one shot steering preserves queue preference and manual stop works`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true, abortsBeforeInterrupt = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = "queue")
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            vm.sendWithBehavior("now", SendBehavior.STEER)
+            runCurrent()
+            vm.sendMessage("later")
+            assertEquals(1, vm.uiState.value.queuedMessages.size)
+            assertEquals(listOf("prompt:first", "prompt:now"), backend.calls)
+            vm.cancelQueuedMessage(vm.uiState.value.queuedMessages.single().id)
+            vm.abort()
+            runCurrent()
+            assertTrue("abort:s1" in backend.calls)
+            assertFalse(vm.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `unknown delivery keeps the run alive and restores input only on request`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            backend.failSend = true
+            vm.sendMessage("keep this")
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            val pending = requireNotNull(vm.uiState.value.unconfirmedSteer)
+            vm.resolveUnconfirmedSteer(pending.id, restore = true)
+            assertEquals("keep this", vm.uiState.value.editDraft)
+            assertNull(vm.uiState.value.unconfirmedSteer)
+            assertEquals(listOf("prompt:first"), backend.calls)
+            vm.abort()
+            runCurrent()
+        }
+
+    @Test
+    fun `unsupported steering falls back to queue while auto preserves the original behavior`() {
+        val legacy = RuntimeCapabilities(abortsBeforeInterrupt = true)
+        assertEquals(SendBehavior.INTERRUPT, resolveSendBehavior("auto", legacy))
+        assertEquals(SendBehavior.QUEUE, resolveSendBehavior("steer", legacy))
+        assertEquals(SendBehavior.QUEUE, resolveSendBehavior("auto", RuntimeCapabilities(forcesQueue = true), SendBehavior.INTERRUPT))
+        assertEquals(SendBehavior.INTERRUPT, resolveSendBehavior("interrupt", RuntimeCapabilities(supportsSteering = true)))
+    }
+
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
         private val healthy: Boolean = true,
@@ -3362,6 +3431,8 @@ class ChatViewModelTest {
         override val state: StateFlow<RuntimeState> = MutableStateFlow<RuntimeState>(RuntimeState.Connected("test")).asStateFlow()
         val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 20)
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
+
+        var failSend = false
 
         /** Aborts and prompt sends in the order the ViewModel issued them. */
         val calls = mutableListOf<String>()
@@ -3423,6 +3494,7 @@ class ChatViewModelTest {
             sessionId: String,
             request: PromptRequest,
         ) {
+            check(!failSend)
             sentPrompts += sessionId to request
             calls += "prompt:${request.text}"
         }

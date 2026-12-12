@@ -15,6 +15,21 @@ import org.junit.Test
  * `effort` or `serviceTier` is omitted. Callers resolve first, so every real turn states both.
  */
 class CodexTurnStartParamsTest {
+    @Test
+    fun `steering targets the original turn with the same text and image encoding as start`() {
+        val image =
+            com.yugahashimoto.andcode.core.api.PromptAttachment(
+                filename = "a.png",
+                mime = "image/png",
+                url = "data:image/png;base64,YQ==",
+            )
+        val params = codexSteerParams("thread", "turn", "also", listOf(image))
+        assertEquals(setOf("threadId", "expectedTurnId", "input"), params.keys)
+        assertEquals("thread", params.getValue("threadId").jsonPrimitive.content)
+        assertEquals("turn", params.getValue("expectedTurnId").jsonPrimitive.content)
+        assertEquals(codexTurnInput("also", listOf(image)), params["input"])
+    }
+
     private fun params(
         effort: String? = null,
         serviceTier: String? = null,
