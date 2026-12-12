@@ -841,11 +841,7 @@ class ChatViewModel(
     private val isSessionRunning: (String) -> Boolean = { false },
 ) : ViewModel() {
     /** [workspaceAttachmentNoteTemplate] split around its placeholder, or null when it has none. */
-    private val workspaceNoteAffixes: Pair<String, String>? =
-        Regex("%\\d+\\$s|%s").find(workspaceAttachmentNoteTemplate)?.let { placeholder ->
-            workspaceAttachmentNoteTemplate.substring(0, placeholder.range.first) to
-                workspaceAttachmentNoteTemplate.substring(placeholder.range.last + 1)
-        }
+    private val workspaceNoteAffixes: Pair<String, String>? = workspaceNoteAffixesFor(workspaceAttachmentNoteTemplate)
 
     private val _uiState =
         MutableStateFlow(
@@ -2035,6 +2031,14 @@ class ChatViewModel(
         return if (text.isBlank()) refs else "$text\n\n$refs"
     }
 
+    /** [template] split around its `%s`/`%1$s` placeholder, or null when it has none. */
+    private fun workspaceNoteAffixesFor(template: String): Pair<String, String>? {
+        val indexedPlaceholder = "%1" + '$' + "s"
+        val placeholder = if (template.contains(indexedPlaceholder)) indexedPlaceholder else "%s"
+        val at = template.indexOf(placeholder)
+        return if (at < 0) null else template.substring(0, at) to template.substring(at + placeholder.length)
+    }
+
     /**
      * The [text] as its sender wrote it, with the trailing workspace path notes
      * [appendWorkspaceAttachmentRefs] added for the agent removed again, plus the paths those
@@ -2044,21 +2048,25 @@ class ChatViewModel(
      */
     private fun stripWorkspaceAttachmentRefs(text: String): Pair<String, List<String>> {
         // An empty prefix would make every trailing line a note.
-        val (prefix, suffix) = workspaceNoteAffixes?.takeIf { it.first.isNotEmpty() } ?: return text to emptyList()
+        if (workspaceNoteAffixes?.first.isNullOrEmpty()) return text to emptyList()
         var visible = text
         val paths = mutableListOf<String>()
         while (true) {
             val trimmed = visible.trimEnd('\n', '\r')
             val lineStart = trimmed.lastIndexOf('\n') + 1
-            val line = trimmed.substring(lineStart)
-            if (!line.startsWith(prefix) || (suffix.isNotEmpty() && !line.endsWith(suffix))) break
-            val path = line.removePrefix(prefix).removeSuffix(suffix)
-            if (path.isBlank()) break
+            val path = workspaceNotePath(trimmed.substring(lineStart)) ?: break
             paths += path
             visible = trimmed.substring(0, lineStart)
         }
         paths.reverse()
         return visible.trimEnd('\n', '\r') to paths
+    }
+
+    /** The path named by [line] when it is a workspace path note, or null when it is not one. */
+    private fun workspaceNotePath(line: String): String? {
+        val (prefix, suffix) = workspaceNoteAffixes ?: return null
+        if (!line.startsWith(prefix) || (suffix.isNotEmpty() && !line.endsWith(suffix))) return null
+        return line.removePrefix(prefix).removeSuffix(suffix).takeIf { it.isNotBlank() }
     }
 
     fun sendMessage(text: String) {
