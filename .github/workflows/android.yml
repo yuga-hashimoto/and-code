@@ -61,7 +61,7 @@ jobs:
           key: and-code-runtime-${{ runner.os }}-${{ hashFiles('runtime_tools/termux_assets.lock.json', 'runtime_tools/termux_assets.py', 'scripts/prepare_android_runtime_*.py') }}
 
       - name: Lint
-        run: ./gradlew :app:lintGithubDebug
+        run: ./gradlew :app:lintGithubDebug :app:lintPlayDebug
 
   test-and-build:
     runs-on: ubuntu-latest
@@ -118,17 +118,17 @@ jobs:
         # must not be implied by this compile-only job.
         env:
           GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
-        run: ./gradlew :app:testGithubDebugUnitTest :agentdisplay:testDebugUnitTest :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest
+        run: ./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :agentdisplay:testDebugUnitTest :app:assembleGithubDebug :app:assemblePlayDebug :app:assembleGithubDebugAndroidTest
 
       # assembleRelease runs R8 with minification and resource shrinking, which is the single
       # most expensive task in this workflow. The published artifact is built by release.yml,
       # so pull requests only need it to prove the release build still compiles — which main
       # covers on every merge.
-      - name: Build release APK
+      - name: Build release APK and Play AAB
         if: github.event_name == 'push'
         env:
           GITHUB_CLIENT_ID: ${{ vars.AND_CODE_GITHUB_CLIENT_ID }}
-        run: ./gradlew :app:assembleGithubRelease
+        run: ./gradlew :app:assembleGithubRelease :app:bundlePlayRelease
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
