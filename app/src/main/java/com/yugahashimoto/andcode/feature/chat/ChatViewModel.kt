@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -134,6 +136,7 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
     val isStreaming: Boolean = false,
+    val steered: Boolean = false,
 ) {
     val text: String
         get() = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
@@ -208,7 +211,7 @@ internal fun mergeReloadedMessages(
                 previous?.imagePreviews.orEmpty().ifEmpty {
                     attachments.mapNotNull { previewsByFilename[it.filename] }
                 }
-            message.copy(attachments = attachments, imagePreviews = previews)
+            message.copy(attachments = attachments, imagePreviews = previews, steered = message.steered || previous?.steered == true)
         }.toMutableList()
     insertRetainedAssistantMessages(merged, existing, reloaded, retainIds, retainMissingAssistant)
     retainUnrecordedUserBubbles(merged, existing, reloaded, usedExisting, retainUserTexts, retainUserIds)
@@ -682,6 +685,7 @@ data class ChatUiState(
     val offlineQueue: List<String> = emptyList(),
     val isOfflineQueued: Boolean = false,
     /** Prompts waiting in the active queue to be sent once the current turn finishes. */
+    val unconfirmedSteer: ChatMessage? = null,
     val queuedMessages: List<QueuedMessageUi> = emptyList(),
     val connectionQuality: ConnectionQuality? = null,
     /** Pull requests linked in this chat, newest first, for the badges above the composer. */
@@ -873,6 +877,8 @@ class ChatViewModel(
      */
     private val pendingInterrupts = mutableSetOf<String>()
 
+    private val steerLock = Mutex()
+    private val unconfirmed = mutableMapOf<String, MutableList<ChatMessage>>()
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val undeliveredPrompts = MutableStateFlow<List<UndeliveredPrompt>>(emptyList())
@@ -1388,6 +1394,7 @@ class ChatViewModel(
                 sessionDirectory = directory?.takeIf { dir -> dir.isNotBlank() },
                 offlineQueue = offlineTexts,
                 isOfflineQueued = offlineTexts.isNotEmpty(),
+                unconfirmedSteer = unconfirmed[sessionId]?.firstOrNull(),
                 queuedMessages = queuedMessagesFor(sessionId),
                 isRunning = if (switchingSession) alreadyRunning else it.isRunning,
                 isThinking = if (switchingSession) alreadyRunning else it.isThinking,
@@ -1731,6 +1738,7 @@ class ChatViewModel(
                 sessionDirectory = null,
                 offlineQueue = offlineTexts,
                 isOfflineQueued = offlineTexts.isNotEmpty(),
+                unconfirmedSteer = null,
                 queuedMessages = queuedMessagesFor(null),
                 isRunning = false,
                 isThinking = false,
@@ -2025,6 +2033,64 @@ class ChatViewModel(
         sendMessage(text, fromQueue = false)
     }
 
+    fun sendWithBehavior(
+        text: String,
+        behavior: SendBehavior,
+    ) {
+        sendMessage(text, fromQueue = false, overrideBehavior = behavior)
+    }
+
+    /** Restore only on an explicit tap. Never overwrite a draft typed while the RPC was in flight. */
+    fun resolveUnconfirmedSteer(
+        id: String,
+        restore: Boolean,
+    ) {
+        val state = _uiState.value
+        val sessionId = state.sessionId ?: return
+        val pending = unconfirmed[sessionId] ?: return
+        val message = pending.firstOrNull()?.takeIf { it.id == id } ?: return
+        pending.removeAt(0)
+        if (pending.isEmpty()) unconfirmed.remove(sessionId)
+        _uiState.update {
+            val next = it.copy(unconfirmedSteer = pending.firstOrNull())
+            if (restore) {
+                next.copy(editDraft = message.text, attachments = message.attachments, imagePreviews = message.imagePreviews)
+            } else {
+                next
+            }
+        }
+    }
+
+    private fun steer(
+        sessionId: String,
+        bubble: ChatMessage,
+        draft: ChatMessage,
+        deliver: suspend () -> Unit,
+    ) {
+        _uiState.update {
+            it.copy(messages = it.messages + bubble.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
+        }
+        trackUndelivered(sessionId, bubble.id)
+        clearDraft(sessionId)
+        viewModelScope.launch {
+            try {
+                steerLock.withLock { deliver() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The server may have accepted the input before a connection broke. Do not resend
+                // automatically, abort the active run, or disturb another session's composer.
+                forgetUndelivered(bubble.id)
+                val pending = unconfirmed.getOrPut(sessionId) { mutableListOf() }
+                pending.add(draft)
+                _uiState.update { state ->
+                    if (state.sessionId != sessionId) return@update state
+                    state.copy(messages = state.messages.filterNot { it.id == bubble.id }, unconfirmedSteer = pending.first())
+                }
+            }
+        }
+    }
+
     /**
      * [fromQueue] means the prompt comes off the send queue. [alreadyDrawn] says whether it has a
      * bubble already (see [QueuedPrompt.drawn]), so sending it now does not add a second copy.
@@ -2034,6 +2100,7 @@ class ChatViewModel(
         fromQueue: Boolean,
         queuedMessageId: String? = null,
         queuedPreviewText: String? = null,
+        overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
     ) {
         if (_uiState.value.isReadOnly) return
@@ -2074,9 +2141,11 @@ class ChatViewModel(
 
         // A known backend command or skill is executed through the runtime's own command handling
         // (OpenCode expands the template server-side) rather than sent as a plain prompt.
+        val target = currentBackend as? RuntimeTarget
+        val behavior = resolveSendBehavior(_sendBehavior.value, target?.capabilities, overrideBehavior)
         val slashCommand = matchSlashCommand(normalized)
         if (slashCommand != null) {
-            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId, alreadyDrawn)
+            sendSlashCommand(slashCommand.first, slashCommand.second, fromQueue, queuedMessageId, alreadyDrawn, behavior)
             return
         }
 
@@ -2122,11 +2191,23 @@ class ChatViewModel(
                 imagePreviews = _uiState.value.imagePreviews,
             )
 
-        // Some runtimes (Antigravity) must always queue behind a running turn rather than interrupt
-        // it - interrupting there kills the in-flight one-shot process instead of cancelling a
-        // request, which surfaced as a crash. See RuntimeCapabilities.forcesQueue.
-        val mustQueue = (currentBackend as? RuntimeTarget)?.capabilities?.forcesQueue == true
-        if ((_sendBehavior.value == "queue" || mustQueue) && _uiState.value.isRunning) {
+        val activeId = _uiState.value.sessionId
+        if (_uiState.value.isRunning && behavior == SendBehavior.STEER && activeId != null && !fromQueue) {
+            val state = _uiState.value
+            val request =
+                PromptRequest(
+                    text = outgoingText,
+                    attachments = requestAttachments(modelAttachments, state.selectedProviderId, state.selectedModelId),
+                )
+            val deliver = target?.prepareSteer(activeId, request)
+            if (deliver != null) {
+                val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
+                steer(activeId, userMessage, draft, deliver)
+                return
+            }
+        }
+        // A new session or Codex turn may not have an id yet. Never interrupt it to deliver a steer.
+        if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
             updateMessageQueue {
                 it +
                     QueuedPrompt(
@@ -2364,7 +2445,8 @@ class ChatViewModel(
         command: String,
         arguments: String,
     ) {
-        sendSlashCommand(command, arguments, fromQueue = false)
+        val behavior = resolveSendBehavior(_sendBehavior.value, (backend as? RuntimeTarget)?.capabilities)
+        sendSlashCommand(command, arguments, fromQueue = false, behavior = behavior)
     }
 
     private fun sendSlashCommand(
@@ -2373,6 +2455,7 @@ class ChatViewModel(
         fromQueue: Boolean,
         queuedMessageId: String? = null,
         alreadyDrawn: Boolean = fromQueue,
+        behavior: SendBehavior,
     ) {
         if (_uiState.value.isReadOnly) return
         val currentBackend = backend
@@ -2416,8 +2499,8 @@ class ChatViewModel(
                 parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = displayText)),
             )
 
-        val mustQueue = (currentBackend as? RuntimeTarget)?.capabilities?.forcesQueue == true
-        if ((_sendBehavior.value == "queue" || mustQueue) && _uiState.value.isRunning) {
+        // Slash commands have a separate execution endpoint and cannot steer.
+        if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
             // Listed above the composer while it waits, as in sendMessage.
             updateMessageQueue {
                 it +

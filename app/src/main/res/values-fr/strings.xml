@@ -684,6 +684,9 @@
     <string name="tool_call_overview">Aperçu</string>
     <string name="tool_call_detailed">Détaillé</string>
     <string name="auto_expand_reasoning_row">Développer automatiquement le raisonnement</string>
+    <string name="send_behavior_auto">Auto (guider si possible)</string>
+    <string name="send_behavior_steer">Guider</string>
+    <string name="steer_unconfirmed">Envoi non confirmé · %1$s</string>
     <string name="send_behavior_row">Comportement d\'envoi</string>
     <string name="send_behavior_interrupt">Interrompre</string>
     <string name="send_behavior_queue">File d\'attente</string>

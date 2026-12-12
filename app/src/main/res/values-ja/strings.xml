@@ -680,6 +680,9 @@
     <string name="tool_call_overview">概要</string>
     <string name="tool_call_detailed">詳細</string>
     <string name="auto_expand_reasoning_row">推論の自動展開</string>
+    <string name="send_behavior_auto">自動（対応時は追加入力）</string>
+    <string name="send_behavior_steer">追加入力</string>
+    <string name="steer_unconfirmed">送信を確認できません · %1$s</string>
     <string name="send_behavior_row">送信動作</string>
     <string name="send_behavior_interrupt">割り込み</string>
     <string name="send_behavior_queue">キュー</string>

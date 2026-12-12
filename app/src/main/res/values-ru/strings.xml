@@ -692,6 +692,9 @@
     <string name="tool_call_overview">Обзор</string>
     <string name="tool_call_detailed">Подробно</string>
     <string name="auto_expand_reasoning_row">Автораскрытие рассуждений</string>
+    <string name="send_behavior_auto">Авто (уточнять, если доступно)</string>
+    <string name="send_behavior_steer">Уточнить</string>
+    <string name="steer_unconfirmed">Доставка не подтверждена · %1$s</string>
     <string name="send_behavior_row">Поведение отправки</string>
     <string name="send_behavior_interrupt">Прервать</string>
     <string name="send_behavior_queue">В очередь</string>

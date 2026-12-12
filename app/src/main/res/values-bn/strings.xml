@@ -611,6 +611,9 @@
     <string name="tool_call_overview">সংক্ষিপ্ত</string>
     <string name="tool_call_detailed">বিস্তারিত</string>
     <string name="auto_expand_reasoning_row">রিজনিং স্বয়ংক্রিয়ভাবে খুলুন</string>
+    <string name="send_behavior_auto">স্বয়ংক্রিয় (সমর্থিত হলে নির্দেশ দিন)</string>
+    <string name="send_behavior_steer">নির্দেশ দিন</string>
+    <string name="steer_unconfirmed">পৌঁছানো নিশ্চিত হয়নি · %1$s</string>
     <string name="send_behavior_row">পাঠানোর আচরণ</string>
     <string name="send_behavior_interrupt">বাধা দিন</string>
     <string name="send_behavior_queue">সারিতে রাখুন</string>

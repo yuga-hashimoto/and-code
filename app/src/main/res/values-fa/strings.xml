@@ -683,6 +683,9 @@
     <string name="tool_call_overview">نمای کلی</string>
     <string name="tool_call_detailed">جزئی</string>
     <string name="auto_expand_reasoning_row">باز کردن خودکار دلیل‌آوری</string>
+    <string name="send_behavior_auto">خودکار (هدایت در صورت پشتیبانی)</string>
+    <string name="send_behavior_steer">هدایت</string>
+    <string name="steer_unconfirmed">تحویل تأیید نشده · %1$s</string>
     <string name="send_behavior_row">رفتار ارسال</string>
     <string name="send_behavior_interrupt">توقف</string>
     <string name="send_behavior_queue">صف</string>
