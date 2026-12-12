@@ -189,12 +189,15 @@ class AdbConnectionManager(
         }
     }
 
-    private fun reportDiscoveryFailure(message: String) {
+    @VisibleForTesting
+    internal fun reportDiscoveryFailure(message: String) {
         mutableState.update { current ->
             when (current) {
                 is AdbConnectionState.Connected, is AdbConnectionState.Pairing -> current
                 is AdbConnectionState.ManuallyDisconnected -> current
-                else -> AdbConnectionState.Error(message)
+                is AdbConnectionState.Error -> current.copy(retryPort = current.retryPort ?: connectionStore.manuallyDisconnectedPort())
+                is AdbConnectionState.Discovered -> AdbConnectionState.Error(message, retryPort = current.port)
+                AdbConnectionState.Disconnected -> AdbConnectionState.Error(message, retryPort = connectionStore.manuallyDisconnectedPort())
             }
         }
     }
@@ -284,12 +287,15 @@ class AdbConnectionManager(
                 if (port != null) {
                     connect(port)
                 } else {
-                    mutableState.value = AdbConnectionState.Disconnected
+                    mutableState.value =
+                        connectionStore.manuallyDisconnectedPort()?.let { AdbConnectionState.ManuallyDisconnected(it) }
+                            ?: AdbConnectionState.Disconnected
                 }
                 Result.success(Unit)
             } else {
                 val message = cleanAdbOutput(result.output).ifBlank { messages.adbPairFailed }
-                mutableState.value = AdbConnectionState.Error(message, retryPort = discoveredPort)
+                val retryPort = discoveredPort ?: connectionStore.manuallyDisconnectedPort()
+                mutableState.value = AdbConnectionState.Error(message, retryPort = retryPort)
                 Result.failure(RuntimeException(message))
             }
         }

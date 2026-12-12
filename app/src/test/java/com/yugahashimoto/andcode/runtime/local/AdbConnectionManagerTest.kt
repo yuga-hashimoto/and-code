@@ -284,6 +284,18 @@ class AdbConnectionManagerTest {
         }
 
     @Test
+    fun `discovery failure keeps the retry port after a failed manual connect`() =
+        runTest {
+            val store = InMemoryAdbConnectionStore().apply { markDisconnected(4567) }
+            val runner = FakeShellRunner().apply { connectOk = false }
+            val manager = manager(runner, store)
+            assertTrue(manager.connect(5555).isFailure)
+            manager.reportDiscoveryFailure("discovery unavailable")
+            assertEquals(5555, (manager.state.value as AdbConnectionState.Error).retryPort)
+            assertEquals(4567, store.manuallyDisconnectedPort())
+        }
+
+    @Test
     fun `explicit connect after restart reuses the matching IP transport without loopback`() =
         runTest {
             val store = InMemoryAdbConnectionStore().apply { markDisconnected(39681) }
