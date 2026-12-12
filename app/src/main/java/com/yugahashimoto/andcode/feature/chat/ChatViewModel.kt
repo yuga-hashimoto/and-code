@@ -810,7 +810,8 @@ class ChatViewModel(
      * Template (one `%s`) telling the agent where a non-sendable attachment was copied inside the
      * workspace. Injected the same way as [videoNotSupportedMessage]; the app passes the string
      * resource (kept English-only, since it is a prompt fragment for the model) while tests keep
-     * the same default.
+     * the same default. The note goes out in the prompt text only: bubbles show the sender's own
+     * words, so [stripWorkspaceAttachmentRefs] removes it again from anything drawn on screen.
      */
     private val workspaceAttachmentNoteTemplate: String = "[Attached file available in the workspace: %s]",
     /**
@@ -839,6 +840,13 @@ class ChatViewModel(
      */
     private val isSessionRunning: (String) -> Boolean = { false },
 ) : ViewModel() {
+    /** [workspaceAttachmentNoteTemplate] split around its placeholder, or null when it has none. */
+    private val workspaceNoteAffixes: Pair<String, String>? =
+        Regex("%\\d+\\$s|%s").find(workspaceAttachmentNoteTemplate)?.let { placeholder ->
+            workspaceAttachmentNoteTemplate.substring(0, placeholder.range.first) to
+                workspaceAttachmentNoteTemplate.substring(placeholder.range.last + 1)
+        }
+
     private val _uiState =
         MutableStateFlow(
             ChatUiState(backendName = backend?.displayName.orEmpty()),
@@ -1370,7 +1378,10 @@ class ChatViewModel(
         // offered again rather than staying suppressed by a stale dismissal.
         dismissedQuestionIds.clear()
         dismissedPullRequestKeys.clear()
-        val offlineTexts = offlineMessageQueue.value.filter { it.sessionId == sessionId }.map { it.text }
+        val offlineTexts =
+            offlineMessageQueue.value
+                .filter { it.sessionId == sessionId }
+                .map { stripWorkspaceAttachmentRefs(it.previewText).first }
         // Prompts queued for this chat (their bubbles are not persisted yet) must be back on screen
         // when it is reopened, and prompts queued for another chat must not leak into it.
         val queuedBubbles = queuedUserMessages(sessionId)
@@ -1715,7 +1726,10 @@ class ChatViewModel(
         dismissedQuestionIds.clear()
         dismissedPullRequestKeys.clear()
         pendingInterrupts.clear()
-        val offlineTexts = offlineMessageQueue.value.filter { it.sessionId == null }.map { it.text }
+        val offlineTexts =
+            offlineMessageQueue.value
+                .filter { it.sessionId == null }
+                .map { stripWorkspaceAttachmentRefs(it.previewText).first }
         _uiState.update {
             it.copy(
                 chatGeneration = it.chatGeneration + 1,
@@ -2021,6 +2035,32 @@ class ChatViewModel(
         return if (text.isBlank()) refs else "$text\n\n$refs"
     }
 
+    /**
+     * The [text] as its sender wrote it, with the trailing workspace path notes
+     * [appendWorkspaceAttachmentRefs] added for the agent removed again, plus the paths those
+     * notes named (in the order they were appended). Notes written by another client, or typed
+     * by the user as the last line, are removed the same way: the note is a prompt fragment for
+     * the model, never part of what a bubble should read.
+     */
+    private fun stripWorkspaceAttachmentRefs(text: String): Pair<String, List<String>> {
+        // An empty prefix would make every trailing line a note.
+        val (prefix, suffix) = workspaceNoteAffixes?.takeIf { it.first.isNotEmpty() } ?: return text to emptyList()
+        var visible = text
+        val paths = mutableListOf<String>()
+        while (true) {
+            val trimmed = visible.trimEnd('\n', '\r')
+            val lineStart = trimmed.lastIndexOf('\n') + 1
+            val line = trimmed.substring(lineStart)
+            if (!line.startsWith(prefix) || (suffix.isNotEmpty() && !line.endsWith(suffix))) break
+            val path = line.removePrefix(prefix).removeSuffix(suffix)
+            if (path.isBlank()) break
+            paths += path
+            visible = trimmed.substring(0, lineStart)
+        }
+        paths.reverse()
+        return visible.trimEnd('\n', '\r') to paths
+    }
+
     fun sendMessage(text: String) {
         sendMessage(text, fromQueue = false)
     }
@@ -2066,6 +2106,10 @@ class ChatViewModel(
         val modelAttachments = pendingAttachments.filter { it.url.isNotBlank() }
         val workspaceAttachments = pendingAttachments.filterNot { it.workspacePath.isNullOrBlank() }
         val outgoingText = if (fromQueue) normalized else appendWorkspaceAttachmentRefs(normalized, workspaceAttachments)
+        // What the bubble shows: the sender's own words, without the path notes the agent gets.
+        // A prompt drained from the queue arrives carrying its notes in [normalized], so its
+        // preview text (the words as first sent) wins when there is one.
+        val displayText = stripWorkspaceAttachmentRefs(queuedPreviewText ?: normalized).first
         val currentBackend = backend
         if (currentBackend == null) {
             _uiState.update { it.copy(error = "OpenCode connection is not configured") }
@@ -2084,7 +2128,7 @@ class ChatViewModel(
             val userMessage =
                 ChatMessage(
                     isUser = true,
-                    parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = outgoingText)),
+                    parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = displayText)),
                     attachments = pendingAttachments,
                     imagePreviews = _uiState.value.imagePreviews,
                 )
@@ -2093,7 +2137,7 @@ class ChatViewModel(
                     QueuedPrompt(
                         messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
                         text = outgoingText,
-                        previewText = queuedPreviewText ?: normalized,
+                        previewText = displayText,
                         attachments = modelAttachments,
                         imagePreviews = _uiState.value.imagePreviews,
                         sessionId = _uiState.value.sessionId,
@@ -2102,7 +2146,7 @@ class ChatViewModel(
             _uiState.update {
                 it.copy(
                     messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
-                    offlineQueue = it.offlineQueue + outgoingText,
+                    offlineQueue = it.offlineQueue + displayText,
                     isOfflineQueued = true,
                     attachments = emptyList(),
                     imagePreviews = emptyList(),
@@ -2115,7 +2159,7 @@ class ChatViewModel(
             ChatMessage(
                 isUser = true,
                 parts =
-                    outgoingText.takeIf { it.isNotEmpty() }?.let {
+                    displayText.takeIf { it.isNotEmpty() }?.let {
                         listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
                     }.orEmpty(),
                 attachments = pendingAttachments,
@@ -2132,7 +2176,7 @@ class ChatViewModel(
                     QueuedPrompt(
                         messageId = if (alreadyDrawn) queuedMessageId else null,
                         text = outgoingText,
-                        previewText = queuedPreviewText ?: normalized,
+                        previewText = displayText,
                         attachments = modelAttachments,
                         imagePreviews = _uiState.value.imagePreviews,
                         sessionId = _uiState.value.sessionId,
@@ -3403,8 +3447,29 @@ class ChatViewModel(
 
     private fun toUiMessage(message: OpenCodeMessage): ChatMessage? {
         messageRoles[message.info.id] = message.info.role
-        val parts = message.parts.mapNotNull { it.toChatPart(message.info.id) }.withMessageError(message.info.id, message.info.error)
-        val attachments =
+        val isUser = message.info.role == "user"
+        // The transcript carries the workspace path notes the prompt went out with; they are for
+        // the agent, so a reloaded bubble shows only the sender's words. A note stripped from a
+        // message that has no file part may be the only trace of its attachment (a workspace-only
+        // copy never reaches the transcript as a part), so it comes back as a named chip below.
+        var referencedPaths = emptyList<String>()
+        val mappedParts = message.parts.mapNotNull { it.toChatPart(message.info.id) }
+        val parts =
+            if (isUser) {
+                mappedParts
+                    .map { part ->
+                        if (part !is ChatPart.Text) {
+                            part
+                        } else {
+                            val (visible, paths) = stripWorkspaceAttachmentRefs(part.text)
+                            referencedPaths = referencedPaths + paths
+                            part.copy(text = visible)
+                        }
+                    }.filterNot { it is ChatPart.Text && it.text.isBlank() }
+            } else {
+                mappedParts
+            }.withMessageError(message.info.id, message.info.error)
+        val fileAttachments =
             message.parts.mapNotNull { part ->
                 if (part.type != "file") return@mapNotNull null
                 PromptAttachment(
@@ -3413,6 +3478,19 @@ class ChatViewModel(
                     url = part.url ?: "",
                 )
             }
+        val attachments =
+            fileAttachments +
+                if (isUser && fileAttachments.isEmpty() && mappedParts.none { it is ChatPart.Image }) {
+                    referencedPaths.map { path ->
+                        PromptAttachment(
+                            filename = path.substringAfterLast('/').ifBlank { "attachment" },
+                            mime = "application/octet-stream",
+                            url = "",
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
         if (parts.isEmpty() && attachments.isEmpty()) return null
         return ChatMessage(
             id = message.info.id,
@@ -3496,8 +3574,11 @@ class ChatViewModel(
      * transcript. Prompts still listed above the composer count too: the idle reload snapshots this
      * just before the drain draws the first of them, and must not erase that bubble.
      */
+    // Matched against what bubbles show, which is the preview text without the path notes.
     private fun pendingQueuedTexts(sessionId: String? = _uiState.value.sessionId): Set<String> =
-        messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) { it.text }
+        messageQueue.value.filter { it.sessionId == sessionId }.mapTo(mutableSetOf()) {
+            stripWorkspaceAttachmentRefs(it.previewText).first
+        }
 
     /**
      * Bubble ids of [sessionId]'s prompts that were sent but are not recorded yet
@@ -3582,7 +3663,7 @@ class ChatViewModel(
                         id = queued.messageId ?: UUID.randomUUID().toString(),
                         isUser = true,
                         parts =
-                            queued.text.takeIf { it.isNotEmpty() }?.let {
+                            stripWorkspaceAttachmentRefs(queued.previewText).first.takeIf { it.isNotEmpty() }?.let {
                                 listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = it))
                             }.orEmpty(),
                         attachments = queued.attachments,
@@ -3596,7 +3677,7 @@ class ChatViewModel(
     private fun heldQueuedTexts(sessionId: String?): Set<String> =
         (messageQueue.value + offlineMessageQueue.value)
             .filter { it.sessionId == sessionId }
-            .mapTo(mutableSetOf()) { it.text }
+            .mapTo(mutableSetOf()) { stripWorkspaceAttachmentRefs(it.previewText).first }
 
     /**
      * Drops [sessionId]'s unrecorded prompts that the freshly loaded [transcript] already carries.

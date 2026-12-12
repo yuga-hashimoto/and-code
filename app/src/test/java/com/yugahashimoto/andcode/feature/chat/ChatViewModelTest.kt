@@ -3030,6 +3030,8 @@ class ChatViewModelTest {
                 "please read this\n\n[file: /workspace/proj/.andcode-attachments/archive.zip]",
                 request.text,
             )
+            // The path note is for the agent: the bubble shows only what was typed.
+            assertEquals("please read this", viewModel.uiState.value.messages.single { it.isUser }.text)
         }
 
     @Test
@@ -3077,6 +3079,44 @@ class ChatViewModelTest {
                 "clean this up\n\n[file: /workspace/proj/.andcode-attachments/photo.png]",
                 request.text,
             )
+            assertEquals("clean this up", viewModel.uiState.value.messages.single { it.isUser }.text)
+        }
+
+    /**
+     * The path notes go out in the prompt text, so the transcript records them; reading the
+     * transcript back must not put them in front of the user again. A workspace-only copy has
+     * no file part in the transcript, so its note comes back as a chip under its file name.
+     */
+    @Test
+    fun `a recorded workspace note is stripped when the transcript is read back`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages =
+                listOf(
+                    sessionUserMessage(
+                        "s1",
+                        "u1",
+                        "please read this\n\n[file: /workspace/proj/.andcode-attachments/archive.zip]",
+                        created = 1,
+                    ),
+                    sessionUserMessage(
+                        "s1",
+                        "u2",
+                        "[file: /workspace/proj/.andcode-attachments/spec.pdf]",
+                        created = 2,
+                    ),
+                )
+            val viewModel =
+                ChatViewModel(backend, workspaceAttachmentNoteTemplate = "[file: %s]")
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            val messages = viewModel.uiState.value.messages
+            assertEquals(listOf("please read this", ""), messages.map { it.text })
+            assertEquals(listOf("archive.zip"), messages[0].attachments.map { it.filename })
+            assertEquals(listOf("spec.pdf"), messages[1].attachments.map { it.filename })
         }
 
     @Test
@@ -3192,6 +3232,10 @@ class ChatViewModelTest {
             assertEquals("no-pdf", request.modelId)
             assertTrue(request.attachments.isEmpty())
             assertEquals("summarise\n\n[file: /workspace/proj/.andcode-attachments/spec.pdf]", request.text)
+            // Drained from the queue, the bubble still shows only the sender's words.
+            val userTexts = viewModel.uiState.value.messages.filter { it.isUser }.map { it.text }
+            assertTrue("summarise" in userTexts)
+            assertTrue(userTexts.none { "[file:" in it })
         }
 
     @Test
