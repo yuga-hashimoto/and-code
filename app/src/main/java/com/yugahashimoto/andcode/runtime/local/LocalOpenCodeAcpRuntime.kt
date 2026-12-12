@@ -632,7 +632,7 @@ class LocalOpenCodeAcpRuntime(
         userParts.forEach { events.tryEmit(OpenCodeEvent.MessagePartUpdated(it)) }
     }
 
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "InstanceOfCheckForException")
     private suspend fun executePromptTurn(
         client: AcpStdioClient,
         sessionId: String,
@@ -667,15 +667,16 @@ class LocalOpenCodeAcpRuntime(
                 translator.endTurn(sessionId).forEach { events.tryEmit(it) }
                 events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
             }
-        } catch (cancel: CancellationException) {
-            val ownsTurn = activeTurns[sessionId]?.turnId == turnId
-            settleInterruptedTurn(sessionId, liveMessage, clearTranslator = ownsTurn)
-            if (ownsTurn) {
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
-            }
-            throw cancel
         } catch (error: Exception) {
+            if (error is CancellationException) {
+                val ownsTurn = activeTurns[sessionId]?.turnId == turnId
+                settleInterruptedTurn(sessionId, liveMessage, clearTranslator = ownsTurn)
+                if (ownsTurn) {
+                    events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+                    events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                }
+                throw error
+            }
             handlePromptTurnError(sessionId, turnId, liveMessage, error)
         } finally {
             activeTurns[sessionId]

@@ -4,6 +4,8 @@ import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -100,14 +102,28 @@ class LocalOpenCodeBackendTest {
     fun `prompt streams text and handles permission and elicitation requests over ACP stdio`() =
         runBlocking {
             val recordedResponses = CopyOnWriteArrayList<JsonObject>()
+            val permissionResponseReceived = CompletableDeferred<JsonObject>()
+            val pendingPromptId = AtomicReference<JsonPrimitive?>()
+            val sendFrame = AtomicReference<(JsonObject) -> Unit>()
             val backend =
                 createBackend(
-                    onClientResponse = { recordedResponses += it },
+                    onClientResponse = { frame ->
+                        recordedResponses += frame
+                        if (frame["id"]?.jsonPrimitive?.content == "perm-1") {
+                            permissionResponseReceived.complete(frame)
+                            sendFrame.get()?.let { send ->
+                                send(sessionUpdateText("ses_live", "agent_message_chunk", "Hello over ACP"))
+                                send(rpcResult(pendingPromptId.get(), buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    },
                 ) { method, id, _, send ->
                     when (method) {
                         "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
                         "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_live") }))
                         "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            sendFrame.set(send)
                             send(
                                 buildJsonObject {
                                     put("jsonrpc", "2.0")
@@ -131,23 +147,6 @@ class LocalOpenCodeBackendTest {
                                     }
                                 },
                             )
-                            send(
-                                buildJsonObject {
-                                    put("jsonrpc", "2.0")
-                                    put("method", "session/update")
-                                    putJsonObject("params") {
-                                        put("sessionId", "ses_live")
-                                        putJsonObject("update") {
-                                            put("sessionUpdate", "agent_message_chunk")
-                                            putJsonObject("content") {
-                                                put("type", "text")
-                                                put("text", "Hello over ACP")
-                                            }
-                                        }
-                                    }
-                                },
-                            )
-                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
                         }
                     }
                 }
@@ -156,13 +155,13 @@ class LocalOpenCodeBackendTest {
             assertEquals("ses_live", session.id)
 
             val permissionDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.PermissionAsked } as OpenCodeEvent.PermissionAsked
                     }
                 }
             val idleDeferred =
-                async {
+                async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
                         backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_live" }
                     }
@@ -175,6 +174,7 @@ class LocalOpenCodeBackendTest {
 
             val asked = permissionDeferred.await()
             assertTrue(backend.respondToPermission("ses_live", asked.request.id, PermissionResponse.ONCE, remember = false))
+            withTimeout(5_000) { permissionResponseReceived.await() }
             idleDeferred.await()
 
             val stored = backend.storedMessages("ses_live")
