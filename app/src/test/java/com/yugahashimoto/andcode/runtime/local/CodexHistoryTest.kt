@@ -763,6 +763,8 @@ class CodexHistoryTest {
     fun checkpointPreservesDeltasAndFinalItemReplacesThem() {
         val parser = CodexItemParser()
         val store = newStore()
+        val finalText = "hello!"
+        val prefix = "prefix"
         for (chunk in listOf("hel", "lo")) {
             val body = parseObject("""{"turnId":"a","itemId":"m-a","delta":"$chunk"}""")
             val update = parser.handleNotification("s", "item/agentMessage/delta", body)
@@ -772,14 +774,14 @@ class CodexHistoryTest {
             assertEquals(item.text, event.snapshot)
             assertEquals(item.text, event.textAfter(item.text))
             assertEquals(item.text, event.textAfter(""))
-            assertEquals("hello!", event.textAfter("hello!"))
-            assertEquals("prefix" + chunk, event.copy(snapshot = null).textAfter("prefix"))
+            assertEquals(finalText, event.textAfter(finalText))
+            assertEquals(prefix + chunk, event.copy(snapshot = null).textAfter(prefix))
             store.upsert("s", item)
         }
         store.flush()
         assertEquals("hello", newStore().list("s").single().text)
-        val complete = parser.handleNotification("s", "item/completed", reply("a", "hello!")).messages.single()
-        assertEquals("hello!", complete.text)
+        val complete = parser.handleNotification("s", "item/completed", reply("a", finalText)).messages.single()
+        assertEquals(finalText, complete.text)
         assertEquals(1, complete.parts.size)
     }
 
