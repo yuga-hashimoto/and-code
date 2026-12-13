@@ -1992,8 +1992,10 @@ class RuntimeActivityRepositoryTest {
         }
 
     @Test
-    fun `process exit settles running sessions, emits SessionError, notifies top-level once, and aborts on reconnect`() =
+    fun `process exit settles running sessions, emits SessionError, and notifies top-level once`() =
         runTest {
+            val parentSessionId = "ses_parent"
+            val childSessionId = "ses_child"
             val target = FakeTarget(requireConnected = false)
             val registry =
                 RuntimeRegistry(
@@ -2020,17 +2022,17 @@ class RuntimeActivityRepositoryTest {
             target.eventFlow.emit(
                 OpenCodeEvent.SessionCreated(
                     OpenCodeSession(
-                        id = "ses_child",
-                        parentId = "ses_parent",
+                        id = childSessionId,
+                        parentId = parentSessionId,
                         title = "Subagent",
                     ),
                 ),
             )
-            repository.markSessionRunning("ses_parent")
-            repository.markSessionRunning("ses_child")
+            repository.markSessionRunning(parentSessionId)
+            repository.markSessionRunning(childSessionId)
             target.eventFlow.emit(
                 OpenCodeEvent.PermissionAsked(
-                    PermissionRequest(id = "perm_1", sessionId = "ses_parent", permission = "bash"),
+                    PermissionRequest(id = "perm_1", sessionId = parentSessionId, permission = "bash"),
                 ),
             )
             advanceUntilIdle()
@@ -2041,36 +2043,83 @@ class RuntimeActivityRepositoryTest {
 
             assertEquals(emptySet<String>(), repository.state.value.activeSessionIds)
             assertTrue(repository.state.value.permissions.isEmpty())
-            assertTrue("ses_parent" in repository.state.value.settledSessionIds)
-            assertTrue("ses_child" in repository.state.value.settledSessionIds)
+            assertTrue(parentSessionId in repository.state.value.settledSessionIds)
+            assertTrue(childSessionId in repository.state.value.settledSessionIds)
 
             val emittedErrors = collectedEvents.filterIsInstance<OpenCodeEvent.SessionError>()
-            assertEquals(setOf("ses_parent", "ses_child"), emittedErrors.map { it.sessionId }.toSet())
+            assertEquals(setOf(parentSessionId, childSessionId), emittedErrors.map { it.sessionId }.toSet())
             assertTrue(emittedErrors.all { it.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME })
             assertTrue(emittedErrors.all { it.message == RuntimeActivityMessages.runtimeRestartedError })
             // Only the top-level session notifies; the child whose parent was also interrupted is not double-notified.
             assertEquals(
                 listOf(
                     Triple(
-                        "ses_parent",
+                        parentSessionId,
                         RuntimeActivityMessages.runtimeRestartedError,
                         RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME,
                     ),
                 ),
                 errors,
             )
-            assertTrue(target.abortedSessions.isEmpty())
 
+            // Reconnecting must not fire a speculative abort that could race with a fresh turn.
             target.eventFlow.emit(OpenCodeEvent.ServerConnected)
             advanceUntilIdle()
-
-            assertEquals(setOf("ses_parent", "ses_child"), target.abortedSessions.toSet())
+            assertTrue(target.abortedSessions.isEmpty())
             collector.cancel()
         }
 
     @Test
-    fun `process exit does not abort a session that started a fresh turn before ServerConnected`() =
+    fun `process exit settles only sessions owned by the restarting target`() =
         runTest {
+            val remoteSessionId = "ses_remote_active"
+            val localSessionId = "ses_local_active"
+            val localTarget = FakeTarget(id = "local-android", requireConnected = false)
+            val remoteTarget = FakeTarget(id = "remote-1", requireConnected = false)
+            val remoteProfile =
+                ConnectionProfile(
+                    id = remoteTarget.id,
+                    name = "Remote",
+                    baseUrl = "https://remote.example",
+                )
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = remoteTarget.id, profiles = listOf(remoteProfile)),
+                    localTarget = localTarget,
+                    remoteFactory = { remoteTarget },
+                )
+            val notifiedSessions = mutableListOf<String?>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(StandardTestDispatcher(testScheduler)),
+                    onSessionError = { sessionId, _, _, _ -> notifiedSessions += sessionId },
+                )
+            advanceUntilIdle()
+
+            remoteTarget.state.value = RuntimeState.Connected("1.18.3")
+            repository.markSessionRunning(remoteSessionId)
+            advanceUntilIdle()
+
+            // Switch to local while the remote session is still running, then restart local.
+            registry.select(localTarget.id)
+            localTarget.state.value = RuntimeState.Connected("1.18.3")
+            repository.markSessionRunning(localSessionId)
+            advanceUntilIdle()
+
+            localTarget.processExitFlow.emit(Unit)
+            advanceUntilIdle()
+
+            assertEquals(setOf(remoteSessionId), repository.state.value.activeSessionIds)
+            assertTrue(localSessionId in repository.state.value.settledSessionIds)
+            assertTrue(remoteSessionId !in repository.state.value.settledSessionIds)
+            assertEquals(listOf(localSessionId), notifiedSessions)
+        }
+
+    @Test
+    fun `disconnecting local target after Connected settles interrupted sessions without losing SessionError`() =
+        runTest {
+            val sessionId = "ses_lost_connection"
             val target = FakeTarget(requireConnected = false)
             val registry =
                 RuntimeRegistry(
@@ -2079,23 +2128,23 @@ class RuntimeActivityRepositoryTest {
                     remoteFactory = { error("unused") },
                 )
             val repository = RuntimeActivityRepository(registry = registry, scope = TestScope(StandardTestDispatcher(testScheduler)))
+            val collectedEvents = mutableListOf<OpenCodeEvent>()
+            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
             advanceUntilIdle()
+            repository.markSessionRunning(sessionId)
 
-            repository.markSessionRunning("ses_reused")
+            // Even if Disconnected arrives before processExits, settlement still emits SessionError once.
+            target.state.value = RuntimeState.Disconnected
             target.processExitFlow.emit(Unit)
             advanceUntilIdle()
+
             assertEquals(emptySet<String>(), repository.state.value.activeSessionIds)
-
-            // User starts a new prompt before the SSE stream reconnects.
-            repository.markSessionRunning("ses_reused")
-            target.eventFlow.emit(OpenCodeEvent.ServerConnected)
-            advanceUntilIdle()
-
-            assertTrue(target.abortedSessions.isEmpty())
-            assertTrue("ses_reused" in repository.state.value.activeSessionIds)
+            val emittedErrors = collectedEvents.filterIsInstance<OpenCodeEvent.SessionError>()
+            assertEquals(listOf(sessionId), emittedErrors.map { it.sessionId })
+            collector.cancel()
         }
 
     @Test
@@ -2136,8 +2185,9 @@ class RuntimeActivityRepositoryTest {
 
     private class FakeStore(
         override var selectedRuntimeId: String?,
+        private val profiles: List<ConnectionProfile> = emptyList(),
     ) : RuntimeConnectionStore {
-        override fun connections(): List<ConnectionProfile> = emptyList()
+        override fun connections(): List<ConnectionProfile> = profiles
 
         override fun upsertConnection(profile: ConnectionProfile) = Unit
 

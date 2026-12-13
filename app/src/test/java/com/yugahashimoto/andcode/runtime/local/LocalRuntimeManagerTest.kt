@@ -462,6 +462,70 @@ class LocalRuntimeManagerTest {
             collector.cancel()
         }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `processExits does not emit when update preparation fails while server stays running`() =
+        runTest {
+            createRuntimeFiles()
+            temporaryFolder.root.resolve("metadata.json").writeText(
+                """{"version":"$V2_TEST_VERSION","port":4097,"installedAt":1}""",
+            )
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    portProbe = { true },
+                    updateEngine =
+                        object : LocalRuntimeUpdateEngine {
+                            override suspend fun check(
+                                currentVersion: String,
+                                abi: String,
+                            ): LocalRuntimeUpdateCheck =
+                                LocalRuntimeUpdateCheck.Available(
+                                    currentVersion = currentVersion,
+                                    release =
+                                        LocalRuntimeRelease(
+                                            version = "2.5.0",
+                                            releaseNotes = "",
+                                            asset =
+                                                LocalRuntimeReleaseAsset(
+                                                    name = "opencode-linux-arm64.tar.gz",
+                                                    url = "https://example.test/opencode.tar.gz",
+                                                    sha256 = "0".repeat(64),
+                                                    sizeBytes = 1024L,
+                                                ),
+                                        ),
+                                )
+
+                            override suspend fun prepare(
+                                release: LocalRuntimeRelease,
+                                onProgress: (Float?, String) -> Unit,
+                            ): PreparedRuntimeUpdate = error("network failed")
+
+                            override suspend fun activate(prepared: PreparedRuntimeUpdate): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun rollback(): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun commit() = error("unused")
+
+                            override suspend fun recover(): LocalRuntimeMetadata? = null
+
+                            override suspend fun rollbackVersion(): String? = null
+                        },
+                )
+            var exitCount = 0
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.processExits.collect { exitCount++ } }
+            advanceUntilIdle()
+
+            assertTrue(manager.state.value is LocalRuntimeStatus.Ready)
+            assertTrue(manager.updateToLatest().isFailure)
+            advanceUntilIdle()
+            assertEquals(0, exitCount)
+            assertTrue(manager.state.value is LocalRuntimeStatus.Ready)
+
+            collector.cancel()
+        }
+
     private fun createRuntimeFiles() {
         val binary = temporaryFolder.root.resolve("environment/rootfs/usr/local/bin/opencode")
         binary.parentFile.mkdirs()
