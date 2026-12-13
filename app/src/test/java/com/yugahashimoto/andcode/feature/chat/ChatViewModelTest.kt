@@ -71,6 +71,8 @@ class ChatViewModelTest {
 
     private val secondPromptCall = "prompt:second"
     private val abortCall = "abort:s1"
+    private val steerMode = "steer"
+    private val heldPrompt = "hold"
     private val firstPromptCall = "prompt:first"
     private val dispatcher = StandardTestDispatcher()
 
@@ -3904,7 +3906,7 @@ class ChatViewModelTest {
     fun `steering during session and turn startup appends once in order without draining queued prompts`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
-            val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+            val vm = ChatViewModel(backend, initialSendBehavior = steerMode)
             advanceUntilIdle()
             val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             backend.beforeCreate = { gate.await() }
@@ -3921,7 +3923,7 @@ class ChatViewModelTest {
             backend.turnReady = true
             repeat(2) { backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy")) }
             runCurrent()
-            assertEquals(listOf(firstPromptCall, "prompt:early", "prompt:second"), backend.calls)
+            assertEquals(listOf(firstPromptCall, "prompt:early", secondPromptCall), backend.calls)
             assertEquals(1, vm.uiState.value.queuedMessages.size)
             assertEquals(2, vm.uiState.value.messages.count { it.steered })
         }
@@ -3931,21 +3933,21 @@ class ChatViewModelTest {
         runTest(dispatcher) {
             for (stop in listOf(true, false)) {
                 val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
-                val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+                val vm = ChatViewModel(backend, initialSendBehavior = steerMode)
                 advanceUntilIdle()
                 val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
                 backend.beforeCreate = { gate.await() }
                 vm.sendMessage("first")
                 runCurrent()
-                vm.sendMessage("hold")
+                vm.sendMessage(heldPrompt)
                 if (stop) vm.abort() else advanceTimeBy(30_001L)
                 val draft = checkNotNull(vm.uiState.value.unconfirmedSteer)
-                assertEquals("hold", draft.text)
+                assertEquals(heldPrompt, draft.text)
                 gate.complete(Unit)
                 runCurrent()
-                assertFalse("prompt:hold" in backend.calls)
+                assertFalse("prompt:$heldPrompt" in backend.calls)
                 vm.resolveUnconfirmedSteer(draft.id, restore = true)
-                assertEquals("hold", vm.uiState.value.editDraft)
+                assertEquals(heldPrompt, vm.uiState.value.editDraft)
             }
         }
 
@@ -3953,19 +3955,19 @@ class ChatViewModelTest {
     fun `stop prevents a late turn id from receiving a pending steer`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
-            val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+            val vm = ChatViewModel(backend, initialSendBehavior = steerMode)
             advanceUntilIdle()
             vm.sendMessage("first")
             runCurrent()
             backend.turnReady = false
-            vm.sendMessage("hold")
+            vm.sendMessage(heldPrompt)
             vm.abort()
             runCurrent()
             backend.turnReady = true
             backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
             runCurrent()
-            assertFalse("prompt:hold" in backend.calls)
-            assertEquals("hold", vm.uiState.value.unconfirmedSteer?.text)
+            assertFalse("prompt:$heldPrompt" in backend.calls)
+            assertEquals(heldPrompt, vm.uiState.value.unconfirmedSteer?.text)
         }
 
     @Test
@@ -3992,7 +3994,7 @@ class ChatViewModelTest {
     fun `unknown delivery keeps the run alive and restores input only on request`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
-            val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+            val vm = ChatViewModel(backend, initialSendBehavior = steerMode)
             advanceUntilIdle()
             vm.sendMessage("first")
             runCurrent()
@@ -4013,7 +4015,7 @@ class ChatViewModelTest {
     fun `unsupported steering falls back to queue while auto preserves the original behavior`() {
         val legacy = RuntimeCapabilities(abortsBeforeInterrupt = true)
         assertEquals(SendBehavior.INTERRUPT, resolveSendBehavior("auto", legacy))
-        assertEquals(SendBehavior.QUEUE, resolveSendBehavior("steer", legacy))
+        assertEquals(SendBehavior.QUEUE, resolveSendBehavior(steerMode, legacy))
         assertEquals(SendBehavior.QUEUE, resolveSendBehavior("auto", RuntimeCapabilities(forcesQueue = true), SendBehavior.INTERRUPT))
         assertEquals(SendBehavior.INTERRUPT, resolveSendBehavior("interrupt", RuntimeCapabilities(supportsSteering = true)))
     }

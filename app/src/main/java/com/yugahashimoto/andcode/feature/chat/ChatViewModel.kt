@@ -2242,7 +2242,7 @@ class ChatViewModel(
         }
     }
 
-    private class PendingSteer(
+    private data class PendingSteer(
         var sessionId: String?,
         val generation: Long,
         val target: RuntimeTarget,
@@ -2256,12 +2256,7 @@ class ChatViewModel(
 
     private fun expireSteer(pending: PendingSteer) {
         if (!pendingSteers.remove(pending)) return
-        val id = pending.sessionId
-        if (id != null) {
-            keepUnconfirmed(id, pending.draft)
-        } else if (_uiState.value.chatGeneration == pending.generation) {
-            keepUnconfirmed(draftSteerKey(pending.generation), pending.draft)
-        }
+        keepUnconfirmed(pending.sessionId ?: draftSteerKey(pending.generation), pending.draft)
     }
 
     private fun expireWaitingSteers(sessionId: String) {
@@ -2281,7 +2276,7 @@ class ChatViewModel(
         generation: Long,
     ) {
         unconfirmed.remove(draftSteerKey(generation))?.let { drafts ->
-            unconfirmed.getOrPut(sessionId) { mutableListOf() }.addAll(drafts)
+            drafts.forEach { keepUnconfirmed(sessionId, it) }
         }
         pendingSteers.filter { it.sessionId == null && it.generation == generation }.forEach {
             it.sessionId = sessionId
