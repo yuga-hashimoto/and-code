@@ -9,6 +9,9 @@ import com.yugahashimoto.andcode.core.acp.AcpSessionInfo
 import com.yugahashimoto.andcode.core.acp.AcpSessionUpdate
 import com.yugahashimoto.andcode.core.acp.AcpStdioClient
 import com.yugahashimoto.andcode.core.api.ConfiguredProvider
+import com.yugahashimoto.andcode.core.api.McpAuthRemoval
+import com.yugahashimoto.andcode.core.api.McpAuthStart
+import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
@@ -25,8 +28,10 @@ import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSessionTokens
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
+import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
@@ -94,6 +99,11 @@ class LocalOpenCodeAcpRuntime(
     private val clientVersion: String = "1.0.0",
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val ephemeralHttp: EphemeralOpenCodeHttpBridge =
+        DefaultEphemeralOpenCodeHttpBridge(
+            runtimeDirectory = runtimeDirectory,
+            installedRuntimeProvider = installedRuntimeProvider,
+        ),
 ) {
     interface AcpProcessHandle {
         val stdin: OutputStream
@@ -125,6 +135,7 @@ class LocalOpenCodeAcpRuntime(
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
     private val liveAssistantMessages = ConcurrentHashMap<String, LiveAssistantMessage>()
+    private val todosBySession = ConcurrentHashMap<String, List<OpenCodeTodo>>()
 
     @Volatile private var latestConfigOptions: List<AcpConfigOption> = emptyList()
 
@@ -230,6 +241,7 @@ class LocalOpenCodeAcpRuntime(
         runCatching { current.client.close() }
         runCatching { current.readerJob.cancel() }
         runCatching { current.handle.destroy() }
+        runCatching { ephemeralHttp.close() }
         startedAtMillis = null
     }
 
@@ -431,8 +443,17 @@ class LocalOpenCodeAcpRuntime(
             )
         }
 
-    suspend fun forkSession(sessionId: String): OpenCodeSession =
+    suspend fun forkSession(
+        sessionId: String,
+        messageId: String? = null,
+    ): OpenCodeSession =
         withContext(Dispatchers.IO) {
+            if (!messageId.isNullOrBlank()) {
+                val forked = ephemeralHttp.withClient { it.forkSession(sessionId, messageId) }
+                val resolvedDir = forked.directory?.takeIf(String::isNotBlank) ?: resolveSessionCwd(sessionId)
+                sessionDirectories[forked.id] = resolvedDir
+                return@withContext forked.copy(directory = resolvedDir)
+            }
             val client = ensureClient()
             val cwd = resolveSessionCwd(sessionId)
             var resolvedCwd = cwd
@@ -461,6 +482,19 @@ class LocalOpenCodeAcpRuntime(
                 title = sessionTitles[sessionId].orEmpty(),
                 time = OpenCodeTime(created = now, updated = now),
             )
+        }
+
+    suspend fun deleteMessage(
+        sessionId: String,
+        messageId: String,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val deleted = ephemeralHttp.withClient { it.deleteMessage(sessionId, messageId) }
+            if (deleted) {
+                messageStore.removeMessage(sessionId, messageId)
+                attachedSessions.remove(sessionId)
+            }
+            deleted
         }
 
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
@@ -777,6 +811,7 @@ class LocalOpenCodeAcpRuntime(
             sessionTitleStore.remove(sessionId)
             archivedSessionStore.unarchive(sessionId)
             messageStore.remove(sessionId)
+            todosBySession.remove(sessionId)
             true
         }
 
@@ -854,7 +889,30 @@ class LocalOpenCodeAcpRuntime(
             OpenCodeCommand(name = cmd.name, description = cmd.description)
         }
 
-    fun skills(): List<OpenCodeSkill> = emptyList()
+    fun skills(): List<OpenCodeSkill> {
+        val roots =
+            buildList {
+                installedRuntimeProvider()?.rootfs?.let { rootfs ->
+                    add(File(rootfs, "root/.config/opencode"))
+                    add(File(rootfs, "root/.agents"))
+                    add(File(rootfs, "root/.claude"))
+                }
+                val workspaceHost = File(runtimeDirectory, "workspace")
+                add(File(workspaceHost, ".opencode"))
+                add(File(workspaceHost, ".agents"))
+                add(File(workspaceHost, ".claude"))
+            }
+        return ClaudeCommandCatalog.skills(roots)
+    }
+
+    fun todos(sessionId: String): List<OpenCodeTodo> {
+        todosBySession[sessionId]?.let { return it }
+        val fromStore = extractTodosFromMessages(messageStore.list(sessionId))
+        if (fromStore.isNotEmpty()) {
+            todosBySession[sessionId] = fromStore
+        }
+        return fromStore
+    }
 
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
@@ -949,18 +1007,40 @@ class LocalOpenCodeAcpRuntime(
         }
 
     /**
-     * Exposes API-key authentication for local OpenCode providers.
-     *
-     * OpenCode's ACP stdio transport (`opencode acp`) does not expose OAuth authorize/callback RPCs
-     * (and `opencode auth login` is an interactive TTY flow), so browser OAuth sign-in is not
-     * offered here; users authenticate local OpenCode providers via API keys written to `auth.json`.
+     * Queries the ephemeral `opencode serve` HTTP bridge for provider auth methods (including
+     * browser OAuth flows) and falls back to API-key auth if the runtime is unavailable or fails.
      */
     suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> =
         withContext(Dispatchers.IO) {
+            val fromHttp =
+                runCatching { ephemeralHttp.withClient { it.providerAuthMethods() } }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            if (fromHttp != null) return@withContext fromHttp
             val catalog = runCatching { listProviders() }.getOrDefault(ProviderCatalog())
             catalog.all.associate { provider ->
                 provider.id to listOf(ProviderAuthMethod(type = "api", label = "API key"))
             }
+        }
+
+    suspend fun authorizeProvider(
+        providerId: String,
+        methodIndex: Int,
+        inputs: Map<String, String> = emptyMap(),
+    ): ProviderAuthAuthorization =
+        withContext(Dispatchers.IO) {
+            ephemeralHttp.beginAuthSession { it.authorizeProvider(providerId, methodIndex, inputs) }
+        }
+
+    suspend fun completeProviderOAuth(
+        providerId: String,
+        methodIndex: Int,
+        code: String? = null,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            val ok = ephemeralHttp.finishAuthSession { it.completeProviderOAuth(providerId, methodIndex, code) }
+            if (ok) stopIfIdle()
+            ok
         }
 
     suspend fun setProviderApiKey(
@@ -1052,6 +1132,28 @@ class LocalOpenCodeAcpRuntime(
             true
         }
 
+    suspend fun mcpAuth(name: String): McpAuthStart =
+        withContext(Dispatchers.IO) {
+            ephemeralHttp.beginAuthSession { it.mcpAuth(name) }
+        }
+
+    suspend fun mcpAuthCallback(
+        name: String,
+        code: String,
+    ): McpAuthStatus =
+        withContext(Dispatchers.IO) {
+            val status = ephemeralHttp.finishAuthSession { it.mcpAuthCallback(name, code) }
+            stopIfIdle()
+            status
+        }
+
+    suspend fun removeMcpAuth(name: String): McpAuthRemoval =
+        withContext(Dispatchers.IO) {
+            val removed = ephemeralHttp.withClient { it.removeMcpAuth(name) }
+            stopIfIdle()
+            removed
+        }
+
     private fun handleSessionUpdate(update: AcpSessionUpdate) {
         when (update) {
             is AcpSessionUpdate.ConfigOptionUpdate -> {
@@ -1062,6 +1164,15 @@ class LocalOpenCodeAcpRuntime(
                 latestCommands = update.commands
                 return
             }
+            is AcpSessionUpdate.Plan -> {
+                todosBySession[update.sessionId] =
+                    update.entries.map { entry ->
+                        OpenCodeTodo(content = entry.content, status = entry.status, priority = entry.priority)
+                    }
+                return
+            }
+            is AcpSessionUpdate.ToolCall -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+            is AcpSessionUpdate.ToolCallUpdate -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
             else -> Unit
         }
 
@@ -1090,6 +1201,47 @@ class LocalOpenCodeAcpRuntime(
                 else -> Unit
             }
             events.tryEmit(outbound)
+        }
+    }
+
+    private fun recordTodosFromToolUpdate(
+        sessionId: String,
+        title: String?,
+        rawInput: JsonElement?,
+    ) {
+        val isTodoTool = title?.equals(TOOL_TODOWRITE, ignoreCase = true) == true
+        val parsed = extractTodosFromInput(rawInput, requireTodoKey = !isTodoTool)
+        if (parsed != null) {
+            todosBySession[sessionId] = parsed
+        }
+    }
+
+    private fun extractTodosFromMessages(messages: List<OpenCodeMessage>): List<OpenCodeTodo> =
+        messages
+            .asSequence()
+            .flatMap { it.parts.asSequence() }
+            .filter { it.type == "tool" && it.tool.equals(TOOL_TODOWRITE, ignoreCase = true) }
+            .mapNotNull { extractTodosFromInput(it.state?.get("input"), requireTodoKey = false) }
+            .lastOrNull()
+            .orEmpty()
+
+    private fun extractTodosFromInput(
+        input: JsonElement?,
+        requireTodoKey: Boolean,
+    ): List<OpenCodeTodo>? {
+        val obj = input as? JsonObject ?: return null
+        val todosArray = obj["todos"] as? JsonArray ?: return null
+        if (requireTodoKey && todosArray.isEmpty()) return null
+        return todosArray.mapNotNull { entry ->
+            val item = entry as? JsonObject ?: return@mapNotNull null
+            val content =
+                (item["content"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+            OpenCodeTodo(
+                content = content,
+                status = (item["status"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: "pending",
+                priority = (item["priority"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: "medium",
+            )
         }
     }
 
@@ -1486,6 +1638,7 @@ class LocalOpenCodeAcpRuntime(
         private const val STOP_REASON_CANCELLED = "cancelled"
         private const val AGENT_MODE_PRIMARY = "primary"
         private const val PART_TYPE_FILE = "file"
+        private const val TOOL_TODOWRITE = "todowrite"
 
         fun normalizeGuestCwd(directory: String?): String {
             val trimmed = directory?.trim().orEmpty()

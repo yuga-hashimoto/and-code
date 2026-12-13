@@ -280,15 +280,25 @@ class AcpProtocolCodec(
 
             "tool_call" -> parseToolCall(sessionId, update)
             "tool_call_update" -> parseToolCallUpdate(sessionId, update)
+            else -> parseSessionMetadataUpdate(sessionId, type, update)
+        }
+    }
+
+    private fun parseSessionMetadataUpdate(
+        sessionId: String,
+        type: String,
+        update: JsonObject,
+    ): AcpSessionUpdate? =
+        when (type) {
             "current_mode_update" ->
                 update.string("currentModeId")?.let { AcpSessionUpdate.ModeChanged(sessionId, it) }
             "config_option_update" -> parseConfigOptionUpdate(sessionId, update)
             "available_commands_update" -> parseAvailableCommandsUpdate(sessionId, update)
+            "plan" -> parsePlan(sessionId, update)
             "session_info_update" -> parseSessionInfoUpdate(sessionId, update)
             "usage_update" -> parseUsageUpdate(sessionId, update)
             else -> AcpSessionUpdate.Unknown(sessionId = sessionId, updateType = type)
         }
-    }
 
     private fun parseToolCall(
         sessionId: String,
@@ -343,6 +353,24 @@ class AcpProtocolCodec(
                 runCatching { json.decodeFromJsonElement<AcpAvailableCommand>(el) }.getOrNull()
             }
         return AcpSessionUpdate.AvailableCommandsUpdate(sessionId = sessionId, commands = commands)
+    }
+
+    private fun parsePlan(
+        sessionId: String,
+        update: JsonObject,
+    ): AcpSessionUpdate.Plan? {
+        val rawEntries = update["entries"] as? JsonArray ?: return null
+        val entries =
+            rawEntries.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val content = obj.string("content")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                AcpPlanEntry(
+                    content = content,
+                    status = obj.string("status")?.takeIf(String::isNotBlank) ?: "pending",
+                    priority = obj.string("priority")?.takeIf(String::isNotBlank) ?: "medium",
+                )
+            }
+        return AcpSessionUpdate.Plan(sessionId = sessionId, entries = entries)
     }
 
     private fun parseUsageUpdate(

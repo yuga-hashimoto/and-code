@@ -1,6 +1,9 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.ConfiguredProvider
+import com.yugahashimoto.andcode.core.api.McpAuthRemoval
+import com.yugahashimoto.andcode.core.api.McpAuthStart
+import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
@@ -18,6 +21,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.OpenCodeVcsInfo
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
@@ -74,13 +78,30 @@ class LocalOpenCodeBackend(
     override suspend fun forkSession(
         sessionId: String,
         messageId: String?,
-    ): OpenCodeSession = acpRuntime.forkSession(sessionId)
+    ): OpenCodeSession = acpRuntime.forkSession(sessionId, messageId)
+
+    override suspend fun deleteMessage(
+        sessionId: String,
+        messageId: String,
+    ): Boolean = acpRuntime.deleteMessage(sessionId, messageId)
 
     override suspend fun listProviders(): ProviderCatalog = acpRuntime.listProviders()
 
     override suspend fun listAgents(): List<OpenCodeAgent> = acpRuntime.listAgents()
 
     override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = acpRuntime.providerAuthMethods()
+
+    override suspend fun authorizeProvider(
+        providerId: String,
+        methodIndex: Int,
+        inputs: Map<String, String>,
+    ): ProviderAuthAuthorization = acpRuntime.authorizeProvider(providerId, methodIndex, inputs)
+
+    override suspend fun completeProviderOAuth(
+        providerId: String,
+        methodIndex: Int,
+        code: String?,
+    ): Boolean = acpRuntime.completeProviderOAuth(providerId, methodIndex, code)
 
     override suspend fun setProviderApiKey(
         providerId: String,
@@ -225,7 +246,7 @@ class LocalOpenCodeBackend(
     override suspend fun sessionTodo(
         sessionId: String,
         directory: String?,
-    ): List<OpenCodeTodo> = emptyList()
+    ): List<OpenCodeTodo> = acpRuntime.todos(sessionId)
 
     override suspend fun sendMessage(
         sessionId: String,
@@ -292,6 +313,15 @@ class LocalOpenCodeBackend(
     override suspend fun connectMcpServer(name: String): Boolean = acpRuntime.setMcpServerEnabled(name, enabled = true)
 
     override suspend fun disconnectMcpServer(name: String): Boolean = acpRuntime.setMcpServerEnabled(name, enabled = false)
+
+    override suspend fun mcpAuth(name: String): McpAuthStart = acpRuntime.mcpAuth(name)
+
+    override suspend fun mcpAuthCallback(
+        name: String,
+        code: String,
+    ): McpAuthStatus = acpRuntime.mcpAuthCallback(name, code)
+
+    override suspend fun removeMcpAuth(name: String): McpAuthRemoval = acpRuntime.removeMcpAuth(name)
 
     override suspend fun config(): JsonElement = acpRuntime.config()
 

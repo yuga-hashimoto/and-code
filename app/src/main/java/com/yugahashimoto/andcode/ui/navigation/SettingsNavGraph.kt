@@ -75,7 +75,6 @@ fun NavGraphBuilder.settingsNavGraph(
             onToggleNotifications = onToggleNotifications,
             analyticsEnabled = preferences().analyticsEnabled,
             onToggleAnalytics = appPreferences::setAnalyticsEnabled,
-            appVersion = appVersion,
             onOpenDrawer = onOpenDrawer,
             onOpenAssistantSettings = onOpenAssistantSettings,
             onOpenVoiceSettings = { navController.navigate(ROUTE_SETTINGS_VOICE) },

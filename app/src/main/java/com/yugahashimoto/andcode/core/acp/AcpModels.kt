@@ -212,6 +212,13 @@ data class AcpAvailableCommand(
 )
 
 @Serializable
+data class AcpPlanEntry(
+    val content: String,
+    val status: String = "pending",
+    val priority: String = "medium",
+)
+
+@Serializable
 data class AcpRetryInfo(
     val attempt: Int = 1,
     val message: String? = null,
@@ -315,6 +322,11 @@ sealed interface AcpSessionUpdate {
     data class AvailableCommandsUpdate(
         override val sessionId: String,
         val commands: List<AcpAvailableCommand>,
+    ) : AcpSessionUpdate
+
+    data class Plan(
+        override val sessionId: String,
+        val entries: List<AcpPlanEntry>,
     ) : AcpSessionUpdate
 
     data class SessionInfoUpdate(

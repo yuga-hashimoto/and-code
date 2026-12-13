@@ -22,7 +22,7 @@ class LocalRuntimeTargetCapabilitiesTest {
     }
 
     @Test
-    fun `local ACP target exposes questions, permissions, custom providers, and hides raw config editing and MCP OAuth`() {
+    fun `local ACP target exposes parity capabilities including config editing, message edit, fork, and MCP OAuth`() {
         val runtimeDir = temporaryFolder.newFolder("local-acp")
         val manager = LocalRuntimeManager(runtimeDirectory = runtimeDir, abi = "arm64-v8a")
         val acpRuntime =
@@ -38,14 +38,15 @@ class LocalRuntimeTargetCapabilitiesTest {
             ).also(targets::add)
 
         val capabilities = target.capabilities
-        assertFalse(capabilities.editMessages)
-        assertFalse(capabilities.configEditing)
-        assertFalse(capabilities.mcpOAuth)
+        assertTrue(capabilities.editMessages)
+        assertTrue(capabilities.configEditing)
+        assertTrue(capabilities.mcpOAuth)
         assertTrue(capabilities.customProviders)
         assertTrue(capabilities.questions)
         assertTrue(capabilities.permissions)
         assertTrue(capabilities.toolEvents)
-        assertFalse(capabilities.forkSessions)
+        assertTrue(capabilities.forkSessions)
+        assertFalse(capabilities.supportsSteering)
     }
 
     @Test

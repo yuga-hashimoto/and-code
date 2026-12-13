@@ -52,6 +52,7 @@ class AcpEventTranslator(
                 is AcpSessionUpdate.ModeChanged,
                 is AcpSessionUpdate.ConfigOptionUpdate,
                 is AcpSessionUpdate.AvailableCommandsUpdate,
+                is AcpSessionUpdate.Plan,
                 is AcpSessionUpdate.UsageUpdate,
                 is AcpSessionUpdate.Unknown,
                 -> return emptyList()

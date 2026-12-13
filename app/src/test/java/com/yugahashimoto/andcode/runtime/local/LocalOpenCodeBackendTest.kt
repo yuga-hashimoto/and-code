@@ -1,8 +1,12 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.api.OpenCodeApi
+import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -21,6 +25,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -628,6 +634,250 @@ class LocalOpenCodeBackendTest {
             assertFalse(runtime.needsForeground.value)
         }
 
+    @Test
+    fun `skills scans OpenCode rootfs and workspace skill directories`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder("skills-runtime")
+            val rootfs = File(runtimeDir, "environment/rootfs")
+            val workspace = File(runtimeDir, "workspace")
+            File(rootfs, "root/.config/opencode/skills/code-review/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: code-review\ndescription: Review diffs\n---\n")
+            }
+            File(rootfs, "root/.agents/skills/agent-helper/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: agent-helper\ndescription: Helper\n---\n")
+            }
+            File(workspace, ".claude/skills/repo-lint/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: repo-lint\ndescription: Lint workspace\n---\n")
+            }
+
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    if (method == "initialize") {
+                        send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                    }
+                }
+
+            val names = backend.skills().map { it.name }
+            assertEquals(listOf("agent-helper", "code-review", "repo-lint"), names)
+        }
+
+    @Test
+    fun `sessionTodo tracks plan updates and todowrite tool calls`() =
+        runBlocking {
+            val (backend, _) =
+                createBackendWithRuntime { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_todo") }))
+                        "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", sid)
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "plan")
+                                            putJsonArray("entries") {
+                                                add(
+                                                    buildJsonObject {
+                                                        put("content", "Step 1")
+                                                        put("status", "completed")
+                                                        put("priority", "high")
+                                                    },
+                                                )
+                                                add(
+                                                    buildJsonObject {
+                                                        put("content", "Step 2")
+                                                        put("status", "in_progress")
+                                                        put("priority", "medium")
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Todo", directory = "/workspace")
+            val idle =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_todo" }
+                    }
+                }
+            backend.sendMessage("ses_todo", PromptRequest(text = "make a plan"))
+            idle.await()
+
+            assertEquals(
+                listOf(
+                    OpenCodeTodo(content = "Step 1", status = "completed", priority = "high"),
+                    OpenCodeTodo(content = "Step 2", status = "in_progress", priority = "medium"),
+                ),
+                backend.sessionTodo("ses_todo"),
+            )
+        }
+
+    @Test
+    fun `deleteMessage and message-scoped forkSession use ephemeral HTTP bridge`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                server.enqueue(MockResponse().setBody("true"))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_forked","directory":"/workspace/app","title":"Forked","time":{"created":1,"updated":2}}""",
+                    ),
+                )
+                val bridge = mockBridge(server)
+                var loadCount = 0
+
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            putJsonArray("sessions") {
+                                                add(sessionObj("ses_1", "/workspace/app", "Chat"))
+                                            }
+                                        },
+                                    ),
+                                )
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_1") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/load" -> {
+                                loadCount++
+                                send(rpcResult(id, buildJsonObject {}))
+                            }
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hello"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "Chat", directory = "/workspace/app")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_1" }
+                        }
+                    }
+                backend.sendMessage("ses_1", PromptRequest(text = "hi"))
+                idle.await()
+
+                val messagesBefore = backend.listMessages("ses_1")
+                assertTrue(messagesBefore.isNotEmpty())
+                val msgIdToDelete = messagesBefore.first().info.id
+
+                assertTrue(backend.deleteMessage("ses_1", msgIdToDelete))
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_1/message/$msgIdToDelete", deleteReq.path)
+
+                // Deleting detached the session so listMessages triggers ACP session/load again.
+                backend.listMessages("ses_1")
+                assertEquals(1, loadCount)
+
+                val forked = backend.forkSession("ses_1", messageId = "msg_boundary")
+                assertEquals("ses_forked", forked.id)
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertEquals("/session/ses_1/fork", forkReq.path)
+                assertTrue(forkReq.body.readUtf8().contains("msg_boundary"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `provider OAuth and MCP OAuth use ephemeral HTTP auth session and stop idle ACP runtime`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"anthropic":[{"type":"oauth","label":"Claude Pro/Max"},{"type":"api","label":"API key"}]}""",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"url":"https://claude.ai/oauth","method":"code","instructions":"Paste code"}""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+                server.enqueue(MockResponse().setBody("""{"authorizationUrl":"https://mcp.example/auth","oauthState":"state-1"}"""))
+                server.enqueue(MockResponse().setBody("""{"status":"connected"}"""))
+                server.enqueue(MockResponse().setBody("""{"success":true}"""))
+
+                val bridge = mockBridge(server)
+                val (backend, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        if (method == "initialize") {
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        } else if (method == "session/list") {
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        }
+                    }
+
+                // Spin up ACP process so we can verify completeProviderOAuth stops it when idle.
+                backend.listSessions()
+                assertTrue(runtime.isProcessRunning())
+
+                val methods = backend.providerAuthMethods()
+                assertEquals(2, methods["anthropic"]?.size)
+
+                val auth = backend.authorizeProvider("anthropic", 0)
+                assertEquals("https://claude.ai/oauth", auth.url)
+
+                assertTrue(backend.completeProviderOAuth("anthropic", 0, code = "abc123"))
+                assertFalse(runtime.isProcessRunning())
+
+                val mcpStart = backend.mcpAuth("linear")
+                assertEquals("https://mcp.example/auth", mcpStart.authorizationUrl)
+                val mcpStatus = backend.mcpAuthCallback("linear", "code-xyz")
+                assertEquals("connected", mcpStatus.status)
+                val mcpRemoved = backend.removeMcpAuth("linear")
+                assertTrue(mcpRemoved.success)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    private fun mockBridge(server: MockWebServer): EphemeralOpenCodeHttpBridge {
+        val api =
+            OpenCodeApiClient(
+                profile = ConnectionProfile(name = "test", baseUrl = server.url("/").toString()),
+            )
+        return object : EphemeralOpenCodeHttpBridge {
+            override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override suspend fun <T> beginAuthSession(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override fun close() = Unit
+        }
+    }
+
     private fun createBackend(
         onClientResponse: (JsonObject) -> Unit = {},
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
@@ -637,6 +887,7 @@ class LocalOpenCodeBackendTest {
         runtimeDir: File = temporaryFolder.newFolder(),
         onClientResponse: (JsonObject) -> Unit = {},
         onSpawn: ((closeStdout: () -> Unit) -> Unit)? = null,
+        ephemeralHttp: EphemeralOpenCodeHttpBridge? = null,
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
@@ -664,6 +915,12 @@ class LocalOpenCodeBackendTest {
             LocalOpenCodeAcpRuntime(
                 runtimeDirectory = runtimeDir,
                 installedRuntimeProvider = { installed },
+                ephemeralHttp =
+                    ephemeralHttp
+                        ?: DefaultEphemeralOpenCodeHttpBridge(
+                            runtimeDirectory = runtimeDir,
+                            installedRuntimeProvider = { installed },
+                        ),
                 processStarter = {
                     val clientToServerIn = PipedInputStream(64 * 1024)
                     val clientToServerOut = PipedOutputStream(clientToServerIn)

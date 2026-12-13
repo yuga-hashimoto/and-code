@@ -74,14 +74,12 @@ class LocalRuntimeTarget(
                 toolEvents = true,
                 providerModelList = true,
                 abortsBeforeInterrupt = true,
-                editMessages = false,
-                // ACP session/fork has no messageId boundary; disable native fork so ChatViewModel
-                // uses the transcript-based fallback and honors the selected fork point.
-                forkSessions = false,
+                editMessages = true,
+                forkSessions = true,
                 diffCapable = true,
-                configEditing = false,
+                configEditing = true,
                 customProviders = true,
-                mcpOAuth = false,
+                mcpOAuth = true,
                 fileEditing = files != null,
             )
 
@@ -174,11 +172,28 @@ class LocalRuntimeTarget(
         messageId: String?,
     ): OpenCodeSession = backend.forkSession(sessionId, messageId)
 
+    override suspend fun deleteMessage(
+        sessionId: String,
+        messageId: String,
+    ): Boolean = backend.deleteMessage(sessionId, messageId)
+
     override suspend fun listProviders(): ProviderCatalog = backend.listProviders()
 
     override suspend fun listAgents(): List<OpenCodeAgent> = backend.listAgents()
 
     override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> = backend.providerAuthMethods()
+
+    override suspend fun authorizeProvider(
+        providerId: String,
+        methodIndex: Int,
+        inputs: Map<String, String>,
+    ): com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization = backend.authorizeProvider(providerId, methodIndex, inputs)
+
+    override suspend fun completeProviderOAuth(
+        providerId: String,
+        methodIndex: Int,
+        code: String?,
+    ): Boolean = backend.completeProviderOAuth(providerId, methodIndex, code)
 
     override suspend fun setProviderApiKey(
         providerId: String,
@@ -330,6 +345,15 @@ class LocalRuntimeTarget(
     override suspend fun connectMcpServer(name: String): Boolean = backend.connectMcpServer(name)
 
     override suspend fun disconnectMcpServer(name: String): Boolean = backend.disconnectMcpServer(name)
+
+    override suspend fun mcpAuth(name: String): com.yugahashimoto.andcode.core.api.McpAuthStart = backend.mcpAuth(name)
+
+    override suspend fun mcpAuthCallback(
+        name: String,
+        code: String,
+    ): com.yugahashimoto.andcode.core.api.McpAuthStatus = backend.mcpAuthCallback(name, code)
+
+    override suspend fun removeMcpAuth(name: String): com.yugahashimoto.andcode.core.api.McpAuthRemoval = backend.removeMcpAuth(name)
 
     override suspend fun config(): JsonElement = backend.config()
 
