@@ -14,6 +14,7 @@ import com.yugahashimoto.andcode.core.api.McpAuthStart
 import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
+import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
@@ -71,6 +72,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
+import kotlin.math.abs
 
 /**
  * Drives the on-device OpenCode CLI over ACP (`opencode acp` stdio JSON-RPC 2.0) without a
@@ -220,7 +222,7 @@ class LocalOpenCodeAcpRuntime(
         }
     }
 
-    private fun stopLocked() {
+    private suspend fun stopLocked() {
         val current =
             synchronized(processStateLock) {
                 val existing = activeProcess ?: return
@@ -241,7 +243,7 @@ class LocalOpenCodeAcpRuntime(
         runCatching { current.client.close() }
         runCatching { current.readerJob.cancel() }
         runCatching { current.handle.destroy() }
-        runCatching { ephemeralHttp.close() }
+        runCatching { ephemeralHttp.resetAuthSession() }
         startedAtMillis = null
     }
 
@@ -449,7 +451,11 @@ class LocalOpenCodeAcpRuntime(
     ): OpenCodeSession =
         withContext(Dispatchers.IO) {
             if (!messageId.isNullOrBlank()) {
-                val forked = ephemeralHttp.withClient { it.forkSession(sessionId, messageId) }
+                val forked =
+                    ephemeralHttp.withClient { api ->
+                        val remoteId = resolveOpenCodeMessageId(api, sessionId, messageId) ?: messageId
+                        api.forkSession(sessionId, remoteId)
+                    }
                 val resolvedDir = forked.directory?.takeIf(String::isNotBlank) ?: resolveSessionCwd(sessionId)
                 sessionDirectories[forked.id] = resolvedDir
                 return@withContext forked.copy(directory = resolvedDir)
@@ -489,7 +495,11 @@ class LocalOpenCodeAcpRuntime(
         messageId: String,
     ): Boolean =
         withContext(Dispatchers.IO) {
-            val deleted = ephemeralHttp.withClient { it.deleteMessage(sessionId, messageId) }
+            val deleted =
+                ephemeralHttp.withClient { api ->
+                    val remoteId = resolveOpenCodeMessageId(api, sessionId, messageId) ?: return@withClient false
+                    api.deleteMessage(sessionId, remoteId)
+                }
             if (deleted) {
                 messageStore.removeMessage(sessionId, messageId)
                 attachedSessions.remove(sessionId)
@@ -497,6 +507,46 @@ class LocalOpenCodeAcpRuntime(
             }
             deleted
         }
+
+    private suspend fun resolveOpenCodeMessageId(
+        api: OpenCodeApi,
+        sessionId: String,
+        localMessageId: String,
+    ): String? {
+        val remoteMessages = api.messages(sessionId)
+        if (remoteMessages.any { it.info.id == localMessageId }) {
+            return localMessageId
+        }
+        val localMessages = messageStore.list(sessionId)
+        val targetIndex = localMessages.indexOfFirst { it.info.id == localMessageId }
+        if (targetIndex < 0) return null
+        val target = localMessages[targetIndex]
+        val targetRole = target.info.role
+        val targetText = messageText(target)
+        val targetRoleIndex = localMessages.take(targetIndex + 1).count { it.info.role == targetRole } - 1
+
+        val matchedByText =
+            if (targetText.isNotEmpty()) {
+                val sameRoleAndTextIndices =
+                    remoteMessages.indices.filter { idx ->
+                        val remote = remoteMessages[idx]
+                        remote.info.role == targetRole && messageText(remote) == targetText
+                    }
+                sameRoleAndTextIndices
+                    .minByOrNull { remoteIdx ->
+                        val remoteRoleIndex =
+                            remoteMessages.take(remoteIdx + 1).count { it.info.role == targetRole } - 1
+                        abs(remoteRoleIndex - targetRoleIndex)
+                    }
+                    ?.let { remoteMessages[it].info.id }
+            } else {
+                null
+            }
+
+        return matchedByText
+            ?: remoteMessages.filter { it.info.role == targetRole }.getOrNull(targetRoleIndex)?.info?.id
+            ?: remoteMessages.getOrNull(targetIndex)?.takeIf { it.info.role == targetRole }?.info?.id
+    }
 
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) {
@@ -1087,7 +1137,7 @@ class LocalOpenCodeAcpRuntime(
                 } else {
                     JsonObject(emptyMap())
                 }
-            val merged = JsonObject(existing + patch)
+            val merged = deepMergeJsonObjects(existing, patch)
             file.parentFile?.mkdirs()
             file.writeText(json.encodeToString(JsonObject.serializer(), merged) + "\n")
             stopIfIdle()
@@ -1704,12 +1754,31 @@ class LocalOpenCodeAcpRuntime(
             return result
         }
 
-        private fun userMessageText(message: OpenCodeMessage): String =
+        private fun userMessageText(message: OpenCodeMessage): String = messageText(message)
+
+        private fun messageText(message: OpenCodeMessage): String =
             message.parts
                 .filter { it.type == KEY_TEXT }
                 .mapNotNull { it.text }
                 .joinToString("")
                 .trim()
+
+        internal fun deepMergeJsonObjects(
+            base: JsonObject,
+            patch: JsonObject,
+        ): JsonObject {
+            val result = base.toMutableMap()
+            for ((key, patchValue) in patch) {
+                val baseValue = result[key]
+                result[key] =
+                    if (baseValue is JsonObject && patchValue is JsonObject) {
+                        deepMergeJsonObjects(baseValue, patchValue)
+                    } else {
+                        patchValue
+                    }
+            }
+            return JsonObject(result)
+        }
 
         internal fun buildPromptBlocks(request: PromptRequest): List<JsonObject> =
             buildList {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -42,6 +43,12 @@ interface EphemeralOpenCodeHttpBridge {
      * terminates the temporary server afterwards.
      */
     suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T
+
+    /**
+     * Cancels any in-flight OAuth server and timeout job without closing the bridge itself, so
+     * subsequent operations can still spawn fresh ephemeral servers.
+     */
+    suspend fun resetAuthSession()
 
     fun close()
 }
@@ -153,6 +160,19 @@ class DefaultEphemeralOpenCodeHttpBridge(
                 }
             }
         }
+
+    override suspend fun resetAuthSession() {
+        withContext(NonCancellable + Dispatchers.IO) {
+            authLock.withLock {
+                authTimeoutJob?.cancel()
+                authTimeoutJob = null
+                activeAuthServer?.let { current ->
+                    activeAuthServer = null
+                    destroyServer(current)
+                }
+            }
+        }
+    }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -273,7 +293,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
         api: OpenCodeApiClient,
     ) {
         val deadline = nowMillis() + STARTUP_TIMEOUT_MS
-        while (nowMillis() < deadline) {
+        while (nowMillis() < deadline && !closed.get()) {
             if (!process.isAlive) {
                 val code = runCatching { process.exitValue() }.getOrNull()
                 error("Ephemeral opencode serve exited early (code=$code)")
@@ -287,6 +307,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
             }
             delay(POLL_INTERVAL_MS)
         }
+        check(!closed.get()) { "Ephemeral HTTP bridge is closed" }
         error("Timed out waiting for ephemeral opencode serve health")
     }
 

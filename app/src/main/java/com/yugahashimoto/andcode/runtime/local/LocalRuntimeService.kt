@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -74,6 +76,29 @@ internal fun localRuntimeNeedsWakeLock(
         -> false
     }
 
+internal fun localRuntimeShouldRenewWakeLock(
+    status: LocalRuntimeStatus,
+    hasActiveWork: Boolean,
+    keepAliveActive: Boolean,
+): Boolean = keepAliveActive || localRuntimeNeedsWakeLock(status, hasActiveWork)
+
+@Suppress("LongParameterList")
+internal suspend fun runWakeLockRenewalLoop(
+    status: LocalRuntimeStatus,
+    hasActiveWork: Boolean,
+    keepAliveActive: Boolean,
+    renewalIntervalMillis: Long = LocalRuntimeService.WAKELOCK_RENEWAL_INTERVAL_MILLIS,
+    isActive: () -> Boolean = { true },
+    onSync: () -> Unit,
+) {
+    onSync()
+    while (isActive() && localRuntimeShouldRenewWakeLock(status, hasActiveWork, keepAliveActive)) {
+        delay(renewalIntervalMillis)
+        if (!isActive()) break
+        onSync()
+    }
+}
+
 /**
  * Foreground service that executes long-running local runtime maintenance operations (install,
  * reinstall, update, rollback, delete, optional dev-tools install) and keeps the app promoted with
@@ -89,7 +114,8 @@ class LocalRuntimeService : Service() {
     private lateinit var manager: LocalRuntimeManager
     private lateinit var runtimeWork: RuntimeWorkTracker
     private var inForeground = false
-    private var keepAliveActive = false
+    private val keepAliveState = MutableStateFlow(false)
+    private val keepAliveActive: Boolean get() = keepAliveState.value
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var shuttingDown = false
@@ -110,8 +136,14 @@ class LocalRuntimeService : Service() {
             }
         }
         scope.launch {
-            combine(manager.state, runtimeWork.active, ::Pair).collectLatest { (status, hasActiveWork) ->
-                syncWakeLock(status, hasActiveWork)
+            combine(manager.state, runtimeWork.active, keepAliveState, ::Triple).collectLatest { (status, hasActiveWork, keepAlive) ->
+                runWakeLockRenewalLoop(
+                    status = status,
+                    hasActiveWork = hasActiveWork,
+                    keepAliveActive = keepAlive,
+                    isActive = { !shuttingDown },
+                    onSync = { syncWakeLock(status, hasActiveWork) },
+                )
             }
         }
     }
@@ -146,15 +178,15 @@ class LocalRuntimeService : Service() {
                 launchOperation { manager.rollback() }
             }
             LocalRuntimeServiceCommand.Delete -> {
-                keepAliveActive = false
+                keepAliveState.value = false
                 launchOperation { manager.deleteRuntime() }
             }
             LocalRuntimeServiceCommand.KeepAlive -> {
-                keepAliveActive = true
+                keepAliveState.value = true
                 syncWakeLock(manager.state.value, hasActiveWork = true)
             }
             LocalRuntimeServiceCommand.StopKeepAlive -> {
-                keepAliveActive = false
+                keepAliveState.value = false
                 stopIfIdle()
             }
             LocalRuntimeServiceCommand.Ignore -> {
@@ -333,6 +365,7 @@ class LocalRuntimeService : Service() {
         private const val WAKELOCK_TAG = "opencode:runtime"
         private const val WIFI_LOCK_TAG = "opencode:runtime-wifi"
         private const val WAKELOCK_TIMEOUT_MILLIS = 10 * 60 * 1000L
+        internal const val WAKELOCK_RENEWAL_INTERVAL_MILLIS = 5 * 60 * 1000L
         private const val RUNTIME_OPERATION_LEASE_TAG = "runtime-op"
         const val ACTION_INSTALL_AND_START = "com.yugahashimoto.andcode.local.INSTALL_AND_START"
         const val ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS = "com.yugahashimoto.andcode.local.INSTALL_FULL_DEVELOPMENT_TOOLS"

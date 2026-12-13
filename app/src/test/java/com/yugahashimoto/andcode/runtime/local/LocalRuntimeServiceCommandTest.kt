@@ -2,10 +2,14 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class LocalRuntimeServiceCommandTest {
     @Test
@@ -99,4 +103,86 @@ class LocalRuntimeServiceCommandTest {
     fun `a ready runtime with nothing in flight lets the device sleep`() {
         assertFalse(localRuntimeNeedsWakeLock(LocalRuntimeStatus.Ready(version = "1.0.0"), hasActiveWork = false))
     }
+
+    @Test
+    fun `localRuntimeShouldRenewWakeLock tracks installing updating active work and keep-alive`() {
+        assertTrue(
+            localRuntimeShouldRenewWakeLock(
+                status = LocalRuntimeStatus.Installing(progress = 0.25f, step = "downloading"),
+                hasActiveWork = false,
+                keepAliveActive = false,
+            ),
+        )
+        assertTrue(
+            localRuntimeShouldRenewWakeLock(
+                status =
+                    LocalRuntimeStatus.Updating(
+                        currentVersion = "1.0.0",
+                        targetVersion = "1.1.0",
+                        progress = null,
+                        step = "unpacking",
+                    ),
+                hasActiveWork = false,
+                keepAliveActive = false,
+            ),
+        )
+        assertTrue(
+            localRuntimeShouldRenewWakeLock(
+                status = LocalRuntimeStatus.Ready(version = "1.0.0"),
+                hasActiveWork = true,
+                keepAliveActive = false,
+            ),
+        )
+        assertTrue(
+            localRuntimeShouldRenewWakeLock(
+                status = LocalRuntimeStatus.Ready(version = "1.0.0"),
+                hasActiveWork = false,
+                keepAliveActive = true,
+            ),
+        )
+        assertFalse(
+            localRuntimeShouldRenewWakeLock(
+                status = LocalRuntimeStatus.Ready(version = "1.0.0"),
+                hasActiveWork = false,
+                keepAliveActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `runWakeLockRenewalLoop renews WakeLock periodically during long installs and stops on cancel`() =
+        runBlocking {
+            val syncCount = AtomicInteger(0)
+            val job =
+                launch {
+                    runWakeLockRenewalLoop(
+                        status = LocalRuntimeStatus.Installing(progress = 0.4f, step = "extracting"),
+                        hasActiveWork = false,
+                        keepAliveActive = false,
+                        renewalIntervalMillis = 15L,
+                    ) {
+                        syncCount.incrementAndGet()
+                    }
+                }
+            withTimeout(2_000L) {
+                while (syncCount.get() < 3) {
+                    kotlinx.coroutines.delay(5L)
+                }
+            }
+            job.cancel()
+            job.join()
+            assertTrue(syncCount.get() >= 3)
+
+            // When renewal is not needed, only the initial sync runs.
+            val idleSyncs = AtomicInteger(0)
+            runWakeLockRenewalLoop(
+                status = LocalRuntimeStatus.Ready(version = "1.0.0"),
+                hasActiveWork = false,
+                keepAliveActive = false,
+                renewalIntervalMillis = 15L,
+            ) {
+                idleSyncs.incrementAndGet()
+            }
+            assertEquals(1, idleSyncs.get())
+        }
 }

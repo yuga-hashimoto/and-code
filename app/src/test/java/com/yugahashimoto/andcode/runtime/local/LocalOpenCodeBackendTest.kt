@@ -738,12 +738,6 @@ class LocalOpenCodeBackendTest {
             val server = MockWebServer()
             server.start()
             try {
-                server.enqueue(MockResponse().setBody("true"))
-                server.enqueue(
-                    MockResponse().setBody(
-                        """{"id":"ses_forked","directory":"/workspace/app","title":"Forked","time":{"created":1,"updated":2}}""",
-                    ),
-                )
                 val bridge = mockBridge(server)
                 var loadCount = 0
 
@@ -790,7 +784,17 @@ class LocalOpenCodeBackendTest {
                 assertTrue(messagesBefore.isNotEmpty())
                 val msgIdToDelete = messagesBefore.first().info.id
 
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"$msgIdToDelete","sessionID":"ses_1","role":"user",""" +
+                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+
                 assertTrue(backend.deleteMessage("ses_1", msgIdToDelete))
+                val listReq = server.takeRequest()
+                assertEquals("GET", listReq.method)
                 val deleteReq = server.takeRequest()
                 assertEquals("DELETE", deleteReq.method)
                 assertEquals("/session/ses_1/message/$msgIdToDelete", deleteReq.path)
@@ -799,8 +803,16 @@ class LocalOpenCodeBackendTest {
                 backend.listMessages("ses_1")
                 assertEquals(1, loadCount)
 
+                server.enqueue(MockResponse().setBody("[]"))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_forked","directory":"/workspace/app","title":"Forked","time":{"created":1,"updated":2}}""",
+                    ),
+                )
                 val forked = backend.forkSession("ses_1", messageId = "msg_boundary")
                 assertEquals("ses_forked", forked.id)
+                val forkListReq = server.takeRequest()
+                assertEquals("GET", forkListReq.method)
                 val forkReq = server.takeRequest()
                 assertEquals("POST", forkReq.method)
                 assertEquals("/session/ses_1/fork", forkReq.path)
@@ -877,6 +889,8 @@ class LocalOpenCodeBackendTest {
 
             override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T = block(api)
 
+            override suspend fun resetAuthSession() = Unit
+
             override fun close() = Unit
         }
     }
@@ -887,7 +901,6 @@ class LocalOpenCodeBackendTest {
             val server = MockWebServer()
             server.start()
             try {
-                server.enqueue(MockResponse().setBody("true"))
                 val bridge = mockBridge(server)
                 val (backend, _) =
                     createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
@@ -955,6 +968,8 @@ class LocalOpenCodeBackendTest {
                 )
 
                 val assistantMsgId = backend.listMessages("ses_todowrite").last { it.info.role == "assistant" }.info.id
+                server.enqueue(MockResponse().setBody("[${remoteMessageJson(assistantMsgId, "ses_todowrite", "assistant")}]"))
+                server.enqueue(MockResponse().setBody("true"))
                 assertTrue(backend.deleteMessage("ses_todowrite", assistantMsgId))
                 assertTrue(backend.sessionTodo("ses_todowrite").isEmpty())
             } finally {
@@ -1053,6 +1068,287 @@ class LocalOpenCodeBackendTest {
                 bridge.close()
                 server.shutdown()
             }
+        }
+
+    @Test
+    fun `ephemeralHttp recovers after runtime stop and updateConfig idle stop`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("ephemeral-recover")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 60_000L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                val (backend, runtime) =
+                    createBackendWithRuntime(
+                        runtimeDir = runtimeDir,
+                        ephemeralHttp = bridge,
+                    ) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_rec") }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        }
+                    }
+
+                // Spin up ACP and an in-flight OAuth server, then stop() the runtime.
+                backend.createSession(title = "Recover", directory = "/workspace")
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"url":"https://claude.ai/oauth","method":"code","instructions":"code"}"""))
+                backend.authorizeProvider("anthropic", 0)
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                runtime.stop()
+                assertFalse(spawnedProcesses[0].isAlive)
+
+                // After runtime.stop(), providerAuthMethods, deleteMessage, and forkSession still succeed.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"anthropic":[{"type":"oauth","label":"OAuth"}]}"""))
+                val methods = backend.providerAuthMethods()
+                assertEquals(1, methods["anthropic"]?.size)
+
+                // Trigger stopIfIdle() via updateConfig, then verify deleteMessage and forkSession still work.
+                backend.updateConfig(buildJsonObject { put("theme", "dark") })
+
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"msg_real_1","sessionID":"ses_rec","role":"user",""" +
+                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_rec", "msg_real_1"))
+
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"msg_real_2","sessionID":"ses_rec","role":"assistant",""" +
+                            """"time":{"created":2}},"parts":[{"type":"text","text":"ok"}]}]""",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_rec_fork","directory":"/workspace","title":"Forked","time":{"created":3,"updated":4}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_rec", messageId = "msg_real_2")
+                assertEquals("ses_rec_fork", forked.id)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteMessage and forkSession map synthetic local UUIDs to real OpenCode server message IDs`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_uuid") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hi there"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "UUID Map", directory = "/workspace")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_uuid" }
+                        }
+                    }
+                backend.sendMessage("ses_uuid", PromptRequest(text = "hello world"))
+                idle.await()
+
+                val localMessages = backend.listMessages("ses_uuid")
+                val localUserId = localMessages.first { it.info.role == "user" }.info.id
+                val localAssistantId = localMessages.first { it.info.role == "assistant" }.info.id
+
+                val remotePayload =
+                    """
+                    [
+                      {"info":{"id":"msg_srv_user_1","sessionID":"ses_uuid","role":"user","time":{"created":1}},"parts":[{"type":"text","text":"hello world"}]},
+                      {"info":{"id":"msg_srv_asst_1","sessionID":"ses_uuid","role":"assistant","time":{"created":2}},"parts":[{"type":"text","text":"hi there"}]}
+                    ]
+                    """.trimIndent()
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_uuid", localUserId))
+                server.takeRequest() // GET messages
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_uuid/message/msg_srv_user_1", deleteReq.path)
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_uuid_fork","directory":"/workspace","title":"Fork","time":{"created":3,"updated":4}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_uuid", messageId = localAssistantId)
+                assertEquals("ses_uuid_fork", forked.id)
+                server.takeRequest() // GET messages
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertTrue(forkReq.body.readUtf8().contains("msg_srv_asst_1"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteMessage and forkSession map replay-session-n IDs to real OpenCode server message IDs`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            putJsonArray("sessions") {
+                                                add(sessionObj("ses_replay", "/workspace", "Replay"))
+                                            }
+                                        },
+                                    ),
+                                )
+                            "session/load" -> {
+                                send(sessionUpdateText("ses_replay", "user_message_chunk", "same prompt"))
+                                send(sessionUpdateText("ses_replay", "agent_message_chunk", "reply one"))
+                                send(sessionUpdateText("ses_replay", "user_message_chunk", "same prompt"))
+                                send(sessionUpdateText("ses_replay", "agent_message_chunk", "reply two"))
+                                send(rpcResult(id, buildJsonObject {}))
+                            }
+                        }
+                    }
+
+                val replayed = backend.listMessages("ses_replay")
+                assertEquals(
+                    listOf("replay-ses_replay-0", "replay-ses_replay-1", "replay-ses_replay-2", "replay-ses_replay-3"),
+                    replayed.map { it.info.id },
+                )
+
+                val remotePayload =
+                    """
+                    [
+                      {"info":{"id":"msg_real_0","sessionID":"ses_replay","role":"user","time":{"created":1}},"parts":[{"type":"text","text":"same prompt"}]},
+                      {"info":{"id":"msg_real_1","sessionID":"ses_replay","role":"assistant","time":{"created":2}},"parts":[{"type":"text","text":"reply one"}]},
+                      {"info":{"id":"msg_real_2","sessionID":"ses_replay","role":"user","time":{"created":3}},"parts":[{"type":"text","text":"same prompt"}]},
+                      {"info":{"id":"msg_real_3","sessionID":"ses_replay","role":"assistant","time":{"created":4}},"parts":[{"type":"text","text":"reply two"}]}
+                    ]
+                    """.trimIndent()
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_replay", "replay-ses_replay-2"))
+                server.takeRequest() // GET messages
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_replay/message/msg_real_2", deleteReq.path)
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_replay_fork","directory":"/workspace","title":"Fork","time":{"created":5,"updated":6}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_replay", messageId = "replay-ses_replay-3")
+                assertEquals("ses_replay_fork", forked.id)
+                server.takeRequest() // GET messages
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertTrue(forkReq.body.readUtf8().contains("msg_real_3"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `updateConfig deep-merges nested provider objects without wiping existing providers`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder("deep-merge-config")
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    if (method == "initialize") {
+                        send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                    }
+                }
+
+            val configFile = File(runtimeDir, "environment/rootfs/root/.config/opencode/opencode.json")
+            configFile.parentFile?.mkdirs()
+            configFile.writeText(
+                """
+                {
+                  "theme": "dark",
+                  "provider": {
+                    "anthropic": {
+                      "options": {
+                        "apiKey": "sk-ant-123"
+                      }
+                    },
+                    "openai": {
+                      "options": {
+                        "apiKey": "sk-oai-456"
+                      }
+                    }
+                  }
+                }
+                """.trimIndent(),
+            )
+
+            val updated =
+                backend.updateConfig(
+                    buildJsonObject {
+                        putJsonObject("provider") {
+                            putJsonObject("anthropic") {
+                                putJsonObject("options") {
+                                    put("baseURL", "https://proxy.example.com")
+                                }
+                            }
+                        }
+                    },
+                ).jsonObject
+
+            assertEquals("dark", updated["theme"]?.jsonPrimitive?.content)
+            val providers = updated["provider"]!!.jsonObject
+            assertTrue(providers.containsKey("openai"))
+            assertEquals(
+                "sk-oai-456",
+                providers["openai"]!!.jsonObject["options"]!!.jsonObject["apiKey"]!!.jsonPrimitive.content,
+            )
+            val anthropicOptions = providers["anthropic"]!!.jsonObject["options"]!!.jsonObject
+            assertEquals("sk-ant-123", anthropicOptions["apiKey"]?.jsonPrimitive?.content)
+            assertEquals("https://proxy.example.com", anthropicOptions["baseURL"]?.jsonPrimitive?.content)
         }
 
     private fun createFakeInstalledRuntime(runtimeDir: File): LocalRuntimeInstaller.InstalledRuntime {
@@ -1265,6 +1561,12 @@ class LocalOpenCodeBackendTest {
             put("cwd", cwd)
             put("title", title)
         }
+
+    private fun remoteMessageJson(
+        id: String,
+        sessionId: String,
+        role: String,
+    ): String = """{"info":{"id":"$id","sessionID":"$sessionId","role":"$role","time":{"created":1}},"parts":[]}"""
 
     private fun sessionUpdateText(
         sessionId: String,
