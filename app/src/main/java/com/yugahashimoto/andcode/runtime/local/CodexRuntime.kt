@@ -43,6 +43,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+private const val THREAD_READ_METHOD = "thread/read"
+
 /**
  * Runs Codex inside the shared Alpine/PRoot sandbox, over its `app-server` JSON-RPC protocol.
  *
@@ -88,7 +90,7 @@ class CodexRuntime(
             messageStore = messageStore,
             isTurnInFlight = sessionsWithTurnInFlight::containsKey,
             fetchPage = { params -> call(THREAD_ITEMS_LIST_METHOD, params) },
-            readThread = { params -> call("thread/read", params) },
+            readThread = { params -> call(THREAD_READ_METHOD, params) },
         )
 
     private class ServerProcess(
@@ -439,7 +441,7 @@ class CodexRuntime(
 
     /** A single thread by id, without paging through [listSessions] - `thread/list` may not return every thread. */
     suspend fun session(sessionId: String): OpenCodeSession {
-        val result = call("thread/read", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+        val result = call(THREAD_READ_METHOD, buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
         return threadToSession(requireNotNull(result["thread"]?.jsonObject) { "Codex thread not found: $sessionId" })
     }
 
@@ -501,7 +503,7 @@ class CodexRuntime(
                 current = { activeTurnId(sessionId) },
                 readThread = {
                     val params = buildJsonObject { put("threadId", JsonPrimitive(sessionId)) }
-                    call("thread/read", params).getValue("thread").jsonObject
+                    call(THREAD_READ_METHOD, params).getValue("thread").jsonObject
                 },
                 graceMillis = graceMillis,
             )
@@ -582,14 +584,22 @@ class CodexRuntime(
     ) {
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
         awaitHistoryBackfill(sessionId)
-        runCatching {
+        startTurn(sessionId) {
             ensureThreadLoaded(sessionId)
             call("turn/start", params)
         }
-            .onFailure { error ->
-                events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-            }
+    }
+
+    // Completion can already have arrived when the RPC caller resumes. Only the
+    // notification stream owns the turn id, even when the response also contains one.
+    internal suspend fun startTurn(
+        sessionId: String,
+        request: suspend () -> JsonObject,
+    ) {
+        runCatching { request() }.onFailure { error ->
+            events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+        }
     }
 
     /**
@@ -878,7 +888,7 @@ class CodexRuntime(
         refreshForegroundNeed()
     }
 
-    private fun handleNotification(
+    internal fun handleNotification(
         method: String,
         params: JsonElement?,
     ) {

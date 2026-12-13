@@ -36,11 +36,10 @@ internal suspend fun confirmCodexIdle(
     if (graceMillis > 0) delay(graceMillis)
     if (current() != expected) return false
     val thread =
-        try {
+        runCatching {
             withTimeoutOrNull(timeoutMillis) { readThread() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
+        }.getOrElse { error ->
+            if (error is CancellationException || error !is Exception) throw error
             null
         }
     return codexThreadIsIdle(thread?.get("status") as? JsonObject) && current() == expected
