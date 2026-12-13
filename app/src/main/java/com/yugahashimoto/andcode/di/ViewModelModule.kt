@@ -50,6 +50,7 @@ val viewModelModule =
                 // Kept in step with ui/AndCodeApp.kt's factory.
                 publishFloatingTodoOverlay = true,
                 onFloatingTodoSnapshot = app.floatingTodoOverlay::publish,
+                onFloatingTodoClear = app.floatingTodoOverlay::clear,
                 floatingTodoOverlayEnabledFlow =
                     preferences.state.map { it.floatingTodoOverlayEnabled }.distinctUntilChanged(),
                 floatingTodoDismissals = app.floatingTodoOverlay.dismissals,

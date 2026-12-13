@@ -795,9 +795,14 @@ class ChatViewModel(
      * change, which tests driving the view model with a virtual clock do not need. Publishing
      * itself also waits for [floatingTodoOverlayEnabledFlow]: re-deriving the timeline per
      * streamed token is only worth paying for a user who turned the overlay on.
+     *
+     * [onFloatingTodoSnapshot] receives this view model's stable [floatingTodoKey] with each
+     * snapshot, so one chat's state cannot overwrite another's card; [onFloatingTodoClear] drops
+     * that key when this view model is cleared.
      */
     private val publishFloatingTodoOverlay: Boolean = false,
-    private val onFloatingTodoSnapshot: (FloatingTodoChatSnapshot) -> Unit = {},
+    private val onFloatingTodoSnapshot: (key: String, snapshot: FloatingTodoChatSnapshot) -> Unit = { _, _ -> },
+    private val onFloatingTodoClear: (key: String) -> Unit = {},
     private val floatingTodoOverlayEnabledFlow: Flow<Boolean> = flowOf(false),
     /**
      * The floating overlay's most recent dismissal as entry id to a sequence number (null before
@@ -872,6 +877,9 @@ class ChatViewModel(
 ) : ViewModel() {
     /** [workspaceAttachmentNoteTemplate] split around its placeholder, or null when it has none. */
     private val workspaceNoteAffixes: Pair<String, String>? = workspaceNoteAffixesFor(workspaceAttachmentNoteTemplate)
+
+    /** Identifies this chat's slot in the process-wide floating todo registry. */
+    private val floatingTodoKey: String = UUID.randomUUID().toString()
 
     private val _uiState =
         MutableStateFlow(
@@ -1005,6 +1013,7 @@ class ChatViewModel(
                             val latest = latestTodoEntry(state.messages)
                             FloatingTodoChatSnapshot(
                                 sessionId = state.sessionId,
+                                runtimeId = backend?.id,
                                 entryId = latest?.id,
                                 todos = latest?.todos.orEmpty(),
                                 dismissedTodoBarId = state.dismissedTodoBarId,
@@ -1012,7 +1021,7 @@ class ChatViewModel(
                             )
                         }.distinctUntilChanged()
                         .conflate()
-                        .collect { onFloatingTodoSnapshot(it) }
+                        .collect { snapshot -> onFloatingTodoSnapshot(floatingTodoKey, snapshot) }
                 }
             }
         }
@@ -4023,9 +4032,9 @@ class ChatViewModel(
     override fun onCleared() {
         // Preview bitmaps are deliberately not recycled here either: the composition that draws
         // them can outlive the ViewModel during teardown, and the GC reclaims them anyway.
-        // The overlay slot is process-wide and outlives this view model; leaving the last
-        // snapshot in it would keep showing this chat's card after the chat is gone.
-        if (publishFloatingTodoOverlay) onFloatingTodoSnapshot(FloatingTodoChatSnapshot())
+        // The overlay registry is process-wide and outlives this view model; leaving this chat's
+        // key behind would keep showing its card after the chat is gone.
+        if (publishFloatingTodoOverlay) onFloatingTodoClear(floatingTodoKey)
         eventJob?.cancel()
         tts?.stop()
         tts = null

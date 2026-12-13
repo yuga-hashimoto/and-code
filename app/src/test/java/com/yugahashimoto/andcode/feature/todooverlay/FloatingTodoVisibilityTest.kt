@@ -34,8 +34,10 @@ class FloatingTodoVisibilityTest {
         todos: List<TodoItem> = listOf(todo(FIRST_TASK, COMPLETED), todo(SECOND_TASK, IN_PROGRESS), todo(THIRD_TASK, PENDING)),
         dismissedTodoBarId: String? = null,
         isRunning: Boolean = true,
+        runtimeId: String? = null,
     ) = FloatingTodoChatSnapshot(
         sessionId = SESSION_ID,
+        runtimeId = runtimeId,
         entryId = entryId,
         todos = todos,
         dismissedTodoBarId = dismissedTodoBarId,
@@ -98,6 +100,24 @@ class FloatingTodoVisibilityTest {
     @Test
     fun `hidden when the chat has no todo entry`() {
         assertNull(visibleFor(chatSnapshot = snapshot(entryId = null)))
+    }
+
+    @Test
+    fun `carries the runtime id into the view state`() {
+        val state = visibleFor(chatSnapshot = snapshot(runtimeId = "rt-1"))
+
+        assertNotNull(state)
+        checkNotNull(state)
+        assertEquals("rt-1", state.runtimeId)
+    }
+
+    @Test
+    fun `runtime id defaults to null`() {
+        val state = visibleFor()
+
+        assertNotNull(state)
+        checkNotNull(state)
+        assertNull(state.runtimeId)
     }
 
     @Test

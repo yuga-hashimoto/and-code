@@ -452,6 +452,7 @@ fun AndCodeApp(
                         // Kept in step with di/ViewModelModule.kt.
                         publishFloatingTodoOverlay = true,
                         onFloatingTodoSnapshot = app.floatingTodoOverlay::publish,
+                        onFloatingTodoClear = app.floatingTodoOverlay::clear,
                         floatingTodoOverlayEnabledFlow =
                             app.preferences.state.map { it.floatingTodoOverlayEnabled }.distinctUntilChanged(),
                         floatingTodoDismissals = app.floatingTodoOverlay.dismissals,

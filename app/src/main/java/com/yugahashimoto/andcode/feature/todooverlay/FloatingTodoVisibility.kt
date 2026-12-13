@@ -14,6 +14,8 @@ data class FloatingTodoChatSnapshot(
      * chat instead of merely bringing the app forward (which may be showing Settings).
      */
     val sessionId: String? = null,
+    /** Runtime the session belongs to, so the deep link opens the right server. */
+    val runtimeId: String? = null,
     /** Id of the latest `todowrite` timeline entry, or null when the chat has none. */
     val entryId: String? = null,
     val todos: List<TodoItem> = emptyList(),
@@ -26,6 +28,7 @@ data class FloatingTodoChatSnapshot(
 data class FloatingTodoViewState(
     val entryId: String,
     val sessionId: String?,
+    val runtimeId: String? = null,
     val todos: List<TodoItem>,
     val completedCount: Int,
     val totalCount: Int,
@@ -60,6 +63,7 @@ fun floatingTodoViewState(
     return FloatingTodoViewState(
         entryId = entryId,
         sessionId = snapshot.sessionId,
+        runtimeId = snapshot.runtimeId,
         todos = todos,
         completedCount = todos.count { it.status == "completed" },
         totalCount = todos.size,

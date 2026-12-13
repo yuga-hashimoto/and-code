@@ -15,9 +15,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Owns the floating todo card's lifetime for the whole process: folds the chat's latest snapshot,
- * the user's opt-in, app foreground state, and the draw-over-other-apps grant into the state the
- * overlay service renders.
+ * Owns the floating todo card's lifetime for the whole process: folds the newest running chat
+ * snapshot, the user's opt-in, app foreground state, and the draw-over-other-apps grant into the
+ * state the overlay service renders.
  *
  * The grant is not a flow - Android offers no change callback for it - so while the feature is on
  * the folds re-run on a slow ticker. That is also what catches a mid-run revocation: the next fold
@@ -30,7 +30,7 @@ class FloatingTodoOverlayController(
     private val isAppForegroundFlow: Flow<Boolean>,
     private val overlayPermissionGranted: () -> Boolean,
 ) {
-    private val chatSnapshot = MutableStateFlow<FloatingTodoChatSnapshot?>(null)
+    private val registry = FloatingTodoSnapshotRegistry()
 
     private val mutableDismissals = MutableStateFlow<Pair<String, Int>?>(null)
     val dismissals: StateFlow<Pair<String, Int>?> = mutableDismissals.asStateFlow()
@@ -42,21 +42,29 @@ class FloatingTodoOverlayController(
 
     @Volatile private var serviceRunning = false
 
-    /** The chat view model's latest todo facts; see [FloatingTodoChatSnapshot]. */
-    fun publish(snapshot: FloatingTodoChatSnapshot) {
-        chatSnapshot.value = snapshot
+    /** Stores a chat view model's latest todo facts; see [FloatingTodoChatSnapshot]. */
+    fun publish(
+        key: String,
+        snapshot: FloatingTodoChatSnapshot,
+    ) {
+        registry.publish(key, snapshot)
+    }
+
+    /** Drops a chat view model's snapshot when it is cleared, leaving other chats untouched. */
+    fun clear(key: String) {
+        registry.clear(key)
     }
 
     /**
-     * Forwards an overlay dismiss tap to the chat, which owns the dismissal state. The snapshot
-     * is marked dismissed here as well, so the card hides at once and stays hidden even if the
-     * chat has no collector running at this instant; the chat's next published snapshot carries
-     * the same dismissal once it has applied it.
+     * Forwards an overlay dismiss tap to the chat, which owns the dismissal state. Every stored
+     * snapshot carrying this entry id is marked dismissed here as well, so the card hides at once
+     * and stays hidden even if the chat has no collector running at this instant; the chat's next
+     * published snapshot carries the same dismissal once it has applied it.
      */
     fun dismiss(entryId: String) {
         dismissalSequence++
         mutableDismissals.value = entryId to dismissalSequence
-        chatSnapshot.update { snapshot -> snapshot?.copy(dismissedTodoBarId = entryId) }
+        registry.dismiss(entryId)
     }
 
     fun start(scope: CoroutineScope) {
@@ -72,7 +80,7 @@ class FloatingTodoOverlayController(
                 // switched the user into another app. The service then only shows and hides its
                 // window; a start that still fails is retried by the ticker below.
                 ensureServiceStarted()
-                combine(chatSnapshot, isAppForegroundFlow, permissionRechecks()) { snapshot, isAppForeground, _ ->
+                combine(registry.current, isAppForegroundFlow, permissionRechecks()) { snapshot, isAppForeground, _ ->
                     floatingTodoViewState(
                         enabled = true,
                         overlayPermissionGranted = overlayPermissionGranted(),

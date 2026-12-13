@@ -154,7 +154,7 @@ class FloatingTodoOverlayService : Service() {
                 orientation = LinearLayout.VERTICAL
                 background = cardBackground()
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                setOnClickListener { openChat(state.sessionId) }
+                setOnClickListener { openChat(state.sessionId, state.runtimeId) }
             }
         card.addView(headerRow(state))
         card.addView(progressBar(state))
@@ -325,7 +325,10 @@ class FloatingTodoOverlayService : Service() {
         return row
     }
 
-    private fun openChat(sessionId: String?) {
+    private fun openChat(
+        sessionId: String?,
+        runtimeId: String?,
+    ) {
         val intent =
             Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -333,6 +336,9 @@ class FloatingTodoOverlayService : Service() {
                 // there mid-run; the session extra takes them straight back to this chat.
                 sessionId?.takeIf { it.isNotBlank() }?.let {
                     putExtra(RuntimeNotificationHelper.EXTRA_TARGET_SESSION_ID, it)
+                }
+                runtimeId?.takeIf { it.isNotBlank() }?.let {
+                    putExtra(RuntimeNotificationHelper.EXTRA_RUNTIME_ID, it)
                 }
             }
         runCatching { startActivity(intent) }
@@ -367,12 +373,13 @@ class FloatingTodoOverlayService : Service() {
     ): Int {
         val typed = TypedValue()
         if (!theme.resolveAttribute(attr, typed, true)) return fallback
-        // Framework text-color attributes commonly resolve to a @color reference, whose raw
-        // data is a resource id rather than a color; only inline values are colors as-is.
-        return if (typed.type == TypedValue.TYPE_REFERENCE) {
-            runCatching { ContextCompat.getColor(this, typed.data) }.getOrDefault(fallback)
-        } else {
+        return if (typed.resourceId != 0) {
+            runCatching { ContextCompat.getColorStateList(this, typed.resourceId)?.defaultColor }.getOrNull()
+                ?: fallback
+        } else if (typed.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) {
             typed.data
+        } else {
+            fallback
         }
     }
 
