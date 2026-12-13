@@ -65,6 +65,10 @@ import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
+    private companion object {
+        const val TEXT_FIELD = "text"
+    }
+
     private val secondPromptCall = "prompt:second"
     private val abortCall = "abort:s1"
     private val firstPromptCall = "prompt:first"
@@ -2997,30 +3001,54 @@ class ChatViewModelTest {
     @Test
     fun `reopening Codex keeps progress text when another tool and more deltas arrive`() =
         runTest(dispatcher) {
+            val session = "reopened"
             val backend = FakeBackend()
             val vm = ChatViewModel(backend, isSessionRunning = { true })
             advanceUntilIdle()
             val id = "codex-turn-42"
-            backend.historyMessagesBySession = mapOf("s1" to listOf(sessionAssistantMessage("s1", id, "progress")))
-            vm.openSession("s1")
+            backend.historyMessagesBySession = mapOf(session to listOf(sessionAssistantMessage(session, id, "progress")))
+            vm.openSession(session)
             advanceUntilIdle()
             vm.openSession("s2")
             advanceUntilIdle()
-            vm.openSession("s1")
+            vm.openSession(session)
             advanceUntilIdle()
             backend.events.emit(
                 OpenCodeEvent.MessagePartUpdated(
-                    OpenCodePart(id = "cmd", sessionId = "s1", messageId = id, type = "tool", tool = "bash"),
+                    OpenCodePart(id = "cmd", sessionId = session, messageId = id, type = "tool", tool = "bash"),
                 ),
             )
             advanceUntilIdle()
             assertEquals(listOf("$id-p", "cmd"), vm.uiState.value.messages.single().parts.map { it.id })
-            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", id, "$id-p", "text", "!"))
-            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", id, "next", "text", "done"))
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "!"))
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "next", TEXT_FIELD, "done"))
             advanceUntilIdle()
             val parts = vm.uiState.value.messages.single().parts
             assertEquals(listOf("progress!", "done"), parts.filterIsInstance<ChatPart.Text>().map { it.text })
             assertEquals(listOf("$id-p", "cmd", "next"), parts.map { it.id })
+        }
+
+    @Test
+    fun `delta arriving before Codex history is appended once and survives the next event`() =
+        runTest(dispatcher) {
+            val session = "loading"
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val backend = FakeBackend()
+            val id = "codex-turn-early"
+            backend.beforeHistory = { gate.await() }
+            backend.historyMessages = listOf(sessionAssistantMessage(session, id, "before"))
+            val vm = ChatViewModel(backend, isSessionRunning = { true })
+            advanceUntilIdle()
+            vm.openSession(session)
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "!"))
+            runCurrent()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("before!", vm.uiState.value.messages.single().text)
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "?"))
+            advanceUntilIdle()
+            assertEquals("before!?", vm.uiState.value.messages.single().text)
         }
 
     private fun sessionAssistantMessage(
@@ -3411,6 +3439,7 @@ class ChatViewModelTest {
         var createSessionCalls = 0
         var lastCreateDirectory: String? = null
         var historyMessages: List<OpenCodeMessage> = emptyList()
+        var beforeHistory: suspend () -> Unit = {}
         var historyMessagesBySession: Map<String, List<OpenCodeMessage>> = emptyMap()
         var sessionsById: Map<String, OpenCodeSession> = emptyMap()
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
@@ -3450,7 +3479,10 @@ class ChatViewModelTest {
             )
         }
 
-        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyMessagesBySession[sessionId] ?: historyMessages
+        override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+            beforeHistory()
+            return historyMessagesBySession[sessionId] ?: historyMessages
+        }
 
         override suspend fun listProviders(): ProviderCatalog = ProviderCatalog()
 

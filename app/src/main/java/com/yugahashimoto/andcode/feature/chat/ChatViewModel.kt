@@ -321,6 +321,7 @@ data class PendingQuestionUi(
 
 internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
+private const val CODEX_TURN_PREFIX = "codex-turn-"
 private const val STEER_TIMEOUT_MS = 30_000L
 private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 
@@ -1448,7 +1449,7 @@ class ChatViewModel(
                     val selectedModel =
                         messages.asReversed()
                             .firstNotNullOfOrNull { it.info.model }
-                    val reloaded = messages.mapNotNull(::toUiMessage)
+                    val reloaded = messages.mapNotNull(::toUiMessage).map(::restoreCodexStream)
                     // Restored bubbles of prompts recorded meanwhile are left out of the merge.
                     pruneUndeliveredRecordedIn(sessionId, reloaded)
                     val retainedSentIds =
@@ -1466,6 +1467,7 @@ class ChatViewModel(
                                     reloaded,
                                     restored,
                                     retainUserTexts = retainedQueuedTexts,
+                                    retainIds = streamedParts.keys.filterTo(mutableSetOf()) { id -> id.startsWith(CODEX_TURN_PREFIX) },
                                 ) + stillWaiting,
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
@@ -3571,23 +3573,37 @@ class ChatViewModel(
         return applied
     }
 
-    // Opening a chat clears the live map. Each Codex event carries just one part of a
-    // multi-item turn, so seed from the restored bubble before applying the next update.
-    private fun streamPartsFor(messageId: String): LinkedHashMap<String, ChatPart> {
-        val live = streamedParts.getOrPut(messageId) { linkedMapOf() }
-        if (!messageId.startsWith("codex-turn-")) return live
-        val restored = _uiState.value.messages.lastOrNull { it.id == messageId && !it.isUser } ?: return live
-        if (restored.isStreaming || restored.parts.isEmpty()) return live
+    // Opening a chat clears the live map. Seed from the restored bubble on the first
+    // event, then update the same map for every following part of the turn.
+    private fun streamPartsFor(messageId: String): LinkedHashMap<String, ChatPart> =
+        streamedParts.getOrPut(messageId) {
+            val restored =
+                if (messageId.startsWith(CODEX_TURN_PREFIX)) {
+                    _uiState.value.messages.lastOrNull { it.id == messageId && !it.isUser }
+                } else {
+                    null
+                }
+            restored?.parts.orEmpty().associateByTo(linkedMapOf()) { it.id }
+        }
 
-        // History may arrive after the first live event. Keep its order and any newer live parts.
-        val merged = restored.parts.associateByTo(linkedMapOf()) { it.id }
+    // The first delta may beat the history read. Reconcile immediately so the earlier
+    // text is visible even when no further event follows that delta.
+    private fun restoreCodexStream(message: ChatMessage): ChatMessage {
+        if (message.isUser || !message.id.startsWith(CODEX_TURN_PREFIX)) return message
+        val live = streamedParts[message.id] ?: return message
+        val merged = message.parts.associateByTo(linkedMapOf()) { it.id }
         for ((id, part) in live) {
             val saved = merged[id]
-            if (part is ChatPart.Text && saved is ChatPart.Text && saved.text.startsWith(part.text)) continue
-            merged[id] = part
+            merged[id] =
+                when {
+                    saved !is ChatPart.Text || part !is ChatPart.Text -> part
+                    part.text.startsWith(saved.text) -> part
+                    saved.text.startsWith(part.text) -> saved
+                    else -> saved.copy(text = saved.text + part.text)
+                }
         }
-        streamedParts[messageId] = merged
-        return merged
+        streamedParts[message.id] = merged
+        return message.copy(parts = merged.values.toList(), isStreaming = true)
     }
 
     private fun updateStreamingMessage(
