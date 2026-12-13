@@ -1180,6 +1180,7 @@
     <string name="activity_event_error">خطای اجرا</string>
     <string name="activity_event_stalled">اجرا ساکت شده</string>
     <string name="activity_event_settled">اجرای گیرکرده حل شد</string>
+    <string name="activity_event_runtime_restarted">سرور محلی OpenCode در حین اجرای این فرآیند مجدداً راه‌اندازی شد</string>
     <string name="activity_event_question">سؤال</string>
     <string name="activity_event_unknown">رویداد پشتیبانی‌نشده</string>
     <string name="connection_info_incomplete">اطلاعات اتصال ناقص است</string>

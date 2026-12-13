@@ -95,6 +95,8 @@ class LocalRuntimeTarget(
 
     private val mutableState = MutableStateFlow(mapStatus(runtimeManager.status()))
     override val state: StateFlow<RuntimeState> = mutableState.asStateFlow()
+    override val processExits: Flow<Unit>
+        get() = runtimeManager.processExits
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     init {

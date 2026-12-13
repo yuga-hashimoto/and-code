@@ -1315,6 +1315,7 @@
     <string name="activity_event_error">执行错误</string>
     <string name="activity_event_stalled">运行已无响应</string>
     <string name="activity_event_settled">已结束停滞的运行</string>
+    <string name="activity_event_runtime_restarted">本次运行期间本地 OpenCode 服务器已重启</string>
     <string name="activity_event_question">问题</string>
     <string name="activity_event_unknown">不支持的事件</string>
     <string name="connection_info_incomplete">连接信息不完整</string>

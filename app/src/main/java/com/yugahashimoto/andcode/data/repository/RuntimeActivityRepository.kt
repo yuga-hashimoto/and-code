@@ -175,6 +175,13 @@ class RuntimeActivityRepository(
      * [activityLock] like the other activity bookkeeping.
      */
     private val stallDetectedAt = mutableMapOf<String, Long>()
+
+    /**
+     * Sessions whose server-side loop died with a local runtime restart, waiting for the new
+     * server's [OpenCodeEvent.ServerConnected] to issue a best-effort abort. Guarded by
+     * [activityLock]; cleared for any session that starts a fresh turn first.
+     */
+    private val pendingRestartAborts = mutableSetOf<String>()
     private val activityLock = Any()
 
     /**
@@ -199,6 +206,7 @@ class RuntimeActivityRepository(
                 // A runtime switch does not cancel work already submitted to the previous target.
                 // Keep its active sessions visible until that target reports completion; clearing
                 // them here made an in-flight chat look idle/completed in the drawer.
+                synchronized(activityLock) { pendingRestartAborts.clear() }
                 mutableState.update { current ->
                     current.copy(permissions = emptyList(), streamError = null)
                 }
@@ -214,6 +222,7 @@ class RuntimeActivityRepository(
                 // opening eagerly and retrying is both simpler and strictly more robust.
                 coroutineScope {
                     launch { streamEvents(target) }
+                    launch { target.processExits.collect { settleInterruptedSessions(target) } }
                     if (onSessionStalled != null) launch { watchForStalls(target) }
 
                     // Losing the runtime clears in-flight state, but never the unread markers:
@@ -288,7 +297,8 @@ class RuntimeActivityRepository(
                         stallDetectedAt.keys.retainAll(active)
                     }
                     for (sessionId in active) {
-                        if (now() - lastActivitySince(sessionId) < stallThresholdMillis) continue
+                        val lastActivity = synchronized(activityLock) { lastActivityAt.getOrPut(sessionId) { now() } }
+                        if (now() - lastActivity < stallThresholdMillis) continue
                         // Already diagnosed and not yet worth a re-probe: the settle grace is
                         // still running. Once it elapses the session is probed exactly once per
                         // re-arm, so a wedged run costs one transcript read per grace period.
@@ -426,8 +436,59 @@ class RuntimeActivityRepository(
         appendLog(messages.eventSettled, diagnosis.reason.name, sessionId)
     }
 
-    /** When [sessionId] last produced something; sessions never seen count as silent from now. */
-    private fun lastActivitySince(sessionId: String): Long = synchronized(activityLock) { lastActivityAt.getOrPut(sessionId) { now() } }
+    /**
+     * Settles every session that was running on [target] when its server process exited or
+     * restarted.
+     *
+     * A restarted local OpenCode server comes back with no in-memory turn loops for runs that were
+     * in flight before the crash, so those sessions never emit `session.idle` or `session.error`
+     * on their own. Settling them here clears the drawer spinner, releases the wake-lock lease,
+     * notifies background users, and emits a [OpenCodeEvent.SessionError] so any open chat stops
+     * spinning immediately instead of waiting for the stall watchdog.
+     */
+    private suspend fun settleInterruptedSessions(target: RuntimeTarget) {
+        var interrupted = emptySet<String>()
+        mutableState.update { current ->
+            interrupted = current.activeSessionIds
+            if (interrupted.isEmpty() && current.permissions.isEmpty()) {
+                current
+            } else {
+                current.copy(
+                    activeSessionIds = emptySet(),
+                    settledSessionIds = current.settledSessionIds + interrupted,
+                    mutedSessionIds = current.mutedSessionIds + interrupted,
+                    permissions = emptyList(),
+                )
+            }
+        }
+        if (interrupted.isEmpty()) return
+        synchronized(parentLock) { runtimeIdleSessionIds.addAll(interrupted) }
+        synchronized(activityLock) {
+            interrupted.forEach { sessionId ->
+                lastActivityAt -= sessionId
+                reportedStalls -= sessionId
+                stallDetectedAt -= sessionId
+                pendingRestartAborts += sessionId
+            }
+        }
+        val detail = messages.runtimeRestartedError
+        for (sessionId in interrupted) {
+            mutableEvents.emit(
+                OpenCodeEvent.SessionError(
+                    sessionId = sessionId,
+                    message = detail,
+                    name = RUNTIME_RESTARTED_ERROR_NAME,
+                ),
+            )
+            appendLog(messages.eventError, detail, sessionId)
+        }
+        for (sessionId in interrupted) {
+            val parentId = parentOf(sessionId)
+            if (parentId == null || parentId !in interrupted) {
+                onSessionError?.invoke(sessionId, detail, RUNTIME_RESTARTED_ERROR_NAME, target.id)
+            }
+        }
+    }
 
     private fun recordActivity(sessionId: String) {
         if (sessionId.isBlank()) return
@@ -467,6 +528,7 @@ class RuntimeActivityRepository(
     fun markSessionRunning(sessionId: String) {
         if (sessionId.isBlank()) return
         synchronized(parentLock) { runtimeIdleSessionIds.remove(sessionId) }
+        synchronized(activityLock) { pendingRestartAborts -= sessionId }
         recordActivity(sessionId)
         mutableState.update { current ->
             current.copy(
@@ -519,7 +581,18 @@ class RuntimeActivityRepository(
         event: OpenCodeEvent,
     ) {
         when (event) {
-            OpenCodeEvent.ServerConnected -> appendLog(messages.eventConnectedTitle, messages.eventConnectedDetail)
+            OpenCodeEvent.ServerConnected -> {
+                appendLog(messages.eventConnectedTitle, messages.eventConnectedDetail)
+                val toAbort =
+                    synchronized(activityLock) {
+                        pendingRestartAborts.toList().also { pendingRestartAborts.clear() }
+                    }
+                for (sessionId in toAbort) {
+                    if (sessionId !in mutableState.value.activeSessionIds) {
+                        runCatching { target.abortSession(sessionId) }
+                    }
+                }
+            }
             is OpenCodeEvent.SessionCreated -> rememberParent(event.session.id, event.session.parentId)
             is OpenCodeEvent.SessionUpdated -> rememberParent(event.session.id, event.session.parentId)
             is OpenCodeEvent.MessagePartUpdated -> {
@@ -583,6 +656,7 @@ class RuntimeActivityRepository(
             synchronized(parentLock) { runtimeIdleSessionIds.add(event.sessionId) }
         } else {
             synchronized(parentLock) { runtimeIdleSessionIds.remove(event.sessionId) }
+            synchronized(activityLock) { pendingRestartAborts -= event.sessionId }
         }
         mutableState.update { current ->
             current.copy(
@@ -829,5 +903,6 @@ class RuntimeActivityRepository(
 
     companion object {
         private const val MAX_LOGS = 100
+        const val RUNTIME_RESTARTED_ERROR_NAME = "RuntimeRestarted"
     }
 }

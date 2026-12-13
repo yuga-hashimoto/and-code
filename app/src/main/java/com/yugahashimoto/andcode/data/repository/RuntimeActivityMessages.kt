@@ -15,6 +15,7 @@ interface RuntimeActivityMessages {
     val eventError: String
     val eventStalled: String
     val eventSettled: String
+    val runtimeRestartedError: String
     val eventQuestion: String
     val eventUnknown: String
 
@@ -29,6 +30,7 @@ interface RuntimeActivityMessages {
         override val eventError = "Execution error"
         override val eventStalled = "Run has gone quiet"
         override val eventSettled = "Stalled run settled"
+        override val runtimeRestartedError = "The local OpenCode server restarted while this run was in progress"
         override val eventQuestion = "Question"
         override val eventUnknown = "Unsupported event"
     }
@@ -45,6 +47,7 @@ class AndroidRuntimeActivityMessages(private val context: Context) : RuntimeActi
     override val eventError get() = context.getString(R.string.activity_event_error)
     override val eventStalled get() = context.getString(R.string.activity_event_stalled)
     override val eventSettled get() = context.getString(R.string.activity_event_settled)
+    override val runtimeRestartedError get() = context.getString(R.string.activity_event_runtime_restarted)
     override val eventQuestion get() = context.getString(R.string.activity_event_question)
     override val eventUnknown get() = context.getString(R.string.activity_event_unknown)
 }

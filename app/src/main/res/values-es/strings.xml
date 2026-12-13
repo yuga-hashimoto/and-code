@@ -1333,6 +1333,7 @@
     <string name="activity_event_error">Error de ejecución</string>
     <string name="activity_event_stalled">La ejecución se ha quedado en silencio</string>
     <string name="activity_event_settled">Ejecución estancada finalizada</string>
+    <string name="activity_event_runtime_restarted">El servidor local de OpenCode se reinició mientras esta ejecución estaba en curso</string>
     <string name="activity_event_question">Pregunta</string>
     <string name="activity_event_unknown">Evento no compatible</string>
     <string name="connection_info_incomplete">La información de conexión está incompleta</string>

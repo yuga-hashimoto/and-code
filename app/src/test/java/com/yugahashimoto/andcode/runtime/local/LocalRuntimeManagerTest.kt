@@ -3,8 +3,13 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -398,6 +403,63 @@ class LocalRuntimeManagerTest {
             } finally {
                 executor.shutdownNow()
             }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `processExits emits when a Ready runtime stops or restarts and not on cold start`() =
+        runTest {
+            createRuntimeFiles()
+            val metadata =
+                LocalRuntimeMetadata(
+                    version = V2_TEST_VERSION,
+                    port = 4097,
+                    installedAt = 1L,
+                )
+            temporaryFolder.root.resolve("metadata.json").writeText(
+                """{"version":"$V2_TEST_VERSION","port":4097,"installedAt":1}""",
+            )
+            var portOpen = false
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    portProbe = { portOpen },
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata = metadata
+
+                            override suspend fun stop() {
+                                portOpen = false
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready {
+                                portOpen = true
+                                return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+                            }
+                        },
+                )
+            var exitCount = 0
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.processExits.collect { exitCount++ } }
+            advanceUntilIdle()
+
+            // Cold start from Stopped must not emit a process exit.
+            assertTrue(manager.start().isSuccess)
+            advanceUntilIdle()
+            assertEquals(0, exitCount)
+
+            // Restarting a Ready runtime emits a process exit.
+            assertTrue(manager.restart().isSuccess)
+            advanceUntilIdle()
+            assertEquals(1, exitCount)
+
+            // Detecting a dead server via status() (Ready -> Stopped) emits a process exit.
+            portOpen = false
+            assertTrue(manager.status() is LocalRuntimeStatus.Stopped)
+            advanceUntilIdle()
+            assertEquals(2, exitCount)
+
+            collector.cancel()
         }
 
     private fun createRuntimeFiles() {
