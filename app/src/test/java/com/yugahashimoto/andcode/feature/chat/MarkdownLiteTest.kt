@@ -147,6 +147,20 @@ class MarkdownLiteTest {
     }
 
     @Test
+    fun `leading PR numbers and hashtags stay in the paragraph`() {
+        val text = "#710 和 #711 的检查已通过。\n#712 还在构建。\n#tag\n####### text"
+        val paragraph = MarkdownLite.parse(text).single() as MarkdownBlock.Paragraph
+        assertEquals(listOf(MarkdownInline.Plain(text)), paragraph.inlines)
+    }
+
+    @Test
+    fun `heading markers allow tabs and empty headings`() {
+        val blocks = MarkdownLite.parse("######\tTitle\n##")
+        assertEquals(MarkdownBlock.Heading(6, listOf(MarkdownInline.Plain("Title"))), blocks.first())
+        assertEquals(MarkdownBlock.Heading(2, listOf(MarkdownInline.Plain(""))), blocks.last())
+    }
+
+    @Test
     fun `headings at different levels are parsed`() {
         val blocks = MarkdownLite.parse("# Title\n## Subtitle\n### Detail")
         assertEquals(3, blocks.size)

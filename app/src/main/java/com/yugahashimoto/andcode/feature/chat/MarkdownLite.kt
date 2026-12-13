@@ -58,6 +58,7 @@ object MarkdownLite {
                 "|\\*([^*]+)\\*" +
                 "|(?<![\\w@])(https?://[A-Za-z0-9][A-Za-z0-9._~:/?#\\[\\]@!&'()*+,;=%-]*)",
         )
+    private val HEADING_REGEX = Regex("^#{1,6}(?=[ \\t]|$)")
     private val ORDERED_REGEX = Regex("^\\d+\\.\\s+")
     private val HR_REGEX = Regex("^(-{3,}|\\*{3,}|_{3,})$")
     private val TABLE_SEP_REGEX = Regex("^\\|?[\\s:|-]*-[\\s:|-]*\\|?$")
@@ -94,9 +95,9 @@ object MarkdownLite {
                     flushParagraph()
                     blocks += MarkdownBlock.HorizontalRule
                 }
-                trimmed.startsWith("#") -> {
+                HEADING_REGEX.containsMatchIn(trimmed) -> {
                     flushParagraph()
-                    val level = trimmed.takeWhile { it == '#' }.length.coerceIn(1, 6)
+                    val level = trimmed.takeWhile { it == '#' }.length
                     blocks += MarkdownBlock.Heading(level, parseInline(trimmed.drop(level).trim()))
                 }
                 trimmed.startsWith("> ") || trimmed == ">" -> {
