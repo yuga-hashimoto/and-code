@@ -4,16 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
-import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
-import com.yugahashimoto.andcode.runtime.local.cleanAdbOutput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class LocalRuntimeManagementUiState(
@@ -27,18 +26,12 @@ data class LocalRuntimeManagementUiState(
     val showDeleteConfirmation: Boolean = false,
     val deleteCompleted: Boolean = false,
     val error: String? = null,
-    val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
-    val showAdbPairDialog: Boolean = false,
-    /** Why the last pair attempt failed, shown inside the pair dialog where the user is looking. */
-    val adbPairError: String? = null,
-    val isAdbPairing: Boolean = false,
-    val isAdbConnecting: Boolean = false,
 )
 
 class LocalRuntimeManagementViewModel(
     private val runtimeState: StateFlow<LocalRuntimeStatus>,
     lastOperationState: StateFlow<LocalRuntimeOperationResult?>,
-    private val diagnosticsProvider: suspend () -> LocalRuntimeDiagnostics,
+    private val diagnosticsProvider: suspend (Boolean, (LocalRuntimeDiagnostics) -> Unit) -> LocalRuntimeDiagnostics,
     private val repairAction: () -> Unit,
     private val installFullDevelopmentToolsAction: () -> Unit = {},
     private val runtimeEnvironmentInstalledProvider: () -> Boolean = { false },
@@ -46,12 +39,6 @@ class LocalRuntimeManagementViewModel(
     private val deleteAction: () -> Unit,
     private val getString: (Int) -> String,
     private val deleteTimeoutMillis: Long = 30_000L,
-    adbState: StateFlow<AdbConnectionState>? = null,
-    private val adbPairAction: (suspend (Int, String) -> Result<Unit>)? = null,
-    private val adbConnectAction: (suspend (Int) -> Result<Unit>)? = null,
-    private val adbDisconnectAction: (suspend () -> Result<Unit>)? = null,
-    private val adbRefreshConnection: (suspend () -> Unit)? = null,
-    private val adbStartDiscovery: (() -> Unit)? = null,
 ) : ViewModel() {
     init {
         require(deleteTimeoutMillis > 0L)
@@ -65,10 +52,11 @@ class LocalRuntimeManagementViewModel(
             ),
         )
     val state: StateFlow<LocalRuntimeManagementUiState> = mutableState.asStateFlow()
+    private var diagnosticsJob: Job? = null
     private var deleteTimeoutJob: Job? = null
 
     init {
-        refresh()
+        loadDiagnostics(force = false)
         viewModelScope.launch {
             runtimeState.collect { status ->
                 val previous = mutableState.value.runtimeStatus
@@ -102,7 +90,7 @@ class LocalRuntimeManagementViewModel(
                     }
                 }
                 if (previous.isBusy() && status.isTerminal()) {
-                    refreshAfterRuntimeOperation()
+                    refresh()
                 }
             }
         }
@@ -111,47 +99,51 @@ class LocalRuntimeManagementViewModel(
                 mutableState.update { it.copy(lastOperation = operation) }
             }
         }
-        // Start looking for wireless debugging as soon as this screen exists, so a device that is
-        // already paired can connect from the card without opening the pair dialog first (#606).
-        adbStartDiscovery?.invoke()
-        adbState?.let { adb ->
-            viewModelScope.launch {
-                adb.collect { state ->
-                    mutableState.update { it.copy(adbState = state) }
-                }
-            }
-        }
     }
 
-    fun refresh() {
-        adbRefreshConnection?.let { check -> viewModelScope.launch { check() } }
-        mutableState.update { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
-            runCatching { diagnosticsProvider() }
-                .onSuccess { diagnostics ->
-                    mutableState.update {
-                        it.copy(
-                            diagnostics = diagnostics,
-                            runtimeStatus = diagnostics.status,
-                            runtimeEnvironmentInstalled = runtimeEnvironmentInstalledProvider(),
-                            fullDevelopmentToolsInstalled = fullDevelopmentToolsInstalledProvider(),
-                            isLoading = false,
-                            error = null,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    mutableState.update {
-                        it.copy(
-                            diagnostics = null,
-                            isLoading = false,
-                            error =
-                                error.message?.takeIf(String::isNotBlank)
-                                    ?: getString(R.string.runtime_diagnostics_failed),
-                        )
-                    }
-                }
+    fun refresh() = loadDiagnostics(force = true)
+
+    private fun loadDiagnostics(force: Boolean) {
+        diagnosticsJob?.cancel()
+        mutableState.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                runtimeEnvironmentInstalled = runtimeEnvironmentInstalledProvider(),
+                fullDevelopmentToolsInstalled = fullDevelopmentToolsInstalledProvider(),
+            )
         }
+        diagnosticsJob =
+            viewModelScope.launch {
+                runCatching {
+                    diagnosticsProvider(force) { partial ->
+                        if (isActive) mutableState.update { it.copy(diagnostics = partial.copy(status = it.runtimeStatus)) }
+                    }
+                }
+                    .onSuccess { diagnostics ->
+                        mutableState.update {
+                            it.copy(
+                                diagnostics = diagnostics.copy(status = it.runtimeStatus),
+                                runtimeEnvironmentInstalled = runtimeEnvironmentInstalledProvider(),
+                                fullDevelopmentToolsInstalled = fullDevelopmentToolsInstalledProvider(),
+                                isLoading = false,
+                                error = null,
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        if (!isActive) return@launch
+                        mutableState.update {
+                            it.copy(
+                                diagnostics = null,
+                                isLoading = false,
+                                error =
+                                    error.message?.takeIf(String::isNotBlank)
+                                        ?: getString(R.string.runtime_diagnostics_failed),
+                            )
+                        }
+                    }
+            }
     }
 
     fun repair() {
@@ -200,94 +192,6 @@ class LocalRuntimeManagementViewModel(
 
     fun consumeDeleteCompleted() {
         mutableState.update { it.copy(deleteCompleted = false) }
-    }
-
-    fun showAdbPairDialog() {
-        adbStartDiscovery?.invoke()
-        mutableState.update { it.copy(showAdbPairDialog = true, adbPairError = null) }
-    }
-
-    fun dismissAdbPairDialog() {
-        mutableState.update { it.copy(showAdbPairDialog = false, adbPairError = null) }
-    }
-
-    fun adbPair(
-        pairingPort: Int,
-        pairingCode: String,
-    ) {
-        val action = adbPairAction ?: return
-        mutableState.update { it.copy(isAdbPairing = true, adbPairError = null) }
-        viewModelScope.launch {
-            action(pairingPort, pairingCode)
-                .onSuccess {
-                    mutableState.update { it.copy(isAdbPairing = false, showAdbPairDialog = false) }
-                }.onFailure { error ->
-                    mutableState.update {
-                        it.copy(isAdbPairing = false, adbPairError = adbPairErrorMessage(error.message))
-                    }
-                }
-        }
-    }
-
-    /**
-     * adb reports an expired or closed pairing session only as a protocol fault, which happens when
-     * the Settings pairing dialog is closed (for example by switching back here), so say that plainly.
-     */
-    private fun adbPairErrorMessage(raw: String?): String {
-        // Drop adb's own chatter (the prompt echo and the daemon start-up lines) around the error.
-        val message = raw?.let(::cleanAdbOutput)?.takeIf(String::isNotBlank) ?: return getString(R.string.adb_pair_failed)
-        return if (message.contains("protocol fault", ignoreCase = true)) {
-            message + "\n\n" + getString(R.string.adb_pair_code_expired_hint)
-        } else {
-            message
-        }
-    }
-
-    fun adbConnect(port: Int) {
-        val action = adbConnectAction ?: return
-        mutableState.update { it.copy(isAdbConnecting = true) }
-        viewModelScope.launch {
-            action(port)
-                .onSuccess {
-                    mutableState.update { it.copy(isAdbConnecting = false) }
-                }.onFailure { error ->
-                    mutableState.update {
-                        it.copy(
-                            isAdbConnecting = false,
-                            error = error.message?.takeIf(String::isNotBlank) ?: getString(R.string.adb_connect_failed),
-                        )
-                    }
-                }
-        }
-    }
-
-    fun adbDisconnect() {
-        val action = adbDisconnectAction ?: return
-        viewModelScope.launch { action() }
-    }
-
-    private fun refreshAfterRuntimeOperation() {
-        viewModelScope.launch {
-            val diagnostics = runCatching { diagnosticsProvider() }.getOrNull()
-            mutableState.update {
-                it.copy(
-                    diagnostics = diagnostics ?: it.diagnostics,
-                    runtimeEnvironmentInstalled =
-                        if (diagnostics == null) {
-                            it.runtimeEnvironmentInstalled
-                        } else {
-                            runtimeEnvironmentInstalledProvider()
-                        },
-                    fullDevelopmentToolsInstalled =
-                        if (diagnostics == null) {
-                            it.fullDevelopmentToolsInstalled
-                        } else {
-                            fullDevelopmentToolsInstalledProvider()
-                        },
-                    error = if (diagnostics == null) it.error else null,
-                )
-            }
-        }
     }
 
     private fun dispatchAction(

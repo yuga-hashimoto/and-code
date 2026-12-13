@@ -1,6 +1,13 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -51,6 +58,7 @@ data class LocalRuntimeDiagnostics(
     val restartCount: Int = 0,
     val lastExitCode: Int? = null,
     val lastExitAtMillis: Long? = null,
+    val storageScanning: Boolean = false,
 )
 
 class LocalRuntimeDiagnosticsCollector(
@@ -78,74 +86,135 @@ class LocalRuntimeDiagnosticsCollector(
         require(maxLogCharacters >= 0)
     }
 
-    fun collect(): LocalRuntimeDiagnostics {
-        val status = statusProvider()
-        // An environment without OpenCode still has Git, Bash and the rest: check them rather than
-        // reporting every tool as not installed.
-        val installed =
-            status !is LocalRuntimeStatus.UnsupportedAbi &&
-                (status !is LocalRuntimeStatus.NotInstalled || environmentInstalledProvider())
-        val definitions =
-            REQUIRED_TOOLS +
-                OPTIONAL_TOOLS.takeIf { fullDevelopmentToolsInstalledProvider() }.orEmpty()
-        val tools =
-            if (installed) {
-                definitions.map { definition ->
-                    runCatching { commandExecutor(definition) }
-                        .fold(
-                            onSuccess = { result ->
-                                LocalRuntimeToolCheck(
-                                    id = definition.id,
-                                    label = displayLabel(definition),
-                                    available = result.exitCode == 0,
-                                    detail =
-                                        result.output.trim().ifBlank {
-                                            if (result.exitCode == 0) {
-                                                messages.diagnosticsToolAvailable
-                                            } else {
-                                                messages.diagnosticsToolExitCode(
-                                                    result.exitCode,
-                                                )
-                                            }
-                                        },
-                                )
-                            },
-                            onFailure = { error ->
-                                LocalRuntimeToolCheck(
-                                    id = definition.id,
-                                    label = displayLabel(definition),
-                                    available = false,
-                                    detail = error.message?.takeIf(String::isNotBlank) ?: messages.diagnosticsToolCheckFailed,
-                                )
-                            },
-                        )
+    private data class CachedChecks(
+        val installed: Boolean,
+        val fullTools: Boolean,
+        val version: String?,
+        val bytes: Long,
+        val tools: List<LocalRuntimeToolCheck>,
+    )
+
+    private var cachedChecks: CachedChecks? = null
+
+    private val scanMutex = Mutex()
+
+    fun collect(): LocalRuntimeDiagnostics = runBlocking { collectForScreen(force = true) {} }
+
+    // Serialize scans and reuse completed checks when reopening the screen.
+    internal suspend fun collectForScreen(
+        force: Boolean,
+        onProgress: (LocalRuntimeDiagnostics) -> Unit,
+    ): LocalRuntimeDiagnostics =
+        scanMutex.withLock {
+            val status = statusProvider()
+            // An environment without OpenCode still has Git, Bash and the rest: check them rather than
+            // reporting every tool as not installed.
+            val installed =
+                status !is LocalRuntimeStatus.UnsupportedAbi &&
+                    (status !is LocalRuntimeStatus.NotInstalled || environmentInstalledProvider())
+            val fullTools = fullDevelopmentToolsInstalledProvider()
+            val cached =
+                cachedChecks?.takeIf {
+                    !force && it.installed == installed && it.fullTools == fullTools && it.version == status.versionOrNull()
                 }
-            } else {
-                definitions.map { definition ->
+            val metrics = processMetricsProvider()
+            val snapshot =
+                LocalRuntimeDiagnostics(
+                    status = status,
+                    version = status.versionOrNull(),
+                    abi = abi,
+                    port = status.portOrNull(),
+                    runtimeBytes = cached?.bytes ?: 0L,
+                    storageScanning = cached == null,
+                    freeBytes = freeBytesProvider().coerceAtLeast(0L),
+                    process = metrics,
+                    tools = cached?.tools.orEmpty(),
+                    logTail = readLogTail(),
+                    collectedAtMillis = nowMillis(),
+                    restartCount = metrics?.restartCount ?: 0,
+                    lastExitCode = metrics?.lastExitCode,
+                    lastExitAtMillis = metrics?.lastExitAtMillis,
+                )
+            if (cached != null) return@withLock snapshot
+
+            // Only the file walk runs alongside the guest shell. The shell serializes commands.
+            coroutineScope {
+                var current = snapshot
+                val lock = Any()
+
+                fun publish(change: (LocalRuntimeDiagnostics) -> LocalRuntimeDiagnostics) {
+                    synchronized(lock) {
+                        current = change(current)
+                        onProgress(current)
+                    }
+                }
+
+                onProgress(snapshot)
+                val storage =
+                    async(Dispatchers.IO) {
+                        val bytes =
+                            if (runtimeDirectory.isDirectory) {
+                                runtimeDirectory.recursiveFileBytes(checkActive = { ensureActive() }) { total ->
+                                    publish { it.copy(runtimeBytes = total) }
+                                }
+                            } else {
+                                0L
+                            }
+                        publish { it.copy(runtimeBytes = bytes, storageScanning = false) }
+                        bytes
+                    }
+                for (definition in toolDefinitions(fullTools)) {
+                    ensureActive()
+                    val result = checkTool(definition, installed)
+                    ensureActive()
+                    publish { it.copy(tools = it.tools + result) }
+                }
+                val bytes = storage.await()
+                cachedChecks = CachedChecks(installed, fullTools, snapshot.version, bytes, current.tools)
+                current
+            }
+        }
+
+    private fun checkTool(
+        definition: LocalRuntimeToolDefinition,
+        installed: Boolean,
+    ): LocalRuntimeToolCheck {
+        if (!installed) {
+            return LocalRuntimeToolCheck(
+                id = definition.id,
+                label = displayLabel(definition),
+                available = false,
+                detail = messages.diagnosticsToolNotInstalled,
+            )
+        }
+        return runCatching { commandExecutor(definition) }
+            .fold(
+                onSuccess = { result ->
+                    LocalRuntimeToolCheck(
+                        id = definition.id,
+                        label = displayLabel(definition),
+                        available = result.exitCode == 0,
+                        detail =
+                            result.output.trim().ifBlank {
+                                if (result.exitCode == 0) {
+                                    messages.diagnosticsToolAvailable
+                                } else {
+                                    messages.diagnosticsToolExitCode(
+                                        result.exitCode,
+                                    )
+                                }
+                            },
+                    )
+                },
+                onFailure = { error ->
                     LocalRuntimeToolCheck(
                         id = definition.id,
                         label = displayLabel(definition),
                         available = false,
-                        detail = messages.diagnosticsToolNotInstalled,
+                        detail = error.message?.takeIf(String::isNotBlank) ?: messages.diagnosticsToolCheckFailed,
                     )
-                }
-            }
-
-        return LocalRuntimeDiagnostics(
-            status = status,
-            version = status.versionOrNull(),
-            abi = abi,
-            port = status.portOrNull(),
-            runtimeBytes = if (runtimeDirectory.isDirectory) runtimeDirectory.recursiveFileBytes() else 0L,
-            freeBytes = freeBytesProvider().coerceAtLeast(0L),
-            process = processMetricsProvider(),
-            tools = tools,
-            logTail = readLogTail(),
-            collectedAtMillis = nowMillis(),
-            restartCount = processMetricsProvider()?.restartCount ?: 0,
-            lastExitCode = processMetricsProvider()?.lastExitCode,
-            lastExitAtMillis = processMetricsProvider()?.lastExitAtMillis,
-        )
+                },
+            )
     }
 
     private fun displayLabel(definition: LocalRuntimeToolDefinition): String =
@@ -183,6 +252,8 @@ class LocalRuntimeDiagnosticsCollector(
 
     companion object {
         private const val MAX_UTF8_BYTES_PER_CHARACTER = 4L
+
+        internal fun toolDefinitions(fullTools: Boolean) = if (fullTools) REQUIRED_TOOLS + OPTIONAL_TOOLS else REQUIRED_TOOLS
 
         val REQUIRED_TOOLS =
             listOf(
@@ -300,7 +371,12 @@ internal fun parseResidentSetBytes(statusText: String): Long? {
  * kernel's link limit stops it, counting the JDK about 40 times (a 3 GB runtime showed as 36 GB).
  * PRoot also stores hard links as symbolic links, and following those counts the file twice.
  */
-private fun File.recursiveFileBytes(): Long {
+internal fun File.recursiveFileBytes(
+    nowNanos: () -> Long = System::nanoTime,
+    checkActive: () -> Unit = {},
+    onProgress: (Long) -> Unit,
+): Long {
+    var lastReport = nowNanos()
     var total = 0L
     Files.walkFileTree(
         toPath(),
@@ -309,7 +385,15 @@ private fun File.recursiveFileBytes(): Long {
                 file: Path,
                 attrs: BasicFileAttributes,
             ): FileVisitResult {
-                if (attrs.isRegularFile) total += attrs.size()
+                checkActive()
+                if (attrs.isRegularFile) {
+                    total += attrs.size()
+                    val now = nowNanos()
+                    if (now - lastReport >= 120_000_000L) {
+                        onProgress(total)
+                        lastReport = now
+                    }
+                }
                 return FileVisitResult.CONTINUE
             }
 
@@ -317,13 +401,19 @@ private fun File.recursiveFileBytes(): Long {
             override fun visitFileFailed(
                 file: Path,
                 exc: IOException,
-            ): FileVisitResult = FileVisitResult.CONTINUE
+            ): FileVisitResult {
+                checkActive()
+                return FileVisitResult.CONTINUE
+            }
 
             // So is a directory whose listing fails part-way (the default rethrows).
             override fun postVisitDirectory(
                 dir: Path,
                 exc: IOException?,
-            ): FileVisitResult = FileVisitResult.CONTINUE
+            ): FileVisitResult {
+                checkActive()
+                return FileVisitResult.CONTINUE
+            }
         },
     )
     return total

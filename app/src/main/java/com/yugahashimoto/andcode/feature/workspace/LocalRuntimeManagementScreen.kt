@@ -21,25 +21,19 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,8 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
-import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnosticsCollector
 import com.yugahashimoto.andcode.ui.components.InstallStepDetails
 import com.yugahashimoto.andcode.ui.components.RuntimeOperationResultCard
 import com.yugahashimoto.andcode.ui.components.RuntimeUpdateProgressCard
@@ -70,11 +64,6 @@ fun LocalRuntimeManagementScreen(
     onRequestDelete: () -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
-    onShowAdbPairDialog: () -> Unit = {},
-    onDismissAdbPairDialog: () -> Unit = {},
-    onAdbPair: (Int, String) -> Unit = { _, _ -> },
-    onAdbConnect: (Int) -> Unit = {},
-    onAdbDisconnect: () -> Unit = {},
 ) {
     val busy = state.runtimeStatus.isBusy() || state.isDeleting
     Scaffold(
@@ -108,10 +97,6 @@ fun LocalRuntimeManagementScreen(
                     .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (state.isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
             (state.runtimeStatus as? LocalRuntimeStatus.Updating)?.let { status ->
                 RuntimeUpdateProgressCard(status)
             }
@@ -129,39 +114,28 @@ fun LocalRuntimeManagementScreen(
                 RuntimeOperationResultCard(operation)
             }
 
-            state.diagnostics?.let { diagnostics ->
-                RuntimeSummaryCard(diagnostics)
-                RuntimeStorageCard(diagnostics)
-                if (state.runtimeEnvironmentInstalled) {
-                    DevelopmentToolsCard(
-                        installed = state.fullDevelopmentToolsInstalled,
-                        busy = busy,
-                        onInstall = onInstallFullDevelopmentTools,
-                    )
-                }
-                RuntimeToolsCard(diagnostics)
-                AdbSetupCard(
-                    adbState = state.adbState,
-                    isPairing = state.isAdbPairing,
-                    isConnecting = state.isAdbConnecting,
-                    onShowPairDialog = onShowAdbPairDialog,
-                    onConnect = onAdbConnect,
-                    onDisconnect = onAdbDisconnect,
+            RuntimeSummaryCard(state.runtimeStatus, state.diagnostics)
+            RuntimeStorageCard(state.diagnostics, state.isLoading)
+            if (state.runtimeEnvironmentInstalled) {
+                DevelopmentToolsCard(
+                    installed = state.fullDevelopmentToolsInstalled,
+                    busy = busy || state.isLoading,
+                    onInstall = onInstallFullDevelopmentTools,
                 )
-                RuntimeLogsCard(diagnostics.logTail)
-
-                if (diagnostics.status.isInstalled()) {
-                    RuntimeManagementCard(
-                        busy = busy,
-                        isDeleting = state.isDeleting,
-                        onRepair = onRepair,
-                        onRequestDelete = onRequestDelete,
-                    )
-                }
+            }
+            RuntimeToolsCard(state)
+            RuntimeLogsCard(state.diagnostics?.logTail, state.isLoading)
+            if (state.runtimeStatus.isInstalled()) {
+                RuntimeManagementCard(
+                    busy = busy || state.isLoading,
+                    isDeleting = state.isDeleting,
+                    onRepair = onRepair,
+                    onRequestDelete = onRequestDelete,
+                )
             }
 
             state.error?.let { error ->
-                ErrorCard(stringResource(R.string.operation_failed_title), error)
+                RuntimeErrorCard(stringResource(R.string.operation_failed_title), error)
             }
         }
     }
@@ -181,15 +155,6 @@ fun LocalRuntimeManagementScreen(
             dismissButton = {
                 TextButton(onClick = onDismissDelete) { Text(stringResource(R.string.cancel)) }
             },
-        )
-    }
-
-    if (state.showAdbPairDialog) {
-        AdbPairDialog(
-            isPairing = state.isAdbPairing,
-            error = state.adbPairError,
-            onDismiss = onDismissAdbPairDialog,
-            onPair = onAdbPair,
         )
     }
 }
@@ -240,7 +205,10 @@ private fun DevelopmentToolsCard(
 }
 
 @Composable
-private fun RuntimeSummaryCard(diagnostics: LocalRuntimeDiagnostics) {
+private fun RuntimeSummaryCard(
+    status: LocalRuntimeStatus,
+    diagnostics: LocalRuntimeDiagnostics?,
+) {
     SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -248,13 +216,14 @@ private fun RuntimeSummaryCard(diagnostics: LocalRuntimeDiagnostics) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                stringResource(R.string.runtime_status_label),
+                stringResource(R.string.opencode_service_status),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             StatusChip(
-                text = diagnostics.status.displayName(),
-                active = diagnostics.status is LocalRuntimeStatus.Ready,
+                text = status.displayName(),
+                active = status is LocalRuntimeStatus.Ready,
             )
         }
         Spacer(Modifier.height(10.dp))
@@ -264,8 +233,8 @@ private fun RuntimeSummaryCard(diagnostics: LocalRuntimeDiagnostics) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        MetricRow("ABI", diagnostics.abi.ifBlank { "—" })
-        diagnostics.process?.let { process ->
+        MetricRow("ABI", diagnostics?.abi ?: android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+        diagnostics?.process?.let { process ->
             MetricRow("PID", process.pid?.toString() ?: stringResource(R.string.unavailable_value))
             MetricRow(
                 stringResource(R.string.memory_label),
@@ -277,21 +246,38 @@ private fun RuntimeSummaryCard(diagnostics: LocalRuntimeDiagnostics) {
 }
 
 @Composable
-private fun RuntimeStorageCard(diagnostics: LocalRuntimeDiagnostics) {
+private fun RuntimeStorageCard(
+    diagnostics: LocalRuntimeDiagnostics?,
+    loading: Boolean,
+) {
     SectionCard {
         Text(stringResource(R.string.storage_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
-        MetricRow(stringResource(R.string.runtime_usage_label), formatRuntimeBytes(diagnostics.runtimeBytes))
-        MetricRow(stringResource(R.string.device_free_space_label), formatRuntimeBytes(diagnostics.freeBytes))
+        val waiting = if (loading) stringResource(R.string.runtime_scanning) else "—"
+        MetricRow(
+            stringResource(R.string.runtime_usage_label),
+            diagnostics?.runtimeBytes?.let(::formatRuntimeBytes) ?: waiting,
+            scanning = diagnostics?.storageScanning == true,
+        )
+        MetricRow(stringResource(R.string.device_free_space_label), diagnostics?.freeBytes?.let(::formatRuntimeBytes) ?: "—")
     }
 }
 
 @Composable
-private fun RuntimeToolsCard(diagnostics: LocalRuntimeDiagnostics) {
+private fun RuntimeToolsCard(state: LocalRuntimeManagementUiState) {
     SectionCard {
         Text(stringResource(R.string.required_tools_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        diagnostics.tools.forEach { tool ->
+        val results = state.diagnostics?.tools.orEmpty()
+        LocalRuntimeDiagnosticsCollector.toolDefinitions(state.fullDevelopmentToolsInstalled).forEachIndexed { index, definition ->
+            val tool = results.getOrNull(index)?.takeIf { it.id == definition.id }
+            val checking = state.isLoading && state.diagnostics != null && index == results.size
+            val pending =
+                when {
+                    !state.isLoading -> "—"
+                    checking -> stringResource(R.string.runtime_check_active)
+                    else -> stringResource(R.string.runtime_check_pending)
+                }
             Row(
                 modifier =
                     Modifier
@@ -300,18 +286,32 @@ private fun RuntimeToolsCard(diagnostics: LocalRuntimeDiagnostics) {
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = if (tool.available) Icons.Default.CheckCircle else Icons.Default.Error,
-                    contentDescription = stringResource(R.string.cd_tool_status),
-                    tint = if (tool.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
+                when {
+                    tool != null ->
+                        Icon(
+                            imageVector = if (tool.available) Icons.Default.CheckCircle else Icons.Default.Error,
+                            contentDescription = stringResource(R.string.cd_tool_status),
+                            tint = if (tool.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    checking -> CircularProgressIndicator(modifier = Modifier.size(24.dp).padding(2.dp), strokeWidth = 2.dp)
+                    else -> Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(tool.label, fontWeight = FontWeight.Medium)
+                    val label =
+                        if (definition.id == "ca-certificates") {
+                            stringResource(
+                                R.string.diagnostics_tool_ca_certificates,
+                            )
+                        } else {
+                            definition.label
+                        }
+                    Text(label, fontWeight = FontWeight.Medium)
                     Text(
-                        tool.detail,
+                        tool?.detail ?: pending,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
+                        maxLines = 1,
                     )
                 }
             }
@@ -320,11 +320,16 @@ private fun RuntimeToolsCard(diagnostics: LocalRuntimeDiagnostics) {
 }
 
 @Composable
-private fun RuntimeLogsCard(logTail: String) {
+private fun RuntimeLogsCard(
+    logTail: String?,
+    loading: Boolean,
+) {
     SectionCard {
         Text(stringResource(R.string.latest_logs_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        if (logTail.isBlank()) {
+        if (logTail == null && loading) {
+            Text(stringResource(R.string.runtime_loading))
+        } else if (logTail.isNullOrBlank()) {
             Text(stringResource(R.string.no_logs), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Box(
@@ -397,7 +402,7 @@ private fun RuntimeManagementCard(
 }
 
 @Composable
-private fun ErrorCard(
+internal fun RuntimeErrorCard(
     title: String,
     detail: String,
 ) {
@@ -411,6 +416,7 @@ private fun ErrorCard(
 private fun MetricRow(
     label: String,
     value: String,
+    scanning: Boolean = false,
 ) {
     Row(
         modifier =
@@ -425,6 +431,9 @@ private fun MetricRow(
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (scanning) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
         Text(
             value,
             modifier = Modifier.weight(1f),
@@ -441,175 +450,3 @@ private fun LocalRuntimeStatus.isBusy(): Boolean =
     this is LocalRuntimeStatus.Installing ||
         this is LocalRuntimeStatus.Starting ||
         this is LocalRuntimeStatus.Updating
-
-@Composable
-private fun adbStatusText(state: AdbConnectionState): String =
-    when (state) {
-        is AdbConnectionState.Disconnected, is AdbConnectionState.ManuallyDisconnected -> stringResource(R.string.adb_status_disconnected)
-        is AdbConnectionState.Discovered -> stringResource(R.string.adb_status_discovered, state.port)
-        is AdbConnectionState.Pairing -> stringResource(R.string.adb_pairing_in_progress)
-        is AdbConnectionState.Connected -> stringResource(R.string.adb_status_connected, state.port)
-        is AdbConnectionState.Error -> state.message
-    }
-
-private fun AdbConnectionState.connectPort(): Int? =
-    when (this) {
-        is AdbConnectionState.Discovered -> port
-        is AdbConnectionState.ManuallyDisconnected -> retryPort
-        is AdbConnectionState.Error -> retryPort
-        else -> null
-    }
-
-@Composable
-private fun AdbSetupCard(
-    adbState: AdbConnectionState,
-    isPairing: Boolean,
-    isConnecting: Boolean,
-    onShowPairDialog: () -> Unit,
-    onConnect: (Int) -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    SectionCard {
-        Text(
-            stringResource(R.string.adb_setup_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.adb_setup_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        val isError = adbState is AdbConnectionState.Error
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = if (adbState is AdbConnectionState.Connected) Icons.Default.CheckCircle else Icons.Default.Warning,
-                contentDescription = null,
-                tint =
-                    when {
-                        adbState is AdbConnectionState.Connected -> MaterialTheme.colorScheme.primary
-                        isError -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                adbStatusText(adbState),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (adbState) {
-                is AdbConnectionState.Disconnected,
-                is AdbConnectionState.ManuallyDisconnected,
-                is AdbConnectionState.Error,
-                is AdbConnectionState.Discovered,
-                -> {
-                    val connectPort = adbState.connectPort()
-                    if (connectPort != null) {
-                        Button(
-                            onClick = { onConnect(connectPort) },
-                            enabled = !isConnecting,
-                        ) {
-                            if (isConnecting) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.size(6.dp))
-                            }
-                            Text(stringResource(R.string.adb_connect_button))
-                        }
-                    }
-                    OutlinedButton(onClick = onShowPairDialog, enabled = !isPairing) {
-                        Text(stringResource(R.string.adb_pair_button))
-                    }
-                }
-                is AdbConnectionState.Pairing -> {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                }
-                is AdbConnectionState.Connected -> {
-                    OutlinedButton(onClick = onDisconnect) {
-                        Text(stringResource(R.string.adb_disconnect_button))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdbPairDialog(
-    isPairing: Boolean,
-    error: String?,
-    onDismiss: () -> Unit,
-    onPair: (Int, String) -> Unit,
-) {
-    var portText by rememberSaveable { mutableStateOf("") }
-    var codeText by rememberSaveable { mutableStateOf("") }
-    val port = portText.toIntOrNull()
-    val canPair = port != null && port in 1..65535 && codeText.length == 6 && !isPairing
-
-    AlertDialog(
-        onDismissRequest = { if (!isPairing) onDismiss() },
-        title = { Text(stringResource(R.string.adb_pair_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(R.string.adb_pair_dialog_instructions),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = portText,
-                    onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-                    label = { Text(stringResource(R.string.adb_pair_port_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = codeText,
-                    onValueChange = { codeText = it.filter(Char::isDigit).take(6) },
-                    label = { Text(stringResource(R.string.adb_pair_code_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (isPairing) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(stringResource(R.string.adb_pairing_in_progress), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (error != null && !isPairing) {
-                    Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { port?.let { onPair(it, codeText) } },
-                enabled = canPair,
-            ) {
-                Text(stringResource(R.string.adb_pair_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isPairing) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
-}

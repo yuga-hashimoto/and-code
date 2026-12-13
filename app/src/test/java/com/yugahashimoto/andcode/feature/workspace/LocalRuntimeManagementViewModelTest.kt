@@ -2,7 +2,6 @@ package com.yugahashimoto.andcode.feature.workspace
 
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
-import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeProcessMetrics
@@ -170,11 +169,12 @@ class LocalRuntimeManagementViewModelTest {
             // Agent-only runtimes have a Linux environment without an OpenCode server.
             val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.NotInstalled)
             var installCalls = 0
+            var installed = false
             val viewModel =
                 viewModel(
                     runtimeState = runtimeState,
                     runtimeEnvironmentInstalledProvider = { true },
-                    fullDevelopmentToolsInstalledProvider = { false },
+                    fullDevelopmentToolsInstalledProvider = { installed },
                     installFullDevelopmentToolsAction = { installCalls++ },
                 )
             advanceUntilIdle()
@@ -183,145 +183,11 @@ class LocalRuntimeManagementViewModelTest {
             assertFalse(viewModel.state.value.fullDevelopmentToolsInstalled)
             viewModel.installFullDevelopmentTools()
             assertEquals(1, installCalls)
-        }
-
-    @Test
-    fun `adb state is collected from adb state flow`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            val adbState = MutableStateFlow<AdbConnectionState>(AdbConnectionState.Disconnected)
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbState = adbState,
-                )
-            advanceUntilIdle()
-
-            assertEquals(AdbConnectionState.Disconnected, viewModel.state.value.adbState)
-
-            adbState.value = AdbConnectionState.Connected(5555)
-            advanceUntilIdle()
-
-            assertEquals(AdbConnectionState.Connected(5555), viewModel.state.value.adbState)
-        }
-
-    @Test
-    fun `adb discovery starts with the screen and again when the pair dialog opens`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            var discoveryCalls = 0
-            var checks = 0
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbStartDiscovery = { discoveryCalls++ },
-                    adbRefreshConnection = { checks++ },
-                )
-            advanceUntilIdle()
-
-            // A paired device should be found without opening the pair dialog first (#606).
-            assertEquals(1, discoveryCalls)
-            assertEquals(1, checks)
+            installed = true
             viewModel.refresh()
+            assertTrue(viewModel.state.value.isLoading)
+            assertTrue(viewModel.state.value.fullDevelopmentToolsInstalled)
             advanceUntilIdle()
-            assertEquals(2, checks)
-
-            viewModel.showAdbPairDialog()
-
-            assertTrue(viewModel.state.value.showAdbPairDialog)
-            assertEquals(2, discoveryCalls)
-
-            viewModel.dismissAdbPairDialog()
-            assertFalse(viewModel.state.value.showAdbPairDialog)
-        }
-
-    @Test
-    fun `adb pair success closes dialog`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbPairAction = { _, _ -> Result.success(Unit) },
-                )
-            advanceUntilIdle()
-
-            viewModel.showAdbPairDialog()
-            viewModel.adbPair(37123, "123456")
-            advanceUntilIdle()
-
-            assertFalse(viewModel.state.value.showAdbPairDialog)
-            assertFalse(viewModel.state.value.isAdbPairing)
-        }
-
-    @Test
-    fun `adb pair failure exposes error`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbPairAction = { _, _ -> Result.failure(RuntimeException("pair failed")) },
-                )
-            advanceUntilIdle()
-
-            viewModel.showAdbPairDialog()
-            viewModel.adbPair(37123, "123456")
-            advanceUntilIdle()
-
-            // Shown in the dialog the user is looking at, not behind it.
-            assertEquals("pair failed", viewModel.state.value.adbPairError)
-            assertTrue(viewModel.state.value.showAdbPairDialog)
-            assertEquals(null, viewModel.state.value.error)
-            assertFalse(viewModel.state.value.isAdbPairing)
-
-            viewModel.dismissAdbPairDialog()
-            assertEquals(null, viewModel.state.value.adbPairError)
-        }
-
-    @Test
-    fun `adb pair protocol fault explains that the code expired`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbPairAction = { _, _ ->
-                        Result.failure(
-                            RuntimeException(
-                                "Enter pairing code: * daemon not running; starting now at tcp:5037\n" +
-                                    "* daemon started successfully\n" +
-                                    "error: protocol fault (couldn't read status message): Success\n",
-                            ),
-                        )
-                    },
-                )
-            advanceUntilIdle()
-
-            viewModel.adbPair(37123, "123456")
-            advanceUntilIdle()
-
-            val message = viewModel.state.value.adbPairError.orEmpty()
-            // adb's prompt echo and daemon lines are dropped.
-            assertTrue(message, message.startsWith("error: protocol fault (couldn't read status message): Success\n\n"))
-            assertTrue(message.endsWith("string/${R.string.adb_pair_code_expired_hint}"))
-        }
-
-    @Test
-    fun `adb connect success clears connecting state`() =
-        runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
-            val viewModel =
-                viewModel(
-                    runtimeState = runtimeState,
-                    adbConnectAction = { Result.success(Unit) },
-                )
-            advanceUntilIdle()
-
-            viewModel.adbConnect(5555)
-            advanceUntilIdle()
-
-            assertFalse(viewModel.state.value.isAdbConnecting)
         }
 
     private fun viewModel(
@@ -334,16 +200,10 @@ class LocalRuntimeManagementViewModelTest {
         fullDevelopmentToolsInstalledProvider: () -> Boolean = { false },
         deleteAction: () -> Unit = {},
         deleteTimeoutMillis: Long = 30_000L,
-        adbState: MutableStateFlow<AdbConnectionState>? = null,
-        adbPairAction: (suspend (Int, String) -> Result<Unit>)? = null,
-        adbConnectAction: (suspend (Int) -> Result<Unit>)? = null,
-        adbDisconnectAction: (suspend () -> Result<Unit>)? = null,
-        adbRefreshConnection: (suspend () -> Unit)? = null,
-        adbStartDiscovery: (() -> Unit)? = null,
     ) = LocalRuntimeManagementViewModel(
         runtimeState = runtimeState,
         lastOperationState = lastOperationState,
-        diagnosticsProvider = diagnosticsProvider,
+        diagnosticsProvider = { _, _ -> diagnosticsProvider() },
         repairAction = repairAction,
         installFullDevelopmentToolsAction = installFullDevelopmentToolsAction,
         runtimeEnvironmentInstalledProvider = runtimeEnvironmentInstalledProvider,
@@ -351,12 +211,6 @@ class LocalRuntimeManagementViewModelTest {
         deleteAction = deleteAction,
         getString = { resId -> "string/$resId" },
         deleteTimeoutMillis = deleteTimeoutMillis,
-        adbState = adbState,
-        adbPairAction = adbPairAction,
-        adbConnectAction = adbConnectAction,
-        adbDisconnectAction = adbDisconnectAction,
-        adbRefreshConnection = adbRefreshConnection,
-        adbStartDiscovery = adbStartDiscovery,
     )
 
     private fun diagnostics(status: LocalRuntimeStatus) =

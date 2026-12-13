@@ -294,6 +294,11 @@
     <string name="open_file">Open</string>
 
     <string name="local_runtime_screen_title">Local runtime</string>
+    <string name="runtime_check_pending">Waiting</string>
+    <string name="runtime_check_active">Checking…</string>
+    <string name="runtime_scanning">Scanning…</string>
+    <string name="runtime_loading">Loading…</string>
+    <string name="opencode_service_status">OpenCode service</string>
     <string name="refresh_diagnostics_description">Refresh diagnostics and update info</string>
     <string name="operation_failed_title">Operation failed</string>
     <string name="update_confirm_title">Update to OpenCode %1$s?</string>

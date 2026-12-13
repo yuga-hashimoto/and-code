@@ -294,6 +294,11 @@
     <string name="open_file">باز کردن</string>
 
     <string name="local_runtime_screen_title">runtime(محیط اجرا) محلی</string>
+    <string name="runtime_check_pending">در انتظار بررسی</string>
+    <string name="runtime_check_active">در حال بررسی…</string>
+    <string name="runtime_scanning">در حال اسکن…</string>
+    <string name="runtime_loading">در حال بارگذاری…</string>
+    <string name="opencode_service_status">سرویس OpenCode</string>
     <string name="refresh_diagnostics_description">به‌روزرسانی تشخیص‌ها و اطلاعات به‌روزرسانی</string>
     <string name="operation_failed_title">عملیات نشد</string>
     <string name="update_confirm_title">به OpenCode %1$s به‌روزرسانی شود؟</string>

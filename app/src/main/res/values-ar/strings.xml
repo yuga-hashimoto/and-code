@@ -339,7 +339,12 @@
     <string name="no_uncommitted_changes">لا توجد تغييرات غير ملتزم بها</string>
     <string name="open_file">فتح</string>
 
-    <string name="local_runtime_screen_title">OpenCode المحلي</string>
+    <string name="local_runtime_screen_title">بيئة التشغيل المحلية</string>
+    <string name="runtime_check_pending">بانتظار الفحص</string>
+    <string name="runtime_check_active">جارٍ الفحص…</string>
+    <string name="runtime_scanning">جارٍ المسح…</string>
+    <string name="runtime_loading">جارٍ التحميل…</string>
+    <string name="opencode_service_status">خدمة OpenCode</string>
     <string name="refresh_diagnostics_description">تحديث التشخيصات ومعلومات التحديث</string>
     <string name="operation_failed_title">فشلت العملية</string>
     <string name="update_confirm_title">التحديث إلى OpenCode %1$s؟</string>

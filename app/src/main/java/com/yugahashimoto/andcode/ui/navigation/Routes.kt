@@ -33,6 +33,7 @@ fun settingsLegalDocumentRoute(docId: String): String = "$ROUTE_SETTINGS_LEGAL_D
 
 const val ROUTE_WORKSPACES = "workspaces"
 const val WORKSPACE_DETAIL_ROUTE = "workspace-detail"
+const val ADB_SETTINGS_ROUTE = "adb-settings"
 const val LOCAL_RUNTIME_MANAGEMENT_ROUTE = "local-runtime-management"
 const val ROUTE_SCHEDULES = "schedules"
 const val ROUTE_SEARCH = "search"
