@@ -2231,6 +2231,18 @@ class ChatViewModel(
         job.start()
     }
 
+    private fun trackOutgoingPrompt(
+        sessionId: String?,
+        bubbleId: String?,
+        target: RuntimeTarget?,
+        interrupting: Boolean,
+    ) {
+        // Codex may still return the previous transcript while turn/start is pending.
+        if (sessionId != null && (interrupting || target?.agent == LocalAgent.CODEX)) {
+            trackUndelivered(sessionId, bubbleId)
+        }
+    }
+
     private fun keepUnconfirmed(
         sessionId: String,
         draft: ChatMessage,
@@ -2400,10 +2412,7 @@ class ChatViewModel(
             )
         }
         val bubbleId = if (alreadyDrawn) queuedMessageId else userMessage.id
-        // A prompt sent into a turn that is still running may be held by the runtime until that
-        // turn ends (see [UndeliveredPrompt]). Other sends are recorded straight away and need no
-        // help, so only these are noted, before any reload under way can erase the bubble.
-        if (interrupting) _uiState.value.sessionId?.let { trackUndelivered(it, bubbleId) }
+        trackOutgoingPrompt(_uiState.value.sessionId, bubbleId, target, interrupting)
         // A turn that replaces or queues behind a running one leaves isRunning true, so the stall
         // clock has to be restarted here rather than only on the idle-to-running transition.
         recordProgress()
@@ -2439,6 +2448,7 @@ class ChatViewModel(
                             sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
                         )
                     }
+                    trackOutgoingPrompt(session.id, bubbleId, target, interrupting)
                     adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }

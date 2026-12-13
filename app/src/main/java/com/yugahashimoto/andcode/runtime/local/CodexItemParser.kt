@@ -193,12 +193,10 @@ class CodexItemParser {
                 info = OpenCodeMessageInfo(id = id, sessionId = sessionId, role = "user", time = now()),
                 parts = parts,
             )
-        // Only the text part is emitted as a live event. ChatViewModel reconciles Codex's echoed
-        // userMessage into the optimistic bubble the composer already added by matching its text, so
-        // a live image part carries no text to match: on an attachment-only send (blank text) it
-        // would surface as a second, streamed message's image until the next reload. The file parts
-        // still ride in `messages`, which is what the store persists and a reload reads back.
-        return Parsed(events = listOf(OpenCodeEvent.MessagePartUpdated(textPart)), messages = listOf(message))
+        // The composer already drew this prompt. A bare text event looks like assistant output
+        // and may replace the local id before a poll can see the stored message. Publish the role
+        // only and let transcript reconciliation adopt the stored id, text and attachments together.
+        return Parsed(events = listOf(OpenCodeEvent.MessageUpdated(message.info)), messages = listOf(message))
     }
 
     /**

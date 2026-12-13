@@ -84,6 +84,7 @@ class CodexItemParserTest {
         val message = parsed.messages.single()
         assertEquals("user", message.info.role)
         assertEquals("say hi", message.text)
+        assertEquals(OpenCodeEvent.MessageUpdated(message.info), parsed.events.single())
     }
 
     @Test
@@ -109,12 +110,7 @@ class CodexItemParserTest {
         assertEquals("image/png", file.mime)
         assertEquals("data:image/png;base64,iVBORw0KGgo=", file.url)
         assertEquals("attachment-1.png", file.filename)
-        // Only the text part may stream: a live image part would be rendered as a second message's
-        // image on an attachment-only send, since the echo is reconciled into the optimistic bubble
-        // by matching text (see handleUserMessage). The file part is persisted for the reload.
-        val streamed = parsed.events.filterIsInstance<OpenCodeEvent.MessagePartUpdated>()
-        assertEquals(1, streamed.size)
-        assertEquals("text", streamed.single().part.type)
+        assertEquals(OpenCodeEvent.MessageUpdated(parsed.messages.single().info), parsed.events.single())
     }
 
     @Test
