@@ -2276,7 +2276,10 @@ class ChatViewModel(
         }
     }
 
-    private fun bindSteers(sessionId: String, generation: Long) {
+    private fun bindSteers(
+        sessionId: String,
+        generation: Long,
+    ) {
         unconfirmed.remove(draftSteerKey(generation))?.let { drafts ->
             unconfirmed.getOrPut(sessionId) { mutableListOf() }.addAll(drafts)
         }
