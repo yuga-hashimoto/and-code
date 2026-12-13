@@ -3511,6 +3511,38 @@ class ChatViewModelTest {
         }
     }
 
+    @Test
+    fun `ServerConnected preserves non-transient SessionError from runtime restart`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend, eventFlow = backend.events)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Project overview")
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isRunning)
+
+            val restartMessage = "The local OpenCode server restarted while this run was in progress"
+            backend.events.tryEmit(
+                OpenCodeEvent.SessionError(
+                    sessionId = "s1",
+                    message = restartMessage,
+                    name = "RuntimeRestarted",
+                ),
+            )
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertEquals(restartMessage, viewModel.uiState.value.error)
+
+            // When the restarted server's SSE stream reconnects, the session error must stay visible.
+            backend.events.tryEmit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertEquals(restartMessage, viewModel.uiState.value.error)
+        }
+
     private class FakeBackend(
         /** False reports the server as down, which is what routes a send to the offline queue. */
         private val healthy: Boolean = true,

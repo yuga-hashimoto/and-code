@@ -9,6 +9,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
+import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionPrompt
@@ -1990,6 +1991,145 @@ class RuntimeActivityRepositoryTest {
             }
         }
 
+    @Test
+    fun `process exit settles running sessions, emits SessionError, notifies top-level once, and aborts on reconnect`() =
+        runTest {
+            val target = FakeTarget(requireConnected = false)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val errors = mutableListOf<Triple<String?, String?, String?>>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(StandardTestDispatcher(testScheduler)),
+                    onSessionError = { sessionId, message, errorType, _ ->
+                        errors += Triple(sessionId, message, errorType)
+                    },
+                )
+            val collectedEvents = mutableListOf<OpenCodeEvent>()
+            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
+            advanceUntilIdle()
+
+            target.state.value = RuntimeState.Connected("1.18.3")
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionCreated(
+                    OpenCodeSession(
+                        id = "ses_child",
+                        parentId = "ses_parent",
+                        title = "Subagent",
+                    ),
+                ),
+            )
+            repository.markSessionRunning("ses_parent")
+            repository.markSessionRunning("ses_child")
+            target.eventFlow.emit(
+                OpenCodeEvent.PermissionAsked(
+                    PermissionRequest(id = "perm_1", sessionId = "ses_parent", permission = "bash"),
+                ),
+            )
+            advanceUntilIdle()
+
+            // Simulate a local server crash + auto-restart where state never leaves Connected/Connecting.
+            target.processExitFlow.emit(Unit)
+            advanceUntilIdle()
+
+            assertEquals(emptySet<String>(), repository.state.value.activeSessionIds)
+            assertTrue(repository.state.value.permissions.isEmpty())
+            assertTrue("ses_parent" in repository.state.value.settledSessionIds)
+            assertTrue("ses_child" in repository.state.value.settledSessionIds)
+
+            val emittedErrors = collectedEvents.filterIsInstance<OpenCodeEvent.SessionError>()
+            assertEquals(setOf("ses_parent", "ses_child"), emittedErrors.map { it.sessionId }.toSet())
+            assertTrue(emittedErrors.all { it.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME })
+            assertTrue(emittedErrors.all { it.message == RuntimeActivityMessages.runtimeRestartedError })
+            // Only the top-level session notifies; the child whose parent was also interrupted is not double-notified.
+            assertEquals(
+                listOf(
+                    Triple(
+                        "ses_parent",
+                        RuntimeActivityMessages.runtimeRestartedError,
+                        RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME,
+                    ),
+                ),
+                errors,
+            )
+            assertTrue(target.abortedSessions.isEmpty())
+
+            target.eventFlow.emit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertEquals(setOf("ses_parent", "ses_child"), target.abortedSessions.toSet())
+            collector.cancel()
+        }
+
+    @Test
+    fun `process exit does not abort a session that started a fresh turn before ServerConnected`() =
+        runTest {
+            val target = FakeTarget(requireConnected = false)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val repository = RuntimeActivityRepository(registry = registry, scope = TestScope(StandardTestDispatcher(testScheduler)))
+            advanceUntilIdle()
+
+            target.state.value = RuntimeState.Connected("1.18.3")
+            advanceUntilIdle()
+
+            repository.markSessionRunning("ses_reused")
+            target.processExitFlow.emit(Unit)
+            advanceUntilIdle()
+            assertEquals(emptySet<String>(), repository.state.value.activeSessionIds)
+
+            // User starts a new prompt before the SSE stream reconnects.
+            repository.markSessionRunning("ses_reused")
+            target.eventFlow.emit(OpenCodeEvent.ServerConnected)
+            advanceUntilIdle()
+
+            assertTrue(target.abortedSessions.isEmpty())
+            assertTrue("ses_reused" in repository.state.value.activeSessionIds)
+        }
+
+    @Test
+    fun `process exit with no active sessions does not emit errors or notify`() =
+        runTest {
+            val target = FakeTarget(requireConnected = false)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            var errorCalls = 0
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = TestScope(StandardTestDispatcher(testScheduler)),
+                    onSessionError = { _, _, _, _ -> errorCalls++ },
+                )
+            val collectedEvents = mutableListOf<OpenCodeEvent>()
+            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
+            advanceUntilIdle()
+
+            target.state.value = RuntimeState.Connected("1.18.3")
+            advanceUntilIdle()
+
+            target.processExitFlow.emit(Unit)
+            advanceUntilIdle()
+
+            assertEquals(0, errorCalls)
+            assertTrue(collectedEvents.filterIsInstance<OpenCodeEvent.SessionError>().isEmpty())
+            collector.cancel()
+        }
+
     private class FakeUnreadStore(
         override var unreadSessionIds: Set<String>,
     ) : UnreadSessionStore
@@ -2012,6 +2152,8 @@ class RuntimeActivityRepositoryTest {
         override val kind: BackendKind = BackendKind.LOCAL
         override val type: RuntimeType = RuntimeType.LOCAL
         override val state = MutableStateFlow<RuntimeState>(RuntimeState.Disconnected)
+        val processExitFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        override val processExits: Flow<Unit> = processExitFlow
         val eventFlow = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 8)
         val eventFlows = ArrayDeque<Flow<OpenCodeEvent>>()
         var eventCalls = 0
@@ -2059,7 +2201,12 @@ class RuntimeActivityRepositoryTest {
 
         var failSends = false
 
-        override suspend fun abortSession(sessionId: String): Boolean = true
+        val abortedSessions = mutableListOf<String>()
+
+        override suspend fun abortSession(sessionId: String): Boolean {
+            abortedSessions += sessionId
+            return true
+        }
 
         override suspend fun respondToPermission(
             sessionId: String,

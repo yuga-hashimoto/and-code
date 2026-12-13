@@ -5,8 +5,11 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,11 +77,40 @@ class LocalRuntimeManager(
             encodeDefaults = true
         }
     private val operationMutex = Mutex()
+    private val stateLock = Any()
     private val mutableState = MutableStateFlow(computeStatus())
     val state: StateFlow<LocalRuntimeStatus> = mutableState.asStateFlow()
 
+    private val mutableProcessExits = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    /**
+     * Emits whenever a running local OpenCode server process exits or is stopped, so observers can
+     * settle sessions whose in-memory turn loop died with that process.
+     */
+    val processExits: SharedFlow<Unit> = mutableProcessExits.asSharedFlow()
+
+    @Volatile
+    private var onExitCallback: ((Int?, Long?, Long) -> Unit)? = null
+
     private val mutableLastOperation = MutableStateFlow<LocalRuntimeOperationResult?>(null)
     val lastOperation: StateFlow<LocalRuntimeOperationResult?> = mutableLastOperation.asStateFlow()
+
+    init {
+        processLauncher?.setOnExit { exitCode, pid, uptime ->
+            mutableProcessExits.tryEmit(Unit)
+            onExitCallback?.invoke(exitCode, pid, uptime)
+        }
+    }
+
+    private fun updateState(next: LocalRuntimeStatus): LocalRuntimeStatus =
+        synchronized(stateLock) {
+            val previous = mutableState.value
+            if (previous is LocalRuntimeStatus.Ready && next !is LocalRuntimeStatus.Ready) {
+                mutableProcessExits.tryEmit(Unit)
+            }
+            mutableState.value = next
+            next
+        }
 
     fun status(): LocalRuntimeStatus {
         val operation = mutableState.value
@@ -89,7 +121,7 @@ class LocalRuntimeManager(
         ) {
             return operation
         }
-        return computeStatus().also { mutableState.value = it }
+        return updateState(computeStatus())
     }
 
     fun installedPort(): Int? = readMetadata()?.port
@@ -103,7 +135,7 @@ class LocalRuntimeManager(
     fun isHealthy(): Boolean = installedPort()?.let(portProbe) == true
 
     fun setOnExit(callback: ((Int?, Long?, Long) -> Unit)?) {
-        processLauncher?.setOnExit(callback)
+        onExitCallback = callback
     }
 
     fun lastExitCode(): Int? = processLauncher?.exitRecord()?.first
@@ -123,15 +155,16 @@ class LocalRuntimeManager(
             runCatching {
                 val installed =
                     configuredInstaller.install(agents, installFullDevelopmentTools) { progress, step, agent ->
-                        mutableState.value = LocalRuntimeStatus.Installing(progress, step, agent)
+                        updateState(LocalRuntimeStatus.Installing(progress, step, agent))
                     }
-                mutableState.value = LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port)
+                updateState(LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port))
                 startInstalled(installed)
             }.onFailure { error ->
-                mutableState.value =
+                updateState(
                     LocalRuntimeStatus.Broken(
                         error.message ?: messages.installFailed,
-                    )
+                    ),
+                )
             }
         }
 
@@ -165,7 +198,7 @@ class LocalRuntimeManager(
                 // was busy with.
                 if (portProbe(metadata.port) || processAlive()) {
                     return@withLock Result.success(
-                        LocalRuntimeStatus.Ready(metadata.version, metadata.port).also { mutableState.value = it },
+                        LocalRuntimeStatus.Ready(metadata.version, metadata.port).also(::updateState),
                     )
                 }
                 processLauncher?.stop()
@@ -178,12 +211,13 @@ class LocalRuntimeManager(
             runCatching {
                 withContext(Dispatchers.IO) { processLauncher?.stop() }
                 val metadata = readMetadata() ?: error("Local runtime metadata is missing")
-                LocalRuntimeStatus.Stopped(metadata.version, metadata.port).also { mutableState.value = it }
+                LocalRuntimeStatus.Stopped(metadata.version, metadata.port).also(::updateState)
             }.onFailure { error ->
-                mutableState.value =
+                updateState(
                     LocalRuntimeStatus.Broken(
                         error.message ?: messages.stopFailed,
-                    )
+                    ),
+                )
             }
         }
 
@@ -194,10 +228,11 @@ class LocalRuntimeManager(
                     stopForOperation()
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    mutableState.value =
+                    updateState(
                         LocalRuntimeStatus.Broken(
                             error.message ?: messages.stopFailed,
-                        )
+                        ),
+                    )
                     return@withLock Result.failure(error)
                 }
                 startLocked()
@@ -216,12 +251,13 @@ class LocalRuntimeManager(
                     }
                 }
                 mutableLastOperation.value = null
-                LocalRuntimeStatus.NotInstalled.also { mutableState.value = it }
+                LocalRuntimeStatus.NotInstalled.also(::updateState)
             }.onFailure { error ->
-                mutableState.value =
+                updateState(
                     LocalRuntimeStatus.Broken(
                         error.message ?: messages.deleteFailed,
-                    )
+                    ),
+                )
             }
         }
 
@@ -241,14 +277,15 @@ class LocalRuntimeManager(
                         installFullDevelopmentTools = options.installFullDevelopmentTools,
                         installFullDebianDevelopmentTools = options.installFullDebianDevelopmentTools,
                     ) { progress, step, agent ->
-                        mutableState.value = LocalRuntimeStatus.Installing(progress, step, agent)
+                        updateState(LocalRuntimeStatus.Installing(progress, step, agent))
                     }
                 startInstalled(installed)
             }.onFailure { error ->
-                mutableState.value =
+                updateState(
                     LocalRuntimeStatus.Broken(
                         error.message ?: messages.reinstallFailed,
-                    )
+                    ),
+                )
             }
         }
 
@@ -270,13 +307,13 @@ class LocalRuntimeManager(
             try {
                 if (wasRunning) withContext(Dispatchers.IO) { processLauncher?.stop() }
                 configuredInstaller.installFullDevelopmentTools { progress, step, agent ->
-                    mutableState.value = LocalRuntimeStatus.Installing(progress, step, agent)
+                    updateState(LocalRuntimeStatus.Installing(progress, step, agent))
                 }
                 val installed = configuredInstaller.installedRuntime() ?: error("Local runtime is not installed")
                 if (wasRunning) {
                     startInstalled(installed)
                 } else {
-                    mutableState.value = LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port)
+                    updateState(LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port))
                 }
                 mutableLastOperation.value = null
                 Result.success(Unit)
@@ -291,13 +328,13 @@ class LocalRuntimeManager(
                             if (wasRunning) {
                                 startInstalled(installed)
                             } else {
-                                mutableState.value = LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port)
+                                updateState(LocalRuntimeStatus.Stopped(installed.metadata.version, installed.metadata.port))
                             }
                         }.exceptionOrNull()
                     }
                 if (restoreError != null) {
                     error.addSuppressed(restoreError)
-                    mutableState.value = LocalRuntimeStatus.Broken(error.message ?: messages.installFailed)
+                    updateState(LocalRuntimeStatus.Broken(error.message ?: messages.installFailed))
                 }
                 if (error is CancellationException) throw error
                 mutableLastOperation.value =
@@ -366,7 +403,7 @@ class LocalRuntimeManager(
             val ready =
                 if (portProbe(current.port)) {
                     LocalRuntimeStatus.Ready(current.version, current.port)
-                        .also { mutableState.value = it }
+                        .also(::updateState)
                 } else {
                     startForOperation()
                 }
@@ -376,23 +413,25 @@ class LocalRuntimeManager(
 
         val available = check as LocalRuntimeUpdateCheck.Available
         val targetVersion = available.release.version
-        mutableState.value =
+        updateState(
             LocalRuntimeStatus.Updating(
                 currentVersion = current.version,
                 targetVersion = targetVersion,
                 progress = null,
                 step = messages.preparingUpdate(),
-            )
+            ),
+        )
         val prepared =
             runCatching {
                 engine.prepare(available.release) { progress, step ->
-                    mutableState.value =
+                    updateState(
                         LocalRuntimeStatus.Updating(
                             currentVersion = current.version,
                             targetVersion = targetVersion,
                             progress = progress,
                             step = step,
-                        )
+                        ),
+                    )
                 }
             }.getOrElse { error ->
                 restoreStateBeforeMutation(current)
@@ -410,7 +449,7 @@ class LocalRuntimeManager(
             engine.activate(prepared)
             val ready = startForOperation()
             engine.commit()
-            mutableState.value = ready
+            updateState(ready)
             mutableLastOperation.value =
                 LocalRuntimeOperationResult.Updated(
                     fromVersion = current.version,
@@ -453,19 +492,20 @@ class LocalRuntimeManager(
                 }
                 ?: return Result.failure(IllegalStateException("Rollback version is unavailable"))
 
-        mutableState.value =
+        updateState(
             LocalRuntimeStatus.Updating(
                 currentVersion = current.version,
                 targetVersion = targetVersion,
                 progress = null,
                 step = messages.rollingBackTo(targetVersion),
-            )
+            ),
+        )
         return try {
             stopForOperation()
             engine.rollback()
             val ready = startForOperation()
             engine.commit()
-            mutableState.value = ready
+            updateState(ready)
             mutableLastOperation.value =
                 LocalRuntimeOperationResult.RolledBack(
                     fromVersion = current.version,
@@ -504,7 +544,7 @@ class LocalRuntimeManager(
         val restart = runCatching { startForOperation() }
         return restart.fold(
             onSuccess = { ready ->
-                mutableState.value = ready
+                updateState(ready)
                 mutableLastOperation.value =
                     if (rollbackOperation) {
                         LocalRuntimeOperationResult.RollbackFailedRestored(
@@ -523,10 +563,11 @@ class LocalRuntimeManager(
             },
             onFailure = { restartError ->
                 originalError.addSuppressed(restartError)
-                mutableState.value =
+                updateState(
                     LocalRuntimeStatus.Broken(
                         messages.restoredButCannotStart(restoredMetadata.version, restartError.message.orEmpty()),
-                    )
+                    ),
+                )
                 mutableLastOperation.value =
                     LocalRuntimeOperationResult.Failed(
                         operation = if (rollbackOperation) "rollback-recovery" else "update-recovery",
@@ -538,23 +579,26 @@ class LocalRuntimeManager(
     }
 
     private fun restoreStateBeforeMutation(metadata: LocalRuntimeMetadata) {
-        mutableState.value =
+        updateState(
             if (portProbe(metadata.port)) {
                 LocalRuntimeStatus.Ready(metadata.version, metadata.port)
             } else {
                 LocalRuntimeStatus.Stopped(metadata.version, metadata.port)
-            }
+            },
+        )
     }
 
     private fun currentMetadataForOperation(): LocalRuntimeMetadata? = runtimeOperations?.currentMetadata() ?: readMetadata()
 
     private suspend fun stopForOperation() {
+        val wasReady = mutableState.value is LocalRuntimeStatus.Ready
         val operations = runtimeOperations
         if (operations != null) {
             operations.stop()
         } else {
             withContext(Dispatchers.IO) { processLauncher?.stop() }
         }
+        if (wasReady) mutableProcessExits.tryEmit(Unit)
     }
 
     private suspend fun startForOperation(): LocalRuntimeStatus.Ready {
@@ -573,7 +617,7 @@ class LocalRuntimeManager(
             updateEngine?.recover()
             runtimeOperations?.let { operations ->
                 val ready = operations.start()
-                mutableState.value = ready
+                updateState(ready)
                 return@runCatching ready
             }
             val configuredInstaller =
@@ -588,10 +632,11 @@ class LocalRuntimeManager(
             startInstalled(installed)
         }.onFailure { error ->
             if (error is CancellationException) throw error
-            mutableState.value =
+            updateState(
                 LocalRuntimeStatus.Broken(
                     error.message ?: messages.startFailed,
-                )
+                ),
+            )
         }
 
     /**
@@ -604,11 +649,12 @@ class LocalRuntimeManager(
             val launcher =
                 processLauncher
                     ?: error("Local runtime process launcher is not configured")
-            mutableState.value =
+            updateState(
                 LocalRuntimeStatus.Starting(
                     installed.metadata.version,
                     installed.metadata.port,
-                )
+                ),
+            )
             // Runtimes installed before the guest MCP provisioning existed pick it up here; the
             // call is idempotent and a failure must never block the runtime start.
             runCatching { installer?.provisionGuestCapabilitiesForExistingInstall() }
@@ -620,7 +666,7 @@ class LocalRuntimeManager(
                     installed.metadata.version,
                     installed.metadata.port,
                 )
-            mutableState.value = ready
+            updateState(ready)
             ready
         }
 
