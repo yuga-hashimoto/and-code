@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,6 +40,35 @@ class LocalRuntimeReleaseClientTest {
         assertEquals("1.19.6", normalizeRuntimeVersion("1.19.6"))
         assertEquals("2.4.4", normalizeRuntimeVersion("v2.4.4"))
         assertTrue(compareRuntimeVersions("opencode v2.4.4", "1.19.6") > 0)
+    }
+
+    @Test
+    fun `reads the first version in text with build info colour codes or warning lines`() {
+        assertEquals("2.5.1", normalizeRuntimeVersion("opencode 2.5.1 (abc123)"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("2.5.1\n"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("\u001B[32m2.5.1\u001B[0m"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("\u001B[1m\u001B[32mopencode v2.5.1\u001B[0m"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("warning: unable to read config file\n2.5.1\n"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("warning: deprecated-flag ignored\n2.5.1"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("v2.5.1-beta.1"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("2.5.1+build.5"))
+    }
+
+    @Test
+    fun `rejects version text without a release number`() {
+        listOf("opencode", "", "abc", "2").forEach { version ->
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    normalizeRuntimeVersion(version)
+                }
+            assertTrue(error.message.orEmpty().contains("Invalid OpenCode version"))
+        }
+    }
+
+    @Test
+    fun `compares versions embedded in noisy output`() {
+        assertTrue(compareRuntimeVersions("opencode 2.5.1 (abc123)", "2.5.0") > 0)
+        assertEquals(0, compareRuntimeVersions("2.5.1\n", "2.5.1"))
     }
 
     @Test
