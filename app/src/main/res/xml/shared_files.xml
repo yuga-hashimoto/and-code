@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the cache folder that holds copies made for sharing; workspace files are never exposed in place. -->
+<!-- Only the cache folder that holds copies made for sharing, and the one the camera app writes a
+     new photo into; workspace files are never exposed in place. -->
 <paths>
     <cache-path name="shared" path="shared-files/" />
+    <cache-path name="camera" path="camera-captures/" />
 </paths>

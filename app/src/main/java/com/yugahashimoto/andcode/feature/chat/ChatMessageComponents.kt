@@ -177,7 +177,12 @@ fun MessageBubble(
             }
         }
         Text(
-            text = formatClockTime(message.timestamp),
+            text =
+                if (message.steered) {
+                    stringResource(R.string.send_behavior_steer) + " · " + formatClockTime(message.timestamp)
+                } else {
+                    formatClockTime(message.timestamp)
+                },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = Spacing.xs),

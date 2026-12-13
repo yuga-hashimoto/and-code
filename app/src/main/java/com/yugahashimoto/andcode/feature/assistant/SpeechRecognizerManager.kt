@@ -34,6 +34,10 @@ private const val SILENCE_LENGTH_MS = 3000
 class SpeechRecognizerManager(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
 
+    /** Package of the service the current recogniser was bound to; diagnosed on permission errors. */
+    var boundRecognitionPackage: String? = null
+        private set
+
     /**
      * Checks whether speech recognition is available on this device.
      */
@@ -63,7 +67,11 @@ class SpeechRecognizerManager(private val context: Context) {
             delay(CLEANUP_DELAY_MS)
 
             val appContext = context.applicationContext
-            val newRecognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+            // Bypasses this app's own stub when it is the system default recogniser (see
+            // SpeechPermissions.createSpeechRecognizerWithBoundComponent); otherwise the default.
+            val (newRecognizer, boundComponent) =
+                SpeechPermissions.createSpeechRecognizerWithBoundComponent(appContext)
+            boundRecognitionPackage = boundComponent?.packageName
             recognizer = newRecognizer
 
             newRecognizer.setRecognitionListener(
@@ -89,7 +97,13 @@ class SpeechRecognizerManager(private val context: Context) {
                             when (error) {
                                 SpeechRecognizer.ERROR_AUDIO -> context.getString(R.string.speech_error_audio)
                                 SpeechRecognizer.ERROR_CLIENT -> context.getString(R.string.speech_error_client)
-                                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> context.getString(R.string.speech_error_permissions)
+                                // Names the actual missing RECORD_AUDIO grant, or the recogniser
+                                // that refused the session despite this app having it.
+                                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                                    SpeechPermissions.permissionErrorMessage(
+                                        context,
+                                        boundRecognitionPackage,
+                                    )
                                 SpeechRecognizer.ERROR_NETWORK -> context.getString(R.string.speech_error_network)
                                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> context.getString(R.string.speech_error_network_timeout)
                                 SpeechRecognizer.ERROR_NO_MATCH -> context.getString(R.string.speech_error_no_match)

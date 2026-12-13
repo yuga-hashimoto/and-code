@@ -15,10 +15,8 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
@@ -56,7 +54,6 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdateCheck
 import com.yugahashimoto.andcode.ui.components.RuntimeOperationResultCard
 import com.yugahashimoto.andcode.ui.components.RuntimeUpdateProgressCard
 import com.yugahashimoto.andcode.ui.components.SectionCard
-import com.yugahashimoto.andcode.ui.components.displayName
 import com.yugahashimoto.andcode.ui.components.formatRuntimeBytes
 import com.yugahashimoto.andcode.ui.components.systemPromptPresetLabel
 import com.yugahashimoto.andcode.ui.runtimeAgentIcon
@@ -286,18 +283,16 @@ fun ClaudeCodeAgentSettingsScreen(
 /**
  * OpenCode's own settings.
  *
- * Unlike Claude Code and Antigravity, OpenCode runs as a server, so the state that matters is
- * whether that server is up — and until now nothing in the app could start it again once it was
- * not. The start, stop and restart controls, the installed version and the update and rollback
- * that move it live here rather than on the shared local runtime screen, which reports the Linux
- * environment all three agents share.
+ * Shaped like the other agents' screens: whether OpenCode is installed and usable, its version,
+ * and the update and rollback that move it. The local server behind it is an implementation
+ * detail — the runtime target brings it up on demand (selection, sending, provider screens,
+ * foreground return) and the idle auto-stop takes it down — so, like Claude Code, Codex and
+ * Antigravity, this screen offers no start/stop controls and shows no port. Process-level facts
+ * (PID, port, logs) stay on the shared local runtime diagnostics screen.
  */
 @Composable
 fun OpenCodeAgentSettingsScreen(
     state: OpenCodeAgentUiState,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-    onRestart: () -> Unit,
     onCheckForUpdate: () -> Unit,
     onRequestUpdate: () -> Unit,
     onDismissUpdate: () -> Unit,
@@ -319,15 +314,17 @@ fun OpenCodeAgentSettingsScreen(
             state.lastOperation?.let { RuntimeOperationResultCard(it) }
 
             AgentSettingsStatusCard(
-                status = state.status.displayName(),
-                active = state.status is LocalRuntimeStatus.Ready,
+                status =
+                    agentStatusLabel(
+                        installing = state.busy,
+                        failed = state.status is LocalRuntimeStatus.Broken,
+                        installed = state.installed,
+                        ready = state.installed,
+                    ),
+                active = state.installed && !state.busy && state.status !is LocalRuntimeStatus.Broken,
                 version = state.version,
-                extraMetrics =
-                    listOfNotNull(state.port?.let { AgentMetric(stringResource(R.string.port_label), it.toString()) }),
             ) {
-                if (state.installed) {
-                    OpenCodeProcessControls(state, onStart, onStop, onRestart)
-                } else {
+                if (!state.installed) {
                     Text(
                         stringResource(R.string.opencode_not_installed_note),
                         style = MaterialTheme.typography.bodySmall,
@@ -409,53 +406,6 @@ fun OpenCodeAgentSettingsScreen(
             confirmButton = { TextButton(onClick = onConfirmRollback) { Text(stringResource(R.string.rollback_button)) } },
             dismissButton = { TextButton(onClick = onDismissRollback) { Text(stringResource(R.string.cancel)) } },
         )
-    }
-}
-
-/**
- * Start, stop and restart for the OpenCode server.
- *
- * Stop stays enabled while the server is coming up: a start that hangs is exactly when the user
- * needs a way out of it.
- */
-@Composable
-private fun OpenCodeProcessControls(
-    state: OpenCodeAgentUiState,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-    onRestart: () -> Unit,
-) {
-    val running = state.status is LocalRuntimeStatus.Ready
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        if (running) {
-            OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Stop, contentDescription = null)
-                Spacer(Modifier.padding(horizontal = Spacing.xs))
-                Text(stringResource(R.string.runtime_stop_button))
-            }
-            OutlinedButton(onClick = onRestart, enabled = !state.busy, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(Modifier.padding(horizontal = Spacing.xs))
-                Text(stringResource(R.string.runtime_restart_button))
-            }
-        } else {
-            Button(onClick = onStart, enabled = !state.busy, modifier = Modifier.weight(1f)) {
-                if (state.busy) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                }
-                Spacer(Modifier.padding(horizontal = Spacing.xs))
-                Text(stringResource(R.string.runtime_start_button))
-            }
-            if (state.status is LocalRuntimeStatus.Starting) {
-                OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Stop, contentDescription = null)
-                    Spacer(Modifier.padding(horizontal = Spacing.xs))
-                    Text(stringResource(R.string.runtime_stop_button))
-                }
-            }
-        }
     }
 }
 

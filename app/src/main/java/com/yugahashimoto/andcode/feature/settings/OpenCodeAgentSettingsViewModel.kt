@@ -43,25 +43,20 @@ data class OpenCodeAgentUiState(
                 is LocalRuntimeStatus.Updating -> current.currentVersion
                 else -> null
             }
-
-    val port: Int?
-        get() =
-            when (val current = status) {
-                is LocalRuntimeStatus.Ready -> current.port
-                is LocalRuntimeStatus.Starting -> current.port
-                is LocalRuntimeStatus.Stopped -> current.port
-                else -> null
-            }
 }
 
 /**
  * Drives the OpenCode agent settings screen.
  *
- * OpenCode's version, port, update and rollback used to live on the shared local runtime screen,
+ * OpenCode's version, update and rollback used to live on the shared local runtime screen,
  * next to facts that belong to every agent — the container's storage, the ADB pairing, the tool
  * checks. They are OpenCode's alone, so they are read and acted on here instead. Deliberately
  * separate from [com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel]: this
  * screen must not pay for that one's diagnostics sweep, which shells out once per required tool.
+ *
+ * Like the other agents, this screen exposes no start/stop controls: the local server is brought
+ * up on demand by the runtime target (selection, sending, provider screens, foreground return)
+ * and taken down by the idle auto-stop, so there is nothing here for the user to manually operate.
  */
 class OpenCodeAgentSettingsViewModel(
     runtimeState: StateFlow<LocalRuntimeStatus>,
@@ -69,9 +64,6 @@ class OpenCodeAgentSettingsViewModel(
     private val updateCheckProvider: suspend () -> Result<LocalRuntimeUpdateCheck>,
     private val rollbackVersionProvider: suspend () -> String?,
     private val freeBytesProvider: () -> Long,
-    private val startAction: () -> Unit,
-    private val stopAction: () -> Unit,
-    private val restartAction: () -> Unit,
     private val updateAction: () -> Unit,
     private val rollbackAction: () -> Unit,
     private val getString: (Int) -> String,
@@ -133,21 +125,6 @@ class OpenCodeAgentSettingsViewModel(
                     }
                 }
         }
-    }
-
-    fun start() {
-        if (mutableState.value.busy || !mutableState.value.installed) return
-        dispatch(R.string.runtime_error_start_failed, startAction)
-    }
-
-    fun stop() {
-        if (!mutableState.value.installed) return
-        dispatch(R.string.runtime_error_stop_failed, stopAction)
-    }
-
-    fun restart() {
-        if (mutableState.value.busy || !mutableState.value.installed) return
-        dispatch(R.string.runtime_error_start_failed, restartAction)
     }
 
     fun requestUpdate() {

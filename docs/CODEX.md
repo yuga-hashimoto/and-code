@@ -102,6 +102,14 @@ the emulator against the installed 0.155.1, where `config.toml` gained and lost 
 `config/mcpServer/reload` (params `null` per the schema). Like Claude Code and Antigravity, a configured
 server is always used, so the screen offers removal rather than a connect toggle.
 
+### Project hooks
+
+Open a workspace with Codex selected and tap **Codex hooks** in the workspace toolbar. The
+screen lists the effective hooks for that project's directory, including user and project sources.
+It is read-only. To review hooks or change their trust, open the project terminal, run
+`codex` and use `/hooks`. If the installed runtime does not expose the listing method, the
+screen still points to this terminal workflow.
+
 ## Why this is more tractable than Antigravity's integration
 
 Antigravity's CLI is a full-screen terminal program with no scriptable protocol, so that integration
@@ -215,6 +223,17 @@ non-functional, second sandboxing layer.
   live, signed-in account. `CodexItemParser` maps the image back out of the echoed `userMessage`
   content into a `file` part, so the attachment shows in the transcript and survives a reload.
 
+## Adding instructions while Codex is working
+
+With Send behavior set to Auto or Steer, typing or attaching a file replaces Stop with Send.
+Clear the composer to show Stop again. Long-press Send to choose Steer, Queue or Interrupt
+for just that message. Existing explicit Queue and Interrupt preferences are preserved.
+
+A steer uses `turn/steer` with the thread ID, the original `expectedTurnId` and the same text
+and image encoding as a normal turn. If the turn ID is not available yet, the message waits
+in the queue. If delivery is uncertain, check the conversation before choosing Edit to resend.
+This avoids automatically duplicating a request that may have reached the server.
+
 ## Reasoning effort and Fast mode
 
 Both come from `model/list` (verified live against `codex-cli 0.163.0`; a Codex version whose models
@@ -271,6 +290,19 @@ Checked on 2026-11-30 against a real `codex-cli 0.170.0` app-server with a mock 
 - `turn/start` on a thread the process has not loaded fails with `thread not found`; it succeeds after `thread/resume`.
 - `thread/items/list` pages in both directions for `paginated` history threads, without a resume.
 - For `legacy` history threads, and for threads with no turn yet, it answers `-32601`. `thread/read` with `includeTurns` returns a legacy thread's turns, with `startedAt`/`completedAt` in Unix seconds.
+
+## MCP approvals and forms
+
+Codex app-server can ask for confirmation with `mcpServer/elicitation/request`. Even a form with
+no fields needs a decision. The chat displays the server, message and available tool details.
+Allow once sends `accept` without a persistent grant. Reject sends `decline`, and closing the card
+sends `cancel`. Automatic permission approval does not apply to these requests.
+
+Required form fields are marked with an asterisk. The client encodes strings, numbers, booleans
+and single or multiple choices, omitting optional blanks. URL requests display a selectable URL
+for manual review and completion. The app does not automatically launch links. Unsupported
+request shapes are cancelled. Outstanding cards belong to the process that requested them and
+can be recovered by reopening the chat while that process is alive.
 
 ## Testing
 

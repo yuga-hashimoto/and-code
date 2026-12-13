@@ -385,9 +385,11 @@ class AntigravityTarget(internal val runtime: AntigravityRuntime) : RuntimeTarge
     override suspend fun fileStatus(directory: String): List<OpenCodeFileChange> = vcsStatus(directory)
 
     override suspend fun listWorkspaces(): List<WorkspaceRef> =
-        runtime.workspacePaths().map {
-            WorkspaceRef(it, it.substringAfterLast('/').ifBlank { it }, it)
-        }.distinctBy { it.id }
+        runtime.workspacePaths()
+            .filterNot(::isSystemWorkspacePath)
+            .map {
+                WorkspaceRef(it, it.substringAfterLast('/').ifBlank { it }, it)
+            }.distinctBy { it.id }
 
     private companion object {
         const val WORKSPACE_ROOT = "/workspace"

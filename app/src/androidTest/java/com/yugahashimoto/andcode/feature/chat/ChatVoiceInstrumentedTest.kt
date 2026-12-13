@@ -6,9 +6,13 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.R
@@ -20,6 +24,28 @@ import org.junit.runner.RunWith
 class ChatVoiceInstrumentedTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun runningComposerReplacesStopWithSendAndOffersOneShotSteering() {
+        val content = mutableStateOf(false)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val stop = composeRule.onNodeWithContentDescription(context.getString(R.string.stop_run))
+        val send = composeRule.onNodeWithContentDescription(context.getString(R.string.send_description))
+        composeRule.setContent {
+            ComposerAction(true, content.value, true, false, onSend = {
+                org.junit.Assert.assertEquals(SendBehavior.STEER, it)
+                content.value = false
+            }, onAbort = {})
+        }
+        stop.assertIsDisplayed()
+        send.assertDoesNotExist()
+        composeRule.runOnIdle { content.value = true }
+        stop.assertDoesNotExist()
+        send.performTouchInput { longClick() }
+        composeRule.onNodeWithText(context.getString(R.string.send_behavior_steer)).performClick()
+        stop.assertIsDisplayed()
+        send.assertDoesNotExist()
+    }
 
     @Test
     fun listeningComposerShowsTranscriptWithoutWaveform() {

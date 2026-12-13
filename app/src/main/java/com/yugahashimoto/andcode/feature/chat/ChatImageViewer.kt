@@ -168,8 +168,9 @@ fun decodeSampledBitmap(
 }
 
 /**
- * Decodes the image at [uri] into a composer-sized thumbnail, or returns null when it cannot be
- * read, is over [MAX_IMAGE_BYTES], or is not an image. Shared by the gallery picker and clipboard paste.
+ * Decodes the image at [uri] at the size it is attached with (see [AttachmentImageSize]), or returns
+ * null when it cannot be read, is over [MAX_IMAGE_BYTES], or is not an image. Shared by the gallery
+ * picker, clipboard paste and the camera.
  */
 suspend fun decodeImageUri(
     context: Context,
@@ -178,12 +179,20 @@ suspend fun decodeImageUri(
     withContext(Dispatchers.IO) {
         try {
             context.contentResolver.openInputStream(uri)?.use(::readLimited)
-                ?.let { bytes -> decodeSampledBitmap(bytes, COMPOSER_PREVIEW_MAX_DIMENSION) }
+                ?.let(::decodeAttachmentBitmap)
         } catch (e: Exception) {
             android.util.Log.w("ChatImage", "Failed to load image", e)
             null
         }
     }
+
+private fun decodeAttachmentBitmap(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val sample = AttachmentImageSize.sampleSize(bounds.outWidth, bounds.outHeight)
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
 
 suspend fun loadChatImageBytes(
     context: Context,

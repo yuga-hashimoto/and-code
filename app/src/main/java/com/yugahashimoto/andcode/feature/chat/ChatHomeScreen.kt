@@ -82,7 +82,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +92,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -179,6 +179,7 @@ import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.components.StatusDot
 import com.yugahashimoto.andcode.ui.components.VolumeMeter
 import com.yugahashimoto.andcode.ui.components.rememberHaptics
+import com.yugahashimoto.andcode.ui.projectKeyOf
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.CancellationException
@@ -263,12 +264,9 @@ fun ChatHomeScreen(
     /** False for a runtime that never raises permission prompts, so Run settings leaves out auto-accept. */
     supportsPermissions: Boolean = true,
     onToggleAutoAccept: (Boolean) -> Unit = {},
-    sendBehavior: String = "interrupt",
-    /**
-     * True for a runtime that always queues a send behind a running turn instead of interrupting it
-     * (Antigravity), so the composer offers send-while-running the same way the "queue" setting
-     * does rather than hiding the send action behind the stop button.
-     */
+    supportsSteering: Boolean = false,
+    onSendWithBehavior: ((String, SendBehavior) -> Unit)? = null,
+    onResolveSteer: (String, Boolean) -> Unit = { _, _ -> },
     forcesQueue: Boolean = false,
     enterToSend: Boolean = false,
     /** Whether reasoning/thinking cards should start expanded when the activity sheet opens. */
@@ -291,6 +289,8 @@ fun ChatHomeScreen(
     onRecheckStall: () -> Unit = {},
     /** Starts reconnecting again after the automatic attempts gave up. */
     onRetryReconnect: () -> Unit = {},
+    /** Re-runs the history load after it failed or timed out, instead of leaving the spinner (#652). */
+    onRetryHistoryLoad: () -> Unit = {},
     onMic: () -> Unit,
     onNewChat: () -> Unit,
     onOpenLocalSetup: () -> Unit,
@@ -383,22 +383,6 @@ fun ChatHomeScreen(
             }
         }
 
-    val cameraLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.TakePicturePreview(),
-        ) { bitmap ->
-            if (bitmap != null) {
-                onImageAttachment(bitmap)
-            }
-        }
-    val cameraPermissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { granted ->
-            if (granted) {
-                cameraLauncher.launch(null)
-            }
-        }
     val showAttachFailure = {
         android.widget.Toast.makeText(
             context,
@@ -412,6 +396,37 @@ fun ChatHomeScreen(
             if (bitmap != null) onImageAttachment(bitmap) else showAttachFailure()
         }
     }
+    // The full-size photo goes to a cache file first: TakePicturePreview only returns a small
+    // thumbnail (#693). The path survives the activity being recreated while the camera is open.
+    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.TakePicture(),
+        ) { saved ->
+            val file = pendingCameraPath?.let(::File)
+            pendingCameraPath = null
+            if (file != null) {
+                coroutineScope.launch {
+                    if (saved && file.length() > 0) attachImageUris(listOf(Uri.fromFile(file)))
+                    file.delete()
+                }
+            }
+        }
+    val launchCamera = {
+        runCatching { newCameraCapture(context) }
+            .onSuccess { (file, uri) ->
+                pendingCameraPath = file.absolutePath
+                cameraLauncher.launch(uri)
+            }.onFailure { showAttachFailure() }
+    }
+    val cameraPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) {
+                launchCamera()
+            }
+        }
     val galleryLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(),
@@ -742,6 +757,8 @@ fun ChatHomeScreen(
                                         kind = errorKind ?: ChatErrorKind.GENERIC,
                                         reconnectStalled = state.reconnectStalled,
                                         onRetryReconnect = onRetryReconnect,
+                                        historyLoadFailed = state.historyLoadFailed,
+                                        onRetryHistoryLoad = onRetryHistoryLoad,
                                         onOpenLocalSetup = onOpenLocalSetup,
                                         onOpenRemoteSetup = onOpenRemoteSetup,
                                         onOpenProviderSettings = onOpenProviderSettings,
@@ -835,10 +852,14 @@ fun ChatHomeScreen(
                         showSlashCommands = it.text.startsWith("/")
                     },
                     isRunning = state.isRunning,
-                    onSend = {
+                    onSend = { mode ->
                         if (input.isNotBlank() || state.attachments.isNotEmpty()) {
                             haptics.perform(HapticEvent.CONFIRM)
-                            onSendMessage(input)
+                            if (mode == null || onSendWithBehavior == null) {
+                                onSendMessage(input)
+                            } else {
+                                onSendWithBehavior(input, mode)
+                            }
                             inputValue = TextFieldValue("")
                             showSlashCommands = false
                         }
@@ -889,7 +910,9 @@ fun ChatHomeScreen(
                     selectedSystemPromptId = selectedSystemPromptId,
                     onSelectSystemPrompt = onSelectSystemPrompt,
                     onToggleAutoAccept = onToggleAutoAccept,
-                    sendBehavior = sendBehavior,
+                    supportsSteering = supportsSteering,
+                    unconfirmedSteer = state.unconfirmedSteer,
+                    onResolveSteer = onResolveSteer,
                     forcesQueue = forcesQueue,
                     enterToSend = enterToSend,
                     contextTokensUsed = state.contextTokensUsed,
@@ -922,7 +945,7 @@ fun ChatHomeScreen(
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
                             == PackageManager.PERMISSION_GRANTED
                         ) {
-                            cameraLauncher.launch(null)
+                            launchCamera()
                         } else {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
@@ -1152,8 +1175,18 @@ internal fun resolveChatProjectLabel(
             state.selectedWorkspacePath?.takeIf { it.isNotBlank() }
         } ?: return null
     val normalized = WorkspaceFolders.normalize(activePath)
-    val matched = workspaces.firstOrNull { WorkspaceFolders.normalize(it.path) == normalized }
-    return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(normalized)
+    // The longest workspace containing the active folder owns it: a session moved into a
+    // `.worktree/<branch>` leaf of the repository is still that repository's chat.
+    val matched =
+        workspaces
+            .map { WorkspaceFolders.normalize(it.path) to it }
+            .filter { (path, _) ->
+                normalized == path || WorkspaceFolders.prefixOwnsFolder(path, normalized)
+            }
+            .maxByOrNull { it.first.length }
+            ?.second
+    val fallbackPath = projectKeyOf(normalized).takeIf { it.isNotBlank() } ?: normalized
+    return matched?.name?.takeIf { it.isNotBlank() } ?: WorkspaceFolders.displayName(fallbackPath)
 }
 
 /**
@@ -1614,6 +1647,8 @@ private fun ChatErrorCard(
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
     onOpenProviderSettings: (() -> Unit)?,
+    historyLoadFailed: Boolean = false,
+    onRetryHistoryLoad: () -> Unit = {},
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1677,10 +1712,25 @@ private fun ChatErrorCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (historyLoadFailed) {
+                    HistoryLoadRetryButton(onRetryHistoryLoad)
+                }
             } else {
                 Text(text = error, color = MaterialTheme.colorScheme.error)
+                if (historyLoadFailed) {
+                    HistoryLoadRetryButton(onRetryHistoryLoad)
+                }
             }
         }
+    }
+}
+
+/** The Try again button offered when the initial transcript read failed or timed out (#652). */
+@Composable
+private fun HistoryLoadRetryButton(onRetry: () -> Unit) {
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onRetry) {
+        Text(stringResource(R.string.chat_reconnect_retry))
     }
 }
 
@@ -1823,7 +1873,7 @@ private fun ChatComposer(
     inputValue: TextFieldValue,
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
-    onSend: () -> Unit,
+    onSend: (SendBehavior?) -> Unit,
     queuedMessages: List<QueuedMessageUi> = emptyList(),
     onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
@@ -1857,7 +1907,9 @@ private fun ChatComposer(
     systemPromptPresets: List<SystemPromptPreset>,
     selectedSystemPromptId: String?,
     onSelectSystemPrompt: (String?) -> Unit,
-    sendBehavior: String,
+    supportsSteering: Boolean,
+    unconfirmedSteer: ChatMessage?,
+    onResolveSteer: (String, Boolean) -> Unit,
     forcesQueue: Boolean,
     enterToSend: Boolean,
     contextTokensUsed: Long,
@@ -2000,6 +2052,25 @@ private fun ChatComposer(
             }
         }
 
+        unconfirmedSteer?.let { message ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(
+                        R.string.steer_unconfirmed,
+                        message.text.ifBlank { message.attachments.firstOrNull()?.filename.orEmpty() },
+                    ),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = { onResolveSteer(message.id, false) }) { Text(stringResource(R.string.cancel)) }
+                TextButton(
+                    enabled = input.isEmpty() && attachments.isEmpty(),
+                    onClick = { onResolveSteer(message.id, true) },
+                ) { Text(stringResource(R.string.edit_description)) }
+            }
+        }
+
         if (queuedMessages.isNotEmpty()) {
             QueuedMessagesBar(
                 queuedMessages = queuedMessages,
@@ -2075,7 +2146,7 @@ private fun ChatComposer(
                                 KeyboardActions(
                                     onSend = {
                                         if (enterToSend) {
-                                            onSend()
+                                            onSend(null)
                                         }
                                     },
                                 ),
@@ -2193,40 +2264,14 @@ private fun ChatComposer(
                             )
                         }
                     }
-                    if (isRunning) {
-                        // A queueing runtime (the "queue" setting, or Antigravity which always
-                        // queues) keeps the send action available mid-turn: the prompt waits behind
-                        // the running turn instead of interrupting it, and rejecting it here left
-                        // the user with no way to add to a long-running turn at all.
-                        if (sendBehavior == "queue" || forcesQueue) {
-                            FilledIconButton(
-                                onClick = onSend,
-                                enabled = input.isNotBlank() || attachments.isNotEmpty(),
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = stringResource(R.string.send_description),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        FilledIconButton(onClick = onAbort, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.stop_run))
-                        }
-                    } else {
-                        FilledIconButton(
-                            onClick = onSend,
-                            enabled = input.isNotBlank() || attachments.isNotEmpty(),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.send_description),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
+                    ComposerAction(
+                        isRunning = isRunning,
+                        hasContent = input.isNotBlank() || attachments.isNotEmpty(),
+                        supportsSteering = supportsSteering,
+                        forcesQueue = forcesQueue,
+                        onSend = onSend,
+                        onAbort = onAbort,
+                    )
                 }
             }
         }

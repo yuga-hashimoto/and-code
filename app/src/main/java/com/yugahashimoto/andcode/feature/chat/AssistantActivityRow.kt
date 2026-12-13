@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -169,6 +170,10 @@ fun AssistantActivitySheet(
     // Blank reasoning has no content to expand; the timeline already filters it, but the sheet
     // re-resolves its parts from the live messages, so filter again as defense in depth.
     val visibleParts = remember(parts) { parts.filterNot { it is ChatPart.Reasoning && it.text.isBlank() } }
+    val partKeys = remember(visibleParts) { activityPartKeys(visibleParts) }
+    // Held here rather than in each card: a lazy row that scrolls away is disposed with its state,
+    // and a streaming reasoning card would otherwise snap back to collapsed (#670).
+    val expandedReasoning = remember { mutableStateMapOf<String, Boolean>() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp),
@@ -189,9 +194,13 @@ fun AssistantActivitySheet(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(visibleParts, key = ::activityPartKey) { _, part ->
+            itemsIndexed(visibleParts, key = { index, _ -> partKeys[index] }) { index, part ->
                 when (part) {
-                    is ChatPart.Reasoning -> ReasoningCard(part, autoExpand = autoExpandReasoning)
+                    is ChatPart.Reasoning -> {
+                        val key = partKeys[index]
+                        val expanded = expandedReasoning[key] ?: autoExpandReasoning
+                        ReasoningCard(part, expanded = expanded, onToggle = { expandedReasoning[key] = !expanded })
+                    }
                     is ChatPart.Tool ->
                         part.subagent?.let { meta ->
                             SubagentCard(
@@ -300,9 +309,9 @@ internal fun toolCategoryIcon(category: ToolCategory): ImageVector =
 @Composable
 fun ReasoningCard(
     part: ChatPart.Reasoning,
-    autoExpand: Boolean = false,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(autoExpand) }
     // Reasoning streams token by token, so its newest end is what the user is reading. Bound the
     // layout work without touching the recorded part, which actions elsewhere still read in full.
     val boundedText = remember(part.text) { boundTextForDisplay(part.text, keepTail = true) }
@@ -310,7 +319,7 @@ fun ReasoningCard(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded },
+                .clickable(onClick = onToggle),
         shape = RoundedCornerShape(14.dp),
         colors =
             CardDefaults.cardColors(

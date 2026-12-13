@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">A conexão com o ambiente foi interrompida. Reconectando…</string>
     <string name="chat_reconnect_stalled">Não foi possível reconectar ao ambiente.</string>
     <string name="chat_reconnect_retry">Tentar novamente</string>
+    <string name="chat_history_load_timeout">O carregamento do histórico do chat demorou demais. Verifique a conexão e tente novamente.</string>
     <string name="chat_welcome_title">No que vamos trabalhar?</string>
     <string name="chat_welcome_subtitle">Pergunte sobre o código, corrija um bug ou comece algo novo.</string>
     <string name="chat_suggest_explain">Explique como este projeto está estruturado</string>
@@ -46,6 +47,8 @@
     <string name="processing">Processando…</string>
     <string name="model">Modelo</string>
     <string name="agent">Agente</string>
+    <string name="mcp_boolean_yes">Sim</string>
+    <string name="mcp_boolean_no">Não</string>
     <string name="permission_required">Aprovação necessária</string>
     <string name="allow_once">Permitir uma vez</string>
     <string name="always_allow">Sempre permitir</string>
@@ -138,7 +141,7 @@
     <string name="home_assistant">Assistente inicial</string>
     <string name="set_default_assistant">Definir como assistente digital padrão</string>
     <string name="voice">Voz</string>
-    <string name="mic_permission_required">A permissão de microfone é necessária para recursos de voz</string>
+    <string name="mic_permission_required">A permissão de microfone (RECORD_AUDIO) é necessária para a entrada de voz</string>
     <string name="voice_response">Ler respostas em voz alta</string>
     <string name="continuous_conversation">Conversa contínua</string>
     <string name="auto_start_mic">Começar a ouvir novamente após cada resposta</string>
@@ -338,7 +341,6 @@
     <string name="rollback_failed_restored_detail">%1$s não conseguiu iniciar, então foi restaurado para %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s falhou</string>
     <string name="runtime_status_label">Status</string>
-    <string name="port_label">Porta</string>
     <string name="unavailable_value">N/D</string>
     <string name="memory_label">Memória</string>
     <string name="uptime_label">Tempo de atividade</string>
@@ -346,9 +348,6 @@
     <string name="runtime_usage_label">Uso do ambiente de execução</string>
     <string name="device_free_space_label">Espaço livre do dispositivo</string>
     <string name="opencode_update_title">Atualizações do OpenCode</string>
-    <string name="runtime_start_button">Iniciar</string>
-    <string name="runtime_stop_button">Parar</string>
-    <string name="runtime_restart_button">Reiniciar</string>
     <string name="agent_version_label">Versão</string>
     <string name="agent_status_ready">Pronto</string>
     <string name="agent_status_sign_in_required">Login necessário</string>
@@ -426,8 +425,6 @@
     <string name="connecting_at">Conectando · %1$s</string>
     <string name="setting_up_with_step">Configurando · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Instalado · OpenCode %1$s · Parado</string>
-    <string name="ready_running">OpenCode %1$s · Em execução</string>
     <string name="generic_runtime_problem">Ocorreu um problema com o ambiente de execução local</string>
 
     <string name="select_a_runtime">Selecionar um ambiente de execução</string>
@@ -460,7 +457,11 @@
     <string name="tts_error_code">Erro de fala: %1$d</string>
     <string name="speech_error_audio">Erro de áudio</string>
     <string name="speech_error_client">Erro do cliente</string>
-    <string name="speech_error_permissions">Permissão ausente</string>
+    <string name="speech_error_permissions">A permissão de microfone (RECORD_AUDIO) está ausente</string>
+    <string name="speech_error_permissions_recognizer_rejected">A permissão de microfone está concedida ao AndCode, mas o serviço de reconhecimento de voz (%1$s) recusou a entrada de voz. Permita o acesso ao microfone para esse serviço ou escolha outro serviço de entrada de voz nas configurações do Android.</string>
+    <string name="speech_error_permissions_self_recognizer">O AndCode é o serviço de reconhecimento de voz padrão do Android, então a entrada de voz seria tratada pelo próprio AndCode, que não tem um mecanismo de reconhecimento de voz. Escolha outro serviço de entrada de voz nas configurações do Android.</string>
+    <string name="speech_error_permission_permanently_denied">A permissão de microfone (RECORD_AUDIO) foi negada permanentemente. Permita-a nas configurações do Android para usar a entrada de voz.</string>
+    <string name="speech_error_open_recognizer_settings">Abrir configurações do microfone</string>
     <string name="speech_error_network">Erro de rede</string>
     <string name="speech_error_network_timeout">Tempo limite de rede</string>
     <string name="speech_error_no_match">Não foi possível reconhecer a fala</string>
@@ -477,7 +478,6 @@
     <string name="notification_runtime_updating">Atualizando OpenCode local</string>
     <string name="notification_runtime_stopped">OpenCode local está parado</string>
     <string name="notification_runtime_ready">OpenCode local está em execução</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">OpenCode local tem um problema</string>
     <string name="notification_runtime_unsupported_device">Não disponível neste dispositivo</string>
     <string name="notification_channel_local_runtime_description">Status do OpenCode em execução neste dispositivo Android</string>
@@ -505,6 +505,7 @@
     <string name="cd_search_projects">Pesquisar projetos</string>
     <string name="drawer_project_search_hint">Pesquisar projetos</string>
     <string name="drawer_search_more">Mostrando os primeiros %1$d chats. Continue digitando para refinar.</string>
+    <string name="drawer_show_older_chats">Mostrar chats mais antigos (%1$d)</string>
     <string name="drawer_pin_session">Fixar</string>
     <string name="drawer_unpin_session">Desafixar</string>
     <string name="drawer_chat_deleted">Chat excluído</string>
@@ -698,6 +699,9 @@
     <string name="tool_call_overview">Visão geral</string>
     <string name="tool_call_detailed">Detalhado</string>
     <string name="auto_expand_reasoning_row">Expandir raciocínio automaticamente</string>
+    <string name="send_behavior_auto">Automático (orientar se possível)</string>
+    <string name="send_behavior_steer">Orientar</string>
+    <string name="steer_unconfirmed">Entrega não confirmada · %1$s</string>
     <string name="send_behavior_row">Comportamento de envio</string>
     <string name="send_behavior_interrupt">Interromper</string>
     <string name="send_behavior_queue">Fila</string>
@@ -1168,6 +1172,7 @@
     <string name="codex_error_process_exited">O Codex parou antes de concluir o turno (%1$s)</string>
     <string name="codex_error_stopped">O Codex foi interrompido antes de concluir o turno</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Faça login com sua conta do ChatGPT ou uma chave de API da OpenAI. Baixa cerca de 140 MB.</string>
     <string name="install_step_downloading_codex">Baixando o Codex</string>
     <string name="codex_install_button">Instalar o Codex</string>
@@ -1306,6 +1311,7 @@
     <string name="adb_discovery_failed">Não foi possível iniciar a descoberta</string>
     <string name="adb_discovery_start_failed">Não foi possível iniciar a descoberta (código %1$d)</string>
     <string name="adb_pair_failed">Falha ao parear</string>
+    <string name="adb_pair_code_expired_hint">O código de pareamento provavelmente expirou: o Android o encerra assim que a caixa de diálogo de pareamento das Configurações é fechada. Use a tela dividida ou uma janela pop-up para manter a caixa das Configurações aberta e digite o novo código.</string>
     <string name="adb_connect_failed">Falha na conexão</string>
     <string name="diagnostics_tool_available">Disponível</string>
     <string name="diagnostics_tool_exit_code">Código de saída %1$d</string>
@@ -1550,6 +1556,14 @@
     <string name="mcp_opt_in_android_description">O AndCode inclui o servidor MCP opcional and-code-android para que agentes leiam informações do dispositivo, área de transferência, abram apps e (com permissões do sistema) automatizem a interface, notificações ou ADB sem fio. Fica desativado por padrão e pode ser alterado nas Configurações a qualquer momento.</string>
     <string name="android_apk_install_title">Permitir instalar APK</string>
     <string name="android_apk_install_subtitle">Permite que agentes instalem APKs neste dispositivo pela depuração sem fio. O Android não pede confirmação nessas instalações, então ative só quando precisar. Desativado por padrão.</string>
+    <string name="android_agent_display_title">Executar os apps do agente em segundo plano</string>
+    <string name="android_agent_display_subtitle">Os apps que o agente abre rodam em uma tela invisível, então você pode continuar usando a sua tela. Requer a depuração sem fio e o Android 11 ou superior. Desativado por padrão.</string>
+    <string name="android_agent_display_needs_control">Ative primeiro o controle do dispositivo Android.</string>
+    <string name="android_agent_display_needs_android_11">Requer o Android 11 ou superior.</string>
+    <string name="android_agent_display_needs_adb">Conecte primeiro a depuração sem fio.</string>
+    <string name="android_agent_display_status_running">Em execução (tela %1$d)</string>
+    <string name="android_agent_display_status_starting">Iniciando…</string>
+    <string name="android_agent_display_status_lost">Não está em execução: %1$s</string>
     <string name="interrupted_run_title">Uma execução foi interrompida</string>
     <string name="interrupted_run_body">O Android fechou o AndCode durante uma execução, por isso ela parou. Sua conversa está salva: envie \"continuar\" nesse chat para retomar do último ponto salvo.</string>
     <string name="interrupted_run_reason_low_memory">Motivo: o dispositivo estava com pouca memória.</string>
@@ -1604,4 +1618,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Compartilhar diagnóstico</string>
     <string name="diagnostics_share_subject">Diagnóstico do AndCode</string>
+
+    <string name="codex_hooks_title">Hooks do Codex</string>
+    <string name="codex_hooks_review_hint">Execute %1$s no terminal deste projeto e use %2$s para revisar os hooks ou alterar a confiança.</string>
+    <string name="codex_hooks_unavailable">Este runtime do Codex não oferece suporte à listagem de hooks.</string>
+    <string name="codex_hooks_load_failed">Não foi possível carregar os hooks do Codex. Tente atualizar.</string>
+    <string name="codex_hooks_empty">Este projeto não tem hooks.</string>
+    <string name="codex_hooks_source">Origem (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Tempo limite: %1$d s</string>
+    <string name="codex_hooks_async">Assíncrono</string>
+    <string name="codex_hooks_trust">Confiança: %1$s</string>
+    <string name="codex_hooks_trusted">Confiável</string>
+    <string name="codex_hooks_untrusted">Não confiável</string>
+    <string name="codex_hooks_modified">Alterado</string>
+    <string name="codex_hooks_managed">Gerenciado</string>
 </resources>

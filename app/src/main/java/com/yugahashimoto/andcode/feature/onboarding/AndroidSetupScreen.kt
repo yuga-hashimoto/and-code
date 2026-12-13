@@ -1274,8 +1274,8 @@ private fun ProviderConnectionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (connected) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onConnect, modifier = Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.provider_change_connection))
                     }
                     TextButton(onClick = onDisconnect) {

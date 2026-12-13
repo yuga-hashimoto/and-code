@@ -2,8 +2,6 @@ package com.yugahashimoto.andcode.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -211,7 +209,6 @@ fun McpScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun McpServerCard(
     server: McpServer,
@@ -270,7 +267,9 @@ private fun McpServerCard(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            // The connection action spans the card width on its own row instead of a
+            // content-width pill floating at the left (#585); secondary actions follow below.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 McpConnectionButton(
                     server = server,
                     isConnected = isConnected,
@@ -282,7 +281,11 @@ private fun McpServerCard(
                     onAuthenticate = onAuthenticate,
                 )
                 if (supportsOAuth) {
-                    OutlinedButton(onClick = onRemoveAuth, enabled = !isAuthenticating) {
+                    OutlinedButton(
+                        onClick = onRemoveAuth,
+                        enabled = !isAuthenticating,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.mcp_remove_auth))
                     }
                 }
@@ -300,20 +303,22 @@ private class McpSavedServerActions(
 
 @Composable
 private fun McpSavedServerButtons(actions: McpSavedServerActions) {
-    OutlinedButton(onClick = actions.onEdit) {
-        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.size(Spacing.xs))
-        Text(stringResource(R.string.mcp_edit_server))
-    }
-    TextButton(onClick = actions.onRemove) {
-        Icon(
-            Icons.Default.Delete,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Spacer(Modifier.size(Spacing.xs))
-        Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        OutlinedButton(onClick = actions.onEdit, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(Spacing.xs))
+            Text(stringResource(R.string.mcp_edit_server))
+        }
+        TextButton(onClick = actions.onRemove) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.size(Spacing.xs))
+            Text(stringResource(R.string.mcp_remove_server), color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -331,11 +336,15 @@ private fun McpConnectionButton(
     // An agent that always connects to what it is configured with has nothing to toggle;
     // it offers removal instead, so the label matches what the button really does.
     if (supportsOAuth && server.status == "needs_auth") {
-        OutlinedButton(onClick = onAuthenticate, enabled = !isAuthenticating) {
+        OutlinedButton(
+            onClick = onAuthenticate,
+            enabled = !isAuthenticating,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(stringResource(R.string.mcp_authenticate))
         }
     } else if (!supportsConnectToggle) {
-        OutlinedButton(onClick = onDisconnect) {
+        OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
             Icon(
                 Icons.Default.LinkOff,
                 contentDescription = stringResource(R.string.cd_disconnect),
@@ -345,7 +354,7 @@ private fun McpConnectionButton(
             Text(stringResource(R.string.mcp_remove_server))
         }
     } else if (isConnected) {
-        OutlinedButton(onClick = onDisconnect) {
+        OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
             Icon(
                 Icons.Default.LinkOff,
                 contentDescription = stringResource(R.string.cd_disconnect),
@@ -355,7 +364,7 @@ private fun McpConnectionButton(
             Text(stringResource(R.string.mcp_disconnect))
         }
     } else {
-        OutlinedButton(onClick = onConnect) {
+        OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Link, contentDescription = stringResource(R.string.cd_connect), modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(Spacing.xs))
             Text(stringResource(R.string.mcp_connect))

@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">ارتباط با runtime(محیط اجرا) قطع شد. در حال اتصال دوباره…</string>
     <string name="chat_reconnect_stalled">اتصال دوباره به runtime(محیط اجرا) نشد.</string>
     <string name="chat_reconnect_retry">دوباره امتحان کن</string>
+    <string name="chat_history_load_timeout">بارگذاری سابقه گفت‌وگو بیش از حد طول کشید. اتصال را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="chat_welcome_title">روی چی کار کنیم؟</string>
     <string name="chat_welcome_subtitle">درباره کد بپرس، یک باگ را رفع کن، یا چیز جدیدی شروع کن.</string>
     <string name="chat_suggest_explain">توضیح بده این پروژه چطور ساخته شده</string>
@@ -46,6 +47,8 @@
     <string name="processing">در حال پردازش…</string>
     <string name="model">مدل</string>
     <string name="agent">عامل</string>
+    <string name="mcp_boolean_yes">بله</string>
+    <string name="mcp_boolean_no">خیر</string>
     <string name="permission_required">نیاز به تأیید</string>
     <string name="allow_once">یک‌بار اجازه بده</string>
     <string name="always_allow">همیشه اجازه بده</string>
@@ -132,7 +135,7 @@
     <string name="home_assistant">دستیار خانه</string>
     <string name="set_default_assistant">تنظیم به‌عنوان دستیار دیجیتال پیش‌فرض</string>
     <string name="voice">صدا</string>
-    <string name="mic_permission_required">برای ویژگی‌های صوتی اجازه میکروفون لازم است</string>
+    <string name="mic_permission_required">برای ورودی صوتی، مجوز میکروفون (RECORD_AUDIO) لازم است</string>
     <string name="voice_response">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="continuous_conversation">گفتگوی پیوسته</string>
     <string name="auto_start_mic">بعد از هر پاسخ دوباره شروع به شنیدن کن</string>
@@ -316,7 +319,6 @@
     <string name="rollback_failed_restored_detail">%1$s روشن نشد، برای همین به %2$s بازگردانده شد. %3$s</string>
     <string name="operation_failed_generic">%1$s نشد</string>
     <string name="runtime_status_label">وضعیت</string>
-    <string name="port_label">پورت</string>
     <string name="unavailable_value">ناموجود</string>
     <string name="memory_label">حافظه</string>
     <string name="uptime_label">مدت روشن بودن</string>
@@ -324,9 +326,6 @@
     <string name="runtime_usage_label">مصرف runtime(محیط اجرا)</string>
     <string name="device_free_space_label">فضای آزاد گوشی</string>
     <string name="opencode_update_title">به‌روزرسانی‌های OpenCode</string>
-    <string name="runtime_start_button">روشن</string>
-    <string name="runtime_stop_button">خاموش</string>
-    <string name="runtime_restart_button">راه‌اندازی دوباره</string>
     <string name="agent_version_label">نسخه</string>
     <string name="agent_status_ready">آماده</string>
     <string name="agent_status_sign_in_required">نیاز به ورود</string>
@@ -404,8 +403,6 @@
     <string name="connecting_at">در حال اتصال · %1$s</string>
     <string name="setting_up_with_step">در حال راه‌اندازی · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">نصب‌شده · OpenCode %1$s · خاموش</string>
-    <string name="ready_running">OpenCode %1$s · در حال اجرا</string>
     <string name="generic_runtime_problem">مشکلی در runtime(محیط اجرا) محلی پیش آمد</string>
 
     <string name="select_a_runtime">یک runtime(محیط اجرا) انتخاب کنید</string>
@@ -438,7 +435,11 @@
     <string name="tts_error_code">خطای گفتار: %1$d</string>
     <string name="speech_error_audio">خطای صدا</string>
     <string name="speech_error_client">خطای کلاینت</string>
-    <string name="speech_error_permissions">اجازه داده نشده</string>
+    <string name="speech_error_permissions">مجوز میکروفون (RECORD_AUDIO) وجود ندارد</string>
+    <string name="speech_error_permissions_recognizer_rejected">مجوز میکروفون به AndCode داده شده است، اما سرویس تشخیص صدا (%1$s) ورودی صوتی را رد کرد. دسترسی به میکروفون را برای آن سرویس مجاز کنید، یا سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode سرویس پیش‌فرض تشخیص صدای Android است، بنابراین ورودی صوتی توسط خود AndCode پردازش می‌شود که موتور تشخیص گفتار ندارد. سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
+    <string name="speech_error_permission_permanently_denied">مجوز میکروفون (RECORD_AUDIO) به‌طور دائمی رد شده است. برای استفاده از ورودی صوتی، آن را در تنظیمات Android مجاز کنید.</string>
+    <string name="speech_error_open_recognizer_settings">باز کردن تنظیمات میکروفون</string>
     <string name="speech_error_network">خطای شبکه</string>
     <string name="speech_error_network_timeout">زمان شبکه تمام شد</string>
     <string name="speech_error_no_match">حرف شنیده نشد</string>
@@ -455,7 +456,6 @@
     <string name="notification_runtime_updating">در حال به‌روزرسانی runtime(محیط اجرا) محلی</string>
     <string name="notification_runtime_stopped">runtime(محیط اجرا) محلی خاموش است</string>
     <string name="notification_runtime_ready">runtime(محیط اجرا) محلی روشن است</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">runtime(محیط اجرا) محلی مشکل دارد</string>
     <string name="notification_runtime_unsupported_device">روی این دستگاه در دسترس نیست</string>
     <string name="notification_channel_local_runtime_description">وضعیت runtime(محیط اجرا) محلی روی این دستگاه اندروید</string>
@@ -484,6 +484,7 @@
     <string name="cd_search_projects">جستجوی پروژه‌ها</string>
     <string name="drawer_project_search_hint">جستجوی پروژه‌ها</string>
     <string name="drawer_search_more">%1$d گفتگوی اول نشان داده شد. برای محدودتر کردن تایپ کنید.</string>
+    <string name="drawer_show_older_chats">نمایش گفتگوهای قدیمی‌تر (%1$d)</string>
     <string name="drawer_pin_session">سنجاق</string>
     <string name="drawer_unpin_session">برداشتن سنجاق</string>
     <string name="drawer_chat_deleted">گفتگو حذف شد</string>
@@ -697,6 +698,9 @@
     <string name="tool_call_overview">نمای کلی</string>
     <string name="tool_call_detailed">جزئی</string>
     <string name="auto_expand_reasoning_row">باز کردن خودکار دلیل‌آوری</string>
+    <string name="send_behavior_auto">خودکار (هدایت در صورت پشتیبانی)</string>
+    <string name="send_behavior_steer">هدایت</string>
+    <string name="steer_unconfirmed">تحویل تأیید نشده · %1$s</string>
     <string name="send_behavior_row">رفتار ارسال</string>
     <string name="send_behavior_interrupt">توقف</string>
     <string name="send_behavior_queue">صف</string>
@@ -1154,6 +1158,7 @@
     <string name="adb_discovery_failed">شروع پیدا کردن نشد</string>
     <string name="adb_discovery_start_failed">شروع پیدا کردن نشد (کد %1$d)</string>
     <string name="adb_pair_failed">جفت کردن نشد</string>
+    <string name="adb_pair_code_expired_hint">احتمالاً کد جفت‌سازی منقضی شده است: اندروید به‌محض بسته شدن گفت‌وگوی جفت‌سازی در تنظیمات، آن را می‌بندد. برای اینکه گفت‌وگوی تنظیمات باز بماند، از حالت تقسیم صفحه یا پنجرهٔ بازشو استفاده کنید و سپس کد جدید را وارد کنید.</string>
     <string name="adb_connect_failed">اتصال نشد</string>
     <string name="diagnostics_tool_available">در دسترس</string>
     <string name="diagnostics_tool_exit_code">کد خروج %1$d</string>
@@ -1196,6 +1201,7 @@
     <string name="codex_error_process_exited">Codex قبل از تمام شدن نوبت متوقف شد (%1$s)</string>
     <string name="codex_error_stopped">Codex قبل از تمام شدن نوبت متوقف شد</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">با حساب ChatGPT یا کلید API(رابط برنامه‌نویسی) OpenAI وارد شوید. حدود ۱۴۰ مگابایت دانلود می‌کند.</string>
     <string name="install_step_downloading_codex">دانلود Codex</string>
     <string name="codex_install_button">نصب Codex</string>
@@ -1546,6 +1552,14 @@
     <string name="android_control_status_not_granted">مجاز نیست</string>
     <string name="android_control_status_connected">وصل</string>
     <string name="android_control_status_disconnected">وصل نیست</string>
+    <string name="android_agent_display_title">اجرای برنامه‌های عامل در پس‌زمینه</string>
+    <string name="android_agent_display_subtitle">برنامه‌هایی که عامل باز می‌کند روی یک نمایشگر نامرئی اجرا می‌شوند، پس می‌توانید به استفاده از صفحهٔ خودتان ادامه دهید. نیازمند اشکال‌زدایی بی‌سیم و اندروید ۱۱ یا بالاتر است. پیش‌فرض خاموش است.</string>
+    <string name="android_agent_display_needs_control">ابتدا کنترل دستگاه اندروید را روشن کنید.</string>
+    <string name="android_agent_display_needs_android_11">نیازمند اندروید ۱۱ یا بالاتر است.</string>
+    <string name="android_agent_display_needs_adb">ابتدا اشکال‌زدایی بی‌سیم را وصل کنید.</string>
+    <string name="android_agent_display_status_running">در حال اجرا (نمایشگر %1$d)</string>
+    <string name="android_agent_display_status_starting">در حال شروع…</string>
+    <string name="android_agent_display_status_lost">در حال اجرا نیست: %1$s</string>
     <string name="android_adb_settings_row">اشکال‌زدایی بی‌سیم (ADB)</string>
     <string name="android_control_setup_title">راه‌اندازی کنترل دستگاه اندروید</string>
     <string name="android_control_setup_description">اندروید فقط به خود شما اجازه می‌دهد این اجازه‌ها را بدهید. برای باز کردن صفحه تنظیمات مربوطه روی یک مورد بزنید؛ بعد از اجازه، عامل می‌تواند از کنترل صفحه و اعلان‌ها، به‌علاوه ADB(پل اشکال‌زدایی) بی‌سیم در اندروید ۱۱ و بالاتر استفاده کند. بعداً می‌توانید این را در تنظیمات عوض کنید.</string>
@@ -1610,4 +1624,18 @@
     <string name="diagnostics_android">اندروید</string>
     <string name="diagnostics_share_button">اشتراک‌گذاری تشخیص‌ها</string>
     <string name="diagnostics_share_subject">تشخیص‌های AndCode</string>
+
+    <string name="codex_hooks_title">هوک‌های Codex</string>
+    <string name="codex_hooks_review_hint">در ترمینال این پروژه %1$s را اجرا کنید و برای بازبینی هوک‌ها یا تغییر وضعیت اعتماد از %2$s استفاده کنید.</string>
+    <string name="codex_hooks_unavailable">این محیط اجرای Codex از نمایش فهرست هوک‌ها پشتیبانی نمی‌کند.</string>
+    <string name="codex_hooks_load_failed">بارگیری هوک‌های Codex ممکن نبود. دوباره تازه‌سازی کنید.</string>
+    <string name="codex_hooks_empty">این پروژه هوکی ندارد.</string>
+    <string name="codex_hooks_source">منبع (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">مهلت: %1$d ثانیه</string>
+    <string name="codex_hooks_async">ناهمگام</string>
+    <string name="codex_hooks_trust">وضعیت اعتماد: %1$s</string>
+    <string name="codex_hooks_trusted">مورد اعتماد</string>
+    <string name="codex_hooks_untrusted">نامطمئن</string>
+    <string name="codex_hooks_modified">تغییریافته</string>
+    <string name="codex_hooks_managed">مدیریت‌شده</string>
 </resources>

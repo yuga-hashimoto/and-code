@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">انقطع الاتصال ببيئة التشغيل. جارٍ إعادة الاتصال…</string>
     <string name="chat_reconnect_stalled">تعذّرت إعادة الاتصال ببيئة التشغيل.</string>
     <string name="chat_reconnect_retry">إعادة المحاولة</string>
+    <string name="chat_history_load_timeout">استغرق تحميل سجل المحادثة وقتًا طويلاً. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="chat_welcome_title">على ماذا نعمل؟</string>
     <string name="chat_welcome_subtitle">اسأل عن الشيفرة، أو أصلح خطأً، أو ابدأ شيئًا جديدًا.</string>
     <string name="chat_suggest_explain">اشرح هيكلة هذا المشروع</string>
@@ -46,6 +47,8 @@
     <string name="processing">جارٍ المعالجة…</string>
     <string name="model">النموذج</string>
     <string name="agent">الوكيل</string>
+    <string name="mcp_boolean_yes">نعم</string>
+    <string name="mcp_boolean_no">لا</string>
     <string name="permission_required">الموافقة مطلوبة</string>
     <string name="allow_once">السماح مرة واحدة</string>
     <string name="always_allow">السماح دائمًا</string>
@@ -156,7 +159,7 @@
     <string name="home_assistant">المساعد الرئيسي</string>
     <string name="set_default_assistant">تعيين كمساعد رقمي افتراضي</string>
     <string name="voice">الصوت</string>
-    <string name="mic_permission_required">مطلوب إذن الميكروفون لميزات الصوت</string>
+    <string name="mic_permission_required">يلزم إذن الميكروفون (RECORD_AUDIO) للإدخال الصوتي</string>
     <string name="voice_response">قراءة الردود بصوت عالٍ</string>
     <string name="continuous_conversation">محادثة مستمرة</string>
     <string name="auto_start_mic">بدء الاستماع مرة أخرى بعد كل رد</string>
@@ -362,7 +365,6 @@
     <string name="rollback_failed_restored_detail">تعذر بدء %1$s، لذلك تمت الاستعادة إلى %2$s. %3$s</string>
     <string name="operation_failed_generic">فشل %1$s</string>
     <string name="runtime_status_label">الحالة</string>
-    <string name="port_label">المنفذ</string>
     <string name="unavailable_value">غير متاح</string>
     <string name="memory_label">الذاكرة</string>
     <string name="uptime_label">وقت التشغيل</string>
@@ -370,9 +372,6 @@
     <string name="runtime_usage_label">استخدام بيئة التشغيل</string>
     <string name="device_free_space_label">المساحة الحرة على الجهاز</string>
     <string name="opencode_update_title">تحديثات OpenCode</string>
-    <string name="runtime_start_button">تشغيل</string>
-    <string name="runtime_stop_button">إيقاف</string>
-    <string name="runtime_restart_button">إعادة التشغيل</string>
     <string name="agent_version_label">الإصدار</string>
     <string name="agent_status_ready">جاهز</string>
     <string name="agent_status_sign_in_required">يلزم تسجيل الدخول</string>
@@ -450,8 +449,6 @@
     <string name="connecting_at">جارٍ الاتصال · %1$s</string>
     <string name="setting_up_with_step">جارٍ الإعداد · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">مثبت · OpenCode %1$s · متوقف</string>
-    <string name="ready_running">OpenCode %1$s · قيد التشغيل</string>
     <string name="generic_runtime_problem">حدثت مشكلة في بيئة التشغيل المحلية</string>
 
     <string name="select_a_runtime">تحديد بيئة تشغيل</string>
@@ -484,7 +481,11 @@
     <string name="tts_error_code">خطأ في الكلام: %1$d</string>
     <string name="speech_error_audio">خطأ صوتي</string>
     <string name="speech_error_client">خطأ في العميل</string>
-    <string name="speech_error_permissions">إذن مفقود</string>
+    <string name="speech_error_permissions">إذن الميكروفون (RECORD_AUDIO) مفقود</string>
+    <string name="speech_error_permissions_recognizer_rejected">تم منح إذن الميكروفون لـ AndCode، لكن خدمة التعرف على الصوت (%1$s) رفضت الإدخال الصوتي. اسمح بالوصول إلى الميكروفون لهذه الخدمة، أو اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode هو خدمة التعرف على الصوت الافتراضية في Android، لذا ستتم معالجة الإدخال الصوتي بواسطة AndCode نفسه، الذي ليس لديه محرك للتعرف على الصوت. اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
+    <string name="speech_error_permission_permanently_denied">تم رفض إذن الميكروفون (RECORD_AUDIO) نهائيًا. اسمح به في إعدادات Android لاستخدام الإدخال الصوتي.</string>
+    <string name="speech_error_open_recognizer_settings">فتح إعدادات الميكروفون</string>
     <string name="speech_error_network">خطأ في الشبكة</string>
     <string name="speech_error_network_timeout">انتهاء مهلة الشبكة</string>
     <string name="speech_error_no_match">تعذر التعرف على الكلام</string>
@@ -501,7 +502,6 @@
     <string name="notification_runtime_updating">جارٍ تحديث OpenCode المحلي</string>
     <string name="notification_runtime_stopped">OpenCode المحلي متوقف</string>
     <string name="notification_runtime_ready">OpenCode المحلي قيد التشغيل</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">OpenCode المحلي به مشكلة</string>
     <string name="notification_runtime_unsupported_device">غير متاح على هذا الجهاز</string>
     <string name="notification_channel_local_runtime_description">حالة OpenCode الذي يعمل على جهاز Android هذا</string>
@@ -529,6 +529,7 @@
     <string name="cd_search_projects">البحث عن المشاريع</string>
     <string name="drawer_project_search_hint">البحث عن المشاريع</string>
     <string name="drawer_search_more">يتم عرض أول %1$d دردشة. تابع الكتابة لتضييق النتائج.</string>
+    <string name="drawer_show_older_chats">عرض الدردشات الأقدم (%1$d)</string>
     <string name="drawer_pin_session">تثبيت</string>
     <string name="drawer_unpin_session">إلغاء التثبيت</string>
     <string name="drawer_chat_deleted">تم حذف الدردشة</string>
@@ -722,6 +723,9 @@
     <string name="tool_call_overview">نظرة عامة</string>
     <string name="tool_call_detailed">مفصل</string>
     <string name="auto_expand_reasoning_row">توسيع الاستدلال تلقائيًا</string>
+    <string name="send_behavior_auto">تلقائي (التوجيه عند توفره)</string>
+    <string name="send_behavior_steer">توجيه</string>
+    <string name="steer_unconfirmed">لم يتم تأكيد التسليم · %1$s</string>
     <string name="send_behavior_row">سلوك الإرسال</string>
     <string name="send_behavior_interrupt">مقاطعة</string>
     <string name="send_behavior_queue">قائمة انتظار</string>
@@ -1195,6 +1199,7 @@
     <string name="codex_error_process_exited">توقف Codex قبل إنهاء الدور (%1$s)</string>
     <string name="codex_error_stopped">تم إيقاف Codex قبل إكمال الدور</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">سجّل الدخول بحساب ChatGPT أو بمفتاح OpenAI API. يتم تنزيل حوالي 140 ميغابايت.</string>
     <string name="install_step_downloading_codex">جارٍ تنزيل Codex</string>
     <string name="codex_install_button">تثبيت Codex</string>
@@ -1333,6 +1338,7 @@
     <string name="adb_discovery_failed">تعذر بدء الاكتشاف</string>
     <string name="adb_discovery_start_failed">تعذر بدء الاكتشاف (الرمز %1$d)</string>
     <string name="adb_pair_failed">فشل الاقتران</string>
+    <string name="adb_pair_code_expired_hint">على الأرجح انتهت صلاحية رمز الإقران: يغلقه Android فور إغلاق مربع حوار الإقران في الإعدادات. استخدم تقسيم الشاشة أو نافذة منبثقة ليبقى مربع حوار الإعدادات مفتوحًا، ثم أدخل الرمز الجديد.</string>
     <string name="adb_connect_failed">فشل الاتصال</string>
     <string name="diagnostics_tool_available">متاح</string>
     <string name="diagnostics_tool_exit_code">رمز الخروج %1$d</string>
@@ -1601,6 +1607,14 @@
     <string name="mcp_opt_in_android_description">يتضمن AndCode خادم MCP اختياريًا (and-code-android) يتيح للوكلاء قراءة معلومات الجهاز والحافظة وتشغيل التطبيقات، وعند منح أذونات النظام أيضًا أتمتة الواجهة والإشعارات وADB اللاسلكي. يكون معطّلًا افتراضيًا ويمكنك تغييره في أي وقت من الإعدادات.</string>
     <string name="android_apk_install_title">السماح بتثبيت APK</string>
     <string name="android_apk_install_subtitle">يسمح للوكلاء بتثبيت ملفات APK على هذا الجهاز عبر تصحيح الأخطاء اللاسلكي. لا يطلب Android تأكيدًا لهذه التثبيتات، لذا فعّله فقط عند الحاجة. معطّل افتراضيًا.</string>
+    <string name="android_agent_display_title">تشغيل تطبيقات الوكيل في الخلفية</string>
+    <string name="android_agent_display_subtitle">التطبيقات التي يفتحها الوكيل تعمل على شاشة غير مرئية، فيمكنك متابعة استخدام شاشتك. يتطلب التصحيح اللاسلكي وAndroid 11 أو أحدث. متوقف افتراضيًا.</string>
+    <string name="android_agent_display_needs_control">فعّل التحكم في جهاز Android أولًا.</string>
+    <string name="android_agent_display_needs_android_11">يتطلب Android 11 أو أحدث.</string>
+    <string name="android_agent_display_needs_adb">اتصل بالتصحيح اللاسلكي أولًا.</string>
+    <string name="android_agent_display_status_running">قيد التشغيل (الشاشة %1$d)</string>
+    <string name="android_agent_display_status_starting">جارٍ البدء…</string>
+    <string name="android_agent_display_status_lost">غير قيد التشغيل: %1$s</string>
     <string name="interrupted_run_title">تم إيقاف تشغيل</string>
     <string name="interrupted_run_body">أغلق Android تطبيق AndCode أثناء تشغيل جارٍ، لذلك توقف التشغيل. محادثتك محفوظة: أرسل \"تابع\" في تلك المحادثة للمتابعة من آخر نقطة محفوظة.</string>
     <string name="interrupted_run_reason_low_memory">السبب: كانت ذاكرة الجهاز منخفضة.</string>
@@ -1663,4 +1677,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">مشاركة التشخيص</string>
     <string name="diagnostics_share_subject">تشخيص AndCode</string>
+
+    <string name="codex_hooks_title">خطافات Codex</string>
+    <string name="codex_hooks_review_hint">شغّل %1$s في طرفية هذا المشروع واستخدم %2$s لمراجعة الخطافات أو تغيير حالة الثقة.</string>
+    <string name="codex_hooks_unavailable">لا تدعم بيئة تشغيل Codex هذه عرض قائمة الخطافات.</string>
+    <string name="codex_hooks_load_failed">تعذّر تحميل خطافات Codex. جرّب التحديث.</string>
+    <string name="codex_hooks_empty">لا توجد خطافات لهذا المشروع.</string>
+    <string name="codex_hooks_source">المصدر (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">المهلة: %1$d ث</string>
+    <string name="codex_hooks_async">غير متزامن</string>
+    <string name="codex_hooks_trust">الثقة: %1$s</string>
+    <string name="codex_hooks_trusted">موثوق</string>
+    <string name="codex_hooks_untrusted">غير موثوق</string>
+    <string name="codex_hooks_modified">معدّل</string>
+    <string name="codex_hooks_managed">مُدار</string>
 </resources>

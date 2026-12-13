@@ -123,7 +123,6 @@ class RuntimeAutoStartPolicyTest {
             shouldRestoreOnForegroundReturn(
                 status = LocalRuntimeStatus.Stopped("1.18.11", 4097),
                 idleStopInProgress = false,
-                userStoppedRuntime = false,
             ),
         )
     }
@@ -139,7 +138,6 @@ class RuntimeAutoStartPolicyTest {
             shouldRestoreOnForegroundReturn(
                 status = LocalRuntimeStatus.Ready("1.18.11", 4097),
                 idleStopInProgress = true,
-                userStoppedRuntime = false,
             ),
         )
     }
@@ -150,26 +148,6 @@ class RuntimeAutoStartPolicyTest {
             shouldRestoreOnForegroundReturn(
                 status = LocalRuntimeStatus.Ready("1.18.11", 4097),
                 idleStopInProgress = false,
-                userStoppedRuntime = false,
-            ),
-        )
-    }
-
-    /** A deliberate stop must not be second-guessed just because the app was reopened. */
-    @Test
-    fun `does not restore a runtime the user deliberately stopped`() {
-        assertFalse(
-            shouldRestoreOnForegroundReturn(
-                status = LocalRuntimeStatus.Stopped("1.18.11", 4097),
-                idleStopInProgress = false,
-                userStoppedRuntime = true,
-            ),
-        )
-        assertFalse(
-            shouldRestoreOnForegroundReturn(
-                status = LocalRuntimeStatus.Ready("1.18.11", 4097),
-                idleStopInProgress = true,
-                userStoppedRuntime = true,
             ),
         )
     }

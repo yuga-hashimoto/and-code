@@ -61,7 +61,7 @@ class SecureSettingsRepository(context: Context) :
 
     @Synchronized
     override fun saveConnectedPort(port: Int) {
-        preferences.edit().putInt(KEY_ADB_CONNECTION_PORT, port).apply()
+        preferences.edit().remove(KEY_ADB_MANUAL_DISCONNECT).putInt(KEY_ADB_CONNECTION_PORT, port).apply()
     }
 
     @Synchronized
@@ -73,8 +73,16 @@ class SecureSettingsRepository(context: Context) :
         }
 
     @Synchronized
-    override fun clearConnectedPort() {
-        preferences.edit().remove(KEY_ADB_CONNECTION_PORT).apply()
+    override fun manuallyDisconnectedPort(): Int? = preferences.getInt(KEY_ADB_MANUAL_DISCONNECT, 0).takeIf { it > 0 }
+
+    @Synchronized
+    override fun resumeObservation() {
+        preferences.edit().remove(KEY_ADB_MANUAL_DISCONNECT).apply()
+    }
+
+    @Synchronized
+    override fun markDisconnected(port: Int) {
+        preferences.edit().remove(KEY_ADB_CONNECTION_PORT).putInt(KEY_ADB_MANUAL_DISCONNECT, port).apply()
     }
 
     var ttsEnabled: Boolean
@@ -488,7 +496,7 @@ class SecureSettingsRepository(context: Context) :
         }
 
     var sendBehavior: String
-        get() = preferences.getString(KEY_SEND_BEHAVIOR, "interrupt") ?: "interrupt"
+        get() = preferences.getString(KEY_SEND_BEHAVIOR, "auto") ?: "auto"
         set(value) = preferences.edit().putString(KEY_SEND_BEHAVIOR, value).apply()
 
     var enterToSend: Boolean
@@ -580,6 +588,14 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_ANDROID_APK_INSTALL, false)
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_APK_INSTALL, value).apply()
 
+    /**
+     * Runs the apps the agent opens on an invisible display instead of the user's screen. A separate
+     * user-only opt-in (default OFF) on top of [androidDeviceControlEnabled]; agents cannot change it.
+     */
+    var androidAgentDisplayEnabled: Boolean
+        get() = preferences.getBoolean(KEY_ANDROID_AGENT_DISPLAY, false)
+        set(value) = preferences.edit().putBoolean(KEY_ANDROID_AGENT_DISPLAY, value).apply()
+
     /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
     var promptedMcpOptInIds: Set<String>
         get() = preferences.getStringSet(KEY_PROMPTED_MCP_OPT_IN_IDS, emptySet()).orEmpty().toSet()
@@ -592,21 +608,6 @@ class SecureSettingsRepository(context: Context) :
     var localRuntimeIdleStopEnabled: Boolean
         get() = preferences.getBoolean(KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED, true)
         set(value) = preferences.edit().putBoolean(KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED, value).apply()
-
-    /**
-     * Whether the runtime is down because the user asked for it to be, not because the idle
-     * auto-stop caught it work-free and backgrounded. Set when [LocalRuntimeServiceCommand.Stop]
-     * runs - the runtime notification's Stop action and
-     * [com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel.stopLocalRuntime] both reach
-     * it - and cleared by any explicit start
-     * ([LocalRuntimeServiceCommand.Start], [LocalRuntimeServiceCommand.InstallAndStart],
-     * [LocalRuntimeServiceCommand.Restart]). Consulted by
-     * [com.yugahashimoto.andcode.startup.shouldRestoreOnForegroundReturn] so a deliberate stop is not
-     * silently undone the next time the app is opened.
-     */
-    var localRuntimeStoppedByUser: Boolean
-        get() = preferences.getBoolean(KEY_LOCAL_RUNTIME_STOPPED_BY_USER, false)
-        set(value) = preferences.edit().putBoolean(KEY_LOCAL_RUNTIME_STOPPED_BY_USER, value).apply()
 
     var collapsedSidebarSections: Set<String>
         get() = preferences.getStringSet(KEY_COLLAPSED_SIDEBAR_SECTIONS, emptySet()).orEmpty()
@@ -673,6 +674,7 @@ class SecureSettingsRepository(context: Context) :
         private const val PREFS_NAME = "opencode_android_secure_settings"
         private const val KEY_CONNECTIONS = "connections"
         private const val KEY_SELECTED_CONNECTION = "selected_connection"
+        private const val KEY_ADB_MANUAL_DISCONNECT = "adb_manually_disconnected_port"
         private const val KEY_ADB_CONNECTION_PORT = "adb_connection_port"
         private const val KEY_TTS_ENABLED = "tts_enabled"
         private const val KEY_TTS_PROVIDER = "tts_provider"
@@ -749,9 +751,9 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_GUEST_BROWSER_AGENT_CONTROL = "guest_browser_agent_control"
         private const val KEY_ANDROID_DEVICE_CONTROL = "android_device_control"
         private const val KEY_ANDROID_APK_INSTALL = "android_apk_install"
+        private const val KEY_ANDROID_AGENT_DISPLAY = "android_agent_display"
         private const val KEY_PROMPTED_MCP_OPT_IN_IDS = "prompted_mcp_opt_in_ids"
         private const val KEY_LOCAL_RUNTIME_IDLE_STOP_ENABLED = "local_runtime_idle_stop_enabled"
-        private const val KEY_LOCAL_RUNTIME_STOPPED_BY_USER = "local_runtime_stopped_by_user"
         private const val KEY_COLLAPSED_SIDEBAR_SECTIONS = "collapsed_sidebar_sections"
         private const val KEY_AUTO_ARCHIVE_STALE_ENABLED = "auto_archive_stale_enabled"
         private const val KEY_AUTO_ARCHIVE_STALE_DAYS = "auto_archive_stale_days"

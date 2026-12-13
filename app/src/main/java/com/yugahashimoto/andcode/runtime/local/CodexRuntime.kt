@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -120,6 +121,8 @@ class CodexRuntime(
 
     private val pendingApprovals = ConcurrentHashMap<String, PendingApproval>()
     private val pendingQuestions = ConcurrentHashMap<String, PendingQuestion>()
+
+    internal val elicitations = CodexElicitations { event -> events.tryEmit(event) }
 
     private val logins = CodexLoginTracker()
 
@@ -375,6 +378,15 @@ class CodexRuntime(
 
     suspend fun modelList(): JsonObject = call("model/list")
 
+    internal suspend fun listHooks(directory: String): CodexHooksListing? =
+        withContext(Dispatchers.IO) {
+            val client = ensureServer()
+            listCodexHooks(directory) { method, params ->
+                withTimeoutOrNull(HOOKS_LIST_TIMEOUT_MS) { client.call(method, params) }
+                    ?: error("Timed out listing Codex hooks")
+            }
+        }
+
     /** The configured MCP servers, from `codex mcp list --json`. */
     suspend fun mcpServers(): List<McpServer> =
         withContext(Dispatchers.IO) {
@@ -557,6 +569,18 @@ class CodexRuntime(
         }
     }
 
+    fun activeTurnId(sessionId: String): String? = sessionsWithTurnInFlight[sessionId]
+
+    suspend fun steer(
+        sessionId: String,
+        turnId: String,
+        prompt: String,
+        attachments: List<PromptAttachment>,
+    ) {
+        // Do not emit SessionIdle on failure. The original turn can still be working.
+        call("turn/steer", codexSteerParams(sessionId, turnId, prompt, attachments))
+    }
+
     /**
      * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
      * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
@@ -652,7 +676,7 @@ class CodexRuntime(
     /** Questions still waiting on the live app-server process, so a reopened chat can recover them. */
     fun pendingQuestions(): List<QuestionRequest> {
         if (server?.process?.isAlive != true) return emptyList()
-        return pendingQuestions.values.map { it.request }
+        return pendingQuestions.values.map { it.request } + elicitations.pending()
     }
 
     fun stopAll() {
@@ -722,7 +746,7 @@ class CodexRuntime(
 
             val stderrLog = File(runtimeDirectory, "logs/codex-stderr.log").also { it.parentFile?.mkdirs() }
             val process =
-                buildCodexProcess(runtime, listOf("app-server"))
+                buildCodexProcess(runtime, CodexSandboxLauncher.appServerArguments)
                     .redirectError(ProcessBuilder.Redirect.appendTo(stderrLog))
                     .start()
 
@@ -785,6 +809,7 @@ class CodexRuntime(
 
     /** Settles everything that was waiting on an app-server that is no longer running. */
     private fun settleServerGone(error: String) {
+        elicitations.clear()
         sessionsWithTurnInFlight.toMap().forEach { (sessionId, turnId) ->
             sessionsWithTurnInFlight -= sessionId
             itemParser.forgetTurn(turnId)
@@ -842,7 +867,13 @@ class CodexRuntime(
             // carries a turnId, but a terminal error can arrive without one (TurnErrorNotification's
             // schema does not require it) - fall back to the turnId this runtime captured from
             // turn/start's own response so that case cannot leak an assistantMessages entry either.
-            sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
+            val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string("turnId")
+            if (completedId == null) {
+                sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
+            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) && activeTurnId(sessionId) != null) {
+                // A delayed completion of the interrupted turn must not settle its replacement.
+                return
+            }
             refreshForegroundNeed()
         }
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
@@ -858,6 +889,12 @@ class CodexRuntime(
     ) {
         val body = params as? JsonObject
         val sessionId = body?.string("threadId")
+        if (method == CodexElicitations.METHOD) {
+            if (!elicitations.receive(id, body) { response -> client.respond(id, response) }) {
+                scope.launch { runCatching { client.respond(id, CodexElicitations.cancelled) } }
+            }
+            return
+        }
         val approvalKind =
             when (method) {
                 "item/commandExecution/requestApproval" -> ApprovalKind.COMMAND
@@ -875,7 +912,7 @@ class CodexRuntime(
             return
         }
         // Every unhandled server-initiated request reaches here: either a method with no UI wired up
-        // yet (MCP elicitation, tool calls, ChatGPT token refresh), or a supported request missing a
+        // yet (tool calls, ChatGPT token refresh), or a supported request missing a
         // field this app relies on (threadId, params, valid questions). Refusing loudly is safer than
         // silently hanging the server for a reply that will never come and leaving the turn stuck.
         val supported = approvalKind != null || method == REQUEST_USER_INPUT_METHOD
@@ -916,6 +953,7 @@ class CodexRuntime(
     private fun handleServerRequestResolved(body: JsonObject) {
         val threadId = body.string("threadId") ?: return
         val rpcId = body["requestId"] ?: return
+        elicitations.resolve(threadId, rpcId)
         val approvalKey = "codex-approval-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
         if (pendingApprovals.remove(approvalKey) != null) {
             events.tryEmit(OpenCodeEvent.PermissionReplied(threadId, approvalKey))
@@ -963,6 +1001,7 @@ class CodexRuntime(
         const val LOGIN_COMPLETED_METHOD = "account/login/completed"
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
         const val RATE_LIMITS_UPDATED_METHOD = "account/rateLimits/updated"
+        const val HOOKS_LIST_TIMEOUT_MS = 15_000L
         const val REQUEST_USER_INPUT_METHOD = "item/tool/requestUserInput"
         const val SERVER_REQUEST_RESOLVED_METHOD = "serverRequest/resolved"
         const val MCP_TIMEOUT_SECONDS = 30L
@@ -1097,6 +1136,18 @@ internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
         put("threadId", JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
+    }
+
+internal fun codexSteerParams(
+    sessionId: String,
+    turnId: String,
+    prompt: String,
+    attachments: List<PromptAttachment>,
+): JsonObject =
+    buildJsonObject {
+        put("threadId", JsonPrimitive(sessionId))
+        put("expectedTurnId", JsonPrimitive(turnId))
+        put("input", codexTurnInput(prompt, attachments))
     }
 
 /** The `turn/interrupt` params: Codex requires both the thread id and the id of the turn to stop. */

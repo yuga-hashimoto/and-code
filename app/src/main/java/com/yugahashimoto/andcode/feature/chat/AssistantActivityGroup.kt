@@ -55,11 +55,19 @@ sealed interface TimelineEntry {
     ) : TimelineEntry
 }
 
-/** Compose key for a detail-row part; the stream can repeat an OpenCode part id. */
-internal fun activityPartKey(
-    index: Int,
-    part: ChatPart,
-): String = "activity-part:$index:${part.id}"
+/**
+ * Compose keys for the detail rows, one per part. A key follows the part's id, not its position, so
+ * a row keeps its state when a part ahead of it appears (a blank reasoning part that starts
+ * streaming text) (#670). The stream can repeat a part id, so a repeat gets its occurrence count.
+ */
+internal fun activityPartKeys(parts: List<ChatPart>): List<String> {
+    val occurrences = mutableMapOf<String, Int>()
+    return parts.map { part ->
+        val occurrence = occurrences[part.id] ?: 0
+        occurrences[part.id] = occurrence + 1
+        if (occurrence == 0) "activity-part:${part.id}" else "activity-part:${part.id}:$occurrence"
+    }
+}
 
 /** Broad buckets used to summarise a run of tool calls in one line. */
 enum class ToolCategory { COMMAND, READ, EDIT, SUBAGENT, OTHER }

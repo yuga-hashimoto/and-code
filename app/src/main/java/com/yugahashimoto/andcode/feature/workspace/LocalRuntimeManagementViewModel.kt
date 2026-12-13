@@ -7,6 +7,7 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
+import com.yugahashimoto.andcode.runtime.local.cleanAdbOutput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,8 @@ data class LocalRuntimeManagementUiState(
     val error: String? = null,
     val adbState: AdbConnectionState = AdbConnectionState.Disconnected,
     val showAdbPairDialog: Boolean = false,
+    /** Why the last pair attempt failed, shown inside the pair dialog where the user is looking. */
+    val adbPairError: String? = null,
     val isAdbPairing: Boolean = false,
     val isAdbConnecting: Boolean = false,
 )
@@ -47,6 +50,7 @@ class LocalRuntimeManagementViewModel(
     private val adbPairAction: (suspend (Int, String) -> Result<Unit>)? = null,
     private val adbConnectAction: (suspend (Int) -> Result<Unit>)? = null,
     private val adbDisconnectAction: (suspend () -> Result<Unit>)? = null,
+    private val adbRefreshConnection: (suspend () -> Unit)? = null,
     private val adbStartDiscovery: (() -> Unit)? = null,
 ) : ViewModel() {
     init {
@@ -107,6 +111,9 @@ class LocalRuntimeManagementViewModel(
                 mutableState.update { it.copy(lastOperation = operation) }
             }
         }
+        // Start looking for wireless debugging as soon as this screen exists, so a device that is
+        // already paired can connect from the card without opening the pair dialog first (#606).
+        adbStartDiscovery?.invoke()
         adbState?.let { adb ->
             viewModelScope.launch {
                 adb.collect { state ->
@@ -117,6 +124,7 @@ class LocalRuntimeManagementViewModel(
     }
 
     fun refresh() {
+        adbRefreshConnection?.let { check -> viewModelScope.launch { check() } }
         mutableState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             runCatching { diagnosticsProvider() }
@@ -196,11 +204,11 @@ class LocalRuntimeManagementViewModel(
 
     fun showAdbPairDialog() {
         adbStartDiscovery?.invoke()
-        mutableState.update { it.copy(showAdbPairDialog = true) }
+        mutableState.update { it.copy(showAdbPairDialog = true, adbPairError = null) }
     }
 
     fun dismissAdbPairDialog() {
-        mutableState.update { it.copy(showAdbPairDialog = false) }
+        mutableState.update { it.copy(showAdbPairDialog = false, adbPairError = null) }
     }
 
     fun adbPair(
@@ -208,19 +216,30 @@ class LocalRuntimeManagementViewModel(
         pairingCode: String,
     ) {
         val action = adbPairAction ?: return
-        mutableState.update { it.copy(isAdbPairing = true) }
+        mutableState.update { it.copy(isAdbPairing = true, adbPairError = null) }
         viewModelScope.launch {
             action(pairingPort, pairingCode)
                 .onSuccess {
                     mutableState.update { it.copy(isAdbPairing = false, showAdbPairDialog = false) }
                 }.onFailure { error ->
                     mutableState.update {
-                        it.copy(
-                            isAdbPairing = false,
-                            error = error.message?.takeIf(String::isNotBlank) ?: getString(R.string.adb_pair_failed),
-                        )
+                        it.copy(isAdbPairing = false, adbPairError = adbPairErrorMessage(error.message))
                     }
                 }
+        }
+    }
+
+    /**
+     * adb reports an expired or closed pairing session only as a protocol fault, which happens when
+     * the Settings pairing dialog is closed (for example by switching back here), so say that plainly.
+     */
+    private fun adbPairErrorMessage(raw: String?): String {
+        // Drop adb's own chatter (the prompt echo and the daemon start-up lines) around the error.
+        val message = raw?.let(::cleanAdbOutput)?.takeIf(String::isNotBlank) ?: return getString(R.string.adb_pair_failed)
+        return if (message.contains("protocol fault", ignoreCase = true)) {
+            message + "\n\n" + getString(R.string.adb_pair_code_expired_hint)
+        } else {
+            message
         }
     }
 

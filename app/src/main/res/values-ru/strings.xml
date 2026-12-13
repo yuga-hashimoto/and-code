@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">Соединение со средой прервано. Переподключение…</string>
     <string name="chat_reconnect_stalled">Не удалось переподключиться к среде.</string>
     <string name="chat_reconnect_retry">Повторить</string>
+    <string name="chat_history_load_timeout">Загрузка истории чата заняла слишком много времени. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="chat_welcome_title">Над чем поработаем?</string>
     <string name="chat_welcome_subtitle">Спросите о коде, исправьте ошибку или начните что-то новое.</string>
     <string name="chat_suggest_explain">Объясни, как устроен этот проект</string>
@@ -46,6 +47,8 @@
     <string name="processing">Обработка…</string>
     <string name="model">Модель</string>
     <string name="agent">Агент</string>
+    <string name="mcp_boolean_yes">Да</string>
+    <string name="mcp_boolean_no">Нет</string>
     <string name="permission_required">Требуется одобрение</string>
     <string name="allow_once">Разрешить один раз</string>
     <string name="always_allow">Всегда разрешать</string>
@@ -144,7 +147,7 @@
     <string name="home_assistant">Домашний ассистент</string>
     <string name="set_default_assistant">Назначить цифровым ассистентом по умолчанию</string>
     <string name="voice">Голос</string>
-    <string name="mic_permission_required">Для голосовых функций требуется разрешение микрофона</string>
+    <string name="mic_permission_required">Для голосового ввода требуется разрешение на микрофон (RECORD_AUDIO)</string>
     <string name="voice_response">Озвучивать ответы</string>
     <string name="continuous_conversation">Непрерывный разговор</string>
     <string name="auto_start_mic">Начинать прослушивание снова после каждого ответа</string>
@@ -346,7 +349,6 @@
     <string name="rollback_failed_restored_detail">%1$s не удалось запустить, поэтому выполнено восстановление до %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s не удалось</string>
     <string name="runtime_status_label">Статус</string>
-    <string name="port_label">Порт</string>
     <string name="unavailable_value">Н/Д</string>
     <string name="memory_label">Память</string>
     <string name="uptime_label">Время работы</string>
@@ -354,9 +356,6 @@
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>
     <string name="opencode_update_title">Обновления OpenCode</string>
-    <string name="runtime_start_button">Запустить</string>
-    <string name="runtime_stop_button">Остановить</string>
-    <string name="runtime_restart_button">Перезапустить</string>
     <string name="agent_version_label">Версия</string>
     <string name="agent_status_ready">Готов</string>
     <string name="agent_status_sign_in_required">Требуется вход</string>
@@ -434,8 +433,6 @@
     <string name="connecting_at">Подключение · %1$s</string>
     <string name="setting_up_with_step">Настройка · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Установлено · OpenCode %1$s · Остановлено</string>
-    <string name="ready_running">OpenCode %1$s · Работает</string>
     <string name="generic_runtime_problem">Возникла проблема с локальной средой выполнения</string>
 
     <string name="select_a_runtime">Выберите среду выполнения</string>
@@ -468,7 +465,11 @@
     <string name="tts_error_code">Ошибка речи: %1$d</string>
     <string name="speech_error_audio">Ошибка аудио</string>
     <string name="speech_error_client">Ошибка клиента</string>
-    <string name="speech_error_permissions">Отсутствует разрешение</string>
+    <string name="speech_error_permissions">Отсутствует разрешение на микрофон (RECORD_AUDIO)</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCode предоставлено разрешение на микрофон, но служба распознавания голоса (%1$s) отказала в голосовом вводе. Разрешите доступ к микрофону для этой службы или выберите другую службу голосового ввода в настройках Android.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode — служба распознавания голоса по умолчанию в Android, поэтому голосовой ввод обрабатывал бы сам AndCode, у которого нет механизма распознавания речи. Выберите другую службу голосового ввода в настройках Android.</string>
+    <string name="speech_error_permission_permanently_denied">Разрешение на микрофон (RECORD_AUDIO) окончательно отклонено. Разрешите его в настройках Android для использования голосового ввода.</string>
+    <string name="speech_error_open_recognizer_settings">Открыть настройки микрофона</string>
     <string name="speech_error_network">Ошибка сети</string>
     <string name="speech_error_network_timeout">Тайм-аут сети</string>
     <string name="speech_error_no_match">Не удалось распознать речь</string>
@@ -485,7 +486,6 @@
     <string name="notification_runtime_updating">Обновление локального OpenCode</string>
     <string name="notification_runtime_stopped">Локальный OpenCode остановлен</string>
     <string name="notification_runtime_ready">Локальный OpenCode работает</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">У локального OpenCode проблема</string>
     <string name="notification_runtime_unsupported_device">Недоступно на этом устройстве</string>
     <string name="notification_channel_local_runtime_description">Статус OpenCode, работающего на этом устройстве Android</string>
@@ -513,6 +513,7 @@
     <string name="cd_search_projects">Поиск проектов</string>
     <string name="drawer_project_search_hint">Поиск проектов</string>
     <string name="drawer_search_more">Показаны первые %1$d чатов. Продолжайте вводить текст, чтобы сузить поиск.</string>
+    <string name="drawer_show_older_chats">Показать более старые чаты (%1$d)</string>
     <string name="drawer_pin_session">Закрепить</string>
     <string name="drawer_unpin_session">Открепить</string>
     <string name="drawer_chat_deleted">Чат удалён</string>
@@ -706,6 +707,9 @@
     <string name="tool_call_overview">Обзор</string>
     <string name="tool_call_detailed">Подробно</string>
     <string name="auto_expand_reasoning_row">Автораскрытие рассуждений</string>
+    <string name="send_behavior_auto">Авто (уточнять, если доступно)</string>
+    <string name="send_behavior_steer">Уточнить</string>
+    <string name="steer_unconfirmed">Доставка не подтверждена · %1$s</string>
     <string name="send_behavior_row">Поведение отправки</string>
     <string name="send_behavior_interrupt">Прервать</string>
     <string name="send_behavior_queue">В очередь</string>
@@ -1177,6 +1181,7 @@
     <string name="codex_error_process_exited">Codex остановился, не завершив ход (%1$s)</string>
     <string name="codex_error_stopped">Codex был остановлен до завершения хода</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Войдите в аккаунт ChatGPT или используйте ключ API OpenAI. Загрузка около 140 МБ.</string>
     <string name="install_step_downloading_codex">Загрузка Codex</string>
     <string name="codex_install_button">Установить Codex</string>
@@ -1315,6 +1320,7 @@
     <string name="adb_discovery_failed">Не удалось начать обнаружение</string>
     <string name="adb_discovery_start_failed">Не удалось начать обнаружение (код %1$d)</string>
     <string name="adb_pair_failed">Не удалось выполнить сопряжение</string>
+    <string name="adb_pair_code_expired_hint">Вероятно, срок действия кода сопряжения истёк: Android отключает его, как только закрывается окно сопряжения в настройках. Используйте разделённый экран или всплывающее окно, чтобы окно настроек оставалось открытым, и введите новый код.</string>
     <string name="adb_connect_failed">Не удалось подключиться</string>
     <string name="diagnostics_tool_available">Доступно</string>
     <string name="diagnostics_tool_exit_code">Код выхода %1$d</string>
@@ -1567,6 +1573,14 @@
     <string name="mcp_opt_in_android_description">AndCode включает опциональный MCP-сервер and-code-android, позволяющий агентам получать данные устройства, работать с буфером обмена, запускать приложения, а при выдаче системных разрешений — управлять интерфейсом, уведомлениями и беспроводным ADB. По умолчанию отключено и меняется в настройках в любой момент.</string>
     <string name="android_apk_install_title">Разрешить установку APK</string>
     <string name="android_apk_install_subtitle">Позволяет агентам устанавливать APK на это устройство через беспроводную отладку. Android не запрашивает подтверждение для таких установок, поэтому включайте только при необходимости. По умолчанию выключено.</string>
+    <string name="android_agent_display_title">Запускать приложения агента в фоне</string>
+    <string name="android_agent_display_subtitle">Приложения, которые открывает агент, работают на невидимом дисплее, поэтому вы можете спокойно пользоваться своим экраном. Требуются беспроводная отладка и Android 11 или новее. По умолчанию выключено.</string>
+    <string name="android_agent_display_needs_control">Сначала включите управление устройством Android.</string>
+    <string name="android_agent_display_needs_android_11">Требуется Android 11 или новее.</string>
+    <string name="android_agent_display_needs_adb">Сначала подключите беспроводную отладку.</string>
+    <string name="android_agent_display_status_running">Работает (дисплей %1$d)</string>
+    <string name="android_agent_display_status_starting">Запуск…</string>
+    <string name="android_agent_display_status_lost">Не работает: %1$s</string>
     <string name="interrupted_run_title">Выполнение прервано</string>
     <string name="interrupted_run_body">Android закрыл AndCode во время выполнения, поэтому оно остановилось. Разговор сохранён: отправьте «продолжай» в этом чате, чтобы продолжить с последней сохранённой точки.</string>
     <string name="interrupted_run_reason_low_memory">Причина: на устройстве не хватало памяти.</string>
@@ -1625,4 +1639,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Поделиться диагностикой</string>
     <string name="diagnostics_share_subject">Диагностика AndCode</string>
+
+    <string name="codex_hooks_title">Хуки Codex</string>
+    <string name="codex_hooks_review_hint">Запустите %1$s в терминале проекта и используйте %2$s, чтобы проверить хуки или изменить статус доверия.</string>
+    <string name="codex_hooks_unavailable">Эта среда Codex не поддерживает просмотр списка хуков.</string>
+    <string name="codex_hooks_load_failed">Не удалось загрузить хуки Codex. Попробуйте обновить список.</string>
+    <string name="codex_hooks_empty">В этом проекте нет хуков.</string>
+    <string name="codex_hooks_source">Источник (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Тайм-аут: %1$d с</string>
+    <string name="codex_hooks_async">Асинхронный</string>
+    <string name="codex_hooks_trust">Доверие: %1$s</string>
+    <string name="codex_hooks_trusted">Доверенный</string>
+    <string name="codex_hooks_untrusted">Недоверенный</string>
+    <string name="codex_hooks_modified">Изменённый</string>
+    <string name="codex_hooks_managed">Управляемый</string>
 </resources>

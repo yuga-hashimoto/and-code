@@ -78,6 +78,21 @@ val prepareOpenCodeRuntimeNativeLibs =
         )
     }
 
+// The agent display helper (:agentdisplay) is built from source with the app and embedded as
+// assets/agent-display/helper.apk. AndCode pushes it to the device when the user turns on background
+// agent apps; nothing is downloaded at build or run time. The unsigned release APK is the input:
+// app_process does not check signatures.
+val generatedAgentDisplayAssets = layout.buildDirectory.dir("generated/agent-display-assets")
+val embedAgentDisplayHelper =
+    tasks.register<Sync>("embedAgentDisplayHelper") {
+        dependsOn(":agentdisplay:assembleRelease")
+        from(project(":agentdisplay").layout.buildDirectory.dir("outputs/apk/release")) {
+            include("*.apk")
+            rename { "helper.apk" }
+        }
+        into(generatedAgentDisplayAssets.map { it.dir("agent-display") })
+    }
+
 val releaseStoreFile =
     (
         System.getenv("AND_CODE_STORE_FILE")
@@ -121,7 +136,7 @@ val hasReleaseSigning =
 
 android {
     namespace = "com.yugahashimoto.andcode"
-    compileSdk = 35
+    compileSdk = 36
 
     // F-Droid's scanner rejects the encrypted "Dependency metadata" signing block AGP adds.
     dependenciesInfo {
@@ -133,9 +148,10 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 79
-        versionName = "1.2.48"
+        versionCode = 82
+        versionName = "1.2.51"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
+        buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
         // only exists for these two ABIs. Without the filter JNA and Vosk drag in libraries for
@@ -162,6 +178,14 @@ android {
         // "githubImplementation" dependencies below.
         create("fdroid") {
             dimension = "distribution"
+        }
+        // Google Play Store compliant build: targets API 36 (Android 16) and strips restricted
+        // permissions/services (MANAGE_EXTERNAL_STORAGE, AccessibilityService, NotificationListener)
+        // via app/src/play/AndroidManifest.xml and BuildConfig.IS_PLAY_DISTRIBUTION.
+        create("play") {
+            dimension = "distribution"
+            targetSdk = 36
+            buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "true")
         }
     }
 
@@ -233,6 +257,11 @@ android {
         // they need are built). AndCodeApplication initializes them itself instead. Without this,
         // lintVitalRelease fails the check and no release APK can be produced.
         disable += "EnsureInitializerMetadata"
+        // AGP 8.5.2's ForegroundServiceType detector inspects the flavor overlay manifest
+        // (app/src/play/AndroidManifest.xml) without seeing <service> declarations from
+        // src/main/AndroidManifest.xml, producing false positives on all four foreground services
+        // even though the merged play manifest retains their android:foregroundServiceType values.
+        disable += "ForegroundServiceType"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -251,6 +280,7 @@ android {
     }
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
+        getByName("main").assets.srcDir(generatedAgentDisplayAssets)
     }
     packaging {
         resources {
@@ -267,6 +297,7 @@ android {
 
 tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
+    dependsOn(embedAgentDisplayHelper)
 }
 
 // AGP's ART profile compiler (profgen) produces non-deterministic assets/dexopt/baseline.prof
@@ -290,6 +321,9 @@ dependencies {
     "githubImplementation"(platform("com.google.firebase:firebase-bom:33.6.0"))
     "githubImplementation"("com.google.firebase:firebase-analytics")
     "githubImplementation"("com.google.firebase:firebase-crashlytics")
+    "playImplementation"(platform("com.google.firebase:firebase-bom:33.6.0"))
+    "playImplementation"("com.google.firebase:firebase-analytics")
+    "playImplementation"("com.google.firebase:firebase-crashlytics")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")

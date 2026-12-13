@@ -16,6 +16,8 @@ data class RuntimeCapabilities(
      * [com.yugahashimoto.andcode.runtime.local.AntigravityRuntime.send] for the failure this avoids.
      */
     val forcesQueue: Boolean = false,
+    /** Accepts additional input without cancelling the current run. */
+    val supportsSteering: Boolean = false,
     /**
      * True when interrupting a running turn means aborting it before the new prompt is sent, because
      * the runtime silently drops a prompt that arrives while a turn is still in flight.

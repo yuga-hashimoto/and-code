@@ -34,6 +34,7 @@
     <string name="chat_reconnecting">রানটাইমের সাথে কানেকশন বিচ্ছিন্ন হয়ে গেছে। পুনরায় সংযোগ করা হচ্ছে…</string>
     <string name="chat_reconnect_stalled">রানটাইমের সাথে আবার সংযোগ করা যায়নি।</string>
     <string name="chat_reconnect_retry">আবার চেষ্টা করুন</string>
+    <string name="chat_history_load_timeout">চ্যাটের ইতিহাস লোড হতে অনেক সময় লেগেছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
     <string name="chat_welcome_title">আমরা কী নিয়ে কাজ করব?</string>
     <string name="chat_welcome_subtitle">কোড সম্পর্কে জিজ্ঞাসা করুন, কোনো বাগ ফিক্স করুন, বা নতুন কিছু শুরু করুন।</string>
     <string name="chat_suggest_explain">এই প্রজেক্টটি কীভাবে সাজানো হয়েছে তা ব্যাখ্যা করুন</string>
@@ -43,6 +44,8 @@
     <string name="processing">প্রসেসিং…</string>
     <string name="model">মডেল</string>
     <string name="agent">এজেন্ট</string>
+    <string name="mcp_boolean_yes">হ্যাঁ</string>
+    <string name="mcp_boolean_no">না</string>
     <string name="permission_required">অনুমোদনের প্রয়োজন</string>
     <string name="allow_once">একবার অ্যালাউ করুন</string>
     <string name="always_allow">সবসময় অ্যালাউ করুন</string>
@@ -102,7 +105,7 @@
     <string name="home_assistant">হোম অ্যাসিস্ট্যান্ট</string>
     <string name="set_default_assistant">ডিফল্ট ডিজিটাল অ্যাসিস্ট্যান্ট হিসেবে সেট করুন</string>
     <string name="voice">ভয়েস</string>
-    <string name="mic_permission_required">ভয়েস ফিচারের জন্য মাইক্রোফোনের অনুমতি প্রয়োজন</string>
+    <string name="mic_permission_required">ভয়েস ইনপুটের জন্য মাইক্রোফোন অনুমতি (RECORD_AUDIO) প্রয়োজন</string>
     <string name="voice_response">উত্তরগুলো জোরে পড়ুন</string>
     <string name="continuous_conversation">একটানা কথোপকথন</string>
     <string name="auto_start_mic">প্রতিটি উত্তরের পর আবার শোনা শুরু করুন</string>
@@ -269,7 +272,6 @@
     <string name="rollback_failed_restored_detail">%1$s চালু হতে পারেনি, তাই %2$s পুনরুদ্ধার করা হয়েছে। %3$s</string>
     <string name="operation_failed_generic">%1$s ব্যর্থ হয়েছে</string>
     <string name="runtime_status_label">অবস্থা</string>
-    <string name="port_label">পোর্ট</string>
     <string name="unavailable_value">প্রযোজ্য নয়</string>
     <string name="memory_label">মেমরি</string>
     <string name="uptime_label">আপটাইম</string>
@@ -277,9 +279,6 @@
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
     <string name="opencode_update_title">OpenCode আপডেট</string>
-    <string name="runtime_start_button">চালু</string>
-    <string name="runtime_stop_button">থামান</string>
-    <string name="runtime_restart_button">পুনরায় চালু</string>
     <string name="agent_version_label">সংস্করণ</string>
     <string name="agent_status_ready">প্রস্তুত</string>
     <string name="agent_status_sign_in_required">সাইন-ইন প্রয়োজন</string>
@@ -356,8 +355,6 @@
     <string name="connecting_at">সংযুক্ত হচ্ছে · %1$s</string>
     <string name="setting_up_with_step">সেট আপ হচ্ছে · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">ইনস্টল করা · OpenCode %1$s · থেমে আছে</string>
-    <string name="ready_running">OpenCode %1$s · চলছে</string>
     <string name="generic_runtime_problem">লোকাল রানটাইমে একটি সমস্যা হয়েছে</string>
     <string name="select_a_runtime">একটি রানটাইম বেছে নিন</string>
     <string name="connected_label">সংযুক্ত</string>
@@ -387,7 +384,11 @@
     <string name="tts_error_code">ভয়েস ত্রুটি: %1$d</string>
     <string name="speech_error_audio">অডিও ত্রুটি</string>
     <string name="speech_error_client">ক্লায়েন্ট ত্রুটি</string>
-    <string name="speech_error_permissions">অনুমতি নেই</string>
+    <string name="speech_error_permissions">মাইক্রোফোন অনুমতি (RECORD_AUDIO) নেই</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCode-কে মাইক্রোফোন অনুমতি দেওয়া হয়েছে, কিন্তু ভয়েস রিকগনিশন পরিষেবা (%1$s) ভয়েস ইনপুট প্রত্যাখ্যান করেছে। ওই পরিষেবার জন্য মাইক্রোফোন অ্যাক্সেস অনুমোদন করুন, অথবা Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode হল Android-এর ডিফল্ট ভয়েস রিকগনিশন পরিষেবা, তাই ভয়েস ইনপুট AndCode নিজেই পরিচালনা করবে, যার কোনো স্পিচ রিকগনিশন ইঞ্জিন নেই। Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
+    <string name="speech_error_permission_permanently_denied">মাইক্রোফোন অনুমতি (RECORD_AUDIO) স্থায়ীভাবে অস্বীকার করা হয়েছে। ভয়েস ইনপুট ব্যবহার করতে Android সেটিংসে এটি অনুমোদন করুন।</string>
+    <string name="speech_error_open_recognizer_settings">মাইক্রোফোন সেটিংস খুলুন</string>
     <string name="speech_error_network">নেটওয়ার্ক ত্রুটি</string>
     <string name="speech_error_network_timeout">নেটওয়ার্ক টাইমআউট</string>
     <string name="speech_error_no_match">কথা বোঝা যায়নি</string>
@@ -403,7 +404,6 @@
     <string name="notification_runtime_updating">লোকাল রানটাইম আপডেট হচ্ছে</string>
     <string name="notification_runtime_stopped">লোকাল রানটাইম থেমে আছে</string>
     <string name="notification_runtime_ready">লোকাল রানটাইম চলছে</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">লোকাল রানটাইমে সমস্যা আছে</string>
     <string name="notification_runtime_unsupported_device">এই ডিভাইসে পাওয়া যায় না</string>
     <string name="notification_channel_local_runtime_description">এই Android ডিভাইসে লোকাল রানটাইমের অবস্থা</string>
@@ -429,6 +429,7 @@
     <string name="cd_search_projects">প্রজেক্ট খুঁজুন</string>
     <string name="drawer_project_search_hint">প্রজেক্ট খুঁজুন</string>
     <string name="drawer_search_more">প্রথম %1$dটি চ্যাট দেখানো হচ্ছে। আরও লিখলে তালিকা ছোট হবে।</string>
+    <string name="drawer_show_older_chats">পুরোনো চ্যাট দেখান (%1$d)</string>
     <string name="drawer_pin_session">পিন করুন</string>
     <string name="drawer_unpin_session">পিন সরান</string>
     <string name="drawer_chat_deleted">চ্যাট ডিলিট হয়েছে</string>
@@ -625,6 +626,9 @@
     <string name="tool_call_overview">সংক্ষিপ্ত</string>
     <string name="tool_call_detailed">বিস্তারিত</string>
     <string name="auto_expand_reasoning_row">রিজনিং স্বয়ংক্রিয়ভাবে খুলুন</string>
+    <string name="send_behavior_auto">স্বয়ংক্রিয় (সমর্থিত হলে নির্দেশ দিন)</string>
+    <string name="send_behavior_steer">নির্দেশ দিন</string>
+    <string name="steer_unconfirmed">পৌঁছানো নিশ্চিত হয়নি · %1$s</string>
     <string name="send_behavior_row">পাঠানোর আচরণ</string>
     <string name="send_behavior_interrupt">বাধা দিন</string>
     <string name="send_behavior_queue">সারিতে রাখুন</string>
@@ -1034,6 +1038,7 @@
     <string name="adb_discovery_failed">ডিসকভারি শুরু করা যায়নি</string>
     <string name="adb_discovery_start_failed">ডিসকভারি শুরু করা যায়নি (কোড %1$d)</string>
     <string name="adb_pair_failed">পেয়ারিং ব্যর্থ</string>
+    <string name="adb_pair_code_expired_hint">পেয়ারিং কোডটির মেয়াদ সম্ভবত শেষ হয়ে গেছে: সেটিংসের পেয়ারিং ডায়ালগ বন্ধ হলেই Android এটি বন্ধ করে দেয়। স্প্লিট স্ক্রিন বা পপ-আপ উইন্ডো ব্যবহার করুন যাতে সেটিংস ডায়ালগ খোলা থাকে, তারপর নতুন কোডটি লিখুন।</string>
     <string name="adb_connect_failed">সংযোগ ব্যর্থ</string>
     <string name="diagnostics_tool_available">উপলব্ধ</string>
     <string name="diagnostics_tool_exit_code">এক্সিট কোড %1$d</string>
@@ -1076,6 +1081,7 @@
     <string name="codex_error_process_exited">Codex টার্ন শেষ করার আগেই থেমে গেছে (%1$s)</string>
     <string name="codex_error_stopped">Codex টার্ন শেষ করার আগেই থামানো হয়েছে</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">আপনার ChatGPT অ্যাকাউন্ট বা একটি OpenAI API কী দিয়ে সাইন ইন করুন। প্রায় ১৪০ MB ডাউনলোড হয়।</string>
     <string name="install_step_downloading_codex">Codex ডাউনলোড হচ্ছে</string>
     <string name="codex_install_button">Codex ইনস্টল করুন</string>
@@ -1395,6 +1401,14 @@
     <string name="mcp_opt_in_android_description">AndCode-এ ঐচ্ছিক and-code-android MCP সার্ভার থাকে, যাতে কোডিং এজেন্টরা ডিভাইসের তথ্য ও ক্লিপবোর্ড দেখতে, অ্যাপ চালু করতে এবং (OS অনুমতিও দিলে) UI, নোটিফিকেশন বা ওয়্যারলেস ADB অটোমেট করতে পারে। এটি ডিফল্টে বন্ধ এবং সেটিংসে যেকোনো সময় বদলানো যায়।</string>
     <string name="android_apk_install_title">APK ইনস্টল করার অনুমতি দিন</string>
     <string name="android_apk_install_subtitle">ওয়্যারলেস ডিবাগিংয়ের মাধ্যমে এজেন্টদের এই ডিভাইসে APK ইনস্টল করতে দেয়। এই ইনস্টলগুলোতে Android কোনো নিশ্চিতকরণ দেখায় না, তাই যতক্ষণ দরকার ততক্ষণই এটি চালু রাখুন। ডিফল্টে বন্ধ।</string>
+    <string name="android_agent_display_title">এজেন্টের অ্যাপ ব্যাকগ্রাউন্ডে চালান</string>
+    <string name="android_agent_display_subtitle">এজেন্ট যে অ্যাপগুলো খোলে সেগুলো একটি অদৃশ্য ডিসপ্লেতে চলে, তাই আপনি নিজের স্ক্রিন ব্যবহার চালিয়ে যেতে পারবেন। ওয়্যারলেস ডিবাগিং এবং Android 11 বা তার পরের সংস্করণ লাগবে। ডিফল্টভাবে বন্ধ।</string>
+    <string name="android_agent_display_needs_control">আগে Android ডিভাইস নিয়ন্ত্রণ চালু করুন।</string>
+    <string name="android_agent_display_needs_android_11">Android 11 বা তার পরের সংস্করণ লাগবে।</string>
+    <string name="android_agent_display_needs_adb">আগে ওয়্যারলেস ডিবাগিং সংযুক্ত করুন।</string>
+    <string name="android_agent_display_status_running">চলছে (ডিসপ্লে %1$d)</string>
+    <string name="android_agent_display_status_starting">শুরু হচ্ছে…</string>
+    <string name="android_agent_display_status_lost">চলছে না: %1$s</string>
     <string name="interrupted_run_title">একটি রান থামানো হয়েছে</string>
     <string name="interrupted_run_body">রান চলার সময় Android AndCode বন্ধ করেছে, তাই রানটি থেমে গেছে। আপনার কথোপকথন সেভ আছে: শেষ সেভ হওয়া জায়গা থেকে শুরু করতে সেই চ্যাটে \"continue\" পাঠান।</string>
     <string name="interrupted_run_reason_low_memory">কারণ: ডিভাইসে মেমরি কম ছিল।</string>
@@ -1517,4 +1531,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">ডায়াগনস্টিকস শেয়ার করুন</string>
     <string name="diagnostics_share_subject">AndCode ডায়াগনস্টিকস</string>
+
+    <string name="codex_hooks_title">Codex হুক</string>
+    <string name="codex_hooks_review_hint">এই প্রকল্পের টার্মিনালে %1$s চালান এবং হুক পর্যালোচনা বা আস্থার অবস্থা বদলাতে %2$s ব্যবহার করুন।</string>
+    <string name="codex_hooks_unavailable">এই Codex রানটাইমে হুকের তালিকা দেখানো যায় না।</string>
+    <string name="codex_hooks_load_failed">Codex হুক লোড করা যায়নি। আবার রিফ্রেশ করুন।</string>
+    <string name="codex_hooks_empty">এই প্রকল্পে কোনো হুক নেই।</string>
+    <string name="codex_hooks_source">উৎস (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">সময়সীমা: %1$d সেকেন্ড</string>
+    <string name="codex_hooks_async">অ্যাসিঙ্ক্রোনাস</string>
+    <string name="codex_hooks_trust">আস্থার অবস্থা: %1$s</string>
+    <string name="codex_hooks_trusted">বিশ্বস্ত</string>
+    <string name="codex_hooks_untrusted">অবিশ্বস্ত</string>
+    <string name="codex_hooks_modified">পরিবর্তিত</string>
+    <string name="codex_hooks_managed">পরিচালিত</string>
 </resources>

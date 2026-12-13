@@ -178,9 +178,17 @@ class AssistantActivityGroupTest {
         val parts = listOf(tool("call-1", "bash"), tool("call-1", "bash", status = ToolStatus.ERROR))
 
         assertEquals(
-            listOf("activity-part:0:call-1", "activity-part:1:call-1"),
-            parts.mapIndexed(::activityPartKey),
+            listOf("activity-part:call-1", "activity-part:call-1:1"),
+            activityPartKeys(parts),
         )
+    }
+
+    @Test
+    fun `activity part keys do not shift when an earlier part appears`() {
+        val before = listOf(tool("t1", "bash"), ChatPart.Reasoning("r2", "thinking"))
+        val after = listOf(ChatPart.Reasoning("r0", "now streaming"), tool("t1", "bash"), ChatPart.Reasoning("r2", "thinking more"))
+
+        assertEquals(activityPartKeys(before), activityPartKeys(after).drop(1))
     }
 
     @Test
@@ -336,7 +344,7 @@ class AssistantActivityGroupTest {
                 tool("toolu_duplicate", "read"),
             )
 
-        val keys = parts.mapIndexed(::activityPartKey)
+        val keys = activityPartKeys(parts)
 
         assertEquals(parts.size, keys.toSet().size)
     }

@@ -59,14 +59,11 @@ internal fun shouldAutoStartLocalRuntime(
  * landing inside it would fail the `Stopped` check above and leave the runtime down until the next
  * return instead of this one.
  *
- * [userStoppedRuntime] is the escape hatch for a deliberate stop: the runtime notification's Stop
- * action and
- * [com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel.stopLocalRuntime] both mean "leave
- * it down", and returning to the app a moment later must not second-guess that - unlike the idle
- * auto-stop, which is exactly what this restore exists to undo.
+ * There is deliberately no "user stopped it, leave it down" escape hatch: no surface offers a
+ * manual stop any more (the idle auto-stop is the only way the runtime goes down on its own), so
+ * a stopped runtime on a foreground return is always one the user is coming back to use.
  */
 internal fun shouldRestoreOnForegroundReturn(
     status: LocalRuntimeStatus,
     idleStopInProgress: Boolean,
-    userStoppedRuntime: Boolean,
-): Boolean = !userStoppedRuntime && (status is LocalRuntimeStatus.Stopped || idleStopInProgress)
+): Boolean = status is LocalRuntimeStatus.Stopped || idleStopInProgress

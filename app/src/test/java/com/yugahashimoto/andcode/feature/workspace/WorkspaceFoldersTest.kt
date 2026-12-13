@@ -42,6 +42,31 @@ class WorkspaceFoldersTest {
     }
 
     @Test
+    fun `registered folder inherits the project id the runtime reports for the same path`() {
+        val visible =
+            WorkspaceFolders.visibleWorkspaces(
+                runtimeWorkspaces =
+                    listOf(
+                        WorkspaceRef(
+                            id = APP,
+                            name = "runtime name",
+                            path = APP,
+                            projectId = "app-project",
+                        ),
+                    ),
+                registered =
+                    listOf(
+                        WorkspaceRef(id = APP, name = "my app", path = APP),
+                    ),
+                hidden = emptySet(),
+            )
+
+        assertEquals(1, visible.size)
+        assertEquals("my app", visible.single().name)
+        assertEquals("app-project", visible.single().projectId)
+    }
+
+    @Test
     fun `nested workspace resolves to its own folder rather than a same-named one at the top`() {
         val root = temporaryFolder.newFolder("workspace")
         val nested = File(root, "team/app").apply { mkdirs() }
@@ -136,5 +161,21 @@ class WorkspaceFoldersTest {
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/workspace"))
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/workspaces/app"))
         assertFalse(WorkspaceFolders.isInsideWorkspaceRoot("/root/app"))
+    }
+
+    @Test
+    fun `visibleWorkspaces keeps a runtime's dot-config project, since only local runtimes drop sandbox state`() {
+        val visible =
+            WorkspaceFolders.visibleWorkspaces(
+                runtimeWorkspaces = listOf(ref("/root/.config/dotfiles"), ref("/workspace/app")),
+                registered = emptyList(),
+                hidden = emptySet(),
+            )
+
+        assertEquals(listOf("/root/.config/dotfiles", "/workspace/app"), visible.map { it.path })
+    }
+
+    private companion object {
+        const val APP = "/workspace/app"
     }
 }

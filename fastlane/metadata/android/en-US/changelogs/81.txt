@@ -1,0 +1,5 @@
+- The drawer can show chats older than the latest 25, and chats are grouped by project.
+- Pick several files at once; picked and pasted images are copied into the workspace, and a new chat goes back to your saved model.
+- Codex can ask interactive questions in default mode.
+- Wireless debugging pairing shows its errors and connects right after pairing.
+- Fixes for chat history loading, project actions and the Android control helper.

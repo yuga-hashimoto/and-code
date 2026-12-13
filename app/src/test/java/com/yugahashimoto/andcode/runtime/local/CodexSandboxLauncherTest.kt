@@ -31,12 +31,15 @@ class CodexSandboxLauncherTest {
     fun `turn command keeps the codex binary and its sandbox override`() {
         val rootfs = Files.createTempDirectory("codex-turn-command").toFile()
         try {
-            val command = CodexSandboxLauncher.command(mockRuntime(rootfs), "/tmp/ws", listOf("app-server"))
+            val command = CodexSandboxLauncher.command(mockRuntime(rootfs), "/tmp/ws", CodexSandboxLauncher.appServerArguments)
 
             assertEquals("/workspace", workingDirectoryArg(command))
             assertTrue(command.contains(CodexSandboxLauncher.CODEX_BINARY))
             assertTrue(command.contains("sandbox_mode=\"danger-full-access\""))
-            assertEquals("app-server", command.last())
+            assertEquals(
+                listOf("-c", "features.default_mode_request_user_input=true", "app-server"),
+                command.takeLast(3),
+            )
         } finally {
             rootfs.deleteRecursively()
         }

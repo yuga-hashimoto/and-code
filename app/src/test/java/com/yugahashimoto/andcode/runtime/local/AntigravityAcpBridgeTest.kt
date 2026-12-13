@@ -121,8 +121,47 @@ class AntigravityAcpBridgeTest {
             }
         }
 
+    @Test
+    fun `FULL_ACCESS falls back to accept-edits when agy refuses auto mode`() =
+        runBlocking {
+            val server =
+                startFakeServer("acp-noauto", rejectAutoMode = true) { reader, out, received ->
+                    out.println(permissionRequestFrame("p-noauto", "acp-noauto", "ls"))
+                    received += json.parseToJsonElement(reader.readLine()).jsonObject
+                }
+            val events = Collections.synchronizedList(mutableListOf<OpenCodeEvent>())
+            val bridge = AntigravityAcpBridge({ server.transport }, { events += it })
+            try {
+                bridge.sendTurn(
+                    appSessionId = "app-noauto",
+                    workingDirectory = "/workspace",
+                    existingConversationId = null,
+                    promptText = "run ls",
+                    attachments = emptyList(),
+                    model = null,
+                    variant = null,
+                    permissionMode = AntigravityPermissionMode.FULL_ACCESS,
+                )
+                val modes =
+                    server.received
+                        .filter { it["method"]?.jsonPrimitive?.content == "session/set_config_option" }
+                        .map { it["params"]!!.jsonObject["value"]!!.jsonPrimitive.content }
+                assertEquals(listOf("auto", "accept-edits"), modes)
+                assertTrue(events.none { it is OpenCodeEvent.PermissionAsked })
+                val permReply = server.received.first { it["id"]?.jsonPrimitive?.content == "p-noauto" }
+                assertEquals(
+                    "allow",
+                    permReply["result"]!!.jsonObject["outcome"]!!.jsonObject["optionId"]!!.jsonPrimitive.content,
+                )
+            } finally {
+                bridge.close()
+                server.thread.join(2_000)
+            }
+        }
+
     private fun startFakeServer(
         acpSessionId: String,
+        rejectAutoMode: Boolean = false,
         onPrompt: (BufferedReader, PrintWriter, CopyOnWriteArrayList<JsonObject>) -> Unit,
     ): FakeServer {
         val clientToServerIn = PipedInputStream()
@@ -146,7 +185,14 @@ class AntigravityAcpBridgeTest {
                             "session/new" ->
                                 serverOut.println("""{"jsonrpc":"2.0","id":$id,"result":{"sessionId":"$acpSessionId"}}""")
                             "session/set_config_option" ->
-                                serverOut.println("""{"jsonrpc":"2.0","id":$id,"result":{}}""")
+                                if (rejectAutoMode && frame["params"]?.jsonObject?.get("value")?.jsonPrimitive?.content == "auto") {
+                                    serverOut.println(
+                                        """{"jsonrpc":"2.0","id":$id,"error":{"code":-32602,""" +
+                                            """"message":"Auto mode is not available"}}""",
+                                    )
+                                } else {
+                                    serverOut.println("""{"jsonrpc":"2.0","id":$id,"result":{}}""")
+                                }
                             "session/prompt" -> {
                                 onPrompt(reader, serverOut, received)
                                 serverOut.println("""{"jsonrpc":"2.0","id":$id,"result":{"stopReason":"end_turn"}}""")

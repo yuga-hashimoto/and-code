@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">ランタイムとの接続が切れました。再接続しています…</string>
     <string name="chat_reconnect_stalled">ランタイムに再接続できませんでした。</string>
     <string name="chat_reconnect_retry">再試行</string>
+    <string name="chat_history_load_timeout">チャット履歴の読み込みに時間がかかりすぎました。接続を確認して、もう一度お試しください。</string>
     <string name="chat_welcome_title">何に取り組みますか？</string>
     <string name="chat_welcome_subtitle">コードについて質問したり、バグを直したり、新しいことを始めたりできます。</string>
     <string name="chat_suggest_explain">このプロジェクトの構成を説明して</string>
@@ -46,6 +47,8 @@
     <string name="processing">処理中…</string>
     <string name="model">モデル</string>
     <string name="agent">エージェント</string>
+    <string name="mcp_boolean_yes">はい</string>
+    <string name="mcp_boolean_no">いいえ</string>
     <string name="permission_required">操作の承認が必要です</string>
     <string name="allow_once">今回だけ許可</string>
     <string name="always_allow">常に許可</string>
@@ -126,7 +129,7 @@
     <string name="home_assistant">ホームアシスト</string>
     <string name="set_default_assistant">既定のデジタルアシスタントに設定</string>
     <string name="voice">音声</string>
-    <string name="mic_permission_required">音声機能にはマイクの権限が必要です</string>
+    <string name="mic_permission_required">音声入力にはマイクの権限（RECORD_AUDIO）が必要です</string>
     <string name="voice_response">応答を音声で読み上げる</string>
     <string name="continuous_conversation">連続会話</string>
     <string name="auto_start_mic">回答後に自動で聞き取りを再開する</string>
@@ -322,7 +325,6 @@
     <string name="rollback_failed_restored_detail">%1$sを起動できなかったため%2$sへ復旧しました。%3$s</string>
     <string name="operation_failed_generic">%1$sに失敗しました</string>
     <string name="runtime_status_label">状態</string>
-    <string name="port_label">ポート</string>
     <string name="unavailable_value">取得不可</string>
     <string name="memory_label">メモリ</string>
     <string name="uptime_label">稼働時間</string>
@@ -330,9 +332,6 @@
     <string name="runtime_usage_label">ランタイム使用量</string>
     <string name="device_free_space_label">端末の空き容量</string>
     <string name="opencode_update_title">OpenCodeの更新</string>
-    <string name="runtime_start_button">起動</string>
-    <string name="runtime_stop_button">停止</string>
-    <string name="runtime_restart_button">再起動</string>
     <string name="agent_version_label">バージョン</string>
     <string name="agent_status_ready">使用可能</string>
     <string name="agent_status_sign_in_required">サインインが必要</string>
@@ -410,8 +409,6 @@
     <string name="connecting_at">接続中 · %1$s</string>
     <string name="setting_up_with_step">セットアップ中 · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">導入済み · OpenCode %1$s · 停止中</string>
-    <string name="ready_running">OpenCode %1$s · 稼働中</string>
     <string name="generic_runtime_problem">ローカルランタイムで問題が発生しました</string>
 
     <string name="select_a_runtime">実行先を選択してください</string>
@@ -444,7 +441,11 @@
     <string name="tts_error_code">読み上げエラー: %1$d</string>
     <string name="speech_error_audio">オーディオエラー</string>
     <string name="speech_error_client">クライアントエラー</string>
-    <string name="speech_error_permissions">権限が不足しています</string>
+    <string name="speech_error_permissions">マイクの権限（RECORD_AUDIO）が不足しています</string>
+    <string name="speech_error_permissions_recognizer_rejected">AndCodeのマイク権限は許可されていますが、音声認識サービス（%1$s）が音声入力を拒否しました。そのサービスのマイクを許可するか、Android設定で別の音声入力サービスを選んでください。</string>
+    <string name="speech_error_permissions_self_recognizer">AndCodeがAndroidの既定の音声入力サービスになっているため、音声入力をAndCode自身が引き受けてしまい認識できません。Android設定で別の音声入力サービスを選んでください。</string>
+    <string name="speech_error_permission_permanently_denied">マイクの権限（RECORD_AUDIO）が恒久的に拒否されています。音声入力を使うにはAndroid設定で許可してください。</string>
+    <string name="speech_error_open_recognizer_settings">マイク設定を開く</string>
     <string name="speech_error_network">ネットワークエラー</string>
     <string name="speech_error_network_timeout">ネットワークタイムアウト</string>
     <string name="speech_error_no_match">認識できませんでした</string>
@@ -461,7 +462,6 @@
     <string name="notification_runtime_updating">ローカルランタイムを更新中</string>
     <string name="notification_runtime_stopped">ローカルランタイムは停止中</string>
     <string name="notification_runtime_ready">ローカルランタイムが稼働中</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">ローカルランタイムで問題が発生</string>
     <string name="notification_runtime_unsupported_device">この端末では利用できません</string>
     <string name="notification_channel_local_runtime_description">Android端末内で実行するローカルランタイムの状態</string>
@@ -490,6 +490,7 @@
     <string name="cd_search_projects">プロジェクトを検索</string>
     <string name="drawer_project_search_hint">プロジェクトを検索</string>
     <string name="drawer_search_more">最初の%1$d件のチャットを表示しています。入力を続けると絞り込めます。</string>
+    <string name="drawer_show_older_chats">以前のチャットを表示（%1$d件）</string>
     <string name="drawer_pin_session">ピン留め</string>
     <string name="drawer_unpin_session">ピン留めを解除</string>
     <string name="drawer_chat_deleted">チャットを削除しました</string>
@@ -694,6 +695,9 @@
     <string name="tool_call_overview">概要</string>
     <string name="tool_call_detailed">詳細</string>
     <string name="auto_expand_reasoning_row">推論の自動展開</string>
+    <string name="send_behavior_auto">自動（対応時は追加入力）</string>
+    <string name="send_behavior_steer">追加入力</string>
+    <string name="steer_unconfirmed">送信を確認できません · %1$s</string>
     <string name="send_behavior_row">送信動作</string>
     <string name="send_behavior_interrupt">割り込み</string>
     <string name="send_behavior_queue">キュー</string>
@@ -1156,6 +1160,7 @@
     <string name="adb_discovery_failed">デバイスの探索を開始できませんでした</string>
     <string name="adb_discovery_start_failed">デバイスの探索を開始できませんでした（コード %1$d）</string>
     <string name="adb_pair_failed">ペアリングに失敗しました</string>
+    <string name="adb_pair_code_expired_hint">ペア設定コードの有効期限が切れた可能性があります。設定のペア設定ダイアログを閉じると、Android はすぐにコードを無効にします。分割画面またはポップアップ ウィンドウで設定のダイアログを開いたままにして、新しいコードを入力してください。</string>
     <string name="adb_connect_failed">接続に失敗しました</string>
     <string name="diagnostics_tool_available">利用可能</string>
     <string name="diagnostics_tool_exit_code">終了コード %1$d</string>
@@ -1198,6 +1203,7 @@
     <string name="codex_error_process_exited">Codexがターンを完了する前に停止しました（%1$s）</string>
     <string name="codex_error_stopped">Codexはターンを完了する前に停止されました</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">ChatGPTアカウントまたはOpenAI APIキーでサインインします。約140MBをダウンロードします。</string>
     <string name="install_step_downloading_codex">Codexをダウンロードしています</string>
     <string name="codex_install_button">Codexをインストール</string>
@@ -1536,6 +1542,14 @@
     <string name="mcp_opt_in_android_description">AndCode には組み込みの and-code-android MCP サーバーが含まれています。有効にすると、エージェントから端末情報・クリップボード・アプリ起動のほか、OS 権限を別途許可した場合は画面操作・通知・ワイヤレス ADB を利用できます。既定はオフで、設定からいつでも変更できます。</string>
     <string name="android_apk_install_title">APKのインストールを許可</string>
     <string name="android_apk_install_subtitle">ワイヤレスデバッグ経由でエージェントがこの端末にAPKをインストールできるようにします。この方法では Android の確認画面が出ないため、必要なときだけオンにしてください。既定はオフです。</string>
+    <string name="android_agent_display_title">エージェントのアプリをバックグラウンドで実行</string>
+    <string name="android_agent_display_subtitle">エージェントが開くアプリは見えないディスプレイ上で動作するため、画面をそのまま使い続けられます。ワイヤレスデバッグと Android 11 以降が必要です。既定はオフです。</string>
+    <string name="android_agent_display_needs_control">先に Android デバイス制御をオンにしてください。</string>
+    <string name="android_agent_display_needs_android_11">Android 11 以降が必要です。</string>
+    <string name="android_agent_display_needs_adb">先にワイヤレスデバッグを接続してください。</string>
+    <string name="android_agent_display_status_running">実行中（ディスプレイ %1$d）</string>
+    <string name="android_agent_display_status_starting">起動中…</string>
+    <string name="android_agent_display_status_lost">停止中: %1$s</string>
     <string name="interrupted_run_title">実行が中断されました</string>
     <string name="interrupted_run_body">実行中に Android が AndCode を閉じたため、実行が止まりました。会話は保存されています。そのチャットで「続けて」と送ると、最後に保存された所から再開できます。</string>
     <string name="interrupted_run_reason_low_memory">理由: 端末のメモリが不足していました。</string>
@@ -1588,4 +1602,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">診断情報を共有</string>
     <string name="diagnostics_share_subject">AndCode の診断情報</string>
+
+    <string name="codex_hooks_title">Codex フック</string>
+    <string name="codex_hooks_review_hint">このプロジェクトのターミナルで %1$s を実行し、%2$s でフックの確認や信頼状態の変更を行ってください。</string>
+    <string name="codex_hooks_unavailable">この Codex ランタイムはフックの一覧表示に対応していません。</string>
+    <string name="codex_hooks_load_failed">Codex フックを読み込めませんでした。更新してください。</string>
+    <string name="codex_hooks_empty">このプロジェクトにはフックがありません。</string>
+    <string name="codex_hooks_source">定義元（%1$s）: %2$s</string>
+    <string name="codex_hooks_timeout">タイムアウト: %1$d 秒</string>
+    <string name="codex_hooks_async">非同期</string>
+    <string name="codex_hooks_trust">信頼状態: %1$s</string>
+    <string name="codex_hooks_trusted">信頼済み</string>
+    <string name="codex_hooks_untrusted">未信頼</string>
+    <string name="codex_hooks_modified">変更済み</string>
+    <string name="codex_hooks_managed">管理対象</string>
 </resources>

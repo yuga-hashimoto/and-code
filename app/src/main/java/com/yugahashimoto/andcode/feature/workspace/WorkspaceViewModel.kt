@@ -311,7 +311,6 @@ class WorkspaceViewModel(
             id = id,
             registry = registry,
             catalog = catalog,
-            settings = settings,
             localStatus = state.value.localStatus,
         )
     }
@@ -345,10 +344,6 @@ class WorkspaceViewModel(
         agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
         installFullDevelopmentTools: Boolean = false,
     ) = localRuntimeController.installAndStart(agents, installFullDevelopmentTools)
-
-    fun startLocalRuntime() = localRuntimeController.start()
-
-    fun stopLocalRuntime() = localRuntimeController.stop()
 
     fun restartLocalRuntime() = localRuntimeController.restart()
 

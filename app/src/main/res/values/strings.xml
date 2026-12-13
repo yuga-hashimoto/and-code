@@ -37,6 +37,7 @@
     <string name="chat_reconnecting">The connection to the runtime was interrupted. Reconnecting…</string>
     <string name="chat_reconnect_stalled">Couldn’t reconnect to the runtime.</string>
     <string name="chat_reconnect_retry">Try again</string>
+    <string name="chat_history_load_timeout">Loading the chat history took too long. Check the connection and try again.</string>
     <string name="chat_welcome_title">What should we work on?</string>
     <string name="chat_welcome_subtitle">Ask about the code, fix a bug, or start something new.</string>
     <string name="chat_suggest_explain">Explain how this project is structured</string>
@@ -46,6 +47,8 @@
     <string name="processing">Processing…</string>
     <string name="model">Model</string>
     <string name="agent">Agent</string>
+    <string name="mcp_boolean_yes">Yes</string>
+    <string name="mcp_boolean_no">No</string>
     <string name="permission_required">Approval required</string>
     <string name="allow_once">Allow once</string>
     <string name="always_allow">Always allow</string>
@@ -132,7 +135,7 @@
     <string name="home_assistant">Home assistant</string>
     <string name="set_default_assistant">Set as default digital assistant</string>
     <string name="voice">Voice</string>
-    <string name="mic_permission_required">Microphone permission is required for voice features</string>
+    <string name="mic_permission_required">Microphone permission (RECORD_AUDIO) is required for voice input</string>
     <string name="voice_response">Read responses aloud</string>
     <string name="continuous_conversation">Continuous conversation</string>
     <string name="auto_start_mic">Start listening again after each response</string>
@@ -316,7 +319,6 @@
     <string name="rollback_failed_restored_detail">%1$s could not start, so it was restored to %2$s. %3$s</string>
     <string name="operation_failed_generic">%1$s failed</string>
     <string name="runtime_status_label">Status</string>
-    <string name="port_label">Port</string>
     <string name="unavailable_value">N/A</string>
     <string name="memory_label">Memory</string>
     <string name="uptime_label">Uptime</string>
@@ -324,9 +326,6 @@
     <string name="runtime_usage_label">Runtime usage</string>
     <string name="device_free_space_label">Device free space</string>
     <string name="opencode_update_title">OpenCode updates</string>
-    <string name="runtime_start_button">Start</string>
-    <string name="runtime_stop_button">Stop</string>
-    <string name="runtime_restart_button">Restart</string>
     <string name="agent_version_label">Version</string>
     <string name="agent_status_ready">Ready</string>
     <string name="agent_status_sign_in_required">Sign-in required</string>
@@ -404,8 +403,6 @@
     <string name="connecting_at">Connecting · %1$s</string>
     <string name="setting_up_with_step">Setting up · %1$s</string>
     <string name="updating_with_step">OpenCode %1$s → %2$s · %3$s</string>
-    <string name="installed_stopped">Installed · OpenCode %1$s · Stopped</string>
-    <string name="ready_running">OpenCode %1$s · Running</string>
     <string name="generic_runtime_problem">A problem occurred with the local runtime</string>
 
     <string name="select_a_runtime">Select a runtime</string>
@@ -438,7 +435,11 @@
     <string name="tts_error_code">Speech error: %1$d</string>
     <string name="speech_error_audio">Audio error</string>
     <string name="speech_error_client">Client error</string>
-    <string name="speech_error_permissions">Missing permission</string>
+    <string name="speech_error_permissions">Microphone permission (RECORD_AUDIO) is missing</string>
+    <string name="speech_error_permissions_recognizer_rejected">Microphone permission is granted for AndCode, but the speech recognition service (%1$s) refused voice input. Allow microphone access for that service, or choose a different voice input service in Android Settings.</string>
+    <string name="speech_error_permissions_self_recognizer">AndCode is Android\'s default voice recognition service, so voice input would be handled by AndCode itself, which has no speech recognition engine. Choose a different voice input service in Android Settings.</string>
+    <string name="speech_error_permission_permanently_denied">Microphone permission (RECORD_AUDIO) has been permanently denied. Allow it in Android Settings to use voice input.</string>
+    <string name="speech_error_open_recognizer_settings">Open microphone settings</string>
     <string name="speech_error_network">Network error</string>
     <string name="speech_error_network_timeout">Network timeout</string>
     <string name="speech_error_no_match">Could not recognize speech</string>
@@ -455,7 +456,6 @@
     <string name="notification_runtime_updating">Updating local runtime</string>
     <string name="notification_runtime_stopped">Local runtime is stopped</string>
     <string name="notification_runtime_ready">Local runtime is running</string>
-    <string name="notification_runtime_ready_detail">OpenCode %1$s · 127.0.0.1:%2$d</string>
     <string name="notification_runtime_broken">Local runtime has a problem</string>
     <string name="notification_runtime_unsupported_device">Not available on this device</string>
     <string name="notification_channel_local_runtime_description">Status of the local runtime on this Android device</string>
@@ -484,6 +484,7 @@
     <string name="cd_search_projects">Search projects</string>
     <string name="drawer_project_search_hint">Search projects</string>
     <string name="drawer_search_more">Showing the first %1$d chats. Keep typing to narrow it down.</string>
+    <string name="drawer_show_older_chats">Show older chats (%1$d)</string>
     <string name="drawer_pin_session">Pin</string>
     <string name="drawer_unpin_session">Unpin</string>
     <string name="drawer_chat_deleted">Chat deleted</string>
@@ -699,6 +700,9 @@
     <string name="tool_call_overview">Overview</string>
     <string name="tool_call_detailed">Detailed</string>
     <string name="auto_expand_reasoning_row">Auto-expand reasoning</string>
+    <string name="send_behavior_auto">Auto (steer when supported)</string>
+    <string name="send_behavior_steer">Steer</string>
+    <string name="steer_unconfirmed">Delivery unconfirmed · %1$s</string>
     <string name="send_behavior_row">Send behavior</string>
     <string name="send_behavior_interrupt">Interrupt</string>
     <string name="send_behavior_queue">Queue</string>
@@ -1157,6 +1161,7 @@
     <string name="adb_discovery_failed">Could not start discovery</string>
     <string name="adb_discovery_start_failed">Could not start discovery (code %1$d)</string>
     <string name="adb_pair_failed">Pairing failed</string>
+    <string name="adb_pair_code_expired_hint">The pairing code has probably expired: Android closes it as soon as the Settings pairing dialog closes. Use split screen or a pop-up window so the Settings dialog stays open, then enter the new code.</string>
     <string name="adb_connect_failed">Connection failed</string>
     <string name="diagnostics_tool_available">Available</string>
     <string name="diagnostics_tool_exit_code">Exit code %1$d</string>
@@ -1199,6 +1204,7 @@
     <string name="codex_error_process_exited">Codex stopped before finishing the turn (%1$s)</string>
     <string name="codex_error_stopped">Codex was stopped before finishing the turn</string>
     <string name="codex_installed_version">Codex %1$s</string>
+    <string name="opencode_installed_version">OpenCode %1$s</string>
     <string name="setup_agent_codex_desc">Sign in with your ChatGPT account or an OpenAI API key. Downloads about 140 MB.</string>
     <string name="install_step_downloading_codex">Downloading Codex</string>
     <string name="codex_install_button">Install Codex</string>
@@ -1559,6 +1565,14 @@
     <string name="mcp_opt_in_android_description">AndCode includes the optional and-code-android MCP server so coding agents can inspect device info, clipboard, launch apps, and (when you also grant OS permissions) automate UI, notifications, or Wireless ADB. It is off by default and you can change this anytime in Settings.</string>
     <string name="android_apk_install_title">Allow APK install</string>
     <string name="android_apk_install_subtitle">Lets agents install APKs on this device over Wireless Debugging. Android shows no confirmation for these installs, so turn this on only while you need it. Off by default.</string>
+    <string name="android_agent_display_title">Run agent apps in the background</string>
+    <string name="android_agent_display_subtitle">Apps the agent opens run on an invisible display, so you can keep using your screen. Needs Wireless Debugging and Android 11 or later. Off by default.</string>
+    <string name="android_agent_display_needs_control">Turn on Android device control first.</string>
+    <string name="android_agent_display_needs_android_11">Needs Android 11 or later.</string>
+    <string name="android_agent_display_needs_adb">Connect Wireless Debugging first.</string>
+    <string name="android_agent_display_status_running">Running (display %1$d)</string>
+    <string name="android_agent_display_status_starting">Starting…</string>
+    <string name="android_agent_display_status_lost">Not running: %1$s</string>
     <string name="interrupted_run_title">A run was stopped</string>
     <string name="interrupted_run_body">Android closed AndCode while a run was in progress, so the run stopped. Your conversation is saved: send \"continue\" in that chat to pick up from the last saved point.</string>
     <string name="interrupted_run_reason_low_memory">Reason: the device was low on memory.</string>
@@ -1613,4 +1627,18 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Share Diagnostics</string>
     <string name="diagnostics_share_subject">AndCode diagnostics</string>
+
+    <string name="codex_hooks_title">Codex hooks</string>
+    <string name="codex_hooks_review_hint">Run %1$s in this project’s terminal and use %2$s to review hooks or change trust.</string>
+    <string name="codex_hooks_unavailable">This Codex runtime does not support listing hooks.</string>
+    <string name="codex_hooks_load_failed">Could not load Codex hooks. Try refreshing.</string>
+    <string name="codex_hooks_empty">There are no hooks for this project.</string>
+    <string name="codex_hooks_source">Source (%1$s): %2$s</string>
+    <string name="codex_hooks_timeout">Timeout: %1$d s</string>
+    <string name="codex_hooks_async">Asynchronous</string>
+    <string name="codex_hooks_trust">Trust: %1$s</string>
+    <string name="codex_hooks_trusted">Trusted</string>
+    <string name="codex_hooks_untrusted">Untrusted</string>
+    <string name="codex_hooks_modified">Modified</string>
+    <string name="codex_hooks_managed">Managed</string>
 </resources>

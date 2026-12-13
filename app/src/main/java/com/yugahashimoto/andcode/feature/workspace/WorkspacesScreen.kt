@@ -591,7 +591,7 @@ private fun FolderPickerDialog(
                     }
                     // Only at the root: that is where the device's own storage would be listed, so
                     // it is where its absence is the thing the user is looking at.
-                    if (atRoot && !picker.deviceStorageAvailable) {
+                    if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION && atRoot && !picker.deviceStorageAvailable) {
                         item {
                             FolderPickerRow(
                                 icon = Icons.Default.PhoneAndroid,
@@ -877,8 +877,8 @@ private fun targetSubtitle(
                             localStatus.targetVersion,
                             localStatus.step,
                         )
-                    is LocalRuntimeStatus.Stopped -> stringResource(R.string.installed_stopped, localStatus.version)
-                    is LocalRuntimeStatus.Ready -> stringResource(R.string.ready_running, localStatus.version)
+                    is LocalRuntimeStatus.Stopped -> stringResource(R.string.opencode_installed_version, localStatus.version)
+                    is LocalRuntimeStatus.Ready -> stringResource(R.string.opencode_installed_version, localStatus.version)
                     is LocalRuntimeStatus.Broken -> compactRuntimeError(localStatus.reason)
                     is LocalRuntimeStatus.UnsupportedAbi -> stringResource(R.string.unsupported_abi, localStatus.abi)
                 }

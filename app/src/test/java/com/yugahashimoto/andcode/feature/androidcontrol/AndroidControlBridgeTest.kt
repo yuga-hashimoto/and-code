@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.feature.androidcontrol
 
 import android.content.ContextWrapper
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayState
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayStatus
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
@@ -32,6 +34,7 @@ class AndroidControlBridgeTest {
         var lastDismissed: String? = null
         var lastLogcat: Pair<Int, String?>? = null
         var lastApk: String? = null
+        var agentDisplay = AgentDisplayStatus.OFF
 
         override fun capabilitiesStatus(): CapabilitiesStatus {
             calls++
@@ -40,6 +43,7 @@ class AndroidControlBridgeTest {
                 notificationListenerConnected = true,
                 adbConnected = true,
                 adbPort = 41234,
+                agentDisplay = agentDisplay,
             )
         }
 
@@ -240,6 +244,30 @@ class AndroidControlBridgeTest {
     }
 
     @Test
+    fun `capabilities status reports the agent display, off by default`() {
+        val executor = FakeExecutor()
+        val bridge = AndroidControlBridge(workspaceDir = folder.root, isEnabled = { true }, executor = executor, clock = { 2_000L })
+
+        val off = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertFalse(off.getBoolean("enabled"))
+        assertEquals("off", off.getString("state"))
+        assertTrue(off.isNull("displayId"))
+        assertTrue(off.isNull("reason"))
+
+        executor.agentDisplay = AgentDisplayStatus(enabled = true, state = AgentDisplayState.Ready(7))
+        val ready = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertTrue(ready.getBoolean("enabled"))
+        assertEquals("ready", ready.getString("state"))
+        assertEquals(7, ready.getInt("displayId"))
+
+        executor.agentDisplay = AgentDisplayStatus(enabled = true, state = AgentDisplayState.Lost("Wireless Debugging disconnected"))
+        val lost = callBridge(bridge, "capabilitiesStatus").getJSONObject("data").getJSONObject("agentDisplay")
+        assertEquals("lost", lost.getString("state"))
+        assertEquals("Wireless Debugging disconnected", lost.getString("reason"))
+        assertTrue(lost.isNull("displayId"))
+    }
+
+    @Test
     fun `when enabled phase 1 phase 2 and phase 3 operations execute cleanly`() {
         val executor = FakeExecutor()
         val bridge =
@@ -399,7 +427,7 @@ class AndroidControlBridgeTest {
         val executor =
             AppAndroidControlExecutor(
                 context = ContextWrapper(null),
-                adbStateProvider = { AdbConnectionState.Connected(40097) },
+                adbStateProvider = { AdbConnectionState.Connected(40097, observedSerial = "192.168.0.2:40097") },
                 adbShellRunner =
                     AdbShellRunner { command, _ ->
                         commands += command
@@ -413,11 +441,11 @@ class AndroidControlBridgeTest {
 
         assertEquals(3, commands.size)
         commands.forEach { command ->
-            assertTrue(command, command.startsWith(withAdbConnect("127.0.0.1:40097", "")))
+            assertTrue(command, command.startsWith(withAdbConnect("192.168.0.2:40097", "")))
         }
-        assertTrue(commands[0].endsWith("adb -s '127.0.0.1:40097' install -r '/workspace/app.apk'"))
-        assertTrue(commands[1].contains("adb -s '127.0.0.1:40097' shell screencap -p"))
-        assertTrue(commands[2].endsWith("adb -s '127.0.0.1:40097' logcat -d -t 10"))
+        assertTrue(commands[0].endsWith("adb -s '192.168.0.2:40097' install -r '/workspace/app.apk'"))
+        assertTrue(commands[1].contains("adb -s '192.168.0.2:40097' shell screencap -p"))
+        assertTrue(commands[2].endsWith("adb -s '192.168.0.2:40097' logcat -d -t 10"))
     }
 
     @Test

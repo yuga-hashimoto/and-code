@@ -42,6 +42,10 @@ import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplaySession
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayStatusProvider
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
+import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
@@ -246,6 +250,10 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var adbConnectionManager: AdbConnectionManager
+        private set
+
+    /** Keeps the agent's invisible display alive while the setting is on; see [AgentDisplaySession]. */
+    lateinit var agentDisplaySession: AgentDisplaySession
         private set
 
     lateinit var antigravityRuntime: AntigravityRuntime
@@ -583,10 +591,9 @@ class AndCodeApplication : Application() {
                             ),
                         allowPassiveAutoStart = {
                             appForeground.foreground.value &&
-                                !settings.localRuntimeStoppedByUser &&
                                 runtimeRegistry.selected.value?.id == LOCAL_RUNTIME_ID
                         },
-                        onDemandStart = ::ensureLocalOpenCodeRunning,
+                        onDemandStart = { ensureLocalOpenCodeRunning() },
                         onAfterLocalRestart = { localRuntimeController.tryStart() },
                         // Saves servers added from the MCP screen, so they survive a restart or update.
                         mcpConfig = AgentMcpConfig { listOf(File(runtimeDirectory, "environment/rootfs")).filter(File::isDirectory) },
@@ -752,23 +759,43 @@ class AndCodeApplication : Application() {
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
         // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
         val androidControlWorkspace = File(runtimeDirectory, "workspace")
+        agentDisplaySession =
+            createAgentDisplaySession(
+                this,
+                applicationScope,
+                preferences.state,
+                adbConnectionManager,
+                commandRunner,
+                androidControlWorkspace,
+            )
+        val androidAdbState = { adbConnectionManager.state.value }
+        // Same runner as the connection manager, so all adb shells share one lock (an overlapping
+        // shell could kill the adb server another is using), with the agents' workspace mounted
+        // because the tools take /workspace paths.
+        val androidAdbShell =
+            AdbShellRunner { command, timeoutSeconds ->
+                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
+            }
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
                 isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
                 executor =
-                    AppAndroidControlExecutor(
+                    withAgentDisplay(
+                        base =
+                            AppAndroidControlExecutor(
+                                context = this,
+                                adbStateProvider = androidAdbState,
+                                adbShellRunner = androidAdbShell,
+                                apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
+                                agentDisplayStatus = agentDisplayStatusProvider(agentDisplaySession, preferences.state),
+                            ),
                         context = this,
-                        adbStateProvider = { adbConnectionManager.state.value },
-                        // Same runner as the connection manager, so all adb shells share one lock
-                        // (an overlapping shell could kill the adb server another is using), with
-                        // the agents' workspace mounted because the tools take /workspace paths.
-                        adbShellRunner =
-                            AdbShellRunner { command, timeoutSeconds ->
-                                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
-                            },
-                        apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
+                        session = agentDisplaySession,
+                        preferences = preferences.state,
+                        adbStateProvider = androidAdbState,
+                        adbShellRunner = androidAdbShell,
                     ),
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
@@ -799,10 +826,7 @@ class AndCodeApplication : Application() {
      * call (see [idleStopInProgress]), is restored; a [Ready][LocalRuntimeStatus.Ready] one or one
      * mid-install/mid-update is left alone, since [LocalRuntimeService.ACTION_START] cancels
      * whatever operation is currently in flight and firing it at a healthy runtime would interrupt
-     * real work rather than being the no-op it deserves; and a runtime the user deliberately stopped
-     * - the runtime notification's Stop action,
-     * [com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel.stopLocalRuntime] - stays down
-     * until an explicit start clears that flag.
+     * real work rather than being the no-op it deserves.
      *
      * [RuntimeAutoStartInitializer.syncOnboardingCompleted] runs on every entry regardless of that
      * decision - it used to run unconditionally at cold start too, and a reinstalled APK landing on
@@ -822,7 +846,6 @@ class AndCodeApplication : Application() {
                     shouldRestoreOnForegroundReturn(
                         status = localRuntimeManager.status(),
                         idleStopInProgress = idleStopInProgress.value,
-                        userStoppedRuntime = settings.localRuntimeStoppedByUser,
                     )
                 if (
                     shouldRestore &&
@@ -833,7 +856,7 @@ class AndCodeApplication : Application() {
                     )
                 ) {
                     if (!localRuntimeController.tryStart()) {
-                        ensureLocalOpenCodeRunning(explicitUserAction = false)
+                        ensureLocalOpenCodeRunning()
                     }
                 }
             }
@@ -841,16 +864,14 @@ class AndCodeApplication : Application() {
     }
 
     /**
-     * Switches to [id] on an explicit user choice. Picking local OpenCode clears any prior manual
-     * stop and refreshes the catalog if OpenCode was already selected while stopped so it boots on
-     * demand rather than staying disconnected.
+     * Switches to [id] on an explicit user choice, refreshing the catalog if local OpenCode was
+     * already selected while stopped so it boots on demand rather than staying disconnected.
      */
     fun selectRuntime(id: String) {
         selectRuntimeExplicitly(
             id = id,
             registry = runtimeRegistry,
             catalog = catalogRepository,
-            settings = settings,
             localStatus = localRuntimeManager.state.value,
         )
     }
@@ -859,8 +880,7 @@ class AndCodeApplication : Application() {
      * Ensures the local OpenCode server is running on demand and attaches [LocalRuntimeService]
      * on a best-effort basis for its notification, wake lock, exit monitor, and watchdog.
      */
-    internal suspend fun ensureLocalOpenCodeRunning(explicitUserAction: Boolean = false): Result<LocalRuntimeStatus.Ready> {
-        if (explicitUserAction) settings.localRuntimeStoppedByUser = false
+    internal suspend fun ensureLocalOpenCodeRunning(): Result<LocalRuntimeStatus.Ready> {
         val result =
             runtimeWork.withLease(OPENCODE_ON_DEMAND_START_LEASE_TAG) {
                 localRuntimeManager.ensureRunning()

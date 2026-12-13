@@ -96,6 +96,7 @@ import com.yugahashimoto.andcode.feature.androidcontrol.shouldShowAndroidControl
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
 import com.yugahashimoto.andcode.feature.archive.ArchiveViewModel
 import com.yugahashimoto.andcode.feature.archive.listArchivedChats
+import com.yugahashimoto.andcode.feature.assistant.SpeechPermissions
 import com.yugahashimoto.andcode.feature.assistant.SpeechRecognizerManager
 import com.yugahashimoto.andcode.feature.assistant.SpeechResult
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
@@ -456,6 +457,7 @@ fun AndCodeApp(
                         floatingTodoDismissals = app.floatingTodoOverlay.dismissals,
                         isMeteredNetwork = { com.yugahashimoto.andcode.core.util.isActiveNetworkMetered(app) },
                         videoNotSupportedMessage = context.getString(R.string.error_video_not_supported),
+                        historyLoadTimeoutMessage = context.getString(R.string.chat_history_load_timeout),
                         subagentDefaultTitle = context.getString(R.string.subagent_default_type),
                         workspaceAttachmentNoteTemplate = context.getString(R.string.chat_workspace_attachment_note),
                     )
@@ -481,7 +483,6 @@ fun AndCodeApp(
         )
     val projectActionsState by projectActionsViewModel.state.collectAsState()
     val runtimeCatalogState by app.catalogRepository.state.collectAsState()
-    val sendBehavior by chatViewModel.sendBehavior.collectAsState()
     // The setting is read once as the ViewModel starts, so a change made in Settings while the chat
     // is alive has to be pushed in rather than waiting for the ViewModel to be recreated.
     LaunchedEffect(preferences.sendBehavior) {
@@ -569,6 +570,9 @@ fun AndCodeApp(
     var voiceJob by remember { mutableStateOf<Job?>(null) }
     var startVoiceAfterPermission by remember { mutableStateOf(false) }
     var startWakeWordAfterPermission by remember { mutableStateOf(false) }
+    // Assigned after microphonePermissionLauncher exists below; startOrStopVoiceInput is declared
+    // above it and reaches the handler through this holder instead of the launcher directly.
+    var speechPermissionErrorHandler: (() -> Unit)? = null
 
     fun hasMicrophonePermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -624,7 +628,14 @@ fun AndCodeApp(
                                             keepListeningThroughPauses = true,
                                         )
                                     if (outcome == VoiceDictationOutcome.REPORT) {
-                                        chatViewModel.reportSpeechError(result.message)
+                                        SpeechPermissions.reportDictationError(
+                                            context = context,
+                                            code = result.code,
+                                            fallbackMessage = result.message,
+                                            boundRecognitionPackage = speechManager.boundRecognitionPackage,
+                                            onReportError = chatViewModel::reportSpeechError,
+                                            permissionErrorHandler = speechPermissionErrorHandler,
+                                        )
                                     }
                                 }
                             }
@@ -688,9 +699,21 @@ fun AndCodeApp(
             } else if (!granted) {
                 startVoiceAfterPermission = false
                 startWakeWordAfterPermission = false
-                chatViewModel.reportSpeechError(context.getString(R.string.mic_permission_required))
+                SpeechPermissions.reportDeniedPermission(context, chatViewModel::reportSpeechError)
             }
         }
+
+    speechPermissionErrorHandler = {
+        SpeechPermissions.reportPermissionError(
+            context = context,
+            boundRecognitionPackage = speechManager.boundRecognitionPackage,
+            onReportError = chatViewModel::reportSpeechError,
+            onRequestPermission = {
+                startVoiceAfterPermission = true
+                microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+        )
+    }
 
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
@@ -728,9 +751,10 @@ fun AndCodeApp(
 
     val attachmentLauncher =
         rememberLauncherForActivityResult(
-            ActivityResultContracts.GetContent(),
-        ) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+            // Several documents can be picked at once and each becomes its own attachment (#660).
+            ActivityResultContracts.GetMultipleContents(),
+        ) { uris ->
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
             voiceScope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
@@ -774,7 +798,17 @@ fun AndCodeApp(
 
                         val ready = mutableListOf<PreparedAttachment>()
                         val dropped = mutableListOf<String>()
-                        importer.importAll(uri).forEach { attachment ->
+                        var failed = 0
+                        // One unreadable document must not lose the others picked with it.
+                        val imported =
+                            uris.flatMap { uri ->
+                                runCatching { importer.importAll(uri) }
+                                    .onFailure { error ->
+                                        failed++
+                                        android.util.Log.w("AndCodeApp", "Failed to attach file", error)
+                                    }.getOrDefault(emptyList())
+                            }
+                        imported.forEach { attachment ->
                             if (isLocalRuntime) {
                                 // Every attachment also lands in the workspace so the agent can
                                 // open it with its own tools: an image it is asked to edit (issue
@@ -783,12 +817,7 @@ fun AndCodeApp(
                                 // only by path; images and PDFs still go inline as well. If the copy
                                 // fails, fall back to sending it as before.
                                 val sendInline = AttachmentSupport.isModelSendable(attachment.mime, selectedRuntime?.agent)
-                                val workspacePath =
-                                    localWorkspaceDir?.let { directory ->
-                                        runCatching { importer.writeToWorkspace(attachment, directory) }
-                                            .getOrNull()
-                                            ?.let { AttachmentSupport.guestWorkspacePath(it, runtimeWorkspaceRoot) }
-                                    }
+                                val workspacePath = importer.guestCopy(attachment, localWorkspaceDir, runtimeWorkspaceRoot)
                                 when {
                                     workspacePath == null ->
                                         ready += PreparedAttachment(attachment, previewFor(attachment))
@@ -818,7 +847,7 @@ fun AndCodeApp(
                                 }
                             }
                         }
-                        AttachmentImportOutcome(ready, dropped)
+                        AttachmentImportOutcome(ready, dropped, failed)
                     }
                 }.onSuccess { outcome ->
                     outcome.ready.forEach { prepared ->
@@ -827,6 +856,13 @@ fun AndCodeApp(
                         } else {
                             chatViewModel.addAttachment(prepared.attachment)
                         }
+                    }
+                    if (outcome.failedCount > 0) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.attachment_load_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     }
                     if (outcome.droppedFilenames.isNotEmpty()) {
                         android.widget.Toast.makeText(
@@ -1133,6 +1169,7 @@ fun AndCodeApp(
             preferences.pinnedSessionIds,
             pendingRemovals,
             sessionPullRequests,
+            workspaceState.workspaces,
         ) {
             drawerRecentSessions(
                 allSessions = allSessions,
@@ -1142,6 +1179,7 @@ fun AndCodeApp(
                 pendingRemoval = pendingRemovals,
                 maxUnpinned = Int.MAX_VALUE,
                 pullRequestStatuses = sessionPullRequests,
+                projectWorkspaces = workspaceState.workspaces,
                 timeLabel = { relativeTimeLabel(context, it) },
             )
         }
@@ -1753,10 +1791,30 @@ fun AndCodeApp(
                                     voiceScope.launch {
                                         runCatching {
                                             withContext(Dispatchers.IO) {
-                                                com.yugahashimoto.andcode.runtime.local.AttachmentImporter(context).import(bitmap)
+                                                val importer = AttachmentImporter(context)
+                                                val attachment = importer.import(bitmap)
+                                                // Gallery, camera and pasted images land in the workspace
+                                                // too, like picked files, so the agent can open them by
+                                                // path and a text-only model still gets them (#659).
+                                                val runtimeWorkspaceRoot = java.io.File(context.filesDir, "runtime/workspace")
+                                                val directory =
+                                                    if (selectedRuntime?.kind == BackendKind.LOCAL) {
+                                                        AttachmentSupport.localAttachmentDirectory(
+                                                            chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
+                                                            runtimeWorkspaceRoot,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                attachment.copy(
+                                                    workspacePath = importer.guestCopy(attachment, directory, runtimeWorkspaceRoot),
+                                                )
                                             }
                                         }.onSuccess { attachment ->
-                                            chatViewModel.addImageAttachment(attachment, bitmap)
+                                            chatViewModel.addImageAttachment(
+                                                attachment,
+                                                com.yugahashimoto.andcode.feature.chat.composerPreviewOf(bitmap),
+                                            )
                                         }
                                     }
                                 },
@@ -1775,7 +1833,12 @@ fun AndCodeApp(
                                 onDismissPullRequest = chatViewModel::dismissPullRequest,
                                 autoAcceptPermissions = settingsState.autoAcceptPermissions,
                                 onToggleAutoAccept = settingsViewModel::setAutoAcceptPermissions,
-                                sendBehavior = sendBehavior,
+                                supportsSteering = selectedRuntime?.capabilities?.supportsSteering == true,
+                                onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
+                                onSendWithBehavior = { text, mode ->
+                                    stopVoiceInput()
+                                    chatViewModel.sendWithBehavior(text, mode)
+                                },
                                 forcesQueue = selectedRuntime?.capabilities?.forcesQueue == true,
                                 enterToSend = preferences.enterToSend,
                                 autoExpandReasoning = preferences.autoExpandReasoning,
@@ -1801,6 +1864,7 @@ fun AndCodeApp(
                                 onAbort = chatViewModel::abort,
                                 onRecheckStall = chatViewModel::checkForStall,
                                 onRetryReconnect = chatViewModel::retryReconnect,
+                                onRetryHistoryLoad = chatViewModel::retryHistoryLoad,
                                 rateLimit = activeRateLimit,
                                 supportsRateLimits = selectedRuntime?.supportsRateLimits == true,
                                 canRefreshRateLimits = selectedRuntime?.canRefreshRateLimits == true,
@@ -2596,4 +2660,19 @@ private data class PreparedAttachment(
 private data class AttachmentImportOutcome(
     val ready: List<PreparedAttachment>,
     val droppedFilenames: List<String>,
+    /** Picked documents that could not be read at all. */
+    val failedCount: Int = 0,
 )
+
+/**
+ * Copies [attachment] into [directory] on the on-device runtime's workspace and returns the path
+ * the guest sees it at, or null when there is no such directory or the copy fails.
+ */
+private fun AttachmentImporter.guestCopy(
+    attachment: PromptAttachment,
+    directory: java.io.File?,
+    runtimeWorkspaceRoot: java.io.File,
+): String? =
+    directory
+        ?.let { runCatching { writeToWorkspace(attachment, it) }.getOrNull() }
+        ?.let { AttachmentSupport.guestWorkspacePath(it, runtimeWorkspaceRoot) }

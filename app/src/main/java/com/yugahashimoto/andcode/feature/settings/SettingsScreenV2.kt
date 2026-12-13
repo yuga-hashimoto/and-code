@@ -74,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -83,6 +84,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
+import com.yugahashimoto.andcode.feature.chat.SendBehavior
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.AppTheme
@@ -140,7 +142,7 @@ fun SettingsScreenV2(
     onToolCallDetailLevelChange: (String) -> Unit = {},
     autoExpandReasoning: Boolean = false,
     onAutoExpandReasoningChange: (Boolean) -> Unit = {},
-    sendBehavior: String = "interrupt",
+    sendBehavior: String = "auto",
     onSendBehaviorChange: (String) -> Unit = {},
     enterToSend: Boolean = false,
     onEnterToSendChange: (Boolean) -> Unit = {},
@@ -294,16 +296,11 @@ fun SettingsScreenV2(
                 SettingsRow(
                     icon = Icons.AutoMirrored.Filled.Send,
                     title = stringResource(R.string.send_behavior_row),
-                    value =
-                        if (sendBehavior == "interrupt") {
-                            stringResource(R.string.send_behavior_interrupt)
-                        } else {
-                            stringResource(R.string.send_behavior_queue)
-                        },
+                    value = stringResource(SendBehavior.entries.find { it.key == sendBehavior }?.label ?: R.string.send_behavior_auto),
                     onClick = {
-                        onSendBehaviorChange(
-                            if (sendBehavior == "interrupt") "queue" else "interrupt",
-                        )
+                        val modes = SendBehavior.entries
+                        val next = modes.indexOfFirst { it.key == sendBehavior } + 1
+                        onSendBehaviorChange(modes.getOrNull(next)?.key ?: "auto")
                     },
                 )
                 SettingsDivider()
@@ -429,44 +426,46 @@ fun SettingsScreenV2(
                 )
                 if (androidDeviceControlEnabled) {
                     val androidControlStatus = rememberAndroidControlStatus()
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Build,
-                        title = stringResource(R.string.android_accessibility_settings_row),
-                        trailing = {
-                            StatusPill(
-                                text =
-                                    stringResource(
-                                        if (androidControlStatus.accessibilityGranted) {
-                                            R.string.android_control_status_granted
-                                        } else {
-                                            R.string.android_control_status_not_granted
-                                        },
-                                    ),
-                                active = androidControlStatus.accessibilityGranted,
-                            )
-                        },
-                        onClick = onOpenAndroidAccessibilitySettings,
-                    )
-                    SettingsDivider()
-                    SettingsRow(
-                        icon = Icons.Default.Notifications,
-                        title = stringResource(R.string.android_notification_access_settings_row),
-                        trailing = {
-                            StatusPill(
-                                text =
-                                    stringResource(
-                                        if (androidControlStatus.notificationAccessGranted) {
-                                            R.string.android_control_status_granted
-                                        } else {
-                                            R.string.android_control_status_not_granted
-                                        },
-                                    ),
-                                active = androidControlStatus.notificationAccessGranted,
-                            )
-                        },
-                        onClick = onOpenAndroidNotificationAccessSettings,
-                    )
+                    if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION) {
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Build,
+                            title = stringResource(R.string.android_accessibility_settings_row),
+                            trailing = {
+                                StatusPill(
+                                    text =
+                                        stringResource(
+                                            if (androidControlStatus.accessibilityGranted) {
+                                                R.string.android_control_status_granted
+                                            } else {
+                                                R.string.android_control_status_not_granted
+                                            },
+                                        ),
+                                    active = androidControlStatus.accessibilityGranted,
+                                )
+                            },
+                            onClick = onOpenAndroidAccessibilitySettings,
+                        )
+                        SettingsDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Notifications,
+                            title = stringResource(R.string.android_notification_access_settings_row),
+                            trailing = {
+                                StatusPill(
+                                    text =
+                                        stringResource(
+                                            if (androidControlStatus.notificationAccessGranted) {
+                                                R.string.android_control_status_granted
+                                            } else {
+                                                R.string.android_control_status_not_granted
+                                            },
+                                        ),
+                                    active = androidControlStatus.notificationAccessGranted,
+                                )
+                            },
+                            onClick = onOpenAndroidNotificationAccessSettings,
+                        )
+                    }
                     SettingsDivider()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         SettingsRow(
@@ -495,6 +494,11 @@ fun SettingsScreenV2(
                         subtitle = stringResource(R.string.android_apk_install_subtitle),
                         checked = androidApkInstallEnabled,
                         onCheckedChange = onToggleAndroidApkInstall,
+                    )
+                    SettingsDivider()
+                    AgentDisplaySettingsRow(
+                        androidControlEnabled = androidDeviceControlEnabled,
+                        adbConnected = androidControlStatus.adbConnected,
                     )
                 }
                 SettingsDivider()
@@ -1008,6 +1012,7 @@ internal fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier =
@@ -1024,7 +1029,7 @@ internal fun SettingsToggleRow(
                 modifier = Modifier.size(SettingsRowDefaults.GlyphSize),
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).alpha(if (enabled) 1f else SettingsRowDefaults.DISABLED_ALPHA)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             subtitle?.let {
                 Text(
@@ -1037,6 +1042,7 @@ internal fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             // Material's unchecked track nearly disappears on a dark card; an outlined thumb and
             // border keep an "off" switch recognisable as a switch.
             colors =
@@ -1063,6 +1069,7 @@ internal object SettingsRowDefaults {
     val TileSize = 32.dp
     val GlyphSize = 18.dp
     const val OUTLINE_ALPHA = 0.6f
+    const val DISABLED_ALPHA = 0.5f
 }
 
 @Composable
