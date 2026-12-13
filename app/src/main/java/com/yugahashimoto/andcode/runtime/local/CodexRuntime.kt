@@ -44,6 +44,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val THREAD_READ_METHOD = "thread/read"
+private const val THREAD_ID_KEY = "threadId"
+private const val THREAD_KEY = "thread"
 
 /**
  * Runs Codex inside the shared Alpine/PRoot sandbox, over its `app-server` JSON-RPC protocol.
@@ -443,8 +445,8 @@ class CodexRuntime(
     suspend fun session(sessionId: String): OpenCodeSession = threadToSession(readThread(sessionId))
 
     private suspend fun readThread(sessionId: String): JsonObject {
-        val result = call(THREAD_READ_METHOD, buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
-        return requireNotNull(result["thread"]?.jsonObject) { "Codex thread not found: $sessionId" }
+        val result = call(THREAD_READ_METHOD, buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
+        return requireNotNull(result[THREAD_KEY]?.jsonObject) { "Codex thread not found: $sessionId" }
     }
 
     suspend fun createSession(
@@ -456,7 +458,7 @@ class CodexRuntime(
                 put("cwd", JsonPrimitive(directory))
             }
         val result = call("thread/start", params)
-        val thread = result["thread"]?.jsonObject ?: error("Codex did not return a thread")
+        val thread = result[THREAD_KEY]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
         server?.loadedThreads?.markLoaded(session.id)
         // Its history lives only in the turns this process is about to stream: the first send must
@@ -479,7 +481,7 @@ class CodexRuntime(
         call(
             "thread/name/set",
             buildJsonObject {
-                put("threadId", JsonPrimitive(sessionId))
+                put(THREAD_ID_KEY, JsonPrimitive(sessionId))
                 put("name", JsonPrimitive(title))
             },
         )
@@ -535,14 +537,14 @@ class CodexRuntime(
 
     suspend fun deleteSession(sessionId: String): Boolean =
         runCatching {
-            call("thread/delete", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+            call("thread/delete", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
             messageStore.remove(sessionId)
             historyBackfill.forget(sessionId)
             true
         }.getOrDefault(false)
 
     suspend fun archiveSession(sessionId: String): OpenCodeSession {
-        call("thread/archive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+        call("thread/archive", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
         return session(sessionId)
     }
 
@@ -553,8 +555,8 @@ class CodexRuntime(
     }
 
     suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
-        val result = call("thread/unarchive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
-        return result["thread"]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
+        val result = call("thread/unarchive", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
+        return result[THREAD_KEY]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
     }
 
     /**
@@ -910,7 +912,7 @@ class CodexRuntime(
         method: String,
         body: JsonObject,
     ) {
-        val sessionId = body.string("threadId") ?: return
+        val sessionId = body.string(THREAD_ID_KEY) ?: return
         // Only the ordered notification reader starts a turn. The suspended turn/start
         // caller can resume after turn/completed and would otherwise resurrect that turn.
         if (method == "turn/started") {
@@ -951,7 +953,7 @@ class CodexRuntime(
         params: JsonElement?,
     ) {
         val body = params as? JsonObject
-        val sessionId = body?.string("threadId")
+        val sessionId = body?.string(THREAD_ID_KEY)
         if (method == CodexElicitations.METHOD) {
             if (!elicitations.receive(id, body) { response -> client.respond(id, response) }) {
                 scope.launch { runCatching { client.respond(id, CodexElicitations.cancelled) } }
@@ -1014,7 +1016,7 @@ class CodexRuntime(
     }
 
     private fun handleServerRequestResolved(body: JsonObject) {
-        val threadId = body.string("threadId") ?: return
+        val threadId = body.string(THREAD_ID_KEY) ?: return
         val rpcId = body["requestId"] ?: return
         elicitations.resolve(threadId, rpcId)
         val approvalKey = "codex-approval-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
@@ -1197,7 +1199,7 @@ private fun JsonObject.threadId(): String? = (this["id"] as? JsonPrimitive)?.con
  */
 internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(threadId))
+        put(THREAD_ID_KEY, JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
     }
 
@@ -1208,7 +1210,7 @@ internal fun codexSteerParams(
     attachments: List<PromptAttachment>,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(sessionId))
+        put(THREAD_ID_KEY, JsonPrimitive(sessionId))
         put("expectedTurnId", JsonPrimitive(turnId))
         put("input", codexTurnInput(prompt, attachments))
     }
@@ -1219,7 +1221,7 @@ internal fun codexTurnInterruptParams(
     turnId: String,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(threadId))
+        put(THREAD_ID_KEY, JsonPrimitive(threadId))
         put("turnId", JsonPrimitive(turnId))
     }
 
@@ -1237,7 +1239,7 @@ internal fun codexTurnStartParams(
     attachments: List<PromptAttachment>,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(sessionId))
+        put(THREAD_ID_KEY, JsonPrimitive(sessionId))
         put("input", codexTurnInput(prompt, attachments))
         model?.takeIf(String::isNotBlank)?.let { put("model", JsonPrimitive(it)) }
         effort?.takeIf(String::isNotBlank)?.let { put("effort", JsonPrimitive(it)) }
