@@ -48,9 +48,10 @@ class LocalRuntimeTarget(
     private val backend: LocalOpenCodeBackend = LocalOpenCodeBackend(runtimeManager),
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
     /**
-     * Host-side access to the workspace folders, used only to save edits: OpenCode's server has no
-     * write endpoint, but its workspace is the same directory on the device the other local agents
-     * use. Null leaves the file viewer read-only.
+     * Host-side access to the workspace folders. Used for direct file listing, search, editing,
+     * and deletion so the local explorer always reads the live on-device directory tree (matching
+     * the other local agents and avoiding stale server-side listings after delete/re-import).
+     * Null falls back to HTTP reads and leaves the file viewer read-only.
      */
     private val files: ClaudeWorkspaceFiles? = null,
     private val allowPassiveAutoStart: () -> Boolean = { false },
@@ -329,6 +330,10 @@ class LocalRuntimeTarget(
         directory: String,
         path: String,
     ): List<OpenCodeFileNode> {
+        val hostFiles = files
+        if (hostFiles != null) {
+            return withContext(Dispatchers.IO) { hostFiles.list(directory, path) }
+        }
         ensureReady(explicitUserAction = false)
         return backend.listFiles(directory, path)
     }
@@ -337,6 +342,10 @@ class LocalRuntimeTarget(
         directory: String,
         path: String,
     ): OpenCodeFileContent {
+        val hostFiles = files
+        if (hostFiles != null) {
+            return withContext(Dispatchers.IO) { hostFiles.read(directory, path) }
+        }
         ensureReady(explicitUserAction = false)
         return backend.readFile(directory, path)
     }
@@ -384,6 +393,10 @@ class LocalRuntimeTarget(
         directory: String,
         pattern: String,
     ): List<OpenCodeSearchMatch> {
+        val hostFiles = files
+        if (hostFiles != null) {
+            return withContext(Dispatchers.IO) { hostFiles.search(directory, pattern) }
+        }
         ensureReady(explicitUserAction = false)
         return backend.searchText(directory, pattern)
     }
@@ -395,6 +408,10 @@ class LocalRuntimeTarget(
         type: String?,
         limit: Int?,
     ): List<String> {
+        val hostFiles = files
+        if (hostFiles != null) {
+            return withContext(Dispatchers.IO) { hostFiles.find(directory, query, includeDirectories, limit) }
+        }
         ensureReady(explicitUserAction = false)
         return backend.findFiles(directory, query, includeDirectories, type, limit)
     }
