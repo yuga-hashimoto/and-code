@@ -704,17 +704,19 @@ fun ChatHomeScreen(
                                         is TimelineEntry.Error -> null
                                         is TimelineEntry.Footer -> null
                                     }
-                                Box(
-                                    modifier =
-                                        if (copyable == null) {
+                                Box {
+                                    // Keep whole-message actions behind the content. A parent long-click
+                                    // also fires when SelectionContainer handles the same press (#696).
+                                    if (copyable != null) {
+                                        Box(
                                             Modifier
-                                        } else {
-                                            Modifier.combinedClickable(
-                                                onClick = dismissSelection,
-                                                onLongClick = { showActionSheet = copyable },
-                                            )
-                                        },
-                                ) {
+                                                .matchParentSize()
+                                                .combinedClickable(
+                                                    onClick = dismissSelection,
+                                                    onLongClick = { showActionSheet = copyable },
+                                                ),
+                                        )
+                                    }
                                     TimelineEntryRow(
                                         entry,
                                         onOpenActivity = { activityGroupId = it },
