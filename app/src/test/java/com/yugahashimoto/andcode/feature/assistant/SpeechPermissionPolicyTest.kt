@@ -54,10 +54,16 @@ class SpeechPermissionPolicyTest {
     }
 
     @Test
-    fun `a granted permission refused by another recogniser is only reported`() {
+    fun `a granted permission refused by another recogniser opens that app's settings`() {
         // The missing grant is on the recogniser's side (or Android 15+ withheld its microphone
-        // capability); asking this app for RECORD_AUDIO again would change nothing.
-        assertEquals(SpeechPermissionAction.REPORT_ONLY, actionFor())
+        // capability); asking this app for RECORD_AUDIO would change nothing, but the refusing
+        // app's own settings page is where its microphone permission can be granted.
+        assertEquals(SpeechPermissionAction.OPEN_RECOGNIZER_APP_SETTINGS, actionFor())
+    }
+
+    @Test
+    fun `a granted permission refused by an unknown recogniser is only reported`() {
+        // Without a package there is no app whose settings page could grant the permission.
         assertEquals(
             SpeechPermissionAction.REPORT_ONLY,
             actionFor(recognitionServicePackage = null),

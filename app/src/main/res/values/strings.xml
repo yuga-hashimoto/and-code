@@ -430,6 +430,7 @@
     <string name="speech_error_permissions_recognizer_rejected">Microphone permission is granted for AndCode, but the speech recognition service (%1$s) refused voice input. Allow microphone access for that service, or choose a different voice input service in Android Settings.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode is Android\'s default voice recognition service, so voice input would be handled by AndCode itself, which has no speech recognition engine. Choose a different voice input service in Android Settings.</string>
     <string name="speech_error_permission_permanently_denied">Microphone permission (RECORD_AUDIO) has been permanently denied. Allow it in Android Settings to use voice input.</string>
+    <string name="speech_error_open_recognizer_settings">Open microphone settings</string>
     <string name="speech_error_network">Network error</string>
     <string name="speech_error_network_timeout">Network timeout</string>
     <string name="speech_error_no_match">Could not recognize speech</string>

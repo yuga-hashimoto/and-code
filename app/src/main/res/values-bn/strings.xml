@@ -379,6 +379,7 @@
     <string name="speech_error_permissions_recognizer_rejected">AndCode-কে মাইক্রোফোন অনুমতি দেওয়া হয়েছে, কিন্তু ভয়েস রিকগনিশন পরিষেবা (%1$s) ভয়েস ইনপুট প্রত্যাখ্যান করেছে। ওই পরিষেবার জন্য মাইক্রোফোন অ্যাক্সেস অনুমোদন করুন, অথবা Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
     <string name="speech_error_permissions_self_recognizer">AndCode হল Android-এর ডিফল্ট ভয়েস রিকগনিশন পরিষেবা, তাই ভয়েস ইনপুট AndCode নিজেই পরিচালনা করবে, যার কোনো স্পিচ রিকগনিশন ইঞ্জিন নেই। Android সেটিংসে অন্য ভয়েস ইনপুট পরিষেবা বেছে নিন।</string>
     <string name="speech_error_permission_permanently_denied">মাইক্রোফোন অনুমতি (RECORD_AUDIO) স্থায়ীভাবে অস্বীকার করা হয়েছে। ভয়েস ইনপুট ব্যবহার করতে Android সেটিংসে এটি অনুমোদন করুন।</string>
+    <string name="speech_error_open_recognizer_settings">মাইক্রোফোন সেটিংস খুলুন</string>
     <string name="speech_error_network">নেটওয়ার্ক ত্রুটি</string>
     <string name="speech_error_network_timeout">নেটওয়ার্ক টাইমআউট</string>
     <string name="speech_error_no_match">কথা বোঝা যায়নি</string>

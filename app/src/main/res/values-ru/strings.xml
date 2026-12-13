@@ -460,6 +460,7 @@
     <string name="speech_error_permissions_recognizer_rejected">AndCode предоставлено разрешение на микрофон, но служба распознавания голоса (%1$s) отказала в голосовом вводе. Разрешите доступ к микрофону для этой службы или выберите другую службу голосового ввода в настройках Android.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode — служба распознавания голоса по умолчанию в Android, поэтому голосовой ввод обрабатывал бы сам AndCode, у которого нет механизма распознавания речи. Выберите другую службу голосового ввода в настройках Android.</string>
     <string name="speech_error_permission_permanently_denied">Разрешение на микрофон (RECORD_AUDIO) окончательно отклонено. Разрешите его в настройках Android для использования голосового ввода.</string>
+    <string name="speech_error_open_recognizer_settings">Открыть настройки микрофона</string>
     <string name="speech_error_network">Ошибка сети</string>
     <string name="speech_error_network_timeout">Тайм-аут сети</string>
     <string name="speech_error_no_match">Не удалось распознать речь</string>

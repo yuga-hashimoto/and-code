@@ -452,6 +452,7 @@
     <string name="speech_error_permissions_recognizer_rejected">L\'autorisation du microphone est accordée à AndCode, mais le service de reconnaissance vocale (%1$s) a refusé la saisie vocale. Autorisez l\'accès au microphone pour ce service, ou choisissez un autre service de saisie vocale dans les paramètres Android.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode est le service de reconnaissance vocale par défaut d\'Android, donc la saisie vocale serait gérée par AndCode lui-même, qui n\'a pas de moteur de reconnaissance vocale. Choisissez un autre service de saisie vocale dans les paramètres Android.</string>
     <string name="speech_error_permission_permanently_denied">L\'autorisation du microphone (RECORD_AUDIO) a été refusée définitivement. Autorisez-la dans les paramètres Android pour utiliser la saisie vocale.</string>
+    <string name="speech_error_open_recognizer_settings">Ouvrir les paramètres du microphone</string>
     <string name="speech_error_network">Erreur réseau</string>
     <string name="speech_error_network_timeout">Délai réseau dépassé</string>
     <string name="speech_error_no_match">Impossible de reconnaître la voix</string>

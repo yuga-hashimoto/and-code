@@ -436,6 +436,7 @@
     <string name="speech_error_permissions_recognizer_rejected">AndCodeのマイク権限は許可されていますが、音声認識サービス（%1$s）が音声入力を拒否しました。そのサービスのマイクを許可するか、Android設定で別の音声入力サービスを選んでください。</string>
     <string name="speech_error_permissions_self_recognizer">AndCodeがAndroidの既定の音声入力サービスになっているため、音声入力をAndCode自身が引き受けてしまい認識できません。Android設定で別の音声入力サービスを選んでください。</string>
     <string name="speech_error_permission_permanently_denied">マイクの権限（RECORD_AUDIO）が恒久的に拒否されています。音声入力を使うにはAndroid設定で許可してください。</string>
+    <string name="speech_error_open_recognizer_settings">マイク設定を開く</string>
     <string name="speech_error_network">ネットワークエラー</string>
     <string name="speech_error_network_timeout">ネットワークタイムアウト</string>
     <string name="speech_error_no_match">認識できませんでした</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
+import android.speech.SpeechRecognizer
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,6 +108,9 @@ class AndCodeVoiceSession(context: Context) :
     private val responseText = mutableStateOf("")
     private val partialText = mutableStateOf("")
     private val errorText = mutableStateOf<String?>(null)
+
+    /** Settings fix for a microphone-permission error, offered as a button next to [errorText]. */
+    private val speechErrorAction = mutableStateOf<SpeechPermissionAction?>(null)
     private val permissionRequest = mutableStateOf<PermissionRequest?>(null)
 
     override fun onCreate() {
@@ -131,7 +136,18 @@ class AndCodeVoiceSession(context: Context) :
                         userText = userText.value,
                         responseText = responseText.value,
                         partialText = partialText.value,
-                        error = errorText.value,
+                        error =
+                            errorText.value?.let { message ->
+                                VoiceErrorUi(
+                                    message = message,
+                                    onOpenSettings =
+                                        if (speechErrorAction.value == null) {
+                                            null
+                                        } else {
+                                            ::openSpeechSettings
+                                        },
+                                )
+                            },
                         permission = permissionRequest.value,
                         onClose = ::finish,
                         onRetry = ::startListening,
@@ -314,6 +330,7 @@ class AndCodeVoiceSession(context: Context) :
         responseText.value = ""
         partialText.value = ""
         errorText.value = null
+        speechErrorAction.value = null
         permissionRequest.value = null
         responseHandled = false
         assistantState.value = VoiceState.LISTENING
@@ -348,7 +365,30 @@ class AndCodeVoiceSession(context: Context) :
                                 when (outcome) {
                                     VoiceDictationOutcome.RESTART -> silentSegments++
                                     VoiceDictationOutcome.FINISH -> submitRecognizedText(partial)
-                                    VoiceDictationOutcome.REPORT -> showError(result.message)
+                                    VoiceDictationOutcome.REPORT -> {
+                                        if (result.code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                                            // Unlike chat dictation, this session stays on screen:
+                                            // offer the settings page as a button instead of
+                                            // opening it over the assistant. There is no permission
+                                            // launcher here, so a missing RECORD_AUDIO grant also
+                                            // lands on this app's settings page.
+                                            showError(
+                                                SpeechPermissions.permissionErrorMessage(
+                                                    context,
+                                                    speech.boundRecognitionPackage,
+                                                ),
+                                            )
+                                            val action =
+                                                SpeechPermissions.actionForCurrentState(
+                                                    context,
+                                                    speech.boundRecognitionPackage,
+                                                )
+                                            speechErrorAction.value =
+                                                action.takeIf { it != SpeechPermissionAction.REPORT_ONLY }
+                                        } else {
+                                            showError(result.message)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -467,9 +507,16 @@ class AndCodeVoiceSession(context: Context) :
         }
     }
 
+    private fun openSpeechSettings() {
+        val action = speechErrorAction.value ?: return
+        SpeechPermissions.openSettingsForAction(context, action, speech.boundRecognitionPackage)
+    }
+
     private fun showError(message: String) {
         assistantState.value = VoiceState.ERROR
         errorText.value = message
+        // A fresh error replaces any previous one; the permission branch re-sets the action.
+        speechErrorAction.value = null
     }
 }
 
@@ -496,13 +543,19 @@ private fun speechLanguageTag(context: Context): String {
     return locale?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en-US"
 }
 
+/** An error message plus the settings fix offered next to it, when one applies. */
+private data class VoiceErrorUi(
+    val message: String,
+    val onOpenSettings: (() -> Unit)? = null,
+)
+
 @Composable
 private fun VoiceAssistantSurface(
     state: VoiceState,
     userText: String,
     responseText: String,
     partialText: String,
-    error: String?,
+    error: VoiceErrorUi?,
     permission: PermissionRequest?,
     onClose: () -> Unit,
     onRetry: () -> Unit,
@@ -527,21 +580,7 @@ private fun VoiceAssistantSurface(
             }
         }
 
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-        ) {
-            if (state == VoiceState.THINKING || state == VoiceState.SPEAKING) {
-                CircularProgressIndicator(modifier = Modifier.padding(24.dp))
-            } else {
-                Icon(
-                    Icons.Default.Mic,
-                    contentDescription = stringResource(R.string.cd_microphone),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(24.dp),
-                )
-            }
-        }
+        VoiceMicBadge(state)
 
         Text(
             text =
@@ -579,49 +618,85 @@ private fun VoiceAssistantSurface(
             }
         }
 
-        permission?.let { request ->
-            Card(
+        permission?.let { request -> VoicePermissionCard(request, onPermission) }
+
+        error?.let { VoiceErrorSection(it, onRetry) }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun VoiceMicBadge(state: VoiceState) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+    ) {
+        if (state == VoiceState.THINKING || state == VoiceState.SPEAKING) {
+            CircularProgressIndicator(modifier = Modifier.padding(24.dp))
+        } else {
+            Icon(
+                Icons.Default.Mic,
+                contentDescription = stringResource(R.string.cd_microphone),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoicePermissionCard(
+    request: PermissionRequest,
+    onPermission: (PermissionResponse) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Security, contentDescription = stringResource(R.string.cd_permission))
+                Spacer(Modifier.padding(horizontal = 5.dp))
+                Text(request.permission, fontWeight = FontWeight.SemiBold)
+            }
+            request.patterns.forEach {
+                Text(it, fontFamily = CodeFontFamily, style = MaterialTheme.typography.bodySmall)
+            }
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)),
-                shape = RoundedCornerShape(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Security, contentDescription = stringResource(R.string.cd_permission))
-                        Spacer(Modifier.padding(horizontal = 5.dp))
-                        Text(request.permission, fontWeight = FontWeight.SemiBold)
-                    }
-                    request.patterns.forEach {
-                        Text(it, fontFamily = CodeFontFamily, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Column(
+                TextButton(
+                    onClick = { onPermission(PermissionResponse.REJECT) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.reject)) }
+                FilledTonalButton(
+                    onClick = { onPermission(PermissionResponse.ONCE) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.allow_once)) }
+                // As on the approval card: offered only when the answer can keep something.
+                if (request.canAlwaysAllow) {
+                    Button(
+                        onClick = { onPermission(PermissionResponse.ALWAYS) },
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            onClick = { onPermission(PermissionResponse.REJECT) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.reject)) }
-                        FilledTonalButton(
-                            onClick = { onPermission(PermissionResponse.ONCE) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.allow_once)) }
-                        // As on the approval card: offered only when the answer can keep something.
-                        if (request.canAlwaysAllow) {
-                            Button(
-                                onClick = { onPermission(PermissionResponse.ALWAYS) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.always_allow)) }
-                        }
-                    }
+                    ) { Text(stringResource(R.string.always_allow)) }
                 }
             }
         }
-
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
-            Button(onClick = onRetry) { Text(stringResource(R.string.voice_retry_button)) }
-        }
-        Spacer(Modifier.height(8.dp))
     }
+}
+
+@Composable
+private fun VoiceErrorSection(
+    error: VoiceErrorUi,
+    onRetry: () -> Unit,
+) {
+    Text(error.message, color = MaterialTheme.colorScheme.error)
+    error.onOpenSettings?.let { onOpenSettings ->
+        OutlinedButton(onClick = onOpenSettings) {
+            Text(stringResource(R.string.speech_error_open_recognizer_settings))
+        }
+    }
+    Button(onClick = onRetry) { Text(stringResource(R.string.voice_retry_button)) }
 }
