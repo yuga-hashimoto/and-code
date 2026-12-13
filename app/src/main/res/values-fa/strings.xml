@@ -430,6 +430,7 @@
     <string name="speech_error_permissions_recognizer_rejected">مجوز میکروفون به AndCode داده شده است، اما سرویس تشخیص صدا (%1$s) ورودی صوتی را رد کرد. دسترسی به میکروفون را برای آن سرویس مجاز کنید، یا سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode سرویس پیش‌فرض تشخیص صدای Android است، بنابراین ورودی صوتی توسط خود AndCode پردازش می‌شود که موتور تشخیص گفتار ندارد. سرویس ورودی صوتی دیگری را در تنظیمات Android انتخاب کنید.</string>
     <string name="speech_error_permission_permanently_denied">مجوز میکروفون (RECORD_AUDIO) به‌طور دائمی رد شده است. برای استفاده از ورودی صوتی، آن را در تنظیمات Android مجاز کنید.</string>
+    <string name="speech_error_open_recognizer_settings">باز کردن تنظیمات میکروفون</string>
     <string name="speech_error_network">خطای شبکه</string>
     <string name="speech_error_network_timeout">زمان شبکه تمام شد</string>
     <string name="speech_error_no_match">حرف شنیده نشد</string>

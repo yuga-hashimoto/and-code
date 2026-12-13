@@ -476,6 +476,7 @@
     <string name="speech_error_permissions_recognizer_rejected">تم منح إذن الميكروفون لـ AndCode، لكن خدمة التعرف على الصوت (%1$s) رفضت الإدخال الصوتي. اسمح بالوصول إلى الميكروفون لهذه الخدمة، أو اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode هو خدمة التعرف على الصوت الافتراضية في Android، لذا ستتم معالجة الإدخال الصوتي بواسطة AndCode نفسه، الذي ليس لديه محرك للتعرف على الصوت. اختر خدمة إدخال صوتي مختلفة في إعدادات Android.</string>
     <string name="speech_error_permission_permanently_denied">تم رفض إذن الميكروفون (RECORD_AUDIO) نهائيًا. اسمح به في إعدادات Android لاستخدام الإدخال الصوتي.</string>
+    <string name="speech_error_open_recognizer_settings">فتح إعدادات الميكروفون</string>
     <string name="speech_error_network">خطأ في الشبكة</string>
     <string name="speech_error_network_timeout">انتهاء مهلة الشبكة</string>
     <string name="speech_error_no_match">تعذر التعرف على الكلام</string>

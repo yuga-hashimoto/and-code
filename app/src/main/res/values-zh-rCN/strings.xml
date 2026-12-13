@@ -436,6 +436,7 @@
     <string name="speech_error_permissions_recognizer_rejected">AndCode 已获得麦克风权限，但语音识别服务（%1$s）拒绝了语音输入。请为该服务允许麦克风访问，或在 Android 设置中选择其他语音输入服务。</string>
     <string name="speech_error_permissions_self_recognizer">AndCode 是 Android 默认的语音识别服务，因此语音输入将由 AndCode 本身处理，而 AndCode 没有语音识别引擎。请在 Android 设置中选择其他语音输入服务。</string>
     <string name="speech_error_permission_permanently_denied">麦克风权限（RECORD_AUDIO）已被永久拒绝。请在 Android 设置中允许它以使用语音输入。</string>
+    <string name="speech_error_open_recognizer_settings">打开麦克风设置</string>
     <string name="speech_error_network">网络错误</string>
     <string name="speech_error_network_timeout">网络超时</string>
     <string name="speech_error_no_match">无法识别语音</string>

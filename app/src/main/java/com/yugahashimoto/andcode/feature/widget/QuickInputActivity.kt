@@ -195,17 +195,31 @@ class QuickInputActivity : ComponentActivity() {
                 }
 
                 override fun onError(error: Int) {
-                    statusText.text =
-                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                            SpeechPermissions.permissionErrorMessage(
-                                this@QuickInputActivity,
-                                boundRecognitionPackage,
-                            )
-                        } else {
-                            getString(R.string.widget_voice_error)
-                        }
-                    statusText.setTextColor(0xFFFF5555.toInt())
-                    finishAfterDelay()
+                    var permissionDialogLaunched = false
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        // Same handling as chat dictation: a permission refused on the
+                        // recogniser's side opens that app's settings page, the only place its
+                        // microphone permission can be granted. Settings opens over this
+                        // transient activity, which then finishes as before.
+                        SpeechPermissions.reportPermissionError(
+                            context = this@QuickInputActivity,
+                            boundRecognitionPackage = boundRecognitionPackage,
+                            onReportError = { message ->
+                                statusText.text = message
+                                statusText.setTextColor(0xFFFF5555.toInt())
+                            },
+                            onRequestPermission = {
+                                permissionDialogLaunched = true
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                        )
+                    } else {
+                        statusText.text = getString(R.string.widget_voice_error)
+                        statusText.setTextColor(0xFFFF5555.toInt())
+                    }
+                    // Finishing while the system permission dialog is up would take this
+                    // activity (and the dialog's result) away before the user answers.
+                    if (!permissionDialogLaunched) finishAfterDelay()
                 }
 
                 override fun onResults(results: Bundle?) {

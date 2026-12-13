@@ -30,6 +30,13 @@ internal enum class SpeechPermissionAction {
     /** AndCode itself is the device's default recognition service: no recogniser can answer until that changes. */
     OPEN_VOICE_INPUT_SETTINGS,
 
+    /**
+     * RECORD_AUDIO is granted here but another app's recognition service refused the session
+     * (typically because that app has no microphone permission of its own): only that app's
+     * settings page can grant it, so offer to open it instead of just reporting the refusal.
+     */
+    OPEN_RECOGNIZER_APP_SETTINGS,
+
     /** Nothing local to ask for; show the (specific) message and let the user fix the recogniser side. */
     REPORT_ONLY,
 }
@@ -57,6 +64,7 @@ internal object SpeechPermissionPolicy {
             !recordAudioGranted -> SpeechPermissionAction.REQUEST_MIC_PERMISSION
             !micAppOpAllowed -> SpeechPermissionAction.OPEN_OWN_APP_SETTINGS
             recognitionServicePackage == ownPackage -> SpeechPermissionAction.OPEN_VOICE_INPUT_SETTINGS
+            recognitionServicePackage != null -> SpeechPermissionAction.OPEN_RECOGNIZER_APP_SETTINGS
             else -> SpeechPermissionAction.REPORT_ONLY
         }
 
@@ -161,7 +169,8 @@ internal object SpeechPermissions {
                 context.getString(R.string.speech_error_permissions)
             SpeechPermissionAction.OPEN_VOICE_INPUT_SETTINGS ->
                 context.getString(R.string.speech_error_permissions_self_recognizer)
-            SpeechPermissionAction.REPORT_ONLY ->
+            // The action is only chosen for a known other package; the fallback is defensive.
+            SpeechPermissionAction.OPEN_RECOGNIZER_APP_SETTINGS ->
                 if (recognitionPackage != null) {
                     context.getString(
                         R.string.speech_error_permissions_recognizer_rejected,
@@ -170,6 +179,8 @@ internal object SpeechPermissions {
                 } else {
                     context.getString(R.string.speech_error_permissions)
                 }
+            SpeechPermissionAction.REPORT_ONLY ->
+                context.getString(R.string.speech_error_permissions)
         }
     }
 
@@ -192,22 +203,82 @@ internal object SpeechPermissions {
     }
 
     fun openAppSettings(context: Context) {
-        runCatching {
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}"),
-                ),
-            )
-        }
+        openAppSettingsForPackage(context, context.packageName)
     }
 
-    fun openVoiceInputSettings(context: Context) {
+    /** A non-Activity context (the voice-interaction session) needs a new task to open Settings. */
+    private fun settingsIntent(
+        context: Context,
+        intent: Intent,
+    ): Intent =
+        intent.apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+    /** Opens the system settings page for [packageName], where its microphone permission can be granted. */
+    fun openAppSettingsForPackage(
+        context: Context,
+        packageName: String,
+    ): Boolean =
+        runCatching {
+            context.startActivity(
+                settingsIntent(
+                    context,
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName"),
+                    ),
+                ),
+            )
+            true
+        }.getOrDefault(false)
+
+    /**
+     * Opens the settings page of the recognition service that refused the session, so its
+     * microphone permission can be granted there. Falls back to the voice input settings when
+     * the refusing package is unknown, is this app, or has no settings page.
+     */
+    fun openRecognitionServiceSettings(
+        context: Context,
+        boundRecognitionPackage: String? = null,
+    ): Boolean {
+        val recognitionPackage = boundRecognitionPackage ?: defaultRecognitionPackage(context)
+        if (
+            recognitionPackage != null &&
+            recognitionPackage != context.packageName &&
+            openAppSettingsForPackage(context, recognitionPackage)
+        ) {
+            return true
+        }
+        return openVoiceInputSettings(context)
+    }
+
+    /**
+     * Opens the settings page matching a permission [action]. REQUEST_MIC_PERMISSION maps to
+     * this app's settings: callers that can show the system permission dialog intercept it
+     * (see [reportPermissionError]); surfaces without a launcher only have the settings page.
+     */
+    fun openSettingsForAction(
+        context: Context,
+        action: SpeechPermissionAction,
+        boundRecognitionPackage: String? = null,
+    ): Boolean =
+        when (action) {
+            SpeechPermissionAction.REQUEST_MIC_PERMISSION,
+            SpeechPermissionAction.OPEN_OWN_APP_SETTINGS,
+            -> openAppSettingsForPackage(context, context.packageName)
+            SpeechPermissionAction.OPEN_VOICE_INPUT_SETTINGS -> openVoiceInputSettings(context)
+            SpeechPermissionAction.OPEN_RECOGNIZER_APP_SETTINGS ->
+                openRecognitionServiceSettings(context, boundRecognitionPackage)
+            SpeechPermissionAction.REPORT_ONLY -> false
+        }
+
+    fun openVoiceInputSettings(context: Context): Boolean {
         // No toast on failure: the error banner already told the user to open Android Settings,
         // and could_not_open_settings names the assistant settings, not these screens.
-        listOf(
-            Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
-            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+        return listOf(
+            settingsIntent(context, Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)),
+            settingsIntent(context, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)),
         ).any { intent ->
             runCatching {
                 context.startActivity(intent)
@@ -244,10 +315,12 @@ internal object SpeechPermissions {
         onRequestPermission: () -> Unit,
     ) {
         onReportError(permissionErrorMessage(context, boundRecognitionPackage))
-        when (actionForCurrentState(context, boundRecognitionPackage)) {
+        when (val action = actionForCurrentState(context, boundRecognitionPackage)) {
             SpeechPermissionAction.REQUEST_MIC_PERMISSION -> onRequestPermission()
-            SpeechPermissionAction.OPEN_OWN_APP_SETTINGS -> openAppSettings(context)
-            SpeechPermissionAction.OPEN_VOICE_INPUT_SETTINGS -> openVoiceInputSettings(context)
+            SpeechPermissionAction.OPEN_OWN_APP_SETTINGS,
+            SpeechPermissionAction.OPEN_VOICE_INPUT_SETTINGS,
+            SpeechPermissionAction.OPEN_RECOGNIZER_APP_SETTINGS,
+            -> openSettingsForAction(context, action, boundRecognitionPackage)
             SpeechPermissionAction.REPORT_ONLY -> Unit
         }
     }

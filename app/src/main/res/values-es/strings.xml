@@ -452,6 +452,7 @@
     <string name="speech_error_permissions_recognizer_rejected">AndCode tiene el permiso de micrófono, pero el servicio de reconocimiento de voz (%1$s) rechazó la entrada de voz. Permite el acceso al micrófono para ese servicio o elige otro servicio de entrada de voz en los ajustes de Android.</string>
     <string name="speech_error_permissions_self_recognizer">AndCode es el servicio de reconocimiento de voz predeterminado de Android, así que la entrada de voz la gestionaría el propio AndCode, que no tiene motor de reconocimiento de voz. Elige otro servicio de entrada de voz en los ajustes de Android.</string>
     <string name="speech_error_permission_permanently_denied">El permiso de micrófono (RECORD_AUDIO) se ha denegado permanentemente. Permítelo en los ajustes de Android para usar la entrada de voz.</string>
+    <string name="speech_error_open_recognizer_settings">Abrir ajustes del micrófono</string>
     <string name="speech_error_network">Error de red</string>
     <string name="speech_error_network_timeout">Tiempo de espera de red agotado</string>
     <string name="speech_error_no_match">No se pudo reconocer el habla</string>
