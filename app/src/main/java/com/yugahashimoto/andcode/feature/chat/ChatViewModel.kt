@@ -3347,7 +3347,7 @@ class ChatViewModel(
                 val messageParts = streamedParts.getOrPut(event.messageId) { linkedMapOf() }
                 val updatedPart =
                     when (val existing = messageParts[event.partId]) {
-                        is ChatPart.Text -> existing.copy(text = event.snapshot ?: (existing.text + event.delta))
+                        is ChatPart.Text -> existing.copy(text = event.textAfter(existing.text))
                         is ChatPart.Reasoning -> existing.copy(text = existing.text + event.delta)
                         // A delta can outrun the part event that introduces it; start the part here
                         // rather than dropping the text on the floor.
@@ -3355,7 +3355,7 @@ class ChatViewModel(
                             if (event.field == "reasoning") {
                                 ChatPart.Reasoning(event.partId, event.delta)
                             } else {
-                                ChatPart.Text(event.partId, event.snapshot ?: event.delta)
+                                ChatPart.Text(event.partId, event.textAfter(""))
                             }
                         else -> return
                     }

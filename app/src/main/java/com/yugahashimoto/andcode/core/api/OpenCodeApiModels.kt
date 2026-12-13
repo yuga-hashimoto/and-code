@@ -461,7 +461,14 @@ sealed interface OpenCodeEvent {
         val delta: String,
         /** Cumulative text if the same delta may already be visible from a cached snapshot. */
         val snapshot: String? = null,
-    ) : OpenCodeEvent
+    ) : OpenCodeEvent {
+        fun textAfter(previous: String): String =
+            when {
+                snapshot == null -> previous + delta
+                previous.startsWith(snapshot) -> previous
+                else -> snapshot
+            }
+    }
 
     data class PermissionAsked(val request: PermissionRequest) : OpenCodeEvent
 

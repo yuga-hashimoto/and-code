@@ -770,6 +770,10 @@ class CodexHistoryTest {
             val event = update.events.single() as OpenCodeEvent.MessagePartDelta
             assertEquals(chunk, event.delta)
             assertEquals(item.text, event.snapshot)
+            assertEquals(item.text, event.textAfter(item.text))
+            assertEquals(item.text, event.textAfter(""))
+            assertEquals("hello!", event.textAfter("hello!"))
+            assertEquals("prefix" + chunk, event.copy(snapshot = null).textAfter("prefix"))
             store.upsert("s", item)
         }
         store.flush()
