@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 
 enum class RuntimeType {
     LOCAL,
@@ -197,8 +196,8 @@ interface RuntimeTarget : OpenCodeBackend {
      * in-flight turns whose server-side loop died with it without sending `session.idle` or
      * `session.error`.
      */
-    val processExits: Flow<Unit>
-        get() = emptyFlow()
+    val processExits: Flow<Unit>?
+        get() = null
 
     /**
      * Which Android-local agent this target drives, or null for remote targets.

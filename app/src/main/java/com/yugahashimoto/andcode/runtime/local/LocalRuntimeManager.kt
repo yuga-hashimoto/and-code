@@ -104,13 +104,14 @@ class LocalRuntimeManager(
 
     private fun updateState(next: LocalRuntimeStatus): LocalRuntimeStatus =
         synchronized(stateLock) {
-            val previous = mutableState.value
-            if (previous is LocalRuntimeStatus.Ready && next !is LocalRuntimeStatus.Ready) {
-                mutableProcessExits.tryEmit(Unit)
-            }
             mutableState.value = next
             next
         }
+
+    private fun isProcessRunning(): Boolean =
+        mutableState.value is LocalRuntimeStatus.Ready ||
+            processAlive() ||
+            (currentMetadataForOperation()?.port?.let(portProbe) == true)
 
     fun status(): LocalRuntimeStatus {
         val operation = mutableState.value
@@ -121,7 +122,15 @@ class LocalRuntimeManager(
         ) {
             return operation
         }
-        return updateState(computeStatus())
+        val computed = computeStatus()
+        val died =
+            synchronized(stateLock) {
+                val previous = mutableState.value
+                mutableState.value = computed
+                previous is LocalRuntimeStatus.Ready && computed !is LocalRuntimeStatus.Ready
+            }
+        if (died) mutableProcessExits.tryEmit(Unit)
+        return computed
     }
 
     fun installedPort(): Int? = readMetadata()?.port
@@ -209,7 +218,9 @@ class LocalRuntimeManager(
     suspend fun stop(): Result<LocalRuntimeStatus.Stopped> =
         operationMutex.withLock {
             runCatching {
+                val wasRunning = isProcessRunning()
                 withContext(Dispatchers.IO) { processLauncher?.stop() }
+                if (wasRunning) mutableProcessExits.tryEmit(Unit)
                 val metadata = readMetadata() ?: error("Local runtime metadata is missing")
                 LocalRuntimeStatus.Stopped(metadata.version, metadata.port).also(::updateState)
             }.onFailure { error ->
@@ -242,8 +253,10 @@ class LocalRuntimeManager(
     suspend fun deleteRuntime(): Result<LocalRuntimeStatus.NotInstalled> =
         operationMutex.withLock {
             runCatching {
+                val wasRunning = isProcessRunning()
                 withContext(Dispatchers.IO) {
                     processLauncher?.stop()
+                    if (wasRunning) mutableProcessExits.tryEmit(Unit)
                     if (runtimeDirectory.exists()) {
                         require(deleteTreeWithoutFollowingLinks(runtimeDirectory)) {
                             messages.deleteIncomplete
@@ -263,7 +276,9 @@ class LocalRuntimeManager(
 
     suspend fun reinstall(): Result<LocalRuntimeStatus.Ready> =
         operationMutex.withLock {
+            val wasRunning = isProcessRunning()
             withContext(Dispatchers.IO) { processLauncher?.stop() }
+            if (wasRunning) mutableProcessExits.tryEmit(Unit)
             val previousMetadata = readMetadata()
             File(runtimeDirectory, METADATA_FILE).delete()
             val configuredInstaller =
@@ -305,7 +320,10 @@ class LocalRuntimeManager(
             mutableLastOperation.value = null
             val wasRunning = status() is LocalRuntimeStatus.Ready
             try {
-                if (wasRunning) withContext(Dispatchers.IO) { processLauncher?.stop() }
+                if (wasRunning) {
+                    withContext(Dispatchers.IO) { processLauncher?.stop() }
+                    mutableProcessExits.tryEmit(Unit)
+                }
                 configuredInstaller.installFullDevelopmentTools { progress, step, agent ->
                     updateState(LocalRuntimeStatus.Installing(progress, step, agent))
                 }
@@ -591,14 +609,14 @@ class LocalRuntimeManager(
     private fun currentMetadataForOperation(): LocalRuntimeMetadata? = runtimeOperations?.currentMetadata() ?: readMetadata()
 
     private suspend fun stopForOperation() {
-        val wasReady = mutableState.value is LocalRuntimeStatus.Ready
+        val wasRunning = isProcessRunning()
         val operations = runtimeOperations
         if (operations != null) {
             operations.stop()
         } else {
             withContext(Dispatchers.IO) { processLauncher?.stop() }
         }
-        if (wasReady) mutableProcessExits.tryEmit(Unit)
+        if (wasRunning) mutableProcessExits.tryEmit(Unit)
     }
 
     private suspend fun startForOperation(): LocalRuntimeStatus.Ready {
