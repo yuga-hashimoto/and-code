@@ -2020,23 +2020,24 @@ class ChatViewModelTest {
             val viewModel = ChatViewModel(backend)
             advanceUntilIdle()
             val old = recordedUserMessage("old", "earlier")
-            val sent = recordedUserMessage("new", "next")
+            val promptText = "next"
+            val sent = recordedUserMessage("new", promptText)
             backend.transcript = listOf(old)
             viewModel.openSession("s1")
             advanceUntilIdle()
-            viewModel.sendMessage("next")
+            viewModel.sendMessage(promptText)
             runCurrent()
             val localId = viewModel.uiState.value.messages.last().id
             backend.events.emit(OpenCodeEvent.MessageUpdated(sent.info))
             advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
             runCurrent()
-            val pending = viewModel.uiState.value.messages.single { it.text == "next" }
+            val pending = viewModel.uiState.value.messages.single { it.text == promptText }
             assertTrue(pending.isUser)
             assertEquals(localId, pending.id)
             backend.transcript = listOf(old, sent)
             advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
             runCurrent()
-            assertEquals("new", viewModel.uiState.value.messages.single { it.text == "next" && it.isUser }.id)
+            assertEquals(sent.info.id, viewModel.uiState.value.messages.single { it.text == promptText && it.isUser }.id)
         }
 
     /**
