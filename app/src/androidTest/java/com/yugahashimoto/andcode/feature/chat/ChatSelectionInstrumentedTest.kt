@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.chat
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
@@ -22,10 +23,11 @@ class ChatSelectionInstrumentedTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test
-    fun tappingEmptyTimelineDismissesReplySelection() {
-        val text = "Selection here"
-        val reply = ChatMessage(isUser = false, parts = listOf(ChatPart.Text("part", text)))
+    private fun showMessage(
+        text: String,
+        isUser: Boolean = false,
+    ) {
+        val reply = ChatMessage(isUser = isUser, parts = listOf(ChatPart.Text("part", text)))
         composeRule.setContent {
             ChatHomeScreen(
                 state = ChatUiState(messages = listOf(reply)),
@@ -51,7 +53,29 @@ class ChatSelectionInstrumentedTest {
                 onOpenDrawer = {},
             )
         }
+    }
 
+    @Test
+    fun longPressOnUserMessageOpensActions() {
+        showMessage("Question", isUser = true)
+        assertLongPressOpensActions("Question")
+    }
+
+    @Test
+    fun longPressOnCodeOpensActions() {
+        showMessage("```\nexample\n```")
+        assertLongPressOpensActions("example")
+    }
+
+    private fun assertLongPressOpensActions(text: String) {
+        composeRule.onNodeWithText(text, useUnmergedTree = true).performTouchInput { longClick() }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingEmptyTimelineDismissesReplySelection() {
+        val text = "Selection here"
+        showMessage(text)
         // The floating ActionMode belongs to a separate Android window, outside Compose semantics.
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val original = automation.serviceInfo

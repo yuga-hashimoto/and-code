@@ -704,21 +704,22 @@ fun ChatHomeScreen(
                                         is TimelineEntry.Error -> null
                                         is TimelineEntry.Footer -> null
                                     }
-                                Box(Modifier.fillMaxWidth()) {
-                                    // Keep whole-message actions behind the content. A parent long-click
-                                    // also fires when SelectionContainer handles the same press (#696).
-                                    if (copyable != null) {
-                                        Box(
-                                            Modifier
-                                                .matchParentSize()
-                                                .combinedClickable(
-                                                    onClick = dismissSelection,
-                                                    onLongClick = { showActionSheet = copyable },
-                                                ),
+                                val actions =
+                                    if (copyable == null) {
+                                        Modifier
+                                    } else {
+                                        Modifier.combinedClickable(
+                                            onClick = dismissSelection,
+                                            onLongClick = { showActionSheet = copyable },
                                         )
                                     }
+                                val isReply = entry is TimelineEntry.Body
+                                Box(if (isReply) Modifier.fillMaxWidth() else actions) {
+                                    // A parent long-click competes with SelectionContainer (#696).
+                                    // Handle gaps behind reply text, but keep actions on opaque code blocks.
+                                    if (isReply) Box(Modifier.matchParentSize().then(actions))
                                     MessageSelectionToolbar(
-                                        enabled = entry is TimelineEntry.Body,
+                                        enabled = isReply,
                                         onMessageActions = {
                                             dismissSelection()
                                             showActionSheet = copyable
@@ -726,6 +727,7 @@ fun ChatHomeScreen(
                                     ) {
                                         TimelineEntryRow(
                                             entry,
+                                            codeBlockActions = actions,
                                             onOpenActivity = { activityGroupId = it },
                                             onOpenSubagent = onOpenSubagent,
                                             onImageClick = { selectedImage = it },
