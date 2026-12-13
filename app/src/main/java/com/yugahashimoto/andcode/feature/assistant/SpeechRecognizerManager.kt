@@ -41,9 +41,7 @@ class SpeechRecognizerManager(private val context: Context) {
     /**
      * Checks whether speech recognition is available on this device.
      */
-    fun isAvailable(): Boolean {
-        return SpeechRecognizer.isRecognitionAvailable(context)
-    }
+    fun isAvailable(): Boolean = SpeechPermissions.isRecognitionAvailable(context)
 
     /**
      * Starts listening and returns the results as a Flow. The caller must pass the user's

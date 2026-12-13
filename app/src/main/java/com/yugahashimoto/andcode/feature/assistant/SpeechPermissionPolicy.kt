@@ -77,20 +77,34 @@ internal object SpeechPermissionPolicy {
      * The system default comes from Settings.Secure voice_recognition_service, which Android sets
      * to the recognitionService of whichever VoiceInteractionService (assistant app) the user
      * picked. AndCode can be that assistant, and its recognition service is a stub with no engine,
-     * so dictation must bypass the default and bind an external recogniser instead. When the
-     * default is already external (or unknown), the default is left alone.
+     * so dictation must bypass the default and bind an external recogniser instead. The same goes
+     * for an unset default, which the framework answers with an immediate ERROR_CLIENT. Google's
+     * recogniser is preferred when installed; otherwise the first external candidate is used.
+     * When the default is already external, it is left alone.
      */
     fun externalRecognitionComponent(
         defaultFlattened: String?,
         candidateFlattened: List<String>,
         ownPackage: String,
     ): String? {
-        if (packageOfFlattenedComponent(defaultFlattened) != ownPackage) return null
-        return candidateFlattened.firstOrNull { candidate ->
+        val defaultPackage = packageOfFlattenedComponent(defaultFlattened)
+        if (defaultPackage != null && defaultPackage != ownPackage) return null
+        val external = externalCandidates(candidateFlattened, ownPackage)
+        return external.firstOrNull { packageOfFlattenedComponent(it) == GOOGLE_RECOGNIZER_PACKAGE }
+            ?: external.firstOrNull()
+    }
+
+    /** The candidates that belong to another app, in the package manager's order. */
+    fun externalCandidates(
+        candidateFlattened: List<String>,
+        ownPackage: String,
+    ): List<String> =
+        candidateFlattened.filter { candidate ->
             val candidatePackage = packageOfFlattenedComponent(candidate)
             candidatePackage != null && candidatePackage != ownPackage
         }
-    }
+
+    private const val GOOGLE_RECOGNIZER_PACKAGE = "com.google.android.googlequicksearchbox"
 }
 
 /** Android-side readings and recogniser creation used by the dictation paths. */
@@ -360,30 +374,50 @@ internal object SpeechPermissions {
     fun createSpeechRecognizerWithBoundComponent(context: Context): Pair<SpeechRecognizer, ComponentName?> {
         val appContext = context.applicationContext
         val default = defaultRecognitionComponent(appContext)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && default?.packageName == appContext.packageName) {
-            // Only look for an alternative when the default is this app; dictation restarts its
-            // recogniser per segment, so the common path must not query the package manager.
-            val candidateFlattened =
-                appContext.packageManager
-                    .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-                    .mapNotNull { resolveInfo ->
-                        val service = resolveInfo.serviceInfo ?: return@mapNotNull null
-                        ComponentName(service.packageName, service.name).flattenToString()
-                    }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (default == null || default.packageName == appContext.packageName)
+        ) {
+            // Only look for an alternative when the default is this app or unset; dictation
+            // restarts its recogniser per segment, so the common path must not query the
+            // package manager.
             val chosen =
                 SpeechPermissionPolicy.externalRecognitionComponent(
-                    defaultFlattened = default.flattenToString(),
-                    candidateFlattened = candidateFlattened,
+                    defaultFlattened = default?.flattenToString(),
+                    candidateFlattened = recognitionServiceCandidates(appContext),
                     ownPackage = appContext.packageName,
                 )?.let(ComponentName::unflattenFromString)
             if (chosen != null) {
                 Log.d(
                     SPEECH_PERMISSION_TAG,
-                    "Default recognition service is this app; binding $chosen instead",
+                    "Default recognition service is ${default ?: "unset"}; binding $chosen instead",
                 )
                 return SpeechRecognizer.createSpeechRecognizer(appContext, chosen) to chosen
             }
         }
         return SpeechRecognizer.createSpeechRecognizer(appContext) to default
     }
+
+    /**
+     * Whether dictation can run. From Android 12 the platform check also counts this app's own stub
+     * recognition service, which has no engine, so an external service has to be installed;
+     * below that the platform check is all there is.
+     */
+    fun isRecognitionAvailable(context: Context): Boolean {
+        val appContext = context.applicationContext
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return SpeechRecognizer.isRecognitionAvailable(appContext)
+        }
+        return SpeechPermissionPolicy
+            .externalCandidates(recognitionServiceCandidates(appContext), appContext.packageName)
+            .isNotEmpty()
+    }
+
+    /** Every service answering the recognition-service intent, as flattened component names. */
+    private fun recognitionServiceCandidates(context: Context): List<String> =
+        context.packageManager
+            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .mapNotNull { resolveInfo ->
+                val service = resolveInfo.serviceInfo ?: return@mapNotNull null
+                ComponentName(service.packageName, service.name).flattenToString()
+            }
 }
