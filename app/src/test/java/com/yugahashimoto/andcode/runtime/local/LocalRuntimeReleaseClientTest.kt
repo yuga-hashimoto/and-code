@@ -52,6 +52,7 @@ class LocalRuntimeReleaseClientTest {
         assertEquals("2.5.1", normalizeRuntimeVersion("warning: deprecated-flag ignored\n2.5.1"))
         assertEquals("2.5.1", normalizeRuntimeVersion("v2.5.1-beta.1"))
         assertEquals("2.5.1", normalizeRuntimeVersion("2.5.1+build.5"))
+        assertEquals("2.5.1", normalizeRuntimeVersion("warning: config schema v1.2 is deprecated\n2.5.1\n"))
     }
 
     @Test

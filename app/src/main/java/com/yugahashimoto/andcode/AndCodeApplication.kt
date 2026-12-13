@@ -503,8 +503,9 @@ class AndCodeApplication : Application() {
                     require(result.exitCode == 0) {
                         "OpenCode update candidate validation failed: ${result.output}"
                     }
-                    result.output.lineSequence().firstOrNull(String::isNotBlank)
-                        ?: error("OpenCode update candidate returned no version")
+                    // Pass the whole output: OpenCode can print warning lines before the version,
+                    // and the version parser picks the line that carries it (issue #708).
+                    result.output.trim().ifEmpty { error("OpenCode update candidate returned no version") }
                 },
                 accessCoordinator = accessCoordinator,
                 messages = runtimeMessages,

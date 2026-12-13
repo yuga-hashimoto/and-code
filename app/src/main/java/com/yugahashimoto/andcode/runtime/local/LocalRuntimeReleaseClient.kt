@@ -191,15 +191,23 @@ internal fun normalizeRuntimeVersion(version: String): String = parseRuntimeVers
 private fun parseRuntimeVersion(version: String): List<Int> {
     // `opencode --version` output varies by release: a bare "1.19.6", "opencode v2.4.4",
     // "2.5.1 (abc123)", ANSI colour codes, or warning lines printed before the version.
-    val normalized =
-        version.trim()
-            .replace(PROGRAM_NAME_PREFIX, "")
-            .removePrefix("v")
-    val match = VERSION_NUMBER.find(normalized)
+    // A line that starts with the version wins over a version-like number inside a warning.
+    val lines =
+        version.lineSequence()
+            .map { line -> line.replace(ANSI_ESCAPE, "").trim().replace(PROGRAM_NAME_PREFIX, "").removePrefix("v") }
+            .filter(String::isNotEmpty)
+            .toList()
+    val match =
+        lines.firstNotNullOfOrNull { line -> LEADING_VERSION_NUMBER.find(line) }
+            ?: lines.firstNotNullOfOrNull { line -> VERSION_NUMBER.find(line) }
     require(match != null) { "Invalid OpenCode version: $version" }
     return match.value.split('.').map { component -> component.toInt() }
 }
 
 private val VERSION_NUMBER = Regex("[0-9]+(?:\\.[0-9]+){1,3}")
+
+private val LEADING_VERSION_NUMBER = Regex("^[0-9]+(?:\\.[0-9]+){1,3}")
+
+private val ANSI_ESCAPE = Regex("\u001B\\[[0-9;]*[A-Za-z]")
 
 private val PROGRAM_NAME_PREFIX = Regex("^opencode\\s+", RegexOption.IGNORE_CASE)
