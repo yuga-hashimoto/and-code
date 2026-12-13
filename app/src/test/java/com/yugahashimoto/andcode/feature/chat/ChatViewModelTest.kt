@@ -3927,6 +3927,29 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `stop or timeout before session creation keeps the steer recoverable without sending it`() =
+        runTest(dispatcher) {
+            for (stop in listOf(true, false)) {
+                val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+                val vm = ChatViewModel(backend, initialSendBehavior = "steer")
+                advanceUntilIdle()
+                val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+                backend.beforeCreate = { gate.await() }
+                vm.sendMessage("first")
+                runCurrent()
+                vm.sendMessage("hold")
+                if (stop) vm.abort() else advanceTimeBy(30_001L)
+                val draft = checkNotNull(vm.uiState.value.unconfirmedSteer)
+                assertEquals("hold", draft.text)
+                gate.complete(Unit)
+                runCurrent()
+                assertFalse("prompt:hold" in backend.calls)
+                vm.resolveUnconfirmedSteer(draft.id, restore = true)
+                assertEquals("hold", vm.uiState.value.editDraft)
+            }
+        }
+
+    @Test
     fun `stop prevents a late turn id from receiving a pending steer`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
