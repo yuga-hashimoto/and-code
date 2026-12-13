@@ -3309,7 +3309,7 @@ class ChatViewModel(
                     return
                 }
                 if (messageId !in streamedParts && updateSettledSubagentCard(messageId, partId, chatPart)) return
-                val messageParts = streamedParts.getOrPut(messageId) { linkedMapOf() }
+                val messageParts = streamPartsFor(messageId)
                 // Deltas can arrive before the part event that introduces them (see issue #26924):
                 // they are accumulated under the same part id, and the late snapshot must not wipe
                 // them out with its own (often empty) initial text.
@@ -3344,7 +3344,7 @@ class ChatViewModel(
                 // displayable text.
                 if (event.sessionId != activeSession || (event.field != "text" && event.field != "reasoning")) return
                 connectionMonitor.recordStreamText(event.delta)
-                val messageParts = streamedParts.getOrPut(event.messageId) { linkedMapOf() }
+                val messageParts = streamPartsFor(event.messageId)
                 val updatedPart =
                     when (val existing = messageParts[event.partId]) {
                         is ChatPart.Text -> existing.copy(text = existing.text + event.delta)
@@ -3569,6 +3569,25 @@ class ChatViewModel(
             state.copy(messages = state.messages.toMutableList().apply { this[index] = message.copy(parts = parts) })
         }
         return applied
+    }
+
+    // Opening a chat clears the live map. Each Codex event carries just one part of a
+    // multi-item turn, so seed from the restored bubble before applying the next update.
+    private fun streamPartsFor(messageId: String): LinkedHashMap<String, ChatPart> {
+        val live = streamedParts.getOrPut(messageId) { linkedMapOf() }
+        if (!messageId.startsWith("codex-turn-")) return live
+        val restored = _uiState.value.messages.lastOrNull { it.id == messageId && !it.isUser } ?: return live
+        if (restored.isStreaming || restored.parts.isEmpty()) return live
+
+        // History may arrive after the first live event. Keep its order and any newer live parts.
+        val merged = restored.parts.associateByTo(linkedMapOf()) { it.id }
+        for ((id, part) in live) {
+            val saved = merged[id]
+            if (part is ChatPart.Text && saved is ChatPart.Text && saved.text.startsWith(part.text)) continue
+            merged[id] = part
+        }
+        streamedParts[messageId] = merged
+        return merged
     }
 
     private fun updateStreamingMessage(
