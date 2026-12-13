@@ -106,6 +106,22 @@ class ClaudeMessageStore(
         dirty = true
     }
 
+    /** Commit a recovered transcript only if no live notification has changed the snapshot. */
+    @Synchronized
+    internal fun restoreIfUnchanged(
+        sessionId: String,
+        snapshot: List<OpenCodeMessage>,
+        recovered: List<OpenCodeMessage>,
+    ): Boolean {
+        if (messages[sessionId].orEmpty() != snapshot) return false
+        if (snapshot != recovered) {
+            messages[sessionId] = recovered.map { it.withBoundedToolOutput() }.toMutableList()
+            dirty = true
+            flush()
+        }
+        return true
+    }
+
     @Synchronized
     fun remove(sessionId: String) {
         if (messages.remove(sessionId) != null) dirty = true

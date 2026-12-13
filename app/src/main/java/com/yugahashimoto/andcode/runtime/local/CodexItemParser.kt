@@ -101,8 +101,25 @@ class CodexItemParser {
         // (stale streamed text plus the final text) that never coalesce into one.
         val itemId = body.string("itemId") ?: return Parsed()
         val delta = body.string("delta") ?: return Parsed()
-        val messageId = turn(turnId).messageId(itemId)
-        return Parsed(events = listOf(OpenCodeEvent.MessagePartDelta(sessionId, messageId, "$itemId-text", "text", delta)))
+        val turn = turn(turnId)
+        val messageId = turn.messageId(itemId)
+        val partId = "$itemId-text"
+        // A process update can arrive between a delta and item/completed. Keep
+        // the stream in the same part as the final item, which replaces it.
+        val previous = turn.messages[messageId]?.parts?.firstOrNull { it.id == partId }
+        val part =
+            OpenCodePart(
+                id = partId,
+                sessionId = sessionId,
+                messageId = messageId,
+                type = "text",
+                text = previous?.text.orEmpty() + delta,
+            )
+        val message = storeAssistantPart(turn, sessionId, messageId, part)
+        return Parsed(
+            events = listOf(OpenCodeEvent.MessagePartDelta(sessionId, messageId, partId, "text", delta)),
+            messages = listOf(message),
+        )
     }
 
     private fun handleError(
@@ -240,6 +257,16 @@ class CodexItemParser {
         val turn = turn(turnId)
         val messageId = turn.messageId(item.string("id") ?: return Parsed())
         val part = itemToPart(sessionId, messageId, item) ?: return Parsed()
+        val message = storeAssistantPart(turn, sessionId, messageId, part)
+        return Parsed(events = listOf(OpenCodeEvent.MessagePartUpdated(part)), messages = listOf(message))
+    }
+
+    private fun storeAssistantPart(
+        turn: Turn,
+        sessionId: String,
+        messageId: String,
+        part: OpenCodePart,
+    ): OpenCodeMessage {
         val existing = turn.messages[messageId]
         val mergedParts =
             if (existing != null) {
@@ -263,7 +290,7 @@ class CodexItemParser {
                 parts = mergedParts,
             )
         turn.messages[messageId] = message
-        return Parsed(events = listOf(OpenCodeEvent.MessagePartUpdated(part)), messages = listOf(message))
+        return message
     }
 
     /**

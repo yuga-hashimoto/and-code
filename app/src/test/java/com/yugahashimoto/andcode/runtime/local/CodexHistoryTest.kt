@@ -708,4 +708,116 @@ class CodexHistoryTest {
             assertTrue(backfill.listMessages("thr-new").isEmpty())
             assertEquals(0, calls)
         }
+
+    private fun prompt(id: String) =
+        parseObject(
+            """{"turnId":"$id","item":{"type":"userMessage","id":"u-$id","content":[{"type":"text","text":"$id"}]}}""",
+        )
+
+    private fun reply(
+        id: String,
+        text: String,
+    ) = parseObject(
+        """{"turnId":"$id","item":{"type":"agentMessage","id":"m-$id","text":"$text"}}""",
+    )
+
+    @Test
+    fun restartRecoversGapAndTailEvenWhenCacheIsNonempty() =
+        runBlocking {
+            val cached = listOf(prompt("a"), reply("a", "A"), prompt("c"), reply("c", "C"))
+            val full = cached.take(2) + prompt("b") + reply("b", "B") + cached.drop(2) + prompt("d") + reply("d", "D")
+            val store = newStore()
+            codexHistoryMessages("s", cached).forEach { store.upsert("s", it) }
+            store.flush()
+            var reads = 0
+            val history =
+                CodexHistoryBackfill(
+                    messageStore = newStore(),
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        reads++
+                        parseObject("""{"data":[${full.asReversed().joinToString()}]}""")
+                    },
+                )
+            val expected = listOf("a", "A", "b", "B", "c", "C", "d", "D")
+            repeat(2) { assertEquals(expected, history.listMessages("s").map { it.text }) }
+            assertEquals(1, reads)
+            assertEquals(expected, newStore().list("s").map { it.text })
+        }
+
+    @Test
+    fun localBranchAndStreamedTextSurviveShorterServerReplay() {
+        val cached = codexHistoryMessages("s", listOf(prompt("a"), reply("a", "A"), prompt("branch"), reply("b", "part")))
+        val history = codexHistoryMessages("s", listOf(prompt("a"), reply("a", "A"), reply("b", "pa")))
+        assertEquals(listOf("a", "A", "branch", "part"), recoverCodexMessages(cached, history).map { it.text })
+    }
+
+    @Test
+    fun checkpointPreservesDeltasAndFinalItemReplacesThem() {
+        val parser = CodexItemParser()
+        val store = newStore()
+        for (chunk in listOf("hel", "lo")) {
+            val body = parseObject("""{"turnId":"a","itemId":"m-a","delta":"$chunk"}""")
+            val item = parser.handleNotification("s", "item/agentMessage/delta", body).messages.single()
+            store.upsert("s", item)
+        }
+        store.flush()
+        assertEquals("hello", newStore().list("s").single().text)
+        val complete = parser.handleNotification("s", "item/completed", reply("a", "hello!")).messages.single()
+        assertEquals("hello!", complete.text)
+        assertEquals(1, complete.parts.size)
+    }
+
+    @Test
+    fun newerStreamWinsWhenRecoveryIsStillReading() =
+        runBlocking {
+            val store = newStore()
+            store.upsert("s", codexHistoryMessages("s", listOf(prompt("a"))).single())
+            val history =
+                CodexHistoryBackfill(
+                    messageStore = store,
+                    isTurnInFlight = { false },
+                    fetchPage = {
+                        store.upsert("s", codexHistoryMessages("s", listOf(reply("a", "live"))).single())
+                        parseObject("""{"data":[${reply("a", "old")}]}""")
+                    },
+                )
+            assertEquals(listOf("a", "live"), history.listMessages("s").map { it.text })
+        }
+
+    @Test
+    fun interruptedReplyIsRecoveredBeforeNextCachedPromptWithoutDuplicates() {
+        val before = listOf(prompt("a"), reply("a", "first"), prompt("b"))
+        val after = listOf(prompt("c"), reply("c", "third"))
+        val cached = codexHistoryMessages("s", before + after)
+        val replay = codexHistoryMessages("s", before + reply("b", "interrupted") + after)
+        val once = recoverCodexMessages(cached, replay)
+        val twice = recoverCodexMessages(once, replay)
+        assertEquals(listOf("a", "first", "b", "interrupted", "c", "third"), once.map { it.text })
+        assertEquals(once, twice)
+    }
+
+    @Test
+    fun boundedReplayKeepsOlderTurnsAndIdenticalPrompts() {
+        val cached = codexHistoryMessages("s", listOf(prompt("old"), reply("old", "first"), prompt("a"), reply("a", "second")))
+        val original = cached[2]
+        val legacy = original.copy(info = original.info.copy(id = "item-1"))
+        val repeated = original.copy(info = original.info.copy(id = "item-2"))
+        val replay = listOf(legacy, cached.last(), repeated) + codexHistoryMessages("s", listOf(reply("b", "third")))
+        val restored = recoverCodexMessages(cached, replay)
+        assertEquals(listOf("old", "first", "a", "second", "a", "third"), restored.map { it.text })
+        assertEquals(original.info.id, restored[2].info.id)
+        assertEquals(restored, recoverCodexMessages(restored, replay))
+    }
+
+    @Test
+    fun staleSnapshotCannotReplaceLiveMessages() {
+        val store = newStore()
+        val live = codexHistoryMessages("s", listOf(prompt("a"), reply("a", "live")))
+        store.upsert("s", live.first())
+        val snapshot = store.list("s")
+        store.upsert("s", live.last())
+        assertFalse(store.restoreIfUnchanged("s", snapshot, emptyList()))
+        assertEquals(live, store.list("s"))
+    }
 }
