@@ -448,17 +448,149 @@ def tool_upload(args: dict) -> str:
         page.close()
 
 
+# Reads the CSS viewport and device pixel ratio, so screenshot pixels can be mapped to the CSS
+# coordinates browser_click takes (screenshot pixels / devicePixelRatio = CSS pixels).
+_VIEWPORT_EXPR = (
+    "JSON.stringify({width: window.innerWidth, height: window.innerHeight, "
+    "devicePixelRatio: window.devicePixelRatio || 1, scrollX: Math.round(window.scrollX), "
+    "scrollY: Math.round(window.scrollY), "
+    "scrollHeight: document.documentElement ? document.documentElement.scrollHeight : 0})"
+)
+
+
+def _viewport(page: "_PageSession") -> dict:
+    result = page.call("Runtime.evaluate", expression=_VIEWPORT_EXPR, returnByValue=True)
+    try:
+        info = json.loads(result.get("result", {}).get("value") or "{}")
+    except (TypeError, ValueError):
+        info = {}
+    return info if isinstance(info, dict) else {}
+
+
+def _viewport_line(info: dict) -> str:
+    if not info:
+        return "viewport: unknown"
+    return (
+        f"viewport: {info.get('width')}x{info.get('height')} CSS px, "
+        f"devicePixelRatio {info.get('devicePixelRatio')}, "
+        f"scroll {info.get('scrollX')},{info.get('scrollY')} of height {info.get('scrollHeight')} "
+        "(browser_click takes CSS px: screenshot px / devicePixelRatio)"
+    )
+
+
+# Hit-tests through open shadow roots and clicks the innermost element, so a web component's inner
+# control is clicked instead of its host element.
+_DEEP_CLICK_EXPR = (
+    "(() => { let el = document.elementFromPoint(%f, %f); "
+    "while (el && el.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(%f, %f); "
+    "if (!inner || inner === el) break; el = inner; } "
+    "if (!el) return null; el.click(); "
+    "const label = (el.getAttribute('aria-label') || el.innerText || el.value || '').trim().slice(0, 60); "
+    "return el.tagName + (el.id ? '#' + el.id : '') + (label ? ' \"' + label + '\"' : ''); })()"
+)
+
+
 def tool_click(args: dict) -> str:
     _require_agent_control()
     page = _session().open_page_session()
     try:
-        expr = (
-            "(() => { const el = document.elementFromPoint(%f, %f); "
-            "if (!el) return 'no element'; el.click(); return el.tagName; })()"
-            % (float(args["x"]), float(args["y"]))
-        )
-        result = page.call("Runtime.evaluate", expression=expr, returnByValue=True)
-        return f"clicked: {result.get('result', {}).get('value')}"
+        x = float(args["x"])
+        y = float(args["y"])
+        info = _viewport(page)
+        if args.get("coordinate_space") == "screenshot":
+            ratio = float(info.get("devicePixelRatio") or 1)
+            x, y = x / ratio, y / ratio
+        width = float(info.get("width") or 0)
+        height = float(info.get("height") or 0)
+        if width and height and not (0 <= x < width and 0 <= y < height):
+            return (
+                f"no element: ({x:g}, {y:g}) is outside the visible viewport. "
+                "Use browser_scroll to bring the target into view. " + _viewport_line(info)
+            )
+        hit = page.call("Runtime.evaluate", expression=_DEEP_CLICK_EXPR % (x, y, x, y), returnByValue=True)
+        target = hit.get("result", {}).get("value")
+        if not target:
+            return f"no element at ({x:g}, {y:g}). " + _viewport_line(info)
+        return f"clicked: {target}"
+    finally:
+        page.close()
+
+
+def tool_scroll(args: dict) -> str:
+    _require_agent_control()
+    page = _session().open_page_session()
+    try:
+        to = args.get("to")
+        if to == "top":
+            expr = "window.scrollTo(0, 0)"
+        elif to == "bottom":
+            expr = "window.scrollTo(0, document.documentElement.scrollHeight)"
+        else:
+            dx = float(args.get("dx", 0))
+            # Default: one screen down, a little less so the last line stays in view.
+            dy = args.get("dy")
+            dy_expr = "Math.round(window.innerHeight * 0.8)" if dy is None else f"{float(dy):f}"
+            expr = f"window.scrollBy({dx:f}, {dy_expr})"
+        page.call("Runtime.evaluate", expression=expr)
+        return "scrolled. " + _viewport_line(_viewport(page))
+    finally:
+        page.close()
+
+
+# key -> (code, Windows virtual key code, text the key inserts)
+_KEYS: dict[str, tuple[str, int, str]] = {
+    "Enter": ("Enter", 13, "\r"),
+    "Tab": ("Tab", 9, ""),
+    "Escape": ("Escape", 27, ""),
+    "Backspace": ("Backspace", 8, ""),
+    "Delete": ("Delete", 46, ""),
+    "Space": ("Space", 32, " "),
+    "ArrowUp": ("ArrowUp", 38, ""),
+    "ArrowDown": ("ArrowDown", 40, ""),
+    "ArrowLeft": ("ArrowLeft", 37, ""),
+    "ArrowRight": ("ArrowRight", 39, ""),
+    "PageUp": ("PageUp", 33, ""),
+    "PageDown": ("PageDown", 34, ""),
+    "Home": ("Home", 36, ""),
+    "End": ("End", 35, ""),
+}
+
+
+def tool_press_key(args: dict) -> str:
+    _require_agent_control()
+    key = str(args.get("key", ""))
+    spec = _KEYS.get(key)
+    if spec is None:
+        return f"unsupported key: {key!r}. Supported: {', '.join(_KEYS)}"
+    code, vk, text = spec
+    dom_key = " " if key == "Space" else key
+    page = _session().open_page_session()
+    try:
+        down = {"type": "keyDown", "key": dom_key, "code": code, "windowsVirtualKeyCode": vk}
+        if text:
+            down["text"] = text
+        page.call("Input.dispatchKeyEvent", **down)
+        page.call("Input.dispatchKeyEvent", type="keyUp", key=dom_key, code=code, windowsVirtualKeyCode=vk)
+        return f"pressed {key}"
+    finally:
+        page.close()
+
+
+def tool_history(args: dict) -> str:
+    _require_agent_control()
+    action = str(args.get("action", ""))
+    expressions = {
+        "back": "history.back()",
+        "forward": "history.forward()",
+        "reload": "location.reload()",
+    }
+    expr = expressions.get(action)
+    if expr is None:
+        return "unsupported action: use back, forward or reload"
+    page = _session().open_page_session()
+    try:
+        page.call("Runtime.evaluate", expression=expr)
+        return f"{action} requested; call browser_info to see the page it landed on"
     finally:
         page.close()
 
@@ -536,7 +668,8 @@ def tool_screenshot(args: dict) -> str:
         result = page.call("Page.captureScreenshot", format="png")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(base64.b64decode(result["data"]))
-        return str(target)
+        # The path stays on the first line; the viewport line maps screenshot pixels to clicks.
+        return f"{target}\n{_viewport_line(_viewport(page))}"
     finally:
         page.close()
 
@@ -549,7 +682,14 @@ def tool_info(args: dict) -> str:
             expression="JSON.stringify({url: location.href, title: document.title})",
             returnByValue=True,
         )
-        return result.get("result", {}).get("value", "{}")
+        try:
+            info = json.loads(result.get("result", {}).get("value") or "{}")
+        except (TypeError, ValueError):
+            info = {}
+        if not isinstance(info, dict):
+            info = {}
+        info["viewport"] = _viewport(page)
+        return json.dumps(info)
     finally:
         page.close()
 
@@ -617,11 +757,57 @@ TOOLS = [
     },
     {
         "name": "browser_click",
-        "description": "Click/tap viewport coordinates (x, y) in the Guest Browser page.",
+        "description": (
+            "Click (x, y) in the Guest Browser page. Coordinates are CSS "
+            "pixels of the visible viewport by default; pass coordinate_space=screenshot to give "
+            "pixels from browser_screenshot instead. Controls inside open shadow roots are reached. "
+            "Content below the fold needs browser_scroll first."
+        ),
         "inputSchema": {
             "type": "object",
-            "properties": {"x": {"type": "number"}, "y": {"type": "number"}},
+            "properties": {
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "coordinate_space": {
+                    "type": "string",
+                    "enum": ["css", "screenshot"],
+                    "description": "css (default) or screenshot pixels.",
+                },
+            },
             "required": ["x", "y"],
+        },
+    },
+    {
+        "name": "browser_scroll",
+        "description": (
+            "Scroll the Guest Browser page by (dx, dy) CSS pixels, or to=top/bottom. With no "
+            "arguments it scrolls down about one screen. Returns the new scroll position."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "dx": {"type": "number"},
+                "dy": {"type": "number"},
+                "to": {"type": "string", "enum": ["top", "bottom"]},
+            },
+        },
+    },
+    {
+        "name": "browser_press_key",
+        "description": "Press a key in the Guest Browser page (Enter, Tab, Escape, Backspace, arrows, PageUp/PageDown, Home, End, Space, Delete).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"key": {"type": "string"}},
+            "required": ["key"],
+        },
+    },
+    {
+        "name": "browser_history",
+        "description": "Go back, forward, or reload in the Guest Browser.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"action": {"type": "string", "enum": ["back", "forward", "reload"]}},
+            "required": ["action"],
         },
     },
     {
@@ -666,7 +852,10 @@ TOOLS = [
     },
     {
         "name": "browser_screenshot",
-        "description": "Capture the Guest Browser page as PNG and return the saved path.",
+        "description": (
+            "Capture the Guest Browser page as PNG. Returns the saved path, then the CSS viewport "
+            "size and devicePixelRatio for mapping screenshot pixels to browser_click."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -679,7 +868,7 @@ TOOLS = [
     },
     {
         "name": "browser_info",
-        "description": "Return the current URL and title of the Guest Browser page.",
+        "description": "Return the current URL, title and viewport (CSS size, devicePixelRatio, scroll) of the Guest Browser page.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -691,6 +880,9 @@ HANDLERS = {
     "browser_status": tool_status,
     "browser_navigate": tool_navigate,
     "browser_click": tool_click,
+    "browser_scroll": tool_scroll,
+    "browser_press_key": tool_press_key,
+    "browser_history": tool_history,
     "browser_type": tool_type,
     "browser_upload": tool_upload,
     "browser_screenshot": tool_screenshot,

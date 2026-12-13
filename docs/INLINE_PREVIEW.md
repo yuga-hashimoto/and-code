@@ -47,6 +47,16 @@ file input with CDP `DOM.setFileInputFiles`, so the Android file picker never op
 effort: only an input reachable from `document.querySelector` is found, and `click_selector` can
 open a site button that creates one lazily.
 
+## Coordinates, scrolling and keys
+
+`browser_screenshot` returns the PNG path, then the CSS viewport size, `devicePixelRatio` and
+scroll position; `browser_info` returns the same viewport data. `browser_click` takes CSS pixels by
+default, or screenshot pixels with `coordinate_space=screenshot` (divided by the ratio for you). It
+hit-tests through open shadow roots, so a web component's inner button is clicked rather than its
+host, and a point outside the visible viewport is refused with a hint to scroll. `browser_scroll`
+scrolls by `dx`/`dy` or `to=top|bottom`, `browser_press_key` sends Enter, Tab, Escape, arrows and
+the other common keys, and `browser_history` goes back, forward or reloads.
+
 ## Live reload
 
 While a preview is `Active` and the app is foregrounded, the workspace is polled for changes to
