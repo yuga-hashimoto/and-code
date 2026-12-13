@@ -1000,6 +1000,7 @@
     <string name="side_panel_files_title">Файлы</string>
     <string name="side_panel_files_desc">Проводник файлов</string>
     <string name="action_copy">Копировать</string>
+    <string name="message_actions">Действия с сообщением</string>
     <string name="action_copy_markdown">Копировать как Markdown</string>
     <string name="action_copied">Скопировано</string>
     <string name="tool_copy_block">Скопировать %1$s</string>

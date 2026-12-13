@@ -985,6 +985,7 @@
     <string name="side_panel_files_title">ファイル</string>
     <string name="side_panel_files_desc">ファイルエクスプローラー</string>
     <string name="action_copy">コピー</string>
+    <string name="message_actions">メッセージ操作</string>
     <string name="action_copy_markdown">Markdownとしてコピー</string>
     <string name="action_copied">コピーしました</string>
     <string name="tool_copy_block">%1$sをコピー</string>

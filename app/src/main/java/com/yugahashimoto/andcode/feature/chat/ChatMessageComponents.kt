@@ -713,7 +713,7 @@ private fun CodeBlockView(code: String) {
     // `code` from the button below.
     val boundedCode = remember(code) { boundTextForDisplay(code) }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(LocalCodeBlockActions.current),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,

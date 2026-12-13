@@ -16,7 +16,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -685,18 +684,10 @@ fun ChatHomeScreen(
                                             is TimelineEntry.Error -> null
                                             is TimelineEntry.Footer -> null
                                         }
-                                    Box(
-                                        modifier =
-                                            if (copyable == null) {
-                                                Modifier
-                                            } else {
-                                                // The row consumes plain taps, so it has to clear the text
-                                                // selection itself; the list-level detector never sees them.
-                                                Modifier.combinedClickable(
-                                                    onClick = selectionReset::reset,
-                                                    onLongClick = { showActionSheet = copyable },
-                                                )
-                                            },
+                                    MessageActions(
+                                        selectable = entry is TimelineEntry.Body,
+                                        clearSelection = selectionReset::reset,
+                                        onOpen = copyable?.let { target -> { showActionSheet = target } },
                                     ) {
                                         TimelineEntryRow(
                                             entry,
