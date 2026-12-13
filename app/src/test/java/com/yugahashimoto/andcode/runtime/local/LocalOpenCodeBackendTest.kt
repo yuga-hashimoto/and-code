@@ -25,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -35,6 +36,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -876,6 +879,232 @@ class LocalOpenCodeBackendTest {
 
             override fun close() = Unit
         }
+    }
+
+    @Test
+    fun `sessionTodo tracks todowrite tool calls and deleteMessage clears cached todos`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                server.enqueue(MockResponse().setBody("true"))
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_todowrite") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        put("method", "session/update")
+                                        putJsonObject("params") {
+                                            put("sessionId", sid)
+                                            putJsonObject("update") {
+                                                put("sessionUpdate", "tool_call")
+                                                put("toolCallId", "tc_todo")
+                                                put("title", "todowrite")
+                                                put("status", "completed")
+                                                putJsonObject("rawInput") {
+                                                    putJsonArray("todos") {
+                                                        add(
+                                                            buildJsonObject {
+                                                                put("content", "Write tests")
+                                                                put("status", "in_progress")
+                                                                put("priority", "high")
+                                                            },
+                                                        )
+                                                        add(
+                                                            buildJsonObject {
+                                                                put("content", "Run detekt")
+                                                                put("status", "pending")
+                                                                put("priority", "medium")
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "TodoWrite", directory = "/workspace")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_todowrite" }
+                        }
+                    }
+                backend.sendMessage("ses_todowrite", PromptRequest(text = "track todos"))
+                idle.await()
+
+                assertEquals(
+                    listOf(
+                        OpenCodeTodo(content = "Write tests", status = "in_progress", priority = "high"),
+                        OpenCodeTodo(content = "Run detekt", status = "pending", priority = "medium"),
+                    ),
+                    backend.sessionTodo("ses_todowrite"),
+                )
+
+                val assistantMsgId = backend.listMessages("ses_todowrite").last { it.info.role == "assistant" }.info.id
+                assertTrue(backend.deleteMessage("ses_todowrite", assistantMsgId))
+                assertTrue(backend.sessionTodo("ses_todowrite").isEmpty())
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `DefaultEphemeralOpenCodeHttpBridge TTL timeout destroys idle auth server`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("bridge-ttl")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 80L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                // Spawn #1: awaitHealth + beginAuthSession block
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.beginAuthSession { it.health().healthy })
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                // Wait for TTL timeout to destroy the idle auth server.
+                withTimeout(5_000) {
+                    while (spawnedProcesses[0].isAlive) {
+                        delay(10)
+                    }
+                }
+                assertFalse(spawnedProcesses[0].isAlive)
+
+                // Subsequent finishAuthSession spawns a fresh server since #1 expired.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.finishAuthSession { it.health().healthy })
+                assertEquals(2, spawnedProcesses.size)
+                assertFalse(spawnedProcesses[1].isAlive)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `DefaultEphemeralOpenCodeHttpBridge close destroys active auth server, shuts down shared OkHttpClient, and rejects new calls`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("bridge-close")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 60_000L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.beginAuthSession { it.health().healthy })
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                // withClient spawns its own independent server and does not disturb activeAuthServer.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.withClient { it.health().healthy })
+                assertEquals(2, spawnedProcesses.size)
+                assertFalse(spawnedProcesses[1].isAlive)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                bridge.close()
+                assertFalse(spawnedProcesses[0].isAlive)
+                assertTrue(sharedClient.dispatcher.executorService.isShutdown)
+
+                val withClientAfterClose = runCatching { bridge.withClient { it.health() } }
+                assertTrue(withClientAfterClose.exceptionOrNull() is IllegalStateException)
+                val beginAuthAfterClose = runCatching { bridge.beginAuthSession { it.health() } }
+                assertTrue(beginAuthAfterClose.exceptionOrNull() is IllegalStateException)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    private fun createFakeInstalledRuntime(runtimeDir: File): LocalRuntimeInstaller.InstalledRuntime {
+        val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
+        return LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+            commandSuite =
+                EmbeddedCommandSuite.Paths(
+                    home = rootfs,
+                    tmp = rootfs,
+                    nativeLibraryDirectory = rootfs,
+                    proot = rootfs,
+                    loader = rootfs,
+                    loader32 = rootfs,
+                ),
+            rootfs = rootfs,
+            openCode =
+                File(rootfs, "usr/local/bin/opencode").apply {
+                    parentFile?.mkdirs()
+                    writeText("bin")
+                },
+        )
+    }
+
+    private class FakeBridgeProcess : Process() {
+        private val alive = AtomicBoolean(true)
+
+        override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
+
+        override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+
+        override fun getErrorStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+
+        override fun waitFor(): Int = 0
+
+        override fun waitFor(
+            timeout: Long,
+            unit: TimeUnit,
+        ): Boolean = !alive.get()
+
+        override fun exitValue(): Int = 0
+
+        override fun destroy() {
+            alive.set(false)
+        }
+
+        override fun destroyForcibly(): Process {
+            alive.set(false)
+            return this
+        }
+
+        override fun isAlive(): Boolean = alive.get()
     }
 
     private fun createBackend(

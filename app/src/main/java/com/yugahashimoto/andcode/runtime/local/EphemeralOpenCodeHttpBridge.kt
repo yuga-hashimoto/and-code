@@ -4,16 +4,23 @@ import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
 import java.io.File
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Abstraction for running short-lived HTTP operations against an on-demand `opencode serve`
@@ -44,7 +51,7 @@ interface EphemeralOpenCodeHttpBridge {
  * short-lived random Basic Auth password, waits for `/global/health`, and always destroys the
  * temporary process tree when done.
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress("TooGenericExceptionCaught", "LongParameterList")
 class DefaultEphemeralOpenCodeHttpBridge(
     private val runtimeDirectory: File,
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
@@ -61,11 +68,20 @@ class DefaultEphemeralOpenCodeHttpBridge(
         android.os.Process.killProcess(pid.toInt())
     },
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val authTimeoutMillis: Long = DEFAULT_AUTH_TIMEOUT_MS,
+    private val httpClient: OkHttpClient = OpenCodeApiClient.defaultHttpClient(),
+    private val portProvider: () -> Int = { ServerSocket(0).use { it.localPort } },
+    private val processStarter: (ProcessBuilder) -> Process = { it.start() },
 ) : EphemeralOpenCodeHttpBridge {
     private val authLock = Mutex()
+    private val timeoutScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val closed = AtomicBoolean(false)
 
     @Volatile
     private var activeAuthServer: EphemeralServer? = null
+
+    @Volatile
+    private var authTimeoutJob: Job? = null
 
     private data class EphemeralServer(
         val process: Process,
@@ -74,12 +90,10 @@ class DefaultEphemeralOpenCodeHttpBridge(
 
     override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T =
         withContext(Dispatchers.IO) {
-            val existing = activeAuthServer?.takeIf { it.process.isAlive }
-            if (existing != null) {
-                return@withContext block(existing.api)
-            }
+            check(!closed.get()) { "Ephemeral HTTP bridge is closed" }
             val server = spawnAndAwaitReady()
             try {
+                check(!closed.get()) { "Ephemeral HTTP bridge is closed" }
                 block(server.api)
             } finally {
                 destroyServer(server)
@@ -88,18 +102,32 @@ class DefaultEphemeralOpenCodeHttpBridge(
 
     override suspend fun <T> beginAuthSession(block: suspend (OpenCodeApi) -> T): T =
         withContext(Dispatchers.IO) {
+            check(!closed.get()) { "Ephemeral HTTP bridge is closed" }
+            val spawned = spawnAndAwaitReady()
             authLock.withLock {
+                if (closed.get()) {
+                    destroyServer(spawned)
+                    error("Ephemeral HTTP bridge is closed")
+                }
+                authTimeoutJob?.cancel()
+                authTimeoutJob = null
                 activeAuthServer?.let { old ->
                     activeAuthServer = null
                     destroyServer(old)
                 }
-                val server = spawnAndAwaitReady()
-                activeAuthServer = server
+                activeAuthServer = spawned
                 try {
-                    block(server.api)
+                    val result = block(spawned.api)
+                    if (closed.get()) {
+                        if (activeAuthServer === spawned) activeAuthServer = null
+                        destroyServer(spawned)
+                        error("Ephemeral HTTP bridge is closed")
+                    }
+                    scheduleAuthTimeout(spawned)
+                    result
                 } catch (error: Throwable) {
-                    if (activeAuthServer === server) activeAuthServer = null
-                    destroyServer(server)
+                    if (activeAuthServer === spawned) activeAuthServer = null
+                    destroyServer(spawned)
                     throw error
                 }
             }
@@ -108,10 +136,17 @@ class DefaultEphemeralOpenCodeHttpBridge(
     override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T =
         withContext(Dispatchers.IO) {
             authLock.withLock {
+                authTimeoutJob?.cancel()
+                authTimeoutJob = null
                 val existing = activeAuthServer?.takeIf { it.process.isAlive }
-                val server = existing ?: spawnAndAwaitReady()
                 if (existing != null) activeAuthServer = null
+                if (closed.get()) {
+                    existing?.let(::destroyServer)
+                    error("Ephemeral HTTP bridge is closed")
+                }
+                val server = existing ?: spawnAndAwaitReady()
                 try {
+                    check(!closed.get()) { "Ephemeral HTTP bridge is closed" }
                     block(server.api)
                 } finally {
                     destroyServer(server)
@@ -120,9 +155,51 @@ class DefaultEphemeralOpenCodeHttpBridge(
         }
 
     override fun close() {
-        val current = activeAuthServer ?: return
-        activeAuthServer = null
-        destroyServer(current)
+        if (!closed.compareAndSet(false, true)) return
+        authTimeoutJob?.cancel()
+        authTimeoutJob = null
+        if (authLock.tryLock()) {
+            try {
+                activeAuthServer?.let { current ->
+                    activeAuthServer = null
+                    destroyServer(current)
+                }
+            } finally {
+                authLock.unlock()
+            }
+            shutdownResources()
+        } else {
+            CoroutineScope(Dispatchers.IO).launch {
+                authLock.withLock {
+                    activeAuthServer?.let { current ->
+                        activeAuthServer = null
+                        destroyServer(current)
+                    }
+                }
+                shutdownResources()
+            }
+        }
+    }
+
+    private fun scheduleAuthTimeout(server: EphemeralServer) {
+        authTimeoutJob?.cancel()
+        if (authTimeoutMillis <= 0L) return
+        authTimeoutJob =
+            timeoutScope.launch {
+                delay(authTimeoutMillis)
+                authLock.withLock {
+                    if (activeAuthServer === server) {
+                        activeAuthServer = null
+                        destroyServer(server)
+                    }
+                }
+            }
+    }
+
+    private fun shutdownResources() {
+        timeoutScope.cancel()
+        runCatching { httpClient.dispatcher.executorService.shutdown() }
+        runCatching { httpClient.connectionPool.evictAll() }
     }
 
     private suspend fun spawnAndAwaitReady(): EphemeralServer {
@@ -130,7 +207,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
             installedRuntimeProvider()
                 ?: error("Android local OpenCode runtime is not installed")
         require(installed.openCode?.isFile == true) { "Local OpenCode binary is missing" }
-        val port = ServerSocket(0).use { it.localPort }
+        val port = portProvider()
         val password = UUID.randomUUID().toString()
         val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
         val prootTmp = File(runtimeDirectory, "proot-tmp").apply { mkdirs() }
@@ -169,7 +246,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
             put(ENV_SERVER_PASSWORD, password)
             put(ENV_SERVER_USERNAME, DEFAULT_USERNAME)
         }
-        val process = builder.start()
+        val process = processStarter(builder)
         val api =
             OpenCodeApiClient(
                 profile =
@@ -179,6 +256,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
                         username = DEFAULT_USERNAME,
                         password = password,
                     ),
+                httpClient = httpClient,
                 json = json,
             )
         return try {
@@ -239,5 +317,6 @@ class DefaultEphemeralOpenCodeHttpBridge(
         private const val MAX_EPHEMERAL_LOG_BYTES = 262_144L
         private const val STARTUP_TIMEOUT_MS = 20_000L
         private const val POLL_INTERVAL_MS = 150L
+        private const val DEFAULT_AUTH_TIMEOUT_MS = 10 * 60_000L
     }
 }

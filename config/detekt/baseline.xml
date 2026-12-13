@@ -511,7 +511,6 @@
     <ID>UnusedParameter:AntigravityRuntime.kt$AntigravityRuntime$requestId: String</ID>
     <ID>UnusedParameter:AntigravityRuntime.kt$AntigravityRuntime$response: com.yugahashimoto.andcode.runtime.PermissionResponse</ID>
     <ID>UnusedParameter:ScheduleFormat.kt$context: Context</ID>
-    <ID>UnusedParameter:SettingsScreenV2.kt$appVersion: String</ID>
     <ID>UnusedParameter:SettingsScreenV2.kt$onOpenMcp: () -&gt; Unit = {}</ID>
     <ID>UnusedParameter:SettingsScreenV2.kt$onOpenProviderSettings: () -&gt; Unit</ID>
     <ID>UnusedParameter:Theme.kt$codeFontSize: Int = 12</ID>

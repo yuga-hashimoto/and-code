@@ -493,6 +493,7 @@ class LocalOpenCodeAcpRuntime(
             if (deleted) {
                 messageStore.removeMessage(sessionId, messageId)
                 attachedSessions.remove(sessionId)
+                todosBySession.remove(sessionId)
             }
             deleted
         }
