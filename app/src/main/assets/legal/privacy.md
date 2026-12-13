@@ -128,8 +128,8 @@ Each provider's own privacy policy and terms of service apply to that traffic â€
   not need to). AndCode does not choose or restrict which recognition service handles this, with one
   exception: on Android 12 and later, when the device default is AndCode's own recognition service
   (which happens when AndCode is selected as the default assistant, and which has no recognition
-  engine of its own) and an external recognition service is installed, AndCode delegates to that
-  external service instead of itself. AndCode does not request the platform's "prefer offline"
+  engine of its own) or no default is set, and an external recognition service is installed,
+  AndCode delegates to that external service (Google's, when it is installed) instead. AndCode does not request the platform's "prefer offline"
   recognition flag.
 - **Camera (`CAMERA`)** is used only to scan a connection QR code (via the bundled
   ZXing scanner) when adding a remote OpenCode connection. AndCode does not otherwise access or

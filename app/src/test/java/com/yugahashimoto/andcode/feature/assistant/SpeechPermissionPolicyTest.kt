@@ -71,7 +71,7 @@ class SpeechPermissionPolicyTest {
     }
 
     @Test
-    fun `the external recogniser is only chosen when the default is this app`() {
+    fun `the external recogniser is only chosen when the default is this app or unset`() {
         val candidates = listOf(SELF_STUB_COMPONENT, EXTERNAL_SERVICE_COMPONENT)
 
         assertNull(
@@ -81,9 +81,19 @@ class SpeechPermissionPolicyTest {
                 ownPackage = OWN_PACKAGE,
             ),
         )
-        assertNull(
+        // An unset default fails at once with ERROR_CLIENT, so it is bypassed like the stub.
+        assertEquals(
+            EXTERNAL_SERVICE_COMPONENT,
             SpeechPermissionPolicy.externalRecognitionComponent(
                 defaultFlattened = null,
+                candidateFlattened = candidates,
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+        assertEquals(
+            EXTERNAL_SERVICE_COMPONENT,
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = "",
                 candidateFlattened = candidates,
                 ownPackage = OWN_PACKAGE,
             ),
@@ -114,6 +124,38 @@ class SpeechPermissionPolicyTest {
     }
 
     @Test
+    fun `Google's recogniser is preferred over other external services`() {
+        assertEquals(
+            EXTERNAL_SERVICE_COMPONENT,
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = null,
+                candidateFlattened = listOf(SELF_STUB_COMPONENT, THIRD_PARTY_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+        assertEquals(
+            THIRD_PARTY_COMPONENT,
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = SELF_STUB_COMPONENT,
+                candidateFlattened = listOf(SELF_STUB_COMPONENT, THIRD_PARTY_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `only other apps' services count as external candidates`() {
+        assertEquals(
+            listOf(THIRD_PARTY_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
+            SpeechPermissionPolicy.externalCandidates(
+                listOf(SELF_STUB_COMPONENT, THIRD_PARTY_COMPONENT, "", EXTERNAL_SERVICE_COMPONENT),
+                OWN_PACKAGE,
+            ),
+        )
+        assertEquals(emptyList<String>(), SpeechPermissionPolicy.externalCandidates(listOf(SELF_STUB_COMPONENT), OWN_PACKAGE))
+    }
+
+    @Test
     fun `flattened components reduce to their package`() {
         assertEquals(
             OWN_PACKAGE,
@@ -133,5 +175,6 @@ class SpeechPermissionPolicyTest {
         const val OTHER_RECOGNIZER = "com.google.android.googlequicksearchbox"
         const val SELF_STUB_COMPONENT = "com.yugahashimoto.andcode/.SelfStub"
         const val EXTERNAL_SERVICE_COMPONENT = "com.google.android.googlequicksearchbox/.SpeechService"
+        const val THIRD_PARTY_COMPONENT = "com.example.recognizer/.Recognizer"
     }
 }
