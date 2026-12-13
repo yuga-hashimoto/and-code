@@ -720,6 +720,7 @@ fun ChatHomeScreen(
                                     if (isReply) Box(Modifier.matchParentSize().then(actions))
                                     MessageSelectionToolbar(
                                         enabled = isReply,
+                                        codeBlockActions = actions,
                                         onMessageActions = {
                                             dismissSelection()
                                             showActionSheet = copyable
@@ -727,7 +728,6 @@ fun ChatHomeScreen(
                                     ) {
                                         TimelineEntryRow(
                                             entry,
-                                            codeBlockActions = actions,
                                             onOpenActivity = { activityGroupId = it },
                                             onOpenSubagent = onOpenSubagent,
                                             onImageClick = { selectedImage = it },

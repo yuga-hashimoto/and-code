@@ -7,8 +7,10 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
@@ -16,10 +18,13 @@ import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import com.yugahashimoto.andcode.R
 
+internal val LocalCodeBlockActions = compositionLocalOf<Modifier> { Modifier }
+
 /** Scope the floating menu to read-only reply text. The composer keeps its editing toolbar. */
 @Composable
 internal fun MessageSelectionToolbar(
     enabled: Boolean,
+    codeBlockActions: Modifier,
     onMessageActions: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -31,7 +36,11 @@ internal fun MessageSelectionToolbar(
     val latest = rememberUpdatedState(onMessageActions)
     val toolbar = remember(view) { ReplyToolbar(view) { latest.value() } }
     DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
-    CompositionLocalProvider(LocalTextToolbar provides toolbar, content = content)
+    CompositionLocalProvider(
+        LocalTextToolbar provides toolbar,
+        LocalCodeBlockActions provides codeBlockActions,
+        content = content,
+    )
 }
 
 private class ReplyToolbar(

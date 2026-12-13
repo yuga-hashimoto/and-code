@@ -193,7 +193,6 @@ fun MessageBubble(
 @Composable
 fun TimelineEntryRow(
     entry: TimelineEntry,
-    codeBlockActions: Modifier = Modifier,
     onOpenActivity: (String) -> Unit = {},
     onOpenSubagent: (SubagentMeta) -> Unit = {},
     onImageClick: (ChatImageSource) -> Unit = {},
@@ -202,13 +201,7 @@ fun TimelineEntryRow(
 ) {
     when (entry) {
         is TimelineEntry.UserMessage -> MessageBubble(entry.message, onImageClick)
-        is TimelineEntry.Body ->
-            MarkdownText(
-                entry.part.text,
-                codeBlockActions = codeBlockActions,
-                onImageClick = onImageClick,
-                onPreviewRequested = onPreviewRequested,
-            )
+        is TimelineEntry.Body -> MarkdownText(entry.part.text, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
         is TimelineEntry.Image -> ImagePartView(entry.part, onImageClick)
         is TimelineEntry.Error -> ErrorPartCard(entry.part, onOpenProviderSettings)
         is TimelineEntry.Activity ->
@@ -559,7 +552,6 @@ private fun LinkedText(
 @Composable
 private fun MarkdownText(
     text: String,
-    codeBlockActions: Modifier,
     onImageClick: (ChatImageSource) -> Unit = {},
     onPreviewRequested: (String) -> Unit = {},
 ) {
@@ -617,7 +609,7 @@ private fun MarkdownText(
                         PreviewLinkChip(previewUrl, onPreviewRequested)
                     }
                 }
-                is MarkdownBlock.CodeBlock -> CodeBlockView(block.code, codeBlockActions)
+                is MarkdownBlock.CodeBlock -> CodeBlockView(block.code)
                 is MarkdownBlock.BulletList ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         block.items.forEach { item ->
@@ -709,17 +701,14 @@ private fun MarkdownText(
 }
 
 @Composable
-private fun CodeBlockView(
-    code: String,
-    modifier: Modifier = Modifier,
-) {
+private fun CodeBlockView(code: String) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     // Code fences can hold generated output of any size. Show a bounded slice, but copy the full
     // `code` from the button below.
     val boundedCode = remember(code) { boundTextForDisplay(code) }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(LocalCodeBlockActions.current),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
