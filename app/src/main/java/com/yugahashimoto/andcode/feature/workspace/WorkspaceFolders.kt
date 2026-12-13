@@ -2,7 +2,6 @@ package com.yugahashimoto.andcode.feature.workspace
 
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
-import com.yugahashimoto.andcode.runtime.isSystemWorkspacePath
 import java.io.File
 
 /**
@@ -67,19 +66,19 @@ object WorkspaceFolders {
     ): List<WorkspaceRef> {
         val byPath = linkedMapOf<String, WorkspaceRef>()
         registered.forEach { byPath[it.path] = it }
-        runtimeWorkspaces
-            .filterNot { isSystemWorkspacePath(it.path) }
-            .forEach { ref ->
-                val existing = byPath[ref.path]
-                byPath[ref.path] =
-                    if (existing == null) {
-                        ref
-                    } else {
-                        // The registered row wins for the name, but the runtime's project
-                        // identity still belongs to the same folder.
-                        existing.copy(projectId = existing.projectId ?: ref.projectId)
-                    }
-            }
+        // The local runtimes already drop their own sandbox state directories; a remote
+        // runtime's list is taken as is, since those paths can be real projects there.
+        runtimeWorkspaces.forEach { ref ->
+            val existing = byPath[ref.path]
+            byPath[ref.path] =
+                if (existing == null) {
+                    ref
+                } else {
+                    // The registered row wins for the name, but the runtime's project
+                    // identity still belongs to the same folder.
+                    existing.copy(projectId = existing.projectId ?: ref.projectId)
+                }
+        }
         hidden.forEach { byPath.remove(it) }
         return byPath.values.toList()
     }

@@ -208,6 +208,7 @@ class WorkspaceDiscoveryTest {
                         OpenCodeProject(id = "p-codex", worktree = "/root/.codex"),
                         OpenCodeProject(id = "p-app", worktree = APP, name = APP_NAME),
                     ),
+                excludeSystemPaths = true,
             )
 
         assertEquals(
@@ -216,6 +217,29 @@ class WorkspaceDiscoveryTest {
                 WorkspaceRef("/workspace/terminal", "terminal", "/workspace/terminal"),
                 WorkspaceRef(APP, APP_NAME, APP, projectId = "p-app"),
             ),
+            result,
+        )
+    }
+
+    @Test
+    fun `a remote runtime keeps projects under dot-config paths`() {
+        val result =
+            mergeWorkspaceRefs(
+                currentDirectory = null,
+                sessions =
+                    listOf(
+                        OpenCodeSession(
+                            id = "dotfiles",
+                            title = "Dotfiles",
+                            directory = "/root/.config/dotfiles",
+                            time = OpenCodeTime(created = 1),
+                        ),
+                    ),
+                projects = emptyList(),
+            )
+
+        assertEquals(
+            listOf(WorkspaceRef("/root/.config/dotfiles", "dotfiles", "/root/.config/dotfiles")),
             result,
         )
     }

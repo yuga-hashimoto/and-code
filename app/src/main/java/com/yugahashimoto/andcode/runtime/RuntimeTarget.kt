@@ -38,8 +38,9 @@ internal fun mergeWorkspaceRefs(
     currentDirectory: String?,
     sessions: List<OpenCodeSession>,
     projects: List<OpenCodeProject>,
+    excludeSystemPaths: Boolean = false,
 ): List<WorkspaceRef> {
-    val merger = WorkspaceRefMerger(projects)
+    val merger = WorkspaceRefMerger(projects, excludeSystemPaths)
     merger.add(currentDirectory)
     sessions.forEach { merger.add(it.directory, projectId = it.projectId) }
     projects
@@ -108,7 +109,12 @@ private fun withoutWorktreeLeaf(path: String): String {
     return if (index > 0) path.substring(0, index) else path
 }
 
-private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
+// Only the on-device sandbox has app-owned state under these paths. On a remote server the same
+// paths (for example a dotfiles repo in /root/.config) can be real projects, so the caller opts in.
+private class WorkspaceRefMerger(
+    projects: List<OpenCodeProject>,
+    private val excludeSystemPaths: Boolean,
+) {
     private val workspaces = linkedMapOf<String, WorkspaceRef>()
 
     // A project's canonical root owns every session under it: a subdirectory, or a
@@ -144,7 +150,7 @@ private class WorkspaceRefMerger(projects: List<OpenCodeProject>) {
         val owner = resolvedProjectId?.let { projectsById[it] } ?: owningProject(raw)
         val normalized =
             owner?.let { normalizedWorkspacePath(it.worktree) } ?: withoutWorktreeLeaf(raw)
-        if (isSystemWorkspacePath(normalized)) return
+        if (excludeSystemPaths && isSystemWorkspacePath(normalized)) return
         val existing = workspaces[normalized]
         val name =
             preferredName?.trim()?.takeIf(String::isNotEmpty)
