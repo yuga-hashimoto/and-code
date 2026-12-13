@@ -440,9 +440,11 @@ class CodexRuntime(
     }
 
     /** A single thread by id, without paging through [listSessions] - `thread/list` may not return every thread. */
-    suspend fun session(sessionId: String): OpenCodeSession {
+    suspend fun session(sessionId: String): OpenCodeSession = threadToSession(readThread(sessionId))
+
+    private suspend fun readThread(sessionId: String): JsonObject {
         val result = call(THREAD_READ_METHOD, buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
-        return threadToSession(requireNotNull(result["thread"]?.jsonObject) { "Codex thread not found: $sessionId" })
+        return requireNotNull(result["thread"]?.jsonObject) { "Codex thread not found: $sessionId" }
     }
 
     suspend fun createSession(
@@ -501,10 +503,7 @@ class CodexRuntime(
             confirmCodexIdle(
                 expected = expected,
                 current = { activeTurnId(sessionId) },
-                readThread = {
-                    val params = buildJsonObject { put("threadId", JsonPrimitive(sessionId)) }
-                    call(THREAD_READ_METHOD, params).getValue("thread").jsonObject
-                },
+                readThread = { readThread(sessionId) },
                 graceMillis = graceMillis,
             )
         return idle && settleIdle(sessionId, expected)
