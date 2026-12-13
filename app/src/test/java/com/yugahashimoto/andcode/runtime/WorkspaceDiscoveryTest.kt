@@ -4,6 +4,8 @@ import com.yugahashimoto.andcode.core.api.OpenCodeProject
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceDiscoveryTest {
@@ -153,6 +155,81 @@ class WorkspaceDiscoveryTest {
             ),
             result,
         )
+    }
+
+    @Test
+    fun `internal system directories are excluded while user projects with similar names stay`() {
+        val result =
+            mergeWorkspaceRefs(
+                currentDirectory = "/workspace/.andcode/terminal",
+                sessions =
+                    listOf(
+                        OpenCodeSession(
+                            id = "sys-andcode",
+                            title = "Andcode",
+                            directory = "/workspace/.andcode",
+                            time = OpenCodeTime(created = 1),
+                        ),
+                        OpenCodeSession(
+                            id = "sys-bridge",
+                            title = "Bridge",
+                            directory = "/workspace/.and-code/android-bridge",
+                            time = OpenCodeTime(created = 2),
+                        ),
+                        OpenCodeSession(
+                            id = "sys-opencode",
+                            title = "Opencode config",
+                            directory = "/root/.config/opencode",
+                            time = OpenCodeTime(created = 3),
+                        ),
+                        OpenCodeSession(
+                            id = "sys-claude",
+                            title = "Claude bridge",
+                            directory = "/root/.andcode/claude-bridge",
+                            time = OpenCodeTime(created = 4),
+                        ),
+                        OpenCodeSession(
+                            id = "user-opencode",
+                            title = "User OpenCode repo",
+                            directory = "/workspace/opencode",
+                            time = OpenCodeTime(created = 5),
+                        ),
+                        OpenCodeSession(
+                            id = "user-terminal",
+                            title = "User terminal app",
+                            directory = "/workspace/terminal",
+                            time = OpenCodeTime(created = 6),
+                        ),
+                    ),
+                projects =
+                    listOf(
+                        OpenCodeProject(id = "p-attachments", worktree = "/workspace/.andcode-attachments"),
+                        OpenCodeProject(id = "p-prompts", worktree = "/workspace/.andcode-prompts"),
+                        OpenCodeProject(id = "p-codex", worktree = "/root/.codex"),
+                        OpenCodeProject(id = "p-app", worktree = APP, name = APP_NAME),
+                    ),
+            )
+
+        assertEquals(
+            listOf(
+                WorkspaceRef("/workspace/opencode", "opencode", "/workspace/opencode"),
+                WorkspaceRef("/workspace/terminal", "terminal", "/workspace/terminal"),
+                WorkspaceRef(APP, APP_NAME, APP, projectId = "p-app"),
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun `isSystemWorkspacePath normalizes slashes traversal and ignores prefix collisions`() {
+        assertTrue(isSystemWorkspacePath("/workspace/.andcode/"))
+        assertTrue(isSystemWorkspacePath("//workspace//.andcode//terminal"))
+        assertTrue(isSystemWorkspacePath("/workspace/./.andcode/terminal"))
+        assertTrue(isSystemWorkspacePath("/workspace/app/../.andcode/terminal"))
+        assertFalse(isSystemWorkspacePath("/workspace/.andcode/../app"))
+        assertTrue(isSystemWorkspacePath("\\workspace\\.andcode\\terminal"))
+        assertFalse(isSystemWorkspacePath("/workspace/.andcode2"))
+        assertFalse(isSystemWorkspacePath("/root/.config-backup"))
     }
 
     private companion object {
