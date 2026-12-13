@@ -2400,10 +2400,10 @@ class ChatViewModel(
             )
         }
         val bubbleId = if (alreadyDrawn) queuedMessageId else userMessage.id
-        // A prompt sent into a turn that is still running may be held by the runtime until that
-        // turn ends (see [UndeliveredPrompt]). Other sends are recorded straight away and need no
-        // help, so only these are noted, before any reload under way can erase the bubble.
-        if (interrupting) _uiState.value.sessionId?.let { trackUndelivered(it, bubbleId) }
+        // Codex can return the previous transcript while turn/start is still pending, even
+        // for an ordinary send. Keep the local id until the stored user item replaces it.
+        val retainPrompt = interrupting || target?.agent == LocalAgent.CODEX
+        if (retainPrompt) _uiState.value.sessionId?.let { trackUndelivered(it, bubbleId) }
         // A turn that replaces or queues behind a running one leaves isRunning true, so the stall
         // clock has to be restarted here rather than only on the idle-to-running transition.
         recordProgress()
@@ -2439,6 +2439,7 @@ class ChatViewModel(
                             sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
                         )
                     }
+                    if (retainPrompt) trackUndelivered(session.id, bubbleId)
                     adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }

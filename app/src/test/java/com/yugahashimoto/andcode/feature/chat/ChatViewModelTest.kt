@@ -2013,6 +2013,32 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.isRunning)
         }
 
+    @Test
+    fun `Codex ordinary send survives stale polls and adopts the stored id once`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            val old = recordedUserMessage("old", "earlier")
+            val sent = recordedUserMessage("new", "next")
+            backend.transcript = listOf(old)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            viewModel.sendMessage("next")
+            runCurrent()
+            val localId = viewModel.uiState.value.messages.last().id
+            backend.events.emit(OpenCodeEvent.MessageUpdated(sent.info))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            val pending = viewModel.uiState.value.messages.single { it.text == "next" }
+            assertTrue(pending.isUser)
+            assertEquals(localId, pending.id)
+            backend.transcript = listOf(old, sent)
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS * 2)
+            runCurrent()
+            assertEquals("new", viewModel.uiState.value.messages.single { it.text == "next" && it.isUser }.id)
+        }
+
     /**
      * OpenCode 2.x holds a prompt that arrives mid-turn in its inbox and writes it into the
      * transcript only once the turn in flight ends, which can be minutes later. Every reload before
@@ -3670,12 +3696,12 @@ class ChatViewModelTest {
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
         private val healthy: Boolean = true,
+        override val agent: LocalAgent? = null,
     ) : RuntimeTarget {
         override val id: String = "fake-runtime-target"
         override val displayName: String = "Fake runtime target"
         override val kind: BackendKind = BackendKind.LOCAL
         override val type: RuntimeType = RuntimeType.LOCAL
-        override val agent: LocalAgent? = null
         override val state: StateFlow<RuntimeState> = MutableStateFlow<RuntimeState>(RuntimeState.Connected("test")).asStateFlow()
         val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 20)
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
