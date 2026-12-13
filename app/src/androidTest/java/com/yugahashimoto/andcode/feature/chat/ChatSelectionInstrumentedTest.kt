@@ -1,9 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
@@ -13,8 +11,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.R
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,11 +24,9 @@ class ChatSelectionInstrumentedTest {
 
     @Test
     fun tappingEmptyTimelineDismissesReplySelection() {
-        val text = "Selection"
+        val text = "Selection here"
         val reply = ChatMessage(isUser = false, parts = listOf(ChatPart.Text("part", text)))
-        lateinit var toolbar: TextToolbar
         composeRule.setContent {
-            toolbar = LocalTextToolbar.current
             ChatHomeScreen(
                 state = ChatUiState(messages = listOf(reply)),
                 providers = emptyList(),
@@ -56,11 +52,28 @@ class ChatSelectionInstrumentedTest {
             )
         }
 
-        composeRule.onNodeWithText(text, useUnmergedTree = true).performTouchInput { longClick() }
-        composeRule.runOnIdle { assertEquals(TextToolbarStatus.Shown, toolbar.status) }
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertDoesNotExist()
-        composeRule.onNode(hasScrollAction() and hasAnyDescendant(hasText(text)))
-            .performTouchInput { click(center) }
-        composeRule.runOnIdle { assertEquals(TextToolbarStatus.Hidden, toolbar.status) }
+        // The floating ActionMode belongs to a separate Android window, outside Compose semantics.
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val original = automation.serviceInfo
+        val label = composeRule.activity.getString(R.string.message_actions)
+        fun menuVisible() =
+            automation.windows.any { window ->
+                window.root?.findAccessibilityNodeInfosByText(label)?.isNotEmpty() == true
+            }
+
+        try {
+            automation.serviceInfo =
+                automation.serviceInfo.apply {
+                    flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                }
+            composeRule.onNodeWithText(text, useUnmergedTree = true).performTouchInput { longClick() }
+            composeRule.waitUntil(5_000) { menuVisible() }
+            composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertDoesNotExist()
+            composeRule.onNode(hasScrollAction() and hasAnyDescendant(hasText(text)))
+                .performTouchInput { click(center) }
+            composeRule.waitUntil(5_000) { !menuVisible() }
+        } finally {
+            automation.serviceInfo = original
+        }
     }
 }

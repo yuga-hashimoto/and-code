@@ -878,6 +878,7 @@
     <string name="side_panel_files_title">ফাইল</string>
     <string name="side_panel_files_desc">ফাইল এক্সপ্লোরার</string>
     <string name="action_copy">কপি</string>
+    <string name="message_actions">বার্তার বিকল্পসমূহ</string>
     <string name="action_copy_markdown">Markdown হিসেবে কপি করুন</string>
     <string name="action_copied">কপি হয়েছে</string>
     <string name="tool_copy_block">%1$s কপি করুন</string>

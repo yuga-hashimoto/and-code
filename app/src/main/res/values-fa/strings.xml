@@ -984,6 +984,7 @@
     <string name="side_panel_files_title">فایل‌ها</string>
     <string name="side_panel_files_desc">مرورگر فایل</string>
     <string name="action_copy">کپی</string>
+    <string name="message_actions">عملیات پیام</string>
     <string name="action_copy_markdown">کپی به‌صورت Markdown(مارک‌داون)</string>
     <string name="action_copied">کپی شد</string>
     <string name="tool_copy_block">کپی %1$s</string>

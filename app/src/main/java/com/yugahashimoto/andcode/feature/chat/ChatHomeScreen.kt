@@ -717,8 +717,13 @@ fun ChatHomeScreen(
                                                 ),
                                         )
                                     }
-                                    // Leave a long-press target even for full-width selectable paragraphs.
-                                    Box(if (entry is TimelineEntry.Body) Modifier.padding(vertical = 6.dp) else Modifier) {
+                                    MessageSelectionToolbar(
+                                        enabled = entry is TimelineEntry.Body,
+                                        onMessageActions = {
+                                            dismissSelection()
+                                            showActionSheet = copyable
+                                        },
+                                    ) {
                                         TimelineEntryRow(
                                             entry,
                                             onOpenActivity = { activityGroupId = it },

@@ -991,6 +991,7 @@
     <string name="side_panel_files_title">Archivos</string>
     <string name="side_panel_files_desc">Explorador de archivos</string>
     <string name="action_copy">Copiar</string>
+    <string name="message_actions">Acciones del mensaje</string>
     <string name="action_copy_markdown">Copiar como Markdown</string>
     <string name="action_copied">Copiado</string>
     <string name="tool_copy_block">Copiar %1$s</string>

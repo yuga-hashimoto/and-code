@@ -1,0 +1,122 @@
+package com.yugahashimoto.andcode.feature.chat
+
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+import com.yugahashimoto.andcode.R
+
+/** Scope the floating menu to read-only reply text. The composer keeps its editing toolbar. */
+@Composable
+internal fun MessageSelectionToolbar(
+    enabled: Boolean,
+    onMessageActions: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val view = LocalView.current
+    val latest = rememberUpdatedState(onMessageActions)
+    val toolbar = remember(view) { ReplyToolbar(view) { latest.value() } }
+    DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
+    CompositionLocalProvider(LocalTextToolbar provides toolbar, content = content)
+}
+
+private class ReplyToolbar(
+    private val view: View,
+    private val onMessageActions: () -> Unit,
+) : TextToolbar {
+    private var mode: ActionMode? = null
+    private var bounds = Rect.Zero
+    private var copy: (() -> Unit)? = null
+    private var selectAll: (() -> Unit)? = null
+
+    override val status: TextToolbarStatus
+        get() = if (mode == null) TextToolbarStatus.Hidden else TextToolbarStatus.Shown
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        bounds = rect
+        copy = onCopyRequested
+        selectAll = onSelectAllRequested
+        val current = mode
+        if (current == null) {
+            mode = view.startActionMode(callback, ActionMode.TYPE_FLOATING)
+        } else {
+            current.invalidate()
+            current.invalidateContentRect()
+        }
+    }
+
+    override fun hide() {
+        mode?.finish()
+        mode = null
+    }
+
+    private val callback =
+        object : ActionMode.Callback2() {
+            override fun onCreateActionMode(
+                mode: ActionMode,
+                menu: Menu,
+            ): Boolean {
+                menu.add(Menu.NONE, android.R.id.copy, 0, android.R.string.copy)
+                menu.add(Menu.NONE, android.R.id.selectAll, 1, android.R.string.selectAll)
+                menu.add(Menu.NONE, R.string.message_actions, 2, R.string.message_actions)
+                return true
+            }
+
+            override fun onPrepareActionMode(
+                mode: ActionMode,
+                menu: Menu,
+            ): Boolean {
+                menu.findItem(android.R.id.copy).isVisible = copy != null
+                menu.findItem(android.R.id.selectAll).isVisible = selectAll != null
+                return true
+            }
+
+            override fun onActionItemClicked(
+                mode: ActionMode,
+                item: MenuItem,
+            ): Boolean {
+                when (item.itemId) {
+                    android.R.id.copy -> copy?.invoke()
+                    android.R.id.selectAll -> selectAll?.invoke()
+                    R.string.message_actions -> {
+                        hide()
+                        onMessageActions()
+                    }
+                    else -> return false
+                }
+                return true
+            }
+
+            override fun onDestroyActionMode(mode: ActionMode) {
+                if (this@QuoteToolbar.mode === mode) this@QuoteToolbar.mode = null
+            }
+
+            override fun onGetContentRect(
+                mode: ActionMode,
+                view: View,
+                outRect: android.graphics.Rect,
+            ) {
+                outRect.set(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
+            }
+        }
+}
