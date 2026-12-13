@@ -2,7 +2,9 @@ package com.yugahashimoto.andcode.feature.chat
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
@@ -14,6 +16,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.R
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,12 +95,17 @@ class ChatSelectionInstrumentedTest {
                 automation.serviceInfo.apply {
                     flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
                 }
-            composeRule.onNodeWithText(text, useUnmergedTree = true).performTouchInput { longClick() }
+            val reply = composeRule.onNodeWithText(text, useUnmergedTree = true)
+            val unselected = reply.captureToImage().asAndroidBitmap()
+            reply.performTouchInput { longClick() }
             composeRule.waitUntil(5_000) { menuVisible() }
+            // Compare just the static text node so a hidden menu cannot mask a lingering highlight.
+            assertFalse(unselected.sameAs(reply.captureToImage().asAndroidBitmap()))
             composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertDoesNotExist()
             composeRule.onNode(hasScrollAction() and hasAnyDescendant(hasText(text)))
                 .performTouchInput { click(center) }
             composeRule.waitUntil(5_000) { !menuVisible() }
+            assertTrue(unselected.sameAs(reply.captureToImage().asAndroidBitmap()))
         } finally {
             automation.serviceInfo = original
         }
