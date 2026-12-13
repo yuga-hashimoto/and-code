@@ -18,6 +18,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal const val THREAD_ITEMS_LIST_METHOD = "thread/items/list"
 
+private const val LEGACY_ITEM_PREFIX = "item-"
+private const val USER_ROLE = "user"
 private const val DEFAULT_PAGE_SIZE = 100
 private const val DEFAULT_MAX_PAGES = 50
 private const val METHOD_NOT_FOUND = -32601L
@@ -182,7 +184,7 @@ private fun legacyPromptIndex(
     index: Int,
 ): Int? {
     val prompt = replay[index]
-    if (prompt.info.role != "user" || !prompt.info.id.startsWith("item-")) return null
+    if (prompt.info.role != USER_ROLE || !prompt.info.id.startsWith(LEGACY_ITEM_PREFIX)) return null
     val reply = replay.getOrNull(index + 1)?.takeIf { it.info.role == "assistant" } ?: return null
     val previous = positions[reply.info.id]?.minus(1) ?: return null
     val local = cached.getOrNull(previous)
@@ -193,9 +195,12 @@ private fun mergeCachedMessage(
     local: OpenCodeMessage,
     remote: OpenCodeMessage,
 ): OpenCodeMessage {
-    if (local.info.role == "user") return local
+    if (local.info.role == USER_ROLE) return local
     // A legacy replay assigns synthetic part ids. Combining both sets would duplicate the reply.
-    if (remote.parts.any { it.id?.startsWith("item-") == true } && local.parts.none { it.id?.startsWith("item-") == true }) {
+    if (remote.parts.any {
+            it.id?.startsWith(LEGACY_ITEM_PREFIX) == true
+        } && local.parts.none { it.id?.startsWith(LEGACY_ITEM_PREFIX) == true }
+    ) {
         return if (local.text.length > remote.text.length) local else remote
     }
     val parts = local.parts.associateBy { it.id }
@@ -282,7 +287,8 @@ internal class CodexHistoryBackfill(
         if (current != stored || isTurnInFlight(sessionId)) {
             return current
         }
-        val recovered = recoverCodexMessages(stored, codexHistoryMessages(sessionId, entries))
+        val replay = codexHistoryMessages(sessionId, entries.forReplay(stored))
+        val recovered = recoverCodexMessages(stored, replay)
         if (!isTurnInFlight(sessionId) && messageStore.restoreIfUnchanged(sessionId, stored, recovered)) {
             syncedSessions += sessionId
         }
@@ -293,7 +299,23 @@ internal class CodexHistoryBackfill(
         syncedSessions -= sessionId
     }
 
-    private suspend fun fetchEntries(sessionId: String): List<JsonObject> =
+    private class HistoryWindow(
+        val items: List<JsonObject>,
+        val truncated: Boolean,
+    ) {
+        // A page cap can split a turn just before a steer. Without the earlier assistant item
+        // the parser would give the post-steer reply the original bubble id. Never merge that
+        // uncertain turn into a cache that already has it. Cold loads still show the full window.
+        fun forReplay(stored: List<OpenCodeMessage>): List<JsonObject> {
+            if (!truncated || stored.isEmpty()) return items
+            val boundary = items.firstOrNull()?.string("turnId") ?: return items
+            val id = "codex-turn-$boundary"
+            val cached = stored.any { it.info.id == id || it.info.id.startsWith("$id-after-") }
+            return if (cached) items.filterNot { it.string("turnId") == boundary } else items
+        }
+    }
+
+    private suspend fun fetchEntries(sessionId: String): HistoryWindow =
         try {
             fetchAllEntries(sessionId)
         } catch (error: CodexJsonRpcClient.RpcError) {
@@ -301,17 +323,19 @@ internal class CodexHistoryBackfill(
             readLegacyEntries(sessionId)
         }
 
-    private suspend fun fetchAllEntries(sessionId: String): List<JsonObject> {
+    private suspend fun fetchAllEntries(sessionId: String): HistoryWindow {
         val newestFirst = mutableListOf<JsonObject>()
         var cursor: String? = null
         repeat(maxPages) {
             val response = fetchPage(codexThreadItemsListParams(sessionId, cursor = cursor, limit = pageSize))
             (response["data"] as? JsonArray)?.mapNotNullTo(newestFirst) { it as? JsonObject }
             val nextCursor = response.string("nextCursor")?.takeIf(String::isNotBlank)
-            if (nextCursor == null || nextCursor == cursor) return newestFirst.chronological()
+            if (nextCursor == null || nextCursor == cursor) {
+                return HistoryWindow(newestFirst.chronological(), nextCursor != null || newestFirst.size > maxEntries())
+            }
             cursor = nextCursor
         }
-        return newestFirst.chronological()
+        return HistoryWindow(newestFirst.chronological(), truncated = true)
     }
 
     /**
@@ -320,7 +344,7 @@ internal class CodexHistoryBackfill(
      * The item order inside a turn is preserved so a prompt still precedes the reply that shares
      * the turn's timestamps. Only the newest [maxEntries] survive, like the paged path.
      */
-    private suspend fun readLegacyEntries(sessionId: String): List<JsonObject> {
+    private suspend fun readLegacyEntries(sessionId: String): HistoryWindow {
         val response =
             readThread(
                 buildJsonObject {
@@ -328,7 +352,7 @@ internal class CodexHistoryBackfill(
                     put("includeTurns", JsonPrimitive(true))
                 },
             )
-        val turns = (response["thread"] as? JsonObject)?.get("turns") as? JsonArray ?: return emptyList()
+        val turns = (response["thread"] as? JsonObject)?.get("turns") as? JsonArray ?: return HistoryWindow(emptyList(), truncated = false)
         val entries = mutableListOf<JsonObject>()
         for (turnElement in turns) {
             val turn = turnElement as? JsonObject ?: continue
@@ -347,7 +371,7 @@ internal class CodexHistoryBackfill(
                     }
             }
         }
-        return entries.takeLast(maxEntries())
+        return HistoryWindow(entries.takeLast(maxEntries()), entries.size > maxEntries())
     }
 
     /** Newest-first pages reversed into chronological order, keeping only the newest [maxEntries]. */
