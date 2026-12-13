@@ -17,11 +17,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -112,7 +110,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -657,25 +654,10 @@ fun ChatHomeScreen(
                         )
                     else -> {
                         val focusManager = LocalFocusManager.current
-                        var timelineFocused by remember { mutableStateOf(false) }
-                        val dismissSelection = {
-                            if (timelineFocused) focusManager.clearFocus()
-                        }
+                        val selection = remember(focusManager) { TimelineSelection(focusManager) }
                         LazyColumn(
                             state = listState,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .onFocusChanged { timelineFocused = it.hasFocus }
-                                    .focusGroup()
-                                    .pointerInput(Unit) {
-                                        // Observe gaps without consuming scrolls or long presses. Message
-                                        // rows handle their own taps. Leave the composer focus alone (#696).
-                                        awaitEachGesture {
-                                            awaitFirstDown()
-                                            if (waitForUpOrCancellation() != null) dismissSelection()
-                                        }
-                                    },
+                            modifier = Modifier.fillMaxSize().then(selection.modifier),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -709,32 +691,26 @@ fun ChatHomeScreen(
                                         Modifier
                                     } else {
                                         Modifier.combinedClickable(
-                                            onClick = dismissSelection,
+                                            onClick = selection::dismiss,
                                             onLongClick = { showActionSheet = copyable },
                                         )
                                     }
-                                val isReply = entry is TimelineEntry.Body
-                                Box(if (isReply) Modifier.fillMaxWidth() else actions) {
-                                    // A parent long-click competes with SelectionContainer (#696).
-                                    // Handle gaps behind reply text, but keep actions on opaque code blocks.
-                                    if (isReply) Box(Modifier.matchParentSize().then(actions))
-                                    MessageSelectionToolbar(
-                                        enabled = isReply,
-                                        codeBlockActions = actions,
-                                        onMessageActions = {
-                                            dismissSelection()
-                                            showActionSheet = copyable
-                                        },
-                                    ) {
-                                        TimelineEntryRow(
-                                            entry,
-                                            onOpenActivity = { activityGroupId = it },
-                                            onOpenSubagent = onOpenSubagent,
-                                            onImageClick = { selectedImage = it },
-                                            onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
-                                            onOpenProviderSettings = onOpenProviderSettings,
-                                        )
-                                    }
+                                MessageSelectionToolbar(
+                                    enabled = entry is TimelineEntry.Body,
+                                    actions = actions,
+                                    onMessageActions = {
+                                        selection.dismiss()
+                                        showActionSheet = copyable
+                                    },
+                                ) {
+                                    TimelineEntryRow(
+                                        entry,
+                                        onOpenActivity = { activityGroupId = it },
+                                        onOpenSubagent = onOpenSubagent,
+                                        onImageClick = { selectedImage = it },
+                                        onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
+                                        onOpenProviderSettings = onOpenProviderSettings,
+                                    )
                                 }
                             }
                             // A run that has gone quiet says so here, in place of the "Processing"

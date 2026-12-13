@@ -4,6 +4,12 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -11,12 +17,36 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import com.yugahashimoto.andcode.R
+
+/** Only clear focus inside the timeline. A tap in a gap must not dismiss the composer keyboard. */
+internal class TimelineSelection(private val focusManager: FocusManager) {
+    private var focused = false
+
+    val modifier =
+        Modifier
+            .onFocusChanged { focused = it.hasFocus }
+            .focusGroup()
+            .pointerInput(this) {
+                // Observe unconsumed taps without intercepting scroll or selection gestures.
+                awaitEachGesture {
+                    awaitFirstDown()
+                    if (waitForUpOrCancellation() != null) dismiss()
+                }
+            }
+
+    fun dismiss() {
+        if (focused) focusManager.clearFocus()
+    }
+}
 
 internal val LocalCodeBlockActions = compositionLocalOf<Modifier> { Modifier }
 
@@ -24,23 +54,28 @@ internal val LocalCodeBlockActions = compositionLocalOf<Modifier> { Modifier }
 @Composable
 internal fun MessageSelectionToolbar(
     enabled: Boolean,
-    codeBlockActions: Modifier,
+    actions: Modifier,
     onMessageActions: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
-        content()
+        Box(actions) { content() }
         return
     }
     val view = LocalView.current
     val latest = rememberUpdatedState(onMessageActions)
     val toolbar = remember(view) { ReplyToolbar(view) { latest.value() } }
     DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
-    CompositionLocalProvider(
-        LocalTextToolbar provides toolbar,
-        LocalCodeBlockActions provides codeBlockActions,
-        content = content,
-    )
+    Box(Modifier.fillMaxWidth()) {
+        // A parent long-click competes with SelectionContainer (#696). Handle gaps behind
+        // reply text, but keep actions directly on opaque code blocks and user bubbles.
+        Box(Modifier.matchParentSize().then(actions))
+        CompositionLocalProvider(
+            LocalTextToolbar provides toolbar,
+            LocalCodeBlockActions provides actions,
+            content = content,
+        )
+    }
 }
 
 private class ReplyToolbar(
