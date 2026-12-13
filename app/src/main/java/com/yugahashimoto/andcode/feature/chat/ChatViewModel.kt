@@ -2259,6 +2259,28 @@ class ChatViewModel(
         keepUnconfirmed(pending.sessionId ?: draftSteerKey(pending.generation), pending.draft)
     }
 
+    private fun handleSessionStatus(event: OpenCodeEvent.SessionStatusChanged) {
+        val activeSession = _uiState.value.sessionId
+        if (event.status == "busy") flushSteers(event.sessionId)
+        if (event.status == "idle" && event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        // session.idle is deprecated in favour of session.status; treat idle the same way,
+        // and let a busy status pick up a run that was started from another client.
+        if (event.sessionId != activeSession) return
+        when (event.status) {
+            "idle" -> handleSessionIdle(event.sessionId)
+            "busy", "retry" -> {
+                closeInterruptWindow(event.sessionId)
+                if (!_uiState.value.isRunning) {
+                    _uiState.update { it.copy(isRunning = true) }
+                }
+                // Kept through the busy that starts each new attempt and only cleared by
+                // output or the end of the run, so the card does not flicker back to
+                // "Thinking" between failures.
+                event.retry?.let { retry -> _uiState.update { it.copy(retry = retry) } }
+            }
+        }
+    }
+
     private fun expireWaitingSteers(sessionId: String) {
         pendingSteers.filter { it.sessionId == sessionId }.forEach(::expireSteer)
     }
@@ -2281,6 +2303,32 @@ class ChatViewModel(
         pendingSteers.filter { it.sessionId == null && it.generation == generation }.forEach {
             it.sessionId = sessionId
             trackUndelivered(sessionId, it.draft.id)
+        }
+    }
+
+    private fun submitSteer(
+        target: RuntimeTarget,
+        request: PromptRequest,
+        userMessage: ChatMessage,
+        normalized: String,
+    ) {
+        val state = _uiState.value
+        val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
+        _uiState.update {
+            it.copy(messages = it.messages + userMessage.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
+        }
+        val pending = PendingSteer(state.sessionId, state.chatGeneration, target, request, draft)
+        pendingSteers.add(pending)
+        state.sessionId?.let { id ->
+            trackUndelivered(id, userMessage.id)
+            clearDraft(id)
+            flushSteers(id)
+        }
+        if (pending in pendingSteers) {
+            viewModelScope.launch {
+                delay(STEER_TIMEOUT_MS)
+                expireSteer(pending)
+            }
         }
     }
 
@@ -2439,23 +2487,7 @@ class ChatViewModel(
                     text = outgoingText,
                     attachments = requestAttachments(modelAttachments, state.selectedProviderId, state.selectedModelId),
                 )
-            val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
-            _uiState.update {
-                it.copy(messages = it.messages + userMessage.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
-            }
-            val pending = PendingSteer(state.sessionId, state.chatGeneration, target, request, draft)
-            pendingSteers.add(pending)
-            state.sessionId?.let { id ->
-                trackUndelivered(id, userMessage.id)
-                clearDraft(id)
-                flushSteers(id)
-            }
-            if (pending in pendingSteers) {
-                viewModelScope.launch {
-                    delay(STEER_TIMEOUT_MS)
-                    expireSteer(pending)
-                }
-            }
+            submitSteer(target, request, userMessage, normalized)
             return
         }
         if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
@@ -3678,26 +3710,7 @@ class ChatViewModel(
                     state.copy(permissions = state.permissions.filterNot { it.id == event.requestId })
                 }
             }
-            is OpenCodeEvent.SessionStatusChanged -> {
-                if (event.status == "busy") flushSteers(event.sessionId)
-                if (event.status == "idle" && event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
-                // session.idle is deprecated in favour of session.status; treat idle the same way,
-                // and let a busy status pick up a run that was started from another client.
-                if (event.sessionId != activeSession) return
-                when (event.status) {
-                    "idle" -> handleSessionIdle(event.sessionId)
-                    "busy", "retry" -> {
-                        closeInterruptWindow(event.sessionId)
-                        if (!_uiState.value.isRunning) {
-                            _uiState.update { it.copy(isRunning = true) }
-                        }
-                        // Kept through the busy that starts each new attempt and only cleared by
-                        // output or the end of the run, so the card does not flicker back to
-                        // "Thinking" between failures.
-                        event.retry?.let { retry -> _uiState.update { it.copy(retry = retry) } }
-                    }
-                }
-            }
+            is OpenCodeEvent.SessionStatusChanged -> handleSessionStatus(event)
             is OpenCodeEvent.SessionIdle -> {
                 if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
                 if (event.sessionId != activeSession) return
