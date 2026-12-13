@@ -108,7 +108,7 @@ private class ReplyToolbar(
             }
 
             override fun onDestroyActionMode(mode: ActionMode) {
-                if (this@QuoteToolbar.mode === mode) this@QuoteToolbar.mode = null
+                if (this@ReplyToolbar.mode === mode) this@ReplyToolbar.mode = null
             }
 
             override fun onGetContentRect(
