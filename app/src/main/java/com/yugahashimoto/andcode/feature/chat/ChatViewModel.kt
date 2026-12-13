@@ -3533,9 +3533,11 @@ class ChatViewModel(
                 }
                 // A provider-fetch failure that arrives as session.error (e.g. issue #306:
                 // "Cannot connect to API: Unable to connect...") left a static red card with
-                // no recovery: only reinstall cleared it. Route transient ones through the
-                // same reconnect loop as send failures so the chat retries instead of dying.
-                if (classifyChatError(message) == ChatErrorKind.TRANSIENT_CONNECTION) {
+                // no recovery: only reinstall cleared it. Route transient ones - dropped
+                // connections, but also provider overloads and gateway failures that the
+                // repository resumes - through the same reconnect loop as send failures so the
+                // chat clears its card instead of dying.
+                if (isSafeToAutoResume(message)) {
                     scheduleTransientRecovery()
                 }
             }
@@ -4149,7 +4151,7 @@ class ChatViewModel(
     }
 
     /**
-     * True while the chat is still reporting the transient disconnect that triggered recovery.
+     * True while the chat is still reporting the transient failure that triggered recovery.
      *
      * [ChatUiState.isConnected] is deliberately not consulted: it is a sticky "has ever connected"
      * flag that stays true after a mid-run send failure, so keying on it would stop recovery before
@@ -4157,7 +4159,7 @@ class ChatViewModel(
      */
     private fun stillDisconnected(): Boolean {
         val error = _uiState.value.error ?: return false
-        return classifyChatError(error) == ChatErrorKind.TRANSIENT_CONNECTION
+        return isSafeToAutoResume(error)
     }
 
     /**

@@ -2,8 +2,7 @@ package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.PromptRequest
-import com.yugahashimoto.andcode.feature.chat.ChatErrorKind
-import com.yugahashimoto.andcode.feature.chat.classifyChatError
+import com.yugahashimoto.andcode.feature.chat.isSafeToAutoResume
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -11,14 +10,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Resumes turns whose provider stream dropped mid-answer (ECONNRESET and friends).
+ * Resumes turns that ended on a transient provider failure: a dropped stream (ECONNRESET and
+ * friends), or the provider being briefly overloaded, unavailable or behind a failed gateway.
  *
- * The runtime persists that failure on the assistant message and stops there: it retries rate
- * limits and overloads itself, but a reset connection ends the turn outright, leaving the user
- * to notice the red card and re-prompt by hand. Every session shares one server and one network
- * path, so one reset takes all of them at once; resuming from the repository - the one place
- * that sees every session's events - covers the background chats the open chat's own recovery
- * cannot.
+ * The runtime persists that failure on the assistant message and stops there: it may retry a
+ * rate limit itself, but a reset connection or a provider that stayed overloaded ends the turn
+ * outright, leaving the user to notice the red card and re-prompt by hand. Every session shares
+ * one server and one network path, so one reset takes all of them at once; resuming from the
+ * repository - the one place that sees every session's events - covers the background chats the
+ * open chat's own recovery cannot.
  *
  * Bounded three ways. The failure streak is counted per session, not per failed message: a
  * resume prompt that drops the same way produces a new message every time, so counting by
@@ -51,7 +51,7 @@ internal class TransportResumeScheduler(
      * The resume plan for [sessionId]'s transcript, or null when there is nothing to resume.
      *
      * Also the streak's reset point for clean endings: asked on every idle, this is where a
-     * transcript that settled on anything other than a dropped turn ends the session's failure
+     * transcript that settled on anything other than a transient failure ends the session's failure
      * streak, so the next drop starts its backoff from the first delay again. A failed fetch
      * returns null without resetting - the next idle whose fetch succeeds settles it then.
      */
@@ -66,7 +66,7 @@ internal class TransportResumeScheduler(
     }
 
     /**
-     * Schedules [sessionId]'s resume if its turn ended on a dropped provider stream. Safe to
+     * Schedules [sessionId]'s resume if its turn ended on a transient provider failure. Safe to
      * call from every signal that ends a turn; concurrent calls for one session collapse into
      * one, and the transcript is re-read immediately before anything is sent, so a user prompt
      * sent during the backoff wins over the resume.
@@ -181,7 +181,7 @@ internal class TransportResumeScheduler(
 
     /**
      * Ends the session's failure streak once its transcript settles on anything other than a
-     * dropped turn or the resume prompt itself: a clean completion, a failure that is not
+     * transient failure or the resume prompt itself: a clean completion, a failure that is not
      * resumed, or the user re-prompting by hand all mean the next drop starts a fresh streak.
      * The resume prompt must not reset it - it is this scheduler's own doing, and counting it
      * would hand a permanently resetting provider a fresh budget every attempt.
@@ -197,7 +197,7 @@ internal class TransportResumeScheduler(
     }
 
     /**
-     * Ends the session's failure streak when a newly dropped turn answered a prompt the user
+     * Ends the session's failure streak when a newly failed turn answered a prompt the user
      * sent by hand rather than this scheduler's resume prompt: a manual re-prompt starts a fresh
      * budget, even after an earlier streak ran out, while the resumes' own prompts keep counting
      * against the current one. Only a failure not seen before counts - a resume whose send
@@ -285,13 +285,13 @@ internal data class TransportResumePlan(
 
 /**
  * The resume plan for a transcript whose newest message is an assistant turn that ended on a
- * dropped provider connection, or null when there is nothing to resume.
+ * transient provider failure, or null when there is nothing to resume.
  *
- * Only a transient connection failure qualifies: deliberately stopped turns are excluded by
- * their abort error, and auth, rate-limit and server failures keep their existing reporting -
- * the runtime retries the ones it can itself, and replaying the rest would just fail again at
- * the same wall. A user message on top of the failure means the user already re-prompted, so
- * there is nothing left to resume.
+ * A transient failure is a dropped connection or a provider that was briefly overloaded,
+ * unavailable or behind a failed gateway. Deliberately stopped turns are excluded by their abort
+ * error, and auth, rate-limit (429), content-safety and other server failures keep their existing
+ * reporting - replaying them would just fail again at the same wall. A user message on top of the
+ * failure means the user already re-prompted, so there is nothing left to resume.
  */
 internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResumePlan? {
     val last = messages.lastOrNull() ?: return null
@@ -301,7 +301,7 @@ internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResu
     return when {
         last.info.role == "user" -> null
         error == null || error.isAbort -> null
-        text == null || classifyChatError(text) != ChatErrorKind.TRANSIENT_CONNECTION -> null
+        text == null || !isSafeToAutoResume(text) -> null
         else ->
             TransportResumePlan(
                 errorMessageId = last.info.id,

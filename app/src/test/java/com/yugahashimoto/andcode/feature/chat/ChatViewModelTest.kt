@@ -2365,6 +2365,58 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.isConnected)
         }
 
+    @Test
+    fun `overloaded and gateway session errors clear the red card through the reconnect loop`() =
+        runTest(dispatcher) {
+            listOf("Service temporarily overloaded", "HTTP 503").forEach { message ->
+                val backend = FakeBackend()
+                val viewModel = ChatViewModel(backend)
+                advanceUntilIdle()
+                viewModel.sendMessage("Hello")
+                advanceUntilIdle()
+
+                backend.events.tryEmit(OpenCodeEvent.SessionError("s1", message, name = "APIError"))
+                runCurrent()
+                assertEquals(message, viewModel.uiState.value.error)
+
+                advanceUntilIdle()
+
+                assertNull(message, viewModel.uiState.value.error)
+                assertTrue(message, viewModel.uiState.value.isConnected)
+            }
+        }
+
+    @Test
+    fun `rate-limited and content-safety session errors keep their red card`() =
+        runTest(dispatcher) {
+            listOf("HTTP 429 Too Many Requests", "content safety policy violation").forEach { message ->
+                val backend = FakeBackend()
+                val viewModel = ChatViewModel(backend)
+                advanceUntilIdle()
+                viewModel.sendMessage("Hello")
+                advanceUntilIdle()
+
+                backend.events.tryEmit(OpenCodeEvent.SessionError("s1", message, name = "APIError"))
+                advanceUntilIdle()
+
+                assertEquals(message, viewModel.uiState.value.error)
+            }
+        }
+
+    @Test
+    fun `a failed send with a server error keeps its red card`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            backend.sendFailure = OpenCodeApiException(503, "Service temporarily overloaded")
+
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+
+            assertEquals("Service temporarily overloaded", viewModel.uiState.value.error)
+        }
+
     /**
      * The bubble of a turn interrupted mid-stream must survive the transcript reloads that start
      * with the replacement prompt. The interrupted turn is finalized asynchronously and some
@@ -3478,6 +3530,7 @@ class ChatViewModelTest {
         val abortedSessions = mutableListOf<String>()
         var healthFailuresRemaining = 0
         var failCreateSession = false
+        var sendFailure: Throwable? = null
         val commands = mutableListOf(OpenCodeCommand("changelog", "Draft changelog", "Write the changelog for the release"))
         val skills = mutableListOf(OpenCodeSkill("git-release", "Create a release", "release"))
         val executedCommands = mutableListOf<CommandCall>()
@@ -3535,6 +3588,7 @@ class ChatViewModelTest {
             sessionId: String,
             request: PromptRequest,
         ) {
+            sendFailure?.let { throw it }
             sentPrompts += sessionId to request
         }
 

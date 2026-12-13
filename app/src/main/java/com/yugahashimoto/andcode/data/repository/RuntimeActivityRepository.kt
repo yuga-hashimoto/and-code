@@ -12,8 +12,7 @@ import com.yugahashimoto.andcode.core.diagnostics.diagnoseStall
 import com.yugahashimoto.andcode.core.diagnostics.inspectRun
 import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import com.yugahashimoto.andcode.core.util.safeMessage
-import com.yugahashimoto.andcode.feature.chat.ChatErrorKind
-import com.yugahashimoto.andcode.feature.chat.classifyChatError
+import com.yugahashimoto.andcode.feature.chat.isSafeToAutoResume
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -615,8 +614,9 @@ class RuntimeActivityRepository(
     }
 
     /**
-     * Settles a session the runtime reported failed, resuming its turn instead when the
-     * failure is a dropped provider stream.
+     * Settles a session the runtime reported failed, resuming its turn instead when the failure
+     * is transient: a dropped provider stream, or the provider being briefly overloaded,
+     * unavailable or behind a failed gateway.
      */
     private fun handleSessionError(
         target: RuntimeTarget,
@@ -637,19 +637,20 @@ class RuntimeActivityRepository(
         // settle their own state; there is nothing to log or notify here.
         if (event.isAbort) return
         appendLog(messages.eventError, event.message, event.sessionId)
-        // A dropped provider stream (ECONNRESET while reading the response) is transient
-        // by nature: the runtime, the model and the task are all fine, only the socket
-        // died - and it dies for every session sharing the device's network path at the
-        // same instant. Resuming the turn is worth more than notifying about it, so the
-        // failure notification is skipped for exactly the failures the resume covers;
-        // the transcript keeps the error card and the activity log keeps the entry either
-        // way. Anything else - including a streak whose resumes are exhausted - keeps
-        // its notification. Skipping the notification also skips the crash/analytics
-        // recording behind it, which is intended: a drop that resumed is not a failure,
+        // A dropped provider stream (ECONNRESET while reading the response) and a provider
+        // that was briefly overloaded or unavailable (HTTP 502/503/504, "overloaded",
+        // "service unavailable", ...) are transient by nature: the runtime, the model and
+        // the task are all fine, and a later prompt usually finishes the turn. Resuming is
+        // worth more than notifying about it, so the failure notification is skipped for
+        // exactly the failures the resume covers; the transcript keeps the error card and
+        // the activity log keeps the entry either way. Rate limits (429) and content-safety
+        // refusals keep their notification, as does anything else - including a streak whose
+        // resumes are exhausted. Skipping the notification also skips the crash/analytics
+        // recording behind it, which is intended: a failure that resumed is not a failure,
         // and an exhausted streak reports on the failure that finally surfaces.
         val sessionId = event.sessionId
         if (sessionId != null &&
-            classifyChatError(event.message) == ChatErrorKind.TRANSIENT_CONNECTION &&
+            isSafeToAutoResume(event.message) &&
             transportResumeScheduler.canResume(sessionId)
         ) {
             transportResumeScheduler.schedule(
