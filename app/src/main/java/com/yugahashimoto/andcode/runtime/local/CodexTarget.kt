@@ -321,6 +321,12 @@ class CodexTarget(
     /** The cached model for [modelId], or for Codex's default model when the turn names none. */
     private fun resolveKnownModel(modelId: String?): OpenCodeModel? = (modelId ?: knownDefaultModelId)?.let(knownModels::get)
 
+    internal suspend fun reconcileIdle(sessionId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val turnId = runtime.activeTurnId(sessionId) ?: return@withContext false
+            runtime.reconcileIdle(sessionId, turnId)
+        }
+
     override suspend fun abortSession(sessionId: String): Boolean = withContext(Dispatchers.IO) { runtime.abort(sessionId) }
 
     override suspend fun deleteSession(sessionId: String): Boolean = withContext(Dispatchers.IO) { runtime.deleteSession(sessionId) }

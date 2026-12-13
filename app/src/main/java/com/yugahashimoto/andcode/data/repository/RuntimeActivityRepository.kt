@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.feature.chat.classifyChatError
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -322,6 +323,8 @@ class RuntimeActivityRepository(
         target: RuntimeTarget,
         sessionId: String,
     ) {
+        // A confirmed repair publishes SessionIdle through the normal event stream.
+        if (target is CodexTarget && target.reconcileIdle(sessionId)) return
         val health = runCatching { target.health() }
         val transcript = runCatching { target.listMessages(sessionId) }
         val session = runCatching { target.session(sessionId) }.getOrNull()

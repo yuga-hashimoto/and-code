@@ -481,7 +481,53 @@ class CodexRuntime(
         )
     }
 
-    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyBackfill.listMessages(sessionId)
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+        val history = historyBackfill.listMessages(sessionId)
+        if (activeTurnId(sessionId) == null && history.hasUnsettledCodexTools()) {
+            reconcileIdle(sessionId, expected = null)
+            return messageStore.list(sessionId)
+        }
+        return history
+    }
+
+    internal suspend fun reconcileIdle(
+        sessionId: String,
+        expected: String?,
+        graceMillis: Long = 0,
+    ): Boolean {
+        val idle =
+            confirmCodexIdle(
+                expected = expected,
+                current = { activeTurnId(sessionId) },
+                readThread = {
+                    val params = buildJsonObject { put("threadId", JsonPrimitive(sessionId)) }
+                    call("thread/read", params).getValue("thread").jsonObject
+                },
+                graceMillis = graceMillis,
+            )
+        return idle && settleIdle(sessionId, expected)
+    }
+
+    // Serialize the final ownership check and event with turn/started. Never take this
+    // lock across thread/read, which needs the same notification reader to make progress.
+    @Synchronized
+    private fun settleIdle(
+        sessionId: String,
+        expected: String?,
+    ): Boolean {
+        if (activeTurnId(sessionId) != expected) return false
+        if (expected != null) {
+            sessionsWithTurnInFlight.remove(sessionId, expected)
+            itemParser.forgetTurn(expected)
+            refreshForegroundNeed()
+        }
+        messageStore.settleRunningTools(sessionId, "Codex stopped before reporting a tool result")
+        if (expected != null) {
+            messageStore.flush()
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+        }
+        return true
+    }
 
     /** What the app already holds for [sessionId], without asking the app-server for older history. */
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
@@ -540,14 +586,7 @@ class CodexRuntime(
             ensureThreadLoaded(sessionId)
             call("turn/start", params)
         }
-            .onSuccess { result ->
-                // Recorded by turn id, not just session id, so onServerEnded can evict exactly this
-                // turn's in-progress assistant message from CodexItemParser if the process dies
-                // before turn/completed ever arrives - without the turn id there is nothing to pass
-                // to itemParser.forgetTurn, and the entry would leak for the rest of the app's life.
-                result["turn"]?.jsonObject?.string("id")?.let { turnId -> sessionsWithTurnInFlight[sessionId] = turnId }
-                refreshForegroundNeed()
-            }.onFailure { error ->
+            .onFailure { error ->
                 events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
                 events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
             }
@@ -583,8 +622,8 @@ class CodexRuntime(
 
     /**
      * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
-     * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
-     * returned for this thread is sent with it. With no turn in flight there is nothing to stop, and
+     * as the thread id (a request with the thread id alone is rejected), so the id from `turn/started`
+     * for this thread is sent with it. With no turn in flight there is nothing to stop, and
      * a rejected request is logged and reported as false rather than read as a stop.
      */
     suspend fun abort(sessionId: String): Boolean {
@@ -808,6 +847,7 @@ class CodexRuntime(
     }
 
     /** Settles everything that was waiting on an app-server that is no longer running. */
+    @Synchronized
     private fun settleServerGone(error: String) {
         elicitations.clear()
         sessionsWithTurnInFlight.toMap().forEach { (sessionId, turnId) ->
@@ -856,22 +896,36 @@ class CodexRuntime(
         }
     }
 
+    @Synchronized
     private fun handleThreadNotification(
         method: String,
         body: JsonObject,
     ) {
         val sessionId = body.string("threadId") ?: return
+        // Only the ordered notification reader starts a turn. The suspended turn/start
+        // caller can resume after turn/completed and would otherwise resurrect that turn.
+        if (method == "turn/started") {
+            (body["turn"] as? JsonObject)?.string("id")?.let { sessionsWithTurnInFlight[sessionId] = it }
+            refreshForegroundNeed()
+        }
+        if (method == "thread/status/changed" && codexThreadIsIdle(body["status"] as? JsonObject)) {
+            val expected = activeTurnId(sessionId) ?: return
+            scope.launch { reconcileIdle(sessionId, expected, graceMillis = 750) }
+            return
+        }
         val parsed = itemParser.handleNotification(sessionId, method, body)
         if (parsed.events.any { it is OpenCodeEvent.SessionIdle }) {
             // itemParser already forgets its own in-progress message when the notification body
             // carries a turnId, but a terminal error can arrive without one (TurnErrorNotification's
             // schema does not require it) - fall back to the turnId this runtime captured from
-            // turn/start's own response so that case cannot leak an assistantMessages entry either.
+            // turn/started so the parser can release that turn too.
             val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string("turnId")
             if (completedId == null) {
                 sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
-            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) && activeTurnId(sessionId) != null) {
-                // A delayed completion of the interrupted turn must not settle its replacement.
+            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) &&
+                (activeTurnId(sessionId) != null || method == "turn/completed")
+            ) {
+                // A late completion must not settle a replacement or re-announce a repaired turn.
                 return
             }
             refreshForegroundNeed()
