@@ -5,6 +5,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +23,21 @@ import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import com.yugahashimoto.andcode.R
 
-internal val LocalCodeBlockActions = compositionLocalOf<Modifier> { Modifier }
+private val LocalOpenMessageActions = compositionLocalOf<(() -> Unit)?> { null }
+
+// Interactive content receives the pointer before the row behind it. Keep its own tap
+// (for example, image preview) and handle long presses on the same target.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.replyActions(onClick: (() -> Unit)? = null): Modifier {
+    val open = LocalOpenMessageActions.current
+    val reset = LocalChatSelectionReset.current
+    return when {
+        open != null -> combinedClickable(onClick = onClick ?: { reset?.reset() }, onLongClick = open)
+        onClick != null -> clickable(onClick = onClick)
+        else -> this
+    }
+}
 
 /** Keep the standard editing toolbar outside selectable reply text. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,11 +67,11 @@ internal fun MessageActions(
     DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
     Box(Modifier.fillMaxWidth()) {
         // A parent long-click competes with SelectionContainer. Handle gaps behind
-        // reply text, but keep actions directly on opaque code blocks and user bubbles.
+        // reply text, but keep actions directly on code blocks, images and user bubbles.
         Box(Modifier.matchParentSize().then(actions))
         CompositionLocalProvider(
             LocalTextToolbar provides toolbar,
-            LocalCodeBlockActions provides actions,
+            LocalOpenMessageActions provides onOpen,
             content = content,
         )
     }

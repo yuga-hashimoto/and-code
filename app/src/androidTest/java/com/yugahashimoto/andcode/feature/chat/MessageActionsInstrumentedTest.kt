@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -62,6 +63,13 @@ class MessageActionsInstrumentedTest {
     fun longPressOnCodeOpensActions() {
         showMessage("```\nexample\n```")
         assertLongPressOpensActions("example")
+    }
+
+    @Test
+    fun longPressOnMarkdownImageOpensActions() {
+        showMessage("![Diagram](diagram.png)")
+        composeRule.onNodeWithTag("chat-image-thumbnail").performTouchInput { longClick() }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertIsDisplayed()
     }
 
     private fun assertLongPressOpensActions(text: String) {
