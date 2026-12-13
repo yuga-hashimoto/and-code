@@ -529,8 +529,8 @@ def tool_scroll(args: dict) -> str:
             dx = float(args.get("dx", 0))
             # Default: one screen down, a little less so the last line stays in view.
             dy = args.get("dy")
-            dy_expr = "Math.round(window.innerHeight * 0.8)" if dy is None else "%f" % float(dy)
-            expr = "window.scrollBy(%f, %s)" % (dx, dy_expr)
+            dy_expr = "Math.round(window.innerHeight * 0.8)" if dy is None else f"{float(dy):f}"
+            expr = f"window.scrollBy({dx:f}, {dy_expr})"
         page.call("Runtime.evaluate", expression=expr)
         return "scrolled. " + _viewport_line(_viewport(page))
     finally:
@@ -578,7 +578,7 @@ def tool_press_key(args: dict) -> str:
 
 def tool_history(args: dict) -> str:
     _require_agent_control()
-    action = args.get("action")
+    action = str(args.get("action", ""))
     expressions = {
         "back": "history.back()",
         "forward": "history.forward()",
