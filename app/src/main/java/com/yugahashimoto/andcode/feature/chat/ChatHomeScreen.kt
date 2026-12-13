@@ -348,6 +348,7 @@ fun ChatHomeScreen(
     }
     val input = inputValue.text
     val listState = rememberLazyListState()
+    val selectionReset = remember { ChatSelectionReset() }
     var showModelPicker by remember { mutableStateOf(false) }
     var showRateLimitSheet by remember { mutableStateOf(false) }
     val errorKind = classifyChatError(state.error)
@@ -652,117 +653,121 @@ fun ChatHomeScreen(
                             },
                         )
                     else -> {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            // "Edit & resend" is offered only on the conversation's very last user
-                            // message: editing an earlier one would also discard every turn after
-                            // it, which is a bigger, riskier action than this affordance is meant
-                            // for (see issue #269).
-                            val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
-                            items(timelineEntries, key = { it.id }) { entry ->
-                                val copyable =
-                                    when (entry) {
-                                        is TimelineEntry.UserMessage ->
-                                            MessageActionTarget(
-                                                id = entry.message.id,
-                                                text = entry.message.text,
-                                                canEdit =
-                                                    canEditMessages && !state.isRunning &&
-                                                        entry.message.id == lastUserMessageId,
-                                            )
-                                        is TimelineEntry.Body ->
-                                            MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
-                                        is TimelineEntry.Image -> null
-                                        is TimelineEntry.Activity -> null
-                                        is TimelineEntry.Subagent -> null
-                                        is TimelineEntry.Todo -> null
-                                        is TimelineEntry.Error -> null
-                                        is TimelineEntry.Footer -> null
+                        CompositionLocalProvider(LocalChatSelectionReset provides selectionReset) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().clearChatSelectionOnTap(selectionReset),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // "Edit & resend" is offered only on the conversation's very last user
+                                // message: editing an earlier one would also discard every turn after
+                                // it, which is a bigger, riskier action than this affordance is meant
+                                // for (see issue #269).
+                                val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
+                                items(timelineEntries, key = { it.id }) { entry ->
+                                    val copyable =
+                                        when (entry) {
+                                            is TimelineEntry.UserMessage ->
+                                                MessageActionTarget(
+                                                    id = entry.message.id,
+                                                    text = entry.message.text,
+                                                    canEdit =
+                                                        canEditMessages && !state.isRunning &&
+                                                            entry.message.id == lastUserMessageId,
+                                                )
+                                            is TimelineEntry.Body ->
+                                                MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
+                                            is TimelineEntry.Image -> null
+                                            is TimelineEntry.Activity -> null
+                                            is TimelineEntry.Subagent -> null
+                                            is TimelineEntry.Todo -> null
+                                            is TimelineEntry.Error -> null
+                                            is TimelineEntry.Footer -> null
+                                        }
+                                    Box(
+                                        modifier =
+                                            if (copyable == null) {
+                                                Modifier
+                                            } else {
+                                                // The row consumes plain taps, so it has to clear the text
+                                                // selection itself; the list-level detector never sees them.
+                                                Modifier.combinedClickable(
+                                                    onClick = selectionReset::reset,
+                                                    onLongClick = { showActionSheet = copyable },
+                                                )
+                                            },
+                                    ) {
+                                        TimelineEntryRow(
+                                            entry,
+                                            onOpenActivity = { activityGroupId = it },
+                                            onOpenSubagent = onOpenSubagent,
+                                            onImageClick = { selectedImage = it },
+                                            onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
+                                            onOpenProviderSettings = onOpenProviderSettings,
+                                        )
                                     }
-                                Box(
-                                    modifier =
-                                        if (copyable == null) {
-                                            Modifier
-                                        } else {
-                                            Modifier.combinedClickable(
-                                                onClick = {},
-                                                onLongClick = { showActionSheet = copyable },
-                                            )
-                                        },
-                                ) {
-                                    TimelineEntryRow(
-                                        entry,
-                                        onOpenActivity = { activityGroupId = it },
-                                        onOpenSubagent = onOpenSubagent,
-                                        onImageClick = { selectedImage = it },
-                                        onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
-                                        onOpenProviderSettings = onOpenProviderSettings,
+                                }
+                                // A run that has gone quiet says so here, in place of the "Processing"
+                                // label that otherwise looks identical whether it is working or dead.
+                                if (state.isRunning && state.stall != null) {
+                                    item(key = "stall") {
+                                        ChatStallCard(
+                                            stall = state.stall,
+                                            onRecheck = onRecheckStall,
+                                            onStop = onAbort,
+                                        )
+                                    }
+                                } else if (state.isRunning && state.retry != null) {
+                                    // The runtime is waiting out a provider failure. Saying so beats a
+                                    // "Processing" label that reads the same as a model that is just slow.
+                                    item(key = "retry") { ChatRetryCard(retry = state.retry) }
+                                } else if (state.isRunning && timelineEntries.isNotEmpty()) {
+                                    item(key = "processing") {
+                                        Text(
+                                            text = stringResource(R.string.processing),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                items(state.permissions, key = { "permission-${it.id}" }) { permission ->
+                                    PermissionCard(permission) { id, response, always ->
+                                        haptics.perform(
+                                            if (response == PermissionResponse.REJECT) HapticEvent.REJECT else HapticEvent.CONFIRM,
+                                        )
+                                        onPermission(id, response, always)
+                                    }
+                                }
+                                items(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
+                                    QuestionCard(
+                                        question = question,
+                                        onAnswerSelected = onSelectQuestionAnswer,
+                                        onSubmit = onSubmitQuestion,
+                                        onCancel = onCancelQuestion,
+                                        onDismiss = onDismissQuestion,
                                     )
                                 }
-                            }
-                            // A run that has gone quiet says so here, in place of the "Processing"
-                            // label that otherwise looks identical whether it is working or dead.
-                            if (state.isRunning && state.stall != null) {
-                                item(key = "stall") {
-                                    ChatStallCard(
-                                        stall = state.stall,
-                                        onRecheck = onRecheckStall,
-                                        onStop = onAbort,
-                                    )
+                                // Not while a stall is up: a turn that has produced nothing never
+                                // cleared this flag, so the warning would sit directly above a chip
+                                // cheerfully reporting that the same turn is thinking.
+                                if (state.isThinking && state.stall == null && state.retry == null) {
+                                    item { StatusChip(text = stringResource(R.string.thinking), active = true) }
                                 }
-                            } else if (state.isRunning && state.retry != null) {
-                                // The runtime is waiting out a provider failure. Saying so beats a
-                                // "Processing" label that reads the same as a model that is just slow.
-                                item(key = "retry") { ChatRetryCard(retry = state.retry) }
-                            } else if (state.isRunning && timelineEntries.isNotEmpty()) {
-                                item(key = "processing") {
-                                    Text(
-                                        text = stringResource(R.string.processing),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            items(state.permissions, key = { "permission-${it.id}" }) { permission ->
-                                PermissionCard(permission) { id, response, always ->
-                                    haptics.perform(
-                                        if (response == PermissionResponse.REJECT) HapticEvent.REJECT else HapticEvent.CONFIRM,
-                                    )
-                                    onPermission(id, response, always)
-                                }
-                            }
-                            items(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
-                                QuestionCard(
-                                    question = question,
-                                    onAnswerSelected = onSelectQuestionAnswer,
-                                    onSubmit = onSubmitQuestion,
-                                    onCancel = onCancelQuestion,
-                                    onDismiss = onDismissQuestion,
-                                )
-                            }
-                            // Not while a stall is up: a turn that has produced nothing never
-                            // cleared this flag, so the warning would sit directly above a chip
-                            // cheerfully reporting that the same turn is thinking.
-                            if (state.isThinking && state.stall == null && state.retry == null) {
-                                item { StatusChip(text = stringResource(R.string.thinking), active = true) }
-                            }
-                            state.error?.let { error ->
-                                item {
-                                    ChatErrorCard(
-                                        error = error,
-                                        kind = errorKind ?: ChatErrorKind.GENERIC,
-                                        reconnectStalled = state.reconnectStalled,
-                                        onRetryReconnect = onRetryReconnect,
-                                        historyLoadFailed = state.historyLoadFailed,
-                                        onRetryHistoryLoad = onRetryHistoryLoad,
-                                        onOpenLocalSetup = onOpenLocalSetup,
-                                        onOpenRemoteSetup = onOpenRemoteSetup,
-                                        onOpenProviderSettings = onOpenProviderSettings,
-                                    )
+                                state.error?.let { error ->
+                                    item {
+                                        ChatErrorCard(
+                                            error = error,
+                                            kind = errorKind ?: ChatErrorKind.GENERIC,
+                                            reconnectStalled = state.reconnectStalled,
+                                            onRetryReconnect = onRetryReconnect,
+                                            historyLoadFailed = state.historyLoadFailed,
+                                            onRetryHistoryLoad = onRetryHistoryLoad,
+                                            onOpenLocalSetup = onOpenLocalSetup,
+                                            onOpenRemoteSetup = onOpenRemoteSetup,
+                                            onOpenProviderSettings = onOpenProviderSettings,
+                                        )
+                                    }
                                 }
                             }
                         }

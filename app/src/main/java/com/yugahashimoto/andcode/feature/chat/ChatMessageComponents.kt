@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -478,14 +479,18 @@ private fun InlineText(
     // Agent-authored Markdown can contain file:// links: the default UriHandler would
     // forward those to another app and crash with FileUriExposedException (issue #300).
     ProvideSafeUriHandler {
-        SelectionContainer {
-            // Resolve paragraph direction from the content (first-strong heuristic) instead of
-            // the app layout direction, so mixed Arabic/English text (issue #341) is not laid out
-            // with a forced base direction that visually reverses line starts and ends.
-            Column {
-                Text(text = shown, style = style.copy(textDirection = TextDirection.Content))
-                if (bounded.shortened) {
-                    ChatDisplayShortenedNote()
+        // A new generation disposes this container and with it the selection and its toolbar, which
+        // is the only way to clear them when the user taps outside every inline selection (issue #696).
+        key(LocalChatSelectionReset.current?.generation) {
+            SelectionContainer {
+                // Resolve paragraph direction from the content (first-strong heuristic) instead of
+                // the app layout direction, so mixed Arabic/English text (issue #341) is not laid out
+                // with a forced base direction that visually reverses line starts and ends.
+                Column {
+                    Text(text = shown, style = style.copy(textDirection = TextDirection.Content))
+                    if (bounded.shortened) {
+                        ChatDisplayShortenedNote()
+                    }
                 }
             }
         }
