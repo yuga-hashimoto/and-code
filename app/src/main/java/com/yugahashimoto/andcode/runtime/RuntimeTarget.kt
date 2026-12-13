@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeProject
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -189,6 +190,14 @@ internal fun mergeSessionLists(sessionLists: List<List<OpenCodeSession>>): List<
 interface RuntimeTarget : OpenCodeBackend {
     val type: RuntimeType
     val state: StateFlow<RuntimeState>
+
+    /**
+     * Emits whenever the server process backing this target exits or restarts, ending any
+     * in-flight turns whose server-side loop died with it without sending `session.idle` or
+     * `session.error`.
+     */
+    val processExits: Flow<Unit>?
+        get() = null
 
     /**
      * Which Android-local agent this target drives, or null for remote targets.

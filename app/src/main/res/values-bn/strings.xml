@@ -1060,6 +1060,7 @@
     <string name="activity_event_error">এক্সিকিউশন ত্রুটি</string>
     <string name="activity_event_stalled">রান নীরব হয়ে গেছে</string>
     <string name="activity_event_settled">আটকে থাকা রান নিষ্পত্তি হয়েছে</string>
+    <string name="activity_event_runtime_restarted">এই রান চলাকালীন স্থানীয় OpenCode সার্ভারটি রিস্টার্ট হয়েছে</string>
     <string name="activity_event_question">প্রশ্ন</string>
     <string name="activity_event_unknown">অসমর্থিত ইভেন্ট</string>
     <string name="connection_info_incomplete">সংযোগের তথ্য অসম্পূর্ণ</string>

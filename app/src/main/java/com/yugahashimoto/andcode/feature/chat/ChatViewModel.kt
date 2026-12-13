@@ -982,6 +982,7 @@ class ChatViewModel(
 
     /** Last failure reported by the event stream, or null while it is healthy. */
     private var streamError: String? = null
+    private var stickySessionError: String? = null
 
     init {
         pullRequestStatuses?.let(::trackPullRequests)
@@ -3338,7 +3339,12 @@ class ChatViewModel(
         }
         when (event) {
             OpenCodeEvent.ServerConnected -> {
-                _uiState.update { it.copy(isConnected = true, error = null) }
+                _uiState.update { state ->
+                    // Reconnecting resolves connection errors, not session-scoped failures such as
+                    // a local server restart interrupting an in-flight turn.
+                    val keepError = state.error != null && state.error == stickySessionError
+                    state.copy(isConnected = true, error = if (keepError) state.error else null)
+                }
                 val session = _uiState.value.sessionId
                 val currentBackend = backend
                 if (session != null && currentBackend != null && inlineSubagentCallId == null) {
@@ -3524,6 +3530,9 @@ class ChatViewModel(
                 if (event.isAbort) return
                 event.sessionId?.let(::closeInterruptWindow)
                 val message = event.message ?: "OpenCode session failed"
+                // Errors the chat recovers from on its own must not outlive the reconnect.
+                val transient = isSafeToAutoResume(message)
+                stickySessionError = if (transient) null else message
                 _uiState.update {
                     it.copy(
                         isRunning = false,
@@ -3537,7 +3546,7 @@ class ChatViewModel(
                 // connections, but also provider overloads and gateway failures that the
                 // repository resumes - through the same reconnect loop as send failures so the
                 // chat clears its card instead of dying.
-                if (isSafeToAutoResume(message)) {
+                if (transient) {
                     scheduleTransientRecovery()
                 }
             }
