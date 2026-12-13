@@ -56,6 +56,7 @@ class ChatSelectionInstrumentedTest {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val original = automation.serviceInfo
         val label = composeRule.activity.getString(R.string.message_actions)
+
         fun menuVisible() =
             automation.windows.any { window ->
                 window.root?.findAccessibilityNodeInfosByText(label)?.isNotEmpty() == true
