@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.yugahashimoto.andcode.R
 
 private const val SPEECH_PERMISSION_TAG = "SpeechPermissions"
+private const val GOOGLE_RECOGNITION_PACKAGE = "com.google.android.googlequicksearchbox"
 
 /** What to offer the user after the recogniser reports ERROR_INSUFFICIENT_PERMISSIONS. */
 internal enum class SpeechPermissionAction {
@@ -77,19 +78,36 @@ internal object SpeechPermissionPolicy {
      * The system default comes from Settings.Secure voice_recognition_service, which Android sets
      * to the recognitionService of whichever VoiceInteractionService (assistant app) the user
      * picked. AndCode can be that assistant, and its recognition service is a stub with no engine,
-     * so dictation must bypass the default and bind an external recogniser instead. When the
-     * default is already external (or unknown), the default is left alone.
+     * so dictation must bypass the default and bind an external recogniser instead; the setting
+     * can also be unset, which makes the platform fail immediately. In both cases an external
+     * recogniser is bound, preferring Google's when it is installed. When the default is already
+     * external, it is left alone.
      */
     fun externalRecognitionComponent(
         defaultFlattened: String?,
         candidateFlattened: List<String>,
         ownPackage: String,
     ): String? {
-        if (packageOfFlattenedComponent(defaultFlattened) != ownPackage) return null
-        return candidateFlattened.firstOrNull { candidate ->
-            val candidatePackage = packageOfFlattenedComponent(candidate)
-            candidatePackage != null && candidatePackage != ownPackage
-        }
+        val defaultPackage = packageOfFlattenedComponent(defaultFlattened)
+        if (defaultPackage != null && defaultPackage != ownPackage) return null
+        val externalCandidates = candidateFlattened.filter { isExternal(it, ownPackage) }
+        return externalCandidates.firstOrNull {
+            packageOfFlattenedComponent(it) == GOOGLE_RECOGNITION_PACKAGE
+        } ?: externalCandidates.firstOrNull()
+    }
+
+    /** True when [candidateFlattened] contains a recogniser installed by another app. */
+    fun hasExternalRecognitionService(
+        candidateFlattened: List<String>,
+        ownPackage: String,
+    ): Boolean = candidateFlattened.any { isExternal(it, ownPackage) }
+
+    private fun isExternal(
+        flattened: String,
+        ownPackage: String,
+    ): Boolean {
+        val packageName = packageOfFlattenedComponent(flattened)
+        return packageName != null && packageName != ownPackage
     }
 }
 
@@ -349,37 +367,44 @@ internal object SpeechPermissions {
         }
     }
 
+    /** Flattened components of every installed recognition service. */
+    internal fun recognitionServiceCandidates(context: Context): List<String> =
+        context.packageManager
+            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .mapNotNull { resolveInfo ->
+                val service = resolveInfo.serviceInfo ?: return@mapNotNull null
+                ComponentName(service.packageName, service.name).flattenToString()
+            }
+
     /**
-     * Creates a recogniser, bypassing the system default when that default is this app's own stub
-     * recognition service, and also returns the component the recogniser was actually bound to
-     * (the external bypass, or the system default when no bypass applies), so permission
-     * diagnosis can name the service that refused the session rather than the bypassed default.
-     * Explicit-component creation exists from Android 12 (API 31); below that the default is
-     * used as before.
+     * Creates a recogniser, bypassing the system default when that default is unset or is this
+     * app's own stub recognition service, and also returns the component the recogniser was
+     * actually bound to (the external bypass, or the system default when no bypass applies), so
+     * permission diagnosis can name the service that refused the session rather than the bypassed
+     * default. Explicit-component creation exists from Android 12 (API 31); below that the default
+     * is used as before.
      */
     fun createSpeechRecognizerWithBoundComponent(context: Context): Pair<SpeechRecognizer, ComponentName?> {
         val appContext = context.applicationContext
         val default = defaultRecognitionComponent(appContext)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && default?.packageName == appContext.packageName) {
-            // Only look for an alternative when the default is this app; dictation restarts its
-            // recogniser per segment, so the common path must not query the package manager.
-            val candidateFlattened =
-                appContext.packageManager
-                    .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-                    .mapNotNull { resolveInfo ->
-                        val service = resolveInfo.serviceInfo ?: return@mapNotNull null
-                        ComponentName(service.packageName, service.name).flattenToString()
-                    }
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (default == null || default.packageName == appContext.packageName)
+        ) {
+            // Only look for an alternative when the default is unset or this app; dictation
+            // restarts its recogniser per segment, so the common path must not query the package
+            // manager.
+            val candidateFlattened = recognitionServiceCandidates(appContext)
             val chosen =
                 SpeechPermissionPolicy.externalRecognitionComponent(
-                    defaultFlattened = default.flattenToString(),
+                    defaultFlattened = default?.flattenToString(),
                     candidateFlattened = candidateFlattened,
                     ownPackage = appContext.packageName,
                 )?.let(ComponentName::unflattenFromString)
             if (chosen != null) {
                 Log.d(
                     SPEECH_PERMISSION_TAG,
-                    "Default recognition service is this app; binding $chosen instead",
+                    "Default recognition service is unset or this app; binding $chosen instead",
                 )
                 return SpeechRecognizer.createSpeechRecognizer(appContext, chosen) to chosen
             }

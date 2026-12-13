@@ -2,7 +2,9 @@ package com.yugahashimoto.andcode.feature.assistant
 
 import android.speech.SpeechRecognizer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeechPermissionPolicyTest {
@@ -71,42 +73,135 @@ class SpeechPermissionPolicyTest {
     }
 
     @Test
-    fun `the external recogniser is only chosen when the default is this app`() {
-        val candidates = listOf(SELF_STUB_COMPONENT, EXTERNAL_SERVICE_COMPONENT)
+    fun `an unset default binds an external recogniser`() {
+        listOf(null, "", "/.Stub").forEach { unsetDefault ->
+            assertEquals(
+                EXTERNAL_SERVICE_COMPONENT,
+                SpeechPermissionPolicy.externalRecognitionComponent(
+                    defaultFlattened = unsetDefault,
+                    candidateFlattened = listOf(SELF_STUB_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
+                    ownPackage = OWN_PACKAGE,
+                ),
+            )
+        }
+    }
 
-        assertNull(
-            SpeechPermissionPolicy.externalRecognitionComponent(
-                defaultFlattened = EXTERNAL_SERVICE_COMPONENT,
-                candidateFlattened = candidates,
-                ownPackage = OWN_PACKAGE,
-            ),
-        )
-        assertNull(
-            SpeechPermissionPolicy.externalRecognitionComponent(
-                defaultFlattened = null,
-                candidateFlattened = candidates,
-                ownPackage = OWN_PACKAGE,
-            ),
-        )
+    @Test
+    fun `Google's recogniser is preferred when the default is this app`() {
         assertEquals(
             EXTERNAL_SERVICE_COMPONENT,
             SpeechPermissionPolicy.externalRecognitionComponent(
                 defaultFlattened = SELF_STUB_COMPONENT,
-                candidateFlattened = candidates,
+                candidateFlattened = listOf(OTHER_EXTERNAL_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
                 ownPackage = OWN_PACKAGE,
             ),
         )
+    }
+
+    @Test
+    fun `Google's recogniser is preferred when the default is unset`() {
+        assertEquals(
+            EXTERNAL_SERVICE_COMPONENT,
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = null,
+                candidateFlattened = listOf(OTHER_EXTERNAL_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `the first external candidate is chosen when Google's is not installed`() {
+        assertEquals(
+            OTHER_EXTERNAL_COMPONENT,
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = SELF_STUB_COMPONENT,
+                candidateFlattened = listOf(SELF_STUB_COMPONENT, OTHER_EXTERNAL_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `an external default is left alone`() {
+        assertNull(
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = EXTERNAL_SERVICE_COMPONENT,
+                candidateFlattened = listOf(OTHER_EXTERNAL_COMPONENT, SELF_STUB_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `only this app's stub yields no external recogniser`() {
+        listOf(SELF_STUB_COMPONENT, null).forEach { default ->
+            assertNull(
+                SpeechPermissionPolicy.externalRecognitionComponent(
+                    defaultFlattened = default,
+                    candidateFlattened = listOf(SELF_STUB_COMPONENT),
+                    ownPackage = OWN_PACKAGE,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `an empty candidate list yields no external recogniser`() {
         assertNull(
             SpeechPermissionPolicy.externalRecognitionComponent(
                 defaultFlattened = SELF_STUB_COMPONENT,
+                candidateFlattened = emptyList(),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `candidates without a package are not external`() {
+        assertNull(
+            SpeechPermissionPolicy.externalRecognitionComponent(
+                defaultFlattened = SELF_STUB_COMPONENT,
+                candidateFlattened = listOf("", "/.SpeechService"),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `an external recognition service is available`() {
+        assertTrue(
+            SpeechPermissionPolicy.hasExternalRecognitionService(
+                candidateFlattened = listOf(SELF_STUB_COMPONENT, EXTERNAL_SERVICE_COMPONENT),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `only this app's stub is not an available external recognition service`() {
+        assertFalse(
+            SpeechPermissionPolicy.hasExternalRecognitionService(
                 candidateFlattened = listOf(SELF_STUB_COMPONENT),
                 ownPackage = OWN_PACKAGE,
             ),
         )
-        // A candidate with no package is not an external recogniser either.
-        assertNull(
-            SpeechPermissionPolicy.externalRecognitionComponent(
-                defaultFlattened = SELF_STUB_COMPONENT,
+    }
+
+    @Test
+    fun `no candidates means no external recognition service`() {
+        assertFalse(
+            SpeechPermissionPolicy.hasExternalRecognitionService(
+                candidateFlattened = emptyList(),
+                ownPackage = OWN_PACKAGE,
+            ),
+        )
+    }
+
+    @Test
+    fun `candidates without a package are not available external services`() {
+        assertFalse(
+            SpeechPermissionPolicy.hasExternalRecognitionService(
                 candidateFlattened = listOf("", "/.SpeechService"),
                 ownPackage = OWN_PACKAGE,
             ),
@@ -133,5 +228,6 @@ class SpeechPermissionPolicyTest {
         const val OTHER_RECOGNIZER = "com.google.android.googlequicksearchbox"
         const val SELF_STUB_COMPONENT = "com.yugahashimoto.andcode/.SelfStub"
         const val EXTERNAL_SERVICE_COMPONENT = "com.google.android.googlequicksearchbox/.SpeechService"
+        const val OTHER_EXTERNAL_COMPONENT = "com.example.recognizer/.SpeechService"
     }
 }

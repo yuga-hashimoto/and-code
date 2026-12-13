@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -40,10 +41,20 @@ class SpeechRecognizerManager(private val context: Context) {
 
     /**
      * Checks whether speech recognition is available on this device.
+     *
+     * On Android 12 and later this looks for an installed external recognition service instead of
+     * calling [SpeechRecognizer.isRecognitionAvailable], whose platform check counts AndCode's own
+     * stub and would report "available" when only that stub exists.
      */
-    fun isAvailable(): Boolean {
-        return SpeechRecognizer.isRecognitionAvailable(context)
-    }
+    fun isAvailable(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SpeechPermissionPolicy.hasExternalRecognitionService(
+                candidateFlattened = SpeechPermissions.recognitionServiceCandidates(context),
+                ownPackage = context.packageName,
+            )
+        } else {
+            SpeechRecognizer.isRecognitionAvailable(context)
+        }
 
     /**
      * Starts listening and returns the results as a Flow. The caller must pass the user's
