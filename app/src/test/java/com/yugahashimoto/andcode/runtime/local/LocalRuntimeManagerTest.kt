@@ -502,11 +502,11 @@ class LocalRuntimeManagerTest {
                                 onProgress: (Float?, String) -> Unit,
                             ): PreparedRuntimeUpdate = error("network failed")
 
-                            override suspend fun activate(prepared: PreparedRuntimeUpdate): LocalRuntimeMetadata = error("unused")
+                            override suspend fun activate(prepared: PreparedRuntimeUpdate): LocalRuntimeMetadata = error("activate unused")
 
-                            override suspend fun rollback(): LocalRuntimeMetadata = error("unused")
+                            override suspend fun rollback(): LocalRuntimeMetadata = error("rollback unused")
 
-                            override suspend fun commit() = error("unused")
+                            override suspend fun commit() = error("commit unused")
 
                             override suspend fun recover(): LocalRuntimeMetadata? = null
 
