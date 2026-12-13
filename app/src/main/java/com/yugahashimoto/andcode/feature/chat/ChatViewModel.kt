@@ -2242,17 +2242,50 @@ class ChatViewModel(
         }
     }
 
-    private fun steer(
+    private class PendingSteer(
+        var sessionId: String?,
+        val generation: Long,
+        val target: RuntimeTarget,
+        val request: PromptRequest,
+        val draft: ChatMessage,
+    )
+
+    private val pendingSteers = mutableListOf<PendingSteer>()
+
+    private fun expireSteer(pending: PendingSteer) {
+        if (!pendingSteers.remove(pending)) return
+        val id = pending.sessionId
+        if (id != null) {
+            keepUnconfirmed(id, pending.draft)
+        } else if (_uiState.value.chatGeneration == pending.generation) {
+            _uiState.update { it.copy(messages = it.messages.map { m -> if (m.id == pending.draft.id) pending.draft else m }) }
+        }
+    }
+
+    private fun expireWaitingSteers(sessionId: String) {
+        pendingSteers.filter { it.sessionId == sessionId }.forEach(::expireSteer)
+    }
+
+    // Capture the turn as soon as it exists. Never retry a write that may have reached the server.
+    private fun flushSteers(sessionId: String) {
+        for (pending in pendingSteers.filter { it.sessionId == sessionId }) {
+            val deliver = pending.target.prepareSteer(sessionId, pending.request) ?: break
+            if (pendingSteers.remove(pending)) launchSteer(sessionId, pending.draft, deliver)
+        }
+    }
+
+    private fun bindSteers(sessionId: String, generation: Long) {
+        pendingSteers.filter { it.sessionId == null && it.generation == generation }.forEach {
+            it.sessionId = sessionId
+            trackUndelivered(sessionId, it.draft.id)
+        }
+    }
+
+    private fun launchSteer(
         sessionId: String,
-        bubble: ChatMessage,
         draft: ChatMessage,
         deliver: suspend () -> Unit,
     ) {
-        _uiState.update {
-            it.copy(messages = it.messages + bubble.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
-        }
-        trackUndelivered(sessionId, bubble.id)
-        clearDraft(sessionId)
         val session = steering.getOrPut(sessionId) { SteeringSession() }
         val job =
             viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -2301,6 +2334,7 @@ class ChatViewModel(
 
     /** A waiting OpenCode V2 prompt would otherwise wake a session after Stop. */
     private fun cancelSteers(sessionId: String) {
+        expireWaitingSteers(sessionId)
         steering.remove(sessionId)?.jobs?.toList()?.asReversed()?.forEach { it.cancel() }
     }
 
@@ -2394,22 +2428,32 @@ class ChatViewModel(
 
         val userMessage = optimisticBubble(displayText, pendingAttachments, _uiState.value.imagePreviews)
 
-        val activeId = _uiState.value.sessionId?.takeIf { _uiState.value.isRunning }
-        if (behavior == SendBehavior.STEER && activeId != null && !fromQueue) {
+        if (behavior == SendBehavior.STEER && _uiState.value.isRunning && target != null && !fromQueue) {
             val state = _uiState.value
             val request =
                 PromptRequest(
                     text = outgoingText,
                     attachments = requestAttachments(modelAttachments, state.selectedProviderId, state.selectedModelId),
                 )
-            val deliver = target?.prepareSteer(activeId, request)
-            if (deliver != null) {
-                val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
-                steer(activeId, userMessage, draft, deliver)
-                return
+            val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
+            _uiState.update {
+                it.copy(messages = it.messages + userMessage.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
             }
+            val pending = PendingSteer(state.sessionId, state.chatGeneration, target, request, draft)
+            pendingSteers.add(pending)
+            state.sessionId?.let { id ->
+                trackUndelivered(id, userMessage.id)
+                clearDraft(id)
+                flushSteers(id)
+            }
+            if (pending in pendingSteers) {
+                viewModelScope.launch {
+                    delay(STEER_TIMEOUT_MS)
+                    expireSteer(pending)
+                }
+            }
+            return
         }
-        // A new session or Codex turn may not have an id yet. Never interrupt it to deliver a steer.
         if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
             updateMessageQueue {
                 it +
@@ -2487,6 +2531,7 @@ class ChatViewModel(
                         )
                     }
                     trackOutgoingPrompt(session.id, bubbleId, target, interrupting)
+                    bindSteers(session.id, draftGeneration)
                     adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }
@@ -2517,6 +2562,7 @@ class ChatViewModel(
                         serviceTier = serviceTierForPrompt(),
                     ),
                 )
+                flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 var sessionCompleted = false
@@ -2609,6 +2655,7 @@ class ChatViewModel(
         pendingPreviews: List<Bitmap>,
     ) {
         sentSessionId?.let(::closeInterruptWindow)
+        pendingSteers.filter { it.sessionId == sentSessionId && it.generation == draftGeneration }.forEach(::expireSteer)
         bubbleId?.let(::forgetUndelivered)
         if (_uiState.value.chatGeneration != draftGeneration) return
         if (sentSessionId == null || _uiState.value.sessionId == sentSessionId) {
@@ -2748,6 +2795,7 @@ class ChatViewModel(
                             sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
                         )
                     }
+                    bindSteers(session.id, draftGeneration)
                     adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }
@@ -3622,6 +3670,8 @@ class ChatViewModel(
                 }
             }
             is OpenCodeEvent.SessionStatusChanged -> {
+                if (event.status == "busy") flushSteers(event.sessionId)
+                if (event.status == "idle" && event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
                 // session.idle is deprecated in favour of session.status; treat idle the same way,
                 // and let a busy status pick up a run that was started from another client.
                 if (event.sessionId != activeSession) return
@@ -3640,6 +3690,7 @@ class ChatViewModel(
                 }
             }
             is OpenCodeEvent.SessionIdle -> {
+                if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
                 if (event.sessionId != activeSession) return
                 val activeInlineCallId = inlineSubagentCallId
                 if (activeInlineCallId != null) {
@@ -4164,6 +4215,7 @@ class ChatViewModel(
         // to be idle.
         if (_uiState.value.isRunning) return
         val activeSession = _uiState.value.sessionId
+        activeSession?.let(::expireWaitingSteers)
         val queued = messageQueue.value
         val index = queued.indexOfFirst { it.sessionId == activeSession }
         if (index < 0) return

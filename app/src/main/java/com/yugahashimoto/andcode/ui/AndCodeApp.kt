@@ -486,7 +486,7 @@ fun AndCodeApp(
     val runtimeCatalogState by app.catalogRepository.state.collectAsState()
     // The setting is read once as the ViewModel starts, so a change made in Settings while the chat
     // is alive has to be pushed in rather than waiting for the ViewModel to be recreated.
-    LaunchedEffect(preferences.sendBehavior) {
+    LaunchedEffect(chatViewModel, preferences.sendBehavior) {
         chatViewModel.setSendBehavior(preferences.sendBehavior)
     }
     val appForeground by app.appForeground.foreground.collectAsState()
