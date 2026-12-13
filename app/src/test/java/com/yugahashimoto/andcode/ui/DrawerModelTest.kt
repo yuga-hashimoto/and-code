@@ -640,6 +640,21 @@ class DrawerModelTest {
         assertEquals(DEFAULT_LABEL, projectGroupLabel(groups.single().second, DEFAULT_LABEL))
     }
 
+    @Test
+    fun `a system directory chat whose project is a broad root stays ungrouped`() {
+        val chat =
+            session(
+                id = "sys-root",
+                title = "Terminal",
+                directory = "/workspace/.andcode/terminal",
+                projectId = "p-workspace",
+                projectPath = "/workspace",
+            )
+
+        assertEquals("", chat.projectKey())
+        assertEquals(DEFAULT_LABEL, chat.projectLabel(DEFAULT_LABEL))
+    }
+
     private fun workspace(name: String) =
         WorkspaceRef(
             id = name,

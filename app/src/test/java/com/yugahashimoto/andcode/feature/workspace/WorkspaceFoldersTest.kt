@@ -164,35 +164,15 @@ class WorkspaceFoldersTest {
     }
 
     @Test
-    fun `visibleWorkspaces filters out runtime-discovered system directories`() {
+    fun `visibleWorkspaces keeps a runtime's dot-config project, since only local runtimes drop sandbox state`() {
         val visible =
             WorkspaceFolders.visibleWorkspaces(
-                runtimeWorkspaces =
-                    listOf(
-                        ref("/workspace/.andcode"),
-                        ref("/workspace/.andcode/terminal"),
-                        ref("/workspace/.and-code/android-bridge"),
-                        ref("/workspace/.andcode-attachments"),
-                        ref("/workspace/.andcode-prompts"),
-                        ref("/root/.config/opencode"),
-                        ref("/root/.local/share/opencode"),
-                        ref("/root/.cache/opencode"),
-                        ref("/root/.claude"),
-                        ref("/root/.codex"),
-                        ref("/root/.gemini"),
-                        ref("/root/.android"),
-                        ref("/workspace/opencode"),
-                        ref("/workspace/terminal"),
-                        ref("/workspace/app"),
-                    ),
+                runtimeWorkspaces = listOf(ref("/root/.config/dotfiles"), ref("/workspace/app")),
                 registered = emptyList(),
                 hidden = emptySet(),
             )
 
-        assertEquals(
-            listOf("/workspace/opencode", "/workspace/terminal", "/workspace/app"),
-            visible.map { it.path },
-        )
+        assertEquals(listOf("/root/.config/dotfiles", "/workspace/app"), visible.map { it.path })
     }
 
     private companion object {

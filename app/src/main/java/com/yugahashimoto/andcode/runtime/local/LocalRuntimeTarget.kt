@@ -177,7 +177,7 @@ class LocalRuntimeTarget(
         val current = runCatching { backend.pathInfo().directory }.getOrNull()
         val sessions = backend.listSessions()
         val projects = runCatching { backend.listProjects() }.getOrDefault(emptyList())
-        return mergeWorkspaceRefs(current, sessions, projects)
+        return mergeWorkspaceRefs(current, sessions, projects, excludeSystemPaths = true)
     }
 
     override suspend fun health(): OpenCodeHealth {

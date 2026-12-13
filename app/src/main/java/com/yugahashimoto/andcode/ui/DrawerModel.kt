@@ -160,7 +160,9 @@ internal fun filterDrawerProjects(
 
 private fun DrawerRecentSession.isSystemDirectorySession(): Boolean =
     projectPath?.let(::isSystemWorkspacePath) == true ||
-        (projectPath == null && directory?.let(::isSystemWorkspacePath) == true)
+        // A broad root such as /workspace is not a project folder either, so the chat's own
+        // directory decides there too.
+        (projectPath.usableProjectPath() == null && directory?.let(::isSystemWorkspacePath) == true)
 
 /**
  * The project a chat belongs to, or an empty key for chats without a usable project. The
