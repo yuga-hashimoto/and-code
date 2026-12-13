@@ -32,8 +32,9 @@ private val LocalOpenMessageActions = compositionLocalOf<(() -> Unit)?> { null }
 internal fun Modifier.replyActions(onClick: (() -> Unit)? = null): Modifier {
     val open = LocalOpenMessageActions.current
     val reset = LocalChatSelectionReset.current
+    val clearSelection: () -> Unit = { reset?.reset() }
     return when {
-        open != null -> combinedClickable(onClick = onClick ?: { reset?.reset() }, onLongClick = open)
+        open != null -> combinedClickable(onClick = onClick ?: clearSelection, onLongClick = open)
         onClick != null -> clickable(onClick = onClick)
         else -> this
     }

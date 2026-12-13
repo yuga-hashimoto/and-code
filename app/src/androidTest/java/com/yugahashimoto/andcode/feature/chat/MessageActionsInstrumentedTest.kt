@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -63,6 +64,14 @@ class MessageActionsInstrumentedTest {
     fun longPressOnCodeOpensActions() {
         showMessage("```\nexample\n```")
         assertLongPressOpensActions("example")
+    }
+
+    @Test
+    fun tappingMarkdownImageOpensOnlyViewer() {
+        showMessage("![Diagram](diagram.png)")
+        composeRule.onNodeWithTag("chat-image-thumbnail").performTouchInput { click() }
+        composeRule.onNodeWithTag("chat-image-viewer").assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertDoesNotExist()
     }
 
     @Test
