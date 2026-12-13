@@ -319,7 +319,7 @@ TOOL_TABLE = {
         "adbScreenshot",
         _tool(
             "android_adb_screenshot",
-            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/.",
+            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/. When background mode is on, this captures the agent's invisible display.",
             {},
             read_only=True,
         ),

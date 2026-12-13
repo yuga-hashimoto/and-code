@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlExecutor
+import com.yugahashimoto.andcode.feature.androidcontrol.ScreenshotResult
 import org.json.JSONObject
 
 /**
@@ -53,6 +54,15 @@ interface AgentDisplayTools {
         displayId: Int,
         keyCode: Int,
     ): Boolean
+
+    /**
+     * Saves a picture of display [displayId] at [outputGuestPath] (a guest path). Fails, with a
+     * message for the agent, when the display cannot be shown: never captures anything else.
+     */
+    fun screenshot(
+        displayId: Int,
+        outputGuestPath: String,
+    ): ScreenshotResult
 
     /** Package of the app that would open [url] by default, to tell whether it is the one open on the user's screen. */
     fun urlHandlerPackage(url: String): String? = null
@@ -145,5 +155,13 @@ class AgentDisplayRoutingExecutor(
     override fun uiGlobalAction(action: String): Boolean {
         val id = displayId() ?: return base.uiGlobalAction(action)
         return tools.keyEvent(id, AgentDisplayGlobalActions.keyCode(action))
+    }
+
+    override fun adbScreenshot(outputGuestPath: String): String = adbScreenshotWithNote(outputGuestPath).path
+
+    /** With the agent display, a picture of it and never of the user's screen; no fallback. */
+    override fun adbScreenshotWithNote(outputGuestPath: String): ScreenshotResult {
+        val id = displayId() ?: return ScreenshotResult(base.adbScreenshot(outputGuestPath))
+        return tools.screenshot(id, outputGuestPath)
     }
 }
