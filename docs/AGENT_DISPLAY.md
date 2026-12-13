@@ -1,6 +1,6 @@
 # Agent display: run agent apps in the background
 
-With **Run agent apps in the background** on, the apps an agent opens through the `and-code-android` tools run on an invisible virtual display. You keep using your own screen while the agent launches, reads, taps and screenshots its app. The agent's tools never read or touch your screen in this mode.
+With **Run agent apps in the background** on, the apps an agent opens through the `and-code-android` tools run on an invisible virtual display. You keep using your own screen while the agent launches, reads, taps and screenshots its app. The agent's tools never read or touch your screen in this mode, apart from reading the name of the app in front of you, so the agent does not move that app away from you and can tell when a permission dialog is waiting.
 
 The setting is off by default, and only you can turn it on: it is not exposed to the agent's settings tools.
 
