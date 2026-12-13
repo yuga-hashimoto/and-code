@@ -3006,7 +3006,9 @@ class ChatViewModelTest {
             val vm = ChatViewModel(backend, isSessionRunning = { true })
             advanceUntilIdle()
             val id = "codex-turn-42"
-            backend.historyMessagesBySession = mapOf(session to listOf(sessionAssistantMessage(session, id, "progress")))
+            val original = sessionAssistantMessage(session, id, "progress")
+            val partId = requireNotNull(original.parts.single().id)
+            backend.historyMessagesBySession = mapOf(session to listOf(original))
             vm.openSession(session)
             advanceUntilIdle()
             vm.openSession("s2")
@@ -3019,13 +3021,13 @@ class ChatViewModelTest {
                 ),
             )
             advanceUntilIdle()
-            assertEquals(listOf("$id-p", "cmd"), vm.uiState.value.messages.single().parts.map { it.id })
-            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "!"))
+            assertEquals(listOf(partId, "cmd"), vm.uiState.value.messages.single().parts.map { it.id })
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, partId, TEXT_FIELD, "!"))
             backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "next", TEXT_FIELD, "done"))
             advanceUntilIdle()
             val parts = vm.uiState.value.messages.single().parts
             assertEquals(listOf("progress!", "done"), parts.filterIsInstance<ChatPart.Text>().map { it.text })
-            assertEquals(listOf("$id-p", "cmd", "next"), parts.map { it.id })
+            assertEquals(listOf(partId, "cmd", "next"), parts.map { it.id })
         }
 
     @Test
@@ -3036,17 +3038,19 @@ class ChatViewModelTest {
             val backend = FakeBackend()
             val id = "codex-turn-early"
             backend.beforeHistory = { gate.await() }
-            backend.historyMessages = listOf(sessionAssistantMessage(session, id, "before"))
+            val original = sessionAssistantMessage(session, id, "before")
+            val partId = requireNotNull(original.parts.single().id)
+            backend.historyMessages = listOf(original)
             val vm = ChatViewModel(backend, isSessionRunning = { true })
             advanceUntilIdle()
             vm.openSession(session)
             runCurrent()
-            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "!"))
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, partId, TEXT_FIELD, "!"))
             runCurrent()
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals("before!", vm.uiState.value.messages.single().text)
-            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, "$id-p", TEXT_FIELD, "?"))
+            backend.events.emit(OpenCodeEvent.MessagePartDelta(session, id, partId, TEXT_FIELD, "?"))
             advanceUntilIdle()
             assertEquals("before!?", vm.uiState.value.messages.single().text)
         }
