@@ -121,6 +121,8 @@ class CodexRuntime(
     private val pendingApprovals = ConcurrentHashMap<String, PendingApproval>()
     private val pendingQuestions = ConcurrentHashMap<String, PendingQuestion>()
 
+    internal val elicitations = CodexElicitations { event -> events.tryEmit(event) }
+
     private val logins = CodexLoginTracker()
 
     private val mutableRateLimits = MutableStateFlow<SubscriptionRateLimit?>(null)
@@ -664,7 +666,7 @@ class CodexRuntime(
     /** Questions still waiting on the live app-server process, so a reopened chat can recover them. */
     fun pendingQuestions(): List<QuestionRequest> {
         if (server?.process?.isAlive != true) return emptyList()
-        return pendingQuestions.values.map { it.request }
+        return pendingQuestions.values.map { it.request } + elicitations.pending()
     }
 
     fun stopAll() {
@@ -797,6 +799,7 @@ class CodexRuntime(
 
     /** Settles everything that was waiting on an app-server that is no longer running. */
     private fun settleServerGone(error: String) {
+        elicitations.clear()
         sessionsWithTurnInFlight.toMap().forEach { (sessionId, turnId) ->
             sessionsWithTurnInFlight -= sessionId
             itemParser.forgetTurn(turnId)
@@ -876,6 +879,12 @@ class CodexRuntime(
     ) {
         val body = params as? JsonObject
         val sessionId = body?.string("threadId")
+        if (method == CodexElicitations.METHOD) {
+            if (!elicitations.receive(id, body) { response -> client.respond(id, response) }) {
+                scope.launch { runCatching { client.respond(id, CodexElicitations.cancelled) } }
+            }
+            return
+        }
         val approvalKind =
             when (method) {
                 "item/commandExecution/requestApproval" -> ApprovalKind.COMMAND
@@ -893,7 +902,7 @@ class CodexRuntime(
             return
         }
         // Every unhandled server-initiated request reaches here: either a method with no UI wired up
-        // yet (MCP elicitation, tool calls, ChatGPT token refresh), or a supported request missing a
+        // yet (tool calls, ChatGPT token refresh), or a supported request missing a
         // field this app relies on (threadId, params, valid questions). Refusing loudly is safer than
         // silently hanging the server for a reply that will never come and leaving the turn stuck.
         val supported = approvalKind != null || method == REQUEST_USER_INPUT_METHOD
@@ -934,6 +943,7 @@ class CodexRuntime(
     private fun handleServerRequestResolved(body: JsonObject) {
         val threadId = body.string("threadId") ?: return
         val rpcId = body["requestId"] ?: return
+        elicitations.resolve(threadId, rpcId)
         val approvalKey = "codex-approval-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
         if (pendingApprovals.remove(approvalKey) != null) {
             events.tryEmit(OpenCodeEvent.PermissionReplied(threadId, approvalKey))

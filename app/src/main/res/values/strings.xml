@@ -47,6 +47,8 @@
     <string name="processing">Processing…</string>
     <string name="model">Model</string>
     <string name="agent">Agent</string>
+    <string name="mcp_boolean_yes">Yes</string>
+    <string name="mcp_boolean_no">No</string>
     <string name="permission_required">Approval required</string>
     <string name="allow_once">Allow once</string>
     <string name="always_allow">Always allow</string>

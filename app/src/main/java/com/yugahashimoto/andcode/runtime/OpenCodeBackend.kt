@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.ConfiguredProvider
 import com.yugahashimoto.andcode.core.api.McpAuthRemoval
 import com.yugahashimoto.andcode.core.api.McpAuthStart
 import com.yugahashimoto.andcode.core.api.McpAuthStatus
+import com.yugahashimoto.andcode.core.api.McpDecision
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
@@ -251,6 +252,12 @@ interface OpenCodeBackend {
         answers: List<List<String>>,
         directory: String?,
     ): Boolean = unsupported("question answers")
+
+    suspend fun respondToElicitation(
+        requestId: String,
+        decision: McpDecision,
+        answers: List<List<String>>,
+    ): Boolean = false
 
     suspend fun rejectQuestion(
         requestId: String,

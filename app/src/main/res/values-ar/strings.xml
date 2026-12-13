@@ -47,6 +47,8 @@
     <string name="processing">جارٍ المعالجة…</string>
     <string name="model">النموذج</string>
     <string name="agent">الوكيل</string>
+    <string name="mcp_boolean_yes">نعم</string>
+    <string name="mcp_boolean_no">لا</string>
     <string name="permission_required">الموافقة مطلوبة</string>
     <string name="allow_once">السماح مرة واحدة</string>
     <string name="always_allow">السماح دائمًا</string>

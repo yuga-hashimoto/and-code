@@ -431,6 +431,7 @@ data class QuestionRequest(
      * by the request itself, but by the `/global/event` envelope that delivered it.
      */
     val directory: String? = null,
+    @kotlinx.serialization.Transient val elicitation: McpElicitation? = null,
 )
 
 /**
