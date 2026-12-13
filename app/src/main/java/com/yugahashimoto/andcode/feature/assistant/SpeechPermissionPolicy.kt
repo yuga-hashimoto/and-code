@@ -411,13 +411,13 @@ internal object SpeechPermissions {
             .externalCandidates(recognitionServiceCandidates(appContext), appContext.packageName)
             .isNotEmpty()
     }
-
-    /** Every service answering the recognition-service intent, as flattened component names. */
-    private fun recognitionServiceCandidates(context: Context): List<String> =
-        context.packageManager
-            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-            .mapNotNull { resolveInfo ->
-                val service = resolveInfo.serviceInfo ?: return@mapNotNull null
-                ComponentName(service.packageName, service.name).flattenToString()
-            }
 }
+
+/** Every service answering the recognition-service intent, as flattened component names. */
+private fun recognitionServiceCandidates(context: Context): List<String> =
+    context.packageManager
+        .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+        .mapNotNull { resolveInfo ->
+            val service = resolveInfo.serviceInfo ?: return@mapNotNull null
+            ComponentName(service.packageName, service.name).flattenToString()
+        }
