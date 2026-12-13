@@ -43,6 +43,10 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+private const val THREAD_READ_METHOD = "thread/read"
+private const val THREAD_ID_KEY = "threadId"
+private const val THREAD_KEY = "thread"
+
 /**
  * Runs Codex inside the shared Alpine/PRoot sandbox, over its `app-server` JSON-RPC protocol.
  *
@@ -88,7 +92,7 @@ class CodexRuntime(
             messageStore = messageStore,
             isTurnInFlight = sessionsWithTurnInFlight::containsKey,
             fetchPage = { params -> call(THREAD_ITEMS_LIST_METHOD, params) },
-            readThread = { params -> call("thread/read", params) },
+            readThread = { params -> call(THREAD_READ_METHOD, params) },
         )
 
     private class ServerProcess(
@@ -438,9 +442,11 @@ class CodexRuntime(
     }
 
     /** A single thread by id, without paging through [listSessions] - `thread/list` may not return every thread. */
-    suspend fun session(sessionId: String): OpenCodeSession {
-        val result = call("thread/read", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
-        return threadToSession(requireNotNull(result["thread"]?.jsonObject) { "Codex thread not found: $sessionId" })
+    suspend fun session(sessionId: String): OpenCodeSession = threadToSession(readThread(sessionId))
+
+    private suspend fun readThread(sessionId: String): JsonObject {
+        val result = call(THREAD_READ_METHOD, buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
+        return requireNotNull(result[THREAD_KEY]?.jsonObject) { "Codex thread not found: $sessionId" }
     }
 
     suspend fun createSession(
@@ -452,7 +458,7 @@ class CodexRuntime(
                 put("cwd", JsonPrimitive(directory))
             }
         val result = call("thread/start", params)
-        val thread = result["thread"]?.jsonObject ?: error("Codex did not return a thread")
+        val thread = result[THREAD_KEY]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
         server?.loadedThreads?.markLoaded(session.id)
         // Its history lives only in the turns this process is about to stream: the first send must
@@ -475,27 +481,70 @@ class CodexRuntime(
         call(
             "thread/name/set",
             buildJsonObject {
-                put("threadId", JsonPrimitive(sessionId))
+                put(THREAD_ID_KEY, JsonPrimitive(sessionId))
                 put("name", JsonPrimitive(title))
             },
         )
     }
 
-    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyBackfill.listMessages(sessionId)
+    suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
+        val history = historyBackfill.listMessages(sessionId)
+        if (activeTurnId(sessionId) == null && history.hasUnsettledCodexTools()) {
+            reconcileIdle(sessionId, expected = null)
+            return messageStore.list(sessionId)
+        }
+        return history
+    }
+
+    internal suspend fun reconcileIdle(
+        sessionId: String,
+        expected: String?,
+        graceMillis: Long = 0,
+    ): Boolean {
+        val idle =
+            confirmCodexIdle(
+                expected = expected,
+                current = { activeTurnId(sessionId) },
+                readThread = { readThread(sessionId) },
+                graceMillis = graceMillis,
+            )
+        return idle && settleIdle(sessionId, expected)
+    }
+
+    // Serialize the final ownership check and event with turn/started. Never take this
+    // lock across thread/read, which needs the same notification reader to make progress.
+    @Synchronized
+    private fun settleIdle(
+        sessionId: String,
+        expected: String?,
+    ): Boolean {
+        if (activeTurnId(sessionId) != expected) return false
+        if (expected != null) {
+            sessionsWithTurnInFlight.remove(sessionId, expected)
+            itemParser.forgetTurn(expected)
+            refreshForegroundNeed()
+        }
+        messageStore.settleRunningTools(sessionId, "Codex stopped before reporting a tool result")
+        if (expected != null) {
+            messageStore.flush()
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+        }
+        return true
+    }
 
     /** What the app already holds for [sessionId], without asking the app-server for older history. */
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
 
     suspend fun deleteSession(sessionId: String): Boolean =
         runCatching {
-            call("thread/delete", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+            call("thread/delete", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
             messageStore.remove(sessionId)
             historyBackfill.forget(sessionId)
             true
         }.getOrDefault(false)
 
     suspend fun archiveSession(sessionId: String): OpenCodeSession {
-        call("thread/archive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
+        call("thread/archive", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
         return session(sessionId)
     }
 
@@ -506,8 +555,8 @@ class CodexRuntime(
     }
 
     suspend fun unarchiveSession(sessionId: String): OpenCodeSession {
-        val result = call("thread/unarchive", buildJsonObject { put("threadId", JsonPrimitive(sessionId)) })
-        return result["thread"]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
+        val result = call("thread/unarchive", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
+        return result[THREAD_KEY]?.jsonObject?.let(::threadToSession) ?: session(sessionId)
     }
 
     /**
@@ -536,21 +585,22 @@ class CodexRuntime(
     ) {
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
         awaitHistoryBackfill(sessionId)
-        runCatching {
+        startTurn(sessionId) {
             ensureThreadLoaded(sessionId)
             call("turn/start", params)
         }
-            .onSuccess { result ->
-                // Recorded by turn id, not just session id, so onServerEnded can evict exactly this
-                // turn's in-progress assistant message from CodexItemParser if the process dies
-                // before turn/completed ever arrives - without the turn id there is nothing to pass
-                // to itemParser.forgetTurn, and the entry would leak for the rest of the app's life.
-                result["turn"]?.jsonObject?.string("id")?.let { turnId -> sessionsWithTurnInFlight[sessionId] = turnId }
-                refreshForegroundNeed()
-            }.onFailure { error ->
-                events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-            }
+    }
+
+    // Completion can already have arrived when the RPC caller resumes. Only the
+    // notification stream owns the turn id, even when the response also contains one.
+    internal suspend fun startTurn(
+        sessionId: String,
+        request: suspend () -> JsonObject,
+    ) {
+        runCatching { request() }.onFailure { error ->
+            events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
+            events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
+        }
     }
 
     /**
@@ -583,8 +633,8 @@ class CodexRuntime(
 
     /**
      * Interrupts the turn running in [sessionId]. Codex's `turn/interrupt` needs the turn id as well
-     * as the thread id (a request with the thread id alone is rejected), so the id that `turn/start`
-     * returned for this thread is sent with it. With no turn in flight there is nothing to stop, and
+     * as the thread id (a request with the thread id alone is rejected), so the id from `turn/started`
+     * for this thread is sent with it. With no turn in flight there is nothing to stop, and
      * a rejected request is logged and reported as false rather than read as a stop.
      */
     suspend fun abort(sessionId: String): Boolean {
@@ -808,6 +858,7 @@ class CodexRuntime(
     }
 
     /** Settles everything that was waiting on an app-server that is no longer running. */
+    @Synchronized
     private fun settleServerGone(error: String) {
         elicitations.clear()
         sessionsWithTurnInFlight.toMap().forEach { (sessionId, turnId) ->
@@ -838,7 +889,7 @@ class CodexRuntime(
         refreshForegroundNeed()
     }
 
-    private fun handleNotification(
+    internal fun handleNotification(
         method: String,
         params: JsonElement?,
     ) {
@@ -856,22 +907,36 @@ class CodexRuntime(
         }
     }
 
+    @Synchronized
     private fun handleThreadNotification(
         method: String,
         body: JsonObject,
     ) {
-        val sessionId = body.string("threadId") ?: return
+        val sessionId = body.string(THREAD_ID_KEY) ?: return
+        // Only the ordered notification reader starts a turn. The suspended turn/start
+        // caller can resume after turn/completed and would otherwise resurrect that turn.
+        if (method == "turn/started") {
+            (body["turn"] as? JsonObject)?.string("id")?.let { sessionsWithTurnInFlight[sessionId] = it }
+            refreshForegroundNeed()
+        }
+        if (method == "thread/status/changed" && codexThreadIsIdle(body["status"] as? JsonObject)) {
+            val expected = activeTurnId(sessionId) ?: return
+            scope.launch { reconcileIdle(sessionId, expected, graceMillis = 750) }
+            return
+        }
         val parsed = itemParser.handleNotification(sessionId, method, body)
         if (parsed.events.any { it is OpenCodeEvent.SessionIdle }) {
             // itemParser already forgets its own in-progress message when the notification body
             // carries a turnId, but a terminal error can arrive without one (TurnErrorNotification's
             // schema does not require it) - fall back to the turnId this runtime captured from
-            // turn/start's own response so that case cannot leak an assistantMessages entry either.
+            // turn/started so the parser can release that turn too.
             val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string("turnId")
             if (completedId == null) {
                 sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
-            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) && activeTurnId(sessionId) != null) {
-                // A delayed completion of the interrupted turn must not settle its replacement.
+            } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) &&
+                (activeTurnId(sessionId) != null || method == "turn/completed")
+            ) {
+                // A late completion must not settle a replacement or re-announce a repaired turn.
                 return
             }
             refreshForegroundNeed()
@@ -888,7 +953,7 @@ class CodexRuntime(
         params: JsonElement?,
     ) {
         val body = params as? JsonObject
-        val sessionId = body?.string("threadId")
+        val sessionId = body?.string(THREAD_ID_KEY)
         if (method == CodexElicitations.METHOD) {
             if (!elicitations.receive(id, body) { response -> client.respond(id, response) }) {
                 scope.launch { runCatching { client.respond(id, CodexElicitations.cancelled) } }
@@ -951,7 +1016,7 @@ class CodexRuntime(
     }
 
     private fun handleServerRequestResolved(body: JsonObject) {
-        val threadId = body.string("threadId") ?: return
+        val threadId = body.string(THREAD_ID_KEY) ?: return
         val rpcId = body["requestId"] ?: return
         elicitations.resolve(threadId, rpcId)
         val approvalKey = "codex-approval-${(rpcId as? JsonPrimitive)?.contentOrNull ?: rpcId}"
@@ -1134,7 +1199,7 @@ private fun JsonObject.threadId(): String? = (this["id"] as? JsonPrimitive)?.con
  */
 internal fun codexThreadResumeParams(threadId: String): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(threadId))
+        put(THREAD_ID_KEY, JsonPrimitive(threadId))
         put("excludeTurns", JsonPrimitive(true))
     }
 
@@ -1145,7 +1210,7 @@ internal fun codexSteerParams(
     attachments: List<PromptAttachment>,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(sessionId))
+        put(THREAD_ID_KEY, JsonPrimitive(sessionId))
         put("expectedTurnId", JsonPrimitive(turnId))
         put("input", codexTurnInput(prompt, attachments))
     }
@@ -1156,7 +1221,7 @@ internal fun codexTurnInterruptParams(
     turnId: String,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(threadId))
+        put(THREAD_ID_KEY, JsonPrimitive(threadId))
         put("turnId", JsonPrimitive(turnId))
     }
 
@@ -1174,7 +1239,7 @@ internal fun codexTurnStartParams(
     attachments: List<PromptAttachment>,
 ): JsonObject =
     buildJsonObject {
-        put("threadId", JsonPrimitive(sessionId))
+        put(THREAD_ID_KEY, JsonPrimitive(sessionId))
         put("input", codexTurnInput(prompt, attachments))
         model?.takeIf(String::isNotBlank)?.let { put("model", JsonPrimitive(it)) }
         effort?.takeIf(String::isNotBlank)?.let { put("effort", JsonPrimitive(it)) }
