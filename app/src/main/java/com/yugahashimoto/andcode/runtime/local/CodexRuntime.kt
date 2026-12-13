@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,7 @@ class CodexRuntime(
     private val itemParser = CodexItemParser()
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "codex-messages.json"), json)
     private val serverLock = Mutex()
+    private var checkpoint: Job? = null
 
     /**
      * Sessions with a turn in flight, each mapped to that turn's own id, so [onServerEnded] knows
@@ -943,7 +945,16 @@ class CodexRuntime(
         }
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
-        if (parsed.events.any { it is OpenCodeEvent.SessionIdle }) messageStore.flush()
+        if (parsed.events.any { it is OpenCodeEvent.SessionIdle }) {
+            messageStore.flush()
+        } else if (parsed.messages.isNotEmpty() && checkpoint?.isActive != true) {
+            // Coalesce bursts of deltas. The final flush is still immediate on idle.
+            checkpoint =
+                scope.launch {
+                    delay(8_000)
+                    messageStore.flush()
+                }
+        }
     }
 
     private fun handleServerRequest(
