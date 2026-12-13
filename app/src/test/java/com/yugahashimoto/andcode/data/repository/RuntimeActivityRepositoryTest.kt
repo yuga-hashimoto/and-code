@@ -49,8 +49,13 @@ class RuntimeActivityRepositoryTest {
         const val PROVIDER_TRANSPORT = "provider.transport"
         const val DROP_MESSAGE_1 = "m-drop-1"
         const val DROP_MESSAGE_2 = "m-drop-2"
+        const val DROP_MESSAGE_3 = "m-drop-3"
+        const val DROP_MESSAGE_4 = "m-drop-4"
         const val DROPPED_PROVIDER_STREAM =
             "Connection lost while reading the response: ECONNRESET: The socket connection was closed unexpectedly."
+        const val OVERLOADED_PROVIDER = "Service temporarily overloaded"
+        const val RATE_LIMITED_PROVIDER = "HTTP 429 Too Many Requests"
+        const val CONTENT_SAFETY_REFUSAL = "content safety policy violation"
     }
 
     @Test
@@ -609,6 +614,167 @@ class RuntimeActivityRepositoryTest {
             assertEquals("opencode-go", sent.second.providerId)
             assertEquals("deepseek-v4.1-flash", sent.second.modelId)
             assertTrue(failed.isEmpty())
+        }
+
+    /**
+     * A provider that was briefly overloaded or unavailable leaves the turn just as dead as a
+     * dropped socket, and a later prompt resumes it fine. The repository's existing resume loop
+     * covers it too, instead of notifying a failure the retry already clears.
+     */
+    @Test
+    fun `a turn ended by a briefly overloaded provider is resumed without a failure notification`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages =
+                listOf(assistantTransportsError(id = "m-overload", sessionId = RESUME_SESSION_ID, message = OVERLOADED_PROVIDER))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, OVERLOADED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            val sent = target.sentPrompts.single()
+            assertEquals(RESUME_SESSION_ID, sent.first)
+            assertEquals(TRANSPORT_RESUME_PROMPT, sent.second.text)
+            assertTrue(failed.isEmpty())
+        }
+
+    /** A rate limit is not a dead turn a retry can clear, so it keeps its notification and no resume. */
+    @Test
+    fun `a rate-limited session error notifies and is not resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages =
+                listOf(assistantTransportsError(id = "m-rate", sessionId = RESUME_SESSION_ID, message = RATE_LIMITED_PROVIDER))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, RATE_LIMITED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertTrue(target.sentPrompts.isEmpty())
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+        }
+
+    /** Replaying a content-safety refusal cannot help, so it keeps its notification and no resume. */
+    @Test
+    fun `a content-safety session error notifies and is not resumed`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages =
+                listOf(assistantTransportsError(id = "m-safety", sessionId = RESUME_SESSION_ID, message = CONTENT_SAFETY_REFUSAL))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, CONTENT_SAFETY_REFUSAL, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertTrue(target.sentPrompts.isEmpty())
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
+        }
+
+    /** The overload resume shares the dropped-connection streak: three resumes, then the failure surfaces. */
+    @Test
+    fun `three overload resumes then the failure is reported`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            target.messages =
+                listOf(assistantTransportsError(id = DROP_MESSAGE_1, sessionId = RESUME_SESSION_ID, message = OVERLOADED_PROVIDER))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(0L, 0L, 0L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, OVERLOADED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(1, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            target.messages =
+                listOf(assistantTransportsError(id = DROP_MESSAGE_2, sessionId = RESUME_SESSION_ID, message = OVERLOADED_PROVIDER))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, OVERLOADED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(2, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            target.messages =
+                listOf(assistantTransportsError(id = DROP_MESSAGE_3, sessionId = RESUME_SESSION_ID, message = OVERLOADED_PROVIDER))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, OVERLOADED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+            assertEquals(3, target.sentPrompts.size)
+            assertTrue(failed.isEmpty())
+
+            target.messages =
+                listOf(assistantTransportsError(id = DROP_MESSAGE_4, sessionId = RESUME_SESSION_ID, message = OVERLOADED_PROVIDER))
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, OVERLOADED_PROVIDER, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            assertEquals(3, target.sentPrompts.size)
+            assertEquals(listOf(RESUME_SESSION_ID), failed)
         }
 
     /** The same drop reported only as an idle (no session.error) is resumed from the transcript. */

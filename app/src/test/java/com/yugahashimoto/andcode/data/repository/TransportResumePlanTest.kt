@@ -7,6 +7,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -63,6 +64,51 @@ class TransportResumePlanTest {
     fun `auth and rate-limit failures keep their existing reporting`() {
         assertNull(transportResumePlan(listOf(assistant(error = transportError(message = "HTTP 429: too many requests")))))
         assertNull(transportResumePlan(listOf(assistant(error = transportError(message = "ProviderAuthError: missing api key")))))
+    }
+
+    @Test
+    fun `plans a resume for a provider that was briefly overloaded or unavailable`() {
+        listOf(
+            "Service temporarily overloaded",
+            "HTTP 503 Service Unavailable",
+            "HTTP 502 Bad Gateway",
+            "HTTP 504",
+            "Gateway Timeout",
+        ).forEach { message ->
+            assertNotNull(message, transportResumePlan(listOf(assistant(error = transportError(message = message)))))
+        }
+    }
+
+    @Test
+    fun `rate limits content safety and other server failures keep their existing reporting`() {
+        listOf(
+            "HTTP 429 Too Many Requests",
+            "content safety policy violation",
+            "HTTP 500 Internal Server Error",
+            "HTTP 401: Invalid API key",
+        ).forEach { message ->
+            assertNull(message, transportResumePlan(listOf(assistant(error = transportError(message = message)))))
+        }
+    }
+
+    @Test
+    fun `a user re-prompt or a stopped turn outranks an overload`() {
+        val user =
+            OpenCodeMessage(
+                info = OpenCodeMessageInfo(id = "u2", sessionId = "s1", role = "user"),
+                parts = emptyList(),
+            )
+        val stopped =
+            assistant(
+                error =
+                    OpenCodeMessageError(
+                        name = "MessageAbortedError",
+                        data = mapOf("message" to JsonPrimitive("Aborted")),
+                    ),
+            )
+
+        assertNull(transportResumePlan(listOf(assistant(error = transportError(message = "Service temporarily overloaded")), user)))
+        assertNull(transportResumePlan(listOf(stopped)))
     }
 
     @Test

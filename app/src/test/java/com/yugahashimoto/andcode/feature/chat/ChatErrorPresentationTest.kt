@@ -2,7 +2,9 @@ package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatErrorPresentationTest {
@@ -215,5 +217,61 @@ class ChatErrorPresentationTest {
         )
         assertNull(guidedErrorText(ChatErrorKind.AUTH_ERROR))
         assertNull(guidedErrorText(null))
+    }
+
+    @Test
+    fun `auto resume accepts connection and overload messages`() {
+        val safeMessages =
+            listOf(
+                "connection reset",
+                "Timed out waiting for response data",
+                "HTTP 502 Bad Gateway",
+                "HTTP 503",
+                "HTTP 504",
+                "http 503: upstream",
+                "Service temporarily overloaded",
+                "OVERLOADED_ERROR",
+                "Service Unavailable",
+                "bad gateway",
+                "Gateway Timeout",
+            )
+
+        safeMessages.forEach { message ->
+            assertTrue("expected safe to resume: $message", isSafeToAutoResume(message))
+        }
+    }
+
+    @Test
+    fun `auto resume rejects rate limits content safety and non-transient failures`() {
+        val unsafeMessages =
+            listOf(
+                null,
+                "",
+                "   ",
+                "HTTP 429 Too Many Requests",
+                "HTTP 429 overloaded",
+                "content safety policy violation",
+                "HTTP 503 content safety",
+                "HTTP 500 Internal Server Error",
+                "HTTP 401",
+                "HTTP 403",
+                "HTTP 404",
+                "Invalid API key",
+                "regionerror: not available in your country",
+                "runtime is not installed",
+                "the assistant had a bad day",
+            )
+
+        unsafeMessages.forEach { message ->
+            assertFalse("expected unsafe to resume: $message", isSafeToAutoResume(message))
+        }
+    }
+
+    @Test
+    fun `auto resume does not change how the errors are classified`() {
+        assertEquals(ChatErrorKind.SERVER_ERROR, classifyChatError("HTTP 503"))
+        assertEquals(ChatErrorKind.RATE_LIMITED, classifyChatError("HTTP 429 overloaded"))
+        assertEquals(ChatErrorKind.GENERIC, classifyChatError("Service temporarily overloaded"))
+        assertEquals(ChatErrorKind.TRANSIENT_CONNECTION, classifyChatError("connection reset"))
     }
 }
