@@ -13,6 +13,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.yugahashimoto.andcode.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +58,7 @@ class ChatSelectionInstrumentedTest {
 
         composeRule.onNodeWithText(text, useUnmergedTree = true).performTouchInput { longClick() }
         composeRule.runOnIdle { assertEquals(TextToolbarStatus.Shown, toolbar.status) }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_copy_markdown)).assertDoesNotExist()
         composeRule.onNode(hasScrollAction() and hasAnyDescendant(hasText(text)))
             .performTouchInput { click(center) }
         composeRule.runOnIdle { assertEquals(TextToolbarStatus.Hidden, toolbar.status) }

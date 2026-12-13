@@ -704,7 +704,7 @@ fun ChatHomeScreen(
                                         is TimelineEntry.Error -> null
                                         is TimelineEntry.Footer -> null
                                     }
-                                Box {
+                                Box(Modifier.fillMaxWidth()) {
                                     // Keep whole-message actions behind the content. A parent long-click
                                     // also fires when SelectionContainer handles the same press (#696).
                                     if (copyable != null) {
@@ -717,14 +717,17 @@ fun ChatHomeScreen(
                                                 ),
                                         )
                                     }
-                                    TimelineEntryRow(
-                                        entry,
-                                        onOpenActivity = { activityGroupId = it },
-                                        onOpenSubagent = onOpenSubagent,
-                                        onImageClick = { selectedImage = it },
-                                        onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
-                                        onOpenProviderSettings = onOpenProviderSettings,
-                                    )
+                                    // Leave a long-press target even for full-width selectable paragraphs.
+                                    Box(if (entry is TimelineEntry.Body) Modifier.padding(vertical = 6.dp) else Modifier) {
+                                        TimelineEntryRow(
+                                            entry,
+                                            onOpenActivity = { activityGroupId = it },
+                                            onOpenSubagent = onOpenSubagent,
+                                            onImageClick = { selectedImage = it },
+                                            onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
+                                            onOpenProviderSettings = onOpenProviderSettings,
+                                        )
+                                    }
                                 }
                             }
                             // A run that has gone quiet says so here, in place of the "Processing"
