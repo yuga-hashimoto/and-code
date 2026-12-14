@@ -385,6 +385,7 @@ private data class QueuedPrompt(
      * the user is looking at when that turn ends (Antigravity always queues, so it hit this often).
      */
     val sessionId: String?,
+    val draftGeneration: Long,
     /**
      * Whether the prompt already has a bubble in the transcript. A prompt held behind a running
      * turn is listed above the composer instead: drawn under a reply that is still streaming, it
@@ -392,7 +393,12 @@ private data class QueuedPrompt(
      * have no such list and keep their bubble, also after they move to this queue on reconnect.
      */
     val drawn: Boolean = true,
-)
+) {
+    fun belongsTo(
+        id: String?,
+        generation: Long,
+    ) = sessionId == id && (id != null || draftGeneration == generation)
+}
 
 /**
  * A prompt the runtime accepted but has not written into the transcript yet. OpenCode 2.x holds a
@@ -1819,7 +1825,7 @@ class ChatViewModel(
                 offlineQueue = offlineTexts,
                 isOfflineQueued = offlineTexts.isNotEmpty(),
                 unconfirmedSteer = null,
-                queuedMessages = queuedMessagesFor(null),
+                queuedMessages = emptyList(),
                 isRunning = false,
                 isThinking = false,
                 isListening = false,
@@ -2298,16 +2304,17 @@ class ChatViewModel(
         session: OpenCodeSession,
         draftGeneration: Long,
     ) {
-        if (_uiState.value.chatGeneration != draftGeneration) return
-        applyDraftSystemPrompt(session.id, draftGeneration)
-        _uiState.update {
-            it.copy(
-                sessionId = session.id,
-                sessionTitle = session.title,
-                sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
-            )
+        if (_uiState.value.chatGeneration == draftGeneration) {
+            applyDraftSystemPrompt(session.id, draftGeneration)
+            _uiState.update {
+                it.copy(
+                    sessionId = session.id,
+                    sessionTitle = session.title,
+                    sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
+                )
+            }
         }
-        adoptUnassignedQueuedPrompts(session.id)
+        adoptUnassignedQueuedPrompts(session.id, draftGeneration)
     }
 
     private fun bindSteers(
@@ -2474,6 +2481,7 @@ class ChatViewModel(
             offlineMessageQueue.update {
                 it +
                     QueuedPrompt(
+                        draftGeneration = _uiState.value.chatGeneration,
                         messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
                         text = outgoingText,
                         previewText = displayText,
@@ -2511,6 +2519,7 @@ class ChatViewModel(
             updateMessageQueue {
                 it +
                     QueuedPrompt(
+                        draftGeneration = _uiState.value.chatGeneration,
                         messageId = if (alreadyDrawn) queuedMessageId else null,
                         text = outgoingText,
                         previewText = displayText,
@@ -2786,6 +2795,7 @@ class ChatViewModel(
     ) {
         val prompt =
             QueuedPrompt(
+                draftGeneration = _uiState.value.chatGeneration,
                 messageId = if (alreadyDrawn) queuedMessageId else message.id.takeIf { offline },
                 text = message.text,
                 attachments = emptyList(),
@@ -2856,16 +2866,14 @@ class ChatViewModel(
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
-                capturedSessionId?.let(::closeInterruptWindow)
-                if (capturedSessionId == null || _uiState.value.sessionId == capturedSessionId) {
-                    _uiState.update {
-                        it.copy(
-                            isRunning = false,
-                            isThinking = false,
-                        )
-                    }
-                }
-                reportError(error)
+                onSendFailed(
+                    error = error,
+                    sentSessionId = capturedSessionId,
+                    bubbleId = null,
+                    draftGeneration = draftGeneration,
+                    pendingAttachments = emptyList(),
+                    pendingPreviews = emptyList(),
+                )
             }
         }
     }
@@ -4199,9 +4207,12 @@ class ChatViewModel(
      * Prompts queued while a brand-new chat was still creating its session carry no id yet. Once
      * the session exists they belong to it, so tag them before they are drained.
      */
-    private fun adoptUnassignedQueuedPrompts(sessionId: String) {
+    private fun adoptUnassignedQueuedPrompts(
+        sessionId: String,
+        generation: Long,
+    ) {
         updateMessageQueue { queue ->
-            queue.map { if (it.sessionId == null) it.copy(sessionId = sessionId) else it }
+            queue.map { if (it.belongsTo(null, generation)) it.copy(sessionId = sessionId) else it }
         }
     }
 
@@ -4220,7 +4231,7 @@ class ChatViewModel(
         queue: List<QueuedPrompt> = messageQueue.value,
     ): List<QueuedMessageUi> =
         queue
-            .filter { it.sessionId == sessionId }
+            .filter { it.belongsTo(sessionId, _uiState.value.chatGeneration) }
             .map { QueuedMessageUi(id = it.id, text = stripWorkspaceAttachmentRefs(it.previewText).first) }
 
     private fun updateMessageQueue(transform: (List<QueuedPrompt>) -> List<QueuedPrompt>) {
@@ -4240,7 +4251,7 @@ class ChatViewModel(
         val activeSession = _uiState.value.sessionId
         activeSession?.let(::expireWaitingSteers)
         val queued = messageQueue.value
-        val index = queued.indexOfFirst { it.sessionId == activeSession }
+        val index = queued.indexOfFirst { it.belongsTo(activeSession, _uiState.value.chatGeneration) }
         if (index < 0) return
         val prompt = queued[index]
         updateMessageQueue { list -> list.filterNot { it.id == prompt.id } }
@@ -4259,7 +4270,7 @@ class ChatViewModel(
         offlineMessageQueue.value = queued.filterNot { it.sessionId == activeSession }
         // Hand them to the live queue so a running turn defers them and later idles drain them in
         // order, instead of firing them all at once.
-        updateMessageQueue { it + mine }
+        updateMessageQueue { list -> list + mine.map { it.copy(draftGeneration = _uiState.value.chatGeneration) } }
         _uiState.update { it.copy(offlineQueue = emptyList(), isOfflineQueued = false) }
         drainQueue()
     }
