@@ -3,16 +3,25 @@ package com.yugahashimoto.andcode.feature.chat
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yugahashimoto.andcode.R
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,12 +31,15 @@ class MessageActionsInstrumentedTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private lateinit var toolbar: TextToolbar
+
     private fun showMessage(
         text: String,
         isUser: Boolean = false,
     ) {
         val reply = ChatMessage(isUser = isUser, parts = listOf(ChatPart.Text("part", text)))
         composeRule.setContent {
+            toolbar = LocalTextToolbar.current
             ChatHomeScreen(
                 state = ChatUiState(messages = listOf(reply)),
                 providers = emptyList(),
@@ -52,6 +64,42 @@ class MessageActionsInstrumentedTest {
                 onOpenDrawer = {},
             )
         }
+    }
+
+    @Test
+    fun tappingChatDismissesComposerToolbarWithoutLosingDraftOrFocus() {
+        showMessage("Question", isUser = true)
+        val input = composeRule.onNodeWithTag("chat-message-input")
+        input.performTextInput("draft")
+        input.performTouchInput { longClick(center.copy(x = 5f)) }
+        composeRule.waitUntil(5_000) { toolbar.status == TextToolbarStatus.Shown }
+        assertFalse(input.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed)
+
+        composeRule.onNodeWithText("Question", useUnmergedTree = true).performTouchInput { click() }
+
+        // A transient Hidden state before the collapsed selection is laid out is insufficient.
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(toolbar.status == TextToolbarStatus.Hidden) }
+        input.assertIsFocused().assertTextContains("draft")
+        assertTrue(input.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed)
+        input.performTextInput("!")
+        input.assertTextContains("draft!")
+    }
+
+    @Test
+    fun tappingChatClosesMenuWithCollapsedCursorAndKeepsEditing() {
+        showMessage("Question", isUser = true)
+        val input = composeRule.onNodeWithTag("chat-message-input")
+        input.performTextInput("abc")
+        input.performTouchInput { longClick(center.copy(x = center.x * 1.5f)) }
+        composeRule.waitUntil(5_000) { toolbar.status == TextToolbarStatus.Shown }
+        assertTrue(input.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed)
+
+        composeRule.onNodeWithText("Question", useUnmergedTree = true).performTouchInput { click() }
+
+        composeRule.runOnIdle { assertTrue(toolbar.status == TextToolbarStatus.Hidden) }
+        input.assertIsFocused().performTextInput("d")
+        input.assertTextContains("abcd")
     }
 
     @Test
