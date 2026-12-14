@@ -83,10 +83,10 @@ class CodexItemParser(
         sessionId: String,
         body: JsonObject,
     ): Parsed? {
-        val turnId = body.string("turnId")?.takeUnless { it in turns }
+        val turnId = body.string(CODEX_TURN_ID_KEY) ?: return null
         val item = body["item"] as? JsonObject
         val id = item?.string("id")
-        if (turnId == null || id == null || item.string("type") != "commandExecution") return null
+        if (turnId in turns || id == null || item.string("type") != "commandExecution") return null
         val prefix = "codex-turn-$turnId"
         // A turn can contain multiple replies separated by steers. Only update
         // the stored reply that actually owns this command.
@@ -95,12 +95,13 @@ class CodexItemParser(
                 (message.info.id == prefix || message.info.id.startsWith("$prefix-after-")) &&
                     message.parts.any { it.id == id }
             } ?: return null
-        val part = itemToPart(sessionId, saved.info.id, item) ?: return null
-        val parts = saved.parts.map { if (it.id == id) part else it }
-        return Parsed(
-            events = listOf(OpenCodeEvent.MessagePartUpdated(part, settled = true)),
-            messages = listOf(saved.copy(parts = parts)),
-        )
+        return itemToPart(sessionId, saved.info.id, item)?.let { part ->
+            val parts = saved.parts.map { if (it.id == id) part else it }
+            Parsed(
+                events = listOf(OpenCodeEvent.MessagePartUpdated(part, settled = true)),
+                messages = listOf(saved.copy(parts = parts)),
+            )
+        }
     }
 
     private fun handleTurnCompleted(
@@ -123,7 +124,7 @@ class CodexItemParser(
         sessionId: String,
         body: JsonObject,
     ): Parsed {
-        val turnId = body.string("turnId") ?: return Parsed()
+        val turnId = body.string(CODEX_TURN_ID_KEY) ?: return Parsed()
         // AgentMessageDeltaNotification's schema marks itemId required (no null in its type), so a
         // missing one means a shape this parser does not recognize - dropped rather than defaulted
         // to turnId, which would key this delta's streamed part differently from the "$id-text" id
@@ -175,7 +176,7 @@ class CodexItemParser(
                     ),
             )
         }
-        body.string("turnId")?.let(::forgetTurn)
+        body.string(CODEX_TURN_ID_KEY)?.let(::forgetTurn)
         return Parsed(events = listOf(OpenCodeEvent.SessionError(sessionId, message), OpenCodeEvent.SessionIdle(sessionId)))
     }
 
@@ -192,7 +193,7 @@ class CodexItemParser(
         body: JsonObject,
     ): Parsed {
         val item = body["item"]?.jsonObject ?: return Parsed()
-        val turnId = body.string("turnId") ?: return Parsed()
+        val turnId = body.string(CODEX_TURN_ID_KEY) ?: return Parsed()
         return when (item.string("type")) {
             "userMessage" -> {
                 item.string("id")?.let { turn(turnId).userItem(it) }
@@ -800,6 +801,7 @@ data class ParsedCodexQuestion(
 /** `2/5` in Codex's `Reconnecting... 2/5`; other retry messages carry no attempt. */
 private val RETRY_ATTEMPT = Regex("(\\d+)\\s*/\\s*\\d+")
 
+internal const val CODEX_TURN_ID_KEY = "turnId"
 internal const val CODEX_SUBAGENT_ACTIVITY_TOOL = "subAgentActivity"
 internal const val CODEX_COLLAB_AGENT_TOOL = "collabAgentToolCall"
 

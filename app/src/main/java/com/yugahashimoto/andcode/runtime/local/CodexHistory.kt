@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal const val THREAD_ITEMS_LIST_METHOD = "thread/items/list"
 
+private const val STARTED_AT_MS_KEY = "startedAtMs"
 private const val LEGACY_ITEM_PREFIX = "item-"
 private const val USER_ROLE = "user"
 private const val DEFAULT_PAGE_SIZE = 100
@@ -50,17 +51,17 @@ internal fun codexThreadItemsListParams(
 // The server records background commands when they exit, sometimes after the final answer.
 // Move only commands with a known start. Equal or missing timestamps keep their original order.
 internal fun commandsInStartOrder(entries: List<JsonObject>): List<JsonObject> {
-    fun JsonObject.start() = longOrNull("startedAtMs") ?: (get("item") as? JsonObject)?.longOrNull("startedAtMs")
+    fun JsonObject.start() = longOrNull(STARTED_AT_MS_KEY) ?: (get("item") as? JsonObject)?.longOrNull(STARTED_AT_MS_KEY)
     val ordered = entries.toMutableList()
     for (i in ordered.indices) {
         val entry = ordered[i]
         if ((entry["item"] as? JsonObject)?.string("type") != "commandExecution") continue
         val start = entry.start() ?: continue
-        val turn = entry.string("turnId") ?: continue
+        val turn = entry.string(CODEX_TURN_ID_KEY) ?: continue
         var position = i
         while (position > 0) {
             val previous = ordered[position - 1]
-            if (previous.string("turnId") != turn || (previous.start() ?: start) <= start) break
+            if (previous.string(CODEX_TURN_ID_KEY) != turn || (previous.start() ?: start) <= start) break
             ordered[position--] = previous
         }
         ordered[position] = entry
@@ -86,32 +87,32 @@ internal fun codexHistoryMessages(
     if (entries.isEmpty()) return emptyList()
     val parser = CodexItemParser()
     val messagesById = linkedMapOf<String, OpenCodeMessage>()
+    val finalAnswerEnds = mutableMapOf<String, Long>()
 
     // No turn is forgotten along the way: the parser is thrown away with this call, and keeping its
     // turns means items of one turn still merge if another turn's items come between them.
     for (entry in commandsInStartOrder(entries)) {
-        val turnId = entry.string("turnId") ?: continue
+        val turnId = entry.string(CODEX_TURN_ID_KEY) ?: continue
         val item = entry["item"] as? JsonObject ?: continue
 
         val body =
             buildJsonObject {
                 put("threadId", JsonPrimitive(sessionId))
-                put("turnId", JsonPrimitive(turnId))
+                put(CODEX_TURN_ID_KEY, JsonPrimitive(turnId))
                 put("item", item)
             }
         val parsed = parser.handleNotification(sessionId, "item/completed", body)
-        val startedAtMs = entry.longOrNull("startedAtMs") ?: item.longOrNull("startedAtMs")
+        val startedAtMs = entry.longOrNull(STARTED_AT_MS_KEY) ?: item.longOrNull(STARTED_AT_MS_KEY)
         val completedAtMs = entry.longOrNull("completedAtMs") ?: item.longOrNull("completedAtMs")
 
         for (message in parsed.messages) {
             val previous = messagesById[message.info.id]
             val merged = mergeHistoryTime(previous?.info?.time, message.info.time, startedAtMs, completedAtMs)
-            val mergedTime =
-                if (item.string("phase") == "final_answer" && completedAtMs != null) {
-                    merged.copy(completed = completedAtMs)
-                } else {
-                    merged
-                }
+            // Commands without a known start can still follow the final answer.
+            if (item.string("phase") == "final_answer" && completedAtMs != null) {
+                finalAnswerEnds[message.info.id] = completedAtMs
+            }
+            val mergedTime = finalAnswerEnds[message.info.id]?.let { merged.copy(completed = it) } ?: merged
             messagesById[message.info.id] = message.copy(info = message.info.copy(time = mergedTime))
         }
     }
@@ -241,7 +242,7 @@ private fun mergeCachedMessage(
     val lastText = local.parts.indexOfLast { it.type == "text" && !it.text.isNullOrBlank() }
     val repaired =
         lastText >= 0 && local.parts.drop(lastText + 1).any { it.tool == "bash" } &&
-            remote.parts.lastOrNull()?.id == local.parts[lastText].id
+            remote.parts.lastOrNull { it.type == "text" }?.id == local.parts[lastText].id
     val time =
         if (repaired && remote.info.time.completed != null) {
             local.info.time.copy(completed = remote.info.time.completed)
@@ -345,10 +346,10 @@ internal class CodexHistoryBackfill(
         // uncertain turn into a cache that already has it. Cold loads still show the full window.
         fun forReplay(stored: List<OpenCodeMessage>): List<JsonObject> {
             if (!truncated || stored.isEmpty()) return items
-            val boundary = items.firstOrNull()?.string("turnId") ?: return items
+            val boundary = items.firstOrNull()?.string(CODEX_TURN_ID_KEY) ?: return items
             val id = "codex-turn-$boundary"
             val cached = stored.any { it.info.id == id || it.info.id.startsWith("$id-after-") }
-            return if (cached) items.filterNot { it.string("turnId") == boundary } else items
+            return if (cached) items.filterNot { it.string(CODEX_TURN_ID_KEY) == boundary } else items
         }
     }
 
@@ -401,9 +402,9 @@ internal class CodexHistoryBackfill(
                 val item = itemElement as? JsonObject ?: continue
                 entries +=
                     buildJsonObject {
-                        put("turnId", JsonPrimitive(turnId))
+                        put(CODEX_TURN_ID_KEY, JsonPrimitive(turnId))
                         put("item", item)
-                        startedAtMs?.let { put("startedAtMs", JsonPrimitive(it)) }
+                        startedAtMs?.let { put(STARTED_AT_MS_KEY, JsonPrimitive(it)) }
                         completedAtMs?.let { put("completedAtMs", JsonPrimitive(it)) }
                     }
             }

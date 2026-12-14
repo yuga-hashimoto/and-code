@@ -24,6 +24,8 @@ import java.io.File
 
 class CodexHistoryTest {
     private companion object {
+        const val COMMAND_EXECUTION = "commandExecution"
+        const val ITEM_COMPLETED = "item/completed"
         const val FIRST_REPLY = "first"
         const val SECOND_REPLY = "second"
         const val THIRD_REPLY = "third"
@@ -63,16 +65,16 @@ class CodexHistoryTest {
         val entries =
             listOf(
                 item("p", 29424, 29978, "agentMessage"),
-                item("b", 47157, 47302, "commandExecution"),
-                item("c", 51866, 51873, "commandExecution"),
-                item("d", 56431, 56743, "commandExecution"),
-                item("e", 67714, 69867, "commandExecution"),
-                item("f", 73862, 75384, "commandExecution"),
+                item("b", 47157, 47302, COMMAND_EXECUTION),
+                item("c", 51866, 51873, COMMAND_EXECUTION),
+                item("d", 56431, 56743, COMMAND_EXECUTION),
+                item("e", 67714, 69867, COMMAND_EXECUTION),
+                item("f", 73862, 75384, COMMAND_EXECUTION),
                 parseObject(
                     """{"turnId":"t","startedAtMs":77754,"completedAtMs":79881,
                     "item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
                 ),
-                item("a", 32179, 122396, "commandExecution"),
+                item("a", 32179, 122396, COMMAND_EXECUTION),
             )
         val reply = codexHistoryMessages("s", entries).single()
         assertEquals(listOf("p-text", "a", "b", "c", "d", "e", "f", "z-text"), reply.parts.map { it.id })
@@ -82,6 +84,26 @@ class CodexHistoryTest {
                 parts = reply.parts.filterNot { it.id == "a" } + reply.parts[1],
                 info = reply.info.copy(time = reply.info.time.copy(completed = 122396)),
             )
+        assertEquals(reply, recoverCodexMessages(listOf(stale), listOf(reply)).single())
+    }
+
+    @Test
+    fun `command without a start stays in place but cannot extend a final answer`() {
+        val entries =
+            listOf(
+                parseObject(
+                    """{"turnId":"t","completedAtMs":80000,
+                    "item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
+                ),
+                parseObject(
+                    """{"turnId":"t","completedAtMs":122000,
+                    "item":{"type":"commandExecution","id":"a","status":"completed"}}""",
+                ),
+            )
+        val reply = codexHistoryMessages("s", entries).single()
+        assertEquals(listOf("z-text", "a"), reply.parts.map { it.id })
+        assertEquals(80000L, reply.info.time.completed)
+        val stale = reply.copy(info = reply.info.copy(time = reply.info.time.copy(completed = 122000)))
         assertEquals(reply, recoverCodexMessages(listOf(stale), listOf(reply)).single())
     }
 
@@ -99,12 +121,12 @@ class CodexHistoryTest {
             return parsed
         }
         send("item/started", """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"inProgress"}}""")
-        send("item/completed", """{"turnId":"t","item":{"type":"agentMessage","id":"a","text":"done"}}""")
+        send(ITEM_COMPLETED, """{"turnId":"t","item":{"type":"agentMessage","id":"a","text":"done"}}""")
         send("turn/completed", """{"turn":{"id":"t"}}""")
         repeat(2) {
             val parsed =
                 send(
-                    "item/completed",
+                    ITEM_COMPLETED,
                     """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}""",
                 )
             assertTrue((parsed.events.single() as com.yugahashimoto.andcode.core.api.OpenCodeEvent.MessagePartUpdated).settled)
@@ -859,7 +881,7 @@ class CodexHistoryTest {
         }
         store.flush()
         assertEquals("hello", newStore().list("s").single().text)
-        val complete = parser.handleNotification("s", "item/completed", reply("a", finalText)).messages.single()
+        val complete = parser.handleNotification("s", ITEM_COMPLETED, reply("a", finalText)).messages.single()
         assertEquals(finalText, complete.text)
         assertEquals(1, complete.parts.size)
     }
