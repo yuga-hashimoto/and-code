@@ -98,6 +98,10 @@ val viewModelModule =
                     androidContext().getString(com.yugahashimoto.andcode.R.string.provider_custom_fetch_empty),
                 customProviderFetchFailedMessage =
                     androidContext().getString(com.yugahashimoto.andcode.R.string.provider_custom_fetch_failed),
+                providerApiKeyTimeoutMessage =
+                    androidContext().getString(com.yugahashimoto.andcode.R.string.provider_api_key_save_timeout),
+                providerApiKeyRuntimeUnavailableMessage =
+                    androidContext().getString(com.yugahashimoto.andcode.R.string.provider_api_key_runtime_unavailable),
             )
         }
 

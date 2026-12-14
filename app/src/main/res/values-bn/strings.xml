@@ -164,6 +164,8 @@
     <string name="provider_confirmation_code">নিশ্চিতকরণ কোড</string>
     <string name="provider_auth_in_progress">সংযুক্ত হচ্ছে…</string>
     <string name="provider_auth_failed">প্রোভাইডার প্রমাণীকরণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="provider_api_key_save_timeout">API কী সংরক্ষণের সময় শেষ হয়েছে। রানটাইম সময়মতো উত্তর দেয়নি; এটি চলছে কিনা যাচাই করে আবার চেষ্টা করুন।</string>
+    <string name="provider_api_key_runtime_unavailable">কোনো রানটাইম সংযুক্ত নেই, তাই কীটি সংরক্ষণ করা যাচ্ছে না। একটি রানটাইম সংযুক্ত করে আবার চেষ্টা করুন।</string>
     <string name="provider_add_custom">কাস্টম প্রোভাইডার যোগ করুন</string>
     <string name="provider_add_custom_title">কাস্টম প্রোভাইডার যোগ করুন</string>
     <string name="provider_custom_help">OpenCode-এর প্রোভাইডার তালিকায় নেই এমন যেকোনো OpenAI-সামঞ্জস্যপূর্ণ API যোগ করুন। এরপর এর API কী চাওয়া হবে।</string>

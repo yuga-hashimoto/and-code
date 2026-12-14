@@ -350,6 +350,8 @@ fun AndCodeApp(
                         customProviderFetchNeedsBaseUrlMessage = context.getString(R.string.provider_custom_fetch_needs_base_url),
                         customProviderFetchEmptyMessage = context.getString(R.string.provider_custom_fetch_empty),
                         customProviderFetchFailedMessage = context.getString(R.string.provider_custom_fetch_failed),
+                        providerApiKeyTimeoutMessage = context.getString(R.string.provider_api_key_save_timeout),
+                        providerApiKeyRuntimeUnavailableMessage = context.getString(R.string.provider_api_key_runtime_unavailable),
                     )
                 },
         )

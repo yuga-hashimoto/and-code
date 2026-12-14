@@ -201,6 +201,8 @@
     <string name="provider_confirmation_code">کد تأیید</string>
     <string name="provider_auth_in_progress">در حال اتصال…</string>
     <string name="provider_auth_failed">ورود به ارائه‌دهنده نشد. دوباره امتحان کنید.</string>
+    <string name="provider_api_key_save_timeout">ذخیرهٔ کلید API زمانش تمام شد. زمان اجرا به‌موقع پاسخ نداد؛ بررسی کنید که در حال اجرا است و دوباره تلاش کنید.</string>
+    <string name="provider_api_key_runtime_unavailable">هیچ زمان اجرایی متصل نیست، پس کلید ذخیره نمی‌شود. یک زمان اجرا متصل کنید و دوباره تلاش کنید.</string>
     <string name="provider_add_custom">افزودن ارائه‌دهنده سفارشی</string>
     <string name="provider_add_custom_title">افزودن ارائه‌دهنده سفارشی</string>
     <string name="provider_custom_help">هر API(رابط برنامه‌نویسی) سازگار با OpenAI که در فهرست OpenCode نیست را اضافه کنید. در مرحله بعد کلید API(رابط برنامه‌نویسی) آن را می‌پرسیم.</string>

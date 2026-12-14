@@ -201,6 +201,8 @@
     <string name="provider_confirmation_code">Confirmation code</string>
     <string name="provider_auth_in_progress">Connecting…</string>
     <string name="provider_auth_failed">Provider authentication failed. Try again.</string>
+    <string name="provider_api_key_save_timeout">Saving the API key timed out. The runtime did not answer in time; check that it is running, then try again.</string>
+    <string name="provider_api_key_runtime_unavailable">No runtime is connected, so the key cannot be saved. Connect a runtime and try again.</string>
     <string name="provider_add_custom">Add custom provider</string>
     <string name="provider_add_custom_title">Add custom provider</string>
     <string name="provider_custom_help">Add any OpenAI-compatible API that is not in OpenCode\'s provider list. You will be asked for its API key next.</string>

@@ -208,6 +208,8 @@
     <string name="provider_confirmation_code">確認コード</string>
     <string name="provider_auth_in_progress">接続中…</string>
     <string name="provider_auth_failed">プロバイダー認証に失敗しました。もう一度お試しください。</string>
+    <string name="provider_api_key_save_timeout">API キーの保存がタイムアウトしました。ランタイムが時間内に回答しませんでした。起動しているか確認して、もう一度お試しください。</string>
+    <string name="provider_api_key_runtime_unavailable">接続中のランタイムがないため、キーを保存できません。ランタイムを接続してからもう一度お試しください。</string>
     <string name="provider_add_custom">カスタムプロバイダーを追加</string>
     <string name="provider_add_custom_title">カスタムプロバイダーを追加</string>
     <string name="provider_custom_help">OpenCodeのプロバイダー一覧にないOpenAI互換APIを追加します。次にAPIキーの入力を求められます。</string>

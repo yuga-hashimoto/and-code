@@ -229,6 +229,8 @@
     <string name="provider_confirmation_code">Код подтверждения</string>
     <string name="provider_auth_in_progress">Подключение…</string>
     <string name="provider_auth_failed">Аутентификация провайдера не удалась. Попробуйте снова.</string>
+    <string name="provider_api_key_save_timeout">Время сохранения ключа API истекло. Среда выполнения не ответила вовремя; проверьте, что она запущена, и повторите попытку.</string>
+    <string name="provider_api_key_runtime_unavailable">Среда выполнения не подключена, поэтому ключ нельзя сохранить. Подключите среду выполнения и повторите попытку.</string>
     <string name="provider_add_custom">Добавить пользовательского провайдера</string>
     <string name="provider_add_custom_title">Добавить пользовательского провайдера</string>
     <string name="provider_custom_help">Добавьте любой совместимый с OpenAI API, которого нет в списке провайдеров OpenCode. Затем у вас запросят его API-ключ.</string>

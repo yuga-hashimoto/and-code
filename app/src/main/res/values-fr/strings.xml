@@ -222,6 +222,8 @@
     <string name="provider_confirmation_code">Code de confirmation</string>
     <string name="provider_auth_in_progress">Connexion…</string>
     <string name="provider_auth_failed">L\'authentification du fournisseur a échoué. Réessayez.</string>
+    <string name="provider_api_key_save_timeout">L\'enregistrement de la clé API a dépassé le délai. L\'exécution n\'a pas répondu à temps ; vérifiez qu\'elle est bien démarrée, puis réessayez.</string>
+    <string name="provider_api_key_runtime_unavailable">Aucune exécution n\'est connectée, la clé ne peut donc pas être enregistrée. Connectez une exécution et réessayez.</string>
     <string name="provider_add_custom">Ajouter un fournisseur personnalisé</string>
     <string name="provider_add_custom_title">Ajouter un fournisseur personnalisé</string>
     <string name="provider_custom_help">Ajoutez toute API compatible OpenAI qui ne figure pas dans la liste des fournisseurs d\'OpenCode. Sa clé API vous sera ensuite demandée.</string>

@@ -222,6 +222,8 @@
     <string name="provider_confirmation_code">Código de confirmación</string>
     <string name="provider_auth_in_progress">Conectando…</string>
     <string name="provider_auth_failed">La autenticación del proveedor falló. Inténtalo de nuevo.</string>
+    <string name="provider_api_key_save_timeout">El guardado de la clave API agotó el tiempo. El entorno de ejecución no respondió a tiempo; comprueba que está en marcha e inténtalo de nuevo.</string>
+    <string name="provider_api_key_runtime_unavailable">No hay ningún entorno de ejecución conectado, por lo que la clave no se puede guardar. Conecta un entorno de ejecución e inténtalo de nuevo.</string>
     <string name="provider_add_custom">Agregar proveedor personalizado</string>
     <string name="provider_add_custom_title">Agregar proveedor personalizado</string>
     <string name="provider_custom_help">Agrega cualquier API compatible con OpenAI que no esté en la lista de proveedores de OpenCode. A continuación se te pedirá su clave de API.</string>
