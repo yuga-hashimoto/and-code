@@ -1648,4 +1648,6 @@
     <string name="codex_hooks_untrusted">نامطمئن</string>
     <string name="codex_hooks_modified">تغییریافته</string>
     <string name="codex_hooks_managed">مدیریت‌شده</string>
+    <string name="add_to_chat">افزودن به گفتگو</string>
+    <string name="remove_chat_quote">حذف نقل‌قول</string>
 </resources>

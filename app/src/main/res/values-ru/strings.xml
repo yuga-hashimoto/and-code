@@ -1663,4 +1663,6 @@
     <string name="codex_hooks_untrusted">Недоверенный</string>
     <string name="codex_hooks_modified">Изменённый</string>
     <string name="codex_hooks_managed">Управляемый</string>
+    <string name="add_to_chat">Добавить в чат</string>
+    <string name="remove_chat_quote">Убрать цитату</string>
 </resources>
