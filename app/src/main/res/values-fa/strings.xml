@@ -1428,7 +1428,8 @@
     <string name="usage_cost">هزینه</string>
     <string name="usage_daily">مصرف روزانه</string>
     <string name="usage_daily_average">میانگین %1$s در روز</string>
-    <string name="usage_empty_body">تعداد توکن و هزینه برای گفتگوهای OpenCode و برای گفتگوهای Claude Code از جواب بعدی‌شان به بعد اینجا ظاهر می‌شود.</string>
+    <string name="usage_empty_body">مصرف توکن گفتگوهای پشتیبانی‌شده و هزینه در صورت دسترسی اینجا نمایش داده می‌شود.</string>
+    <string name="usage_codex_note">برای Codex فقط توکن‌های ثبت‌شده در این دستگاه شمرده می‌شوند. هزینه شامل Codex نیست.</string>
     <string name="usage_empty_title">هنوز مصرفی نیست</string>
     <string name="usage_kind_cache_read">خواندن از حافظه پنهان</string>
     <string name="usage_kind_cache_write">نوشتن در حافظه پنهان</string>
@@ -1461,8 +1462,8 @@
     </plurals>
     <string name="usage_untitled">گفتگوی بی‌عنوان</string>
     <plurals name="usage_untracked">
-        <item quantity="one">%d گفتگوی Codex یا Antigravity شمرده نمی‌شود: آن عامل‌ها هنوز مصرف توکن را گزارش نمی‌دهند.</item>
-        <item quantity="other">%d گفتگوی Codex یا Antigravity شمرده نمی‌شود: آن عامل‌ها هنوز مصرف توکن را گزارش نمی‌دهند.</item>
+        <item quantity="one">گفتگوهای بدون سابقهٔ مصرف توکن: %d</item>
+        <item quantity="other">گفتگوهای بدون سابقهٔ مصرف توکن: %d</item>
     </plurals>
     <string name="side_panel_preview_not_running">سرور روشن نیست</string>
     <string name="side_panel_terminal_title">ترمینال</string>

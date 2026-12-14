@@ -233,6 +233,13 @@ private fun RangeRow(
 @Composable
 private fun UsageNotes(report: UsageReport) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (report.includesCodex) {
+            Text(
+                stringResource(R.string.usage_codex_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (report.untrackedChats > 0) {
             Text(
                 pluralStringResource(R.plurals.usage_untracked, report.untrackedChats, report.untrackedChats),

@@ -73,6 +73,7 @@ class CodexRuntime(
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "codex-messages.json"), json)
+    internal val usage = CodexUsageStore(File(runtimeDirectory, "codex-usage"))
     private val itemParser = CodexItemParser(messageStore::list)
     private val serverLock = Mutex()
     private var checkpoint: Job? = null
@@ -541,6 +542,7 @@ class CodexRuntime(
         runCatching {
             call("thread/delete", buildJsonObject { put(THREAD_ID_KEY, JsonPrimitive(sessionId)) })
             messageStore.remove(sessionId)
+            usage.remove(sessionId)
             historyBackfill.forget(sessionId)
             true
         }.getOrDefault(false)
@@ -589,7 +591,10 @@ class CodexRuntime(
         awaitHistoryBackfill(sessionId)
         startTurn(sessionId) {
             ensureThreadLoaded(sessionId)
-            call("turn/start", params)
+            call("turn/start", params).also { result ->
+                val turn = (result["turn"] as? JsonObject)?.string("id")
+                if (turn != null && !model.isNullOrBlank()) usage.model(sessionId, turn, model)
+            }
         }
     }
 
@@ -904,6 +909,12 @@ class CodexRuntime(
             RATE_LIMITS_UPDATED_METHOD -> {
                 CodexRateLimits.parse(body)?.let { mutableRateLimits.value = it }
             }
+            "thread/tokenUsage/updated" -> {
+                val session = body.string(THREAD_ID_KEY) ?: return
+                val turn = body.string(CODEX_TURN_ID_KEY) ?: return
+                val counts = body["tokenUsage"] as? JsonObject ?: return
+                usage.record(session, turn, counts)
+            }
             SERVER_REQUEST_RESOLVED_METHOD -> handleServerRequestResolved(body)
             else -> handleThreadNotification(method, body)
         }
@@ -918,7 +929,10 @@ class CodexRuntime(
         // Only the ordered notification reader starts a turn. The suspended turn/start
         // caller can resume after turn/completed and would otherwise resurrect that turn.
         if (method == "turn/started") {
-            (body["turn"] as? JsonObject)?.string("id")?.let { sessionsWithTurnInFlight[sessionId] = it }
+            (body["turn"] as? JsonObject)?.string("id")?.let {
+                sessionsWithTurnInFlight[sessionId] = it
+                usage.started(sessionId, it)
+            }
             refreshForegroundNeed()
         }
         if (method == "thread/status/changed" && codexThreadIsIdle(body["status"] as? JsonObject)) {
@@ -932,7 +946,7 @@ class CodexRuntime(
             // carries a turnId, but a terminal error can arrive without one (TurnErrorNotification's
             // schema does not require it) - fall back to the turnId this runtime captured from
             // turn/started so the parser can release that turn too.
-            val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string("turnId")
+            val completedId = (body["turn"] as? JsonObject)?.string("id") ?: body.string(CODEX_TURN_ID_KEY)
             if (completedId == null) {
                 sessionsWithTurnInFlight.remove(sessionId)?.let(itemParser::forgetTurn)
             } else if (!sessionsWithTurnInFlight.remove(sessionId, completedId) &&

@@ -1420,7 +1420,8 @@
     <string name="usage_cost">Стоимость</string>
     <string name="usage_daily">По дням</string>
     <string name="usage_daily_average">В среднем %1$s в день</string>
-    <string name="usage_empty_body">Здесь появятся токены и стоимость чатов OpenCode, а для чатов Claude Code — начиная со следующего ответа.</string>
+    <string name="usage_empty_body">Здесь отображается расход токенов в поддерживаемых чатах и стоимость, если она известна.</string>
+    <string name="usage_codex_note">Для Codex учитываются только токены, записанные на этом устройстве. Стоимость не включает Codex.</string>
     <string name="usage_empty_title">Пока нет данных</string>
     <string name="usage_kind_cache_read">Чтение из кэша</string>
     <string name="usage_kind_cache_write">Запись в кэш</string>
@@ -1457,10 +1458,10 @@
     </plurals>
     <string name="usage_untitled">Чат без названия</string>
     <plurals name="usage_untracked">
-        <item quantity="one">%d чат Codex или Antigravity не учтён: эти агенты пока не сообщают расход токенов.</item>
-        <item quantity="few">%d чата Codex или Antigravity не учтены: эти агенты пока не сообщают расход токенов.</item>
-        <item quantity="many">%d чатов Codex или Antigravity не учтены: эти агенты пока не сообщают расход токенов.</item>
-        <item quantity="other">%d чата Codex или Antigravity не учтены: эти агенты пока не сообщают расход токенов.</item>
+        <item quantity="one">Чаты без данных о расходе токенов: %d</item>
+        <item quantity="few">Чаты без данных о расходе токенов: %d</item>
+        <item quantity="many">Чаты без данных о расходе токенов: %d</item>
+        <item quantity="other">Чаты без данных о расходе токенов: %d</item>
     </plurals>
     <string name="side_panel_preview_not_running">Сервер не запущен</string>
     <string name="side_panel_terminal_title">Терминал</string>

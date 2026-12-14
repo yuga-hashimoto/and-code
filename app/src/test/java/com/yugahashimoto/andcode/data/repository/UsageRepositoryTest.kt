@@ -112,10 +112,10 @@ class UsageRepositoryTest {
     fun `agents that report no usage are not read, and a chat whose runtime is gone is unreadable`() =
         runTest {
             val target = FakeTarget("claude", messages)
-            val codexChat = RuntimeSessionRef("claude", LocalAgent.CODEX, OpenCodeSession(id = "a"))
+            val untracked = RuntimeSessionRef("claude", LocalAgent.ANTIGRAVITY, OpenCodeSession(id = "a"))
             val orphan = RuntimeSessionRef("gone", null, OpenCodeSession(id = "b"))
 
-            val result = UsageRepository(targets = { listOf(target) }).collect(listOf(codexChat, orphan)).last()
+            val result = UsageRepository(targets = { listOf(target) }).collect(listOf(untracked, orphan)).last()
 
             val byId = result.chats.associateBy { it.ref.session.id }
             assertTrue(byId.getValue("a").untracked)
