@@ -182,8 +182,8 @@ fun diagnoseStall(evidence: StallEvidence): StallDiagnosis {
  */
 fun OpenCodeEvent.provesRunProgress(): Boolean =
     when (this) {
+        is OpenCodeEvent.MessagePartUpdated -> !settled
         is OpenCodeEvent.MessageUpdated,
-        is OpenCodeEvent.MessagePartUpdated,
         is OpenCodeEvent.MessagePartDelta,
         is OpenCodeEvent.PermissionAsked,
         is OpenCodeEvent.PermissionReplied,

@@ -3752,7 +3752,7 @@ class ChatViewModel(
     }
 
     /**
-     * Applies an update to a subagent card of a message whose turn is already over, in place.
+     * Updates a tool or subagent card in place after its turn ends.
      *
      * A subagent can outlive the turn that launched it (Antigravity children keep running after
      * the parent's process exits), so its card keeps changing after SessionIdle cleared the stream

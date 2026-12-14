@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
+
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -92,6 +94,7 @@ class CodexHistoryTest {
                 """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}""",
             )
             assertTrue((parsed.events.single() as com.yugahashimoto.andcode.core.api.OpenCodeEvent.MessagePartUpdated).settled)
+            assertTrue(!parsed.events.single().provesRunProgress())
             val reply = store.list("s").single()
             assertEquals(listOf("cmd", "a-text"), reply.parts.map { it.id })
             assertEquals("done", reply.text)
