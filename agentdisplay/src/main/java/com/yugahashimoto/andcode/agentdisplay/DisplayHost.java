@@ -5,8 +5,10 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
 import android.media.ImageReader;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.view.Display;
 
 import java.util.List;
 
@@ -44,6 +46,18 @@ final class DisplayHost {
         ImageReader reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, MAX_IMAGES);
         reader.setOnImageAvailableListener(DisplayHost::dropFrame, new Handler(thread.getLooper()));
         try {
+            VirtualDisplay independent = DisplayFocus.tryCreate(
+                    Build.VERSION.SDK_INT,
+                    DisplayManager.class,
+                    Display.class,
+                    flags -> manager.createVirtualDisplay(
+                            DISPLAY_NAME, width, height, densityDpi, reader.getSurface(), flags),
+                    candidate -> candidate.getDisplay().getFlags(),
+                    VirtualDisplay::release);
+            if (independent != null) {
+                log("display created with independent focus and DESTROY_CONTENT_ON_REMOVAL");
+                return new DisplayHost(thread, reader, independent, true);
+            }
             // First with the hidden flag that makes Android destroy the display's apps on removal
             // instead of moving them onto the user's screen; if that is refused, without it.
             for (boolean destroy : new boolean[] {true, false}) {
