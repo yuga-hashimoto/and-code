@@ -29,7 +29,7 @@ The setting row says which requirement is missing, and shows the display's state
 ## Things to know
 
 - **One task per app.** Android keeps one task per app. If you open an app on your own screen while the agent has it on the agent display, Android moves it to your screen, and the agent's tools report that the app moved. For the same reason the agent cannot launch an app that is in front on your screen.
-- **Keyboard focus.** On Android 12, every tap the agent makes briefly moves input focus to the agent display. The helper gives it back to your app within about a quarter of a second, but a keyboard you are typing on may close for a moment.
+- **Keyboard focus.** On supported devices, the agent display keeps its own focus so you can continue typing while the agent taps. If Android does not grant independent focus or allows the display to take top focus, the helper falls back to restoring focus to your app about every quarter of a second. On these devices, including Android 12, a tap can still close the keyboard and interrupt text composition.
 - **Permission dialogs** an app asks for may open on your screen. The snapshot then carries a note so the agent asks you to answer it.
 - **Secure apps.** Apps that block screenshots (`FLAG_SECURE`) come out black, and the screenshot result says so. Sensitive apps on AndCode's blocklist are refused on the agent display just as on your screen, and the tools do not work while the phone is locked.
 - **Text input** uses accessibility "set text", so apps that only accept keyboard (IME) input may not take typed text.

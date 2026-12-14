@@ -23,6 +23,12 @@ public class DisplayFocusTest {
         public static final int FLAG_STEAL_TOP_FOCUS_DISABLED = 1 << 12;
     }
 
+    public static final class AliasedDisplay {
+        public static final int FLAG_TRUSTED = Display.FLAG_TRUSTED;
+        public static final int FLAG_OWN_FOCUS = Display.FLAG_OWN_FOCUS;
+        public static final int FLAG_STEAL_TOP_FOCUS_DISABLED = FLAG_OWN_FOCUS;
+    }
+
     private static final int GRANTED = Display.FLAG_TRUSTED | Display.FLAG_OWN_FOCUS | Display.FLAG_STEAL_TOP_FOCUS_DISABLED;
     private final Object candidate = new Object();
     private int attempts;
@@ -46,6 +52,12 @@ public class DisplayFocusTest {
         assertNull(DisplayFocus.tryCreate(33, Manager.class, Display.class, this::create, d -> GRANTED, d -> {}));
         assertNull(DisplayFocus.tryCreate(34, Object.class, Display.class, this::create, d -> GRANTED, d -> {}));
         assertNull(DisplayFocus.tryCreate(35, Manager.class, Object.class, this::create, d -> GRANTED, d -> {}));
+        assertEquals(0, attempts);
+    }
+
+    @Test
+    public void rejectsOverlappingFlagsBeforeRequestingTrust() {
+        assertNull(DisplayFocus.tryCreate(36, Manager.class, AliasedDisplay.class, this::create, d -> GRANTED, d -> {}));
         assertEquals(0, attempts);
     }
 
