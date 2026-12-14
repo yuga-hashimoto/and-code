@@ -15,7 +15,7 @@ class LocalTerminalLauncherTest {
     private fun runtime(): LocalRuntimeInstaller.InstalledRuntime {
         val root = temporaryFolder.newFolder("runtime-root")
         return LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "test", port = 0, installedAt = 0),
+            metadata = LocalRuntimeMetadata(version = "test", installedAt = 0),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = root,

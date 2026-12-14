@@ -11,7 +11,6 @@ data class LocalRuntimeManifest(
     @SerialName("runtimeVersion") val runtimeVersion: String,
     @SerialName("openCodeVersion") val openCodeVersion: String,
     @SerialName("alpineVersion") val alpineVersion: String,
-    @SerialName("port") val port: Int,
     @SerialName("architectures") val architectures: Map<String, LocalRuntimeArchitecture>,
 ) {
     fun architecture(abi: String): LocalRuntimeArchitecture =
@@ -21,7 +20,6 @@ data class LocalRuntimeManifest(
         require(schemaVersion == 1) { "Unsupported local runtime manifest schema: $schemaVersion" }
         require(runtimeVersion.isNotBlank()) { "Runtime version is missing" }
         require(openCodeVersion.isNotBlank()) { "OpenCode version is missing" }
-        require(port in 1024..65535) { "Invalid local OpenCode port: $port" }
         require(architectures.isNotEmpty()) { "Runtime manifest has no architectures" }
         architectures.forEach { (abi, item) -> item.validate(abi) }
     }

@@ -3,14 +3,19 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,15 +50,14 @@ class LocalRuntimeManagerTest {
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
                     abi = "arm64-v8a",
-                    portProbe = { true },
-                    processLauncher = LocalRuntimeProcessLauncher(temporaryFolder.root, { true }),
+                    processLauncher = LocalRuntimeProcessLauncher(temporaryFolder.root),
                     systemPrompt = { "Focus on debugging." },
                 )
 
-            val ready = manager.startInstalled(installedRuntime(rootfs))
+            val ready = manager.prepareInstalled(installedRuntime(rootfs))
 
             assertEquals("Focus on debugging.", File(rootfs, OPENCODE_SYSTEM_PROMPT_PATH).readText())
-            assertEquals(4096, ready.port)
+            assertEquals("1.17.20", ready.version)
         }
 
     /** No preset selected has to clear the file, not leave the last one in place. */
@@ -68,19 +72,18 @@ class LocalRuntimeManagerTest {
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
                     abi = "arm64-v8a",
-                    portProbe = { true },
-                    processLauncher = LocalRuntimeProcessLauncher(temporaryFolder.root, { true }),
+                    processLauncher = LocalRuntimeProcessLauncher(temporaryFolder.root),
                     systemPrompt = { null },
                 )
 
-            manager.startInstalled(installedRuntime(rootfs))
+            manager.prepareInstalled(installedRuntime(rootfs))
 
             assertTrue(!stale.exists())
         }
 
     private fun installedRuntime(rootfs: File): LocalRuntimeInstaller.InstalledRuntime =
         LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "1.17.20", port = 4096, installedAt = 123),
+            metadata = LocalRuntimeMetadata(version = "1.17.20", installedAt = 123),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = rootfs,
@@ -100,7 +103,6 @@ class LocalRuntimeManagerTest {
             LocalRuntimeManager(
                 runtimeDirectory = temporaryFolder.root,
                 abi = "arm64-v8a",
-                portProbe = { false },
             )
 
         assertEquals(LocalRuntimeStatus.NotInstalled, manager.status())
@@ -112,7 +114,6 @@ class LocalRuntimeManagerTest {
             LocalRuntimeManager(
                 runtimeDirectory = temporaryFolder.root,
                 abi = "armeabi-v7a",
-                portProbe = { false },
             )
 
         assertEquals(LocalRuntimeStatus.UnsupportedAbi("armeabi-v7a"), manager.status())
@@ -125,99 +126,30 @@ class LocalRuntimeManagerTest {
             LocalRuntimeManager(
                 runtimeDirectory = temporaryFolder.root,
                 abi = "arm64-v8a",
-                portProbe = { false },
             )
 
         assertTrue(manager.status() is LocalRuntimeStatus.Broken)
     }
 
     @Test
-    fun `healthy metadata and port probe are ready`() {
+    fun `healthy metadata and opencode binary are ready`() {
         createRuntimeFiles()
         temporaryFolder.newFile("metadata.json").writeText(
-            """{"version":"1.17.20","port":4096,"installedAt":123}""",
+            """{"version":"1.17.20","installedAt":123}""",
         )
         val manager =
             LocalRuntimeManager(
                 runtimeDirectory = temporaryFolder.root,
                 abi = "arm64-v8a",
-                portProbe = { port -> port == 4096 },
             )
 
-        assertEquals(LocalRuntimeStatus.Ready("1.17.20", 4096), manager.status())
-    }
-
-    @Test
-    fun `a running process that missed the probe stays ready`() {
-        createRuntimeFiles()
-        temporaryFolder.newFile("metadata.json").writeText(
-            """{"version":"1.17.20","port":4096,"installedAt":123}""",
-        )
-        val manager =
-            LocalRuntimeManager(
-                runtimeDirectory = temporaryFolder.root,
-                abi = "arm64-v8a",
-                portProbe = { false },
-                processAlive = { true },
-            )
-
-        // The probe misses when the device is loaded — a Claude Code turn is enough. Calling that a
-        // dead server had the watchdog restart a healthy OpenCode, which is what looked like a crash.
-        assertEquals(LocalRuntimeStatus.Ready("1.17.20", 4096), manager.status())
-    }
-
-    @Test
-    fun `metadata without a listening server is stopped`() {
-        createRuntimeFiles()
-        temporaryFolder.newFile("metadata.json").writeText(
-            """{"version":"1.17.20","port":4096,"installedAt":123}""",
-        )
-        val manager =
-            LocalRuntimeManager(
-                runtimeDirectory = temporaryFolder.root,
-                abi = "arm64-v8a",
-                portProbe = { false },
-            )
-
-        assertEquals(LocalRuntimeStatus.Stopped("1.17.20", 4096), manager.status())
-    }
-
-    @Test
-    fun `local server password is generated for an installed runtime`() {
-        createRuntimeFiles()
-        temporaryFolder.newFile("metadata.json").writeText(
-            """{"version":"1.17.20","port":4096,"installedAt":123}""",
-        )
-        val manager =
-            LocalRuntimeManager(
-                runtimeDirectory = temporaryFolder.root,
-                abi = "arm64-v8a",
-                portProbe = { false },
-            )
-
-        val password = manager.localServerPassword()
-
-        assertTrue(!password.isNullOrEmpty())
-        assertEquals(password, LocalServerAuth.password(temporaryFolder.root))
-        assertEquals(password, File(temporaryFolder.root, "server-password").readText().trim())
-    }
-
-    @Test
-    fun `local server password is absent without installed metadata`() {
-        val manager =
-            LocalRuntimeManager(
-                runtimeDirectory = temporaryFolder.root,
-                abi = "arm64-v8a",
-                portProbe = { false },
-            )
-
-        assertNull(manager.localServerPassword())
+        assertEquals(LocalRuntimeStatus.Ready("1.17.20"), manager.status())
     }
 
     @Test
     fun `legacy metadata defaults to the full development toolchain`() {
         val metadata =
-            Json.decodeFromString<LocalRuntimeMetadata>(
+            Json { ignoreUnknownKeys = true }.decodeFromString<LocalRuntimeMetadata>(
                 """{"version":"1.17.20","port":4096,"installedAt":123}""",
             )
 
@@ -228,7 +160,7 @@ class LocalRuntimeManagerTest {
     @Test
     fun `legacy Antigravity runtime still offers the Debian toolchain`() {
         val metadata =
-            Json.decodeFromString<LocalRuntimeMetadata>(
+            Json { ignoreUnknownKeys = true }.decodeFromString<LocalRuntimeMetadata>(
                 """{"version":"1.17.20","port":4096,"installedAt":123,"components":["opencode","antigravity"]}""",
             )
 
@@ -265,7 +197,6 @@ class LocalRuntimeManagerTest {
                 LocalRuntimeManager(
                     runtimeDirectory = runtime,
                     abi = "arm64-v8a",
-                    portProbe = { false },
                 )
 
             val result = manager.deleteRuntime()
@@ -287,7 +218,6 @@ class LocalRuntimeManagerTest {
                 LocalRuntimeManager(
                     runtimeDirectory = runtime,
                     abi = "arm64-v8a",
-                    portProbe = { false },
                 )
 
             val result = manager.deleteRuntime()
@@ -301,7 +231,7 @@ class LocalRuntimeManagerTest {
     fun `restart stops the runtime before starting it again`() =
         runBlocking {
             val events = mutableListOf<String>()
-            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 123)
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
@@ -316,7 +246,7 @@ class LocalRuntimeManagerTest {
 
                             override suspend fun start(): LocalRuntimeStatus.Ready {
                                 events += "start"
-                                return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+                                return LocalRuntimeStatus.Ready(metadata.version)
                             }
                         },
                 )
@@ -324,8 +254,66 @@ class LocalRuntimeManagerTest {
             val result = manager.restart()
 
             assertTrue(result.isSuccess)
-            assertEquals(listOf("stop", "start"), events)
-            assertEquals(LocalRuntimeStatus.Ready(V2_TEST_VERSION, 4097), result.getOrNull())
+            assertEquals(listOf("stop"), events)
+            assertEquals(LocalRuntimeStatus.Ready(V2_TEST_VERSION), result.getOrNull())
+        }
+
+    @Test
+    fun `restart with no tracked ACP process leaves another agent in the runtime directory running`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("runtime-other-agent")
+            writeLaunchedRuntimeFiles(runtime)
+            val procRoot = temporaryFolder.newFolder("proc-other-agent")
+            writeManagedProcess(procRoot, PID_OPENCODE, runtime, "/usr/local/bin/opencode", "--print-logs", "acp")
+            writeManagedProcess(procRoot, PID_OTHER_AGENT, runtime, "/usr/local/bin/codex", "exec", "--json")
+            val signaled = mutableListOf<Long>()
+            val launcher =
+                LocalRuntimeProcessLauncher(
+                    runtimeDirectory = runtime,
+                    procRoot = procRoot,
+                    processSignal = { signaled += it },
+                )
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    processLauncher = launcher,
+                )
+
+            assertTrue(manager.restart().isSuccess)
+
+            assertEquals(listOf(PID_OPENCODE), signaled)
+        }
+
+    @Test
+    fun `restart after an ACP handle stopped leaves another agent in the runtime directory running`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("runtime-stopped-handle")
+            writeLaunchedRuntimeFiles(runtime)
+            val procRoot = temporaryFolder.newFolder("proc-stopped-handle")
+            writeManagedProcess(procRoot, PID_OPENCODE, runtime, "/usr/local/bin/opencode", "--print-logs", "acp")
+            writeManagedProcess(procRoot, PID_OTHER_AGENT, runtime, "/usr/local/bin/codex", "exec", "--json")
+            val signaled = mutableListOf<Long>()
+            val launcher =
+                LocalRuntimeProcessLauncher(
+                    runtimeDirectory = runtime,
+                    procRoot = procRoot,
+                    processSignal = { signaled += it },
+                )
+
+            val handle = launcher.startAcp(launchableInstalledRuntime(runtime))
+            handle.destroy()
+            signaled.clear()
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    processLauncher = launcher,
+                )
+
+            assertTrue(manager.restart().isSuccess)
+
+            assertEquals(listOf(PID_OPENCODE), signaled)
         }
 
     @Test
@@ -368,7 +356,7 @@ class LocalRuntimeManagerTest {
                 }
             val callerDispatcher = executor.asCoroutineDispatcher()
             val observedThreads = mutableListOf<String>()
-            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, port = 4097, installedAt = 123)
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 123)
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
@@ -379,11 +367,11 @@ class LocalRuntimeManagerTest {
 
                             override suspend fun stop() {
                                 observedThreads += Thread.currentThread().name
+                                throw CancellationException("cancelled")
                             }
 
                             override suspend fun start(): LocalRuntimeStatus.Ready {
-                                observedThreads += Thread.currentThread().name
-                                throw CancellationException("cancelled")
+                                error("not called")
                             }
                         },
                 )
@@ -397,7 +385,7 @@ class LocalRuntimeManagerTest {
                     }.exceptionOrNull()
 
                 assertTrue(cancelled is CancellationException)
-                assertEquals(2, observedThreads.size)
+                assertEquals(1, observedThreads.size)
                 observedThreads.forEach { threadName -> assertNotEquals(callerThreadName, threadName) }
                 assertFalse(manager.state.value is LocalRuntimeStatus.Broken)
             } finally {
@@ -405,57 +393,112 @@ class LocalRuntimeManagerTest {
             }
         }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `processExits emits when a Ready runtime stops or restarts and not on cold start`() =
-        runTest {
-            createRuntimeFiles()
-            val metadata =
-                LocalRuntimeMetadata(
-                    version = V2_TEST_VERSION,
-                    port = 4097,
-                    installedAt = 1L,
-                )
-            temporaryFolder.root.resolve("metadata.json").writeText(
-                """{"version":"$V2_TEST_VERSION","port":4097,"installedAt":1}""",
-            )
-            var portOpen = false
+    fun `recoverInterruptedUpdate waits for an in-flight operation then runs update recovery`() =
+        runBlocking {
+            val stopEntered = CompletableDeferred<Unit>()
+            val releaseStop = CompletableDeferred<Unit>()
+            val recoveryRan = CompletableDeferred<Unit>()
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 123)
+            var recoveryCalls = 0
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
                     abi = "arm64-v8a",
-                    portProbe = { portOpen },
                     runtimeOperations =
                         object : LocalRuntimeOperations {
                             override fun currentMetadata(): LocalRuntimeMetadata = metadata
 
                             override suspend fun stop() {
-                                portOpen = false
+                                stopEntered.complete(Unit)
+                                releaseStop.await()
                             }
 
-                            override suspend fun start(): LocalRuntimeStatus.Ready {
-                                portOpen = true
-                                return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+                            override suspend fun start(): LocalRuntimeStatus.Ready = LocalRuntimeStatus.Ready(metadata.version)
+                        },
+                    updateEngine =
+                        object : LocalRuntimeUpdateEngine {
+                            override suspend fun check(
+                                currentVersion: String,
+                                abi: String,
+                            ): LocalRuntimeUpdateCheck = error("unused")
+
+                            override suspend fun prepare(
+                                release: LocalRuntimeRelease,
+                                onProgress: (Float?, String) -> Unit,
+                            ): PreparedRuntimeUpdate = error("unused")
+
+                            override suspend fun activate(prepared: PreparedRuntimeUpdate): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun commit() = error("unused")
+
+                            override suspend fun recover(): LocalRuntimeMetadata? {
+                                recoveryCalls++
+                                recoveryRan.complete(Unit)
+                                return null
                             }
+
+                            override suspend fun rollback(): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun rollbackVersion(): String? = null
+                        },
+                )
+
+            val restart = async(Dispatchers.IO) { manager.restart() }
+            withTimeout(5_000) { stopEntered.await() }
+            val recovery = async(Dispatchers.IO) { manager.recoverInterruptedUpdate() }
+
+            assertNull(withTimeoutOrNull(200) { recoveryRan.await() })
+
+            releaseStop.complete(Unit)
+            assertTrue(restart.await().isSuccess)
+            recovery.await()
+            assertEquals(1, recoveryCalls)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `processExits emits when a running ACP process is stopped or the runtime disappears and not otherwise`() =
+        runTest {
+            createRuntimeFiles()
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 1L)
+            val metadataFile = temporaryFolder.root.resolve("metadata.json")
+            metadataFile.writeText("""{"version":"$V2_TEST_VERSION","installedAt":1}""")
+            var processRunning = false
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    processAlive = { processRunning },
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata = metadata
+
+                            override suspend fun stop() {
+                                processRunning = false
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready = LocalRuntimeStatus.Ready(metadata.version)
                         },
                 )
             var exitCount = 0
             val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.processExits.collect { exitCount++ } }
             advanceUntilIdle()
 
-            // Cold start from Stopped must not emit a process exit.
-            assertTrue(manager.start().isSuccess)
+            // Nothing is running yet (the process starts lazily on the first request): a stop is not an exit.
+            assertTrue(manager.restart().isSuccess)
             advanceUntilIdle()
             assertEquals(0, exitCount)
 
-            // Restarting a Ready runtime emits a process exit.
+            // Restarting while an `opencode acp` process is alive ends its in-flight turns.
+            processRunning = true
             assertTrue(manager.restart().isSuccess)
             advanceUntilIdle()
             assertEquals(1, exitCount)
 
-            // Detecting a dead server via status() (Ready -> Stopped) emits a process exit.
-            portOpen = false
-            assertTrue(manager.status() is LocalRuntimeStatus.Stopped)
+            // Losing the installed runtime under a Ready state (Ready -> NotInstalled) also emits.
+            assertTrue(metadataFile.delete())
+            assertTrue(manager.status() is LocalRuntimeStatus.NotInstalled)
             advanceUntilIdle()
             assertEquals(2, exitCount)
 
@@ -464,17 +507,17 @@ class LocalRuntimeManagerTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `processExits does not emit when update preparation fails while server stays running`() =
+    fun `processExits does not emit when update preparation fails while the process stays running`() =
         runTest {
             createRuntimeFiles()
             temporaryFolder.root.resolve("metadata.json").writeText(
-                """{"version":"$V2_TEST_VERSION","port":4097,"installedAt":1}""",
+                """{"version":"$V2_TEST_VERSION","installedAt":1}""",
             )
             val manager =
                 LocalRuntimeManager(
                     runtimeDirectory = temporaryFolder.root,
                     abi = "arm64-v8a",
-                    portProbe = { true },
+                    processAlive = { true },
                     updateEngine =
                         object : LocalRuntimeUpdateEngine {
                             override suspend fun check(
@@ -532,7 +575,61 @@ class LocalRuntimeManagerTest {
         binary.writeText("binary")
     }
 
+    private fun writeLaunchedRuntimeFiles(runtime: File) {
+        runtime.resolve("environment/rootfs/usr/local/bin/opencode").apply {
+            parentFile.mkdirs()
+            writeText("binary")
+        }
+        runtime.resolve("metadata.json").writeText(
+            """{"version":"$V2_TEST_VERSION","installedAt":1}""",
+        )
+    }
+
+    private fun writeManagedProcess(
+        procRoot: File,
+        pid: Long,
+        runtime: File,
+        vararg arguments: String,
+    ) {
+        procRoot.resolve("$pid/cmdline").apply {
+            parentFile.mkdirs()
+            writeText(
+                buildList {
+                    add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                    add("-r")
+                    add(runtime.resolve("environment/rootfs").absolutePath)
+                    addAll(arguments)
+                }.joinToString("\u0000", postfix = "\u0000"),
+            )
+        }
+    }
+
+    private fun launchableInstalledRuntime(runtime: File): LocalRuntimeInstaller.InstalledRuntime {
+        val rootfs = runtime.resolve("environment/rootfs").apply { mkdirs() }
+        val proot =
+            runtime.resolve("fake-proot").apply {
+                writeText("#!/bin/sh\nexit 0\n")
+                setExecutable(true, false)
+            }
+        return LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 1),
+            commandSuite =
+                EmbeddedCommandSuite.Paths(
+                    home = runtime,
+                    tmp = runtime,
+                    nativeLibraryDirectory = runtime,
+                    proot = proot,
+                    loader = proot,
+                    loader32 = proot,
+                ),
+            rootfs = rootfs,
+            openCode = rootfs.resolve("usr/local/bin/opencode"),
+        )
+    }
+
     private companion object {
         const val V2_TEST_VERSION = "2.4.6"
+        const val PID_OPENCODE = 600L
+        const val PID_OTHER_AGENT = 601L
     }
 }

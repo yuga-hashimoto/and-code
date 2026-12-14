@@ -448,5 +448,4 @@ private fun LocalRuntimeStatus.isInstalled(): Boolean =
 
 private fun LocalRuntimeStatus.isBusy(): Boolean =
     this is LocalRuntimeStatus.Installing ||
-        this is LocalRuntimeStatus.Starting ||
         this is LocalRuntimeStatus.Updating

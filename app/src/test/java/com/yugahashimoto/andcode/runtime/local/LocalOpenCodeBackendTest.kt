@@ -1,130 +1,2076 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.core.acp.AcpRpcException
+import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
+import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
+import com.yugahashimoto.andcode.core.api.OpenCodeTodo
+import com.yugahashimoto.andcode.core.api.PromptAttachment
+import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
-import com.yugahashimoto.andcode.runtime.remote.RemoteOpenCodeBackend
+import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import okhttp3.Credentials
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
+@Suppress("LargeClass")
 class LocalOpenCodeBackendTest {
-    private lateinit var server: MockWebServer
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
 
-    @Before
-    fun setUp() {
-        server = MockWebServer()
-        server.start()
-    }
+    private val runtimes = mutableListOf<LocalOpenCodeAcpRuntime>()
+    private val serverThreads = mutableListOf<Thread>()
 
     @After
     fun tearDown() {
-        server.shutdown()
+        runBlocking { runtimes.forEach { runCatching { it.stop() } } }
+        serverThreads.forEach { it.interrupt() }
     }
 
     @Test
-    fun `reuses backend for same port and rebuilds after invalidate or port change`() {
-        var port = 4097
-        val created = mutableListOf<RemoteOpenCodeBackend>()
-        val backend =
-            LocalOpenCodeBackend(
-                portProvider = { port },
-                backendFactory = { profile ->
-                    RemoteOpenCodeBackend(profile).also { created += it }
-                },
-            )
-
-        val first = backend.delegate()
-        val second = backend.delegate()
-        assertSame(first, second)
-        assertEquals(1, created.size)
-
-        backend.invalidate()
-        val third = backend.delegate()
-        assertNotSame(first, third)
-        assertEquals(2, created.size)
-
-        port = 4098
-        val fourth = backend.delegate()
-        assertNotSame(third, fourth)
-        assertEquals(3, created.size)
-    }
-
-    @Test
-    fun `delegates answerQuestion through remote backend`() =
+    fun `listSessions and listArchivedSessions paginate across cursors`() =
         runBlocking {
-            server.enqueue(MockResponse().setBody("true"))
-
             val backend =
-                LocalOpenCodeBackend(
-                    portProvider = { server.port },
-                    backendFactory = { profile ->
-                        val pinned = profile.copy(baseUrl = server.url("/").toString())
-                        RemoteOpenCodeBackend(pinned, OpenCodeApiClient(pinned))
-                    },
-                )
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> {
+                            val cursor = (params?.get("cursor") as? JsonPrimitive)?.contentOrNull
+                            val page =
+                                if (cursor == null) {
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_1", "/workspace/app", "First"))
+                                        }
+                                        put("nextCursor", "page-2")
+                                    }
+                                } else {
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_2", "/workspace/app", "Second"))
+                                            add(sessionObj("ses_3", "/workspace/app", "Archived on page 2"))
+                                        }
+                                    }
+                                }
+                            send(rpcResult(id, page))
+                        }
+                    }
+                }
 
-            assertTrue(backend.answerQuestion("q-1", listOf(listOf("src"), listOf("docs", "tests")), "/workspace/repo"))
+            backend.archiveSession("ses_3")
 
-            val request = server.takeRequest()
-            assertEquals("/question/q-1/reply?directory=%2Fworkspace%2Frepo", request.path)
-            assertEquals("""{"answers":[["src"],["docs","tests"]]}""", request.body.readUtf8())
+            val active = backend.listSessions()
+            val archived = backend.listArchivedSessions()
+            val single = backend.session("ses_3")
+
+            assertEquals(listOf("ses_1", "ses_2"), active.map { it.id })
+            assertEquals(listOf("ses_3"), archived.map { it.id })
+            assertEquals("ses_3", single.id)
+            assertTrue(single.time.archived != null)
         }
 
     @Test
-    fun `supplies the local server password and rebuilds when it changes`() {
-        var password: String? = "first-secret"
-        val profiles = mutableListOf<ConnectionProfile>()
-        val backend =
-            LocalOpenCodeBackend(
-                portProvider = { 4097 },
-                passwordProvider = { password },
-                backendFactory = { profile ->
-                    profiles += profile
-                    RemoteOpenCodeBackend(profile)
-                },
+    fun `concurrent cold-start callers wait for initialize before sending session requests`() =
+        runBlocking {
+            val initializeReceived = CompletableDeferred<Unit>()
+            val releaseInitialize = CompletableDeferred<Unit>()
+            val initializeResponseSent = AtomicBoolean(false)
+            val requestsBeforeInitializeResponse = CopyOnWriteArrayList<String>()
+            val backend =
+                createBackend(
+                    onStdinLine = { line ->
+                        val method =
+                            runCatching {
+                                Json.parseToJsonElement(line).jsonObject["method"]?.jsonPrimitive?.content
+                            }.getOrNull()
+                        if (method != null && !initializeResponseSent.get()) {
+                            requestsBeforeInitializeResponse += method
+                        }
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> {
+                            initializeReceived.complete(Unit)
+                            runBlocking { releaseInitialize.await() }
+                            initializeResponseSent.set(true)
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        }
+
+                        "session/list" ->
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            val first = async(Dispatchers.IO) { backend.listSessions() }
+            withTimeout(5_000) { initializeReceived.await() }
+            val second = async(Dispatchers.IO) { backend.listSessions() }
+            delay(300)
+
+            assertTrue(
+                "session request reached the process before initialize completed: $requestsBeforeInitializeResponse",
+                requestsBeforeInitializeResponse.none { it == "session/list" },
             )
 
-        val first = backend.delegate()
-        assertSame(first, backend.delegate())
-        assertEquals(1, profiles.size)
-        assertEquals("first-secret", profiles.single().password)
-        assertEquals(LocalServerAuth.USERNAME, profiles.single().username)
-
-        password = "second-secret"
-        val second = backend.delegate()
-        assertNotSame(first, second)
-        assertEquals("second-secret", profiles.last().password)
-    }
+            releaseInitialize.complete(Unit)
+            assertTrue(withTimeout(5_000) { first.await() }.isEmpty())
+            assertTrue(withTimeout(5_000) { second.await() }.isEmpty())
+        }
 
     @Test
-    fun `sends basic auth to the local server when a password is set`() =
+    fun `failed initialize does not leave a usable client and the next call relaunches`() =
         runBlocking {
-            server.enqueue(MockResponse().setBody("true"))
+            val spawnCount = AtomicInteger(0)
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    onSpawn = { spawnCount.incrementAndGet() },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            if (spawnCount.get() == 1) {
+                                send(rpcError(id, -32000, "initialize exploded"))
+                            } else {
+                                send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            }
 
+                        "session/list" ->
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            val firstError = runCatching { backend.listSessions() }.exceptionOrNull()
+
+            assertTrue(firstError is AcpRpcException)
+            assertTrue(firstError?.message?.contains("initialize exploded") == true)
+            assertFalse(runtime.isProcessRunning())
+            assertEquals(1, spawnCount.get())
+            assertTrue(withTimeout(5_000) { backend.listSessions() }.isEmpty())
+            assertEquals(2, spawnCount.get())
+        }
+
+    @Test
+    fun `sendMessage fails without sending a prompt when the model config option is rejected`() =
+        runBlocking {
+            val promptRequests = AtomicInteger(0)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, params, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_model") }))
+
+                        "session/set_config_option" ->
+                            if ((params?.get("configId") as? JsonPrimitive)?.contentOrNull == "model") {
+                                send(rpcError(id, -32602, "Model not found: removed/model"))
+                            } else {
+                                send(rpcResult(id, buildJsonObject {}))
+                            }
+
+                        "session/prompt" -> {
+                            promptRequests.incrementAndGet()
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Model", directory = "/workspace/app")
+            val error =
+                runCatching {
+                    backend.sendMessage(
+                        sessionId = "ses_model",
+                        request =
+                            PromptRequest(
+                                text = "hi",
+                                providerId = "removed",
+                                modelId = "model",
+                            ),
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(error is AcpRpcException)
+            assertTrue(error?.message?.contains("Model not found: removed/model") == true)
+            assertEquals(0, promptRequests.get())
+            assertTrue(backend.storedMessages("ses_model").isEmpty())
+            assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `concurrent history loads for one session replay once and share the transcript`() =
+        runBlocking {
+            val loadCount = AtomicInteger(0)
+            val replayStarted = CountDownLatch(1)
+            val releaseReplay = CountDownLatch(1)
             val backend =
-                LocalOpenCodeBackend(
-                    portProvider = { server.port },
-                    passwordProvider = { "local-server-secret" },
-                    backendFactory = { profile ->
-                        val pinned = profile.copy(baseUrl = server.url("/").toString())
-                        RemoteOpenCodeBackend(pinned, OpenCodeApiClient(pinned))
-                    },
-                )
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
 
-            assertTrue(backend.answerQuestion("q-1", emptyList(), "/workspace/repo"))
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
 
-            val request = server.takeRequest()
+                        "session/load" -> {
+                            loadCount.incrementAndGet()
+                            send(sessionUpdateText("ses_hist", "user_message_chunk", "hello"))
+                            replayStarted.countDown()
+                            assertTrue(releaseReplay.await(5, TimeUnit.SECONDS))
+                            send(sessionUpdateText("ses_hist", "agent_message_chunk", "world"))
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "History", directory = "/workspace/app")
+            val first = async(Dispatchers.IO) { backend.listMessages("ses_hist") }
+            assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
+            val second = async(Dispatchers.IO) { backend.listMessages("ses_hist") }
+            delay(200)
+            releaseReplay.countDown()
+
+            val firstMessages = withTimeout(5_000) { first.await() }
+            val secondMessages = withTimeout(5_000) { second.await() }
+
+            assertEquals(1, loadCount.get())
+            assertEquals(firstMessages, secondMessages)
             assertEquals(
-                Credentials.basic(LocalServerAuth.USERNAME, "local-server-secret"),
-                request.getHeader("Authorization"),
+                listOf("hello", "world"),
+                firstMessages.flatMap { message -> message.parts.mapNotNull { it.text } },
+            )
+            val storedTexts =
+                backend.storedMessages("ses_hist").flatMap { message -> message.parts.mapNotNull { it.text } }
+            assertEquals(1, storedTexts.count { it == "hello" })
+            assertEquals(1, storedTexts.count { it == "world" })
+        }
+
+    @Test
+    fun `history loads for different sessions do not block each other`() =
+        runBlocking {
+            val slowLoadStarted = CountDownLatch(1)
+            val releaseSlowLoad = CountDownLatch(1)
+            val sessionNumber = AtomicInteger(0)
+            val replayExecutor = Executors.newSingleThreadExecutor()
+            try {
+                val backend =
+                    createBackend { method, id, params, send ->
+                        when (method) {
+                            "initialize" ->
+                                send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                            "session/new" -> {
+                                val sessionId =
+                                    if (sessionNumber.incrementAndGet() == 1) "ses_slow" else "ses_fast"
+                                send(rpcResult(id, buildJsonObject { put("sessionId", sessionId) }))
+                            }
+
+                            "session/load" ->
+                                if ((params?.get("sessionId") as? JsonPrimitive)?.contentOrNull == "ses_slow") {
+                                    replayExecutor.execute {
+                                        slowLoadStarted.countDown()
+                                        releaseSlowLoad.await(5, TimeUnit.SECONDS)
+                                        send(sessionUpdateText("ses_slow", "user_message_chunk", "slow"))
+                                        send(rpcResult(id, buildJsonObject {}))
+                                    }
+                                } else {
+                                    send(sessionUpdateText("ses_fast", "user_message_chunk", "fast"))
+                                    send(rpcResult(id, buildJsonObject {}))
+                                }
+                        }
+                    }
+
+                backend.createSession(title = "Slow", directory = "/workspace/app")
+                backend.createSession(title = "Fast", directory = "/workspace/app")
+                val slow = async(Dispatchers.IO) { backend.listMessages("ses_slow") }
+                assertTrue(slowLoadStarted.await(5, TimeUnit.SECONDS))
+
+                val fastMessages = withTimeout(2_000) { backend.listMessages("ses_fast") }
+                assertEquals(
+                    listOf("fast"),
+                    fastMessages.flatMap { message -> message.parts.mapNotNull { it.text } },
+                )
+
+                releaseSlowLoad.countDown()
+                assertEquals(
+                    listOf("slow"),
+                    withTimeout(5_000) { slow.await() }.flatMap { message -> message.parts.mapNotNull { it.text } },
+                )
+            } finally {
+                releaseSlowLoad.countDown()
+                replayExecutor.shutdownNow()
+            }
+        }
+
+    @Test
+    fun `beforeLaunch runs before each ACP launch and is skipped when the process is reused`() =
+        runBlocking {
+            val lifecycle = CopyOnWriteArrayList<String>()
+            val spawnCount = AtomicInteger(0)
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    beforeLaunch = { lifecycle += "beforeLaunch" },
+                    onSpawn = { closeStdout ->
+                        spawnCount.incrementAndGet()
+                        lifecycle += "spawn"
+                        closeStdoutRef.set(closeStdout)
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                        "session/list" ->
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            backend.listSessions()
+            assertEquals(listOf("beforeLaunch", "spawn"), lifecycle)
+            assertEquals(1, spawnCount.get())
+
+            backend.listSessions()
+            assertEquals(listOf("beforeLaunch", "spawn"), lifecycle)
+            assertEquals(1, spawnCount.get())
+
+            closeStdoutRef.get()?.invoke()
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+            backend.listSessions()
+
+            assertEquals(listOf("beforeLaunch", "spawn", "beforeLaunch", "spawn"), lifecycle)
+            assertEquals(2, spawnCount.get())
+        }
+
+    @Test
+    fun `throwing beforeLaunch does not prevent the ACP launch`() =
+        runBlocking {
+            val spawnCount = AtomicInteger(0)
+            val (backend, _) =
+                createBackendWithRuntime(
+                    beforeLaunch = { error("recovery failed") },
+                    onSpawn = { spawnCount.incrementAndGet() },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                        "session/list" ->
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            assertTrue(withTimeout(5_000) { backend.listSessions() }.isEmpty())
+            assertEquals(1, spawnCount.get())
+        }
+
+    @Test
+    fun `prompt streams text and handles permission and elicitation requests over ACP stdio`() =
+        runBlocking {
+            val recordedResponses = CopyOnWriteArrayList<JsonObject>()
+            val permissionResponseReceived = CompletableDeferred<JsonObject>()
+            val pendingPromptId = AtomicReference<JsonPrimitive?>()
+            val sendFrame = AtomicReference<(JsonObject) -> Unit>()
+            val backend =
+                createBackend(
+                    onClientResponse = { frame ->
+                        recordedResponses += frame
+                        if (frame["id"]?.jsonPrimitive?.content == "perm-1") {
+                            permissionResponseReceived.complete(frame)
+                            sendFrame.get()?.let { send ->
+                                send(sessionUpdateText("ses_live", "agent_message_chunk", "Hello over ACP"))
+                                send(rpcResult(pendingPromptId.get(), buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_live") }))
+                        "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            sendFrame.set(send)
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("id", "perm-1")
+                                    put("method", "session/request_permission")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_live")
+                                        putJsonObject("toolCall") {
+                                            put("toolCallId", "tc-1")
+                                            put("title", "Bash")
+                                        }
+                                        putJsonArray("options") {
+                                            add(
+                                                buildJsonObject {
+                                                    put("optionId", "opt-allow")
+                                                    put("name", "Allow once")
+                                                    put("kind", "allow_once")
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
+            val session = backend.createSession(title = "ACP Chat", directory = "/workspace/app")
+            assertEquals("ses_live", session.id)
+
+            val permissionDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionAsked } as OpenCodeEvent.PermissionAsked
+                    }
+                }
+            val idleDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_live" }
+                    }
+                }
+
+            backend.sendMessage(
+                sessionId = "ses_live",
+                request = PromptRequest(text = "hi"),
+            )
+
+            val asked = permissionDeferred.await()
+            assertTrue(backend.respondToPermission("ses_live", asked.request.id, PermissionResponse.ONCE, remember = false))
+            withTimeout(5_000) { permissionResponseReceived.await() }
+            idleDeferred.await()
+
+            val stored = backend.storedMessages("ses_live")
+            assertTrue(stored.any { msg -> msg.parts.any { it.text?.contains("Hello over ACP") == true } })
+            assertTrue(recordedResponses.any { it["id"]?.jsonPrimitive?.content == "perm-1" })
+            assertFalse(backend.health().version.isNullOrBlank())
+        }
+
+    @Test
+    fun `forkSession directory mismatch retry updates returned directory and sessionDirectories`() =
+        runBlocking {
+            val forkCwds = CopyOnWriteArrayList<Pair<String, String>>()
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        "session/fork" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            val cwd = params?.get("cwd")?.jsonPrimitive?.content.orEmpty()
+                            forkCwds += sid to cwd
+                            if (sid == "ses_orig" && cwd != "/workspace/real-repo") {
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        if (id != null) put("id", id)
+                                        putJsonObject("error") {
+                                            put("code", -32000)
+                                            put("message", "Directory mismatch")
+                                            putJsonObject("data") {
+                                                put("directory", "/workspace/real-repo")
+                                            }
+                                        }
+                                    },
+                                )
+                            } else {
+                                val nextId = if (sid == "ses_orig") "ses_forked" else "ses_forked_2"
+                                send(rpcResult(id, buildJsonObject { put("sessionId", nextId) }))
+                            }
+                        }
+                    }
+                }
+
+            val forked = backend.forkSession("ses_orig")
+            assertEquals("ses_forked", forked.id)
+            assertEquals("/workspace/real-repo", forked.directory)
+
+            val secondFork = backend.forkSession("ses_forked")
+            assertEquals("ses_forked_2", secondFork.id)
+            assertEquals("/workspace/real-repo", secondFork.directory)
+            assertEquals("ses_forked" to "/workspace/real-repo", forkCwds.last())
+        }
+
+    @Test
+    fun `abortSession and cancelled stopReason emit MessageAbortedError and clear needsForeground`() =
+        runBlocking {
+            val pendingPromptId = AtomicReference<JsonPrimitive?>(null)
+            val promptStarted = CountDownLatch(1)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_abort") }))
+                        "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            promptStarted.countDown()
+                        }
+                        "session/cancel" -> {
+                            pendingPromptId.getAndSet(null)?.let { promptId ->
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            }
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Abort Test", directory = "/workspace/app")
+
+            val abortedDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first {
+                            it is OpenCodeEvent.SessionError &&
+                                it.sessionId == "ses_abort" &&
+                                it.name == "MessageAbortedError"
+                        } as OpenCodeEvent.SessionError
+                    }
+                }
+            val idleDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_abort" }
+                    }
+                }
+
+            backend.sendMessage("ses_abort", PromptRequest(text = "long task"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.needsForeground.value)
+
+            assertTrue(backend.abortSession("ses_abort"))
+
+            val aborted = abortedDeferred.await()
+            assertEquals("MessageAbortedError", aborted.name)
+            idleDeferred.await()
+
+            withTimeout(5_000) {
+                while (runtime.needsForeground.value) {
+                    delay(10)
+                }
+            }
+            assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `elicitation round trip answers and rejects questions over ACP`() =
+        runBlocking {
+            val recordedResponses = CopyOnWriteArrayList<JsonObject>()
+            val pendingPromptId = AtomicReference<JsonPrimitive?>(null)
+            val sendRef = AtomicReference<((JsonObject) -> Unit)?>(null)
+            val remaining = AtomicInteger(2)
+            val backend =
+                createBackend(
+                    onClientResponse = { frame ->
+                        recordedResponses += frame
+                        if (remaining.decrementAndGet() == 0) {
+                            val promptId = pendingPromptId.getAndSet(null)
+                            if (promptId != null) {
+                                sendRef.get()?.invoke(rpcResult(promptId, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    },
+                ) { method, id, _, send ->
+                    sendRef.set(send)
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_elicit") }))
+                        "session/prompt" -> {
+                            pendingPromptId.set(id)
+                            send(elicitationRequest("elicit-1", "ses_elicit", "target", "Target"))
+                            send(elicitationRequest("elicit-2", "ses_elicit", "confirm", "Confirm"))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Elicit", directory = "/workspace/app")
+            val idleDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_elicit" }
+                    }
+                }
+
+            backend.sendMessage("ses_elicit", PromptRequest(text = "ask me"))
+
+            val pending =
+                withTimeout(5_000) {
+                    while (backend.pendingQuestions(directory = null).size < 2) {
+                        delay(10)
+                    }
+                    backend.pendingQuestions(directory = null)
+                }
+            val firstQuestion = pending.first { it.questions.firstOrNull()?.question == "Target" }
+            val secondQuestion = pending.first { it.questions.firstOrNull()?.question == "Confirm" }
+
+            assertTrue(backend.answerQuestion(firstQuestion.id, listOf(listOf("staging")), directory = null))
+            assertTrue(backend.rejectQuestion(secondQuestion.id, directory = null))
+            idleDeferred.await()
+
+            val acceptResp = recordedResponses.first { it["id"]?.jsonPrimitive?.content == "elicit-1" }
+            val acceptResult = acceptResp["result"]?.jsonObject
+            assertEquals("accept", acceptResult?.get("action")?.jsonPrimitive?.content)
+            assertEquals("staging", acceptResult?.get("content")?.jsonObject?.get("target")?.jsonPrimitive?.content)
+
+            val rejectResp = recordedResponses.first { it["id"]?.jsonPrimitive?.content == "elicit-2" }
+            val rejectAction = rejectResp["result"]?.jsonObject?.get("action")?.jsonPrimitive?.content
+            assertTrue(rejectAction == "decline" || rejectAction == "cancel")
+        }
+
+    @Test
+    fun `process stdout EOF triggers handleProcessEnded cleanly and respawns lazily on next call`() =
+        runBlocking {
+            val spawnCount = AtomicInteger(0)
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    onSpawn = { closeStdout ->
+                        spawnCount.incrementAndGet()
+                        closeStdoutRef.set(closeStdout)
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_spawn_${spawnCount.get()}", "/workspace/app", "Live"))
+                                        }
+                                    },
+                                ),
+                            )
+                    }
+                }
+
+            val firstList = backend.listSessions()
+            assertEquals(listOf("ses_spawn_1"), firstList.map { it.id })
+            assertEquals(1, spawnCount.get())
+
+            // Simulate sudden stdout EOF without explicit stop().
+            closeStdoutRef.get()?.invoke()
+
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+
+            // Next call lazily spawns a fresh ACP process.
+            val secondList = backend.listSessions()
+            assertEquals(listOf("ses_spawn_2"), secondList.map { it.id })
+            assertEquals(2, spawnCount.get())
+            assertEquals(1, runtime.metrics()?.restartCount)
+        }
+
+    @Test
+    fun `parseModelsVerboseOutput parses JSON metadata blocks cleanly`() {
+        val sample =
+            """
+            anthropic/claude-sonnet-4-5
+            {
+              "id": "claude-sonnet-4-5",
+              "providerID": "anthropic",
+              "name": "Claude Sonnet 4.5",
+              "status": "active",
+              "limit": {
+                "context": 200000,
+                "output": 16384
+              },
+              "variants": {
+                "high": {
+                  "thinking": true
+                }
+              }
+            }
+            openai/gpt-5
+            """.trimIndent()
+
+        val parsed = LocalOpenCodeAcpRuntime.parseModelsVerboseOutput(sample)
+        val claude = parsed["anthropic"]?.get("claude-sonnet-4-5")
+        assertEquals("Claude Sonnet 4.5", claude?.name)
+        assertEquals("active", claude?.status)
+        assertEquals(200_000L, claude?.limit?.context)
+        assertEquals(16_384L, claude?.limit?.output)
+        assertTrue(claude?.variants?.containsKey("high") == true)
+
+        val gpt = parsed["openai"]?.get("gpt-5")
+        assertEquals("gpt-5", gpt?.id)
+        assertEquals("openai", gpt?.providerId)
+    }
+
+    @Test
+    fun `renameSession persists custom title across listSessions and runtime restart`() =
+        runBlocking {
+            val sharedDir = temporaryFolder.newFolder("rename-persist")
+            val serverHandler: (String, JsonPrimitive?, JsonObject?, (JsonObject) -> Unit) -> Unit =
+                { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_rename", "/workspace/app", "Original Server Title"))
+                                        }
+                                    },
+                                ),
+                            )
+                    }
+                }
+
+            val (firstBackend, _) = createBackendWithRuntime(runtimeDir = sharedDir, handler = serverHandler)
+            val renamed = firstBackend.renameSession("ses_rename", "My Custom Title")
+            assertEquals("My Custom Title", renamed.title)
+            assertEquals("My Custom Title", firstBackend.listSessions().single().title)
+            assertEquals("My Custom Title", firstBackend.session("ses_rename").title)
+            firstBackend.stopProcess()
+
+            // Fresh runtime pointing at the same runtimeDirectory simulates an app restart.
+            val (restartedBackend, _) = createBackendWithRuntime(runtimeDir = sharedDir, handler = serverHandler)
+            assertEquals("My Custom Title", restartedBackend.listSessions().single().title)
+            assertEquals("My Custom Title", restartedBackend.session("ses_rename").title)
+        }
+
+    @Test
+    fun `listMessages preserves saved file attachments when session load replays text only`() =
+        runBlocking {
+            val sharedDir = temporaryFolder.newFolder("attachments-persist")
+            val (firstBackend, _) =
+                createBackendWithRuntime(runtimeDir = sharedDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_att") }))
+                        "session/prompt" -> {
+                            send(sessionUpdateText("ses_att", "agent_message_chunk", "Looks good"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            firstBackend.createSession(title = "Attach Test", directory = "/workspace/app")
+            val idleDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        firstBackend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_att" }
+                    }
+                }
+            firstBackend.sendMessage(
+                sessionId = "ses_att",
+                request =
+                    PromptRequest(
+                        text = "Inspect this screenshot",
+                        attachments =
+                            listOf(
+                                PromptAttachment(
+                                    filename = "screen.png",
+                                    mime = "image/png",
+                                    url = "data:image/png;base64,iVBORw0KGgo=",
+                                    workspacePath = "/workspace/screen.png",
+                                ),
+                            ),
+                    ),
+            )
+            idleDeferred.await()
+            firstBackend.stopProcess()
+
+            val (restartedBackend, _) =
+                createBackendWithRuntime(runtimeDir = sharedDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_att", "/workspace/app", "Attach Test"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/load" -> {
+                            send(sessionUpdateText("ses_att", "user_message_chunk", "Inspect this screenshot"))
+                            send(sessionUpdateText("ses_att", "agent_message_chunk", "Looks good"))
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+
+            val messages = restartedBackend.listMessages("ses_att")
+            val fileParts = messages.first { it.info.role == "user" }.parts.filter { it.type == "file" }
+            assertEquals(1, fileParts.size)
+            assertEquals("screen.png", fileParts.single().filename)
+            assertEquals("image/png", fileParts.single().mime)
+
+            val persistedUser = restartedBackend.storedMessages("ses_att").first { it.info.role == "user" }
+            assertEquals(1, persistedUser.parts.count { it.type == "file" })
+        }
+
+    @Test
+    fun `abortSession waits for cancelled turn and replacement prompt reply is preserved`() =
+        runBlocking {
+            val promptCount = AtomicInteger(0)
+            val firstPromptStarted = CountDownLatch(1)
+            val pendingFirstId = AtomicReference<JsonPrimitive?>(null)
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_race") }))
+                        "session/prompt" -> {
+                            if (promptCount.incrementAndGet() == 1) {
+                                pendingFirstId.set(id)
+                                firstPromptStarted.countDown()
+                            } else {
+                                send(sessionUpdateText("ses_race", "agent_message_chunk", "Replacement reply"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                        "session/cancel" -> {
+                            pendingFirstId.getAndSet(null)?.let { promptId ->
+                                Thread.sleep(50)
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            }
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Race Test", directory = "/workspace/app")
+            backend.sendMessage("ses_race", PromptRequest(text = "first"))
+            assertTrue(firstPromptStarted.await(5, TimeUnit.SECONDS))
+
+            assertTrue(backend.abortSession("ses_race"))
+
+            val secondIdle =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_race" }
+                    }
+                }
+            backend.sendMessage("ses_race", PromptRequest(text = "second"))
+            secondIdle.await()
+
+            val stored = backend.storedMessages("ses_race")
+            assertTrue(
+                stored.any { msg ->
+                    msg.info.role == "assistant" && msg.parts.any { it.text == "Replacement reply" }
+                },
             )
         }
+
+    @Test
+    fun `stop emits SessionIdle and clears needsForeground for running turn`() =
+        runBlocking {
+            val promptStarted = CountDownLatch(1)
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_stop") }))
+                        "session/prompt" -> promptStarted.countDown()
+                    }
+                }
+
+            backend.createSession(title = "Stop Test", directory = "/workspace/app")
+            val idleDeferred =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_stop" }
+                    }
+                }
+
+            backend.sendMessage("ses_stop", PromptRequest(text = "hang forever"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(runtime.needsForeground.value)
+
+            backend.stopProcess()
+            idleDeferred.await()
+            assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `skills scans OpenCode rootfs and workspace skill directories`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder("skills-runtime")
+            val rootfs = File(runtimeDir, "environment/rootfs")
+            val workspace = File(runtimeDir, "workspace")
+            File(rootfs, "root/.config/opencode/skills/code-review/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: code-review\ndescription: Review diffs\n---\n")
+            }
+            File(rootfs, "root/.agents/skills/agent-helper/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: agent-helper\ndescription: Helper\n---\n")
+            }
+            File(workspace, ".claude/skills/repo-lint/SKILL.md").apply {
+                parentFile?.mkdirs()
+                writeText("---\nname: repo-lint\ndescription: Lint workspace\n---\n")
+            }
+
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    if (method == "initialize") {
+                        send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                    }
+                }
+
+            val names = backend.skills().map { it.name }
+            assertEquals(listOf("agent-helper", "code-review", "repo-lint"), names)
+        }
+
+    @Test
+    fun `sessionTodo tracks plan updates and todowrite tool calls`() =
+        runBlocking {
+            val (backend, _) =
+                createBackendWithRuntime { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_todo") }))
+                        "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", sid)
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "plan")
+                                            putJsonArray("entries") {
+                                                add(
+                                                    buildJsonObject {
+                                                        put("content", "Step 1")
+                                                        put("status", "completed")
+                                                        put("priority", "high")
+                                                    },
+                                                )
+                                                add(
+                                                    buildJsonObject {
+                                                        put("content", "Step 2")
+                                                        put("status", "in_progress")
+                                                        put("priority", "medium")
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Todo", directory = "/workspace")
+            val idle =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_todo" }
+                    }
+                }
+            backend.sendMessage("ses_todo", PromptRequest(text = "make a plan"))
+            idle.await()
+
+            assertEquals(
+                listOf(
+                    OpenCodeTodo(content = "Step 1", status = "completed", priority = "high"),
+                    OpenCodeTodo(content = "Step 2", status = "in_progress", priority = "medium"),
+                ),
+                backend.sessionTodo("ses_todo"),
+            )
+        }
+
+    @Test
+    fun `deleteMessage and message-scoped forkSession use ephemeral HTTP bridge`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                var loadCount = 0
+
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            putJsonArray("sessions") {
+                                                add(sessionObj("ses_1", "/workspace/app", "Chat"))
+                                            }
+                                        },
+                                    ),
+                                )
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_1") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/load" -> {
+                                loadCount++
+                                send(rpcResult(id, buildJsonObject {}))
+                            }
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hello"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "Chat", directory = "/workspace/app")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_1" }
+                        }
+                    }
+                backend.sendMessage("ses_1", PromptRequest(text = "hi"))
+                idle.await()
+
+                val messagesBefore = backend.listMessages("ses_1")
+                assertTrue(messagesBefore.isNotEmpty())
+                val msgIdToDelete = messagesBefore.first().info.id
+
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"$msgIdToDelete","sessionID":"ses_1","role":"user",""" +
+                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+
+                assertTrue(backend.deleteMessage("ses_1", msgIdToDelete))
+                val listReq = server.takeRequest()
+                assertEquals("GET", listReq.method)
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_1/message/$msgIdToDelete", deleteReq.path)
+
+                // Deleting detached the session so listMessages triggers ACP session/load again.
+                backend.listMessages("ses_1")
+                assertEquals(1, loadCount)
+
+                server.enqueue(MockResponse().setBody("[]"))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_forked","directory":"/workspace/app","title":"Forked","time":{"created":1,"updated":2}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_1", messageId = "msg_boundary")
+                assertEquals("ses_forked", forked.id)
+                val forkListReq = server.takeRequest()
+                assertEquals("GET", forkListReq.method)
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertEquals("/session/ses_1/fork", forkReq.path)
+                assertTrue(forkReq.body.readUtf8().contains("msg_boundary"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `sessionDiff with a message id asks the HTTP API for that message's diff`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (_, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_1") }))
+                            "session/prompt" -> {
+                                send(sessionUpdateText("ses_1", "agent_message_chunk", "hello"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+                var workspaceDiffCalls = 0
+                val backend =
+                    LocalOpenCodeBackend(
+                        acpRuntime = runtime,
+                        runInWorkspace = { _, _ ->
+                            workspaceDiffCalls++
+                            null
+                        },
+                    )
+
+                backend.createSession(title = "Chat", directory = "/workspace/app")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_1" }
+                        }
+                    }
+                backend.sendMessage("ses_1", PromptRequest(text = "hi"))
+                idle.await()
+                val message = backend.listMessages("ses_1").first()
+
+                server.enqueue(
+                    MockResponse().setBody(
+                        "[${remoteMessageJson(message.info.id, "ses_1", message.info.role)}]",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"file":"src/a.kt","patch":"@@ -1 +1 @@","additions":1,""" +
+                            """"deletions":2,"status":"modified"}]""",
+                    ),
+                )
+
+                val changes = backend.sessionDiff("ses_1", "/workspace/app", message.info.id)
+
+                assertEquals(
+                    listOf(
+                        OpenCodeFileChange(
+                            file = "src/a.kt",
+                            patch = "@@ -1 +1 @@",
+                            additions = 1.0,
+                            deletions = 2.0,
+                            status = "modified",
+                        ),
+                    ),
+                    changes,
+                )
+                assertEquals("message-scoped diffs must not run a workspace git diff", 0, workspaceDiffCalls)
+                val listRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/message", listRequest.requestUrl?.encodedPath)
+                val diffRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/diff", diffRequest.requestUrl?.encodedPath)
+                assertEquals(message.info.id, diffRequest.requestUrl?.queryParameter("messageID"))
+                assertEquals("/workspace/app", diffRequest.requestUrl?.queryParameter("directory"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `sessionDiff with an unknown message id returns nothing and asks for no diff`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        if (method == "initialize") {
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        }
+                    }
+                server.enqueue(MockResponse().setBody("[]"))
+
+                val changes = backend.sessionDiff("ses_1", "/workspace/app", "missing-message")
+
+                assertTrue(changes.isEmpty())
+                val listRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/message", listRequest.requestUrl?.encodedPath)
+                assertNull(
+                    "an unresolved message id must not request a diff",
+                    server.takeRequest(NO_DIFF_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS),
+                )
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `sessionDiff without a message id still runs the workspace diff`() =
+        runBlocking {
+            val (_, runtime) = createBackendWithRuntime { _, _, _, _ -> }
+            val scripts = mutableListOf<String>()
+            val backend =
+                LocalOpenCodeBackend(
+                    acpRuntime = runtime,
+                    runInWorkspace = { directory, script ->
+                        scripts += "$directory::$script"
+                        null
+                    },
+                )
+
+            val changes = backend.sessionDiff("ses_1", "/workspace/app", messageId = null)
+
+            assertTrue(changes.isEmpty())
+            assertEquals(listOf("/workspace/app::${WorkspaceGit.diffScript(3)}"), scripts)
+        }
+
+    @Test
+    fun `provider OAuth and MCP OAuth use ephemeral HTTP auth session and stop idle ACP runtime`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"anthropic":[{"type":"oauth","label":"Claude Pro/Max"},{"type":"api","label":"API key"}]}""",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"url":"https://claude.ai/oauth","method":"code","instructions":"Paste code"}""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+                server.enqueue(MockResponse().setBody("""{"authorizationUrl":"https://mcp.example/auth","oauthState":"state-1"}"""))
+                server.enqueue(MockResponse().setBody("""{"status":"connected"}"""))
+                server.enqueue(MockResponse().setBody("""{"success":true}"""))
+
+                val bridge = mockBridge(server)
+                val (backend, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        if (method == "initialize") {
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        } else if (method == "session/list") {
+                            send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        }
+                    }
+
+                // Spin up ACP process so we can verify completeProviderOAuth stops it when idle.
+                backend.listSessions()
+                assertTrue(runtime.isProcessRunning())
+
+                val methods = backend.providerAuthMethods()
+                assertEquals(2, methods["anthropic"]?.size)
+
+                val auth = backend.authorizeProvider("anthropic", 0)
+                assertEquals("https://claude.ai/oauth", auth.url)
+
+                assertTrue(backend.completeProviderOAuth("anthropic", 0, code = "abc123"))
+                assertFalse(runtime.isProcessRunning())
+
+                val mcpStart = backend.mcpAuth("linear")
+                assertEquals("https://mcp.example/auth", mcpStart.authorizationUrl)
+                val mcpStatus = backend.mcpAuthCallback("linear", "code-xyz")
+                assertEquals("connected", mcpStatus.status)
+                val mcpRemoved = backend.removeMcpAuth("linear")
+                assertTrue(mcpRemoved.success)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    private fun mockBridge(server: MockWebServer): EphemeralOpenCodeHttpBridge {
+        val api =
+            OpenCodeApiClient(
+                profile = ConnectionProfile(name = "test", baseUrl = server.url("/").toString()),
+            )
+        return object : EphemeralOpenCodeHttpBridge {
+            override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override suspend fun <T> beginAuthSession(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T = block(api)
+
+            override suspend fun resetAuthSession() = Unit
+
+            override fun close() = Unit
+        }
+    }
+
+    @Test
+    fun `sessionTodo tracks todowrite tool calls and deleteMessage clears cached todos`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_todowrite") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        put("method", "session/update")
+                                        putJsonObject("params") {
+                                            put("sessionId", sid)
+                                            putJsonObject("update") {
+                                                put("sessionUpdate", "tool_call")
+                                                put("toolCallId", "tc_todo")
+                                                put("title", "todowrite")
+                                                put("status", "completed")
+                                                putJsonObject("rawInput") {
+                                                    putJsonArray("todos") {
+                                                        add(
+                                                            buildJsonObject {
+                                                                put("content", "Write tests")
+                                                                put("status", "in_progress")
+                                                                put("priority", "high")
+                                                            },
+                                                        )
+                                                        add(
+                                                            buildJsonObject {
+                                                                put("content", "Run detekt")
+                                                                put("status", "pending")
+                                                                put("priority", "medium")
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "TodoWrite", directory = "/workspace")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_todowrite" }
+                        }
+                    }
+                backend.sendMessage("ses_todowrite", PromptRequest(text = "track todos"))
+                idle.await()
+
+                assertEquals(
+                    listOf(
+                        OpenCodeTodo(content = "Write tests", status = "in_progress", priority = "high"),
+                        OpenCodeTodo(content = "Run detekt", status = "pending", priority = "medium"),
+                    ),
+                    backend.sessionTodo("ses_todowrite"),
+                )
+
+                val assistantMsgId = backend.listMessages("ses_todowrite").last { it.info.role == "assistant" }.info.id
+                server.enqueue(MockResponse().setBody("[${remoteMessageJson(assistantMsgId, "ses_todowrite", "assistant")}]"))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_todowrite", assistantMsgId))
+                assertTrue(backend.sessionTodo("ses_todowrite").isEmpty())
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `DefaultEphemeralOpenCodeHttpBridge TTL timeout destroys idle auth server`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("bridge-ttl")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 80L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                // Spawn #1: awaitHealth + beginAuthSession block
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.beginAuthSession { it.health().healthy })
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                // Wait for TTL timeout to destroy the idle auth server.
+                withTimeout(5_000) {
+                    while (spawnedProcesses[0].isAlive) {
+                        delay(10)
+                    }
+                }
+                assertFalse(spawnedProcesses[0].isAlive)
+
+                // Subsequent finishAuthSession spawns a fresh server since #1 expired.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.finishAuthSession { it.health().healthy })
+                assertEquals(2, spawnedProcesses.size)
+                assertFalse(spawnedProcesses[1].isAlive)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `DefaultEphemeralOpenCodeHttpBridge close destroys active auth server, shuts down shared OkHttpClient, and rejects new calls`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("bridge-close")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 60_000L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.beginAuthSession { it.health().healthy })
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                // withClient spawns its own independent server and does not disturb activeAuthServer.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                assertTrue(bridge.withClient { it.health().healthy })
+                assertEquals(2, spawnedProcesses.size)
+                assertFalse(spawnedProcesses[1].isAlive)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                bridge.close()
+                assertFalse(spawnedProcesses[0].isAlive)
+                assertTrue(sharedClient.dispatcher.executorService.isShutdown)
+
+                val withClientAfterClose = runCatching { bridge.withClient { it.health() } }
+                assertTrue(withClientAfterClose.exceptionOrNull() is IllegalStateException)
+                val beginAuthAfterClose = runCatching { bridge.beginAuthSession { it.health() } }
+                assertTrue(beginAuthAfterClose.exceptionOrNull() is IllegalStateException)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `ephemeralHttp recovers after runtime stop and updateConfig idle stop`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            val runtimeDir = temporaryFolder.newFolder("ephemeral-recover")
+            val installed = createFakeInstalledRuntime(runtimeDir)
+            val spawnedProcesses = CopyOnWriteArrayList<FakeBridgeProcess>()
+            val sharedClient = OkHttpClient.Builder().build()
+            val bridge =
+                DefaultEphemeralOpenCodeHttpBridge(
+                    runtimeDirectory = runtimeDir,
+                    installedRuntimeProvider = { installed },
+                    authTimeoutMillis = 60_000L,
+                    httpClient = sharedClient,
+                    portProvider = { server.port },
+                    processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
+                )
+            try {
+                val (backend, runtime) =
+                    createBackendWithRuntime(
+                        runtimeDir = runtimeDir,
+                        ephemeralHttp = bridge,
+                    ) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_rec") }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                        }
+                    }
+
+                // Spin up ACP and an in-flight OAuth server, then stop() the runtime.
+                backend.createSession(title = "Recover", directory = "/workspace")
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"url":"https://claude.ai/oauth","method":"code","instructions":"code"}"""))
+                backend.authorizeProvider("anthropic", 0)
+                assertEquals(1, spawnedProcesses.size)
+                assertTrue(spawnedProcesses[0].isAlive)
+
+                runtime.stop()
+                assertFalse(spawnedProcesses[0].isAlive)
+
+                // After runtime.stop(), providerAuthMethods, deleteMessage, and forkSession still succeed.
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(MockResponse().setBody("""{"anthropic":[{"type":"oauth","label":"OAuth"}]}"""))
+                val methods = backend.providerAuthMethods()
+                assertEquals(1, methods["anthropic"]?.size)
+
+                // Trigger stopIfIdle() via updateConfig, then verify deleteMessage and forkSession still work.
+                backend.updateConfig(buildJsonObject { put("theme", "dark") })
+
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"msg_real_1","sessionID":"ses_rec","role":"user",""" +
+                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
+                    ),
+                )
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_rec", "msg_real_1"))
+
+                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"info":{"id":"msg_real_2","sessionID":"ses_rec","role":"assistant",""" +
+                            """"time":{"created":2}},"parts":[{"type":"text","text":"ok"}]}]""",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_rec_fork","directory":"/workspace","title":"Forked","time":{"created":3,"updated":4}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_rec", messageId = "msg_real_2")
+                assertEquals("ses_rec_fork", forked.id)
+            } finally {
+                bridge.close()
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteMessage and forkSession map synthetic local UUIDs to real OpenCode server message IDs`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_uuid") }))
+                            "session/resume" -> send(rpcResult(id, buildJsonObject {}))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hi there"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+
+                backend.createSession(title = "UUID Map", directory = "/workspace")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_uuid" }
+                        }
+                    }
+                backend.sendMessage("ses_uuid", PromptRequest(text = "hello world"))
+                idle.await()
+
+                val localMessages = backend.listMessages("ses_uuid")
+                val localUserId = localMessages.first { it.info.role == "user" }.info.id
+                val localAssistantId = localMessages.first { it.info.role == "assistant" }.info.id
+
+                val remotePayload =
+                    """
+                    [
+                      {"info":{"id":"msg_srv_user_1","sessionID":"ses_uuid","role":"user","time":{"created":1}},"parts":[{"type":"text","text":"hello world"}]},
+                      {"info":{"id":"msg_srv_asst_1","sessionID":"ses_uuid","role":"assistant","time":{"created":2}},"parts":[{"type":"text","text":"hi there"}]}
+                    ]
+                    """.trimIndent()
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_uuid", localUserId))
+                server.takeRequest() // GET messages
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_uuid/message/msg_srv_user_1", deleteReq.path)
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_uuid_fork","directory":"/workspace","title":"Fork","time":{"created":3,"updated":4}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_uuid", messageId = localAssistantId)
+                assertEquals("ses_uuid_fork", forked.id)
+                server.takeRequest() // GET messages
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertTrue(forkReq.body.readUtf8().contains("msg_srv_asst_1"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteMessage and forkSession map replay-session-n IDs to real OpenCode server message IDs`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/list" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            putJsonArray("sessions") {
+                                                add(sessionObj("ses_replay", "/workspace", "Replay"))
+                                            }
+                                        },
+                                    ),
+                                )
+                            "session/load" -> {
+                                send(sessionUpdateText("ses_replay", "user_message_chunk", "same prompt"))
+                                send(sessionUpdateText("ses_replay", "agent_message_chunk", "reply one"))
+                                send(sessionUpdateText("ses_replay", "user_message_chunk", "same prompt"))
+                                send(sessionUpdateText("ses_replay", "agent_message_chunk", "reply two"))
+                                send(rpcResult(id, buildJsonObject {}))
+                            }
+                        }
+                    }
+
+                val replayed = backend.listMessages("ses_replay")
+                assertEquals(
+                    listOf("replay-ses_replay-0", "replay-ses_replay-1", "replay-ses_replay-2", "replay-ses_replay-3"),
+                    replayed.map { it.info.id },
+                )
+
+                val remotePayload =
+                    """
+                    [
+                      {"info":{"id":"msg_real_0","sessionID":"ses_replay","role":"user","time":{"created":1}},"parts":[{"type":"text","text":"same prompt"}]},
+                      {"info":{"id":"msg_real_1","sessionID":"ses_replay","role":"assistant","time":{"created":2}},"parts":[{"type":"text","text":"reply one"}]},
+                      {"info":{"id":"msg_real_2","sessionID":"ses_replay","role":"user","time":{"created":3}},"parts":[{"type":"text","text":"same prompt"}]},
+                      {"info":{"id":"msg_real_3","sessionID":"ses_replay","role":"assistant","time":{"created":4}},"parts":[{"type":"text","text":"reply two"}]}
+                    ]
+                    """.trimIndent()
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_replay", "replay-ses_replay-2"))
+                server.takeRequest() // GET messages
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_replay/message/msg_real_2", deleteReq.path)
+
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"id":"ses_replay_fork","directory":"/workspace","title":"Fork","time":{"created":5,"updated":6}}""",
+                    ),
+                )
+                val forked = backend.forkSession("ses_replay", messageId = "replay-ses_replay-3")
+                assertEquals("ses_replay_fork", forked.id)
+                server.takeRequest() // GET messages
+                val forkReq = server.takeRequest()
+                assertEquals("POST", forkReq.method)
+                assertTrue(forkReq.body.readUtf8().contains("msg_real_3"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `updateConfig deep-merges nested provider objects without wiping existing providers`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder("deep-merge-config")
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    if (method == "initialize") {
+                        send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                    }
+                }
+
+            val configFile = File(runtimeDir, "environment/rootfs/root/.config/opencode/opencode.json")
+            configFile.parentFile?.mkdirs()
+            configFile.writeText(
+                """
+                {
+                  "theme": "dark",
+                  "provider": {
+                    "anthropic": {
+                      "options": {
+                        "apiKey": "sk-ant-123"
+                      }
+                    },
+                    "openai": {
+                      "options": {
+                        "apiKey": "sk-oai-456"
+                      }
+                    }
+                  }
+                }
+                """.trimIndent(),
+            )
+
+            val updated =
+                backend.updateConfig(
+                    buildJsonObject {
+                        putJsonObject("provider") {
+                            putJsonObject("anthropic") {
+                                putJsonObject("options") {
+                                    put("baseURL", "https://proxy.example.com")
+                                }
+                            }
+                        }
+                    },
+                ).jsonObject
+
+            assertEquals("dark", updated["theme"]?.jsonPrimitive?.content)
+            val providers = updated["provider"]!!.jsonObject
+            assertTrue(providers.containsKey("openai"))
+            assertEquals(
+                "sk-oai-456",
+                providers["openai"]!!.jsonObject["options"]!!.jsonObject["apiKey"]!!.jsonPrimitive.content,
+            )
+            val anthropicOptions = providers["anthropic"]!!.jsonObject["options"]!!.jsonObject
+            assertEquals("sk-ant-123", anthropicOptions["apiKey"]?.jsonPrimitive?.content)
+            assertEquals("https://proxy.example.com", anthropicOptions["baseURL"]?.jsonPrimitive?.content)
+        }
+
+    private fun createFakeInstalledRuntime(runtimeDir: File): LocalRuntimeInstaller.InstalledRuntime {
+        val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
+        return LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+            commandSuite =
+                EmbeddedCommandSuite.Paths(
+                    home = rootfs,
+                    tmp = rootfs,
+                    nativeLibraryDirectory = rootfs,
+                    proot = rootfs,
+                    loader = rootfs,
+                    loader32 = rootfs,
+                ),
+            rootfs = rootfs,
+            openCode =
+                File(rootfs, "usr/local/bin/opencode").apply {
+                    parentFile?.mkdirs()
+                    writeText("bin")
+                },
+        )
+    }
+
+    private class FakeBridgeProcess : Process() {
+        private val alive = AtomicBoolean(true)
+
+        override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
+
+        override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+
+        override fun getErrorStream(): InputStream = ByteArrayInputStream(ByteArray(0))
+
+        override fun waitFor(): Int = 0
+
+        override fun waitFor(
+            timeout: Long,
+            unit: TimeUnit,
+        ): Boolean = !alive.get()
+
+        override fun exitValue(): Int = 0
+
+        override fun destroy() {
+            alive.set(false)
+        }
+
+        override fun destroyForcibly(): Process {
+            alive.set(false)
+            return this
+        }
+
+        override fun isAlive(): Boolean = alive.get()
+    }
+
+    /** Forwards every byte to [target] and reports each completed line, so tests can see what the client wrote. */
+    private class LineRecordingOutputStream(
+        private val target: OutputStream,
+        private val onLine: (String) -> Unit,
+    ) : OutputStream() {
+        private val line = StringBuilder()
+
+        override fun write(b: Int) {
+            target.write(b)
+            if (b == '\n'.code) {
+                onLine(line.toString())
+                line.setLength(0)
+            } else {
+                line.append(b.toChar())
+            }
+        }
+
+        override fun flush() = target.flush()
+
+        override fun close() {
+            runCatching { target.close() }
+        }
+    }
+
+    private fun createBackend(
+        onClientResponse: (JsonObject) -> Unit = {},
+        onStdinLine: (String) -> Unit = {},
+        beforeLaunch: suspend () -> Unit = {},
+        handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
+    ): LocalOpenCodeBackend =
+        createBackendWithRuntime(
+            onClientResponse = onClientResponse,
+            onStdinLine = onStdinLine,
+            beforeLaunch = beforeLaunch,
+            handler = handler,
+        ).first
+
+    private fun createBackendWithRuntime(
+        runtimeDir: File = temporaryFolder.newFolder(),
+        onClientResponse: (JsonObject) -> Unit = {},
+        onSpawn: ((closeStdout: () -> Unit) -> Unit)? = null,
+        ephemeralHttp: EphemeralOpenCodeHttpBridge? = null,
+        onStdinLine: (String) -> Unit = {},
+        beforeLaunch: suspend () -> Unit = {},
+        handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
+    ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
+        val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
+        val installed =
+            LocalRuntimeInstaller.InstalledRuntime(
+                metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+                commandSuite =
+                    EmbeddedCommandSuite.Paths(
+                        home = rootfs,
+                        tmp = rootfs,
+                        nativeLibraryDirectory = rootfs,
+                        proot = rootfs,
+                        loader = rootfs,
+                        loader32 = rootfs,
+                    ),
+                rootfs = rootfs,
+                openCode =
+                    File(rootfs, "usr/local/bin/opencode").apply {
+                        parentFile?.mkdirs()
+                        writeText("bin")
+                    },
+            )
+
+        val acpRuntime =
+            LocalOpenCodeAcpRuntime(
+                runtimeDirectory = runtimeDir,
+                installedRuntimeProvider = { installed },
+                beforeLaunch = beforeLaunch,
+                ephemeralHttp =
+                    ephemeralHttp
+                        ?: DefaultEphemeralOpenCodeHttpBridge(
+                            runtimeDirectory = runtimeDir,
+                            installedRuntimeProvider = { installed },
+                        ),
+                processStarter = {
+                    val clientToServerIn = PipedInputStream(64 * 1024)
+                    val clientToServerOut = PipedOutputStream(clientToServerIn)
+                    val serverToClientIn = PipedInputStream(64 * 1024)
+                    val serverToClientOut = PipedOutputStream(serverToClientIn)
+                    val alive = AtomicBoolean(true)
+                    val writeLock = Any()
+                    val stdin = LineRecordingOutputStream(clientToServerOut, onStdinLine)
+                    onSpawn?.invoke {
+                        // Close stdout without flipping `alive` early so `runtime.isProcessRunning()`
+                        // remains true until `handleProcessEnded` actually processes EOF and tears
+                        // down the active process handle.
+                        runCatching { serverToClientOut.close() }
+                    }
+
+                    fun send(obj: JsonObject) {
+                        val line = (Json.encodeToString(JsonObject.serializer(), obj) + "\n").toByteArray()
+                        synchronized(writeLock) {
+                            serverToClientOut.write(line)
+                            serverToClientOut.flush()
+                        }
+                    }
+
+                    val thread =
+                        Thread {
+                            try {
+                                BufferedReader(InputStreamReader(clientToServerIn)).use { reader ->
+                                    while (alive.get()) {
+                                        val line = reader.readLine() ?: break
+                                        val frame = Json.parseToJsonElement(line).jsonObject
+                                        val method = (frame["method"] as? JsonPrimitive)?.content
+                                        val id = frame["id"] as? JsonPrimitive
+                                        if (method != null) {
+                                            handler(method, id, frame["params"] as? JsonObject, ::send)
+                                        } else {
+                                            onClientResponse(frame)
+                                        }
+                                    }
+                                }
+                            } catch (_: Throwable) {
+                                // Closed during teardown.
+                            } finally {
+                                alive.set(false)
+                                runCatching { serverToClientOut.close() }
+                            }
+                        }.apply {
+                            isDaemon = true
+                            start()
+                        }
+                    serverThreads += thread
+
+                    object : LocalOpenCodeAcpRuntime.AcpProcessHandle {
+                        override val stdin: OutputStream = stdin
+                        override val stdout: InputStream = serverToClientIn
+                        override val pid: Long? = null
+                        override val isAlive: Boolean get() = alive.get()
+
+                        override fun destroy() {
+                            alive.set(false)
+                            runCatching { clientToServerOut.close() }
+                            runCatching { serverToClientOut.close() }
+                            thread.interrupt()
+                        }
+                    }
+                },
+            ).also(runtimes::add)
+
+        return LocalOpenCodeBackend(acpRuntime = acpRuntime) to acpRuntime
+    }
+
+    private fun rpcResult(
+        id: JsonPrimitive?,
+        result: JsonObject,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            if (id != null) put("id", id)
+            put("result", result)
+        }
+
+    private fun rpcError(
+        id: JsonPrimitive?,
+        code: Int,
+        message: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            if (id != null) put("id", id)
+            putJsonObject("error") {
+                put("code", code)
+                put("message", message)
+            }
+        }
+
+    private fun elicitationRequest(
+        id: String,
+        sessionId: String,
+        fieldKey: String,
+        title: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", id)
+            put("method", "elicitation/create")
+            putJsonObject("params") {
+                put("sessionId", sessionId)
+                put("mode", "form")
+                put("message", title)
+                putJsonObject("requestedSchema") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject(fieldKey) {
+                            put("type", "string")
+                            put("title", title)
+                        }
+                    }
+                }
+            }
+        }
+
+    private fun sessionObj(
+        id: String,
+        cwd: String,
+        title: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("sessionId", id)
+            put("cwd", cwd)
+            put("title", title)
+        }
+
+    private fun remoteMessageJson(
+        id: String,
+        sessionId: String,
+        role: String,
+    ): String = """{"info":{"id":"$id","sessionID":"$sessionId","role":"$role","time":{"created":1}},"parts":[]}"""
+
+    private fun sessionUpdateText(
+        sessionId: String,
+        updateType: String,
+        text: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("method", "session/update")
+            putJsonObject("params") {
+                put("sessionId", sessionId)
+                putJsonObject("update") {
+                    put("sessionUpdate", updateType)
+                    putJsonObject("content") {
+                        put("type", "text")
+                        put("text", text)
+                    }
+                }
+            }
+        }
+
+    private companion object {
+        const val REQUEST_TIMEOUT_SECONDS = 5L
+        const val NO_DIFF_TIMEOUT_MILLIS = 200L
+    }
 }

@@ -129,6 +129,20 @@ class ClaudeMessageStore(
     }
 
     @Synchronized
+    fun removeMessage(
+        sessionId: String,
+        messageId: String,
+    ): Boolean {
+        val list = messages[sessionId] ?: return false
+        val removed = list.removeAll { it.info.id == messageId }
+        if (removed) {
+            dirty = true
+            flush()
+        }
+        return removed
+    }
+
+    @Synchronized
     fun flush() {
         if (!dirty) return
         runCatching {

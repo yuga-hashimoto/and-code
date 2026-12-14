@@ -183,7 +183,7 @@ fun AndroidSetupScreen(
     val claudeSelected = LocalAgent.CLAUDE_CODE in selectedAgents
     val antigravitySelected = LocalAgent.ANTIGRAVITY in selectedAgents
     val codexSelected = LocalAgent.CODEX in selectedAgents
-    val openCodeReady = runtimeStatus is LocalRuntimeStatus.Ready || runtimeStatus is LocalRuntimeStatus.Stopped
+    val openCodeReady = runtimeStatus is LocalRuntimeStatus.Ready
     val antigravityReady = antigravitySelected && antigravity.installed && !antigravity.busy
     val codexReady = codex.installed && codex.install !is CodexInstallStatus.Installing && codex.install !is CodexInstallStatus.Failed
     val claudeReady = claude.installed && claude.install !is ClaudeInstallStatus.Installing && claude.install !is ClaudeInstallStatus.Failed
@@ -957,10 +957,6 @@ private fun OpenCodeRuntimeProgress(runtimeStatus: LocalRuntimeStatus) {
                 headingWeight = FontWeight.Medium,
             )
         }
-        is LocalRuntimeStatus.Starting -> {
-            Text(stringResource(R.string.starting_opencode_version, runtimeStatus.version))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
         is LocalRuntimeStatus.Updating -> {
             Text(runtimeStatus.step)
             LinearProgressIndicator(
@@ -969,7 +965,6 @@ private fun OpenCodeRuntimeProgress(runtimeStatus: LocalRuntimeStatus) {
             )
         }
         is LocalRuntimeStatus.Ready -> ReadyAgentRow("OpenCode ${runtimeStatus.version}")
-        is LocalRuntimeStatus.Stopped -> ReadyAgentRow("OpenCode ${runtimeStatus.version}")
         is LocalRuntimeStatus.Broken -> {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(
@@ -1380,7 +1375,7 @@ private fun AndroidSetupScreenPreview() {
 private fun AndroidSetupProviderStepPreview() {
     AndCodeTheme {
         AndroidSetupScreen(
-            runtimeStatus = LocalRuntimeStatus.Ready("1.0.0", 4097),
+            runtimeStatus = LocalRuntimeStatus.Ready("1.0.0"),
             claude = ClaudeCodeUiState(installed = true, version = "2.1.212"),
             onStartSetup = { _, _ -> },
             onBeginClaudeSignIn = {},

@@ -2,7 +2,6 @@ package com.yugahashimoto.andcode.runtime.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -450,30 +449,6 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
-    fun `guest environment configures basic auth for the local server`() {
-        val environment =
-            localRuntimeEnvironment(
-                suiteEnvironment = emptyMap(),
-                prootTmp = File("/android/proot-tmp"),
-                serverPassword = "local-server-secret",
-            )
-
-        assertEquals("local-server-secret", environment[LocalServerAuth.PASSWORD_ENV])
-        assertEquals("opencode", environment["OPENCODE_SERVER_USERNAME"])
-    }
-
-    @Test
-    fun `guest environment leaves the local server unauthenticated only when no secret is supplied`() {
-        val environment =
-            localRuntimeEnvironment(
-                suiteEnvironment = emptyMap(),
-                prootTmp = File("/android/proot-tmp"),
-            )
-
-        assertFalse(environment.containsKey(LocalServerAuth.PASSWORD_ENV))
-    }
-
-    @Test
     fun `process tree termination order is children before parent`() {
         val children =
             mapOf(
@@ -516,18 +491,41 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
-    fun `finds only the residual opencode server on the runtime port`() {
-        val procRoot = temporaryFolder.newFolder("proc")
+    fun `finds only managed roots whose argv contains the required exact argument`() {
+        val procRoot = temporaryFolder.newFolder("proc-required-argument")
         val runtimeDirectory = File("/data/user/0/com.yugahashimoto.andcode/files/runtime")
-        val proot = EmbeddedCommandSuite.PROOT_LIBRARY_NAME
-        val rootfs = runtimeDirectory.resolve("environment/rootfs").path
-        val opencode = "/usr/local/bin/opencode"
-        val serve = "serve"
-        val portFlag = "--port"
-        val port = "4097"
-        val hostFlag = "--hostname"
-        val host = "127.0.0.1"
-        val rootFlag = "-r"
+
+        fun process(vararg arguments: String) {
+            procRoot.resolve("${arguments.first()}/cmdline").apply {
+                parentFile.mkdirs()
+                writeText(
+                    buildList {
+                        add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                        add("-r")
+                        add(runtimeDirectory.resolve("environment/rootfs").path)
+                        addAll(arguments.drop(1))
+                    }.joinToString("\u0000", postfix = "\u0000"),
+                )
+            }
+        }
+        process("400", "/usr/local/bin/opencode", "--print-logs", "acp")
+        process("401", "/usr/local/bin/codex", "exec")
+        process("402", "/workspace/prompt.txt", "--text=run /usr/local/bin/opencode next")
+
+        assertEquals(
+            listOf(400L),
+            findManagedRuntimeRootPids(
+                runtimeDirectory = runtimeDirectory,
+                procRoot = procRoot,
+                requiredArgument = "/usr/local/bin/opencode",
+            ),
+        )
+    }
+
+    @Test
+    fun `a residual sweep with no tracked process signals only opencode roots`() {
+        val runtimeDirectory = temporaryFolder.newFolder("residual-runtime")
+        val procRoot = temporaryFolder.newFolder("proc-residual")
 
         fun process(
             pid: Int,
@@ -535,37 +533,41 @@ class LocalRuntimeProcessLauncherTest {
         ) {
             procRoot.resolve("$pid/cmdline").apply {
                 parentFile.mkdirs()
-                writeText(arguments.joinToString("\u0000", postfix = "\u0000"))
+                writeText(
+                    buildList {
+                        add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                        add("-r")
+                        add(runtimeDirectory.resolve("environment/rootfs").absolutePath)
+                        addAll(arguments)
+                    }.joinToString("\u0000", postfix = "\u0000"),
+                )
             }
         }
-        // The server the launcher builds, on the runtime port.
-        process(
-            100,
-            proot,
-            rootFlag,
-            rootfs,
-            "-w",
-            "/workspace",
-            opencode,
-            serve,
-            hostFlag,
-            host,
-            portFlag,
-            port,
-        )
-        // Same server command on another port.
-        process(101, proot, rootFlag, rootfs, opencode, serve, portFlag, "40970")
-        // A terminal or agent session in the same sandbox.
-        process(102, proot, rootFlag, rootfs, "/bin/bash", "-l")
-        // Something that only mentions opencode serve, outside the sandbox.
-        process(103, opencode, serve, portFlag, port)
-        // The guest process under PRoot, which has no runtime marker of its own.
-        process(104, opencode, serve, hostFlag, host, portFlag, port)
+        process(500, "/usr/local/bin/opencode", "--print-logs", "acp")
+        procRoot.resolve("500/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\topencode\nPPid:\t1\n")
+        }
+        process(501, "/usr/local/bin/codex", "exec", "--json")
+        process(502, "node", "/workspace/opencode-helper.js")
+        // The OpenCode child tree, including an MCP server it spawned, is signalled child-first.
+        procRoot.resolve("503/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\tpython\nPPid:\t500\n")
+        }
+        procRoot.resolve("503/cmdline").writeText("python3\u0000/workspace/mcp.py\u0000")
 
-        assertEquals(
-            listOf(100L),
-            findResidualOpenCodeServerPids(runtimeDirectory, 4097, procRoot),
-        )
+        val signaled = mutableListOf<Long>()
+        val launcher =
+            LocalRuntimeProcessLauncher(
+                runtimeDirectory = runtimeDirectory,
+                procRoot = procRoot,
+                processSignal = { signaled += it },
+            )
+
+        launcher.stop()
+
+        assertEquals(listOf(503L, 500L), signaled)
     }
 
     @Test
@@ -671,36 +673,10 @@ class LocalRuntimeProcessLauncherTest {
     @Test
     fun `exit record starts null and restart count starts at zero`() {
         val launcher =
-            LocalRuntimeProcessLauncher(
-                runtimeDirectory = temporaryFolder.root,
-                portProbe = { false },
-            )
+            LocalRuntimeProcessLauncher(runtimeDirectory = temporaryFolder.root)
 
         assertEquals(null to null, launcher.exitRecord())
         assertEquals(0, launcher.restartCount())
-    }
-
-    @Test
-    fun `exit callback is fired when process exits`() {
-        var capturedExitCode: Int? = null
-        var capturedPid: Long? = null
-        var capturedUptime: Long = -1L
-
-        val launcher =
-            LocalRuntimeProcessLauncher(
-                runtimeDirectory = temporaryFolder.root,
-                portProbe = { false },
-            )
-        launcher.setOnExit { exitCode, pid, uptime ->
-            capturedExitCode = exitCode
-            capturedPid = pid
-            capturedUptime = uptime
-        }
-
-        launcher.setOnExit(null)
-
-        assertNull(capturedExitCode)
-        assertEquals(-1L, capturedUptime)
     }
 
     @Test

@@ -133,4 +133,25 @@ class AcpProtocolCodecTest {
             ).jsonObject
         assertNull(codec.parseSessionUpdate(badText))
     }
+
+    @Test
+    fun `parses plan session update entries`() {
+        val planJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"plan","entries":[""" +
+                """{"content":"Inspect codebase","status":"completed","priority":"high"},""" +
+                """{"content":"Write tests"}]}}}"""
+        val frame = codec.decodeLine(planJson) as AcpInboundFrame.Notification
+        assertEquals(
+            AcpSessionUpdate.Plan(
+                sessionId = "s1",
+                entries =
+                    listOf(
+                        AcpPlanEntry(content = "Inspect codebase", status = "completed", priority = "high"),
+                        AcpPlanEntry(content = "Write tests", status = "pending", priority = "medium"),
+                    ),
+            ),
+            codec.parseSessionUpdate(frame.params!!),
+        )
+    }
 }
