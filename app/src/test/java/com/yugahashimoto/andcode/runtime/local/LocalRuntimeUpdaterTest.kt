@@ -120,6 +120,30 @@ class LocalRuntimeUpdaterTest {
         }
 
     @Test
+    fun `recovery tells write listeners only when an update was interrupted`() =
+        runTest {
+            val coordinator = LocalRuntimeAccessCoordinator()
+            var stops = 0
+            coordinator.addWriteListener(
+                object : RuntimeWriteListener {
+                    override fun beforeWrite() {
+                        stops++
+                    }
+
+                    override fun afterWrite() = Unit
+                },
+            )
+            val updater = updater(accessCoordinator = coordinator)
+
+            assertEquals(null, updater.recoverInterruptedActivation())
+            assertEquals(0, stops)
+
+            runtime.resolve("update-transaction.json").writeText("not a journal")
+            runCatching { updater.recoverInterruptedActivation() }
+            assertEquals(1, stops)
+        }
+
+    @Test
     fun `activation failure restores current binary metadata and prior rollback`() =
         runTest {
             rollbackBinary().apply {
@@ -245,6 +269,7 @@ class LocalRuntimeUpdaterTest {
 
     private fun updater(
         freeBytes: Long = Long.MAX_VALUE,
+        accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
         candidateVersion: String = "1.19.0",
         download: suspend (LocalRuntimeReleaseAsset, File, (Float?) -> Unit) -> Unit = { _, destination, progress ->
             destination.parentFile?.mkdirs()
@@ -258,7 +283,7 @@ class LocalRuntimeUpdaterTest {
     ) = LocalRuntimeUpdater(
         runtimeDirectory = runtime,
         abi = "arm64-v8a",
-        accessCoordinator = LocalRuntimeAccessCoordinator(),
+        accessCoordinator = accessCoordinator,
         freeBytesProvider = { freeBytes },
         downloadAsset = download,
         extractArchive = { _, destination ->
