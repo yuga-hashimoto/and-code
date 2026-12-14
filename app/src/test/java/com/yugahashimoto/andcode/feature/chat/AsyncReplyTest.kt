@@ -6,9 +6,9 @@ import org.junit.Test
 
 class AsyncReplyTest {
     @Test
-    fun `answers retain their order and quote every line without replacing existing drafts`() {
+    fun `answers retain their order and quote every line without including the composer draft`() {
         val prompts = listOf(QuestionPrompt("/format\nChoose"), QuestionPrompt("Note?"))
         val reply = asyncReply(prompts, listOf("Table", "  custom  "))
-        assertEquals("draft\n\n> /format\n> Choose\nTable\n\n> Note?\ncustom", withStarter("draft", reply))
+        assertEquals("> /format\n> Choose\nTable\n\n> Note?\ncustom", reply)
     }
 }

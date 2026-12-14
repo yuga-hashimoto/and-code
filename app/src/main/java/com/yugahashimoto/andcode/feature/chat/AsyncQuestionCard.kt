@@ -35,7 +35,8 @@ internal fun asyncReply(
 internal fun AsyncQuestionCard(
     sessionId: String,
     part: ChatPart.Text,
-    onAdd: (String) -> Unit,
+    connected: Boolean,
+    onSend: (String) -> Boolean,
 ) {
     val prompts = part.asyncQuestions
     var collapsed by rememberSaveable(sessionId, part.id, prompts) { mutableStateOf(false) }
@@ -64,15 +65,14 @@ internal fun AsyncQuestionCard(
                     Text(stringResource(R.string.collapse))
                 }
                 Button(
-                    enabled = question.canSubmit,
+                    enabled = connected && question.canSubmit,
                     onClick = {
-                        if (!collapsed) {
-                            collapsed = true
-                            onAdd(asyncReply(prompts, answers.toList()))
+                        if (!collapsed && connected && question.canSubmit) {
+                            collapsed = onSend(asyncReply(prompts, answers.toList()))
                         }
                     },
                 ) {
-                    Text(stringResource(R.string.add_to_chat))
+                    Text(stringResource(R.string.send_description))
                 }
             }
         }

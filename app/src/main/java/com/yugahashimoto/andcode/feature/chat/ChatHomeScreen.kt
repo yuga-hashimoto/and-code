@@ -271,6 +271,7 @@ fun ChatHomeScreen(
     onToggleAutoAccept: (Boolean) -> Unit = {},
     supportsSteering: Boolean = false,
     onSendWithBehavior: ((String, SendBehavior) -> Unit)? = null,
+    onSendAsyncReply: ((String, String) -> Boolean)? = null,
     onResolveSteer: (String, Boolean) -> Unit = { _, _ -> },
     forcesQueue: Boolean = false,
     enterToSend: Boolean = false,
@@ -691,11 +692,10 @@ fun ChatHomeScreen(
                                 items(timelineEntries, key = { it.id }) { entry ->
                                     val sessionId = state.sessionId
                                     if (entry is TimelineEntry.Body && entry.part.asyncQuestions.isNotEmpty() &&
-                                        sessionId != null && !state.isReadOnly
+                                        sessionId != null && !state.isReadOnly && onSendAsyncReply != null
                                     ) {
-                                        AsyncQuestionCard(sessionId, entry.part) { reply ->
-                                            val text = withStarter(inputValue.text, reply)
-                                            inputValue = TextFieldValue(text, TextRange(text.length))
+                                        AsyncQuestionCard(sessionId, entry.part, state.isConnected) { reply ->
+                                            onSendAsyncReply(sessionId, reply)
                                         }
                                         return@items
                                     }

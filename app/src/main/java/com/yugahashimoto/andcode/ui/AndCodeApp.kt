@@ -1836,6 +1836,7 @@ fun AndCodeApp(
                                 onToggleAutoAccept = settingsViewModel::setAutoAcceptPermissions,
                                 supportsSteering = selectedRuntime?.capabilities?.supportsSteering == true,
                                 onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
+                                onSendAsyncReply = chatViewModel::sendAsyncReply,
                                 onSendWithBehavior = { text, mode ->
                                     stopVoiceInput()
                                     chatViewModel.sendWithBehavior(text, mode)
