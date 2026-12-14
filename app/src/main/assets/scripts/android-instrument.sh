@@ -3,10 +3,10 @@
 # Usage: android-instrument <test_package>/<runner_class> [extra am instrument args...]
 # Example: android-instrument com.example.app.test/androidx.test.runner.AndroidJUnitRunner
 # The test APK must already be installed (build it externally, then `android-app install`).
-# Requires: adb connected (see ADB setup in Local runtime settings)
+# Requires: adb connected (see Settings -> Wireless debugging (ADB))
 set -e
 adb get-state >/dev/null 2>&1 || {
-    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Local runtime -> ADB." >&2
+    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Wireless debugging (ADB)." >&2
     exit 1
 }
 COMPONENT="${1:-}"
