@@ -1642,4 +1642,6 @@
     <string name="codex_hooks_untrusted">Non approuvé</string>
     <string name="codex_hooks_modified">Modifié</string>
     <string name="codex_hooks_managed">Géré</string>
+    <string name="add_to_chat">Ajouter à la discussion</string>
+    <string name="remove_chat_quote">Retirer la citation</string>
 </resources>

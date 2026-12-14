@@ -1651,4 +1651,6 @@
     <string name="codex_hooks_untrusted">Untrusted</string>
     <string name="codex_hooks_modified">Modified</string>
     <string name="codex_hooks_managed">Managed</string>
+    <string name="add_to_chat">Add to chat</string>
+    <string name="remove_chat_quote">Remove quote</string>
 </resources>

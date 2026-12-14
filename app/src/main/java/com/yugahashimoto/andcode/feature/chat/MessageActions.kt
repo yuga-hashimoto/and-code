@@ -17,10 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.text.AnnotatedString
 import com.yugahashimoto.andcode.R
 
 private val LocalOpenMessageActions = compositionLocalOf<(() -> Unit)?> { null }
@@ -47,6 +50,7 @@ internal fun MessageActions(
     selectable: Boolean,
     clearSelection: () -> Unit,
     onOpen: (() -> Unit)?,
+    onQuote: ((String) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     if (onOpen == null) {
@@ -64,7 +68,16 @@ internal fun MessageActions(
             clearSelection()
             onOpen()
         }
-    val toolbar = remember(view) { ReplyToolbar(view) { latest.value() } }
+    val clipboard = LocalClipboardManager.current
+    val latestQuote = rememberUpdatedState(onQuote)
+    val toolbar =
+        remember(view, clipboard, onQuote != null) {
+            ReplyToolbar(
+                view,
+                clipboard,
+                if (onQuote == null) null else { selected -> latestQuote.value?.invoke(selected) },
+            ) { latest.value() }
+        }
     DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
     Box(Modifier.fillMaxWidth()) {
         // A parent long-click competes with SelectionContainer. Handle gaps behind
@@ -72,16 +85,22 @@ internal fun MessageActions(
         Box(Modifier.matchParentSize().then(actions))
         CompositionLocalProvider(
             LocalTextToolbar provides toolbar,
+            LocalClipboardManager provides toolbar,
             LocalOpenMessageActions provides onOpen,
             content = content,
         )
     }
 }
 
+// SelectionContainer exposes its selected range through the synchronous copy callback.
+// Redirect just that write for a quote. Ordinary copies use the original clipboard.
 private class ReplyToolbar(
     private val view: View,
+    private val clipboard: ClipboardManager,
+    private val onQuote: ((String) -> Unit)?,
     private val onMessageActions: () -> Unit,
-) : TextToolbar {
+) : TextToolbar, ClipboardManager by clipboard {
+    private var quoting = false
     private var mode: ActionMode? = null
     private var bounds = Rect.Zero
     private var copy: (() -> Unit)? = null
@@ -89,6 +108,14 @@ private class ReplyToolbar(
 
     override val status: TextToolbarStatus
         get() = if (mode == null) TextToolbarStatus.Hidden else TextToolbarStatus.Shown
+
+    override fun setText(annotatedString: AnnotatedString) {
+        if (quoting && onQuote != null) {
+            if (annotatedString.text.isNotBlank()) onQuote(annotatedString.text)
+        } else {
+            clipboard.setText(annotatedString)
+        }
+    }
 
     override fun showMenu(
         rect: Rect,
@@ -114,6 +141,15 @@ private class ReplyToolbar(
         mode = null
     }
 
+    private fun quote() {
+        quoting = true
+        try {
+            copy?.invoke()
+        } finally {
+            quoting = false
+        }
+    }
+
     private val callback =
         object : ActionMode.Callback2() {
             override fun onCreateActionMode(
@@ -122,7 +158,8 @@ private class ReplyToolbar(
             ): Boolean {
                 menu.add(Menu.NONE, android.R.id.copy, 0, android.R.string.copy)
                 menu.add(Menu.NONE, android.R.id.selectAll, 1, android.R.string.selectAll)
-                menu.add(Menu.NONE, R.string.message_actions, 2, R.string.message_actions)
+                menu.add(Menu.NONE, R.string.add_to_chat, 2, R.string.add_to_chat)
+                menu.add(Menu.NONE, R.string.message_actions, 3, R.string.message_actions)
                 return true
             }
 
@@ -132,6 +169,7 @@ private class ReplyToolbar(
             ): Boolean {
                 menu.findItem(android.R.id.copy).isVisible = copy != null
                 menu.findItem(android.R.id.selectAll).isVisible = selectAll != null
+                menu.findItem(R.string.add_to_chat).isVisible = copy != null && onQuote != null
                 return true
             }
 
@@ -142,6 +180,7 @@ private class ReplyToolbar(
                 when (item.itemId) {
                     android.R.id.copy -> copy?.invoke()
                     android.R.id.selectAll -> selectAll?.invoke()
+                    R.string.add_to_chat -> quote()
                     R.string.message_actions -> {
                         hide()
                         onMessageActions()

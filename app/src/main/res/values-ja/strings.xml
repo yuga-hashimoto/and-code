@@ -1626,4 +1626,6 @@
     <string name="codex_hooks_untrusted">未信頼</string>
     <string name="codex_hooks_modified">変更済み</string>
     <string name="codex_hooks_managed">管理対象</string>
+    <string name="add_to_chat">チャットに追加</string>
+    <string name="remove_chat_quote">引用を削除</string>
 </resources>

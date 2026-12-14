@@ -356,6 +356,8 @@ fun ChatHomeScreen(
     var inputValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
+    var quote by rememberSaveable(state.sessionId, state.chatGeneration) { mutableStateOf<String?>(null) }
+    var quoteSource by rememberSaveable(state.sessionId, state.chatGeneration) { mutableStateOf<String?>(null) }
     val input = inputValue.text
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -709,6 +711,16 @@ fun ChatHomeScreen(
                                         }
                                     MessageActions(
                                         selectable = entry is TimelineEntry.Body,
+                                        onQuote =
+                                            if (state.isReadOnly) {
+                                                null
+                                            } else {
+                                                { selected ->
+                                                    quote = selected
+                                                    quoteSource = entry.id
+                                                    selectionReset.reset()
+                                                }
+                                            },
                                         clearSelection = selectionReset::reset,
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
                                     ) {
@@ -864,7 +876,25 @@ fun ChatHomeScreen(
             if (!runtimeNotReady && state.isReadOnly) {
                 SubagentReadOnlyBar()
             } else if (!runtimeNotReady) {
+                quote?.let { text ->
+                    QuotePreview(
+                        text = text,
+                        onLocate = {
+                            val index = timelineEntries.indexOfFirst { it.id == quoteSource }
+                            if (index >= 0) {
+                                scrollAnchor = scrollAnchor.copy(stickToBottom = false)
+                                coroutineScope.launch { listState.animateScrollToItem(index) }
+                            }
+                        },
+                        onRemove = {
+                            quote = null
+                            quoteSource = null
+                        },
+                    )
+                }
+                val hasContent = quote != null || input.isNotBlank() || state.attachments.isNotEmpty()
                 ChatComposer(
+                    hasContent = hasContent,
                     inputValue = inputValue,
                     onInputValueChange = {
                         inputValue = it
@@ -872,13 +902,16 @@ fun ChatHomeScreen(
                     },
                     isRunning = state.isRunning,
                     onSend = { mode ->
-                        if (input.isNotBlank() || state.attachments.isNotEmpty()) {
+                        if (hasContent) {
+                            val outgoing = quotedPrompt(quote, input)
                             haptics.perform(HapticEvent.CONFIRM)
                             if (mode == null || onSendWithBehavior == null) {
-                                onSendMessage(input)
+                                onSendMessage(outgoing)
                             } else {
-                                onSendWithBehavior(input, mode)
+                                onSendWithBehavior(outgoing, mode)
                             }
+                            quote = null
+                            quoteSource = null
                             inputValue = TextFieldValue("")
                             showSlashCommands = false
                         }
@@ -1922,8 +1955,10 @@ private fun ChatRetryCard(retry: RunRetry) {
     }
 }
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ChatComposer(
+    hasContent: Boolean,
     inputValue: TextFieldValue,
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
@@ -2323,7 +2358,7 @@ private fun ChatComposer(
                     }
                     ComposerAction(
                         isRunning = isRunning,
-                        hasContent = input.isNotBlank() || attachments.isNotEmpty(),
+                        hasContent = hasContent,
                         supportsSteering = supportsSteering,
                         forcesQueue = forcesQueue,
                         onSend = onSend,
