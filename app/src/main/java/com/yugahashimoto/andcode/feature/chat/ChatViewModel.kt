@@ -2425,12 +2425,10 @@ class ChatViewModel(
         overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
     ) {
-        if (_uiState.value.isReadOnly) return
+        val state = _uiState.value
+        if (state.isReadOnly) return
         val normalized = text.trim()
-        val pendingAttachments = _uiState.value.attachments
-        val messageIdsBeforeSend = _uiState.value.messages.map { it.id }.toSet()
-        val pendingPreviews = _uiState.value.imagePreviews
-        val pendingPreviewsByFilename = previewsByFilename(pendingAttachments, pendingPreviews)
+        val pendingAttachments = state.attachments
         if (normalized.isEmpty() && pendingAttachments.isEmpty()) return
         // Video file parts are rejected by most providers
         // ("'file part media type video/mp4' functionality not supported"), failing the
@@ -2470,82 +2468,91 @@ class ChatViewModel(
             return
         }
 
-        if (!_uiState.value.isConnected) {
-            val userMessage =
-                ChatMessage(
-                    isUser = true,
-                    parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = displayText)),
-                    attachments = pendingAttachments,
-                    imagePreviews = _uiState.value.imagePreviews,
-                )
-            offlineMessageQueue.update {
-                it +
-                    QueuedPrompt(
-                        draftGeneration = _uiState.value.chatGeneration,
-                        messageId = if (alreadyDrawn) queuedMessageId else userMessage.id,
-                        text = outgoingText,
-                        previewText = displayText,
-                        attachments = modelAttachments,
-                        imagePreviews = _uiState.value.imagePreviews,
-                        sessionId = _uiState.value.sessionId,
-                    )
-            }
-            _uiState.update {
-                it.copy(
-                    messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
-                    offlineQueue = it.offlineQueue + displayText,
-                    isOfflineQueued = true,
-                    attachments = emptyList(),
-                    imagePreviews = emptyList(),
-                )
-            }
+        val prompt =
+            QueuedPrompt(
+                draftGeneration = state.chatGeneration,
+                messageId = if (alreadyDrawn) queuedMessageId else null,
+                text = outgoingText,
+                previewText = displayText,
+                attachments = modelAttachments,
+                imagePreviews = state.imagePreviews,
+                sessionId = state.sessionId,
+                drawn = alreadyDrawn,
+            )
+        if (!state.isConnected) {
+            holdOfflinePrompt(prompt, pendingAttachments)
             return
         }
+        val userMessage = optimisticBubble(displayText, pendingAttachments, state.imagePreviews)
+        if (state.isRunning && behavior != SendBehavior.INTERRUPT) {
+            submitDuringTurn(prompt, userMessage, normalized, target, behavior, fromQueue)
+            return
+        }
+        startPrompt(currentBackend, prompt, userMessage, state)
+    }
 
-        val userMessage = optimisticBubble(displayText, pendingAttachments, _uiState.value.imagePreviews)
+    private fun holdOfflinePrompt(
+        prompt: QueuedPrompt,
+        pendingAttachments: List<PromptAttachment>,
+    ) {
+        val userMessage =
+            ChatMessage(
+                isUser = true,
+                parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = prompt.previewText)),
+                attachments = pendingAttachments,
+                imagePreviews = prompt.imagePreviews,
+            )
+        offlineMessageQueue.update {
+            it + prompt.copy(messageId = if (prompt.drawn) prompt.messageId else userMessage.id, drawn = true)
+        }
+        _uiState.update {
+            it.copy(
+                messages = if (prompt.drawn) it.messages else it.messages + userMessage,
+                offlineQueue = it.offlineQueue + prompt.previewText,
+                isOfflineQueued = true,
+                attachments = emptyList(),
+                imagePreviews = emptyList(),
+            )
+        }
+    }
 
-        val directSteer = behavior == SendBehavior.STEER && !fromQueue
-        if (directSteer && _uiState.value.isRunning && target != null) {
+    private fun submitDuringTurn(
+        prompt: QueuedPrompt,
+        userMessage: ChatMessage,
+        normalized: String,
+        target: RuntimeTarget?,
+        behavior: SendBehavior,
+        fromQueue: Boolean,
+    ) {
+        if (behavior == SendBehavior.STEER && !fromQueue && target != null) {
             val state = _uiState.value
             val request =
                 PromptRequest(
-                    text = outgoingText,
-                    attachments = requestAttachments(modelAttachments, state.selectedProviderId, state.selectedModelId),
+                    text = prompt.text,
+                    attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
                 )
             submitSteer(target, request, userMessage, normalized)
             return
         }
-        if (behavior != SendBehavior.INTERRUPT && _uiState.value.isRunning) {
-            updateMessageQueue {
-                it +
-                    QueuedPrompt(
-                        draftGeneration = _uiState.value.chatGeneration,
-                        messageId = if (alreadyDrawn) queuedMessageId else null,
-                        text = outgoingText,
-                        previewText = displayText,
-                        attachments = modelAttachments,
-                        imagePreviews = _uiState.value.imagePreviews,
-                        sessionId = _uiState.value.sessionId,
-                        drawn = alreadyDrawn,
-                    )
-            }
-            // The prompt waits for the running turn. It stays visible in the list above the
-            // composer and gets its bubble when it is sent: drawn under a reply that is still
-            // streaming, it read as if that reply had ended. A prompt that already has a bubble
-            // (one held while offline) keeps it, so only the attachments are consumed here.
-            _uiState.update {
-                it.copy(
-                    attachments = emptyList(),
-                    imagePreviews = emptyList(),
-                )
-            }
-            return
-        }
-        val interrupting = _uiState.value.isRunning
+        // A queued prompt gets a bubble when sent. An offline prompt keeps its existing bubble.
+        updateMessageQueue { it + prompt }
+        _uiState.update { it.copy(attachments = emptyList(), imagePreviews = emptyList()) }
+    }
+
+    private fun startPrompt(
+        currentBackend: OpenCodeBackend,
+        prompt: QueuedPrompt,
+        userMessage: ChatMessage,
+        state: ChatUiState,
+    ) {
+        val target = currentBackend as? RuntimeTarget
+        val messageIdsBeforeSend = state.messages.map { it.id }.toSet()
+        val pendingPreviewsByFilename = previewsByFilename(state.attachments, state.imagePreviews)
+        val interrupting = state.isRunning
 
         _uiState.update {
             it.copy(
-                messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
+                messages = if (prompt.drawn) it.messages else it.messages + userMessage,
                 attachments = emptyList(),
                 imagePreviews = emptyList(),
                 isRunning = true,
@@ -2555,7 +2562,7 @@ class ChatViewModel(
                 error = null,
             )
         }
-        val bubbleId = if (alreadyDrawn) queuedMessageId else userMessage.id
+        val bubbleId = if (prompt.drawn) prompt.messageId else userMessage.id
         trackOutgoingPrompt(_uiState.value.sessionId, bubbleId, target, interrupting)
         // A turn that replaces or queues behind a running one leaves isRunning true, so the stall
         // clock has to be restarted here rather than only on the idle-to-running transition.
@@ -2564,19 +2571,35 @@ class ChatViewModel(
         // Which chat asked, captured here because the coroutine below does not begin until the
         // dispatcher runs it - long enough for another chat to have been started. See
         // applyDraftSystemPrompt.
-        val draftGeneration = _uiState.value.chatGeneration
+        launchPrompt(currentBackend, prompt, bubbleId, state, messageIdsBeforeSend, pendingPreviewsByFilename)
+    }
+
+    private fun launchPrompt(
+        currentBackend: OpenCodeBackend,
+        prompt: QueuedPrompt,
+        bubbleId: String?,
+        state: ChatUiState,
+        messageIdsBeforeSend: Set<String>,
+        pendingPreviewsByFilename: Map<String, Bitmap>,
+    ) {
+        val draftGeneration = prompt.draftGeneration
+        val interrupting = state.isRunning
+        val target = currentBackend as? RuntimeTarget
+        val pendingAttachments = state.attachments
+        val pendingPreviews = state.imagePreviews
+        val workspacePath = state.selectedWorkspacePath
         viewModelScope.launch {
             // Captured once the target session is known so onFailure below can tell whether the
             // failure still concerns the chat currently on screen.
             var capturedSessionId: String? = null
             runCatching {
-                val existingSessionId = _uiState.value.sessionId
+                val existingSessionId = prompt.sessionId
                 val session =
                     if (existingSessionId == null) {
                         currentBackend.createSession(
                             // Let OpenCode generate the concise chat summary from the first prompt.
                             title = null,
-                            directory = _uiState.value.selectedWorkspacePath,
+                            directory = workspacePath,
                         )
                     } else {
                         null
@@ -2607,12 +2630,12 @@ class ChatViewModel(
                 currentBackend.sendMessage(
                     targetSessionId,
                     PromptRequest(
-                        text = outgoingText,
+                        text = prompt.text,
                         providerId = requestProviderId,
                         modelId = requestModelId,
                         agent = _uiState.value.selectedAgentId,
                         variant = _uiState.value.selectedVariant,
-                        attachments = requestAttachments(modelAttachments, requestProviderId, requestModelId),
+                        attachments = requestAttachments(prompt.attachments, requestProviderId, requestModelId),
                         serviceTier = serviceTierForPrompt(),
                     ),
                 )
@@ -3561,114 +3584,133 @@ class ChatViewModel(
     }
 
     private fun handleEvent(event: OpenCodeEvent) {
+        recordEventProgress(event)
+        when (event) {
+            OpenCodeEvent.ServerConnected -> handleServerConnected()
+            is OpenCodeEvent.MessageUpdated -> handleMessageUpdated(event)
+            is OpenCodeEvent.MessagePartUpdated -> handleMessagePartUpdated(event)
+            is OpenCodeEvent.MessagePartDelta -> handleMessagePartDelta(event)
+            is OpenCodeEvent.PermissionAsked -> handlePermissionAsked(event)
+            is OpenCodeEvent.QuestionAsked -> handleQuestionAsked(event)
+            is OpenCodeEvent.QuestionReplied -> handleQuestionReplied(event)
+            is OpenCodeEvent.PermissionReplied -> handlePermissionReplied(event)
+            is OpenCodeEvent.SessionStatusChanged -> handleSessionStatus(event)
+            is OpenCodeEvent.SessionIdle -> handleIdleEvent(event)
+            is OpenCodeEvent.SessionError -> handleSessionError(event)
+            is OpenCodeEvent.SessionUpdated -> handleSessionUpdated(event)
+            is OpenCodeEvent.SessionCreated, is OpenCodeEvent.Unknown -> Unit
+        }
+    }
+
+    private fun recordEventProgress(event: OpenCodeEvent) {
         val activeSession = _uiState.value.sessionId
         if (activeSession != null && event.sessionIdOrNull() == activeSession && event.provesRunProgress()) {
             recordProgress()
         }
-        when (event) {
-            OpenCodeEvent.ServerConnected -> {
-                _uiState.update { state ->
-                    // Reconnecting resolves connection errors, not session-scoped failures such as
-                    // a local server restart interrupting an in-flight turn.
-                    val keepError = state.error != null && state.error == stickySessionError
-                    state.copy(isConnected = true, error = if (keepError) state.error else null)
-                }
-                val session = _uiState.value.sessionId
-                val currentBackend = backend
-                if (session != null && currentBackend != null && inlineSubagentCallId == null) {
-                    viewModelScope.launch {
-                        runCatching { currentBackend.listMessages(session) }
-                            .onSuccess { messages -> applyReconnectMessages(session, messages) }
-                    }
-                    refreshPendingQuestions(session)
-                }
-                drainOfflineQueue()
+    }
+
+    private fun handleServerConnected() {
+        _uiState.update { state ->
+            // Reconnecting resolves connection errors, not session-scoped failures such as
+            // a local server restart interrupting an in-flight turn.
+            val keepError = state.error != null && state.error == stickySessionError
+            state.copy(isConnected = true, error = if (keepError) state.error else null)
+        }
+        val session = _uiState.value.sessionId
+        val currentBackend = backend
+        if (session != null && currentBackend != null && inlineSubagentCallId == null) {
+            viewModelScope.launch {
+                runCatching { currentBackend.listMessages(session) }
+                    .onSuccess { messages -> applyReconnectMessages(session, messages) }
             }
-            is OpenCodeEvent.MessageUpdated -> {
-                if (event.info.sessionId != activeSession) return
-                messageRoles[event.info.id] = event.info.role
-            }
-            is OpenCodeEvent.MessagePartUpdated -> handleMessagePartUpdated(event)
-            is OpenCodeEvent.MessagePartDelta -> handleMessagePartDelta(event)
-            is OpenCodeEvent.PermissionAsked -> {
-                if (_uiState.value.autoAcceptPermissions) {
-                    val request = event.request
-                    val autoBackend = backend ?: return
-                    viewModelScope.launch {
-                        runCatching {
-                            autoBackend.respondToPermission(
-                                request.sessionId,
-                                request.id,
-                                PermissionResponse.ONCE,
-                                false,
-                            )
-                        }.onSuccess { accepted ->
-                            if (accepted) onPermissionResolved(request.id)
-                        }
-                    }
-                    return
-                }
-                if (event.request.sessionId != activeSession) return
-                _uiState.update { state ->
-                    state.copy(
-                        permissions = state.permissions.filterNot { it.id == event.request.id } + event.request,
-                        isThinking = false,
+            refreshPendingQuestions(session)
+        }
+        drainOfflineQueue()
+    }
+
+    private fun handleMessageUpdated(event: OpenCodeEvent.MessageUpdated) {
+        if (event.info.sessionId != _uiState.value.sessionId) return
+        messageRoles[event.info.id] = event.info.role
+    }
+
+    private fun handlePermissionAsked(event: OpenCodeEvent.PermissionAsked) {
+        if (_uiState.value.autoAcceptPermissions) {
+            val request = event.request
+            val autoBackend = backend ?: return
+            viewModelScope.launch {
+                runCatching {
+                    autoBackend.respondToPermission(
+                        request.sessionId,
+                        request.id,
+                        PermissionResponse.ONCE,
+                        false,
                     )
+                }.onSuccess { accepted ->
+                    if (accepted) onPermissionResolved(request.id)
                 }
             }
-            is OpenCodeEvent.QuestionAsked -> {
-                if (event.request.sessionId != activeSession) return
-                if (event.request.id in dismissedQuestionIds) return
-                _uiState.update { state ->
-                    state.copy(
-                        pendingQuestions =
-                            state.pendingQuestions
-                                .filterNot { it.request.id == event.request.id } + PendingQuestionUi.from(event.request),
-                        isThinking = false,
-                    )
-                }
-            }
-            is OpenCodeEvent.QuestionReplied -> {
-                // Answered or cancelled elsewhere — another device, the TUI, or a turn stop. Drop the stale card.
-                if (event.sessionId != activeSession) return
-                onQuestionResolved(event.requestId)
-                _uiState.update { state ->
-                    state.copy(
-                        pendingQuestions = state.pendingQuestions.filterNot { it.request.id == event.requestId },
-                    )
-                }
-            }
-            is OpenCodeEvent.PermissionReplied -> {
-                // Answered elsewhere — another device, or the TUI. Drop the stale card.
-                if (event.sessionId != activeSession) return
-                _uiState.update { state ->
-                    state.copy(permissions = state.permissions.filterNot { it.id == event.requestId })
-                }
-            }
-            is OpenCodeEvent.SessionStatusChanged -> handleSessionStatus(event)
-            is OpenCodeEvent.SessionIdle -> {
-                if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
-                if (event.sessionId != activeSession) return
-                val activeInlineCallId = inlineSubagentCallId
-                if (activeInlineCallId != null) {
-                    parentIdledWhileInline = true
-                    _uiState.update { it.copy(isRunning = false, isThinking = false) }
-                    return
-                }
-                handleSessionIdle(event.sessionId)
-            }
-            is OpenCodeEvent.SessionError -> handleSessionError(event)
-            is OpenCodeEvent.SessionCreated -> Unit
-            is OpenCodeEvent.SessionUpdated -> {
-                if (event.session.id == activeSession &&
-                    event.session.title.isNotBlank() &&
-                    event.session.title != _uiState.value.sessionTitle
-                ) {
-                    _uiState.update { it.copy(sessionTitle = event.session.title) }
-                    onSessionCreated()
-                }
-            }
-            is OpenCodeEvent.Unknown -> Unit
+            return
+        }
+        if (event.request.sessionId != _uiState.value.sessionId) return
+        _uiState.update { state ->
+            state.copy(
+                permissions = state.permissions.filterNot { it.id == event.request.id } + event.request,
+                isThinking = false,
+            )
+        }
+    }
+
+    private fun handleQuestionAsked(event: OpenCodeEvent.QuestionAsked) {
+        if (event.request.sessionId != _uiState.value.sessionId) return
+        if (event.request.id in dismissedQuestionIds) return
+        _uiState.update { state ->
+            state.copy(
+                pendingQuestions =
+                    state.pendingQuestions
+                        .filterNot { it.request.id == event.request.id } + PendingQuestionUi.from(event.request),
+                isThinking = false,
+            )
+        }
+    }
+
+    private fun handleQuestionReplied(event: OpenCodeEvent.QuestionReplied) {
+        // Answered or cancelled elsewhere — another device, the TUI, or a turn stop. Drop the stale card.
+        if (event.sessionId != _uiState.value.sessionId) return
+        onQuestionResolved(event.requestId)
+        _uiState.update { state ->
+            state.copy(
+                pendingQuestions = state.pendingQuestions.filterNot { it.request.id == event.requestId },
+            )
+        }
+    }
+
+    private fun handlePermissionReplied(event: OpenCodeEvent.PermissionReplied) {
+        // Answered elsewhere — another device, or the TUI. Drop the stale card.
+        if (event.sessionId != _uiState.value.sessionId) return
+        _uiState.update { state ->
+            state.copy(permissions = state.permissions.filterNot { it.id == event.requestId })
+        }
+    }
+
+    private fun handleIdleEvent(event: OpenCodeEvent.SessionIdle) {
+        if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        if (event.sessionId != _uiState.value.sessionId) return
+        val activeInlineCallId = inlineSubagentCallId
+        if (activeInlineCallId != null) {
+            parentIdledWhileInline = true
+            _uiState.update { it.copy(isRunning = false, isThinking = false) }
+            return
+        }
+        handleSessionIdle(event.sessionId)
+    }
+
+    private fun handleSessionUpdated(event: OpenCodeEvent.SessionUpdated) {
+        if (event.session.id == _uiState.value.sessionId &&
+            event.session.title.isNotBlank() &&
+            event.session.title != _uiState.value.sessionTitle
+        ) {
+            _uiState.update { it.copy(sessionTitle = event.session.title) }
+            onSessionCreated()
         }
     }
 
