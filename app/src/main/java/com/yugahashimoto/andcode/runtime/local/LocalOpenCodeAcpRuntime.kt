@@ -24,6 +24,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeModelLimit
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
@@ -615,7 +616,7 @@ class LocalOpenCodeAcpRuntime(
     suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) {
             if (activeTurns.containsKey(sessionId)) {
-                return@withContext messageStore.list(sessionId)
+                return@withContext messagesWithLiveAssistant(sessionId)
             }
             val existing = messageStore.list(sessionId)
             if (existing.isNotEmpty() && sessionId in attachedSessions) {
@@ -625,7 +626,7 @@ class LocalOpenCodeAcpRuntime(
             // replayCollectors[sessionId] and split the streamed chunks between the two callers.
             historyLoadLocks.computeIfAbsent(sessionId) { Mutex() }.withLock {
                 if (activeTurns.containsKey(sessionId)) {
-                    return@withContext messageStore.list(sessionId)
+                    return@withContext messagesWithLiveAssistant(sessionId)
                 }
                 val cached = messageStore.list(sessionId)
                 if (cached.isNotEmpty() && sessionId in attachedSessions) {
@@ -642,6 +643,21 @@ class LocalOpenCodeAcpRuntime(
                 merged
             }
         }
+
+    /**
+     * Returns persisted messages plus the in-flight assistant snapshot (when it already has parts)
+     * so mid-turn transcript reads (stall diagnosis, chat reconnects, re-opening an active chat)
+     * see streaming text and running tool calls instead of stopping at the user prompt.
+     */
+    private fun messagesWithLiveAssistant(sessionId: String): List<OpenCodeMessage> {
+        val live =
+            liveAssistantMessages[sessionId]
+                ?.toOpenCodeMessage(completedAt = null)
+                ?.takeIf { it.parts.isNotEmpty() }
+        val stored = messageStore.list(sessionId)
+        if (live == null || stored.any { it.info.id == live.info.id }) return stored
+        return stored + live
+    }
 
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
 
@@ -727,8 +743,23 @@ class LocalOpenCodeAcpRuntime(
             val beginEvents = translator.beginTurn(sessionId)
             val assistantMsgId =
                 beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
+            val modelRef =
+                request.modelId
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { modelId ->
+                        OpenCodeModelReference(
+                            providerId = request.providerId?.takeIf(String::isNotBlank).orEmpty(),
+                            modelId = modelId,
+                        )
+                    }
             val liveMessage =
-                LiveAssistantMessage(messageId = assistantMsgId, sessionId = sessionId, createdAt = nowMillis())
+                LiveAssistantMessage(
+                    messageId = assistantMsgId,
+                    sessionId = sessionId,
+                    createdAt = nowMillis(),
+                    agent = request.agent?.takeIf(String::isNotBlank),
+                    model = modelRef,
+                )
             liveAssistantMessages[sessionId] = liveMessage
             beginEvents.forEach { events.tryEmit(it) }
             events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_BUSY))
@@ -1582,6 +1613,8 @@ class LocalOpenCodeAcpRuntime(
         val messageId: String,
         val sessionId: String,
         val createdAt: Long,
+        val agent: String? = null,
+        val model: OpenCodeModelReference? = null,
     ) {
         private val partsById = linkedMapOf<String, OpenCodePart>()
 
@@ -1593,7 +1626,7 @@ class LocalOpenCodeAcpRuntime(
 
         @Synchronized
         fun toOpenCodeMessage(
-            completedAt: Long,
+            completedAt: Long?,
             tokens: OpenCodeSessionTokens? = null,
             error: OpenCodeMessageError? = null,
         ): OpenCodeMessage =
@@ -1604,6 +1637,8 @@ class LocalOpenCodeAcpRuntime(
                         sessionId = sessionId,
                         role = ROLE_ASSISTANT,
                         time = OpenCodeTime(created = createdAt, completed = completedAt),
+                        agent = agent,
+                        model = model,
                         tokens = tokens,
                         error = error,
                     ),
