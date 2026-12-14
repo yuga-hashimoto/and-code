@@ -67,6 +67,35 @@ class MessageActionsInstrumentedTest {
     }
 
     @Test
+    fun tappingInsideEmptyComposerDismissesPasteMenuAndKeepsFocus() {
+        showMessage("Question", isUser = true)
+        val input = composeRule.onNodeWithTag("chat-message-input")
+        input.performTouchInput { click() }
+        repeat(2) {
+            input.performTouchInput { longClick(center.copy(x = 5f)) }
+            composeRule.waitUntil(5_000) { toolbar.status == TextToolbarStatus.Shown }
+            input.performTouchInput { click(center.copy(x = center.x * 1.5f)) }
+            composeRule.runOnIdle { assertTrue(toolbar.status == TextToolbarStatus.Hidden) }
+            input.assertIsFocused()
+        }
+        input.performTextInput("draft")
+        input.assertTextContains("draft")
+    }
+
+    @Test
+    fun dismissingMenuInsideComposerUsesTappedCursorPosition() {
+        showMessage("Question", isUser = true)
+        val input = composeRule.onNodeWithTag("chat-message-input")
+        input.performTextInput("draft")
+        input.performTouchInput { longClick(center.copy(x = center.x * 1.5f)) }
+        composeRule.waitUntil(5_000) { toolbar.status == TextToolbarStatus.Shown }
+        input.performTouchInput { click(center.copy(x = 1f)) }
+        composeRule.runOnIdle { assertTrue(toolbar.status == TextToolbarStatus.Hidden) }
+        input.assertIsFocused().performTextInput("!")
+        input.assertTextContains("!draft")
+    }
+
+    @Test
     fun tappingChatDismissesComposerToolbarWithoutLosingDraftOrFocus() {
         showMessage("Question", isUser = true)
         val input = composeRule.onNodeWithTag("chat-message-input")

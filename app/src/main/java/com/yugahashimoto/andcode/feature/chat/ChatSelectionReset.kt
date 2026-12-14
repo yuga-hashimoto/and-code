@@ -10,8 +10,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -57,16 +60,52 @@ internal fun Modifier.clearChatSelectionOnTap(reset: ChatSelectionReset): Modifi
 internal const val COMPOSER_INPUT_TAG = "chat-message-input"
 
 /**
+ * A tap in BasicTextField moves the cursor but can leave the paste menu open when
+ * the selection was already collapsed. Observe even consumed taps, after the field
+ * has handled cursor placement. Never intercept a drag or the press opening a menu.
+ */
+internal fun Modifier.dismissComposerMenuOnTap(
+    view: View,
+    toolbar: TextToolbar,
+): Modifier =
+    pointerInput(view, toolbar) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (toolbar.status != TextToolbarStatus.Shown) return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull() ?: return@awaitEachGesture
+                if (change.id != down.id ||
+                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                    change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                ) {
+                    return@awaitEachGesture
+                }
+                if (!change.pressed) {
+                    view.dismissComposerSelection(collapseRange = !change.isConsumed)
+                    break
+                }
+            }
+        }
+    }
+
+/**
  * Use the field's own clear-selection action without detaching its input connection.
  * Compose 1.7 exposes its semantics owner through RootForTest, also implemented by
  * AndroidComposeView in production. No accessibility service is needed.
  */
-internal fun View.dismissComposerSelection() {
+internal fun View.dismissComposerSelection(collapseRange: Boolean = false) {
     val root = (this as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode ?: return
     val field = root.findFocusedComposer() ?: return
+    val setSelection = field.config.getOrNull(SemanticsActions.SetSelection)?.action ?: return
+    // Padding taps have no native cursor placement. Collapse any remaining highlight.
+    val range = field.config.getOrNull(SemanticsProperties.TextSelectionRange)
+    if (collapseRange && range != null && !range.collapsed) {
+        setSelection(range.max, range.max, true)
+        return
+    }
     // Android's unset selection (-1, -1) exits selection mode even when the cursor
     // is already collapsed. CoreTextField returns false for this no-text-change case.
-    field.config.getOrNull(SemanticsActions.SetSelection)?.action?.invoke(-1, -1, true)
+    setSelection(-1, -1, true)
 }
 
 private fun SemanticsNode.findFocusedComposer(): SemanticsNode? {
