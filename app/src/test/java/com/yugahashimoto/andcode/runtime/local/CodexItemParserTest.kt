@@ -35,6 +35,43 @@ class CodexItemParserTest {
     ) = CodexItemParser().handleNotification(sessionId, method, json.parseToJsonElement(params).jsonObject)
 
     @Test
+    fun `structured async questions stay inline without opening a pending request`() {
+        val parser = CodexItemParser()
+        val body =
+            json.parseToJsonElement(
+                """{"turnId":"t","item":{"type":"agentMessage","id":"a","delivery":"async","text":"Format?","questions":[
+                    {"title":"Format?","options":["Table","List"]},{"title":"Note?","options":null}]}}""",
+            ).jsonObject
+        for (method in listOf(ITEM_STARTED, ITEM_COMPLETED, ITEM_COMPLETED)) {
+            val result = parser.handleNotification("s", method, body)
+            assertFalse(result.events.any { it is OpenCodeEvent.QuestionAsked })
+            val part = result.messages.single().parts.single()
+            assertEquals("Format?", part.text)
+            assertEquals(listOf("Table", "List"), part.asyncQuestions.first().options.map { it.label })
+            assertTrue(part.asyncQuestions.last().options.isEmpty())
+            assertEquals(2, part.asyncQuestions.size)
+        }
+        val history = codexHistoryMessages("s", listOf(body)).single().parts.single()
+        assertTrue(history.asyncQuestions.isEmpty())
+        assertEquals("Format?", history.text)
+    }
+
+    @Test
+    fun `ordinary lists and malformed async messages retain their original text`() {
+        for (extra in listOf(
+            """"questions":[{"title":"Example"}]""",
+            """"delivery":"async","questions":[{"title":"Example"},{"title":""}]""",
+            """"delivery":"async","questions":[{"title":"Example","options":[1]}]""",
+            """"delivery":"async","questions":null""",
+        )) {
+            val body = """{"turnId":"t","item":{"id":"a","type":"agentMessage","text":"- Example",$extra}}"""
+            val part = parse("s", ITEM_COMPLETED, body).messages.single().parts.single()
+            assertTrue(part.asyncQuestions.isEmpty())
+            assertEquals("- Example", part.text)
+        }
+    }
+
+    @Test
     fun `a steer splits the live reply and history while late updates keep their original position`() {
         val parser = CodexItemParser()
 

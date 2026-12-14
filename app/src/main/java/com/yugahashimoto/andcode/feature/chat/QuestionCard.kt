@@ -159,7 +159,7 @@ private fun QuestionHeader(
 }
 
 @Composable
-private fun QuestionField(
+internal fun QuestionField(
     question: PendingQuestionUi,
     index: Int,
     onAnswerSelected: (String, Int, String) -> Unit,

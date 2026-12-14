@@ -689,6 +689,16 @@ fun ChatHomeScreen(
                                 // for (see issue #269).
                                 val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
                                 items(timelineEntries, key = { it.id }) { entry ->
+                                    val sessionId = state.sessionId
+                                    if (entry is TimelineEntry.Body && entry.part.asyncQuestions.isNotEmpty() &&
+                                        sessionId != null && !state.isReadOnly
+                                    ) {
+                                        AsyncQuestionCard(sessionId, entry.part) { reply ->
+                                            val text = withStarter(inputValue.text, reply)
+                                            inputValue = TextFieldValue(text, TextRange(text.length))
+                                        }
+                                        return@items
+                                    }
                                     val copyable =
                                         when (entry) {
                                             is TimelineEntry.UserMessage ->

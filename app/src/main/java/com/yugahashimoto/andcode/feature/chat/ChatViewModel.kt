@@ -82,7 +82,11 @@ data class TodoItem(
 sealed interface ChatPart {
     val id: String
 
-    data class Text(override val id: String, val text: String) : ChatPart
+    data class Text(
+        override val id: String,
+        val text: String,
+        val asyncQuestions: List<QuestionPrompt> = emptyList(),
+    ) : ChatPart
 
     data class Reasoning(override val id: String, val text: String) : ChatPart
 
@@ -420,7 +424,7 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
     val partId = id ?: return null
     val stateMap = state.orEmpty()
     return when (type) {
-        "text" -> ChatPart.Text(partId, text.orEmpty())
+        "text" -> ChatPart.Text(partId, text.orEmpty(), asyncQuestions)
         "reasoning" -> ChatPart.Reasoning(partId, extractReasoningText(text, stateMap))
         "file", "image" -> {
             val partUrl = url.orEmpty()

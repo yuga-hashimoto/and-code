@@ -331,6 +331,28 @@ class CodexItemParser(
      * meaningfully (`webSearch`, `subAgentActivity`, ...) fall through to a plain
      * "tool" part carrying the raw item JSON, rather than disappearing silently.
      */
+    // Only explicit structured messages qualify. Keep the entire fallback text on malformed input.
+    private fun asyncQuestions(item: JsonObject): List<QuestionPrompt> {
+        if (item.string("delivery") != "async") return emptyList()
+        val questions = item["questions"] as? JsonArray ?: return emptyList()
+        return questions.map { element ->
+            val question = element as? JsonObject ?: return emptyList()
+            val title = question["title"] as? JsonPrimitive ?: return emptyList()
+            if (!title.isString || title.content.isBlank()) return emptyList()
+            val options =
+                when (val values = question["options"]) {
+                    null, kotlinx.serialization.json.JsonNull -> emptyList()
+                    is JsonArray ->
+                        values.map { value ->
+                            if (value !is JsonPrimitive || !value.isString || value.content.isBlank()) return emptyList()
+                            QuestionOption(value.content)
+                        }
+                    else -> return emptyList()
+                }
+            QuestionPrompt(question = title.content, options = options)
+        }
+    }
+
     private fun itemToPart(
         sessionId: String,
         messageId: String,
@@ -345,6 +367,7 @@ class CodexItemParser(
                     messageId = messageId,
                     type = "text",
                     text = item.string("text").orEmpty(),
+                    asyncQuestions = asyncQuestions(item),
                 )
             "reasoning" ->
                 OpenCodePart(
