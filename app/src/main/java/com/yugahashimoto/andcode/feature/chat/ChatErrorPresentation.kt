@@ -126,6 +126,12 @@ private val AUTO_RESUME_SIGNALS =
         "service unavailable",
         "bad gateway",
         "gateway timeout",
+        // Gemini answers a tool declaration the connection drop left stale with "Function id '…'
+        // version 'null': Specified function in account '…' is not found". The task is intact and
+        // the next turn regenerates the call (#713), so the same resume that covers a dropped
+        // stream covers it - still capped by the bounded streak, so a provider that keeps saying
+        // it is reported instead of retried forever.
+        "specified function in account",
     )
 
 private val AUTO_RESUME_STATUS_CODES = setOf(502, 503, 504)

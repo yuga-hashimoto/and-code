@@ -220,7 +220,7 @@ class ChatErrorPresentationTest {
     }
 
     @Test
-    fun `auto resume accepts connection and overload messages`() {
+    fun `auto resume accepts transient provider messages`() {
         val safeMessages =
             listOf(
                 "connection reset",
@@ -234,6 +234,8 @@ class ChatErrorPresentationTest {
                 "Service Unavailable",
                 "bad gateway",
                 "Gateway Timeout",
+                // Gemini's wording when the connection drop left a tool declaration stale (#713).
+                "Function id 'call_1' version 'null': Specified function in account 'proj-1' is not found.",
             )
 
         safeMessages.forEach { message ->
@@ -252,6 +254,9 @@ class ChatErrorPresentationTest {
                 "HTTP 429 overloaded",
                 "content safety policy violation",
                 "HTTP 503 content safety",
+                // The new transient wording must not outrank the walls that never retry (#713).
+                "HTTP 429 Too Many Requests: Specified function in account 'proj-1' is not found",
+                "content safety screening failed: Specified function in account 'proj-1' is not found",
                 "HTTP 500 Internal Server Error",
                 "HTTP 401",
                 "HTTP 403",

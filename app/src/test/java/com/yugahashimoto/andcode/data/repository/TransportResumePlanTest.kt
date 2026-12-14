@@ -80,10 +80,25 @@ class TransportResumePlanTest {
     }
 
     @Test
+    fun `plans a resume for a stale function id the provider no longer knows`() {
+        // Gemini's answer when a dropped turn left a tool declaration stale. The task is intact,
+        // so the turn is resumable exactly like a dropped stream (#713).
+        val stale =
+            "Function id 'call_1' version 'null': Specified function in account 'proj-1' is not found."
+
+        val plan = transportResumePlan(listOf(assistant(error = transportError(message = stale))))
+
+        assertEquals("m1", plan?.errorMessageId)
+        assertEquals(PROVIDER_ID, plan?.providerId)
+        assertEquals(MODEL_ID, plan?.modelId)
+    }
+
+    @Test
     fun `rate limits content safety and other server failures keep their existing reporting`() {
         listOf(
             "HTTP 429 Too Many Requests",
             "content safety policy violation",
+            "HTTP 429 Too Many Requests: Specified function in account 'proj-1' is not found",
             "HTTP 500 Internal Server Error",
             "HTTP 401: Invalid API key",
         ).forEach { message ->
