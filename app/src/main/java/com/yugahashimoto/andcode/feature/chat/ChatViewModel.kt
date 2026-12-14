@@ -2619,68 +2619,7 @@ class ChatViewModel(
                 flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
-                var sessionCompleted = false
-
-                // Every update below is guarded on the chat still being on screen: if the user
-                // switches to another session, this poll must not keep overwriting its transcript
-                // or clearing its running state with data that belongs to the old one.
-                fun isStillActive() = _uiState.value.sessionId == targetSessionId
-                val pollFinished =
-                    withTimeoutOrNull(RESPONSE_POLL_TIMEOUT_MS) {
-                        while (isStillActive() && _uiState.value.isRunning) {
-                            delay(RESPONSE_POLL_INTERVAL_MS)
-                            // The turn can end while this slept; the idle handler owns the
-                            // transcript then. Another fetch here would merge against a stream
-                            // cache it has already cleared and drop what only this client has.
-                            if (!isStillActive() || !_uiState.value.isRunning) return@withTimeoutOrNull
-                            // Snapshotted before the fetch: the idle can clear the stream cache
-                            // while it is in flight, and merging against an empty live view would
-                            // drop what only this client has.
-                            val retainIds = streamedParts.keys.toSet()
-                            runCatching { currentBackend.listMessages(targetSessionId) }
-                                .onSuccess { serverMessages ->
-                                    if (!isStillActive()) return@onSuccess
-                                    val uiMessages =
-                                        mergeReloadedMessages(
-                                            serverMessages.mapNotNull(::toUiMessage),
-                                            _uiState.value.messages,
-                                            pendingPreviewsByFilename,
-                                            retainIds,
-                                            retainUserTexts = pendingQueuedTexts(targetSessionId),
-                                            retainUserIds = pendingUndeliveredIds(targetSessionId),
-                                            retainMissingAssistant = true,
-                                        )
-                                    if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
-                                        _uiState.update { it.copy(messages = uiMessages) }
-                                    }
-                                    // Completion is read off the transcript. A session object
-                                    // carries no completion time — only assistant messages do — so
-                                    // polling the session never ended the run and the composer sat
-                                    // on the stop button until the 2 minute timeout expired.
-                                    if (turnFinished(serverMessages, messageIdsBeforeSend)) {
-                                        sessionCompleted = true
-                                        _uiState.update { it.copy(isRunning = false, isThinking = false) }
-                                    }
-                                }
-                        }
-                    }
-                closeInterruptWindow(targetSessionId)
-                // Some runtimes deliver the final message but drop session.idle. Do not
-                // leave the UI in the running state when the bounded fallback poll ends — but
-                // only when the transcript holds nothing still in flight. An assistant message
-                // that merely exists is not enough: a turn running a tool call has its preamble
-                // persisted, and settling on that ended a live run on screen two minutes in,
-                // leaving the tool card on "running" while the agent worked on.
-                if (isStillActive() && (sessionCompleted || pollFinished == null)) {
-                    settleTurnAfterPoll(
-                        currentBackend = currentBackend,
-                        targetSessionId = targetSessionId,
-                        messageIdsBeforeSend = messageIdsBeforeSend,
-                        previewsByFilename = pendingPreviewsByFilename,
-                        sessionCompleted = sessionCompleted,
-                        stillOpen = ::isStillActive,
-                    )
-                }
+                pollSentMessage(currentBackend, targetSessionId, messageIdsBeforeSend, pendingPreviewsByFilename)
             }.onFailure { error ->
                 onSendFailed(
                     error = error,
@@ -2691,6 +2630,76 @@ class ChatViewModel(
                     pendingPreviews = pendingPreviews,
                 )
             }
+        }
+    }
+
+    private suspend fun pollSentMessage(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+        messageIdsBeforeSend: Set<String>,
+        pendingPreviewsByFilename: Map<String, Bitmap>,
+    ) {
+        var sessionCompleted = false
+
+        // Every update below is guarded on the chat still being on screen: if the user
+        // switches to another session, this poll must not keep overwriting its transcript
+        // or clearing its running state with data that belongs to the old one.
+        fun isStillActive() = _uiState.value.sessionId == targetSessionId
+        val pollFinished =
+            withTimeoutOrNull(RESPONSE_POLL_TIMEOUT_MS) {
+                while (isStillActive() && _uiState.value.isRunning) {
+                    delay(RESPONSE_POLL_INTERVAL_MS)
+                    // The turn can end while this slept; the idle handler owns the
+                    // transcript then. Another fetch here would merge against a stream
+                    // cache it has already cleared and drop what only this client has.
+                    if (!isStillActive() || !_uiState.value.isRunning) return@withTimeoutOrNull
+                    // Snapshotted before the fetch: the idle can clear the stream cache
+                    // while it is in flight, and merging against an empty live view would
+                    // drop what only this client has.
+                    val retainIds = streamedParts.keys.toSet()
+                    runCatching { currentBackend.listMessages(targetSessionId) }
+                        .onSuccess { serverMessages ->
+                            if (!isStillActive()) return@onSuccess
+                            val uiMessages =
+                                mergeReloadedMessages(
+                                    serverMessages.mapNotNull(::toUiMessage),
+                                    _uiState.value.messages,
+                                    pendingPreviewsByFilename,
+                                    retainIds,
+                                    retainUserTexts = pendingQueuedTexts(targetSessionId),
+                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
+                                    retainMissingAssistant = true,
+                                )
+                            if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
+                                _uiState.update { it.copy(messages = uiMessages) }
+                            }
+                            // Completion is read off the transcript. A session object
+                            // carries no completion time — only assistant messages do — so
+                            // polling the session never ended the run and the composer sat
+                            // on the stop button until the 2 minute timeout expired.
+                            if (turnFinished(serverMessages, messageIdsBeforeSend)) {
+                                sessionCompleted = true
+                                _uiState.update { it.copy(isRunning = false, isThinking = false) }
+                            }
+                        }
+                }
+            }
+        closeInterruptWindow(targetSessionId)
+        // Some runtimes deliver the final message but drop session.idle. Do not
+        // leave the UI in the running state when the bounded fallback poll ends — but
+        // only when the transcript holds nothing still in flight. An assistant message
+        // that merely exists is not enough: a turn running a tool call has its preamble
+        // persisted, and settling on that ended a live run on screen two minutes in,
+        // leaving the tool card on "running" while the agent worked on.
+        if (isStillActive() && (sessionCompleted || pollFinished == null)) {
+            settleTurnAfterPoll(
+                currentBackend = currentBackend,
+                targetSessionId = targetSessionId,
+                messageIdsBeforeSend = messageIdsBeforeSend,
+                previewsByFilename = pendingPreviewsByFilename,
+                sessionCompleted = sessionCompleted,
+                stillOpen = ::isStillActive,
+            )
         }
     }
 
@@ -3579,91 +3588,8 @@ class ChatViewModel(
                 if (event.info.sessionId != activeSession) return
                 messageRoles[event.info.id] = event.info.role
             }
-            is OpenCodeEvent.MessagePartUpdated -> {
-                val part = event.part
-                if (part.sessionId != activeSession) return
-                val messageId = part.messageId ?: part.id ?: return
-                // The server echoes the user's own prompt back as parts too; rendering those
-                // would duplicate the bubble the composer already added.
-                if (messageRoles[messageId] == "user") return
-                val partId = part.id ?: messageId
-                val chatPart = part.toChatPart(messageId) ?: return
-                val activeInlineCallId = inlineSubagentCallId
-                if (activeInlineCallId != null) {
-                    if (partId == activeInlineCallId) {
-                        val run = (chatPart as? ChatPart.Tool)?.subagent as? SubagentMeta.ClaudeRun ?: return
-                        _uiState.update {
-                            it.copy(
-                                messages = run.toChatMessages(),
-                                isRunning = run.state == SubagentState.STARTED,
-                                isThinking = false,
-                            )
-                        }
-                    }
-                    return
-                }
-                if (event.settled) {
-                    updateSettledPart(messageId, partId, chatPart)
-                    return
-                }
-                if (messageId !in streamedParts && (chatPart as? ChatPart.Tool)?.subagent != null &&
-                    updateSettledPart(messageId, partId, chatPart)
-                ) {
-                    return
-                }
-                val messageParts = streamPartsFor(messageId)
-                // Deltas can arrive before the part event that introduces them (see issue #26924):
-                // they are accumulated under the same part id, and the late snapshot must not wipe
-                // them out with its own (often empty) initial text.
-                val mergedPart =
-                    when (val existing = messageParts[partId]) {
-                        is ChatPart.Text ->
-                            when {
-                                chatPart is ChatPart.Text && chatPart.text.isBlank() && existing.text.isNotBlank() -> existing
-                                // An early delta was stored as Text (deltas carry no part type) but
-                                // the snapshot reveals it was reasoning: keep the accumulated text.
-                                chatPart is ChatPart.Reasoning && chatPart.text.isBlank() && existing.text.isNotBlank() ->
-                                    chatPart.copy(text = existing.text)
-                                else -> chatPart
-                            }
-                        is ChatPart.Reasoning ->
-                            if ((chatPart is ChatPart.Reasoning && chatPart.text.isBlank()) ||
-                                (chatPart is ChatPart.Text && chatPart.text.isBlank())
-                            ) {
-                                if (existing.text.isNotBlank()) existing else chatPart
-                            } else {
-                                chatPart
-                            }
-                        else -> chatPart
-                    }
-                messageParts[partId] = mergedPart
-                updateStreamingMessage(messageId, messageParts.values.toList())
-            }
-            is OpenCodeEvent.MessagePartDelta -> {
-                if (inlineSubagentCallId != null) return
-                // OpenCode streams both text and reasoning deltas with field="text"; the Claude
-                // bridge uses field="reasoning" for thinking deltas. Anything else carries no
-                // displayable text.
-                if (event.sessionId != activeSession || (event.field != "text" && event.field != "reasoning")) return
-                connectionMonitor.recordStreamText(event.delta)
-                val messageParts = streamPartsFor(event.messageId)
-                val updatedPart =
-                    when (val existing = messageParts[event.partId]) {
-                        is ChatPart.Text -> existing.copy(text = event.textAfter(existing.text))
-                        is ChatPart.Reasoning -> existing.copy(text = existing.text + event.delta)
-                        // A delta can outrun the part event that introduces it; start the part here
-                        // rather than dropping the text on the floor.
-                        null ->
-                            if (event.field == "reasoning") {
-                                ChatPart.Reasoning(event.partId, event.delta)
-                            } else {
-                                ChatPart.Text(event.partId, event.textAfter(""))
-                            }
-                        else -> return
-                    }
-                messageParts[event.partId] = updatedPart
-                updateStreamingMessage(event.messageId, messageParts.values.toList())
-            }
+            is OpenCodeEvent.MessagePartUpdated -> handleMessagePartUpdated(event)
+            is OpenCodeEvent.MessagePartDelta -> handleMessagePartDelta(event)
             is OpenCodeEvent.PermissionAsked -> {
                 if (_uiState.value.autoAcceptPermissions) {
                     val request = event.request
@@ -3731,36 +3657,7 @@ class ChatViewModel(
                 }
                 handleSessionIdle(event.sessionId)
             }
-            is OpenCodeEvent.SessionError -> {
-                if (event.sessionId != null && event.sessionId != activeSession) return
-                // Stopping a run on purpose - the stop button, or a replacement prompt sent
-                // mid-turn - makes the runtime emit this same event carrying an abort error.
-                // That is a decision, not a failure: painting it red left the card up forever,
-                // outliving every later turn, and nothing the turn did next ever cleared it.
-                // The abort paths settle their own state; there is nothing to report here.
-                if (event.isAbort) return
-                event.sessionId?.let(::closeInterruptWindow)
-                val message = event.message ?: "OpenCode session failed"
-                // Errors the chat recovers from on its own must not outlive the reconnect.
-                val transient = isSafeToAutoResume(message)
-                stickySessionError = if (transient) null else message
-                _uiState.update {
-                    it.copy(
-                        isRunning = false,
-                        isThinking = false,
-                        error = message,
-                    )
-                }
-                // A provider-fetch failure that arrives as session.error (e.g. issue #306:
-                // "Cannot connect to API: Unable to connect...") left a static red card with
-                // no recovery: only reinstall cleared it. Route transient ones - dropped
-                // connections, but also provider overloads and gateway failures that the
-                // repository resumes - through the same reconnect loop as send failures so the
-                // chat clears its card instead of dying.
-                if (transient) {
-                    scheduleTransientRecovery()
-                }
-            }
+            is OpenCodeEvent.SessionError -> handleSessionError(event)
             is OpenCodeEvent.SessionCreated -> Unit
             is OpenCodeEvent.SessionUpdated -> {
                 if (event.session.id == activeSession &&
@@ -3772,6 +3669,127 @@ class ChatViewModel(
                 }
             }
             is OpenCodeEvent.Unknown -> Unit
+        }
+    }
+
+    private fun handleMessagePartUpdated(event: OpenCodeEvent.MessagePartUpdated) {
+        val activeSession = _uiState.value.sessionId
+        val part = event.part
+        if (part.sessionId != activeSession) return
+        val messageId = part.messageId ?: part.id ?: return
+        // The server echoes the user's own prompt back as parts too; rendering those
+        // would duplicate the bubble the composer already added.
+        if (messageRoles[messageId] == "user") return
+        val partId = part.id ?: messageId
+        val chatPart = part.toChatPart(messageId) ?: return
+        val activeInlineCallId = inlineSubagentCallId
+        if (activeInlineCallId != null) {
+            if (partId == activeInlineCallId) {
+                val run = (chatPart as? ChatPart.Tool)?.subagent as? SubagentMeta.ClaudeRun ?: return
+                _uiState.update {
+                    it.copy(
+                        messages = run.toChatMessages(),
+                        isRunning = run.state == SubagentState.STARTED,
+                        isThinking = false,
+                    )
+                }
+            }
+            return
+        }
+        if (event.settled) {
+            updateSettledPart(messageId, partId, chatPart)
+            return
+        }
+        if (messageId !in streamedParts && (chatPart as? ChatPart.Tool)?.subagent != null &&
+            updateSettledPart(messageId, partId, chatPart)
+        ) {
+            return
+        }
+        val messageParts = streamPartsFor(messageId)
+        // Deltas can arrive before the part event that introduces them (see issue #26924):
+        // they are accumulated under the same part id, and the late snapshot must not wipe
+        // them out with its own (often empty) initial text.
+        val mergedPart =
+            when (val existing = messageParts[partId]) {
+                is ChatPart.Text ->
+                    when {
+                        chatPart is ChatPart.Text && chatPart.text.isBlank() && existing.text.isNotBlank() -> existing
+                        // An early delta was stored as Text (deltas carry no part type) but
+                        // the snapshot reveals it was reasoning: keep the accumulated text.
+                        chatPart is ChatPart.Reasoning && chatPart.text.isBlank() && existing.text.isNotBlank() ->
+                            chatPart.copy(text = existing.text)
+                        else -> chatPart
+                    }
+                is ChatPart.Reasoning ->
+                    if ((chatPart is ChatPart.Reasoning && chatPart.text.isBlank()) ||
+                        (chatPart is ChatPart.Text && chatPart.text.isBlank())
+                    ) {
+                        if (existing.text.isNotBlank()) existing else chatPart
+                    } else {
+                        chatPart
+                    }
+                else -> chatPart
+            }
+        messageParts[partId] = mergedPart
+        updateStreamingMessage(messageId, messageParts.values.toList())
+    }
+
+    private fun handleMessagePartDelta(event: OpenCodeEvent.MessagePartDelta) {
+        val activeSession = _uiState.value.sessionId
+        if (inlineSubagentCallId != null) return
+        // OpenCode streams both text and reasoning deltas with field="text"; the Claude
+        // bridge uses field="reasoning" for thinking deltas. Anything else carries no
+        // displayable text.
+        if (event.sessionId != activeSession || (event.field != "text" && event.field != "reasoning")) return
+        connectionMonitor.recordStreamText(event.delta)
+        val messageParts = streamPartsFor(event.messageId)
+        val updatedPart =
+            when (val existing = messageParts[event.partId]) {
+                is ChatPart.Text -> existing.copy(text = event.textAfter(existing.text))
+                is ChatPart.Reasoning -> existing.copy(text = existing.text + event.delta)
+                // A delta can outrun the part event that introduces it; start the part here
+                // rather than dropping the text on the floor.
+                null ->
+                    if (event.field == "reasoning") {
+                        ChatPart.Reasoning(event.partId, event.delta)
+                    } else {
+                        ChatPart.Text(event.partId, event.textAfter(""))
+                    }
+                else -> return
+            }
+        messageParts[event.partId] = updatedPart
+        updateStreamingMessage(event.messageId, messageParts.values.toList())
+    }
+
+    private fun handleSessionError(event: OpenCodeEvent.SessionError) {
+        val activeSession = _uiState.value.sessionId
+        if (event.sessionId != null && event.sessionId != activeSession) return
+        // Stopping a run on purpose - the stop button, or a replacement prompt sent
+        // mid-turn - makes the runtime emit this same event carrying an abort error.
+        // That is a decision, not a failure: painting it red left the card up forever,
+        // outliving every later turn, and nothing the turn did next ever cleared it.
+        // The abort paths settle their own state; there is nothing to report here.
+        if (event.isAbort) return
+        event.sessionId?.let(::closeInterruptWindow)
+        val message = event.message ?: "OpenCode session failed"
+        // Errors the chat recovers from on its own must not outlive the reconnect.
+        val transient = isSafeToAutoResume(message)
+        stickySessionError = if (transient) null else message
+        _uiState.update {
+            it.copy(
+                isRunning = false,
+                isThinking = false,
+                error = message,
+            )
+        }
+        // A provider-fetch failure that arrives as session.error (e.g. issue #306:
+        // "Cannot connect to API: Unable to connect...") left a static red card with
+        // no recovery: only reinstall cleared it. Route transient ones - dropped
+        // connections, but also provider overloads and gateway failures that the
+        // repository resumes - through the same reconnect loop as send failures so the
+        // chat clears its card instead of dying.
+        if (transient) {
+            scheduleTransientRecovery()
         }
     }
 
