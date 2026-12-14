@@ -127,6 +127,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -357,7 +358,17 @@ fun ChatHomeScreen(
     }
     val input = inputValue.text
     val listState = rememberLazyListState()
-    val selectionReset = remember { ChatSelectionReset() }
+    val view = LocalView.current
+    val selectionReset =
+        remember(view) {
+            ChatSelectionReset {
+                view.dismissComposerSelection()
+                val selection = inputValue.selection
+                if (!selection.collapsed) {
+                    inputValue = inputValue.copy(selection = TextRange(selection.max))
+                }
+            }
+        }
     var showModelPicker by remember { mutableStateOf(false) }
     var showRateLimitSheet by remember { mutableStateOf(false) }
     val errorKind = classifyChatError(state.error)
@@ -644,7 +655,7 @@ fun ChatHomeScreen(
                     scrollAnchor = ChatScrollAnchor()
                 }
             }
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().clearChatSelectionOnTap(selectionReset)) {
                 when {
                     state.isLoadingHistory -> LoadingState()
                     runtimeNotReady ->
@@ -666,7 +677,7 @@ fun ChatHomeScreen(
                         CompositionLocalProvider(LocalChatSelectionReset provides selectionReset) {
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.fillMaxSize().clearChatSelectionOnTap(selectionReset),
+                                modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -2123,7 +2134,10 @@ private fun ChatComposer(
         }
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .dismissComposerMenuOnTap(LocalView.current, baseTextToolbar),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -2158,7 +2172,7 @@ private fun ChatComposer(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .testTag("chat-message-input")
+                                    .testTag(COMPOSER_INPUT_TAG)
                                     .onPreviewKeyEvent { event ->
                                         val pasteImage =
                                             event.type == KeyEventType.KeyDown &&
