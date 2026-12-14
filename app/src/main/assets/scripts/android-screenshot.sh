@@ -1,10 +1,10 @@
 #!/bin/sh
 # Capture a screenshot from the connected Android device via ADB.
 # Usage: android-screenshot [output_path]
-# Requires: adb connected (see ADB setup in Local runtime settings)
+# Requires: adb connected (see Settings -> Wireless debugging (ADB))
 set -e
 adb get-state >/dev/null 2>&1 || {
-    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Local runtime -> ADB." >&2
+    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Wireless debugging (ADB)." >&2
     exit 1
 }
 OUTPUT="${1:-/tmp/screenshot.png}"

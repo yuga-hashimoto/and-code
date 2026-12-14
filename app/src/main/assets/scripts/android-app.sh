@@ -7,10 +7,10 @@
 #   android-app clear <package>             Clear an app's data
 #   android-app logcat <package> [lines]    Show recent logcat for a package (default 200)
 #   android-app list                        List installed third-party packages
-# Requires: adb connected (see ADB setup in Local runtime settings)
+# Requires: adb connected (see Settings -> Wireless debugging (ADB))
 set -e
 adb get-state >/dev/null 2>&1 || {
-    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Local runtime -> ADB." >&2
+    echo "android: adb has no connected device. Enable wireless debugging and connect via AndCode -> Settings -> Wireless debugging (ADB)." >&2
     exit 1
 }
 CMD="${1:-}"
