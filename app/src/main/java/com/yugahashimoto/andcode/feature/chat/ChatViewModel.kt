@@ -3504,7 +3504,15 @@ class ChatViewModel(
                     }
                     return
                 }
-                if (messageId !in streamedParts && updateSettledSubagentCard(messageId, partId, chatPart)) return
+                if (event.settled) {
+                    updateSettledPart(messageId, partId, chatPart)
+                    return
+                }
+                if (messageId !in streamedParts && (chatPart as? ChatPart.Tool)?.subagent != null &&
+                    updateSettledPart(messageId, partId, chatPart)
+                ) {
+                    return
+                }
                 val messageParts = streamPartsFor(messageId)
                 // Deltas can arrive before the part event that introduces them (see issue #26924):
                 // they are accumulated under the same part id, and the late snapshot must not wipe
@@ -3746,7 +3754,7 @@ class ChatViewModel(
     }
 
     /**
-     * Applies an update to a subagent card of a message whose turn is already over, in place.
+     * Updates a tool or subagent card in place after its turn ends.
      *
      * A subagent can outlive the turn that launched it (Antigravity children keep running after
      * the parent's process exits), so its card keeps changing after SessionIdle cleared the stream
@@ -3754,12 +3762,11 @@ class ChatViewModel(
      * the reply text and every other part would be replaced by the lone card, and the chat would
      * show the turn as running again. Returns false when this is not such an update.
      */
-    private fun updateSettledSubagentCard(
+    private fun updateSettledPart(
         messageId: String,
         partId: String,
         chatPart: ChatPart,
     ): Boolean {
-        if ((chatPart as? ChatPart.Tool)?.subagent == null) return false
         var applied = false
         _uiState.update { state ->
             val index = state.messages.indexOfFirst { it.id == messageId }

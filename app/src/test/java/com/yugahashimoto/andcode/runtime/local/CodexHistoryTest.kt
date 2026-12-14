@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -23,6 +24,8 @@ import java.io.File
 
 class CodexHistoryTest {
     private companion object {
+        const val COMMAND_EXECUTION = "commandExecution"
+        const val ITEM_COMPLETED = "item/completed"
         const val FIRST_REPLY = "first"
         const val SECOND_REPLY = "second"
         const val THIRD_REPLY = "third"
@@ -35,7 +38,105 @@ class CodexHistoryTest {
 
     private fun parseObject(raw: String): JsonObject = json.parseToJsonElement(raw).jsonObject
 
+    @Test
+    fun `command ordering respects ties missing timestamps and turn boundaries`() {
+        fun entry(
+            turn: String,
+            start: String,
+        ) = parseObject("""{"turnId":"$turn","startedAtMs":$start,"item":{"type":"commandExecution"}}""")
+
+        val entries = listOf(entry("a", "20"), entry("b", "10"), entry("b", "10"), entry("b", "null"), entry("b", "1"))
+        val ordered = commandsInStartOrder(entries)
+        entries.indices.forEach { assertTrue(entries[it] === ordered[it]) }
+    }
+
     private fun newStore(): ClaudeMessageStore = ClaudeMessageStore(File(tempFolder.root, "codex-messages.json"), defaultCodexJson)
+
+    @Test
+    fun `background command finishing after final answer keeps its start position and reply time`() {
+        fun item(
+            id: String,
+            start: Int,
+            end: Int,
+            type: String,
+        ) = parseObject(
+            """{"turnId":"t","startedAtMs":$start,"completedAtMs":$end,"item":{"type":"$type","id":"$id","status":"completed"}}""",
+        )
+        val entries =
+            listOf(
+                item("p", 29424, 29978, "agentMessage"),
+                item("b", 47157, 47302, COMMAND_EXECUTION),
+                item("c", 51866, 51873, COMMAND_EXECUTION),
+                item("d", 56431, 56743, COMMAND_EXECUTION),
+                item("e", 67714, 69867, COMMAND_EXECUTION),
+                item("f", 73862, 75384, COMMAND_EXECUTION),
+                parseObject(
+                    """{"turnId":"t","startedAtMs":77754,"completedAtMs":79881,
+                    "item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
+                ),
+                item("a", 32179, 122396, COMMAND_EXECUTION),
+            )
+        val reply = codexHistoryMessages("s", entries).single()
+        assertEquals(listOf("p-text", "a", "b", "c", "d", "e", "f", "z-text"), reply.parts.map { it.id })
+        assertEquals(79881L, reply.info.time.completed)
+        val stale =
+            reply.copy(
+                parts = reply.parts.filterNot { it.id == "a" } + reply.parts[1],
+                info = reply.info.copy(time = reply.info.time.copy(completed = 122396)),
+            )
+        assertEquals(reply, recoverCodexMessages(listOf(stale), listOf(reply)).single())
+    }
+
+    @Test
+    fun `command without a start stays in place but cannot extend a final answer`() {
+        val entries =
+            listOf(
+                parseObject(
+                    """{"turnId":"t","completedAtMs":80000,
+                    "item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
+                ),
+                parseObject(
+                    """{"turnId":"t","completedAtMs":122000,
+                    "item":{"type":"commandExecution","id":"a","status":"completed"}}""",
+                ),
+            )
+        val reply = codexHistoryMessages("s", entries).single()
+        assertEquals(listOf("z-text", "a"), reply.parts.map { it.id })
+        assertEquals(80000L, reply.info.time.completed)
+        val stale = reply.copy(info = reply.info.copy(time = reply.info.time.copy(completed = 122000)))
+        assertEquals(reply, recoverCodexMessages(listOf(stale), listOf(reply)).single())
+    }
+
+    @Test
+    fun `late and duplicate notifications replace the stored tool without reopening the turn`() {
+        val store = newStore()
+        val parser = CodexItemParser(store::list)
+
+        fun send(
+            method: String,
+            raw: String,
+        ): CodexItemParser.Parsed {
+            val parsed = parser.handleNotification("s", method, parseObject(raw))
+            parsed.messages.forEach { store.upsert("s", it) }
+            return parsed
+        }
+        send("item/started", """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"inProgress"}}""")
+        send(ITEM_COMPLETED, """{"turnId":"t","item":{"type":"agentMessage","id":"a","text":"done"}}""")
+        send("turn/completed", """{"turn":{"id":"t"}}""")
+        repeat(2) {
+            val parsed =
+                send(
+                    ITEM_COMPLETED,
+                    """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}""",
+                )
+            assertTrue((parsed.events.single() as com.yugahashimoto.andcode.core.api.OpenCodeEvent.MessagePartUpdated).settled)
+            assertTrue(!parsed.events.single().provesRunProgress())
+            val reply = store.list("s").single()
+            assertEquals(listOf("cmd", "a-text"), reply.parts.map { it.id })
+            assertEquals("done", reply.text)
+            assertEquals("ok", reply.parts.first().state?.get("output")?.jsonPrimitive?.content)
+        }
+    }
 
     @Test
     fun `entries convert into ordered user and assistant messages across two turns with tools and timestamps`() {
@@ -780,7 +881,7 @@ class CodexHistoryTest {
         }
         store.flush()
         assertEquals("hello", newStore().list("s").single().text)
-        val complete = parser.handleNotification("s", "item/completed", reply("a", finalText)).messages.single()
+        val complete = parser.handleNotification("s", ITEM_COMPLETED, reply("a", finalText)).messages.single()
         assertEquals(finalText, complete.text)
         assertEquals(1, complete.parts.size)
     }
