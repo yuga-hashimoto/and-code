@@ -3683,23 +3683,29 @@ class ChatViewModel(
         val partId = part.id ?: messageId
         val chatPart = part.toChatPart(messageId) ?: return
         val activeInlineCallId = inlineSubagentCallId
-        if (activeInlineCallId != null) {
-            if (partId == activeInlineCallId) {
-                val run = (chatPart as? ChatPart.Tool)?.subagent as? SubagentMeta.ClaudeRun ?: return
-                _uiState.update {
-                    it.copy(
-                        messages = run.toChatMessages(),
-                        isRunning = run.state == SubagentState.STARTED,
-                        isThinking = false,
-                    )
-                }
-            }
-            return
+        when {
+            activeInlineCallId != null -> if (partId == activeInlineCallId) updateInlineRun(chatPart)
+            event.settled -> updateSettledPart(messageId, partId, chatPart)
+            else -> mergeStreamPart(messageId, partId, chatPart)
         }
-        if (event.settled) {
-            updateSettledPart(messageId, partId, chatPart)
-            return
+    }
+
+    private fun updateInlineRun(chatPart: ChatPart) {
+        val run = (chatPart as? ChatPart.Tool)?.subagent as? SubagentMeta.ClaudeRun ?: return
+        _uiState.update {
+            it.copy(
+                messages = run.toChatMessages(),
+                isRunning = run.state == SubagentState.STARTED,
+                isThinking = false,
+            )
         }
+    }
+
+    private fun mergeStreamPart(
+        messageId: String,
+        partId: String,
+        chatPart: ChatPart,
+    ) {
         if (messageId !in streamedParts && (chatPart as? ChatPart.Tool)?.subagent != null &&
             updateSettledPart(messageId, partId, chatPart)
         ) {
