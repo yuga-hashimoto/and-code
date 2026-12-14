@@ -1004,6 +1004,9 @@
     <string name="action_copied">Скопировано</string>
     <string name="tool_copy_block">Скопировать %1$s</string>
     <string name="action_edit_message">Изменить и отправить снова</string>
+    <string name="action_delete_from_here">Удалить отсюда</string>
+    <string name="delete_message_from_here_title">Удалить это сообщение и всё после него?</string>
+    <string name="delete_message_from_here_body">Они будут удалены из чата и из контекста модели. Это действие нельзя отменить.</string>
     <string name="action_fork_session">Разветвить сессию</string>
     <string name="attach_file">Файл</string>
     <string name="attach_camera">Камера</string>

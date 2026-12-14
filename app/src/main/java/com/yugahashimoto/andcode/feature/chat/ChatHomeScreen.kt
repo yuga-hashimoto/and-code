@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -190,11 +191,15 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
-/** What the long-press action sheet offers for one message: its id, its text to copy, and whether "Edit & resend" applies. */
+/**
+ * What the long-press action sheet offers for one message: its id, its text to copy,
+ * whether "Edit & resend" applies, and whether "Delete from here" applies.
+ */
 private data class MessageActionTarget(
     val id: String,
     val text: String,
     val canEdit: Boolean,
+    val canDelete: Boolean,
 )
 
 private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
@@ -274,10 +279,15 @@ fun ChatHomeScreen(
     onSendMessage: (String) -> Unit,
     /** Cancels a queued prompt before it is sent. */
     onCancelQueuedMessage: (String) -> Unit = {},
-    /** False for a runtime that cannot delete a message server-side, so "Edit & resend" is hidden. */
+    /**
+     * False for a runtime that cannot delete a message server-side, so "Edit & resend" and
+     * "Delete from here" are hidden.
+     */
     canEditMessages: Boolean = false,
     /** Removes the last user message (and its reply) and hands its text back via [state]'s edit draft. */
     onEditLastMessage: () -> Unit = {},
+    /** Removes the tapped user message and everything after it from the chat and the model's context. */
+    onDeleteMessagesFrom: (String) -> Unit = {},
     /** True when an active runtime is selected so the "Fork session" action is offered. */
     canForkSessions: Boolean = false,
     /** Forks the active session at the tapped message id into a new chat. */
@@ -358,6 +368,7 @@ fun ChatHomeScreen(
     var programmaticScroll by remember { mutableStateOf(false) }
     LaunchedEffect(state.sessionId) { scrollAnchor = ChatScrollAnchor() }
     var showActionSheet by remember { mutableStateOf<MessageActionTarget?>(null) }
+    var deleteFromTarget by remember { mutableStateOf<MessageActionTarget?>(null) }
     var activityGroupId by remember { mutableStateOf<String?>(null) }
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
@@ -675,9 +686,10 @@ fun ChatHomeScreen(
                                                     canEdit =
                                                         canEditMessages && !state.isRunning &&
                                                             entry.message.id == lastUserMessageId,
+                                                    canDelete = canEditMessages && !state.isRunning,
                                                 )
                                             is TimelineEntry.Body ->
-                                                MessageActionTarget(entry.messageId, entry.part.text, canEdit = false)
+                                                MessageActionTarget(entry.messageId, entry.part.text, canEdit = false, canDelete = false)
                                             is TimelineEntry.Image -> null
                                             is TimelineEntry.Activity -> null
                                             is TimelineEntry.Subagent -> null
@@ -1107,8 +1119,43 @@ fun ChatHomeScreen(
                         },
                     )
                 }
+                if (target.canDelete && !state.isReadOnly) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.action_delete_from_here),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            deleteFromTarget = target
+                            showActionSheet = null
+                        },
+                    )
+                }
             }
         }
+    }
+
+    deleteFromTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteFromTarget = null },
+            title = { Text(stringResource(R.string.delete_message_from_here_title)) },
+            text = { Text(stringResource(R.string.delete_message_from_here_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteMessagesFrom(target.id)
+                        deleteFromTarget = null
+                    },
+                ) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteFromTarget = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 
     selectedImage?.let { source ->

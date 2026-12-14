@@ -882,6 +882,9 @@
     <string name="action_copied">কপি হয়েছে</string>
     <string name="tool_copy_block">%1$s কপি করুন</string>
     <string name="action_edit_message">সম্পাদনা করে আবার পাঠান</string>
+    <string name="action_delete_from_here">এখান থেকে মুছুন</string>
+    <string name="delete_message_from_here_title">এই বার্তাটি এবং এর পরের সবকিছু মোছা হবে?</string>
+    <string name="delete_message_from_here_body">এগুলি চ্যাট এবং মডেলের প্রসঙ্গ থেকে সরানো হবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।</string>
     <string name="action_fork_session">সেশন ফর্ক করুন</string>
     <string name="attach_file">ফাইল</string>
     <string name="attach_camera">ক্যামেরা</string>

@@ -989,6 +989,9 @@
     <string name="action_copied">コピーしました</string>
     <string name="tool_copy_block">%1$sをコピー</string>
     <string name="action_edit_message">編集して再送信</string>
+    <string name="action_delete_from_here">ここから削除</string>
+    <string name="delete_message_from_here_title">このメッセージと以降すべてを削除しますか？</string>
+    <string name="delete_message_from_here_body">チャットとモデルのコンテキストから削除されます。元に戻すことはできません。</string>
     <string name="action_fork_session">ここからセッションを分岐</string>
     <string name="attach_file">ファイル</string>
     <string name="attach_camera">カメラ</string>

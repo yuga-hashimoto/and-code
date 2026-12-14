@@ -988,6 +988,9 @@
     <string name="action_copied">کپی شد</string>
     <string name="tool_copy_block">کپی %1$s</string>
     <string name="action_edit_message">ویرایش و فرستادن دوباره</string>
+    <string name="action_delete_from_here">حذف از اینجا</string>
+    <string name="delete_message_from_here_title">این پیام و همهٔ بعد از آن حذف شود؟</string>
+    <string name="delete_message_from_here_body">آنها از گفتگو و از زمینهٔ مدل حذف می‌شوند. این کار برگشت‌پذیر نیست.</string>
     <string name="action_fork_session">انشعاب نشست</string>
     <string name="attach_file">فایل</string>
     <string name="attach_camera">دوربین</string>
