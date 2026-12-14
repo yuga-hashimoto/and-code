@@ -33,6 +33,7 @@ import com.yugahashimoto.andcode.runtime.local.toProviderConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.Locale
@@ -122,6 +124,11 @@ class SettingsViewModel(
     private val customProviderFetchNeedsBaseUrlMessage: String = "Enter a base URL first",
     private val customProviderFetchEmptyMessage: String = "The endpoint returned no models",
     private val customProviderFetchFailedMessage: String = "Could not fetch the model list",
+    private val providerApiKeyTimeoutMessage: String =
+        "Saving the API key timed out. The runtime did not answer in time; check that it is running, then try again.",
+    private val providerApiKeyRuntimeUnavailableMessage: String =
+        "No runtime is connected, so the key cannot be saved. Connect a runtime and try again.",
+    private val providerApiKeyTimeoutMillis: Long = DEFAULT_PROVIDER_API_KEY_TIMEOUT_MILLIS,
 ) : ViewModel() {
     private val settingsTick = MutableStateFlow(0)
     private val oauthState = MutableStateFlow(OAuthState())
@@ -178,6 +185,7 @@ class SettingsViewModel(
     )
 
     init {
+        require(providerApiKeyTimeoutMillis > 0L)
         viewModelScope.launch {
             registry.selected.collect {
                 dismissProviderAuth()
@@ -477,7 +485,10 @@ class SettingsViewModel(
     }
 
     private fun submitProviderApiKey(dialog: ProviderAuthDialogState) {
-        val target = providerTarget() ?: return updateProviderAuthError(null)
+        // No OpenCode runtime to save into (only another agent's): say so instead of failing
+        // generically, so the user knows connecting OpenCode is the way out (#697).
+        val target =
+            providerTarget() ?: return updateProviderAuthError(providerApiKeyRuntimeUnavailableMessage)
         val apiKey = dialog.apiKey.trim()
         if (apiKey.isEmpty()) return
         providerAuthJob =
@@ -485,18 +496,34 @@ class SettingsViewModel(
                 oauthState.update {
                     it.copy(dialog = dialog.copy(isSubmitting = true, failed = false, error = null))
                 }
-                runCatching { target.setProviderApiKey(dialog.providerId, apiKey, dialog.inputs) }
-                    .onSuccess { completed ->
-                        if (completed) {
-                            if (target.kind == BackendKind.LOCAL) {
-                                credentials.setCredential(dialog.providerId, apiKey)
-                            }
-                            finishProviderAuth(ProviderAuthNotice.CONNECTED)
-                        } else {
-                            updateProviderAuthError(null)
+                // Bounded: saving waits for the runtime to answer, and a wedged or cold-starting
+                // runtime otherwise leaves the dialog spinning forever with no word (#697). The
+                // budget leaves room for an explicit save to cold-start the local runtime first.
+                // The HTTP write itself is a blocking call the clients deliberately do not cancel
+                // mid-flight (its outcome would be ambiguous), so a hung response surfaces at the
+                // HTTP read timeout rather than exactly at this budget; cooperative waits stop here.
+                val completed =
+                    try {
+                        withTimeout(providerApiKeyTimeoutMillis) {
+                            target.setProviderApiKey(dialog.providerId, apiKey, dialog.inputs)
                         }
+                    } catch (error: TimeoutCancellationException) {
+                        updateProviderAuthError(providerApiKeyTimeoutMessage)
+                        return@launch
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        updateProviderAuthError(error)
+                        return@launch
                     }
-                    .onFailure(::updateProviderAuthError)
+                if (completed) {
+                    if (target.kind == BackendKind.LOCAL) {
+                        credentials.setCredential(dialog.providerId, apiKey)
+                    }
+                    finishProviderAuth(ProviderAuthNotice.CONNECTED)
+                } else {
+                    updateProviderAuthError(null)
+                }
             }
     }
 
@@ -1060,6 +1087,13 @@ class SettingsViewModel(
         const val TAG = "SettingsVM"
         const val AUTO_OAUTH_TIMEOUT_MS = 6 * 60 * 1000L
         const val AUTO_OAUTH_POLL_MS = 3000L
+
+        /**
+         * How long saving a provider API key may wait for the runtime to answer before the dialog
+         * is told it timed out (#697). Generous because an explicit save may cold-start the local
+         * runtime (see `ensureReady`) before the key write itself happens.
+         */
+        const val DEFAULT_PROVIDER_API_KEY_TIMEOUT_MILLIS = 60_000L
 
         /** OpenCode's own provider, which offers free models when no key is set. */
         const val OPENCODE_PROVIDER_ID = "opencode"

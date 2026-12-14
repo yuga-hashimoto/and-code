@@ -208,6 +208,8 @@
     <string name="provider_confirmation_code">确认码</string>
     <string name="provider_auth_in_progress">正在连接…</string>
     <string name="provider_auth_failed">提供商身份验证失败。请重试。</string>
+    <string name="provider_api_key_save_timeout">保存 API 密钥超时。运行时未及时响应；请检查其是否正在运行，然后重试。</string>
+    <string name="provider_api_key_runtime_unavailable">没有已连接的运行时，因此无法保存密钥。请连接运行时后重试。</string>
     <string name="provider_add_custom">添加自定义提供商</string>
     <string name="provider_add_custom_title">添加自定义提供商</string>
     <string name="provider_custom_help">添加任何不在 OpenCode 提供商列表中的 OpenAI 兼容 API。接下来会要求你输入其 API 密钥。</string>
