@@ -3510,7 +3510,9 @@ class ChatViewModel(
                 }
                 if (messageId !in streamedParts && (chatPart as? ChatPart.Tool)?.subagent != null &&
                     updateSettledPart(messageId, partId, chatPart)
-                ) return
+                ) {
+                    return
+                }
                 val messageParts = streamPartsFor(messageId)
                 // Deltas can arrive before the part event that introduces them (see issue #26924):
                 // they are accumulated under the same part id, and the late snapshot must not wipe

@@ -60,7 +60,7 @@ internal fun commandsInStartOrder(entries: List<JsonObject>): List<JsonObject> {
         var position = i
         while (position > 0) {
             val previous = ordered[position - 1]
-            if (previous.string("turnId") != turn || (previous.start() ?: break) <= start) break
+            if (previous.string("turnId") != turn || (previous.start() ?: start) <= start) break
             ordered[position--] = previous
         }
         ordered[position] = entry
@@ -106,11 +106,12 @@ internal fun codexHistoryMessages(
         for (message in parsed.messages) {
             val previous = messagesById[message.info.id]
             val merged = mergeHistoryTime(previous?.info?.time, message.info.time, startedAtMs, completedAtMs)
-            val mergedTime = if (item.string("phase") == "final_answer" && completedAtMs != null) {
-                merged.copy(completed = completedAtMs)
-            } else {
-                merged
-            }
+            val mergedTime =
+                if (item.string("phase") == "final_answer" && completedAtMs != null) {
+                    merged.copy(completed = completedAtMs)
+                } else {
+                    merged
+                }
             messagesById[message.info.id] = message.copy(info = message.info.copy(time = mergedTime))
         }
     }
@@ -238,13 +239,15 @@ private fun mergeCachedMessage(
     val ids = recovered.mapTo(mutableSetOf()) { it.id }
     // Repair older cached replies whose end time was taken from a trailing command.
     val lastText = local.parts.indexOfLast { it.type == "text" && !it.text.isNullOrBlank() }
-    val repaired = lastText >= 0 && local.parts.drop(lastText + 1).any { it.tool == "bash" } &&
-        remote.parts.lastOrNull()?.id == local.parts[lastText].id
-    val time = if (repaired && remote.info.time.completed != null) {
-        local.info.time.copy(completed = remote.info.time.completed)
-    } else {
-        local.info.time.copy(completed = local.info.time.completed ?: remote.info.time.completed)
-    }
+    val repaired =
+        lastText >= 0 && local.parts.drop(lastText + 1).any { it.tool == "bash" } &&
+            remote.parts.lastOrNull()?.id == local.parts[lastText].id
+    val time =
+        if (repaired && remote.info.time.completed != null) {
+            local.info.time.copy(completed = remote.info.time.completed)
+        } else {
+            local.info.time.copy(completed = local.info.time.completed ?: remote.info.time.completed)
+        }
     return local.copy(info = local.info.copy(time = time), parts = recovered + local.parts.filterNot { it.id in ids })
 }
 

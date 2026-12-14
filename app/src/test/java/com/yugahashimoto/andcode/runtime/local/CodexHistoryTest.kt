@@ -1,8 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
-
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -39,8 +38,10 @@ class CodexHistoryTest {
 
     @Test
     fun `command ordering respects ties missing timestamps and turn boundaries`() {
-        fun entry(turn: String, start: String) =
-            parseObject("""{"turnId":"$turn","startedAtMs":$start,"item":{"type":"commandExecution"}}""")
+        fun entry(
+            turn: String,
+            start: String,
+        ) = parseObject("""{"turnId":"$turn","startedAtMs":$start,"item":{"type":"commandExecution"}}""")
 
         val entries = listOf(entry("a", "20"), entry("b", "10"), entry("b", "10"), entry("b", "null"), entry("b", "1"))
         val ordered = commandsInStartOrder(entries)
@@ -51,28 +52,36 @@ class CodexHistoryTest {
 
     @Test
     fun `background command finishing after final answer keeps its start position and reply time`() {
-        fun item(id: String, start: Int, end: Int, type: String) = parseObject(
+        fun item(
+            id: String,
+            start: Int,
+            end: Int,
+            type: String,
+        ) = parseObject(
             """{"turnId":"t","startedAtMs":$start,"completedAtMs":$end,"item":{"type":"$type","id":"$id","status":"completed"}}""",
         )
-        val entries = listOf(
-            item("p", 29424, 29978, "agentMessage"),
-            item("b", 47157, 47302, "commandExecution"),
-            item("c", 51866, 51873, "commandExecution"),
-            item("d", 56431, 56743, "commandExecution"),
-            item("e", 67714, 69867, "commandExecution"),
-            item("f", 73862, 75384, "commandExecution"),
-            parseObject(
-                """{"turnId":"t","startedAtMs":77754,"completedAtMs":79881,"item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
-            ),
-            item("a", 32179, 122396, "commandExecution"),
-        )
+        val entries =
+            listOf(
+                item("p", 29424, 29978, "agentMessage"),
+                item("b", 47157, 47302, "commandExecution"),
+                item("c", 51866, 51873, "commandExecution"),
+                item("d", 56431, 56743, "commandExecution"),
+                item("e", 67714, 69867, "commandExecution"),
+                item("f", 73862, 75384, "commandExecution"),
+                parseObject(
+                    """{"turnId":"t","startedAtMs":77754,"completedAtMs":79881,
+                    "item":{"type":"agentMessage","phase":"final_answer","id":"z","text":"done"}}""",
+                ),
+                item("a", 32179, 122396, "commandExecution"),
+            )
         val reply = codexHistoryMessages("s", entries).single()
         assertEquals(listOf("p-text", "a", "b", "c", "d", "e", "f", "z-text"), reply.parts.map { it.id })
         assertEquals(79881L, reply.info.time.completed)
-        val stale = reply.copy(
-            parts = reply.parts.filterNot { it.id == "a" } + reply.parts[1],
-            info = reply.info.copy(time = reply.info.time.copy(completed = 122396)),
-        )
+        val stale =
+            reply.copy(
+                parts = reply.parts.filterNot { it.id == "a" } + reply.parts[1],
+                info = reply.info.copy(time = reply.info.time.copy(completed = 122396)),
+            )
         assertEquals(reply, recoverCodexMessages(listOf(stale), listOf(reply)).single())
     }
 
@@ -80,7 +89,11 @@ class CodexHistoryTest {
     fun `late and duplicate notifications replace the stored tool without reopening the turn`() {
         val store = newStore()
         val parser = CodexItemParser(store::list)
-        fun send(method: String, raw: String): CodexItemParser.Parsed {
+
+        fun send(
+            method: String,
+            raw: String,
+        ): CodexItemParser.Parsed {
             val parsed = parser.handleNotification("s", method, parseObject(raw))
             parsed.messages.forEach { store.upsert("s", it) }
             return parsed
@@ -89,10 +102,11 @@ class CodexHistoryTest {
         send("item/completed", """{"turnId":"t","item":{"type":"agentMessage","id":"a","text":"done"}}""")
         send("turn/completed", """{"turn":{"id":"t"}}""")
         repeat(2) {
-            val parsed = send(
-                "item/completed",
-                """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}""",
-            )
+            val parsed =
+                send(
+                    "item/completed",
+                    """{"turnId":"t","item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}""",
+                )
             assertTrue((parsed.events.single() as com.yugahashimoto.andcode.core.api.OpenCodeEvent.MessagePartUpdated).settled)
             assertTrue(!parsed.events.single().provesRunProgress())
             val reply = store.list("s").single()

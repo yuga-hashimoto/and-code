@@ -79,12 +79,14 @@ class CodexItemParser(
     }
 
     // A completion after turn/completed must not recreate a one-part turn and overwrite the reply.
-    private fun completedBackgroundCommand(sessionId: String, body: JsonObject): Parsed? {
-        val turnId = body.string("turnId") ?: return null
-        if (turnId in turns) return null
-        val item = body["item"] as? JsonObject ?: return null
-        if (item.string("type") != "commandExecution") return null
-        val id = item.string("id") ?: return null
+    private fun completedBackgroundCommand(
+        sessionId: String,
+        body: JsonObject,
+    ): Parsed? {
+        val turnId = body.string("turnId")
+        val item = body["item"] as? JsonObject
+        val id = item?.string("id")
+        if (turnId == null || turnId in turns || id == null || item.string("type") != "commandExecution") return null
         val prefix = "codex-turn-$turnId"
         // A turn can contain multiple replies separated by steers. Only update
         // the stored reply that actually owns this command.
