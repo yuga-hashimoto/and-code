@@ -3952,6 +3952,29 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `expired steer follows its original session without replacing the chat opened during startup`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = steerMode)
+            advanceUntilIdle()
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            backend.beforeCreate = { gate.await() }
+            vm.sendMessage("first")
+            runCurrent()
+            vm.sendMessage(heldPrompt)
+            vm.openSession("other")
+            advanceTimeBy(30_001L)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals("other", vm.uiState.value.sessionId)
+            assertNull(vm.uiState.value.unconfirmedSteer)
+            vm.openSession("s1")
+            runCurrent()
+            assertEquals(heldPrompt, vm.uiState.value.unconfirmedSteer?.text)
+            assertFalse("prompt:$heldPrompt" in backend.calls)
+        }
+
+    @Test
     fun `stop prevents a late turn id from receiving a pending steer`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))

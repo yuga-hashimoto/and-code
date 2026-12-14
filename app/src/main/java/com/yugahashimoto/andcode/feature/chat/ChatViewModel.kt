@@ -14,6 +14,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodePart
+import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
 import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
@@ -2293,6 +2294,22 @@ class ChatViewModel(
         }
     }
 
+    private fun attachCreatedSession(
+        session: OpenCodeSession,
+        draftGeneration: Long,
+    ) {
+        if (_uiState.value.chatGeneration != draftGeneration) return
+        applyDraftSystemPrompt(session.id, draftGeneration)
+        _uiState.update {
+            it.copy(
+                sessionId = session.id,
+                sessionTitle = session.title,
+                sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
+            )
+        }
+        adoptUnassignedQueuedPrompts(session.id)
+    }
+
     private fun bindSteers(
         sessionId: String,
         generation: Long,
@@ -2558,17 +2575,9 @@ class ChatViewModel(
                 val targetSessionId = existingSessionId ?: requireNotNull(session).id
                 capturedSessionId = targetSessionId
                 if (session != null) {
-                    applyDraftSystemPrompt(session.id, draftGeneration)
-                    _uiState.update {
-                        it.copy(
-                            sessionId = session.id,
-                            sessionTitle = session.title,
-                            sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
-                        )
-                    }
+                    attachCreatedSession(session, draftGeneration)
                     trackOutgoingPrompt(session.id, bubbleId, target, interrupting)
                     bindSteers(session.id, draftGeneration)
-                    adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }
                 if (existingSessionId != null && shouldSummarizeBeforePrompt()) {
@@ -2823,16 +2832,8 @@ class ChatViewModel(
                 val targetSessionId = existingSessionId ?: requireNotNull(session).id
                 capturedSessionId = targetSessionId
                 if (session != null) {
-                    applyDraftSystemPrompt(session.id, draftGeneration)
-                    _uiState.update {
-                        it.copy(
-                            sessionId = session.id,
-                            sessionTitle = session.title,
-                            sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
-                        )
-                    }
+                    attachCreatedSession(session, draftGeneration)
                     bindSteers(session.id, draftGeneration)
-                    adoptUnassignedQueuedPrompts(session.id)
                     onSessionCreated()
                 }
 
