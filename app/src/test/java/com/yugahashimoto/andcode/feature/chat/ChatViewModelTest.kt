@@ -864,6 +864,125 @@ class ChatViewModelTest {
             )
         }
 
+    /**
+     * The reply a runtime persists before its first tool call is an assistant message too. The
+     * bounded post-send poll used to take its mere existence as proof the turn was over, so a
+     * turn two minutes into a long tool call was dropped on screen: the composer came back, the
+     * transcript stopped following the run and the tool card spun on while the agent worked.
+     */
+    @Test
+    fun `a fallback poll that times out keeps a turn whose tool is still running`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                // No completion stamp: the runtime only writes one when the turn ends.
+                                time = OpenCodeTime(created = 2),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "Running your command, will reply when it finishes.",
+                                ),
+                                OpenCodePart(
+                                    id = "p2",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "tool",
+                                    tool = "bash",
+                                    state = mapOf("status" to JsonPrimitive("running")),
+                                ),
+                            ),
+                    ),
+                )
+
+            advanceTimeBy(RESPONSE_POLL_TIMEOUT_MS + 1L)
+            runCurrent()
+
+            assertTrue(
+                "a turn still running a tool call must not be settled by the poll timeout",
+                viewModel.uiState.value.isRunning,
+            )
+        }
+
+    /**
+     * The other half of the same rule: a runtime that finished the turn but dropped `session.idle`
+     * still has to free the composer, or its chat stays on the stop button with no way out.
+     *
+     * Deliberately shaped like a Claude Code or Codex transcript: the reply carries no completion
+     * stamp at all, because those runtimes only ever write one once the turn has truly ended. If
+     * the fallback asked for a stamp instead of for absence of in-flight work, it would never fire
+     * for half the runtimes this fallback exists for.
+     *
+     * The transcript is swapped in after the last in-loop poll rather than before it: an earlier
+     * answer would end the turn through the polling loop's own `turnFinished` check, and the
+     * fallback under test would never run.
+     */
+    @Test
+    fun `a fallback poll that times out settles a turn the runtime already finished`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            advanceTimeBy(RESPONSE_POLL_TIMEOUT_MS - 1_000L)
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "tool",
+                                    tool = "bash",
+                                    state = mapOf("status" to JsonPrimitive("completed")),
+                                ),
+                                OpenCodePart(
+                                    id = "p2",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "DONE",
+                                ),
+                            ),
+                    ),
+                )
+
+            advanceTimeBy(2_000L)
+            runCurrent()
+
+            assertFalse("a turn with nothing in flight must not pin the composer", viewModel.uiState.value.isRunning)
+            assertFalse(viewModel.uiState.value.isThinking)
+        }
+
     @Test
     fun `multiple streamed text parts are combined into one assistant message`() =
         runTest(dispatcher) {

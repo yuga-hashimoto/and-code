@@ -326,7 +326,7 @@ internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
 private const val CODEX_TURN_PREFIX = "codex-turn-"
 private const val STEER_TIMEOUT_MS = 30_000L
-private const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
+internal const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 
 /**
  * Bounds the initial transcript read in [ChatViewModel.openSession]. Without it a hung
@@ -2279,12 +2279,7 @@ class ChatViewModel(
         val pendingAttachments = _uiState.value.attachments
         val messageIdsBeforeSend = _uiState.value.messages.map { it.id }.toSet()
         val pendingPreviews = _uiState.value.imagePreviews
-        val pendingPreviewsByFilename =
-            pendingAttachments
-                .filter { it.mime.startsWith("image/") }
-                .mapIndexedNotNull { index, attachment ->
-                    pendingPreviews.getOrNull(index)?.let { attachment.filename to it }
-                }.toMap()
+        val pendingPreviewsByFilename = previewsByFilename(pendingAttachments, pendingPreviews)
         if (normalized.isEmpty() && pendingAttachments.isEmpty()) return
         // Video file parts are rejected by most providers
         // ("'file part media type video/mp4' functionality not supported"), failing the
@@ -2529,68 +2524,62 @@ class ChatViewModel(
                     }
                 closeInterruptWindow(targetSessionId)
                 // Some runtimes deliver the final message but drop session.idle. Do not
-                // leave the UI in the running state when the bounded fallback poll ends.
+                // leave the UI in the running state when the bounded fallback poll ends — but
+                // only when the transcript holds nothing still in flight. An assistant message
+                // that merely exists is not enough: a turn running a tool call has its preamble
+                // persisted, and settling on that ended a live run on screen two minutes in,
+                // leaving the tool card on "running" while the agent worked on.
                 if (isStillActive() && (sessionCompleted || pollFinished == null)) {
-                    runCatching { currentBackend.listMessages(targetSessionId) }
-                        .onSuccess { serverMessages ->
-                            if (!isStillActive()) return@onSuccess
-                            val hasResponse =
-                                serverMessages.any { message ->
-                                    message.info.role == "assistant" && message.info.id !in messageIdsBeforeSend
-                                }
-                            if (!sessionCompleted && !hasResponse) return@onSuccess
-                            // Captured before the stream cache is cleared: the final reload must
-                            // keep what this client streamed that the transcript still does not
-                            // carry, not drop it the way it otherwise would.
-                            val retainedIds = streamedParts.keys.toSet()
-                            streamedParts.clear()
-                            // Re-attach the in-memory previews the same way the polling loop does:
-                            // the final reload otherwise drops them, and a runtime whose attachment
-                            // URLs are not inlineable data URLs would lose the just-sent image the
-                            // moment the send completed.
-                            val uiMessages =
-                                mergeReloadedMessages(
-                                    serverMessages.mapNotNull(::toUiMessage),
-                                    _uiState.value.messages,
-                                    pendingPreviewsByFilename,
-                                    retainedIds,
-                                    retainUserTexts = pendingQueuedTexts(targetSessionId),
-                                    retainUserIds = pendingUndeliveredIds(targetSessionId),
-                                    retainMissingAssistant = true,
-                                )
-                            _uiState.update {
-                                it.copy(
-                                    messages = uiMessages,
-                                    isRunning = false,
-                                    isThinking = false,
-                                )
-                            }
-                            // Refresh after the final assistant message is persisted. The
-                            // pre-send refresh only contains the previous turn's tokens.
-                            refreshContextUsage(targetSessionId)
-                            // The turn ended through this fallback rather than the runtime's own
-                            // idle, so the idle handler will not drain the queue: a prompt sent
-                            // while the run was going would wait forever.
-                            drainQueue()
-                        }
+                    settleTurnAfterPoll(
+                        currentBackend = currentBackend,
+                        targetSessionId = targetSessionId,
+                        messageIdsBeforeSend = messageIdsBeforeSend,
+                        previewsByFilename = pendingPreviewsByFilename,
+                        sessionCompleted = sessionCompleted,
+                        stillOpen = ::isStillActive,
+                    )
                 }
             }.onFailure { error ->
-                capturedSessionId?.let(::closeInterruptWindow)
-                bubbleId?.let(::forgetUndelivered)
-                if (_uiState.value.chatGeneration != draftGeneration) return@onFailure
-                if (capturedSessionId == null || _uiState.value.sessionId == capturedSessionId) {
-                    _uiState.update {
-                        it.copy(
-                            attachments = it.attachments.ifEmpty { pendingAttachments },
-                            imagePreviews = if (it.attachments.isEmpty()) pendingPreviews else it.imagePreviews,
-                            isRunning = false,
-                            isThinking = false,
-                        )
-                    }
-                }
-                reportError(error)
+                onSendFailed(
+                    error = error,
+                    sentSessionId = capturedSessionId,
+                    bubbleId = bubbleId,
+                    draftGeneration = draftGeneration,
+                    pendingAttachments = pendingAttachments,
+                    pendingPreviews = pendingPreviews,
+                )
             }
         }
+    }
+
+    /**
+     * Puts the composer back the way the send found it after a prompt could not be delivered.
+     *
+     * Only the chat that asked is restored: a draft that belongs to another chat, or one the user
+     * has retyped since (a newer [draftGeneration]), keeps whatever it has now.
+     */
+    private fun onSendFailed(
+        error: Throwable,
+        sentSessionId: String?,
+        bubbleId: String?,
+        draftGeneration: Long,
+        pendingAttachments: List<PromptAttachment>,
+        pendingPreviews: List<Bitmap>,
+    ) {
+        sentSessionId?.let(::closeInterruptWindow)
+        bubbleId?.let(::forgetUndelivered)
+        if (_uiState.value.chatGeneration != draftGeneration) return
+        if (sentSessionId == null || _uiState.value.sessionId == sentSessionId) {
+            _uiState.update {
+                it.copy(
+                    attachments = it.attachments.ifEmpty { pendingAttachments },
+                    imagePreviews = if (it.attachments.isEmpty()) pendingPreviews else it.imagePreviews,
+                    isRunning = false,
+                    isThinking = false,
+                )
+            }
+        }
+        reportError(error)
     }
 
     /**
@@ -2834,36 +2823,72 @@ class ChatViewModel(
         messageIdsBeforeSend: Set<String>,
         sessionCompleted: Boolean,
     ) {
-        runCatching { currentBackend.listMessages(targetSessionId) }
-            .onSuccess { serverMessages ->
-                if (_uiState.value.sessionId != targetSessionId) return@onSuccess
-                val hasResponse =
-                    serverMessages.any { message ->
-                        message.info.role == "assistant" && message.info.id !in messageIdsBeforeSend
-                    }
-                if (!sessionCompleted && !hasResponse) return@onSuccess
-                val retainedIds = streamedParts.keys.toSet()
-                streamedParts.clear()
-                _uiState.update {
-                    it.copy(
-                        messages =
-                            mergeReloadedMessages(
-                                serverMessages.mapNotNull(::toUiMessage),
-                                it.messages,
-                                retainIds = retainedIds,
-                                retainUserTexts = pendingQueuedTexts(targetSessionId),
-                                retainUserIds = pendingUndeliveredIds(targetSessionId),
-                                retainMissingAssistant = true,
-                            ),
-                        isRunning = false,
-                        isThinking = false,
-                    )
-                }
-                refreshContextUsage(targetSessionId)
-                // See sendMessage: a turn ended by this fallback still has to drain
-                // prompts the user queued while it ran.
-                drainQueue()
-            }
+        // See sendMessage: a command's fallback has the same rule as a prompt's, so a command
+        // still running its tools is not settled when the poll times out.
+        settleTurnAfterPoll(
+            currentBackend = currentBackend,
+            targetSessionId = targetSessionId,
+            messageIdsBeforeSend = messageIdsBeforeSend,
+            previewsByFilename = emptyMap(),
+            sessionCompleted = sessionCompleted,
+            stillOpen = { _uiState.value.sessionId == targetSessionId },
+        )
+    }
+
+    /**
+     * Ends the turn on screen for a runtime that delivered its final message but dropped
+     * `session.idle`, once the bounded poll behind [sendMessage] or a slash command has given up.
+     *
+     * Shared by both paths because they settled the same way for the same reason, and both had
+     * the same defect: they took any assistant message as proof the turn was over, which a turn
+     * still working satisfies on its first persisted line.
+     */
+    private suspend fun settleTurnAfterPoll(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+        messageIdsBeforeSend: Set<String>,
+        previewsByFilename: Map<String, Bitmap>,
+        sessionCompleted: Boolean,
+        stillOpen: () -> Boolean,
+    ) {
+        val serverMessages =
+            runCatching { currentBackend.listMessages(targetSessionId) }.getOrNull() ?: return
+        // Probing is not instant: the user may have left the chat, or another turn may have taken
+        // it over, while this request was in flight.
+        if (!stillOpen()) return
+        if (!sessionCompleted && !turnIsOver(serverMessages, messageIdsBeforeSend)) return
+        // Captured before the stream cache is cleared: the final reload must keep what this
+        // client streamed that the transcript still does not carry, not drop it the way it
+        // otherwise would.
+        val retainedIds = streamedParts.keys.toSet()
+        streamedParts.clear()
+        // Re-attach the in-memory previews the same way the polling loop does: the final reload
+        // otherwise drops them, and a runtime whose attachment URLs are not inlineable data URLs
+        // would lose the just-sent image the moment the send completed.
+        val uiMessages =
+            mergeReloadedMessages(
+                serverMessages.mapNotNull(::toUiMessage),
+                _uiState.value.messages,
+                previewsByFilename,
+                retainedIds,
+                retainUserTexts = pendingQueuedTexts(targetSessionId),
+                retainUserIds = pendingUndeliveredIds(targetSessionId),
+                retainMissingAssistant = true,
+            )
+        _uiState.update {
+            it.copy(
+                messages = uiMessages,
+                isRunning = false,
+                isThinking = false,
+            )
+        }
+        // Refresh after the final assistant message is persisted. The pre-send refresh only
+        // contains the previous turn's tokens.
+        refreshContextUsage(targetSessionId)
+        // The turn ended through this fallback rather than the runtime's own idle, so the idle
+        // handler will not drain the queue: a prompt sent while the run was going would wait
+        // forever.
+        drainQueue()
     }
 
     /**
@@ -2915,9 +2940,63 @@ class ChatViewModel(
         return answeredThisPrompt && (newest.error != null || newest.time.completed != null)
     }
 
+    /**
+     * Whether the bounded post-send poll, and the slash-command equivalent behind it, may end the
+     * turn on screen now that they have stopped polling.
+     *
+     * They exist for the runtimes that deliver the final message but drop `session.idle`, and they
+     * used to settle as soon as *any* assistant message existed for the prompt, which a turn still
+     * working passes on its very first line: "running your command, will reply when it finishes"
+     * is persisted as an assistant message within seconds. A long tool call therefore looked
+     * finished the moment the two-minute poll ran out, and the chat dropped the run, freed the
+     * composer, stopped draining the queue and left the tool card spinning while the agent worked
+     * on — the mid-session stop this exists to prevent.
+     *
+     * What the transcript can prove is smaller than "the turn is over": only that the newest
+     * assistant message has nothing in flight. That is the test used here, and deliberately so. A
+     * completion stamp is not available from every runtime — Claude Code never writes one, and
+     * Codex only writes one when its history is backfilled after the fact — so requiring one would
+     * leave a chat whose idle was lost stuck on the stop button with no fallback at all.
+     */
+    private fun turnIsOver(
+        messages: List<OpenCodeMessage>,
+        messageIdsBeforeSend: Set<String>,
+    ): Boolean {
+        val answeredThisPrompt =
+            messages.any { it.info.role == "assistant" && it.info.id !in messageIdsBeforeSend }
+        if (!answeredThisPrompt) return false
+        val signals = inspectRun(messages)
+        // A failure the provider recorded ends the turn whatever else it left behind: a tool the
+        // failure stranded on "running" is not evidence of work.
+        if (signals.providerFailed) return true
+        val state = _uiState.value
+        // Prompts the run is waiting on do not show up as anything in flight in the transcript.
+        if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return false
+        // A tool still in flight, or a retry the runtime announced, is the run working. The
+        // transcript says so whatever the timestamps do.
+        return signals.runningTool == null && state.retry == null
+    }
+
     private fun shouldSummarizeBeforePrompt(): Boolean =
         contextLimit > 0L &&
             _uiState.value.contextTokensUsed.toDouble() / contextLimit.toDouble() >= 0.9
+
+    /**
+     * The in-memory previews of the attachments about to be sent, keyed by filename, so a reload
+     * driven by the transcript can put them back on the bubbles the runtime has not echoed yet.
+     *
+     * Only images carry a preview, and [previews] holds them in the order the images were attached,
+     * so the pairing is positional over the image attachments alone.
+     */
+    private fun previewsByFilename(
+        attachments: List<PromptAttachment>,
+        previews: List<Bitmap>,
+    ): Map<String, Bitmap> =
+        attachments
+            .filter { it.mime.startsWith("image/") }
+            .mapIndexedNotNull { index, attachment ->
+                previews.getOrNull(index)?.let { attachment.filename to it }
+            }.toMap()
 
     fun respondToPermission(
         permissionId: String,
