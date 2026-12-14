@@ -1,0 +1,6 @@
+- OpenCode on the device updates again when its version output has extra text (2.5.1).
+- Replies that fail on a provider overload or gateway error resume on their own.
+- A run cut off by a local server restart now ends with an error instead of spinning.
+- Tap empty chat space to clear a text selection.
+- The local OpenCode file browser shows the files that are really on the device.
+- Codex fixes for missing replies, stale running state, quotas and MCP approvals.
