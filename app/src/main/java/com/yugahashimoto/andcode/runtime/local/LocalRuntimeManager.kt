@@ -167,6 +167,34 @@ class LocalRuntimeManager(
             }
         }
 
+    /**
+     * Restores a runtime left half-swapped by an update the OS interrupted, e.g. by killing the
+     * app between the binary and metadata swaps.
+     *
+     * Runs under [operationMutex] so it waits for an in-flight update, reinstall or delete instead
+     * of racing it. The lazy ACP launch calls this so interactive use gets the recovery that used
+     * to live on the resident-server start path.
+     */
+    suspend fun recoverInterruptedUpdate() =
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                runRecoveryStep { updateEngine?.recover() }
+                if (runtimeOperations == null) {
+                    runRecoveryStep { installer?.recoverInterruptedActivation() }
+                }
+            }
+        }
+
+    private suspend fun runRecoveryStep(step: suspend () -> Unit) {
+        try {
+            step()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // Recovery is best-effort: a failure must not stop the caller from attempting a launch.
+        }
+    }
+
     /** Stops any active `opencode acp` child process so the next turn launches with fresh config/mounts. */
     suspend fun restart(): Result<LocalRuntimeStatus.Ready> =
         withContext(Dispatchers.IO) {

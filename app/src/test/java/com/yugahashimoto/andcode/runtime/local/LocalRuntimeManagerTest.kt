@@ -3,18 +3,24 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -327,6 +333,69 @@ class LocalRuntimeManagerTest {
             } finally {
                 executor.shutdownNow()
             }
+        }
+
+    @Test
+    fun `recoverInterruptedUpdate waits for an in-flight operation then runs update recovery`() =
+        runBlocking {
+            val stopEntered = CompletableDeferred<Unit>()
+            val releaseStop = CompletableDeferred<Unit>()
+            val recoveryRan = CompletableDeferred<Unit>()
+            val metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 123)
+            var recoveryCalls = 0
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = temporaryFolder.root,
+                    abi = "arm64-v8a",
+                    runtimeOperations =
+                        object : LocalRuntimeOperations {
+                            override fun currentMetadata(): LocalRuntimeMetadata = metadata
+
+                            override suspend fun stop() {
+                                stopEntered.complete(Unit)
+                                releaseStop.await()
+                            }
+
+                            override suspend fun start(): LocalRuntimeStatus.Ready = LocalRuntimeStatus.Ready(metadata.version)
+                        },
+                    updateEngine =
+                        object : LocalRuntimeUpdateEngine {
+                            override suspend fun check(
+                                currentVersion: String,
+                                abi: String,
+                            ): LocalRuntimeUpdateCheck = error("unused")
+
+                            override suspend fun prepare(
+                                release: LocalRuntimeRelease,
+                                onProgress: (Float?, String) -> Unit,
+                            ): PreparedRuntimeUpdate = error("unused")
+
+                            override suspend fun activate(prepared: PreparedRuntimeUpdate): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun commit() = error("unused")
+
+                            override suspend fun recover(): LocalRuntimeMetadata? {
+                                recoveryCalls++
+                                recoveryRan.complete(Unit)
+                                return null
+                            }
+
+                            override suspend fun rollback(): LocalRuntimeMetadata = error("unused")
+
+                            override suspend fun rollbackVersion(): String? = null
+                        },
+                )
+
+            val restart = async(Dispatchers.IO) { manager.restart() }
+            withTimeout(5_000) { stopEntered.await() }
+            val recovery = async(Dispatchers.IO) { manager.recoverInterruptedUpdate() }
+
+            assertNull(withTimeoutOrNull(200) { recoveryRan.await() })
+
+            releaseStop.complete(Unit)
+            assertTrue(restart.await().isSuccess)
+            recovery.await()
+            assertEquals(1, recoveryCalls)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)

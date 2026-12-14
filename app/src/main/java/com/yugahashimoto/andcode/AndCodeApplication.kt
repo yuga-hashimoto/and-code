@@ -504,6 +504,8 @@ class AndCodeApplication : Application() {
                 runtimeDirectory = runtimeDirectory,
                 installedRuntimeProvider = installer::installedRuntime,
                 processStarter = launcher::startAcp,
+                // The manager is assigned just below; this runs only when an ACP call launches.
+                beforeLaunch = { localRuntimeManager.recoverInterruptedUpdate() },
                 commandRunner = { commandText, timeoutSeconds, workspaceDir ->
                     commandRunner.runShell(commandText, timeoutSeconds, workspaceDirectory = workspaceDir)
                 },

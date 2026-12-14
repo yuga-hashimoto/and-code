@@ -106,6 +106,7 @@ class LocalOpenCodeAcpRuntime(
             runtimeDirectory = runtimeDirectory,
             installedRuntimeProvider = installedRuntimeProvider,
         ),
+    private val beforeLaunch: suspend () -> Unit = {},
 ) {
     interface AcpProcessHandle {
         val stdin: OutputStream
@@ -136,6 +137,7 @@ class LocalOpenCodeAcpRuntime(
     private val attachedSessions = ConcurrentHashMap.newKeySet<String>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
+    private val historyLoadLocks = ConcurrentHashMap<String, Mutex>()
     private val liveAssistantMessages = ConcurrentHashMap<String, LiveAssistantMessage>()
     private val todosBySession = ConcurrentHashMap<String, List<OpenCodeTodo>>()
 
@@ -162,7 +164,10 @@ class LocalOpenCodeAcpRuntime(
         val handle: AcpProcessHandle,
         val client: AcpStdioClient,
         val readerJob: Job,
-    )
+    ) {
+        /** Set only after [AcpStdioClient.initialize] succeeds; readers must wait until then. */
+        @Volatile var initialized: Boolean = false
+    }
 
     private data class ActiveTurn(
         val turnId: String,
@@ -256,9 +261,13 @@ class LocalOpenCodeAcpRuntime(
     }
 
     private suspend fun ensureClient(): AcpStdioClient {
-        activeProcess?.takeIf { it.handle.isAlive && !it.client.isClosed }?.let { return it.client }
+        activeProcess?.takeIf { it.isUsable() }?.let { return it.client }
+        // Recovery must run outside processLock: manager operations hold operationMutex and then
+        // stop the ACP process (taking processLock), so calling the manager from inside processLock
+        // would invert that order and deadlock.
+        runBeforeLaunch()
         return processLock.withLock {
-            activeProcess?.takeIf { it.handle.isAlive && !it.client.isClosed }?.let { return@withLock it.client }
+            activeProcess?.takeIf { it.isUsable() }?.let { return@withLock it.client }
             stopLocked()
             val installed =
                 installedRuntimeProvider()
@@ -285,18 +294,29 @@ class LocalOpenCodeAcpRuntime(
             }
             startedAtMillis = nowMillis()
             readerJob.invokeOnCompletion { cause -> handleProcessEnded(created, cause) }
-            var initialized = false
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
                 events.tryEmit(OpenCodeEvent.ServerConnected)
-                initialized = true
+                created.initialized = true
                 client
             } finally {
-                if (!initialized) {
+                if (!created.initialized) {
                     stopLocked()
                 }
             }
+        }
+    }
+
+    private fun ActiveAcpProcess.isUsable(): Boolean = initialized && handle.isAlive && !client.isClosed
+
+    private suspend fun runBeforeLaunch() {
+        try {
+            beforeLaunch()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // Recovery is best-effort; a failed attempt must not block launching the ACP child.
         }
     }
 
@@ -557,17 +577,26 @@ class LocalOpenCodeAcpRuntime(
             if (existing.isNotEmpty() && sessionId in attachedSessions) {
                 return@withContext existing
             }
-            // Replay persisted history from OpenCode via ACP `session/load`. This works for both
-            // sessions created by ACP and pre-existing sessions created by `opencode serve`.
-            val replayed = loadSessionHistory(sessionId)
-            if (replayed.isNotEmpty()) {
-                val merged = mergePreservedAttachments(replayed, existing)
+            // Serialize replay per session: two overlapping `session/load` calls would overwrite
+            // replayCollectors[sessionId] and split the streamed chunks between the two callers.
+            historyLoadLocks.computeIfAbsent(sessionId) { Mutex() }.withLock {
+                if (activeTurns.containsKey(sessionId)) {
+                    return@withContext messageStore.list(sessionId)
+                }
+                val cached = messageStore.list(sessionId)
+                if (cached.isNotEmpty() && sessionId in attachedSessions) {
+                    return@withContext cached
+                }
+                // Replay persisted history from OpenCode via ACP `session/load`. This works for both
+                // sessions created by ACP and pre-existing sessions created by `opencode serve`.
+                val replayed = loadSessionHistory(sessionId)
+                if (replayed.isEmpty()) return@withContext cached
+                val merged = mergePreservedAttachments(replayed, cached)
                 messageStore.remove(sessionId)
                 merged.forEach { messageStore.upsert(sessionId, it) }
                 messageStore.flush()
-                return@withContext merged
+                merged
             }
-            existing
         }
 
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
@@ -809,8 +838,10 @@ class LocalOpenCodeAcpRuntime(
     ) {
         if (!request.providerId.isNullOrBlank() && !request.modelId.isNullOrBlank()) {
             val baseModel = "${request.providerId}/${request.modelId}"
-            val result = runCatching { client.setConfigOption(sessionId, KEY_MODEL, baseModel) }.getOrNull()
-            if (result != null && result.configOptions.isNotEmpty()) {
+            // A missing/renamed model must fail the turn instead of silently prompting with the
+            // session's previous model while the picker keeps showing the requested one.
+            val result = client.setConfigOption(sessionId, KEY_MODEL, baseModel)
+            if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
             }
         }
@@ -863,6 +894,7 @@ class LocalOpenCodeAcpRuntime(
             archivedSessionStore.unarchive(sessionId)
             messageStore.remove(sessionId)
             todosBySession.remove(sessionId)
+            historyLoadLocks.remove(sessionId)
             true
         }
 
