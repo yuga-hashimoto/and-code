@@ -996,6 +996,9 @@
     <string name="action_copied">Copiado</string>
     <string name="tool_copy_block">Copiar %1$s</string>
     <string name="action_edit_message">Editar y reenviar</string>
+    <string name="action_delete_from_here">Borrar desde aquí</string>
+    <string name="delete_message_from_here_title">¿Borrar este mensaje y todo lo siguiente?</string>
+    <string name="delete_message_from_here_body">Se eliminarán del chat y del contexto del modelo. Esto no se puede deshacer.</string>
     <string name="action_fork_session">Bifurcar sesión</string>
     <string name="attach_file">Archivo</string>
     <string name="attach_camera">Cámara</string>

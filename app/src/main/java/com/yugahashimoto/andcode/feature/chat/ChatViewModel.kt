@@ -1872,37 +1872,79 @@ class ChatViewModel(
             )
         }
         viewModelScope.launch {
-            var anyDeleteFailed = false
-            // Newest first: if a later delete fails, the ones already gone still leave a clean,
-            // shorter transcript instead of a surviving message stranded ahead of a gap.
-            toRemove.asReversed().forEach { message ->
-                runCatching { currentBackend.deleteMessage(sessionId, message.id) }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        anyDeleteFailed = true
-                        reportError(error)
-                    }
-                    .onSuccess { deleted ->
-                        // The server signals real failures as thrown HTTP errors, so a `false`
-                        // body is unlikely in practice - but deleteMessage's return value is
-                        // treated as meaningful elsewhere, so a `false` here should not silently
-                        // look like success either. There is no thrown error to report, so just
-                        // fall into the same reconciliation reload a thrown failure triggers.
-                        if (!deleted) anyDeleteFailed = true
-                    }
-            }
-            // A refused delete leaves the backend holding messages this screen already dropped
-            // optimistically. Reload so the transcript reflects what the backend actually kept
-            // instead of silently lying to the user. If the reload itself fails there is nothing
-            // left to reconcile with, so at least surface that the on-screen transcript may now be
-            // wrong instead of swallowing the failure.
-            if (anyDeleteFailed) {
-                runCatching { reloadMessages(currentBackend, sessionId) }
-                    .onFailure { error ->
-                        if (error is CancellationException) throw error
-                        reportError(error)
-                    }
-            }
+            deleteTranscriptTail(currentBackend, sessionId, toRemove)
+        }
+    }
+
+    /**
+     * Removes the user message [messageId] and everything after it from the open session: the
+     * "delete from here" action (#683), for a sent prompt that should never have been sent — a typo,
+     * the wrong prompt, or one a provider refusal (see issue #682) left poisoning the context.
+     *
+     * Deleting only the tapped message would strand the replies to it in the transcript with nothing
+     * to answer, so the tail from that message on goes together, exactly as [editLastUserMessage]
+     * removes its tail. Same gates and failure handling as editing: the backend must be able to
+     * delete server-side ([com.yugahashimoto.andcode.runtime.RuntimeCapabilities.editMessages]) and
+     * the turn must be idle, the messages are dropped optimistically, and a refused delete reloads
+     * the transcript so the screen never shows less than the backend kept.
+     */
+    fun deleteMessagesFrom(messageId: String) {
+        val currentBackend = backend ?: return
+        val sessionId = _uiState.value.sessionId ?: return
+        if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
+        if ((currentBackend as? RuntimeTarget)?.capabilities?.editMessages != true) return
+        val messages = _uiState.value.messages
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index < 0 || !messages[index].isUser) return
+        val toRemove = messages.subList(index, messages.size).toList()
+        val idsToRemove = toRemove.map { it.id }.toSet()
+        _uiState.update {
+            it.copy(messages = it.messages.filterNot { message -> message.id in idsToRemove })
+        }
+        viewModelScope.launch {
+            deleteTranscriptTail(currentBackend, sessionId, toRemove)
+        }
+    }
+
+    /**
+     * Deletes [toRemove] from the backend newest-first, then reloads the transcript if any delete
+     * was refused.
+     *
+     * Newest first: if a later delete fails, the ones already gone still leave a clean, shorter
+     * transcript instead of a surviving message stranded ahead of a gap. A refused delete leaves
+     * the backend holding messages the screen already dropped optimistically, so the reload puts
+     * the transcript back in line with what the backend actually kept instead of silently lying to
+     * the user. If the reload itself fails there is nothing left to reconcile with, so that failure
+     * is also surfaced through [ChatUiState.error] rather than left silent.
+     */
+    private suspend fun deleteTranscriptTail(
+        currentBackend: OpenCodeBackend,
+        sessionId: String,
+        toRemove: List<ChatMessage>,
+    ) {
+        var anyDeleteFailed = false
+        toRemove.asReversed().forEach { message ->
+            runCatching { currentBackend.deleteMessage(sessionId, message.id) }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    anyDeleteFailed = true
+                    reportError(error)
+                }
+                .onSuccess { deleted ->
+                    // The server signals real failures as thrown HTTP errors, so a `false`
+                    // body is unlikely in practice - but deleteMessage's return value is
+                    // treated as meaningful elsewhere, so a `false` here should not silently
+                    // look like success either. There is no thrown error to report, so just
+                    // fall into the same reconciliation reload a thrown failure triggers.
+                    if (!deleted) anyDeleteFailed = true
+                }
+        }
+        if (anyDeleteFailed) {
+            runCatching { reloadMessages(currentBackend, sessionId) }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    reportError(error)
+                }
         }
     }
 

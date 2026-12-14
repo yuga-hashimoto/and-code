@@ -1023,6 +1023,9 @@
     <string name="action_copied">تم النسخ</string>
     <string name="tool_copy_block">نسخ %1$s</string>
     <string name="action_edit_message">تعديل وإعادة الإرسال</string>
+    <string name="action_delete_from_here">الحذف من هنا</string>
+    <string name="delete_message_from_here_title">حذف هذه الرسالة وكل ما بعدها؟</string>
+    <string name="delete_message_from_here_body">سيتم حذفها من المحادثة ومن سياق النموذج. لا يمكن التراجع عن هذا.</string>
     <string name="action_fork_session">تفريع الجلسة</string>
     <string name="attach_file">ملف</string>
     <string name="attach_camera">الكاميرا</string>

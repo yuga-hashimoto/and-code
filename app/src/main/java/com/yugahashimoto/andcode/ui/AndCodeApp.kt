@@ -1855,6 +1855,10 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.editLastUserMessage()
                                 },
+                                onDeleteMessagesFrom = { messageId ->
+                                    stopVoiceInput()
+                                    chatViewModel.deleteMessagesFrom(messageId)
+                                },
                                 canForkSessions = selectedRuntime != null,
                                 onForkSession = { messageId ->
                                     stopVoiceInput()

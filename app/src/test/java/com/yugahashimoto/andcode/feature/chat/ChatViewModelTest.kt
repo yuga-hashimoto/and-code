@@ -2732,6 +2732,120 @@ class ChatViewModelTest {
         }
 
     /**
+     * "Delete from here" (#683): deleting the second user message removes it and its reply —
+     * server-side and from the screen — while the first turn survives both. The deleted prompt's
+     * text is not handed back as an edit draft: deleting is not editing.
+     */
+    @Test
+    fun `deleting from the second user message removes it and its reply but keeps the first turn`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(editMessages = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-assistant-1", type = "text", text = "reply one"),
+                ),
+            )
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p2", sessionId = "s1", messageId = "m-assistant-2", type = "text", text = "reply two"),
+                ),
+            )
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val beforeDelete = viewModel.uiState.value.messages
+            assertEquals(4, beforeDelete.size)
+            val secondUser = beforeDelete.filter { it.isUser }[1]
+            val tailNewestFirst = beforeDelete.subList(2, beforeDelete.size).map { it.id }.asReversed()
+
+            viewModel.deleteMessagesFrom(secondUser.id)
+            advanceUntilIdle()
+
+            assertEquals(beforeDelete.take(2).map { it.id }, viewModel.uiState.value.messages.map { it.id })
+            assertNull(viewModel.uiState.value.editDraft)
+            assertEquals(tailNewestFirst, backend.deletedMessageIds)
+        }
+
+    /** A turn still in flight has nothing settled to delete from, as with editing. */
+    @Test
+    fun `deleting from a user message does nothing while a turn is running`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(editMessages = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isRunning)
+
+            val user = viewModel.uiState.value.messages.first { it.isUser }
+            viewModel.deleteMessagesFrom(user.id)
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.messages.size)
+            assertTrue(backend.deletedMessageIds.isEmpty())
+        }
+
+    /** Only user messages can be deleted from here; an assistant reply is not a deletion point. */
+    @Test
+    fun `deleting from an assistant message does nothing`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(editMessages = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-assistant", type = "text", text = "reply"),
+                ),
+            )
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val assistant = viewModel.uiState.value.messages.first { !it.isUser }
+            viewModel.deleteMessagesFrom(assistant.id)
+            advanceUntilIdle()
+
+            assertEquals(2, viewModel.uiState.value.messages.size)
+            assertTrue(backend.deletedMessageIds.isEmpty())
+        }
+
+    /** Without server-side delete support, "Delete from here" must be a complete no-op. */
+    @Test
+    fun `deleting from a user message does nothing when the runtime cannot delete messages`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val user = viewModel.uiState.value.messages.first { it.isUser }
+            viewModel.deleteMessagesFrom(user.id)
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.messages.size)
+            assertTrue(backend.deletedMessageIds.isEmpty())
+        }
+
+    /**
      * A refused delete (e.g. OpenCode's `SessionBusyError`) leaves the backend still holding
      * whatever it declined to remove. The messages were already dropped from the screen
      * optimistically, so a failure must reload the transcript from the backend instead of leaving

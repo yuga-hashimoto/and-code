@@ -996,6 +996,9 @@
     <string name="action_copied">Copié</string>
     <string name="tool_copy_block">Copier %1$s</string>
     <string name="action_edit_message">Modifier et renvoyer</string>
+    <string name="action_delete_from_here">Supprimer à partir d\'ici</string>
+    <string name="delete_message_from_here_title">Supprimer ce message et tout ce qui suit ?</string>
+    <string name="delete_message_from_here_body">Ils seront supprimés de la discussion et du contexte du modèle. Cette action est irréversible.</string>
     <string name="action_fork_session">Dupliquer la session</string>
     <string name="attach_file">Fichier</string>
     <string name="attach_camera">Appareil photo</string>

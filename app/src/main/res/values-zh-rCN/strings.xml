@@ -978,6 +978,9 @@
     <string name="action_copied">已复制</string>
     <string name="tool_copy_block">复制%1$s</string>
     <string name="action_edit_message">编辑并重发</string>
+    <string name="action_delete_from_here">从这里删除</string>
+    <string name="delete_message_from_here_title">删除这条消息及其之后的所有内容？</string>
+    <string name="delete_message_from_here_body">它们将从聊天和模型上下文中移除。此操作无法撤销。</string>
     <string name="action_fork_session">从此分支会话</string>
     <string name="attach_file">文件</string>
     <string name="attach_camera">相机</string>

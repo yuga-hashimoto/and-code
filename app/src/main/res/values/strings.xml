@@ -991,6 +991,9 @@
     <string name="action_copied">Copied</string>
     <string name="tool_copy_block">Copy %1$s</string>
     <string name="action_edit_message">Edit &amp; resend</string>
+    <string name="action_delete_from_here">Delete from here</string>
+    <string name="delete_message_from_here_title">Delete this message and everything after it?</string>
+    <string name="delete_message_from_here_body">They will be removed from the chat and from the model\'s context. This cannot be undone.</string>
     <string name="action_fork_session">Fork session</string>
     <string name="attach_file">File</string>
     <string name="attach_camera">Camera</string>

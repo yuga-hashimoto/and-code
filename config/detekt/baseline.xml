@@ -445,6 +445,7 @@
     <ID>ReturnCount:AndCodeAgentContext.kt$internal fun manageablePathOrNull( rootfsCanonical: File, target: File, ): File?</ID>
     <ID>ReturnCount:AntigravityRuntime.kt$AntigravityRuntime$fun runInWorkspace( directory: String, script: String, timeoutSeconds: Long = WORKSPACE_COMMAND_TIMEOUT_SECONDS, ): String?</ID>
     <ID>ReturnCount:AntigravityRuntime.kt$AntigravityRuntime$fun summarizeTitle(prompt: String): String?</ID>
+    <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$fun deleteMessagesFrom(messageId: String)</ID>
     <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$fun editLastUserMessage()</ID>
     <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$private fun handleEvent(event: OpenCodeEvent)</ID>
     <ID>ReturnCount:ChatViewModel.kt$ChatViewModel$private fun sendMessage( text: String, fromQueue: Boolean, queuedMessageId: String? = null, queuedPreviewText: String? = null, overrideBehavior: SendBehavior? = null, alreadyDrawn: Boolean = fromQueue, )</ID>
