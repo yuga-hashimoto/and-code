@@ -153,9 +153,9 @@ import com.yugahashimoto.andcode.runtime.local.RemoteAttachmentDecision
 import com.yugahashimoto.andcode.runtime.local.singleOtherImportedProject
 import com.yugahashimoto.andcode.runtime.local.summarizeImportedProjects
 import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
+import com.yugahashimoto.andcode.ui.navigation.ADB_SETTINGS_ROUTE
 import com.yugahashimoto.andcode.ui.navigation.ClaudeSettingsActions
 import com.yugahashimoto.andcode.ui.navigation.DRAWER_ROOT_ROUTES
-import com.yugahashimoto.andcode.ui.navigation.LOCAL_RUNTIME_MANAGEMENT_ROUTE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ANDROID_SETUP
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_CHAT
@@ -2399,7 +2399,7 @@ fun AndCodeApp(
                 },
                 onOpenAdb = {
                     showAndroidControlSetup = false
-                    navController.navigate(LOCAL_RUNTIME_MANAGEMENT_ROUTE) { launchSingleTop = true }
+                    navController.navigate(ADB_SETTINGS_ROUTE) { launchSingleTop = true }
                 },
                 onDismiss = { showAndroidControlSetup = false },
             )

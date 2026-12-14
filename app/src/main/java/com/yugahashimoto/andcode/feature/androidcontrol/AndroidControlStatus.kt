@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 
 /**
@@ -59,6 +60,14 @@ fun rememberAndroidControlStatus(): AndroidControlStatus {
             adbState is AdbConnectionState.Connected
         }.collect { adbConnected ->
             status = readAndroidControlStatus(context, adbConnected)
+        }
+    }
+
+    // A terminal can connect to this phone without going through the pairing screen.
+    LaunchedEffect(app) {
+        val application = app ?: return@LaunchedEffect
+        application.appForeground.foreground.collectLatest { visible ->
+            if (visible) application.adbConnectionManager.refreshExistingConnection()
         }
     }
 

@@ -315,7 +315,12 @@
     <string name="no_uncommitted_changes">Nenhuma alteração não confirmada</string>
     <string name="open_file">Abrir</string>
 
-    <string name="local_runtime_screen_title">OpenCode local</string>
+    <string name="local_runtime_screen_title">Ambiente de execução local</string>
+    <string name="runtime_check_pending">Aguardando</string>
+    <string name="runtime_check_active">Verificando…</string>
+    <string name="runtime_scanning">Analisando…</string>
+    <string name="runtime_loading">Carregando…</string>
+    <string name="opencode_service_status">Serviço do OpenCode</string>
     <string name="refresh_diagnostics_description">Atualizar diagnósticos e informações de atualização</string>
     <string name="operation_failed_title">Operação falhou</string>
     <string name="update_confirm_title">Atualizar para OpenCode %1$s?</string>

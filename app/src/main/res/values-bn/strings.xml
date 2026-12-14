@@ -247,6 +247,11 @@
     <string name="no_uncommitted_changes">কোনো আনকমিটেড পরিবর্তন নেই</string>
     <string name="open_file">খুলুন</string>
     <string name="local_runtime_screen_title">লোকাল রানটাইম</string>
+    <string name="runtime_check_pending">অপেক্ষমাণ</string>
+    <string name="runtime_check_active">পরীক্ষা চলছে…</string>
+    <string name="runtime_scanning">স্ক্যান চলছে…</string>
+    <string name="runtime_loading">লোড হচ্ছে…</string>
+    <string name="opencode_service_status">OpenCode পরিষেবা</string>
     <string name="refresh_diagnostics_description">ডায়াগনস্টিকস ও আপডেট তথ্য রিফ্রেশ করুন</string>
     <string name="operation_failed_title">কাজটি ব্যর্থ হয়েছে</string>
     <string name="update_confirm_title">OpenCode %1$s-এ আপডেট করবেন?</string>

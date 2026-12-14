@@ -10,6 +10,8 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.feature.browser.GuestBrowserScreen
+import com.yugahashimoto.andcode.feature.workspace.AdbSettingsScreen
+import com.yugahashimoto.andcode.feature.workspace.AdbSettingsViewModel
 import com.yugahashimoto.andcode.feature.workspace.AndroidCodeViewerMessages
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerScreen
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerViewModel
@@ -90,6 +92,41 @@ fun NavGraphBuilder.workspaceNavGraph(
         )
     }
 
+    composable(ADB_SETTINGS_ROUTE) {
+        val adbViewModel: AdbSettingsViewModel =
+            viewModel(
+                factory =
+                    ViewModelFactory {
+                        AdbSettingsViewModel(
+                            getString = { app.getString(it) },
+                            adbState = app.adbConnectionManager.state,
+                            adbPairAction = app.adbConnectionManager::pair,
+                            adbConnectAction = app.adbConnectionManager::connect,
+                            adbDisconnectAction = app.adbConnectionManager::disconnect,
+                            adbRefreshConnection = app.adbConnectionManager::refreshExistingConnection,
+                            adbStartDiscovery = app.adbConnectionManager::startDiscovery,
+                            adbStopDiscovery = app.adbConnectionManager::stopDiscovery,
+                        )
+                    },
+            )
+        val adbState by adbViewModel.state.collectAsState()
+        LaunchedEffect(adbViewModel) {
+            app.appForeground.foreground.collect { visible ->
+                if (visible) adbViewModel.refresh()
+            }
+        }
+        AdbSettingsScreen(
+            state = adbState,
+            onBack = { navController.popBackStack() },
+            onRefresh = adbViewModel::refresh,
+            onShowAdbPairDialog = adbViewModel::showAdbPairDialog,
+            onDismissAdbPairDialog = adbViewModel::dismissAdbPairDialog,
+            onAdbPair = adbViewModel::adbPair,
+            onAdbConnect = adbViewModel::adbConnect,
+            onAdbDisconnect = adbViewModel::adbDisconnect,
+        )
+    }
+
     composable(LOCAL_RUNTIME_MANAGEMENT_ROUTE) {
         val managementViewModel: LocalRuntimeManagementViewModel =
             viewModel(
@@ -99,9 +136,9 @@ fun NavGraphBuilder.workspaceNavGraph(
                         LocalRuntimeManagementViewModel(
                             runtimeState = app.localRuntimeManager.state,
                             lastOperationState = app.localRuntimeManager.lastOperation,
-                            diagnosticsProvider = {
+                            diagnosticsProvider = { force, onProgress ->
                                 withContext(Dispatchers.IO) {
-                                    app.localRuntimeDiagnosticsCollector.collect()
+                                    app.localRuntimeDiagnosticsCollector.collectForScreen(force, onProgress)
                                 }
                             },
                             repairAction = app.localRuntimeController::reinstall,
@@ -110,12 +147,6 @@ fun NavGraphBuilder.workspaceNavGraph(
                             fullDevelopmentToolsInstalledProvider = app.localRuntimeManager::fullDevelopmentToolsInstalled,
                             deleteAction = app.localRuntimeController::delete,
                             getString = { app.getString(it) },
-                            adbState = app.adbConnectionManager.state,
-                            adbPairAction = app.adbConnectionManager::pair,
-                            adbConnectAction = app.adbConnectionManager::connect,
-                            adbDisconnectAction = app.adbConnectionManager::disconnect,
-                            adbRefreshConnection = app.adbConnectionManager::refreshExistingConnection,
-                            adbStartDiscovery = app.adbConnectionManager::startDiscovery,
                         )
                     },
             )
@@ -136,11 +167,6 @@ fun NavGraphBuilder.workspaceNavGraph(
             onRequestDelete = managementViewModel::requestDelete,
             onDismissDelete = managementViewModel::dismissDelete,
             onConfirmDelete = managementViewModel::confirmDelete,
-            onShowAdbPairDialog = managementViewModel::showAdbPairDialog,
-            onDismissAdbPairDialog = managementViewModel::dismissAdbPairDialog,
-            onAdbPair = managementViewModel::adbPair,
-            onAdbConnect = managementViewModel::adbConnect,
-            onAdbDisconnect = managementViewModel::adbDisconnect,
         )
     }
 

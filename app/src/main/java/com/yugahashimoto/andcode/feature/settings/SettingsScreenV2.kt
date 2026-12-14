@@ -108,6 +108,7 @@ fun SettingsScreenV2(
     onOpenProviderSettings: () -> Unit,
     onOpenAgentSettings: () -> Unit = {},
     onOpenGitHubSettings: () -> Unit = {},
+    onOpenAdb: () -> Unit,
     onOpenLocalRuntime: () -> Unit,
     onOpenGuestBrowser: () -> Unit = {},
     guestBrowserAgentControlEnabled: Boolean = false,
@@ -403,6 +404,28 @@ fun SettingsScreenV2(
                     onClick = onOpenLocalRuntime,
                 )
                 SettingsDivider()
+                val androidControlStatus = rememberAndroidControlStatus()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    SettingsRow(
+                        icon = Icons.Default.Terminal,
+                        title = stringResource(R.string.android_adb_settings_row),
+                        trailing = {
+                            StatusPill(
+                                text =
+                                    stringResource(
+                                        if (androidControlStatus.adbConnected) {
+                                            R.string.android_control_status_connected
+                                        } else {
+                                            R.string.android_control_status_disconnected
+                                        },
+                                    ),
+                                active = androidControlStatus.adbConnected,
+                            )
+                        },
+                        onClick = onOpenAdb,
+                    )
+                    SettingsDivider()
+                }
                 SettingsRow(
                     icon = Icons.Default.OpenInBrowser,
                     title = stringResource(R.string.guest_browser_row),
@@ -425,7 +448,6 @@ fun SettingsScreenV2(
                     onCheckedChange = onToggleAndroidDeviceControl,
                 )
                 if (androidDeviceControlEnabled) {
-                    val androidControlStatus = rememberAndroidControlStatus()
                     if (!com.yugahashimoto.andcode.BuildConfig.IS_PLAY_DISTRIBUTION) {
                         SettingsDivider()
                         SettingsRow(
@@ -467,27 +489,6 @@ fun SettingsScreenV2(
                         )
                     }
                     SettingsDivider()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        SettingsRow(
-                            icon = Icons.Default.Terminal,
-                            title = stringResource(R.string.android_adb_settings_row),
-                            trailing = {
-                                StatusPill(
-                                    text =
-                                        stringResource(
-                                            if (androidControlStatus.adbConnected) {
-                                                R.string.android_control_status_connected
-                                            } else {
-                                                R.string.android_control_status_disconnected
-                                            },
-                                        ),
-                                    active = androidControlStatus.adbConnected,
-                                )
-                            },
-                            onClick = onOpenLocalRuntime,
-                        )
-                        SettingsDivider()
-                    }
                     SettingsToggleRow(
                         icon = Icons.Default.Build,
                         title = stringResource(R.string.android_apk_install_title),
@@ -1106,6 +1107,7 @@ private fun SettingsScreenV2Preview() {
             onOpenVoiceSettings = {},
             onOpenProviderSettings = {},
             onOpenAgentSettings = {},
+            onOpenAdb = {},
             onOpenLocalRuntime = {},
             onOpenRemoteConnection = {},
             onOpenWorkspaces = {},
