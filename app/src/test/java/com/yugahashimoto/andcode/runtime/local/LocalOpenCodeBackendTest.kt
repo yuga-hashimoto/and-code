@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.acp.AcpRpcException
 import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
@@ -33,6 +34,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1123,6 +1125,135 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `sessionDiff with a message id asks the HTTP API for that message's diff`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (_, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_1") }))
+                            "session/prompt" -> {
+                                send(sessionUpdateText("ses_1", "agent_message_chunk", "hello"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                        }
+                    }
+                var workspaceDiffCalls = 0
+                val backend =
+                    LocalOpenCodeBackend(
+                        acpRuntime = runtime,
+                        runInWorkspace = { _, _ ->
+                            workspaceDiffCalls++
+                            null
+                        },
+                    )
+
+                backend.createSession(title = "Chat", directory = "/workspace/app")
+                val idle =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        withTimeout(5_000) {
+                            backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_1" }
+                        }
+                    }
+                backend.sendMessage("ses_1", PromptRequest(text = "hi"))
+                idle.await()
+                val message = backend.listMessages("ses_1").first()
+
+                server.enqueue(
+                    MockResponse().setBody(
+                        "[${remoteMessageJson(message.info.id, "ses_1", message.info.role)}]",
+                    ),
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """[{"file":"src/a.kt","patch":"@@ -1 +1 @@","additions":1,""" +
+                            """"deletions":2,"status":"modified"}]""",
+                    ),
+                )
+
+                val changes = backend.sessionDiff("ses_1", "/workspace/app", message.info.id)
+
+                assertEquals(
+                    listOf(
+                        OpenCodeFileChange(
+                            file = "src/a.kt",
+                            patch = "@@ -1 +1 @@",
+                            additions = 1.0,
+                            deletions = 2.0,
+                            status = "modified",
+                        ),
+                    ),
+                    changes,
+                )
+                assertEquals("message-scoped diffs must not run a workspace git diff", 0, workspaceDiffCalls)
+                val listRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/message", listRequest.requestUrl?.encodedPath)
+                val diffRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/diff", diffRequest.requestUrl?.encodedPath)
+                assertEquals(message.info.id, diffRequest.requestUrl?.queryParameter("messageID"))
+                assertEquals("/workspace/app", diffRequest.requestUrl?.queryParameter("directory"))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `sessionDiff with an unknown message id returns nothing and asks for no diff`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val bridge = mockBridge(server)
+                val (backend, _) =
+                    createBackendWithRuntime(ephemeralHttp = bridge) { method, id, _, send ->
+                        if (method == "initialize") {
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        }
+                    }
+                server.enqueue(MockResponse().setBody("[]"))
+
+                val changes = backend.sessionDiff("ses_1", "/workspace/app", "missing-message")
+
+                assertTrue(changes.isEmpty())
+                val listRequest =
+                    requireNotNull(server.takeRequest(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                assertEquals("/session/ses_1/message", listRequest.requestUrl?.encodedPath)
+                assertNull(
+                    "an unresolved message id must not request a diff",
+                    server.takeRequest(NO_DIFF_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS),
+                )
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `sessionDiff without a message id still runs the workspace diff`() =
+        runBlocking {
+            val (_, runtime) = createBackendWithRuntime { _, _, _, _ -> }
+            val scripts = mutableListOf<String>()
+            val backend =
+                LocalOpenCodeBackend(
+                    acpRuntime = runtime,
+                    runInWorkspace = { directory, script ->
+                        scripts += "$directory::$script"
+                        null
+                    },
+                )
+
+            val changes = backend.sessionDiff("ses_1", "/workspace/app", messageId = null)
+
+            assertTrue(changes.isEmpty())
+            assertEquals(listOf("/workspace/app::${WorkspaceGit.diffScript(3)}"), scripts)
+        }
+
+    @Test
     fun `provider OAuth and MCP OAuth use ephemeral HTTP auth session and stop idle ACP runtime`() =
         runBlocking {
             val server = MockWebServer()
@@ -1937,4 +2068,9 @@ class LocalOpenCodeBackendTest {
                 }
             }
         }
+
+    private companion object {
+        const val REQUEST_TIMEOUT_SECONDS = 5L
+        const val NO_DIFF_TIMEOUT_MILLIS = 200L
+    }
 }

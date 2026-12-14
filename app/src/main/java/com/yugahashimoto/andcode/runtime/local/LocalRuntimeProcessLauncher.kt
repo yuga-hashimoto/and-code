@@ -178,7 +178,7 @@ class LocalRuntimeProcessLauncher(
     }
 
     private fun terminateResidualManagedProcesses() {
-        findManagedRuntimeRootPids(runtimeDirectory, procRoot)
+        findManagedRuntimeRootPids(runtimeDirectory, procRoot, requiredArgument = OPENCODE_BINARY)
             .flatMap { rootPid ->
                 processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid, procRoot) }
             }
@@ -236,6 +236,7 @@ internal fun findManagedRuntimeRootPids(
     runtimeDirectory: File,
     procRoot: File = File("/proc"),
     prootMarker: String = EmbeddedCommandSuite.PROOT_LIBRARY_NAME,
+    requiredArgument: String? = null,
 ): List<Long> {
     val runtimeMarker = runtimeDirectory.absolutePath
     return procRoot.listFiles()
@@ -244,23 +245,25 @@ internal fun findManagedRuntimeRootPids(
         .filter(File::isDirectory)
         .mapNotNull { directory ->
             val pid = directory.name.toLongOrNull() ?: return@mapNotNull null
-            val commandLine =
+            val rawCommandLine =
                 runCatching {
                     File(directory, "cmdline")
                         .readBytes()
                         .toString(Charsets.UTF_8)
-                        .replace('\u0000', ' ')
                 }.getOrNull() ?: return@mapNotNull null
+            val commandLine = rawCommandLine.replace('\u0000', ' ')
+            val arguments = rawCommandLine.split('\u0000')
             pid.takeIf {
                 commandLine.contains(prootMarker) &&
-                    commandLine.contains(runtimeMarker)
+                    commandLine.contains(runtimeMarker) &&
+                    (requiredArgument == null || requiredArgument in arguments)
             }
         }
         .sorted()
         .toList()
 }
 
-private const val OPENCODE_BINARY = "/usr/local/bin/opencode"
+internal const val OPENCODE_BINARY = "/usr/local/bin/opencode"
 
 internal fun processId(process: Process): Long? {
     val methodValue =

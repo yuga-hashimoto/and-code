@@ -259,6 +259,64 @@ class LocalRuntimeManagerTest {
         }
 
     @Test
+    fun `restart with no tracked ACP process leaves another agent in the runtime directory running`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("runtime-other-agent")
+            writeLaunchedRuntimeFiles(runtime)
+            val procRoot = temporaryFolder.newFolder("proc-other-agent")
+            writeManagedProcess(procRoot, PID_OPENCODE, runtime, "/usr/local/bin/opencode", "--print-logs", "acp")
+            writeManagedProcess(procRoot, PID_OTHER_AGENT, runtime, "/usr/local/bin/codex", "exec", "--json")
+            val signaled = mutableListOf<Long>()
+            val launcher =
+                LocalRuntimeProcessLauncher(
+                    runtimeDirectory = runtime,
+                    procRoot = procRoot,
+                    processSignal = { signaled += it },
+                )
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    processLauncher = launcher,
+                )
+
+            assertTrue(manager.restart().isSuccess)
+
+            assertEquals(listOf(PID_OPENCODE), signaled)
+        }
+
+    @Test
+    fun `restart after an ACP handle stopped leaves another agent in the runtime directory running`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("runtime-stopped-handle")
+            writeLaunchedRuntimeFiles(runtime)
+            val procRoot = temporaryFolder.newFolder("proc-stopped-handle")
+            writeManagedProcess(procRoot, PID_OPENCODE, runtime, "/usr/local/bin/opencode", "--print-logs", "acp")
+            writeManagedProcess(procRoot, PID_OTHER_AGENT, runtime, "/usr/local/bin/codex", "exec", "--json")
+            val signaled = mutableListOf<Long>()
+            val launcher =
+                LocalRuntimeProcessLauncher(
+                    runtimeDirectory = runtime,
+                    procRoot = procRoot,
+                    processSignal = { signaled += it },
+                )
+
+            val handle = launcher.startAcp(launchableInstalledRuntime(runtime))
+            handle.destroy()
+            signaled.clear()
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    processLauncher = launcher,
+                )
+
+            assertTrue(manager.restart().isSuccess)
+
+            assertEquals(listOf(PID_OPENCODE), signaled)
+        }
+
+    @Test
     fun `restart returns failure and marks runtime broken when stop fails`() =
         runBlocking {
             var startCalls = 0
@@ -517,7 +575,61 @@ class LocalRuntimeManagerTest {
         binary.writeText("binary")
     }
 
+    private fun writeLaunchedRuntimeFiles(runtime: File) {
+        runtime.resolve("environment/rootfs/usr/local/bin/opencode").apply {
+            parentFile.mkdirs()
+            writeText("binary")
+        }
+        runtime.resolve("metadata.json").writeText(
+            """{"version":"$V2_TEST_VERSION","installedAt":1}""",
+        )
+    }
+
+    private fun writeManagedProcess(
+        procRoot: File,
+        pid: Long,
+        runtime: File,
+        vararg arguments: String,
+    ) {
+        procRoot.resolve("$pid/cmdline").apply {
+            parentFile.mkdirs()
+            writeText(
+                buildList {
+                    add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                    add("-r")
+                    add(runtime.resolve("environment/rootfs").absolutePath)
+                    addAll(arguments)
+                }.joinToString("\u0000", postfix = "\u0000"),
+            )
+        }
+    }
+
+    private fun launchableInstalledRuntime(runtime: File): LocalRuntimeInstaller.InstalledRuntime {
+        val rootfs = runtime.resolve("environment/rootfs").apply { mkdirs() }
+        val proot =
+            runtime.resolve("fake-proot").apply {
+                writeText("#!/bin/sh\nexit 0\n")
+                setExecutable(true, false)
+            }
+        return LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = V2_TEST_VERSION, installedAt = 1),
+            commandSuite =
+                EmbeddedCommandSuite.Paths(
+                    home = runtime,
+                    tmp = runtime,
+                    nativeLibraryDirectory = runtime,
+                    proot = proot,
+                    loader = proot,
+                    loader32 = proot,
+                ),
+            rootfs = rootfs,
+            openCode = rootfs.resolve("usr/local/bin/opencode"),
+        )
+    }
+
     private companion object {
         const val V2_TEST_VERSION = "2.4.6"
+        const val PID_OPENCODE = 600L
+        const val PID_OTHER_AGENT = 601L
     }
 }

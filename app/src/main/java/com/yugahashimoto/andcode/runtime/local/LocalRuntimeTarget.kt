@@ -60,6 +60,7 @@ class LocalRuntimeTarget(
      * Where servers added from the app are saved (`opencode.json` in the OpenCode rootfs).
      */
     private val mcpConfig: McpConfigStore? = null,
+    private val stopBackendProcess: suspend () -> Unit = { backend.stopProcess() },
 ) : RuntimeTarget,
     SavedMcpServers {
     override val id: String = LocalAgent.OPEN_CODE.targetId
@@ -94,8 +95,11 @@ class LocalRuntimeTarget(
     init {
         scope.launch {
             runtimeManager.state.collect { status ->
-                if (status !is LocalRuntimeStatus.Ready) {
-                    runCatching { backend.stopProcess() }
+                // Updating is published before the download starts and restored to Ready when it
+                // fails, so stopping here would kill a running chat for a download that never
+                // touched the runtime. Update/rollback stop the process only when they apply.
+                if (status !is LocalRuntimeStatus.Ready && status !is LocalRuntimeStatus.Updating) {
+                    runCatching { stopBackendProcess() }
                 }
                 mutableState.value = mapStatus(status)
             }

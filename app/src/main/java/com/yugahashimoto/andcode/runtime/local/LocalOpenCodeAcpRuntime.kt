@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
+import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
@@ -526,6 +527,18 @@ class LocalOpenCodeAcpRuntime(
                 todosBySession.remove(sessionId)
             }
             deleted
+        }
+
+    suspend fun sessionDiff(
+        sessionId: String,
+        directory: String?,
+        messageId: String,
+    ): List<OpenCodeFileChange> =
+        withContext(Dispatchers.IO) {
+            ephemeralHttp.withClient { api ->
+                val remoteId = resolveOpenCodeMessageId(api, sessionId, messageId) ?: return@withClient emptyList()
+                api.sessionDiff(sessionId, directory, remoteId)
+            }
         }
 
     private suspend fun resolveOpenCodeMessageId(

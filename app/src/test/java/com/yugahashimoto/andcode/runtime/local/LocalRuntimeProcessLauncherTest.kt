@@ -491,6 +491,86 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
+    fun `finds only managed roots whose argv contains the required exact argument`() {
+        val procRoot = temporaryFolder.newFolder("proc-required-argument")
+        val runtimeDirectory = File("/data/user/0/com.yugahashimoto.andcode/files/runtime")
+
+        fun process(vararg arguments: String) {
+            procRoot.resolve("${arguments.first()}/cmdline").apply {
+                parentFile.mkdirs()
+                writeText(
+                    buildList {
+                        add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                        add("-r")
+                        add(runtimeDirectory.resolve("environment/rootfs").path)
+                        addAll(arguments.drop(1))
+                    }.joinToString("\u0000", postfix = "\u0000"),
+                )
+            }
+        }
+        process("400", "/usr/local/bin/opencode", "--print-logs", "acp")
+        process("401", "/usr/local/bin/codex", "exec")
+        process("402", "/workspace/prompt.txt", "--text=run /usr/local/bin/opencode next")
+
+        assertEquals(
+            listOf(400L),
+            findManagedRuntimeRootPids(
+                runtimeDirectory = runtimeDirectory,
+                procRoot = procRoot,
+                requiredArgument = "/usr/local/bin/opencode",
+            ),
+        )
+    }
+
+    @Test
+    fun `a residual sweep with no tracked process signals only opencode roots`() {
+        val runtimeDirectory = temporaryFolder.newFolder("residual-runtime")
+        val procRoot = temporaryFolder.newFolder("proc-residual")
+
+        fun process(
+            pid: Int,
+            vararg arguments: String,
+        ) {
+            procRoot.resolve("$pid/cmdline").apply {
+                parentFile.mkdirs()
+                writeText(
+                    buildList {
+                        add(EmbeddedCommandSuite.PROOT_LIBRARY_NAME)
+                        add("-r")
+                        add(runtimeDirectory.resolve("environment/rootfs").absolutePath)
+                        addAll(arguments)
+                    }.joinToString("\u0000", postfix = "\u0000"),
+                )
+            }
+        }
+        process(500, "/usr/local/bin/opencode", "--print-logs", "acp")
+        procRoot.resolve("500/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\topencode\nPPid:\t1\n")
+        }
+        process(501, "/usr/local/bin/codex", "exec", "--json")
+        process(502, "node", "/workspace/opencode-helper.js")
+        // The OpenCode child tree, including an MCP server it spawned, is signalled child-first.
+        procRoot.resolve("503/status").apply {
+            parentFile.mkdirs()
+            writeText("Name:\tpython\nPPid:\t500\n")
+        }
+        procRoot.resolve("503/cmdline").writeText("python3\u0000/workspace/mcp.py\u0000")
+
+        val signaled = mutableListOf<Long>()
+        val launcher =
+            LocalRuntimeProcessLauncher(
+                runtimeDirectory = runtimeDirectory,
+                procRoot = procRoot,
+                processSignal = { signaled += it },
+            )
+
+        launcher.stop()
+
+        assertEquals(listOf(503L, 500L), signaled)
+    }
+
+    @Test
     fun `finds only mcp servers reparented to init as orphans`() {
         val procRoot = temporaryFolder.newFolder("proc-orphans")
 

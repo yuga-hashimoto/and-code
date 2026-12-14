@@ -21,7 +21,6 @@ import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -109,7 +108,7 @@ internal suspend fun runWakeLockRenewalLoop(
  */
 class LocalRuntimeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var operation: Job? = null
+    private val operationTracker = LatestOperationTracker(scope = scope, onIdle = ::stopIfIdle)
     private lateinit var app: AndCodeApplication
     private lateinit var manager: LocalRuntimeManager
     private lateinit var runtimeWork: RuntimeWorkTracker
@@ -197,19 +196,13 @@ class LocalRuntimeService : Service() {
     }
 
     private fun launchOperation(block: suspend () -> Unit) {
-        operation?.cancel()
-        operation =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    runtimeWork.withLease(RUNTIME_OPERATION_LEASE_TAG) { block() }
-                } finally {
-                    scope.launch(Dispatchers.Main.immediate) { stopIfIdle() }
-                }
-            }
+        operationTracker.launch {
+            runtimeWork.withLease(RUNTIME_OPERATION_LEASE_TAG) { block() }
+        }
     }
 
     private fun stopIfIdle() {
-        val opRunning = operation?.isActive == true
+        val opRunning = operationTracker.isActive
         if (!opRunning && !keepAliveActive) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -222,7 +215,7 @@ class LocalRuntimeService : Service() {
             .isSuccess
 
     override fun onDestroy() {
-        operation?.cancel()
+        operationTracker.cancel()
         scope.cancel()
         shutDownWakeLock()
         super.onDestroy()

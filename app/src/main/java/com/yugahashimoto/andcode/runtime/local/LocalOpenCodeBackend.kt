@@ -236,6 +236,9 @@ class LocalOpenCodeBackend(
         directory: String?,
         messageId: String?,
     ): List<OpenCodeFileChange> {
+        if (!messageId.isNullOrBlank()) {
+            return acpRuntime.sessionDiff(sessionId, directory, messageId)
+        }
         val dir =
             directory
                 ?: runCatching { acpRuntime.session(sessionId).directory }.getOrNull()
