@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.SmartToy
@@ -99,9 +98,6 @@ fun SettingsScreenV2(
     onToggleNotifications: (Boolean) -> Unit,
     analyticsEnabled: Boolean = false,
     onToggleAnalytics: (Boolean) -> Unit = {},
-    localRuntimeIdleStopEnabled: Boolean = true,
-    onToggleLocalRuntimeIdleStop: (Boolean) -> Unit = {},
-    appVersion: String,
     onOpenDrawer: () -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onOpenVoiceSettings: () -> Unit,
@@ -529,14 +525,6 @@ fun SettingsScreenV2(
                     title = stringResource(R.string.analytics_row),
                     checked = analyticsEnabled,
                     onCheckedChange = onToggleAnalytics,
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    icon = Icons.Default.PowerSettingsNew,
-                    title = stringResource(R.string.local_runtime_idle_stop_row),
-                    subtitle = stringResource(R.string.local_runtime_idle_stop_row_description),
-                    checked = localRuntimeIdleStopEnabled,
-                    onCheckedChange = onToggleLocalRuntimeIdleStop,
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -1101,7 +1089,6 @@ private fun SettingsScreenV2Preview() {
             assistantConfigured = true,
             notificationsEnabled = true,
             onToggleNotifications = {},
-            appVersion = "0.2.0",
             onOpenDrawer = {},
             onOpenAssistantSettings = {},
             onOpenVoiceSettings = {},

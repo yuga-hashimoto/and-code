@@ -29,7 +29,7 @@ class LocalRuntimeDiagnosticsTest {
                         LocalRuntimeDiagnosticsCollector(
                             runtimeDirectory = temporaryFolder.newFolder("cancelled"),
                             abi = TEST_RUNTIME_ABI,
-                            statusProvider = { LocalRuntimeStatus.Stopped("1.0", 4097) },
+                            statusProvider = { LocalRuntimeStatus.Ready("1.0") },
                             processMetricsProvider = { null },
                             commandExecutor = {
                                 commands++
@@ -71,7 +71,7 @@ class LocalRuntimeDiagnosticsTest {
                 LocalRuntimeDiagnosticsCollector(
                     runtimeDirectory = runtime,
                     abi = TEST_RUNTIME_ABI,
-                    statusProvider = { LocalRuntimeStatus.Stopped("1.0", 4097) },
+                    statusProvider = { LocalRuntimeStatus.Ready("1.0") },
                     processMetricsProvider = { null },
                     freeBytesProvider = { free },
                     fullDevelopmentToolsInstalledProvider = { fullTools },
@@ -131,7 +131,7 @@ class LocalRuntimeDiagnosticsTest {
             LocalRuntimeDiagnosticsCollector(
                 runtimeDirectory = runtime,
                 abi = TEST_RUNTIME_ABI,
-                statusProvider = { LocalRuntimeStatus.Ready("1.18.3", 4097) },
+                statusProvider = { LocalRuntimeStatus.Ready("1.18.3") },
                 freeBytesProvider = { 500L },
                 processMetricsProvider = {
                     LocalRuntimeProcessMetrics(pid = 42L, rssBytes = 123L, uptimeMillis = 4_000L)
@@ -145,7 +145,6 @@ class LocalRuntimeDiagnosticsTest {
 
         assertEquals("1.18.3", result.version)
         assertEquals(TEST_RUNTIME_ABI, result.abi)
-        assertEquals(4097, result.port)
         assertEquals(30L + "first\nsecond\nsecret-free-last\n".toByteArray().size, result.runtimeBytes)
         assertEquals(500L, result.freeBytes)
         assertEquals(42L, result.process?.pid)
@@ -252,7 +251,7 @@ class LocalRuntimeDiagnosticsTest {
             LocalRuntimeDiagnosticsCollector(
                 runtimeDirectory = runtime,
                 abi = TEST_RUNTIME_ABI,
-                statusProvider = { LocalRuntimeStatus.Ready("1.18.3", 4097) },
+                statusProvider = { LocalRuntimeStatus.Ready("1.18.3") },
                 processMetricsProvider = { null },
                 commandExecutor = { LocalRuntimeCommandResult(0, "installed") },
                 fullDevelopmentToolsInstalledProvider = { true },

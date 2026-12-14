@@ -40,7 +40,7 @@ class LocalRuntimeManagementViewModelTest {
     @Test
     fun `initial load collects diagnostics`() =
         runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             val expected = diagnostics(runtimeState.value)
             val viewModel =
                 viewModel(
@@ -59,7 +59,7 @@ class LocalRuntimeManagementViewModelTest {
     @Test
     fun `diagnostic failure is exposed`() =
         runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Stopped("1.18.3", 4097))
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             val viewModel =
                 viewModel(
                     runtimeState = runtimeState,
@@ -75,7 +75,7 @@ class LocalRuntimeManagementViewModelTest {
     @Test
     fun `runtime progress and operation result are reflected`() =
         runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             val lastOperation = MutableStateFlow<LocalRuntimeOperationResult?>(null)
             val viewModel =
                 viewModel(
@@ -100,7 +100,7 @@ class LocalRuntimeManagementViewModelTest {
     @Test
     fun `confirmed delete waits for not installed state and reports completion`() =
         runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             var deleteCalls = 0
             val viewModel =
                 viewModel(
@@ -127,7 +127,7 @@ class LocalRuntimeManagementViewModelTest {
     @Test
     fun `delete timeout clears deleting state and reports error`() =
         runTest(dispatcher) {
-            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3", 4097))
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.18.3"))
             val viewModel =
                 viewModel(
                     runtimeState = runtimeState,
@@ -218,7 +218,6 @@ class LocalRuntimeManagementViewModelTest {
             status = status,
             version = "1.18.3",
             abi = "arm64-v8a",
-            port = 4097,
             runtimeBytes = 100,
             freeBytes = 200,
             process = LocalRuntimeProcessMetrics(42, 50, 1_000),

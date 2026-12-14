@@ -50,12 +50,12 @@ class LocalRuntimeManagerUpdateTest {
             engine.forcedRecoveryVersion = "1.18.3"
             val manager = manager()
 
-            val result = manager.start()
+            val result = manager.ensureRunning()
 
             assertTrue(result.isSuccess)
             assertEquals(1, engine.recoverCalls)
             assertEquals("1.18.3", readMetadata().version)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), result.getOrNull())
         }
 
     @Test
@@ -67,7 +67,6 @@ class LocalRuntimeManagerUpdateTest {
                 LocalRuntimeManager(
                     runtimeDirectory = runtime,
                     abi = "arm64-v8a",
-                    portProbe = { true },
                     updateEngine = engine,
                     runtimeOperations = operations,
                 )
@@ -77,7 +76,7 @@ class LocalRuntimeManagerUpdateTest {
             assertTrue(result.isSuccess)
             assertEquals(1, engine.recoverCalls)
             assertEquals("1.18.3", readMetadata().version)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), result.getOrNull())
         }
 
     @Test
@@ -89,9 +88,9 @@ class LocalRuntimeManagerUpdateTest {
             val result = manager.updateToLatest()
 
             assertTrue(result.isSuccess)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), result.getOrNull())
             assertEquals(0, operations.stopCalls)
-            assertEquals(1, operations.startCalls)
+            assertEquals(0, operations.startCalls)
             assertEquals(0, engine.prepareCalls)
             assertEquals(LocalRuntimeOperationResult.UpdateSkipped("1.18.3"), manager.lastOperation.value)
         }
@@ -105,7 +104,7 @@ class LocalRuntimeManagerUpdateTest {
             val result = manager.updateToLatest()
 
             assertTrue(result.isSuccess)
-            assertEquals(LocalRuntimeStatus.Ready("1.19.0", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready("1.19.0"), result.getOrNull())
             assertEquals(1, operations.stopCalls)
             assertEquals(1, engine.prepareCalls)
             assertEquals(1, engine.activateCalls)
@@ -131,7 +130,7 @@ class LocalRuntimeManagerUpdateTest {
             assertEquals(1, engine.recoverCalls)
             assertEquals(2, operations.startCalls)
             assertEquals("1.18.3", readMetadata().version)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), manager.state.value)
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), manager.state.value)
             val operation = manager.lastOperation.value as LocalRuntimeOperationResult.AutomaticRollback
             assertEquals("1.19.0", operation.failedVersion)
             assertEquals("1.18.3", operation.restoredVersion)
@@ -155,7 +154,7 @@ class LocalRuntimeManagerUpdateTest {
             assertEquals(1, engine.recoverCalls)
             assertEquals(2, operations.startCalls)
             assertEquals("1.18.3", readMetadata().version)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), manager.state.value)
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), manager.state.value)
         }
 
     @Test
@@ -185,7 +184,7 @@ class LocalRuntimeManagerUpdateTest {
             val result = manager.rollback()
 
             assertTrue(result.isSuccess)
-            assertEquals(LocalRuntimeStatus.Ready("1.18.3", 4097), result.getOrNull())
+            assertEquals(LocalRuntimeStatus.Ready("1.18.3"), result.getOrNull())
             assertEquals(1, operations.stopCalls)
             assertEquals(1, engine.rollbackCalls)
             assertEquals(1, engine.commitCalls)
@@ -209,7 +208,7 @@ class LocalRuntimeManagerUpdateTest {
             assertEquals(1, engine.recoverCalls)
             assertEquals(2, operations.startCalls)
             assertEquals("1.19.0", readMetadata().version)
-            assertEquals(LocalRuntimeStatus.Ready("1.19.0", 4097), manager.state.value)
+            assertEquals(LocalRuntimeStatus.Ready("1.19.0"), manager.state.value)
             val operation = manager.lastOperation.value as LocalRuntimeOperationResult.RollbackFailedRestored
             assertEquals("1.18.3", operation.attemptedVersion)
             assertEquals("1.19.0", operation.restoredVersion)
@@ -232,7 +231,6 @@ class LocalRuntimeManagerUpdateTest {
         LocalRuntimeManager(
             runtimeDirectory = runtime,
             abi = "arm64-v8a",
-            portProbe = { false },
             updateEngine = engine,
             runtimeOperations = operations,
         )
@@ -271,7 +269,6 @@ class LocalRuntimeManagerUpdateTest {
     private fun metadata(version: String) =
         LocalRuntimeMetadata(
             version = version,
-            port = 4097,
             installedAt = 123,
             runtimeVersion = "test",
             abi = "arm64-v8a",
@@ -296,7 +293,7 @@ class LocalRuntimeManagerUpdateTest {
             firstStartGate.also { firstStartGate = null }?.await()
             startFailures.removeFirstOrNull()?.let { throw it }
             val metadata = requireNotNull(metadataReader())
-            return LocalRuntimeStatus.Ready(metadata.version, metadata.port)
+            return LocalRuntimeStatus.Ready(metadata.version)
         }
     }
 

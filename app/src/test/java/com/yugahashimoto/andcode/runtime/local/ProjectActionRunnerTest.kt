@@ -169,7 +169,7 @@ class ProjectActionRunnerTest {
 
     private fun installedRuntime(): LocalRuntimeInstaller.InstalledRuntime =
         LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "1.17.20", port = 4096, installedAt = 123),
+            metadata = LocalRuntimeMetadata(version = "1.17.20", installedAt = 123),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = File("/suite-home"),

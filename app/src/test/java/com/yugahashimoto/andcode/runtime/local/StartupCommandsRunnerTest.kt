@@ -20,16 +20,22 @@ class StartupCommandsRunnerTest {
     /** Returns the process for a launch, or null to simulate a spawn failure. */
     private var nextProcess: (RecordedLaunch) -> Process? = { FakeProcess() }
 
-    private lateinit var runtimeDirectory: File
+    private var runtimeDirectoryValue: File? = null
+    private val runtimeDirectory: File
+        get() = checkNotNull(runtimeDirectoryValue)
 
-    private lateinit var workspaceDirectory: File
+    private var workspaceDirectoryValue: File? = null
+    private val workspaceDirectory: File
+        get() = checkNotNull(workspaceDirectoryValue)
 
     private fun setUpRunner(githubToken: String? = null): StartupCommandsRunner {
-        runtimeDirectory = temporaryFolder.newFolder("runtime")
-        workspaceDirectory = temporaryFolder.newFolder("workspace")
+        val runtimeDir = temporaryFolder.newFolder("runtime")
+        val workspaceDir = temporaryFolder.newFolder("workspace")
+        runtimeDirectoryValue = runtimeDir
+        workspaceDirectoryValue = workspaceDir
         return StartupCommandsRunner(
-            runtimeDirectory = runtimeDirectory,
-            workspaceDirectory = workspaceDirectory,
+            runtimeDirectory = runtimeDir,
+            workspaceDirectory = workspaceDir,
             githubToken = { githubToken },
             processStarter = { command, environment, logFile ->
                 val launch = RecordedLaunch(command, environment, logFile)
@@ -227,7 +233,7 @@ class StartupCommandsRunnerTest {
 
     private fun installedRuntime(): LocalRuntimeInstaller.InstalledRuntime =
         LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "1.17.20", port = 4096, installedAt = 123),
+            metadata = LocalRuntimeMetadata(version = "1.17.20", installedAt = 123),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = File("/suite-home"),
