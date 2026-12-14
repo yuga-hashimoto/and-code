@@ -81,13 +81,14 @@ data class UsageReport(
     val activeChats: Int,
     /** Chats whose runtime could not be read, so their use is missing from the totals. */
     val unreadableChats: Int,
-    /** Chats with an agent that does not report usage. */
+    /** Chats without recorded usage on this device or with an unsupported agent. */
     val untrackedChats: Int = 0,
     /**
      * How many days the totals cover: the range's length, or for all time the days since the first
      * use. Not capped like [days], so the average matches the totals.
      */
     val spanDays: Int = days.size,
+    val includesCodex: Boolean = false,
 ) {
     val busiestDay: DayUsage? get() = days.maxByOrNull { it.totals.tokens }?.takeIf { it.totals.tokens > 0 }
 
@@ -151,6 +152,7 @@ data class UsageReport(
                 agents = byAgent.toShares(),
                 topChats = rows.sortedByDescending { it.totals.tokens }.take(TOP_CHATS),
                 activeChats = rows.size,
+                includesCodex = chats.any { it.ref.agent == LocalAgent.CODEX },
                 unreadableChats = chats.count { it.unreadable },
                 untrackedChats = chats.count { it.untracked },
                 spanDays = range.days ?: (ChronoUnit.DAYS.between(firstUse, today).toInt() + 1),

@@ -1410,7 +1410,8 @@
     <string name="usage_cost">Coût</string>
     <string name="usage_daily">Utilisation par jour</string>
     <string name="usage_daily_average">Moyenne de %1$s par jour</string>
-    <string name="usage_empty_body">Les jetons et le coût s\'affichent ici pour les chats OpenCode, et pour les chats Claude Code à partir de leur prochaine réponse.</string>
+    <string name="usage_empty_body">La consommation de jetons des conversations compatibles et les coûts disponibles apparaissent ici.</string>
+    <string name="usage_codex_note">Seuls les jetons Codex enregistrés sur cet appareil sont comptés. Les coûts excluent Codex.</string>
     <string name="usage_empty_title">Aucune utilisation pour l\'instant</string>
     <string name="usage_kind_cache_read">Lecture du cache</string>
     <string name="usage_kind_cache_write">Écriture du cache</string>
@@ -1445,9 +1446,9 @@
     </plurals>
     <string name="usage_untitled">Chat sans titre</string>
     <plurals name="usage_untracked">
-        <item quantity="one">%d chat Codex ou Antigravity n\'est pas compté : ces agents ne signalent pas encore leurs jetons.</item>
-        <item quantity="many">%d chats Codex ou Antigravity ne sont pas comptés : ces agents ne signalent pas encore leurs jetons.</item>
-        <item quantity="other">%d chats Codex ou Antigravity ne sont pas comptés : ces agents ne signalent pas encore leurs jetons.</item>
+        <item quantity="one">Conversations sans relevé de jetons : %d</item>
+        <item quantity="many">Conversations sans relevé de jetons : %d</item>
+        <item quantity="other">Conversations sans relevé de jetons : %d</item>
     </plurals>
     <string name="side_panel_preview_not_running">Le serveur ne fonctionne pas</string>
     <string name="side_panel_terminal_title">Terminal</string>

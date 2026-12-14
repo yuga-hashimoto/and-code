@@ -4,6 +4,8 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
+import com.yugahashimoto.andcode.runtime.local.CodexModels
+import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +37,7 @@ data class TurnUsage(
 
 /**
  * One chat's turns. A chat whose runtime could not be reached has [unreadable] set and no turns; one
- * whose agent does not report usage has [untracked] set and is not read at all.
+ * without recorded usage or with an unsupported agent has [untracked] set.
  */
 data class ChatUsage(
     val ref: RuntimeSessionRef,
@@ -58,7 +60,8 @@ data class UsageProgress(
  *
  * The runtimes keep the messages, so each chat is read through its runtime a few at a time and the
  * page fills in as they arrive. Messages are read with [RuntimeTarget.listMessagesForScan], so the
- * page never makes a runtime fetch and keep a chat's whole history.
+ * page never makes a runtime fetch and keep a chat's whole history. Codex transcripts lack
+ * token counts, so Codex chats read their local usage records instead.
  *
  * Chats on a non-remote runtime, and chats whose runtime is not registered, share one pool of
  * [parallelism] permits: reading them means reading this device, and that pool is never widened.
@@ -120,6 +123,7 @@ class UsageRepository(
         ref: RuntimeSessionRef,
         target: RuntimeTarget?,
     ): ChatUsage {
+        if (ref.agent == LocalAgent.CODEX) return codexUsage(ref, target as? CodexTarget)
         // Reading a whole transcript off disk to find no counts in it would be wasted work.
         if (ref.agent in UNTRACKED_AGENTS) return ChatUsage(ref, emptyList(), untracked = true)
         target ?: return ChatUsage(ref, emptyList(), unreadable = true)
@@ -128,7 +132,7 @@ class UsageRepository(
         val updated = ref.session.time.updated ?: ref.session.time.created
         if (cached) synchronized(cache) { cache[key] }?.takeIf { it.updated == updated }?.let { return ChatUsage(ref, it.turns) }
         // Off the main thread: a local agent reads its message store from disk here.
-        // Nothing held yet (a Codex chat never opened) reads as no turns; a failed read as unreadable.
+        // Nothing held yet (a chat never opened) reads as no turns; a failed read as unreadable.
         val messages: List<OpenCodeMessage> =
             withContext(ioDispatcher) {
                 try {
@@ -149,6 +153,34 @@ class UsageRepository(
         return ChatUsage(ref, turns)
     }
 
+    // Codex transcript snapshots omit usage. Never backfill a chat just to build the report.
+    private suspend fun codexUsage(
+        ref: RuntimeSessionRef,
+        target: CodexTarget?,
+    ): ChatUsage {
+        if (target == null) return ChatUsage(ref, emptyList(), unreadable = true)
+        return try {
+            val turns =
+                target.recordedUsage(ref.session.id).map { row ->
+                    TurnUsage(
+                        time = row.time,
+                        model = row.model?.let { "${CodexModels.PROVIDER_ID}/$it" }.orEmpty(),
+                        input = row.tokens.input,
+                        output = row.tokens.output,
+                        reasoning = row.tokens.reasoning,
+                        cacheRead = row.tokens.cache?.read ?: 0L,
+                        cacheWrite = row.tokens.cache?.write ?: 0L,
+                        cost = null,
+                    )
+                }
+            ChatUsage(ref, turns, untracked = turns.isEmpty())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            ChatUsage(ref, emptyList(), unreadable = true)
+        }
+    }
+
     companion object {
         private const val DEFAULT_PARALLELISM = 4
         private const val MAX_CACHED_CHATS = 1_000
@@ -156,7 +188,7 @@ class UsageRepository(
         private const val LOAD_FACTOR = 0.75f
 
         /** Agents whose turns carry no token counts or cost yet, so their chats cannot be counted. */
-        val UNTRACKED_AGENTS = setOf(LocalAgent.CODEX, LocalAgent.ANTIGRAVITY)
+        val UNTRACKED_AGENTS = setOf(LocalAgent.ANTIGRAVITY)
 
         /** The assistant turns that reported tokens or a cost; the user's own messages use nothing. */
         internal fun turnsOf(messages: List<OpenCodeMessage>): List<TurnUsage> =

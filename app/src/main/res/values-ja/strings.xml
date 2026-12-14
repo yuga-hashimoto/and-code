@@ -1415,7 +1415,8 @@
     <string name="usage_cost">コスト</string>
     <string name="usage_daily">日別の使用量</string>
     <string name="usage_daily_average">1日平均 %1$s</string>
-    <string name="usage_empty_body">OpenCode のチャットと、次の応答以降の Claude Code のチャットのトークン数とコストがここに表示されます。</string>
+    <string name="usage_empty_body">対応するチャットのトークン使用量と、取得できた場合は費用を表示します。</string>
+    <string name="usage_codex_note">Codex はこの端末で記録したトークンのみを集計し、費用には含めません。</string>
     <string name="usage_empty_title">まだ使用量がありません</string>
     <string name="usage_kind_cache_read">キャッシュ読み取り</string>
     <string name="usage_kind_cache_write">キャッシュ書き込み</string>
@@ -1446,7 +1447,7 @@
     </plurals>
     <string name="usage_untitled">無題のチャット</string>
     <plurals name="usage_untracked">
-        <item quantity="other">Codex と Antigravity のチャット %d 件は含まれていません。これらのエージェントはまだトークン使用量を報告しません。</item>
+        <item quantity="other">トークン使用量の記録がないチャット：%d 件</item>
     </plurals>
     <string name="side_panel_preview_not_running">サーバーが起動していません</string>
     <string name="side_panel_terminal_title">ターミナル</string>

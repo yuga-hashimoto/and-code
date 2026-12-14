@@ -149,6 +149,9 @@ class CodexTarget(
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) { runtime.listMessages(sessionId) }
 
+    internal suspend fun recordedUsage(sessionId: String): List<CodexTurnUsage> =
+        withContext(Dispatchers.IO) { runtime.usage.read(sessionId) }
+
     // listMessages backfills a chat's whole history into the message store, which keeps every chat
     // in memory: reading it for each listed chat is not something a background scan may cause.
     override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =

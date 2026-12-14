@@ -1431,7 +1431,8 @@
     <string name="usage_cost">Cost</string>
     <string name="usage_daily">Daily usage</string>
     <string name="usage_daily_average">Average %1$s a day</string>
-    <string name="usage_empty_body">Token counts and cost appear here for OpenCode chats, and for Claude Code chats from their next reply on.</string>
+    <string name="usage_empty_body">Token usage appears here for supported chats. Costs are shown when available.</string>
+    <string name="usage_codex_note">Codex includes only tokens recorded on this device. Costs exclude Codex.</string>
     <string name="usage_empty_title">No usage yet</string>
     <string name="usage_kind_cache_read">Cache read</string>
     <string name="usage_kind_cache_write">Cache write</string>
@@ -1464,8 +1465,8 @@
     </plurals>
     <string name="usage_untitled">Untitled chat</string>
     <plurals name="usage_untracked">
-        <item quantity="one">%d Codex or Antigravity chat is not counted: those agents do not report token usage yet.</item>
-        <item quantity="other">%d Codex or Antigravity chats are not counted: those agents do not report token usage yet.</item>
+        <item quantity="one">Chats without recorded token usage: %d</item>
+        <item quantity="other">Chats without recorded token usage: %d</item>
     </plurals>
     <string name="side_panel_preview_not_running">Server is not running</string>
     <string name="side_panel_terminal_title">Terminal</string>

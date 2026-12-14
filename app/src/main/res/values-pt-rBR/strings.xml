@@ -1410,7 +1410,8 @@
     <string name="usage_cost">Custo</string>
     <string name="usage_daily">Uso diário</string>
     <string name="usage_daily_average">Média de %1$s por dia</string>
-    <string name="usage_empty_body">Os tokens e o custo aparecem aqui para chats do OpenCode e, a partir da próxima resposta, para chats do Claude Code.</string>
+    <string name="usage_empty_body">Aqui aparecem os tokens usados nas conversas compatíveis e os custos disponíveis.</string>
+    <string name="usage_codex_note">Só são contados os tokens do Codex registrados neste dispositivo. Os custos não incluem o Codex.</string>
     <string name="usage_empty_title">Ainda não há uso</string>
     <string name="usage_kind_cache_read">Leitura de cache</string>
     <string name="usage_kind_cache_write">Escrita em cache</string>
@@ -1445,9 +1446,9 @@
     </plurals>
     <string name="usage_untitled">Chat sem título</string>
     <plurals name="usage_untracked">
-        <item quantity="one">%d chat do Codex ou Antigravity não é contado: esses agentes ainda não informam o uso de tokens.</item>
-        <item quantity="many">%d chats do Codex ou Antigravity não são contados: esses agentes ainda não informam o uso de tokens.</item>
-        <item quantity="other">%d chats do Codex ou Antigravity não são contados: esses agentes ainda não informam o uso de tokens.</item>
+        <item quantity="one">Conversas sem registro de uso de tokens: %d</item>
+        <item quantity="many">Conversas sem registro de uso de tokens: %d</item>
+        <item quantity="other">Conversas sem registro de uso de tokens: %d</item>
     </plurals>
     <string name="side_panel_preview_not_running">O servidor não está em execução</string>
     <string name="side_panel_terminal_title">Terminal</string>

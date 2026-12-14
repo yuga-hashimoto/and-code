@@ -1295,7 +1295,8 @@
     <string name="usage_cost">খরচ</string>
     <string name="usage_daily">দৈনিক ব্যবহার</string>
     <string name="usage_daily_average">দিনে গড়ে %1$s</string>
-    <string name="usage_empty_body">OpenCode চ্যাটের জন্য এবং Claude Code চ্যাটের পরের উত্তর থেকে টোকেনের সংখ্যা ও খরচ এখানে দেখা যাবে।</string>
+    <string name="usage_empty_body">সমর্থিত চ্যাটের টোকেন ব্যবহার এবং খরচ জানা থাকলে তা এখানে দেখা যাবে।</string>
+    <string name="usage_codex_note">শুধু এই ডিভাইসে রেকর্ড করা Codex টোকেন গণনা করা হয়। খরচে Codex অন্তর্ভুক্ত নয়।</string>
     <string name="usage_empty_title">এখনো কোনো ব্যবহার নেই</string>
     <string name="usage_kind_cache_read">ক্যাশ পড়া</string>
     <string name="usage_kind_cache_write">ক্যাশ লেখা</string>
@@ -1487,8 +1488,8 @@
         <item quantity="other">%dটি চ্যাট পড়া যায়নি, তাই তাদের ব্যবহারের তথ্য নেই।</item>
     </plurals>
     <plurals name="usage_untracked">
-        <item quantity="one">%dটি Codex বা Antigravity চ্যাট গণনায় নেই: ওই এজেন্টরা এখনো টোকেন ব্যবহার রিপোর্ট করে না।</item>
-        <item quantity="other">%dটি Codex বা Antigravity চ্যাট গণনায় নেই: ওই এজেন্টরা এখনো টোকেন ব্যবহার রিপোর্ট করে না।</item>
+        <item quantity="one">টোকেন ব্যবহারের তথ্য নেই এমন চ্যাট: %d</item>
+        <item quantity="other">টোকেন ব্যবহারের তথ্য নেই এমন চ্যাট: %d</item>
     </plurals>
     <plurals name="message_search_progress">
         <item quantity="one">%2$dটির মধ্যে %1$dটি চ্যাট খোঁজা হয়েছে</item>
