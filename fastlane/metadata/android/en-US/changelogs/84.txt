@@ -1,0 +1,7 @@
+- On-device OpenCode now talks to the app directly over ACP, with no background server.
+- Delete a sent message and everything after it.
+- Open message actions from the reply's text selection toolbar.
+- A turn that is still running a tool is no longer stopped by a slow update.
+- Replies that fail on a stale function id resume on their own.
+- Wireless debugging has its own settings screen, and diagnostics fill in as they finish.
+- Tapping elsewhere closes the composer's paste menu.
