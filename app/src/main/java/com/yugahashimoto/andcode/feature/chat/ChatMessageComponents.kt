@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -713,7 +712,7 @@ private fun CodeBlockView(code: String) {
     // `code` from the button below.
     val boundedCode = remember(code) { boundTextForDisplay(code) }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().replyActions(),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -902,14 +901,14 @@ private fun ChatImageThumbnail(
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = source.filename ?: stringResource(R.string.cd_image_preview),
-            modifier = modifier.testTag("chat-image-thumbnail").clickable { onImageClick(source.copy(preview = bitmap)) },
+            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source.copy(preview = bitmap)) },
             contentScale = ContentScale.Fit,
         )
     } else {
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = modifier.testTag("chat-image-thumbnail").clickable { onImageClick(source) },
+            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source) },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

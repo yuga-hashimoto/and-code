@@ -1018,6 +1018,7 @@
     <string name="side_panel_files_title">الملفات</string>
     <string name="side_panel_files_desc">مستكشف الملفات</string>
     <string name="action_copy">نسخ</string>
+    <string name="message_actions">إجراءات الرسالة</string>
     <string name="action_copy_markdown">نسخ بصيغة Markdown</string>
     <string name="action_copied">تم النسخ</string>
     <string name="tool_copy_block">نسخ %1$s</string>
