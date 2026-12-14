@@ -3715,29 +3715,28 @@ class ChatViewModel(
         // Deltas can arrive before the part event that introduces them (see issue #26924):
         // they are accumulated under the same part id, and the late snapshot must not wipe
         // them out with its own (often empty) initial text.
-        val mergedPart =
-            when (val existing = messageParts[partId]) {
-                is ChatPart.Text ->
-                    when {
-                        chatPart is ChatPart.Text && chatPart.text.isBlank() && existing.text.isNotBlank() -> existing
-                        // An early delta was stored as Text (deltas carry no part type) but
-                        // the snapshot reveals it was reasoning: keep the accumulated text.
-                        chatPart is ChatPart.Reasoning && chatPart.text.isBlank() && existing.text.isNotBlank() ->
-                            chatPart.copy(text = existing.text)
-                        else -> chatPart
-                    }
-                is ChatPart.Reasoning ->
-                    if ((chatPart is ChatPart.Reasoning && chatPart.text.isBlank()) ||
-                        (chatPart is ChatPart.Text && chatPart.text.isBlank())
-                    ) {
-                        if (existing.text.isNotBlank()) existing else chatPart
-                    } else {
-                        chatPart
-                    }
-                else -> chatPart
-            }
-        messageParts[partId] = mergedPart
+        messageParts[partId] = mergePartSnapshot(messageParts[partId], chatPart)
         updateStreamingMessage(messageId, messageParts.values.toList())
+    }
+
+    private fun mergePartSnapshot(
+        existing: ChatPart?,
+        snapshot: ChatPart,
+    ): ChatPart {
+        val accumulated =
+            when (existing) {
+                is ChatPart.Text -> existing.text
+                is ChatPart.Reasoning -> existing.text
+                else -> return snapshot
+            }
+        if (accumulated.isBlank()) return snapshot
+        // A delta without a part type starts as Text. The snapshot may identify it as reasoning.
+        return when {
+            snapshot is ChatPart.Text && snapshot.text.isBlank() -> existing
+            snapshot is ChatPart.Reasoning && snapshot.text.isBlank() ->
+                if (existing is ChatPart.Reasoning) existing else snapshot.copy(text = accumulated)
+            else -> snapshot
+        }
     }
 
     private fun handleMessagePartDelta(event: OpenCodeEvent.MessagePartDelta) {

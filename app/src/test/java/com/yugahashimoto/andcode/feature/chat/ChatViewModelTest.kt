@@ -73,6 +73,9 @@ class ChatViewModelTest {
     private val abortCall = "abort:s1"
     private val steerMode = "steer"
     private val heldPrompt = "hold"
+    private val heldPromptCall = "prompt:$heldPrompt"
+    private val queuedPromptText = "later"
+    private val otherSessionId = "other"
     private val firstPromptCall = "prompt:first"
     private val dispatcher = StandardTestDispatcher()
 
@@ -3919,7 +3922,7 @@ class ChatViewModelTest {
             vm.sendMessage("second")
             assertTrue(vm.uiState.value.queuedMessages.isEmpty())
             assertEquals(listOf(firstPromptCall), backend.calls)
-            vm.sendWithBehavior("later", SendBehavior.QUEUE)
+            vm.sendWithBehavior(queuedPromptText, SendBehavior.QUEUE)
             backend.turnReady = true
             repeat(2) { backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy")) }
             runCurrent()
@@ -3945,7 +3948,7 @@ class ChatViewModelTest {
                 assertEquals(heldPrompt, draft.text)
                 gate.complete(Unit)
                 runCurrent()
-                assertFalse("prompt:$heldPrompt" in backend.calls)
+                assertFalse(heldPromptCall in backend.calls)
                 vm.resolveUnconfirmedSteer(draft.id, restore = true)
                 assertEquals(heldPrompt, vm.uiState.value.editDraft)
             }
@@ -3962,21 +3965,21 @@ class ChatViewModelTest {
             vm.sendMessage("first")
             runCurrent()
             vm.sendMessage(heldPrompt)
-            vm.sendWithBehavior("later", SendBehavior.QUEUE)
-            vm.openSession("other")
+            vm.sendWithBehavior(queuedPromptText, SendBehavior.QUEUE)
+            vm.openSession(otherSessionId)
             advanceTimeBy(30_001L)
             gate.complete(Unit)
             runCurrent()
-            assertEquals("other", vm.uiState.value.sessionId)
+            assertEquals(otherSessionId, vm.uiState.value.sessionId)
             assertNull(vm.uiState.value.unconfirmedSteer)
             assertTrue(vm.uiState.value.queuedMessages.isEmpty())
             vm.newSession()
             assertTrue(vm.uiState.value.queuedMessages.isEmpty())
             vm.openSession("s1")
-            assertEquals("later", vm.uiState.value.queuedMessages.single().text)
+            assertEquals(queuedPromptText, vm.uiState.value.queuedMessages.single().text)
             runCurrent()
             assertEquals(heldPrompt, vm.uiState.value.unconfirmedSteer?.text)
-            assertFalse("prompt:$heldPrompt" in backend.calls)
+            assertFalse(heldPromptCall in backend.calls)
         }
 
     @Test
@@ -3994,7 +3997,7 @@ class ChatViewModelTest {
             backend.turnReady = true
             backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
             runCurrent()
-            assertFalse("prompt:$heldPrompt" in backend.calls)
+            assertFalse(heldPromptCall in backend.calls)
             assertEquals(heldPrompt, vm.uiState.value.unconfirmedSteer?.text)
         }
 
@@ -4008,7 +4011,7 @@ class ChatViewModelTest {
             runCurrent()
             vm.sendWithBehavior("now", SendBehavior.STEER)
             runCurrent()
-            vm.sendMessage("later")
+            vm.sendMessage(queuedPromptText)
             assertEquals(1, vm.uiState.value.queuedMessages.size)
             assertEquals(listOf(firstPromptCall, "prompt:now"), backend.calls)
             vm.cancelQueuedMessage(vm.uiState.value.queuedMessages.single().id)
@@ -4059,11 +4062,11 @@ class ChatViewModelTest {
             vm.addAttachment(PromptAttachment("previous.png", "image/png", "data:image/png;base64,Yg=="))
             vm.sendMessage("")
             runCurrent()
-            vm.openSession("other")
+            vm.openSession(otherSessionId)
             runCurrent()
             gate.completeExceptionally(IllegalStateException("session creation failed"))
             runCurrent()
-            assertEquals("other", vm.uiState.value.sessionId)
+            assertEquals(otherSessionId, vm.uiState.value.sessionId)
             assertTrue(vm.uiState.value.attachments.isEmpty())
             assertNull(vm.uiState.value.error)
         }
