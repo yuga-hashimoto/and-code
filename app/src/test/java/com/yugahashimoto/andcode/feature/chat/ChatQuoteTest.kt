@@ -12,7 +12,8 @@ class ChatQuoteTest {
     @Test
     fun `a quote can be sent alone and missing quotes preserve slash commands`() {
         assertEquals("> one", quotedPrompt("one", ""))
-        assertEquals("/help", quotedPrompt(null, "/help"))
-        assertEquals("/help", quotedPrompt("  ", "/help"))
+        val command = "/help"
+        assertEquals(command, quotedPrompt(null, command))
+        assertEquals(command, quotedPrompt("  ", command))
     }
 }
