@@ -33,7 +33,9 @@ import kotlinx.serialization.json.jsonObject
  * several parts, the same grouping [ClaudeStreamJsonParser] uses for a Claude Code turn's tool calls
  * and text. A `userMessage` item is its own message instead, keyed by the item's own id.
  */
-class CodexItemParser {
+class CodexItemParser(
+    private val storedMessages: ((String) -> List<OpenCodeMessage>)? = null,
+) {
     data class Parsed(
         val events: List<OpenCodeEvent> = emptyList(),
         val messages: List<OpenCodeMessage> = emptyList(),
@@ -63,6 +65,9 @@ class CodexItemParser {
         params: JsonObject?,
     ): Parsed {
         val body = params ?: return Parsed()
+        if (method == "item/completed" && storedMessages != null) {
+            completedBackgroundCommand(sessionId, body)?.let { return it }
+        }
         return when (method) {
             "item/started", "item/completed" -> handleItem(sessionId, body)
             "item/agentMessage/delta" -> handleAgentMessageDelta(sessionId, body)
@@ -71,6 +76,29 @@ class CodexItemParser {
             "error" -> handleError(sessionId, body)
             else -> Parsed()
         }
+    }
+
+    // A completion after turn/completed must not recreate a one-part turn and overwrite the reply.
+    private fun completedBackgroundCommand(sessionId: String, body: JsonObject): Parsed? {
+        val turnId = body.string("turnId") ?: return null
+        if (turnId in turns) return null
+        val item = body["item"] as? JsonObject ?: return null
+        if (item.string("type") != "commandExecution") return null
+        val id = item.string("id") ?: return null
+        val prefix = "codex-turn-$turnId"
+        // A turn can contain multiple replies separated by steers. Only update
+        // the stored reply that actually owns this command.
+        val saved =
+            storedMessages?.invoke(sessionId)?.lastOrNull { message ->
+                (message.info.id == prefix || message.info.id.startsWith("$prefix-after-")) &&
+                    message.parts.any { it.id == id }
+            } ?: return null
+        val part = itemToPart(sessionId, saved.info.id, item) ?: return null
+        val parts = saved.parts.map { if (it.id == id) part else it }
+        return Parsed(
+            events = listOf(OpenCodeEvent.MessagePartUpdated(part, settled = true)),
+            messages = listOf(saved.copy(parts = parts)),
+        )
     }
 
     private fun handleTurnCompleted(

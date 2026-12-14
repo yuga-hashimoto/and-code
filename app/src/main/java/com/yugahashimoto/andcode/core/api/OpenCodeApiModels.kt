@@ -451,7 +451,7 @@ sealed interface OpenCodeEvent {
 
     data class MessageUpdated(val info: OpenCodeMessageInfo) : OpenCodeEvent
 
-    data class MessagePartUpdated(val part: OpenCodePart) : OpenCodeEvent
+    data class MessagePartUpdated(val part: OpenCodePart, val settled: Boolean = false) : OpenCodeEvent
 
     data class MessagePartDelta(
         val sessionId: String,

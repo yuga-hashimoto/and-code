@@ -615,6 +615,7 @@ class RuntimeActivityRepository(
             is OpenCodeEvent.SessionCreated -> rememberParent(event.session.id, event.session.parentId)
             is OpenCodeEvent.SessionUpdated -> rememberParent(event.session.id, event.session.parentId)
             is OpenCodeEvent.MessagePartUpdated -> {
+                if (event.settled) return
                 val sessionId = event.part.sessionId ?: return
                 activateSession(target, sessionId)
                 when (event.part.type) {
