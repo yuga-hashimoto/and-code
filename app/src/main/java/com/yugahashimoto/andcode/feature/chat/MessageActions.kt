@@ -70,13 +70,14 @@ internal fun MessageActions(
         }
     val clipboard = LocalClipboardManager.current
     val latestQuote = rememberUpdatedState(onQuote)
-    val toolbar = remember(view, clipboard, onQuote != null) {
-        ReplyToolbar(
-            view,
-            clipboard,
-            if (onQuote == null) null else { selected -> latestQuote.value?.invoke(selected) },
-        ) { latest.value() }
-    }
+    val toolbar =
+        remember(view, clipboard, onQuote != null) {
+            ReplyToolbar(
+                view,
+                clipboard,
+                if (onQuote == null) null else { selected -> latestQuote.value?.invoke(selected) },
+            ) { latest.value() }
+        }
     DisposableEffect(toolbar) { onDispose { toolbar.hide() } }
     Box(Modifier.fillMaxWidth()) {
         // A parent long-click competes with SelectionContainer. Handle gaps behind

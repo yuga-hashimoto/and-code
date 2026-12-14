@@ -839,19 +839,39 @@ fun ChatHomeScreen(
                 )
             }
 
-            ChatPreviewSection(
-                previewState = previewState,
-                previewTargets = previewTargets,
-                isForeground = isForeground,
-                previewWorkspaceDir = previewWorkspaceDir,
-                agentControlEnabled = agentControlEnabled,
-                onEnableAgentControl = onEnableAgentControl,
-                onPreviewRequested = onPreviewRequested,
-                onPreviewMinimize = onPreviewMinimize,
-                onPreviewRestore = onPreviewRestore,
-                onExpandPreview = onExpandPreview,
-                onClosePreview = onClosePreview,
-            )
+            when (val preview = previewState) {
+                is PreviewUiState.Active ->
+                    key(preview.target.key) {
+                        ChatPreviewCard(
+                            target = preview.target,
+                            isForeground = isForeground,
+                            workspaceDir = previewWorkspaceDir,
+                            onMinimize = onPreviewMinimize,
+                            onExpand = onExpandPreview,
+                            onClose = onClosePreview,
+                            agentControlEnabled = agentControlEnabled,
+                            onEnableAgentControl = onEnableAgentControl,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                PreviewUiState.None ->
+                    if (previewTargets.isNotEmpty()) {
+                        PreviewReopenBar(
+                            targets = previewTargets,
+                            onSelect = onPreviewRequested,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                is PreviewUiState.Collapsed ->
+                    // Sits directly above the message field, bottom-right, where it is easy to reach
+                    // and clearly visible against the composer.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        FloatingPreviewButton(onClick = onPreviewRestore)
+                    }
+            }
 
             if (!runtimeNotReady && state.isReadOnly) {
                 SubagentReadOnlyBar()
@@ -1192,55 +1212,6 @@ fun ChatHomeScreen(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun ChatPreviewSection(
-    previewState: PreviewUiState,
-    previewTargets: List<PreviewTarget>,
-    isForeground: Boolean,
-    previewWorkspaceDir: File?,
-    agentControlEnabled: Boolean,
-    onEnableAgentControl: (() -> Unit)?,
-    onPreviewRequested: (PreviewTarget) -> Unit,
-    onPreviewMinimize: () -> Unit,
-    onPreviewRestore: () -> Unit,
-    onExpandPreview: (PreviewTarget) -> Unit,
-    onClosePreview: () -> Unit,
-) {
-    when (val preview = previewState) {
-        is PreviewUiState.Active ->
-            key(preview.target.key) {
-                ChatPreviewCard(
-                    target = preview.target,
-                    isForeground = isForeground,
-                    workspaceDir = previewWorkspaceDir,
-                    onMinimize = onPreviewMinimize,
-                    onExpand = onExpandPreview,
-                    onClose = onClosePreview,
-                    agentControlEnabled = agentControlEnabled,
-                    onEnableAgentControl = onEnableAgentControl,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
-            }
-        PreviewUiState.None ->
-            if (previewTargets.isNotEmpty()) {
-                PreviewReopenBar(
-                    targets = previewTargets,
-                    onSelect = onPreviewRequested,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
-            }
-        is PreviewUiState.Collapsed ->
-            // Sits directly above the message field, bottom-right, where it is easy to reach
-            // and clearly visible against the composer.
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                FloatingPreviewButton(onClick = onPreviewRestore)
-            }
     }
 }
 
@@ -1983,6 +1954,7 @@ private fun ChatRetryCard(retry: RunRetry) {
     }
 }
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun ChatComposer(
     hasQuote: Boolean,
