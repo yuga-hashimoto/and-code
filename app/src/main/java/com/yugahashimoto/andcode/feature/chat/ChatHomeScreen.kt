@@ -356,6 +356,8 @@ fun ChatHomeScreen(
     var inputValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
+    var quote by rememberSaveable(state.sessionId, state.chatGeneration) { mutableStateOf<String?>(null) }
+    var quoteSource by rememberSaveable(state.sessionId, state.chatGeneration) { mutableStateOf<String?>(null) }
     val input = inputValue.text
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -709,6 +711,16 @@ fun ChatHomeScreen(
                                         }
                                     MessageActions(
                                         selectable = entry is TimelineEntry.Body,
+                                        onQuote =
+                                            if (state.isReadOnly) {
+                                                null
+                                            } else {
+                                                { selected ->
+                                                    quote = selected
+                                                    quoteSource = entry.id
+                                                    selectionReset.reset()
+                                                }
+                                            },
                                         clearSelection = selectionReset::reset,
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
                                     ) {
@@ -827,44 +839,41 @@ fun ChatHomeScreen(
                 )
             }
 
-            when (val preview = previewState) {
-                is PreviewUiState.Active ->
-                    key(preview.target.key) {
-                        ChatPreviewCard(
-                            target = preview.target,
-                            isForeground = isForeground,
-                            workspaceDir = previewWorkspaceDir,
-                            onMinimize = onPreviewMinimize,
-                            onExpand = onExpandPreview,
-                            onClose = onClosePreview,
-                            agentControlEnabled = agentControlEnabled,
-                            onEnableAgentControl = onEnableAgentControl,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                PreviewUiState.None ->
-                    if (previewTargets.isNotEmpty()) {
-                        PreviewReopenBar(
-                            targets = previewTargets,
-                            onSelect = onPreviewRequested,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                is PreviewUiState.Collapsed ->
-                    // Sits directly above the message field, bottom-right, where it is easy to reach
-                    // and clearly visible against the composer.
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        FloatingPreviewButton(onClick = onPreviewRestore)
-                    }
-            }
+            ChatPreviewSection(
+                previewState = previewState,
+                previewTargets = previewTargets,
+                isForeground = isForeground,
+                previewWorkspaceDir = previewWorkspaceDir,
+                agentControlEnabled = agentControlEnabled,
+                onEnableAgentControl = onEnableAgentControl,
+                onPreviewRequested = onPreviewRequested,
+                onPreviewMinimize = onPreviewMinimize,
+                onPreviewRestore = onPreviewRestore,
+                onExpandPreview = onExpandPreview,
+                onClosePreview = onClosePreview,
+            )
 
             if (!runtimeNotReady && state.isReadOnly) {
                 SubagentReadOnlyBar()
             } else if (!runtimeNotReady) {
+                quote?.let { text ->
+                    QuotePreview(
+                        text = text,
+                        onLocate = {
+                            val index = timelineEntries.indexOfFirst { it.id == quoteSource }
+                            if (index >= 0) {
+                                scrollAnchor = scrollAnchor.copy(stickToBottom = false)
+                                coroutineScope.launch { listState.animateScrollToItem(index) }
+                            }
+                        },
+                        onRemove = {
+                            quote = null
+                            quoteSource = null
+                        },
+                    )
+                }
                 ChatComposer(
+                    hasQuote = quote != null,
                     inputValue = inputValue,
                     onInputValueChange = {
                         inputValue = it
@@ -872,13 +881,16 @@ fun ChatHomeScreen(
                     },
                     isRunning = state.isRunning,
                     onSend = { mode ->
-                        if (input.isNotBlank() || state.attachments.isNotEmpty()) {
+                        if (quote != null || input.isNotBlank() || state.attachments.isNotEmpty()) {
+                            val outgoing = quotedPrompt(quote, input)
                             haptics.perform(HapticEvent.CONFIRM)
                             if (mode == null || onSendWithBehavior == null) {
-                                onSendMessage(input)
+                                onSendMessage(outgoing)
                             } else {
-                                onSendWithBehavior(input, mode)
+                                onSendWithBehavior(outgoing, mode)
                             }
+                            quote = null
+                            quoteSource = null
                             inputValue = TextFieldValue("")
                             showSlashCommands = false
                         }
@@ -1180,6 +1192,55 @@ fun ChatHomeScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ChatPreviewSection(
+    previewState: PreviewUiState,
+    previewTargets: List<PreviewTarget>,
+    isForeground: Boolean,
+    previewWorkspaceDir: File?,
+    agentControlEnabled: Boolean,
+    onEnableAgentControl: (() -> Unit)?,
+    onPreviewRequested: (PreviewTarget) -> Unit,
+    onPreviewMinimize: () -> Unit,
+    onPreviewRestore: () -> Unit,
+    onExpandPreview: (PreviewTarget) -> Unit,
+    onClosePreview: () -> Unit,
+) {
+    when (val preview = previewState) {
+        is PreviewUiState.Active ->
+            key(preview.target.key) {
+                ChatPreviewCard(
+                    target = preview.target,
+                    isForeground = isForeground,
+                    workspaceDir = previewWorkspaceDir,
+                    onMinimize = onPreviewMinimize,
+                    onExpand = onExpandPreview,
+                    onClose = onClosePreview,
+                    agentControlEnabled = agentControlEnabled,
+                    onEnableAgentControl = onEnableAgentControl,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+        PreviewUiState.None ->
+            if (previewTargets.isNotEmpty()) {
+                PreviewReopenBar(
+                    targets = previewTargets,
+                    onSelect = onPreviewRequested,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+        is PreviewUiState.Collapsed ->
+            // Sits directly above the message field, bottom-right, where it is easy to reach
+            // and clearly visible against the composer.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                FloatingPreviewButton(onClick = onPreviewRestore)
+            }
     }
 }
 
@@ -1924,6 +1985,7 @@ private fun ChatRetryCard(retry: RunRetry) {
 
 @Composable
 private fun ChatComposer(
+    hasQuote: Boolean,
     inputValue: TextFieldValue,
     onInputValueChange: (TextFieldValue) -> Unit,
     isRunning: Boolean,
@@ -2323,7 +2385,7 @@ private fun ChatComposer(
                     }
                     ComposerAction(
                         isRunning = isRunning,
-                        hasContent = input.isNotBlank() || attachments.isNotEmpty(),
+                        hasContent = hasQuote || input.isNotBlank() || attachments.isNotEmpty(),
                         supportsSteering = supportsSteering,
                         forcesQueue = forcesQueue,
                         onSend = onSend,
