@@ -1409,10 +1409,10 @@
     <string name="usage_stat_daily">每天</string>
     <string name="usage_stat_turns">轮次</string>
     <string name="usage_title">用量</string>
-    <string name="usage_token_mix">令牌构成</string>
-    <string name="usage_tokens_value">%1$s 个令牌</string>
+    <string name="usage_token_mix">Token 构成</string>
+    <string name="usage_tokens_value">%1$s 个 Token</string>
     <string name="usage_top_chats">用量最多的聊天</string>
-    <string name="usage_total_tokens">令牌总数</string>
+    <string name="usage_total_tokens">Token 总数</string>
     <plurals name="usage_turns">
         <item quantity="other">%d 轮</item>
     </plurals>
