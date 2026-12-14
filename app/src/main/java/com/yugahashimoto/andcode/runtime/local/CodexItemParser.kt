@@ -83,10 +83,10 @@ class CodexItemParser(
         sessionId: String,
         body: JsonObject,
     ): Parsed? {
-        val turnId = body.string("turnId")
+        val turnId = body.string("turnId")?.takeUnless { it in turns }
         val item = body["item"] as? JsonObject
         val id = item?.string("id")
-        if (turnId == null || turnId in turns || id == null || item.string("type") != "commandExecution") return null
+        if (turnId == null || id == null || item.string("type") != "commandExecution") return null
         val prefix = "codex-turn-$turnId"
         // A turn can contain multiple replies separated by steers. Only update
         // the stored reply that actually owns this command.
