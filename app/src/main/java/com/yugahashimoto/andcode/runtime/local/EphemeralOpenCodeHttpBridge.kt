@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
+import com.yugahashimoto.andcode.core.api.ProtocolDetectingOpenCodeApi
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +56,8 @@ interface EphemeralOpenCodeHttpBridge {
 
 /**
  * Spawns `opencode serve --hostname 127.0.0.1 --port <freePort>` inside the PRoot sandbox with a
- * short-lived random Basic Auth password, waits for `/global/health`, and always destroys the
+ * short-lived random Basic Auth password, waits until it answers health (V1 `/global/health` or
+ * V2 `/api/info`), and always destroys the
  * temporary process tree when done.
  */
 @Suppress("TooGenericExceptionCaught", "LongParameterList")
@@ -92,7 +94,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
 
     private data class EphemeralServer(
         val process: Process,
-        val api: OpenCodeApiClient,
+        val api: OpenCodeApi,
     )
 
     override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T =
@@ -267,8 +269,10 @@ class DefaultEphemeralOpenCodeHttpBridge(
             put(ENV_SERVER_USERNAME, DEFAULT_USERNAME)
         }
         val process = processStarter(builder)
+        // The installed OpenCode can be the bundled 1.x or a 2.x the user updated to, and the two
+        // speak different HTTP APIs, so the protocol is detected from the server it just started.
         val api =
-            OpenCodeApiClient(
+            ProtocolDetectingOpenCodeApi(
                 profile =
                     ConnectionProfile(
                         name = "local-ephemeral",
@@ -290,7 +294,7 @@ class DefaultEphemeralOpenCodeHttpBridge(
 
     private suspend fun awaitHealth(
         process: Process,
-        api: OpenCodeApiClient,
+        api: OpenCodeApi,
     ) {
         val deadline = nowMillis() + STARTUP_TIMEOUT_MS
         while (nowMillis() < deadline && !closed.get()) {

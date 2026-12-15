@@ -132,9 +132,14 @@ class OpenCodeV2ApiClient(
         sessionId: String,
         messageId: String?,
     ): OpenCodeSession {
+        // V2 names the boundary `before` (history before that message is copied). Early V2 servers
+        // read `messageID`; a server ignores the key it does not know, so both are sent.
         val body =
             buildJsonObject {
-                messageId?.takeIf { it.isNotBlank() }?.let { put("messageID", it) }
+                messageId?.takeIf { it.isNotBlank() }?.let {
+                    put("before", it)
+                    put("messageID", it)
+                }
             }
         return postData<V2SessionInfo>("$SESSIONS_PATH/${encodePath(sessionId)}/fork", body).toSession()
     }
@@ -145,13 +150,38 @@ class OpenCodeV2ApiClient(
             .flatMap { it.toMessages(sessionId, json) }
 
     /**
-     * V2 has no message delete. The app gates the action with `editMessages = false` on V2 targets,
-     * so this is only reached if a caller ignores that capability.
+     * V2 has no single-message delete; [deleteMessagesFrom] truncates the session instead. Remote V2
+     * targets gate the action with `editMessages = false`, so this is only reached if a caller
+     * ignores that capability.
      */
     override suspend fun deleteMessage(
         sessionId: String,
         messageId: String,
     ): Boolean = throw UnsupportedOperationException("OpenCode V2 cannot delete messages")
+
+    /**
+     * Drops [messageId] and everything after it with V2's revert: stage the boundary without
+     * touching files, then commit it, which deletes the boundary message and every later one.
+     * Files stay as they are, the same trade-off V1's message delete makes.
+     */
+    override suspend fun deleteMessagesFrom(
+        sessionId: String,
+        messageId: String,
+    ): Boolean {
+        val session = encodePath(sessionId)
+        sendVoid(
+            requestBuilder("$SESSIONS_PATH/$session/revert/stage").post(
+                jsonBody(
+                    buildJsonObject {
+                        put("messageID", messageId)
+                        put("files", false)
+                    },
+                ),
+            ),
+        )
+        sendVoid(requestBuilder("$SESSIONS_PATH/$session/revert/commit").post(jsonBody(buildJsonObject {})))
+        return true
+    }
 
     /**
      * Instantiated providers (those with a model) plus every integration that can be authenticated.

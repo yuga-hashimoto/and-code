@@ -536,6 +536,51 @@ class OpenCodeV2ApiClientTest {
         assertTrue(failure is UnsupportedOperationException)
     }
 
+    @Test
+    fun `deleting from a message stages and commits a revert that keeps files`() =
+        runBlocking {
+            server.enqueue(json("""{"data":{}}"""))
+            server.enqueue(noContent())
+
+            assertTrue(client().deleteMessagesFrom("ses_one", "msg_b"))
+
+            val stage = server.takeRequest()
+            assertEquals("POST", stage.method)
+            assertEquals("/api/session/ses_one/revert/stage", stage.path)
+            val body = Json.parseToJsonElement(stage.body.readUtf8()).jsonObject
+            assertEquals("msg_b", body.str("messageID"))
+            assertEquals("false", body.str("files"))
+            val commit = server.takeRequest()
+            assertEquals("POST", commit.method)
+            assertEquals("/api/session/ses_one/revert/commit", commit.path)
+        }
+
+    @Test
+    fun `fork at a message names it as the before boundary`() =
+        runBlocking {
+            server.enqueue(json(SESSION_ONE))
+
+            val forked = client().forkSession("ses_root", "msg_b")
+
+            assertEquals("ses_one", forked.id)
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/session/ses_root/fork", request.path)
+            val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+            assertEquals("msg_b", body.str("before"))
+        }
+
+    @Test
+    fun `fork without a message copies the whole session`() =
+        runBlocking {
+            server.enqueue(json(SESSION_ONE))
+
+            client().forkSession("ses_root", null)
+
+            val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+            assertFalse(body.containsKey("before"))
+        }
+
     // ---- prompt flow ----
 
     @Test

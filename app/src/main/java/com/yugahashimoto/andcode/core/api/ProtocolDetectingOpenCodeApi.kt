@@ -87,6 +87,11 @@ class ProtocolDetectingOpenCodeApi(
         messageId: String,
     ): Boolean = current().deleteMessage(sessionId, messageId)
 
+    override suspend fun deleteMessagesFrom(
+        sessionId: String,
+        messageId: String,
+    ): Boolean = current().deleteMessagesFrom(sessionId, messageId)
+
     override suspend fun forkSession(
         sessionId: String,
         messageId: String?,
