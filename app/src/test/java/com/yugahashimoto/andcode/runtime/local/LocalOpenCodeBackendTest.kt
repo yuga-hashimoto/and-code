@@ -772,7 +772,8 @@ class LocalOpenCodeBackendTest {
                 server.enqueue(
                     MockResponse().setBody(
                         """{"all":[""" +
-                            """{"id":"anthropic","name":"Anthropic","models":{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}},""" +
+                            """{"id":"anthropic","name":"Anthropic","models":""" +
+                            """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}},""" +
                             """{"id":"openai","name":"OpenAI","models":{}}],""" +
                             """"default":{"anthropic":"claude"},"connected":["anthropic"]}""",
                     ),
