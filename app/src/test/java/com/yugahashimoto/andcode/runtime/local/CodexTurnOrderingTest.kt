@@ -21,6 +21,7 @@ class CodexTurnOrderingTest {
     @Test
     fun `a late start response cannot overwrite the next accepted model`() =
         runBlocking {
+            val nextModel = "next"
             val loaded = CodexLoadedThreads()
             loaded.markLoaded("s", JsonObject(emptyMap()))
             val response = CompletableDeferred<Unit>()
@@ -33,7 +34,7 @@ class CodexTurnOrderingTest {
                 }
             val next =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    loaded.withTurnLock("s") { loaded.acceptedModel("s", "next") }
+                    loaded.withTurnLock("s") { loaded.acceptedModel("s", nextModel) }
                 }
             val other =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -43,8 +44,8 @@ class CodexTurnOrderingTest {
             assertTrue(other.isCompleted)
             response.complete(Unit)
             assertEquals("first", first.await())
-            assertEquals("next", next.await())
-            assertEquals("next", loaded.acceptedModel("s", null))
+            assertEquals(nextModel, next.await())
+            assertEquals(nextModel, loaded.acceptedModel("s", null))
         }
 
     @Test

@@ -21,14 +21,16 @@ class CodexThreadResumeTest {
 
     @Test
     fun `a loaded thread is not resumed again`() {
+        val thread = "thr_1"
+        val selected = "chosen"
         val loaded = CodexLoadedThreads()
-        loaded.markLoaded("thr_1", JsonObject(emptyMap()))
+        loaded.markLoaded(thread, JsonObject(emptyMap()))
 
-        assertFalse(loaded.needsResume("thr_1"))
+        assertFalse(loaded.needsResume(thread))
         assertTrue(loaded.needsResume("thr_2"))
-        assertNull(loaded.acceptedModel("thr_1", null))
-        assertEquals("chosen", loaded.acceptedModel("thr_1", "chosen"))
-        assertEquals("chosen", loaded.acceptedModel("thr_1", null))
+        assertNull(loaded.acceptedModel(thread, null))
+        assertEquals(selected, loaded.acceptedModel(thread, selected))
+        assertEquals(selected, loaded.acceptedModel(thread, null))
     }
 
     @Test
