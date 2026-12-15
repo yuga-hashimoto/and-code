@@ -151,6 +151,13 @@ class LocalOpenCodeAcpRuntime(
      */
     @Volatile private var lastCliModels: Map<String, Map<String, OpenCodeModel>> = emptyMap()
 
+    /**
+     * The last provider catalog an OpenCode 2.x server returned over HTTP. 2.x has no
+     * `models --verbose`, and its catalog also lists the providers that are not connected yet,
+     * which the settings screen offers to connect.
+     */
+    @Volatile private var lastHttpCatalog: ProviderCatalog? = null
+
     @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
 
     @Volatile private var activeProcess: ActiveAcpProcess? = null
@@ -1031,31 +1038,45 @@ class LocalOpenCodeAcpRuntime(
         return fromStore
     }
 
+    /**
+     * Prefer official CLI `opencode models --verbose` for rich model metadata (context limits,
+     * names, providers). Falls back to the last good CLI listing; the caller then falls back to ACP
+     * configOptions. A brand-new chat has no ACP session yet, so the CLI is the only source there.
+     */
+    private fun cliModels(): Map<String, Map<String, OpenCodeModel>> {
+        val cliResult =
+            runCatching { commandRunner("/usr/local/bin/opencode models --verbose", MODELS_CLI_TIMEOUT_SECONDS, null) }
+                .getOrNull()
+        val parsedCli =
+            if (cliResult != null && cliResult.exitCode == 0) {
+                parseModelsVerboseOutput(cliResult.output)
+            } else {
+                emptyMap()
+            }
+        return if (parsedCli.isNotEmpty()) {
+            lastCliModels = parsedCli
+            parsedCli
+        } else {
+            lastCliModels
+        }
+    }
+
+    /** OpenCode 2.x's own catalog over HTTP, or the last one it returned when the server cannot start. */
+    private suspend fun httpProviderCatalog(): ProviderCatalog? =
+        runCatching { ephemeralHttp.withClient { it.providers() } }
+            .getOrNull()
+            ?.also { lastHttpCatalog = it }
+            ?: lastHttpCatalog
+
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs
             val connectedFromAuth = readConnectedProviderIds(rootfs)
             val customDefs = customProviders?.definitions().orEmpty()
-
-            // Prefer official CLI `opencode models --verbose` for rich model metadata (context limits,
-            // names, providers). Fall back to the last good CLI listing, then to ACP configOptions.
-            // A brand-new chat has no ACP session yet, so the CLI is the only source there.
-            val cliResult =
-                runCatching { commandRunner("/usr/local/bin/opencode models --verbose", MODELS_CLI_TIMEOUT_SECONDS, null) }
-                    .getOrNull()
-            val parsedCli =
-                if (cliResult != null && cliResult.exitCode == 0) {
-                    parseModelsVerboseOutput(cliResult.output)
-                } else {
-                    emptyMap()
-                }
-            val fromCli =
-                if (parsedCli.isNotEmpty()) {
-                    lastCliModels = parsedCli
-                    parsedCli
-                } else {
-                    lastCliModels
-                }
+            val v2 = isOpenCodeV2()
+            val httpCatalog = if (v2) httpProviderCatalog() else null
+            // 2.x has no `models --verbose`; its HTTP catalog carries the same metadata.
+            val fromCli = if (v2) emptyMap() else cliModels()
 
             val fromAcp = parseModelsFromConfigOptions(latestConfigOptions)
             val mergedProviders = linkedMapOf<String, MutableMap<String, OpenCodeModel>>()
@@ -1063,6 +1084,11 @@ class LocalOpenCodeAcpRuntime(
 
             fromCli.forEach { (providerId, models) ->
                 mergedProviders.getOrPut(providerId) { linkedMapOf() }.putAll(models)
+            }
+            httpCatalog?.all?.forEach { provider ->
+                if (provider.name.isNotBlank()) providerNames.putIfAbsent(provider.id, provider.name)
+                val bucket = mergedProviders.getOrPut(provider.id) { linkedMapOf() }
+                provider.models.forEach { (modelId, model) -> bucket.putIfAbsent(modelId, model) }
             }
             fromAcp.forEach { (providerId, pair) ->
                 val (displayName, models) = pair
@@ -1089,6 +1115,7 @@ class LocalOpenCodeAcpRuntime(
             val connected =
                 buildSet {
                     addAll(connectedFromAuth)
+                    httpCatalog?.let { addAll(it.connected) }
                     if ("opencode" in mergedProviders) add("opencode")
                     customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
                 }.toList()
@@ -1103,10 +1130,21 @@ class LocalOpenCodeAcpRuntime(
                         val modelId = value.substringAfter('/')
                         mapOf(providerId to modelId)
                     }
-                    .orEmpty()
+                    ?: httpCatalog?.default.orEmpty()
 
             ProviderCatalog(all = allProviders, default = defaults, connected = connected)
         }
+
+    /** Whether the installed OpenCode is 2.x, whose HTTP API, CLI and credential store differ from 1.x. */
+    private fun isOpenCodeV2(): Boolean =
+        installedRuntimeProvider()
+            ?.metadata
+            ?.version
+            ?.trim()
+            ?.removePrefix("v")
+            ?.substringBefore('.')
+            ?.toIntOrNull()
+            ?.let { it >= 2 } == true
 
     suspend fun listAgents(): List<OpenCodeAgent> =
         withContext(Dispatchers.IO) {
@@ -1176,6 +1214,11 @@ class LocalOpenCodeAcpRuntime(
     ): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            // 2.x keeps credentials in its database and reads auth.json only once, when it first
+            // migrates, so a key written there later never reaches it.
+            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
+                return@withContext false
+            }
             providerCredentials?.setCredential(providerId, apiKey)
             if (providerCredentials != null) {
                 providerCredentials.syncToRuntime(rootfs)
@@ -1189,6 +1232,9 @@ class LocalOpenCodeAcpRuntime(
     suspend fun removeProviderAuth(providerId: String): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.removeProviderAuth(providerId) }) {
+                return@withContext false
+            }
             providerCredentials?.clearCredential(providerId)
             removeAuthEntry(rootfs, providerId)
             stopIfIdle()
