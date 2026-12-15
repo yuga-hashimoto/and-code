@@ -144,6 +144,13 @@ class LocalOpenCodeAcpRuntime(
 
     @Volatile private var latestConfigOptions: List<AcpConfigOption> = emptyList()
 
+    /**
+     * The last model catalog the CLI returned. A new chat has no ACP session yet, so there are no
+     * `configOptions` to fall back on; keeping the last good listing lets the picker still show
+     * models when a later CLI call fails or times out.
+     */
+    @Volatile private var lastCliModels: Map<String, Map<String, OpenCodeModel>> = emptyMap()
+
     @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
 
     @Volatile private var activeProcess: ActiveAcpProcess? = null
@@ -1017,13 +1024,23 @@ class LocalOpenCodeAcpRuntime(
             val customDefs = customProviders?.definitions().orEmpty()
 
             // Prefer official CLI `opencode models --verbose` for rich model metadata (context limits,
-            // names, providers). Fall back to ACP configOptions if the CLI command is unavailable.
-            val cliResult = runCatching { commandRunner("/usr/local/bin/opencode models --verbose", 30L, null) }.getOrNull()
-            val fromCli =
+            // names, providers). Fall back to the last good CLI listing, then to ACP configOptions.
+            // A brand-new chat has no ACP session yet, so the CLI is the only source there.
+            val cliResult =
+                runCatching { commandRunner("/usr/local/bin/opencode models --verbose", MODELS_CLI_TIMEOUT_SECONDS, null) }
+                    .getOrNull()
+            val parsedCli =
                 if (cliResult != null && cliResult.exitCode == 0) {
                     parseModelsVerboseOutput(cliResult.output)
                 } else {
                     emptyMap()
+                }
+            val fromCli =
+                if (parsedCli.isNotEmpty()) {
+                    lastCliModels = parsedCli
+                    parsedCli
+                } else {
+                    lastCliModels
                 }
 
             val fromAcp = parseModelsFromConfigOptions(latestConfigOptions)
@@ -1724,6 +1741,15 @@ class LocalOpenCodeAcpRuntime(
         private const val KEY_TYPE = "type"
         private const val KEY_TEXT = "text"
         private const val KEY_MODEL = "model"
+        private const val MODELS_CLI_TIMEOUT_SECONDS = 45L
+
+        /**
+         * Output cap for the OpenCode CLI calls this runtime makes. `opencode models --verbose`
+         * prints a JSON block per model, so a few connected providers easily run to hundreds of KB;
+         * the command runner's default 4,000-character tail kept only the last model or two (and a
+         * cut-off JSON block), which left a new chat's model picker empty.
+         */
+        const val CLI_OUTPUT_LIMIT_CHARS = 4_000_000
         private const val KEY_MCP = "mcp"
         private const val KEY_MIME_TYPE = "mimeType"
         private const val ROLE_ASSISTANT = "assistant"

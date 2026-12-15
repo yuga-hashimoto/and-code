@@ -712,6 +712,48 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `listProviders lists every CLI model before any session exists and keeps them when the CLI fails`() =
+        runBlocking {
+            // A new chat has no ACP session, so the picker depends on `opencode models --verbose`
+            // alone; its output runs well past the command runner's default 4,000-character cap.
+            val verbose =
+                buildString {
+                    repeat(300) { index ->
+                        appendLine("anthropic/model-$index")
+                        appendLine("{")
+                        appendLine("  \"id\": \"model-$index\",")
+                        appendLine("  \"providerID\": \"anthropic\",")
+                        appendLine("  \"name\": \"Model $index\",")
+                        appendLine("  \"api\": { \"url\": \"https://api.anthropic.com/v1\", \"npm\": \"@ai-sdk/anthropic\" },")
+                        appendLine("  \"limit\": { \"context\": 200000, \"output\": 16384 }")
+                        appendLine("}")
+                    }
+                }
+            assertTrue(verbose.length in 4_001 until LocalOpenCodeAcpRuntime.CLI_OUTPUT_LIMIT_CHARS)
+            val calls = AtomicInteger()
+            val runtime =
+                LocalOpenCodeAcpRuntime(
+                    runtimeDirectory = temporaryFolder.newFolder("models-before-session"),
+                    installedRuntimeProvider = { null },
+                    processStarter = { error("listing models must not launch ACP") },
+                    commandRunner = { command, _, _ ->
+                        if (command.contains("models --verbose") && calls.getAndIncrement() == 0) {
+                            LocalRuntimeCommandResult(exitCode = 0, output = verbose)
+                        } else {
+                            LocalRuntimeCommandResult(exitCode = 124, output = "timed out")
+                        }
+                    },
+                )
+
+            val first = runtime.listProviders().all.single { it.id == "anthropic" }
+            assertEquals(300, first.models.size)
+            assertEquals("Model 0", first.models["model-0"]?.name)
+
+            val second = runtime.listProviders().all.single { it.id == "anthropic" }
+            assertEquals(300, second.models.size)
+        }
+
+    @Test
     fun `parseModelsVerboseOutput parses JSON metadata blocks cleanly`() {
         val sample =
             """
