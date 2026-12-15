@@ -130,6 +130,65 @@ class SessionAutoArchiverTest {
         }
 
     @Test
+    fun `a pinned session still counts toward the active cap`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target =
+                FakeTarget(
+                    "mac",
+                    sessions =
+                        listOf(
+                            session("pinned", updatedDaysAgo = 1),
+                            session("kept", updatedDaysAgo = 2),
+                            session("archived", updatedDaysAgo = 3),
+                        ),
+                )
+            val registry = registry(target)
+            val catalog = RuntimeCatalogRepository(registry, TestScope(dispatcher))
+            val preferences =
+                fakePreferences(
+                    autoArchiveMaxSessionsEnabled = true,
+                    autoArchiveMaxSessions = 2,
+                    pinnedSessionIds = setOf("pinned"),
+                )
+            val archiver =
+                SessionAutoArchiver(registry, catalog, activeSessionIds = { emptySet() }, preferences, TestScope(dispatcher))
+
+            archiver.start()
+            advanceUntilIdle()
+
+            // The cap is 2: "pinned" occupies one slot and can never be archived, so only one of
+            // the two remaining sessions may stay active and the older one is archived.
+            assertEquals(listOf("archived"), target.archivedIds)
+        }
+
+    @Test
+    fun `a pinned id missing from the catalog does not count toward the active cap`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target =
+                FakeTarget(
+                    "mac",
+                    sessions = listOf(session("kept", updatedDaysAgo = 1), session("archived", updatedDaysAgo = 2)),
+                )
+            val registry = registry(target)
+            val catalog = RuntimeCatalogRepository(registry, TestScope(dispatcher))
+            val preferences =
+                fakePreferences(
+                    autoArchiveMaxSessionsEnabled = true,
+                    autoArchiveMaxSessions = 1,
+                    pinnedSessionIds = setOf("deleted"),
+                )
+            val archiver =
+                SessionAutoArchiver(registry, catalog, activeSessionIds = { emptySet() }, preferences, TestScope(dispatcher))
+
+            archiver.start()
+            advanceUntilIdle()
+
+            assertEquals(listOf("archived"), target.archivedIds)
+        }
+
+    @Test
     fun `never archives a session that is actively running`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
