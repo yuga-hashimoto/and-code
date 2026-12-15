@@ -18,6 +18,21 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class CodexUsageStoreTest {
+    @Test
+    fun `implicit turns follow the loaded thread model and accepted overrides`() {
+        val loaded = CodexLoadedThreads()
+        val selected = "explicit"
+        val result = defaultCodexJson.parseToJsonElement("""{"model":"configured"}""").jsonObject
+        loaded.markLoaded("s", result)
+        assertEquals("configured", loaded.acceptedModel("s", null))
+        assertEquals(selected, loaded.acceptedModel("s", selected))
+        assertEquals(selected, loaded.acceptedModel("s", null))
+        assertNull(loaded.acceptedModel("unknown", null))
+        val resumed = CodexLoadedThreads()
+        resumed.markLoaded("s", result)
+        assertEquals("configured", resumed.acceptedModel("s", null))
+    }
+
     @get:Rule
     val folder = TemporaryFolder()
 
