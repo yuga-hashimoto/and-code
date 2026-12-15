@@ -32,8 +32,9 @@ import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
 import com.yugahashimoto.andcode.runtime.local.toProviderConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,7 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.Locale
@@ -145,6 +146,10 @@ class SettingsViewModel(
     private val providerCatalog = MutableStateFlow<ProviderCatalog?>(null)
     private val githubState = MutableStateFlow(GitHubState())
     private var providerAuthJob: Job? = null
+
+    // Bumped by each API-key save, so a write that answers after its budget only settles if no
+    // newer save for any provider has started since.
+    private var providerApiKeySave = 0
     private val githubAuth =
         GitHubAuthRepository(
             settings = settings,
@@ -502,20 +507,28 @@ class SettingsViewModel(
                 // The HTTP write itself is a blocking call the clients deliberately do not cancel
                 // mid-flight (its outcome would be ambiguous), so a hung response surfaces at the
                 // HTTP read timeout rather than exactly at this budget; cooperative waits stop here.
+                val save = ++providerApiKeySave
+                val write =
+                    viewModelScope.async {
+                        target.setProviderApiKey(dialog.providerId, apiKey, dialog.inputs)
+                    }
                 val completed =
                     try {
-                        withTimeout(providerApiKeyTimeoutMillis) {
-                            target.setProviderApiKey(dialog.providerId, apiKey, dialog.inputs)
-                        }
-                    } catch (error: TimeoutCancellationException) {
-                        updateProviderAuthError(providerApiKeyTimeoutMessage)
-                        return@launch
+                        withTimeoutOrNull(providerApiKeyTimeoutMillis) { write.await() }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
                         updateProviderAuthError(error)
                         return@launch
                     }
+                if (completed == null) {
+                    updateProviderAuthError(providerApiKeyTimeoutMessage)
+                    // The write cannot be stopped mid-flight, so it may still succeed. Keep the
+                    // stored credential in step with the runtime when it does, or the next sync
+                    // would write the previous key back over the one the runtime accepted.
+                    viewModelScope.launch { settleLateProviderApiKey(write, save, target, dialog.providerId, apiKey) }
+                    return@launch
+                }
                 if (completed) {
                     if (target.kind == BackendKind.LOCAL) {
                         credentials.setCredential(dialog.providerId, apiKey)
@@ -525,6 +538,32 @@ class SettingsViewModel(
                     updateProviderAuthError(null)
                 }
             }
+    }
+
+    private suspend fun settleLateProviderApiKey(
+        write: Deferred<Boolean>,
+        save: Int,
+        target: RuntimeTarget,
+        providerId: String,
+        apiKey: String,
+    ) {
+        val accepted =
+            try {
+                write.await()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                false
+            }
+        // A newer save owns the dialog and the stored key now.
+        if (!accepted || save != providerApiKeySave) return
+        if (target.kind == BackendKind.LOCAL) {
+            credentials.setCredential(providerId, apiKey)
+        }
+        val dialog = oauthState.value.dialog
+        if (dialog != null && dialog.providerId == providerId && !dialog.isSubmitting) {
+            finishProviderAuth(ProviderAuthNotice.CONNECTED)
+        }
     }
 
     private fun beginProviderOAuth(
