@@ -541,6 +541,8 @@
     <string name="run_settings_title">実行設定</string>
     <string name="run_settings_auto_accept_caption">権限リクエストを確認なしで承認します</string>
     <string name="run_settings_model_default">モデルの既定値</string>
+    <string name="run_settings_default_effort">モデルの既定値（%1$s）</string>
+    <string name="run_settings_default_effort_short">%1$s（既定）</string>
     <string name="run_settings_section_thinking">思考レベル</string>
     <string name="run_settings_section_agent">エージェント</string>
     <string name="cd_run_settings">実行設定を開く</string>

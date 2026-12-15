@@ -563,6 +563,8 @@
     <string name="run_settings_title">Параметры запуска</string>
     <string name="run_settings_auto_accept_caption">Одобрять запросы разрешений без вопросов</string>
     <string name="run_settings_model_default">По умолчанию для модели</string>
+    <string name="run_settings_default_effort">По умолчанию для модели (%1$s)</string>
+    <string name="run_settings_default_effort_short">%1$s (по умолчанию)</string>
     <string name="run_settings_section_thinking">Уровень размышлений</string>
     <string name="run_settings_section_agent">Агент</string>
     <string name="cd_run_settings">Открыть параметры запуска</string>

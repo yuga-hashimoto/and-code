@@ -539,6 +539,8 @@
     <string name="run_settings_title">运行设置</string>
     <string name="run_settings_auto_accept_caption">无需询问即批准权限请求</string>
     <string name="run_settings_model_default">模型默认值</string>
+    <string name="run_settings_default_effort">模型默认（%1$s）</string>
+    <string name="run_settings_default_effort_short">%1$s（默认）</string>
     <string name="run_settings_section_thinking">思考级别</string>
     <string name="run_settings_section_agent">智能体</string>
     <string name="cd_run_settings">打开运行设置</string>

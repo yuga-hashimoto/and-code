@@ -535,6 +535,8 @@
     <string name="run_settings_title">تنظیمات اجرا</string>
     <string name="run_settings_auto_accept_caption">تأیید درخواست‌های مجوز بدون پرسیدن</string>
     <string name="run_settings_model_default">پیش‌فرض مدل</string>
+    <string name="run_settings_default_effort">پیش‌فرض مدل (%1$s)</string>
+    <string name="run_settings_default_effort_short">%1$s (پیش‌فرض)</string>
     <string name="run_settings_section_thinking">سطح فکر کردن</string>
     <string name="run_settings_section_agent">عامل</string>
     <string name="cd_run_settings">باز کردن تنظیمات اجرا</string>

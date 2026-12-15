@@ -478,6 +478,8 @@
     <string name="run_settings_title">রান সেটিংস</string>
     <string name="run_settings_auto_accept_caption">না জিজ্ঞেস করেই অনুমতির অনুরোধ অনুমোদন করুন</string>
     <string name="run_settings_model_default">মডেল ডিফল্ট</string>
+    <string name="run_settings_default_effort">মডেল ডিফল্ট (%1$s)</string>
+    <string name="run_settings_default_effort_short">%1$s (ডিফল্ট)</string>
     <string name="run_settings_section_thinking">চিন্তার মাত্রা</string>
     <string name="run_settings_section_agent">এজেন্ট</string>
     <string name="cd_run_settings">রান সেটিংস খুলুন</string>
