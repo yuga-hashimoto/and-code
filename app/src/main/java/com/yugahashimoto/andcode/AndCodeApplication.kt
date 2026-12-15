@@ -507,7 +507,12 @@ class AndCodeApplication : Application() {
                 // The manager is assigned just below; this runs only when an ACP call launches.
                 beforeLaunch = { localRuntimeManager.recoverInterruptedUpdate() },
                 commandRunner = { commandText, timeoutSeconds, workspaceDir ->
-                    commandRunner.runShell(commandText, timeoutSeconds, workspaceDirectory = workspaceDir)
+                    commandRunner.runShell(
+                        commandText,
+                        timeoutSeconds,
+                        workspaceDirectory = workspaceDir,
+                        outputLimit = LocalOpenCodeAcpRuntime.CLI_OUTPUT_LIMIT_CHARS,
+                    )
                 },
                 providerCredentials = providerCredentials,
                 customProviders = customProviders,

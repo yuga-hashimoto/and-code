@@ -30,9 +30,11 @@ class LocalRuntimeCommandRunner(
         commandText: String,
         timeoutSeconds: Long = this.timeoutSeconds,
         workspaceDirectory: File? = null,
+        outputLimit: Int = maxOutputCharacters,
     ): LocalRuntimeCommandResult =
         accessCoordinator.read {
             require(timeoutSeconds > 0L)
+            require(outputLimit > 0)
             val runtime =
                 installedRuntimeProvider()
                     ?: return@read LocalRuntimeCommandResult(127, messages.notInstalled)
@@ -57,7 +59,7 @@ class LocalRuntimeCommandRunner(
                 } else {
                     LocalRuntimeCommandResult(
                         exitCode = process.exitValue(),
-                        output = outputFile.readText().takeLast(maxOutputCharacters),
+                        output = outputFile.readText().takeLast(outputLimit),
                     )
                 }
             } finally {

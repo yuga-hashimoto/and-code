@@ -203,7 +203,14 @@ val appModule =
                                 runtimeDirectory = runtimeDirectory,
                                 installedRuntimeProvider = installer::installedRuntime,
                                 processStarter = launcher::startAcp,
-                                commandRunner = { cmd, timeout, ws -> runner.runShell(cmd, timeout, workspaceDirectory = ws) },
+                                commandRunner = { cmd, timeout, ws ->
+                                    runner.runShell(
+                                        cmd,
+                                        timeout,
+                                        workspaceDirectory = ws,
+                                        outputLimit = LocalOpenCodeAcpRuntime.CLI_OUTPUT_LIMIT_CHARS,
+                                    )
+                                },
                                 providerCredentials = get(),
                                 customProviders = get(),
                             )
