@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.ui.runtimeAgentIcon
 import com.yugahashimoto.andcode.ui.runtimeTargetLabel
@@ -71,6 +72,10 @@ internal fun isModelPickerDismissAllowed(
     targetValue: SheetValue,
     isListAtTop: Boolean,
 ): Boolean = targetValue != SheetValue.Hidden || isListAtTop
+
+/** Codex returns models in priority order. Other runtimes use case-insensitive name order. */
+internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCodeModel> =
+    if (runtimeId == LocalAgent.CODEX.targetId) this else sortedBy { it.name.lowercase() }
 
 /**
  * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
@@ -291,7 +296,7 @@ fun ModelAndRuntimePickerSheet(
                             .filter { it.status != "deprecated" }
                             .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
                             .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
-                            .sortedBy { it.name.lowercase() }
+                            .inPickerOrder(selectedRuntimeId)
                     if (models.isNotEmpty()) {
                         item {
                             Text(
