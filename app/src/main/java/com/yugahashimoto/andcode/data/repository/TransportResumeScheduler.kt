@@ -287,11 +287,13 @@ internal data class TransportResumePlan(
  * The resume plan for a transcript whose newest message is an assistant turn that ended on a
  * transient provider failure, or null when there is nothing to resume.
  *
- * A transient failure is a dropped connection or a provider that was briefly overloaded,
- * unavailable or behind a failed gateway. Deliberately stopped turns are excluded by their abort
- * error, and auth, rate-limit (429), content-safety and other server failures keep their existing
- * reporting - replaying them would just fail again at the same wall. A user message on top of the
- * failure means the user already re-prompted, so there is nothing left to resume.
+ * A transient failure is a dropped connection, a provider that was briefly overloaded,
+ * unavailable or behind a failed gateway, or a content-safety screening service that was itself
+ * unreachable (nothing was judged, so the prompt can be retried, #682). Deliberately stopped turns
+ * are excluded by their abort error, and auth, rate-limit (429), content-safety refusals and other
+ * server failures keep their existing reporting - replaying them would just fail again at the same
+ * wall. A user message on top of the failure means the user already re-prompted, so there is
+ * nothing left to resume.
  */
 internal fun transportResumePlan(messages: List<OpenCodeMessage>): TransportResumePlan? {
     val last = messages.lastOrNull() ?: return null

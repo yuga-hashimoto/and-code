@@ -2492,7 +2492,11 @@ class ChatViewModelTest {
     @Test
     fun `overloaded and gateway session errors clear the red card through the reconnect loop`() =
         runTest(dispatcher) {
-            listOf("Service temporarily overloaded", "HTTP 503").forEach { message ->
+            listOf(
+                "Service temporarily overloaded",
+                "HTTP 503",
+                "The session failed: content safety screening is temporarily unavailable",
+            ).forEach { message ->
                 val backend = FakeBackend()
                 val viewModel = ChatViewModel(backend)
                 advanceUntilIdle()
