@@ -2,6 +2,9 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeCacheTokens
 import com.yugahashimoto.andcode.core.api.OpenCodeSessionTokens
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
@@ -64,6 +67,9 @@ private operator fun OpenCodeSessionTokens.plus(other: OpenCodeSessionTokens) =
  * cumulative usage; never charge that history to the day it was opened.
  */
 internal class CodexUsageStore(private val directory: File) {
+    private val changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val updates = changes.asSharedFlow()
+
     // The turn/start response and turn/started notification can arrive in either order.
     private val models = mutableMapOf<String, Pair<String, String>>()
     private val starts = mutableMapOf<String, Pair<String, CodexTurnUsage>>()
@@ -118,6 +124,7 @@ internal class CodexUsageStore(private val directory: File) {
         starts.remove(session)
         models.remove(session)
         runCatching { file(session).delete() }
+        changes.tryEmit(session)
     }
 
     fun read(session: String): List<CodexTurnUsage> = history(file(session)).turns.values.toList()
@@ -141,7 +148,7 @@ internal class CodexUsageStore(private val directory: File) {
             directory.mkdirs()
             val temporary = File(directory, "${file.name}.tmp")
             temporary.writeText(defaultCodexJson.encodeToString(updated))
-            if (!temporary.renameTo(file)) temporary.delete()
+            if (temporary.renameTo(file)) changes.tryEmit(session) else temporary.delete()
         }
     }
 }

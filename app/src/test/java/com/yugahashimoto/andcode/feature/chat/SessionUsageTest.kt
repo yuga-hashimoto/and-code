@@ -9,6 +9,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SessionUsageTest {
+    @Test
+    fun `recorded Codex calls use the same disjoint input and output buckets as the dashboard`() {
+        val tokens = OpenCodeSessionTokens(400, 150, 50, OpenCodeCacheTokens(read = 600))
+        val usage = requireNotNull(summarizeTokenUsage(listOf(tokens, tokens)))
+        assertEquals(2000L, usage.readTokens)
+        assertEquals(400L, usage.outputTokens + usage.reasoningTokens)
+        assertEquals(2400L, usage.totalTokens)
+        assertNull(usage.costUsd)
+        assertNull(summarizeTokenUsage(emptyList()))
+    }
+
     private fun message(
         role: String,
         tokens: OpenCodeSessionTokens? = null,

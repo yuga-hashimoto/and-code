@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeSessionTokens
 import java.util.Locale
 
 /**
@@ -31,15 +32,22 @@ data class SessionUsage(
 internal fun summarizeSessionUsage(messages: List<OpenCodeMessage>): SessionUsage? {
     val assistant = messages.filterNot { it.info.role.equals("user", ignoreCase = true) }
     val withTokens = assistant.mapNotNull { it.info.tokens }
-    if (withTokens.isEmpty()) return null
     val costs = assistant.mapNotNull { it.info.cost }
+    return summarizeTokenUsage(withTokens, costs.takeIf { it.isNotEmpty() }?.sum())
+}
+
+internal fun summarizeTokenUsage(
+    withTokens: List<OpenCodeSessionTokens>,
+    cost: Double? = null,
+): SessionUsage? {
+    if (withTokens.isEmpty()) return null
     return SessionUsage(
         inputTokens = withTokens.sumOf { it.input },
         outputTokens = withTokens.sumOf { it.output },
         reasoningTokens = withTokens.sumOf { it.reasoning },
         cacheReadTokens = withTokens.sumOf { it.cache?.read ?: 0L },
         cacheWriteTokens = withTokens.sumOf { it.cache?.write ?: 0L },
-        costUsd = costs.takeIf { it.isNotEmpty() }?.sum(),
+        costUsd = cost,
     )
 }
 
