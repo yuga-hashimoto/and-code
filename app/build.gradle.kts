@@ -295,6 +295,15 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "play")) { variant ->
+        // The 32-bit PRoot loader is a 4 KB-aligned 32-bit ELF packaged inside 64-bit ABI folders
+        // (arm64-v8a / x86_64). Google Play Console enforces 16 KB ELF alignment for all .so files
+        // under 64-bit ABI directories; omit loader32 from play builds where only 64-bit guests run.
+        variant.packaging.jniLibs.excludes.add("**/libopencode_android_proot_loader32.so")
+    }
+}
+
 tasks.named("preBuild").configure {
     dependsOn(prepareOpenCodeRuntimeNativeLibs)
     dependsOn(embedAgentDisplayHelper)

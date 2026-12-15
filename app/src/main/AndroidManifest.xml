@@ -40,11 +40,18 @@
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!--
-        Firebase Analytics pulls in the advertising-ID permission; the app never uses the ad ID, so
-        it is removed here and its collection is disabled in the manifest metadata below.
+        Firebase Analytics pulls in advertising-ID and AdServices permissions; the app never uses
+        advertising IDs or ad attribution, so they are removed here and collection is disabled in
+        the manifest metadata below.
     -->
     <uses-permission
         android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
         tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
