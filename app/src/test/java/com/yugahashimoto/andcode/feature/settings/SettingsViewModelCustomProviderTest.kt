@@ -28,6 +28,7 @@ import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.runtime.local.CustomProviderDefinition
 import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -36,10 +37,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonElement
@@ -279,7 +278,7 @@ class SettingsViewModelCustomProviderTest {
     @Test
     fun `an api key save that answers after the timeout still stores the credential the runtime accepted`() =
         runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2().apply { setApiKeyDelayMillis = 1_500L }
+            val target = FakeProviderTarget.localV2().apply { setApiKeyGate = CompletableDeferred() }
             val f = fixture(target = target)
             advanceUntilIdle()
 
@@ -287,13 +286,13 @@ class SettingsViewModelCustomProviderTest {
             f.viewModel.selectProviderAuthMethod(0)
             f.viewModel.updateProviderApiKey(API_KEY_TEST)
             f.viewModel.submitProviderAuth()
-            advanceTimeBy(1_100L)
-            runCurrent()
+            advanceUntilIdle()
 
             val timedOut = requireNotNull(f.viewModel.state.value.providerAuthDialog)
             assertEquals(API_KEY_TIMEOUT_MESSAGE, timedOut.error)
             assertFalse(f.credentials.hasCredential(PROVIDER_ID))
 
+            requireNotNull(target.setApiKeyGate).complete(Unit)
             advanceUntilIdle()
 
             assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
@@ -410,7 +409,7 @@ class SettingsViewModelCustomProviderTest {
         var applyLocalConfigCalls = 0
         var failApplyLocalConfig = false
         var hangOnSetApiKey = false
-        var setApiKeyDelayMillis = 0L
+        var setApiKeyGate: CompletableDeferred<Unit>? = null
         var setApiKeyProviderId: String? = null
         val removedAuthIds = mutableListOf<String>()
 
@@ -451,7 +450,7 @@ class SettingsViewModelCustomProviderTest {
             metadata: Map<String, String>,
         ): Boolean {
             if (hangOnSetApiKey) delay(Long.MAX_VALUE)
-            if (setApiKeyDelayMillis > 0L) delay(setApiKeyDelayMillis)
+            setApiKeyGate?.await()
             setApiKeyProviderId = providerId
             return true
         }
