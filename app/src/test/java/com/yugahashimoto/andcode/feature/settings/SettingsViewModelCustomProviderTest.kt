@@ -285,6 +285,9 @@ class SettingsViewModelCustomProviderTest {
         var noticeAfterAnswer: ProviderAuthNotice? = null
         runTest(dispatcher) {
             val f = fixture(target = target)
+            // Without a Keystore the settings live in one in-memory store shared by every test in
+            // the process, so another test's saved key for this provider would read as ours.
+            f.credentials.clearCredential(PROVIDER_ID)
             advanceUntilIdle()
 
             f.viewModel.openProviderAuth(PROVIDER_ID)
@@ -294,17 +297,16 @@ class SettingsViewModelCustomProviderTest {
             advanceUntilIdle()
 
             timedOutError = f.viewModel.state.value.providerAuthDialog?.error
-            storedBeforeAnswer = f.credentials.hasCredential(PROVIDER_ID)
+            storedBeforeAnswer = f.credentials.credentials()[PROVIDER_ID] == API_KEY_TEST
 
             requireNotNull(target.setApiKeyGate).complete(Unit)
             advanceUntilIdle()
 
-            storedAfterAnswer = f.credentials.hasCredential(PROVIDER_ID)
+            storedAfterAnswer = f.credentials.credentials()[PROVIDER_ID] == API_KEY_TEST
             dialogAfterAnswer = f.viewModel.state.value.providerAuthDialog
             noticeAfterAnswer = f.viewModel.state.value.providerAuthNotice
         }
 
-        // Asserted outside the test coroutine so a failure reports its own line.
         assertEquals(API_KEY_TIMEOUT_MESSAGE, timedOutError)
         assertFalse(storedBeforeAnswer)
         assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
