@@ -89,8 +89,10 @@ class CronExpression private constructor(
     /** Sorted values for the "day-of-week" field (0 = Sunday). */
     val daysOfWeek: List<Int> get() = daysOfWeekField.ints
 
-    fun nextAfter(fromMillis: Long): Long? {
-        val zone = ZoneId.systemDefault()
+    fun nextAfter(
+        fromMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Long? {
         val start = Instant.ofEpochMilli(fromMillis).atZone(zone)
         val startDate = start.toLocalDate()
         val startTime = start.toLocalTime()
@@ -113,22 +115,35 @@ class CronExpression private constructor(
             if (!dayMatches) return@repeat
 
             val after = if (dayOffset == 0) startTime else null
-            val time = firstTimeAfter(after) ?: return@repeat
-            return LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli()
-        }
-        return null
-    }
-
-    private fun firstTimeAfter(after: LocalTime?): LocalTime? {
-        for (hour in hoursField.ints) {
-            if (after != null && hour < after.hour) continue
-            val minuteOffset = if (hour == after?.hour) after.minute + 1 else 0
-            minutesField.ints.firstOrNull { it >= minuteOffset }?.let { minute ->
-                return LocalTime.of(hour, minute)
+            for (time in candidateTimesAfter(after)) {
+                val dateTime = LocalDateTime.of(date, time)
+                // A wall-clock time in a DST fall-back overlap exists twice; atZone alone would
+                // pick the earlier offset, which is in the past when `fromMillis` already sits
+                // in the second pass through the repeated hour. Take the earliest instant at
+                // this wall time that is strictly after `fromMillis`, and move on to the next
+                // candidate time today when both passes are already past. A time in a
+                // spring-forward gap has no valid offset; keep atZone's shift-forward result.
+                val offsets = zone.rules.getValidOffsets(dateTime)
+                val instants =
+                    if (offsets.isEmpty()) {
+                        listOf(dateTime.atZone(zone).toInstant().toEpochMilli())
+                    } else {
+                        offsets.map { dateTime.toInstant(it).toEpochMilli() }
+                    }
+                instants.filter { it > fromMillis }.minOrNull()?.let { return it }
             }
         }
         return null
     }
+
+    /** Every HH:mm this expression fires at, in order, keeping only those after [after] when set. */
+    private fun candidateTimesAfter(after: LocalTime?): List<LocalTime> =
+        hoursField.ints.flatMap { hour ->
+            minutesField.ints
+                .filter { minute ->
+                    after == null || hour > after.hour || (hour == after.hour && minute > after.minute)
+                }.map { minute -> LocalTime.of(hour, minute) }
+        }
 
     companion object {
         fun parse(expression: String): CronExpression? {
