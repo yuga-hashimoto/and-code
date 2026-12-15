@@ -257,7 +257,10 @@ class RuntimeActivityRepositoryTest {
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val current = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
-            current.sessions = listOf("first", "second").map { OpenCodeSession(id = it, title = it) }
+            val finishing = "finishing-chat"
+            val ongoing = "ongoing-chat"
+            val foreign = "other-runtime-chat"
+            current.sessions = listOf(finishing, ongoing).map { OpenCodeSession(id = it, title = it) }
             val next = FakeTarget(id = "codex")
             current.state.value = RuntimeState.Connected("1.0")
             next.state.value = RuntimeState.Connected("1.0")
@@ -277,39 +280,39 @@ class RuntimeActivityRepositoryTest {
                 )
             advanceUntilIdle()
 
-            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "busy"))
-            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("second", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(ongoing, "busy"))
             runCurrent()
             registry.select(next.id)
             runCurrent()
-            next.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("other", "busy"))
+            next.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(foreign, "busy"))
             runCurrent()
             current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("unrelated", "busy"))
-            current.eventFlow.emit(OpenCodeEvent.SessionIdle("other"))
-            current.eventFlow.emit(OpenCodeEvent.SessionIdle("first"))
-            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "idle"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(foreign))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "idle"))
             runCurrent()
 
-            assertEquals(setOf("second", "other"), repository.state.value.activeSessionIds)
-            assertEquals(setOf("first"), repository.state.value.completedSessionIds)
-            assertEquals(listOf("first"), completions)
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(setOf(finishing), repository.state.value.completedSessionIds)
+            assertEquals(listOf(finishing), completions)
 
-            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
             runCurrent()
-            assertEquals(setOf("first", "second", "other"), repository.state.value.activeSessionIds)
-            repository.markSessionRunning("first", current.id)
-            current.eventFlow.emit(OpenCodeEvent.SessionIdle("first"))
+            assertEquals(setOf(finishing, ongoing, foreign), repository.state.value.activeSessionIds)
+            repository.markSessionRunning(finishing, current.id)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
             runCurrent()
-            assertEquals(setOf("second", "other"), repository.state.value.activeSessionIds)
-            assertEquals(listOf("first", "first"), completions)
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing), completions)
 
             registry.select(current.id)
             runCurrent()
             assertEquals(1, current.eventCalls)
-            current.eventFlow.emit(OpenCodeEvent.SessionIdle("second"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(ongoing))
             runCurrent()
-            assertEquals(setOf("other"), repository.state.value.activeSessionIds)
-            assertEquals(listOf("first", "first", "second"), completions)
+            assertEquals(setOf(foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing, ongoing), completions)
         }
 
     @Test
