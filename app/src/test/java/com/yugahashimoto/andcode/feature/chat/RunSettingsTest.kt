@@ -20,7 +20,6 @@ class RunSettingsTest {
         selectedThinking: String? = null,
         fastModeAvailable: Boolean = false,
         fastModeEnabled: Boolean = false,
-        presets: List<SystemPromptPreset> = listOf(preset),
         selectedSystemPromptId: String? = null,
     ) = RunSettings(
         isCodex = isCodex,
@@ -36,7 +35,7 @@ class RunSettingsTest {
         fastModeAvailable = fastModeAvailable,
         fastModeEnabled = fastModeEnabled,
         fastModeDescription = null,
-        systemPromptPresets = presets,
+        systemPromptPresets = listOf(preset),
         selectedSystemPromptId = selectedSystemPromptId,
     )
 
