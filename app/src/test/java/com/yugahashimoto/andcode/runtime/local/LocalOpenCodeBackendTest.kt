@@ -754,6 +754,86 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `on OpenCode 2 listProviders reads the server's catalog, unconnected providers included`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                    )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"all":[""" +
+                            """{"id":"anthropic","name":"Anthropic","models":""" +
+                            """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}},""" +
+                            """{"id":"openai","name":"OpenAI","models":{}}],""" +
+                            """"default":{"anthropic":"claude"},"connected":["anthropic"]}""",
+                    ),
+                )
+
+                val catalog = runtime.listProviders()
+
+                assertEquals("/provider", server.takeRequest().path)
+                assertEquals(setOf("anthropic", "openai"), catalog.all.map { it.id }.toSet())
+                assertEquals("OpenAI", catalog.all.single { it.id == "openai" }.name)
+                assertEquals("Claude", catalog.all.single { it.id == "anthropic" }.models["claude"]?.name)
+                assertTrue("anthropic" in catalog.connected)
+                assertFalse("openai" in catalog.connected)
+                assertEquals(mapOf("anthropic" to "claude"), catalog.default)
+
+                // A server that cannot start keeps the last catalog on screen.
+                server.enqueue(MockResponse().setResponseCode(500))
+                assertEquals(setOf("anthropic", "openai"), runtime.listProviders().all.map { it.id }.toSet())
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 an API key is stored through the server, which no longer reads auth json`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-key")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("storing a key must not launch ACP") },
+                    )
+
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(runtime.setProviderApiKey("openai", "sk-test"))
+                val put = server.takeRequest()
+                assertEquals("PUT", put.method)
+                assertEquals("/auth/openai", put.path)
+
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(runtime.removeProviderAuth("openai"))
+                val delete = server.takeRequest()
+                assertEquals("DELETE", delete.method)
+                assertEquals("/auth/openai", delete.path)
+
+                // The server refusing the key is reported, not hidden behind a local write.
+                server.enqueue(MockResponse().setResponseCode(500))
+                assertFalse(runCatching { runtime.setProviderApiKey("openai", "sk-bad") }.getOrDefault(false))
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
     fun `parseModelsVerboseOutput parses JSON metadata blocks cleanly`() {
         val sample =
             """
@@ -1846,10 +1926,13 @@ class LocalOpenCodeBackendTest {
             assertEquals("https://proxy.example.com", anthropicOptions["baseURL"]?.jsonPrimitive?.content)
         }
 
-    private fun createFakeInstalledRuntime(runtimeDir: File): LocalRuntimeInstaller.InstalledRuntime {
+    private fun createFakeInstalledRuntime(
+        runtimeDir: File,
+        openCodeVersion: String = BUNDLED_OPENCODE_VERSION,
+    ): LocalRuntimeInstaller.InstalledRuntime {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
         return LocalRuntimeInstaller.InstalledRuntime(
-            metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+            metadata = LocalRuntimeMetadata(version = openCodeVersion, installedAt = 123L),
             commandSuite =
                 EmbeddedCommandSuite.Paths(
                     home = rootfs,
@@ -1947,7 +2030,7 @@ class LocalOpenCodeBackendTest {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
         val installed =
             LocalRuntimeInstaller.InstalledRuntime(
-                metadata = LocalRuntimeMetadata(version = "2.5.0", installedAt = 123L),
+                metadata = LocalRuntimeMetadata(version = BUNDLED_OPENCODE_VERSION, installedAt = 123L),
                 commandSuite =
                     EmbeddedCommandSuite.Paths(
                         home = rootfs,
@@ -2134,6 +2217,8 @@ class LocalOpenCodeBackendTest {
         }
 
     private companion object {
+        /** The OpenCode the app bundles; the in-app updater can move a device to 2.x. */
+        const val BUNDLED_OPENCODE_VERSION = "1.19.6"
         const val REQUEST_TIMEOUT_SECONDS = 5L
         const val NO_DIFF_TIMEOUT_MILLIS = 200L
     }

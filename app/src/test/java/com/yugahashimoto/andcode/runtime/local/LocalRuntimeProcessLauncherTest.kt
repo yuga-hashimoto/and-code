@@ -26,6 +26,13 @@ class LocalRuntimeProcessLauncherTest {
     }
 
     @Test
+    fun `OpenCode 2 keeps its todo tool on`() {
+        val environment = localRuntimeEnvironment(suiteEnvironment = emptyMap(), prootTmp = File("/android/proot-tmp"))
+
+        assertEquals("todo", environment["OPENCODE_FLAGS"])
+    }
+
+    @Test
     fun `guest environment exposes Alpine tools and root home`() {
         val environment =
             localRuntimeEnvironment(

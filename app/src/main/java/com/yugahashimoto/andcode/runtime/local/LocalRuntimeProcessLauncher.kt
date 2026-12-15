@@ -316,6 +316,9 @@ internal fun localRuntimeEnvironment(
         put("OPENCODE_CONFIG_DIR", "/root/.config/opencode")
         put("OPENCODE_CONFIG_CONTENT", AND_CODE_OPENCODE_CONFIG_CONTENT)
         put("OPENCODE_DISABLE_AUTOUPDATE", "true")
+        // OpenCode 2.x ships its todowrite tool behind an opt-in flag; 1.x had it on and the chat's
+        // todo panel is built on it. 1.x ignores the variable.
+        put("OPENCODE_FLAGS", "todo")
         if (meteredNetwork) {
             put("OPENCODE_DISABLE_MODELS_FETCH", "true")
             put("OPENCODE_DISABLE_LSP_DOWNLOAD", "true")
