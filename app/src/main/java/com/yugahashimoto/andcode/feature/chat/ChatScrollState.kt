@@ -55,6 +55,17 @@ internal data class ChatListViewport(
     }
 }
 
+// Keep geometry in the snapshotFlow key. A streaming item can grow while the item count
+// and the boolean bottom state both stay unchanged during a scroll.
+internal data class ChatScrollSnapshot(
+    val viewport: ChatListViewport,
+    val lastVisibleSizePx: Int?,
+    val viewportHeightPx: Int,
+    val scrolling: Boolean,
+    val programmatic: Boolean,
+    val running: Boolean,
+)
+
 internal data class ChatScrollDecision(
     val anchor: ChatScrollAnchor,
     val shouldScroll: Boolean,
@@ -89,6 +100,7 @@ internal data class ChatScrollAnchor(
         viewportHeightPx: Int,
         totalItemsCount: Int,
         isAtBottom: Boolean,
+        isRunning: Boolean = false,
     ): ChatScrollDecision {
         val viewportShrank = lastViewportHeightPx > 0 && viewportHeightPx in 1 until lastViewportHeightPx
         val itemsGrew = totalItemsCount > lastTotalItemsCount
@@ -98,12 +110,12 @@ internal data class ChatScrollAnchor(
                 lastViewportHeightPx = if (viewportHeightPx > 0) viewportHeightPx else lastViewportHeightPx,
                 lastTotalItemsCount = totalItemsCount,
             )
-        // Follow IME shrinks immediately (without animation lag) so the latest bubble stays locked
-        // above the rising composer; animate ordinary new-message arrivals.
+        // A fixed-distance animation can fall behind a growing reply. Only animate new
+        // items outside an active turn, and correct any remaining overflow immediately.
         return ChatScrollDecision(
             anchor = updated,
             shouldScroll = shouldScroll,
-            animate = !viewportShrank,
+            animate = !viewportShrank && itemsGrew && !isRunning,
         )
     }
 }

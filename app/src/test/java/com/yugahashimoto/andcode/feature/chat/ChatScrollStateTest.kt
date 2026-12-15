@@ -164,4 +164,24 @@ class ChatScrollStateTest {
         assertTrue(decision.shouldScroll)
         assertTrue(decision.animate)
     }
+
+    @Test
+    fun `growth in the same item corrects immediately even after completion`() {
+        val anchor = ChatScrollAnchor(lastViewportHeightPx = 700, lastTotalItemsCount = 2)
+        for (running in listOf(true, false)) {
+            val decision = anchor.onLayoutChanged(700, 2, isAtBottom = false, isRunning = running)
+            assertTrue(decision.shouldScroll)
+            assertFalse(decision.animate)
+        }
+    }
+
+    @Test
+    fun `streaming inserts follow immediately unless detached`() {
+        val anchor = ChatScrollAnchor(lastViewportHeightPx = 700, lastTotalItemsCount = 2)
+        val decision = anchor.onLayoutChanged(700, 3, isAtBottom = false, isRunning = true)
+        assertTrue(decision.shouldScroll)
+        assertFalse(decision.animate)
+        val detached = anchor.onUserScrollChanged(isUserScrolling = true, isAtBottom = false)
+        assertFalse(detached.onLayoutChanged(700, 3, false, true).shouldScroll)
+    }
 }

@@ -377,6 +377,7 @@ fun ChatHomeScreen(
     val runtimeNotReady = errorKind == ChatErrorKind.RUNTIME_NOT_READY && state.messages.isEmpty()
     val isAtBottom = remember { mutableStateOf(true) }
     var scrollAnchor by remember { mutableStateOf(ChatScrollAnchor()) }
+    val runningNow by rememberUpdatedState(state.isRunning)
     var programmaticScroll by remember { mutableStateOf(false) }
     LaunchedEffect(state.sessionId) { scrollAnchor = ChatScrollAnchor() }
     var showActionSheet by remember { mutableStateOf<MessageActionTarget?>(null) }
@@ -459,22 +460,28 @@ fun ChatHomeScreen(
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
-            val viewport = info.toChatListViewport()
-            val atBottom = viewport.isAtBottom()
-            val userScrolling = listState.isScrollInProgress && !programmaticScroll
-            Triple(atBottom, userScrolling, info.viewportSize.height to info.totalItemsCount)
-        }.collect { (atBottom, userScrolling, layoutMetrics) ->
+            ChatScrollSnapshot(
+                viewport = info.toChatListViewport(),
+                lastVisibleSizePx = info.visibleItemsInfo.lastOrNull()?.size,
+                viewportHeightPx = info.viewportSize.height,
+                scrolling = listState.isScrollInProgress,
+                programmatic = programmaticScroll,
+                running = runningNow,
+            )
+        }.collect { snapshot ->
+            if (snapshot.programmatic) return@collect
+            val atBottom = snapshot.viewport.isAtBottom()
             isAtBottom.value = atBottom
-            val (viewportHeightPx, totalItemsCount) = layoutMetrics
-            val afterScroll = scrollAnchor.onUserScrollChanged(isUserScrolling = userScrolling, isAtBottom = atBottom)
+            val afterScroll = scrollAnchor.onUserScrollChanged(isUserScrolling = snapshot.scrolling, isAtBottom = atBottom)
             val decision =
                 afterScroll.onLayoutChanged(
-                    viewportHeightPx = viewportHeightPx,
-                    totalItemsCount = totalItemsCount,
+                    viewportHeightPx = snapshot.viewportHeightPx,
+                    totalItemsCount = snapshot.viewport.totalItemsCount,
                     isAtBottom = atBottom,
+                    isRunning = snapshot.running,
                 )
             scrollAnchor = decision.anchor
-            if (decision.shouldScroll && !userScrolling) {
+            if (decision.shouldScroll && !snapshot.scrolling) {
                 programmaticScroll = true
                 try {
                     listState.scrollToBottomOfList(animate = decision.animate)
@@ -809,6 +816,8 @@ fun ChatHomeScreen(
                                 programmaticScroll = true
                                 try {
                                     listState.scrollToBottomOfList(animate = true)
+                                    // The reply may have grown while the jump was animating.
+                                    listState.scrollToBottomOfList(animate = false)
                                 } finally {
                                     programmaticScroll = false
                                 }
