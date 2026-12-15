@@ -58,12 +58,14 @@ class CodexItemParserTest {
 
     @Test
     fun `ordinary lists and malformed async messages retain their original text`() {
-        for (extra in listOf(
-            """"questions":[{"title":"Example"}]""",
-            """"delivery":"async","questions":[{"title":"Example"},{"title":""}]""",
-            """"delivery":"async","questions":[{"title":"Example","options":[1]}]""",
-            """"delivery":"async","questions":null""",
-        )) {
+        val cases =
+            listOf(
+                """"questions":[{"title":"Example"}]""",
+                """"delivery":"async","questions":[{"title":"Example"},{"title":""}]""",
+                """"delivery":"async","questions":[{"title":"Example","options":[1]}]""",
+                """"delivery":"async","questions":null""",
+            )
+        for (extra in cases) {
             val body = """{"turnId":"t","item":{"id":"a","type":"agentMessage","text":"- Example",$extra}}"""
             val part = parse("s", ITEM_COMPLETED, body).messages.single().parts.single()
             assertTrue(part.asyncQuestions.isEmpty())

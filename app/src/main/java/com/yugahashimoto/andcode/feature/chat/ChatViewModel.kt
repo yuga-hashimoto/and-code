@@ -2227,7 +2227,10 @@ class ChatViewModel(
     }
 
     /** Send just the card answer. Never consume the composer or interrupt the current turn. */
-    fun sendAsyncReply(sessionId: String, text: String): Boolean {
+    fun sendAsyncReply(
+        sessionId: String,
+        text: String,
+    ): Boolean {
         val state = _uiState.value
         if (state.sessionId != sessionId || state.isReadOnly || !state.isConnected || text.isBlank()) return false
         val target = backend as? RuntimeTarget ?: return false
