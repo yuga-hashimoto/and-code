@@ -2249,7 +2249,7 @@ class ChatViewModel(
                     drawn = false,
                     preserveComposer = true,
                 )
-            startPrompt(target, prompt, bubble, state.copy(attachments = emptyList(), imagePreviews = emptyList())) {}
+            startPrompt(target, prompt, bubble, state.copy(attachments = emptyList(), imagePreviews = emptyList()))
         }
         return true
     }
