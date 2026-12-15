@@ -222,6 +222,8 @@
     <string name="provider_confirmation_code">Código de confirmação</string>
     <string name="provider_auth_in_progress">Conectando…</string>
     <string name="provider_auth_failed">A autenticação do provedor falhou. Tente novamente.</string>
+    <string name="provider_api_key_save_timeout">O salvamento da chave de API expirou. O runtime não respondeu a tempo; verifique se ele está em execução e tente novamente.</string>
+    <string name="provider_api_key_runtime_unavailable">Nenhum runtime está conectado, então a chave não pode ser salva. Conecte um runtime e tente novamente.</string>
     <string name="provider_add_custom">Adicionar provedor personalizado</string>
     <string name="provider_add_custom_title">Adicionar provedor personalizado</string>
     <string name="provider_custom_help">Adicione qualquer API compatível com OpenAI que não esteja na lista de provedores do OpenCode. Em seguida, você será solicitado a informar a chave de API dele.</string>

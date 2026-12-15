@@ -28,8 +28,10 @@ import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.runtime.local.CustomProviderDefinition
 import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -253,6 +255,104 @@ class SettingsViewModelCustomProviderTest {
             assertEquals(listOf(PROVIDER_ID), f.customProviders.definitions().map { it.id })
         }
 
+    @Test
+    fun `saving an api key that never answers fails the dialog with the timeout message instead of spinning forever`() =
+        runTest(dispatcher) {
+            val target = FakeProviderTarget.localV2().apply { hangOnSetApiKey = true }
+            val f = fixture(target = target)
+            advanceUntilIdle()
+
+            f.viewModel.openProviderAuth(PROVIDER_ID)
+            f.viewModel.selectProviderAuthMethod(0)
+            f.viewModel.updateProviderApiKey(API_KEY_TEST)
+            f.viewModel.submitProviderAuth()
+            advanceUntilIdle()
+
+            val dialog = requireNotNull(f.viewModel.state.value.providerAuthDialog)
+            assertFalse(dialog.isSubmitting)
+            assertTrue(dialog.failed)
+            assertEquals(API_KEY_TIMEOUT_MESSAGE, dialog.error)
+            assertFalse(f.credentials.hasCredential(PROVIDER_ID))
+        }
+
+    @Test
+    fun `an api key save that answers after the timeout still stores the credential the runtime accepted`() {
+        val target = FakeProviderTarget.localV2().apply { setApiKeyGate = CompletableDeferred() }
+        var timedOutError: String? = null
+        var storedBeforeAnswer = true
+        var storedAfterAnswer = false
+        var dialogAfterAnswer: ProviderAuthDialogState? = null
+        var noticeAfterAnswer: ProviderAuthNotice? = null
+        runTest(dispatcher) {
+            val f = fixture(target = target)
+            // Without a Keystore the settings live in one in-memory store shared by every test in
+            // the process, so another test's saved key for this provider would read as ours.
+            f.credentials.clearCredential(PROVIDER_ID)
+            advanceUntilIdle()
+
+            f.viewModel.openProviderAuth(PROVIDER_ID)
+            f.viewModel.selectProviderAuthMethod(0)
+            f.viewModel.updateProviderApiKey(API_KEY_TEST)
+            f.viewModel.submitProviderAuth()
+            advanceUntilIdle()
+
+            timedOutError = f.viewModel.state.value.providerAuthDialog?.error
+            storedBeforeAnswer = f.credentials.credentials()[PROVIDER_ID] == API_KEY_TEST
+
+            requireNotNull(target.setApiKeyGate).complete(Unit)
+            advanceUntilIdle()
+
+            storedAfterAnswer = f.credentials.credentials()[PROVIDER_ID] == API_KEY_TEST
+            dialogAfterAnswer = f.viewModel.state.value.providerAuthDialog
+            noticeAfterAnswer = f.viewModel.state.value.providerAuthNotice
+        }
+
+        assertEquals(API_KEY_TIMEOUT_MESSAGE, timedOutError)
+        assertFalse(storedBeforeAnswer)
+        assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
+        assertTrue(storedAfterAnswer)
+        assertNull(dialogAfterAnswer)
+        assertEquals(ProviderAuthNotice.CONNECTED, noticeAfterAnswer)
+    }
+
+    @Test
+    fun `saving an api key within the timeout connects and stores the credential`() =
+        runTest(dispatcher) {
+            val target = FakeProviderTarget.localV2()
+            val f = fixture(target = target)
+            advanceUntilIdle()
+
+            f.viewModel.openProviderAuth(PROVIDER_ID)
+            f.viewModel.selectProviderAuthMethod(0)
+            f.viewModel.updateProviderApiKey(API_KEY_TEST)
+            f.viewModel.submitProviderAuth()
+            advanceUntilIdle()
+
+            assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
+            assertNull(f.viewModel.state.value.providerAuthDialog)
+            assertEquals(ProviderAuthNotice.CONNECTED, f.viewModel.state.value.providerAuthNotice)
+            assertTrue(f.credentials.hasCredential(PROVIDER_ID))
+        }
+
+    @Test
+    fun `saving an api key with no OpenCode runtime says so instead of failing generically`() =
+        runTest(dispatcher) {
+            val target = FakeProviderTarget.codexLocal()
+            val f = fixture(target = target)
+            advanceUntilIdle()
+
+            f.viewModel.openProviderAuth(PROVIDER_ID)
+            f.viewModel.selectProviderAuthMethod(0)
+            f.viewModel.updateProviderApiKey(API_KEY_TEST)
+            f.viewModel.submitProviderAuth()
+            advanceUntilIdle()
+
+            val dialog = requireNotNull(f.viewModel.state.value.providerAuthDialog)
+            assertFalse(dialog.isSubmitting)
+            assertTrue(dialog.failed)
+            assertEquals(API_KEY_RUNTIME_UNAVAILABLE_MESSAGE, dialog.error)
+        }
+
     private data class Fixture(
         val credentials: LocalProviderCredentialStore,
         val customProviders: CustomProviderStore,
@@ -283,6 +383,9 @@ class SettingsViewModelCustomProviderTest {
                 settings = settings,
                 registry = registry,
                 voskModels = voskModels,
+                providerApiKeyTimeoutMessage = API_KEY_TIMEOUT_MESSAGE,
+                providerApiKeyRuntimeUnavailableMessage = API_KEY_RUNTIME_UNAVAILABLE_MESSAGE,
+                providerApiKeyTimeoutMillis = 1_000L,
             )
         return Fixture(credentials, customProviders, viewModel)
     }
@@ -319,6 +422,9 @@ class SettingsViewModelCustomProviderTest {
         var updateConfigCalls = 0
         var applyLocalConfigCalls = 0
         var failApplyLocalConfig = false
+        var hangOnSetApiKey = false
+        var setApiKeyGate: CompletableDeferred<Unit>? = null
+        var setApiKeyProviderId: String? = null
         val removedAuthIds = mutableListOf<String>()
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, V2_VERSION))
@@ -349,6 +455,17 @@ class SettingsViewModelCustomProviderTest {
 
         override suspend fun removeProviderAuth(providerId: String): Boolean {
             removedAuthIds += providerId
+            return true
+        }
+
+        override suspend fun setProviderApiKey(
+            providerId: String,
+            apiKey: String,
+            metadata: Map<String, String>,
+        ): Boolean {
+            if (hangOnSetApiKey) delay(Long.MAX_VALUE)
+            setApiKeyGate?.await()
+            setApiKeyProviderId = providerId
             return true
         }
 
@@ -404,6 +521,20 @@ class SettingsViewModelCustomProviderTest {
                             customProviders = false,
                         ),
                 )
+
+            /** A local target for another agent, so no OpenCode runtime answers provider calls. */
+            fun codexLocal() =
+                FakeProviderTarget(
+                    id = "codex-local",
+                    type = RuntimeType.LOCAL,
+                    kind = BackendKind.LOCAL,
+                    agent = LocalAgent.CODEX,
+                    capabilities =
+                        RuntimeCapabilities(
+                            configEditing = false,
+                            customProviders = false,
+                        ),
+                )
         }
     }
 
@@ -418,6 +549,8 @@ class SettingsViewModelCustomProviderTest {
         const val API_KEY_TEST = "sk-test"
         const val API_KEY_STORED = "sk-stored"
         const val RESTART_FAILED_MESSAGE = "restart failed"
+        const val API_KEY_TIMEOUT_MESSAGE = "save timed out"
+        const val API_KEY_RUNTIME_UNAVAILABLE_MESSAGE = "no runtime connected"
         const val V2_VERSION = "2.4.6"
     }
 }

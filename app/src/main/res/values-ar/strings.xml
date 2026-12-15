@@ -243,6 +243,8 @@
     <string name="provider_confirmation_code">رمز التأكيد</string>
     <string name="provider_auth_in_progress">جارٍ الاتصال…</string>
     <string name="provider_auth_failed">فشلت مصادقة الموفر. حاول مرة أخرى.</string>
+    <string name="provider_api_key_save_timeout">انتهت مهلة حفظ مفتاح API. لم يرد وقت التشغيل في الوقت المناسب؛ تحقق من أنه قيد التشغيل ثم حاول مرة أخرى.</string>
+    <string name="provider_api_key_runtime_unavailable">لا يوجد وقت تشغيل متصل، لذلك لا يمكن حفظ المفتاح. قم بتوصيل وقت تشغيل وحاول مرة أخرى.</string>
     <string name="provider_add_custom">إضافة موفر مخصص</string>
     <string name="provider_add_custom_title">إضافة موفر مخصص</string>
     <string name="provider_custom_help">أضف أي واجهة برمجة تطبيقات متوافقة مع OpenAI غير موجودة في قائمة موفري OpenCode. سيُطلب منك مفتاح API الخاص بها بعد ذلك.</string>
