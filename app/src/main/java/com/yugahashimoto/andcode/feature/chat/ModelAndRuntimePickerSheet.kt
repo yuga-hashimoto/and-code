@@ -73,6 +73,10 @@ internal fun isModelPickerDismissAllowed(
     isListAtTop: Boolean,
 ): Boolean = targetValue != SheetValue.Hidden || isListAtTop
 
+/** Codex returns models in priority order. Other runtimes use case-insensitive name order. */
+internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCodeModel> =
+    if (runtimeId == LocalAgent.CODEX.targetId) this else sortedBy { it.name.lowercase() }
+
 /**
  * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
  * the execution target (this Android device or a registered remote runtime) and
@@ -292,10 +296,7 @@ fun ModelAndRuntimePickerSheet(
                             .filter { it.status != "deprecated" }
                             .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
                             .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
-                            // Keep the priority order supplied by Codex model/list.
-                            .let { entries ->
-                                if (selectedRuntimeId == LocalAgent.CODEX.targetId) entries else entries.sortedBy { it.name.lowercase() }
-                            }
+                            .inPickerOrder(selectedRuntimeId)
                     if (models.isNotEmpty()) {
                         item {
                             Text(
