@@ -37,6 +37,7 @@ import com.yugahashimoto.andcode.core.api.ProviderAuthAuthorization
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
+import com.yugahashimoto.andcode.core.api.hasConnectedModels
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,6 +104,7 @@ class LocalOpenCodeAcpRuntime(
     private val clientVersion: String = "1.0.0",
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val providerCatalogReadyTimeoutMillis: Long = PROVIDER_CATALOG_READY_TIMEOUT_MS,
     private val ephemeralHttp: EphemeralOpenCodeHttpBridge =
         DefaultEphemeralOpenCodeHttpBridge(
             runtimeDirectory = runtimeDirectory,
@@ -1061,12 +1064,47 @@ class LocalOpenCodeAcpRuntime(
         }
     }
 
-    /** OpenCode 2.x's own catalog over HTTP, or the last one it returned when the server cannot start. */
-    private suspend fun httpProviderCatalog(): ProviderCatalog? =
-        runCatching { ephemeralHttp.withClient { it.providers() } }
-            .getOrNull()
-            ?.also { lastHttpCatalog = it }
-            ?: lastHttpCatalog
+    /**
+     * OpenCode 2.x answers `/api/info` before its provider and model catalogues are ready. On a
+     * cold start `/api/provider` and `/api/model` can both be empty for a moment; adopting that
+     * first response left the model picker empty until something else refreshed the catalogue.
+     * A request that fails while the server is still coming up counts as "not ready" too, so a
+     * cold start keeps retrying on the same ephemeral server instead of settling on nothing.
+     * Returns the last response seen, ready or not, when the deadline passes.
+     */
+    private suspend fun providerCatalogWhenReady(api: OpenCodeApi): ProviderCatalog? {
+        val deadline = nowMillis() + providerCatalogReadyTimeoutMillis
+        var latest: ProviderCatalog? = null
+        while (true) {
+            try {
+                latest = api.providers()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Not up yet; the same retry budget covers a transient failure.
+            }
+            if (latest?.hasConnectedModels() == true || nowMillis() >= deadline) return latest
+            delay(PROVIDER_CATALOG_POLL_INTERVAL_MS)
+        }
+    }
+
+    /**
+     * OpenCode 2.x's own catalog over HTTP, or the last good one while the server is starting or
+     * after a failed request. A partial response must not replace a catalogue that was usable.
+     */
+    private suspend fun httpProviderCatalog(): ProviderCatalog? {
+        val fresh =
+            try {
+                ephemeralHttp.withClient { api -> providerCatalogWhenReady(api) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+        if (fresh == null || !fresh.hasConnectedModels()) return lastHttpCatalog ?: fresh
+        lastHttpCatalog = fresh
+        return fresh
+    }
 
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
@@ -1802,6 +1840,11 @@ class LocalOpenCodeAcpRuntime(
         private const val KEY_TEXT = "text"
         private const val KEY_MODEL = "model"
         private const val MODELS_CLI_TIMEOUT_SECONDS = 45L
+
+        // Each poll refetches every provider and model, so keep the interval well above the
+        // sub-second window OpenCode needs after its health check.
+        private const val PROVIDER_CATALOG_POLL_INTERVAL_MS = 500L
+        private const val PROVIDER_CATALOG_READY_TIMEOUT_MS = 5_000L
 
         /**
          * Output cap for the OpenCode CLI calls this runtime makes. `opencode models --verbose`
