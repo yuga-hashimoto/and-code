@@ -228,6 +228,13 @@ data class ProviderCatalog(
     val connected: List<String> = emptyList(),
 )
 
+/**
+ * True when at least one provider the server considers connected offers a model, i.e. the chat
+ * picker has something for the user to choose.
+ */
+fun ProviderCatalog.hasConnectedModels(): Boolean =
+    connected.any { providerId -> all.any { provider -> provider.id == providerId && provider.models.isNotEmpty() } }
+
 @Serializable
 data class OpenCodeAgent(
     val name: String,

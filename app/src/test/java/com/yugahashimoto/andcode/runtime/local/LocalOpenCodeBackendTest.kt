@@ -768,6 +768,7 @@ class LocalOpenCodeBackendTest {
                         ephemeralHttp = mockBridge(server),
                         processStarter = { error("listing models must not launch ACP") },
                         commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                        providerCatalogReadyTimeoutMillis = 0L,
                     )
                 server.enqueue(
                     MockResponse().setBody(
@@ -792,6 +793,196 @@ class LocalOpenCodeBackendTest {
                 // A server that cannot start keeps the last catalog on screen.
                 server.enqueue(MockResponse().setResponseCode(500))
                 assertEquals(setOf("anthropic", "openai"), runtime.listProviders().all.map { it.id }.toSet())
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 listProviders waits for the server catalog to include a connected model`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-startup")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                    )
+                // A freshly started 2.5.1 server answers health before its provider/model
+                // catalogues are ready. Its first request sees only empty data, and the second
+                // already has provider models but no connected provider yet. Neither is usable.
+                val empty = """{"all":[],"default":{},"connected":[]}"""
+                val notConnected =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                        """"default":{},"connected":[]}"""
+                server.enqueue(MockResponse().setBody(empty))
+                server.enqueue(MockResponse().setBody(notConnected))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                            """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                            """"default":{"anthropic":"claude"},"connected":["anthropic"]}""",
+                    ),
+                )
+
+                val catalog = runtime.listProviders()
+
+                assertEquals(3, server.requestCount)
+                assertTrue("anthropic" in catalog.connected)
+                assertEquals("Claude", catalog.all.single { it.id == "anthropic" }.models["claude"]?.name)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 listProviders keeps the last good catalog when a later one is still empty`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-fallback")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                        providerCatalogReadyTimeoutMillis = 0L,
+                    )
+                val populated =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                        """"default":{"anthropic":"claude"},"connected":["anthropic"]}"""
+                server.enqueue(MockResponse().setBody(populated))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+
+                // A restarting server answers with an empty catalogue; it must not blank the
+                // picker that was showing the previous one.
+                server.enqueue(MockResponse().setBody("""{"all":[],"default":{},"connected":[]}"""))
+                val stillPopulated = runtime.listProviders()
+                assertTrue("anthropic" in stillPopulated.connected)
+                assertEquals("Claude", stillPopulated.all.single { it.id == "anthropic" }.models["claude"]?.name)
+
+                // A failed fetch keeps the last good catalogue as well.
+                server.enqueue(MockResponse().setResponseCode(500))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 listProviders does not treat a populated all with no connected model as ready`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-partial")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        providerCatalogReadyTimeoutMillis = 0L,
+                    )
+                val populated =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                        """"default":{"anthropic":"claude"},"connected":["anthropic"]}"""
+                server.enqueue(MockResponse().setBody(populated))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+
+                // Models are listed but nothing is connected yet: not usable, so the previous
+                // catalogue stays rather than being replaced by one the picker cannot show.
+                val notConnected =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                        """"default":{},"connected":[]}"""
+                server.enqueue(MockResponse().setBody(notConnected))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 listProviders retries a request that fails while the server is still starting`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-transient")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                    )
+                // Cold start: no previous catalogue to fall back on, and the first read fails.
+                server.enqueue(MockResponse().setResponseCode(500))
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                            """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],""" +
+                            """"default":{"anthropic":"claude"},"connected":["anthropic"]}""",
+                    ),
+                )
+
+                val catalog = runtime.listProviders()
+
+                assertEquals(2, server.requestCount)
+                assertTrue("anthropic" in catalog.connected)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `on OpenCode 2 disconnecting the last provider drops it from the catalog instead of keeping the old one`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-disconnect")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                        providerCatalogReadyTimeoutMillis = 0L,
+                    )
+                val models =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],"""
+                server.enqueue(MockResponse().setBody(models + """"default":{"anthropic":"claude"},"connected":["anthropic"]}"""))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(runtime.removeProviderAuth("anthropic"))
+
+                // With nothing connected any more, every catalogue has no connected model; the one
+                // remembered from before the disconnect must not stand in for it.
+                server.enqueue(MockResponse().setBody(models + """"default":{},"connected":[]}"""))
+                val afterDisconnect = runtime.listProviders()
+                assertFalse("anthropic" in afterDisconnect.connected)
+                assertEquals("Claude", afterDisconnect.all.single { it.id == "anthropic" }.models["claude"]?.name)
             } finally {
                 server.shutdown()
             }

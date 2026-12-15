@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.startup
 import android.content.Context
 import androidx.startup.Initializer
 import com.yugahashimoto.andcode.AndCodeApplication
+import com.yugahashimoto.andcode.core.api.hasConnectedModels
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.hasUsableRuntimeSetup
 import com.yugahashimoto.andcode.runtime.LocalAgent
@@ -48,7 +49,10 @@ class RuntimeAutoStartInitializer : Initializer<RuntimeAutoStartInitializer.Resu
                             repeat(CATALOG_WARMUP_ATTEMPTS) {
                                 app.catalogRepository.refresh()
                                 delay(CATALOG_WARMUP_DELAY_MS)
-                                if (app.catalogRepository.state.value.providers.all.isNotEmpty()) return@launch
+                                // A restarting local server can return a populated `all` with an
+                                // empty `connected` set. Keep warming up until a connected provider
+                                // actually offers a model the chat picker can show.
+                                if (app.catalogRepository.state.value.providers.hasConnectedModels()) return@launch
                             }
                         }
                 }
