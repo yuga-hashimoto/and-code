@@ -1128,17 +1128,17 @@ class LocalOpenCodeBackendTest {
                 assertTrue(messagesBefore.isNotEmpty())
                 val msgIdToDelete = messagesBefore.first().info.id
 
-                server.enqueue(
-                    MockResponse().setBody(
-                        """[{"info":{"id":"$msgIdToDelete","sessionID":"ses_1","role":"user",""" +
-                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
-                    ),
-                )
+                val remoteList =
+                    """[{"info":{"id":"$msgIdToDelete","sessionID":"ses_1","role":"user",""" +
+                        """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]"""
+                // One list to resolve the boundary, one for the truncation itself.
+                server.enqueue(MockResponse().setBody(remoteList))
+                server.enqueue(MockResponse().setBody(remoteList))
                 server.enqueue(MockResponse().setBody("true"))
 
                 assertTrue(backend.deleteMessage("ses_1", msgIdToDelete))
-                val listReq = server.takeRequest()
-                assertEquals("GET", listReq.method)
+                assertEquals("GET", server.takeRequest().method)
+                assertEquals("GET", server.takeRequest().method)
                 val deleteReq = server.takeRequest()
                 assertEquals("DELETE", deleteReq.method)
                 assertEquals("/session/ses_1/message/$msgIdToDelete", deleteReq.path)
@@ -1350,6 +1350,15 @@ class LocalOpenCodeBackendTest {
             }
         }
 
+    /**
+     * One health check against a spawned 1.x server: the protocol probe asks V2's `api/info` first,
+     * which a 1.x server does not serve, then confirms with `global/health`.
+     */
+    private fun enqueueLegacyHealth(server: MockWebServer) {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+    }
+
     private fun mockBridge(server: MockWebServer): EphemeralOpenCodeHttpBridge {
         val api =
             OpenCodeApiClient(
@@ -1441,7 +1450,9 @@ class LocalOpenCodeBackendTest {
                 )
 
                 val assistantMsgId = backend.listMessages("ses_todowrite").last { it.info.role == "assistant" }.info.id
-                server.enqueue(MockResponse().setBody("[${remoteMessageJson(assistantMsgId, "ses_todowrite", "assistant")}]"))
+                val remoteList = "[${remoteMessageJson(assistantMsgId, "ses_todowrite", "assistant")}]"
+                server.enqueue(MockResponse().setBody(remoteList))
+                server.enqueue(MockResponse().setBody(remoteList))
                 server.enqueue(MockResponse().setBody("true"))
                 assertTrue(backend.deleteMessage("ses_todowrite", assistantMsgId))
                 assertTrue(backend.sessionTodo("ses_todowrite").isEmpty())
@@ -1470,8 +1481,8 @@ class LocalOpenCodeBackendTest {
                 )
             try {
                 // Spawn #1: awaitHealth + beginAuthSession block
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
+                enqueueLegacyHealth(server)
                 assertTrue(bridge.beginAuthSession { it.health().healthy })
                 assertEquals(1, spawnedProcesses.size)
                 assertTrue(spawnedProcesses[0].isAlive)
@@ -1485,8 +1496,8 @@ class LocalOpenCodeBackendTest {
                 assertFalse(spawnedProcesses[0].isAlive)
 
                 // Subsequent finishAuthSession spawns a fresh server since #1 expired.
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
+                enqueueLegacyHealth(server)
                 assertTrue(bridge.finishAuthSession { it.health().healthy })
                 assertEquals(2, spawnedProcesses.size)
                 assertFalse(spawnedProcesses[1].isAlive)
@@ -1515,15 +1526,15 @@ class LocalOpenCodeBackendTest {
                     processStarter = { FakeBridgeProcess().also(spawnedProcesses::add) },
                 )
             try {
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
+                enqueueLegacyHealth(server)
                 assertTrue(bridge.beginAuthSession { it.health().healthy })
                 assertEquals(1, spawnedProcesses.size)
                 assertTrue(spawnedProcesses[0].isAlive)
 
                 // withClient spawns its own independent server and does not disturb activeAuthServer.
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
+                enqueueLegacyHealth(server)
                 assertTrue(bridge.withClient { it.health().healthy })
                 assertEquals(2, spawnedProcesses.size)
                 assertFalse(spawnedProcesses[1].isAlive)
@@ -1576,7 +1587,7 @@ class LocalOpenCodeBackendTest {
 
                 // Spin up ACP and an in-flight OAuth server, then stop() the runtime.
                 backend.createSession(title = "Recover", directory = "/workspace")
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
                 server.enqueue(MockResponse().setBody("""{"url":"https://claude.ai/oauth","method":"code","instructions":"code"}"""))
                 backend.authorizeProvider("anthropic", 0)
                 assertEquals(1, spawnedProcesses.size)
@@ -1586,7 +1597,7 @@ class LocalOpenCodeBackendTest {
                 assertFalse(spawnedProcesses[0].isAlive)
 
                 // After runtime.stop(), providerAuthMethods, deleteMessage, and forkSession still succeed.
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
                 server.enqueue(MockResponse().setBody("""{"anthropic":[{"type":"oauth","label":"OAuth"}]}"""))
                 val methods = backend.providerAuthMethods()
                 assertEquals(1, methods["anthropic"]?.size)
@@ -1594,17 +1605,16 @@ class LocalOpenCodeBackendTest {
                 // Trigger stopIfIdle() via updateConfig, then verify deleteMessage and forkSession still work.
                 backend.updateConfig(buildJsonObject { put("theme", "dark") })
 
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
-                server.enqueue(
-                    MockResponse().setBody(
-                        """[{"info":{"id":"msg_real_1","sessionID":"ses_rec","role":"user",""" +
-                            """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]""",
-                    ),
-                )
+                enqueueLegacyHealth(server)
+                val recList =
+                    """[{"info":{"id":"msg_real_1","sessionID":"ses_rec","role":"user",""" +
+                        """"time":{"created":1}},"parts":[{"type":"text","text":"hi"}]}]"""
+                server.enqueue(MockResponse().setBody(recList))
+                server.enqueue(MockResponse().setBody(recList))
                 server.enqueue(MockResponse().setBody("true"))
                 assertTrue(backend.deleteMessage("ses_rec", "msg_real_1"))
 
-                server.enqueue(MockResponse().setBody("""{"healthy":true,"version":"1.0.0"}"""))
+                enqueueLegacyHealth(server)
                 server.enqueue(
                     MockResponse().setBody(
                         """[{"info":{"id":"msg_real_2","sessionID":"ses_rec","role":"assistant",""" +
@@ -1668,14 +1678,7 @@ class LocalOpenCodeBackendTest {
                     ]
                     """.trimIndent()
 
-                server.enqueue(MockResponse().setBody(remotePayload))
-                server.enqueue(MockResponse().setBody("true"))
-                assertTrue(backend.deleteMessage("ses_uuid", localUserId))
-                server.takeRequest() // GET messages
-                val deleteReq = server.takeRequest()
-                assertEquals("DELETE", deleteReq.method)
-                assertEquals("/session/ses_uuid/message/msg_srv_user_1", deleteReq.path)
-
+                // Fork first: the chat never forks at a reply whose prompt it already deleted.
                 server.enqueue(MockResponse().setBody(remotePayload))
                 server.enqueue(
                     MockResponse().setBody(
@@ -1688,6 +1691,19 @@ class LocalOpenCodeBackendTest {
                 val forkReq = server.takeRequest()
                 assertEquals("POST", forkReq.method)
                 assertTrue(forkReq.body.readUtf8().contains("msg_srv_asst_1"))
+
+                // Deleting the user message truncates its whole turn, newest first.
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_uuid", localUserId))
+                server.takeRequest() // GET messages (boundary)
+                server.takeRequest() // GET messages (truncation)
+                assertEquals("/session/ses_uuid/message/msg_srv_asst_1", server.takeRequest().path)
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_uuid/message/msg_srv_user_1", deleteReq.path)
             } finally {
                 server.shutdown()
             }
@@ -1741,14 +1757,7 @@ class LocalOpenCodeBackendTest {
                     ]
                     """.trimIndent()
 
-                server.enqueue(MockResponse().setBody(remotePayload))
-                server.enqueue(MockResponse().setBody("true"))
-                assertTrue(backend.deleteMessage("ses_replay", "replay-ses_replay-2"))
-                server.takeRequest() // GET messages
-                val deleteReq = server.takeRequest()
-                assertEquals("DELETE", deleteReq.method)
-                assertEquals("/session/ses_replay/message/msg_real_2", deleteReq.path)
-
+                // Fork first: the chat never forks at a reply whose prompt it already deleted.
                 server.enqueue(MockResponse().setBody(remotePayload))
                 server.enqueue(
                     MockResponse().setBody(
@@ -1761,6 +1770,19 @@ class LocalOpenCodeBackendTest {
                 val forkReq = server.takeRequest()
                 assertEquals("POST", forkReq.method)
                 assertTrue(forkReq.body.readUtf8().contains("msg_real_3"))
+
+                // Two turns share the same prompt text; the turn order picks the second one.
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody(remotePayload))
+                server.enqueue(MockResponse().setBody("true"))
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(backend.deleteMessage("ses_replay", "replay-ses_replay-2"))
+                server.takeRequest() // GET messages (boundary)
+                server.takeRequest() // GET messages (truncation)
+                assertEquals("/session/ses_replay/message/msg_real_3", server.takeRequest().path)
+                val deleteReq = server.takeRequest()
+                assertEquals("DELETE", deleteReq.method)
+                assertEquals("/session/ses_replay/message/msg_real_2", deleteReq.path)
             } finally {
                 server.shutdown()
             }

@@ -481,7 +481,11 @@ class LocalOpenCodeAcpRuntime(
             if (!messageId.isNullOrBlank()) {
                 val forked =
                     ephemeralHttp.withClient { api ->
-                        val remoteId = resolveOpenCodeMessageId(api, sessionId, messageId) ?: messageId
+                        val remote = api.messages(sessionId)
+                        val boundary = resolveRemoteBoundaryIndex(remote, messageStore.list(sessionId), messageId)
+                        // Past the end, the whole history comes along. An id neither side knows is
+                        // passed through so the server decides, as before.
+                        val remoteId = if (boundary == null) messageId else remote.getOrNull(boundary)?.info?.id
                         api.forkSession(sessionId, remoteId)
                     }
                 val resolvedDir = forked.directory?.takeIf(String::isNotBlank) ?: resolveSessionCwd(sessionId)
@@ -523,10 +527,20 @@ class LocalOpenCodeAcpRuntime(
         messageId: String,
     ): Boolean =
         withContext(Dispatchers.IO) {
+            // The chat only ever deletes its tail, newest first, so each call truncates OpenCode's
+            // copy from the start of the tapped message's part of the turn. OpenCode can split one
+            // reply into several assistant messages, so mapping one local message to one remote
+            // message would leave the rest of the reply behind (or delete the wrong one).
             val deleted =
                 ephemeralHttp.withClient { api ->
-                    val remoteId = resolveOpenCodeMessageId(api, sessionId, messageId) ?: return@withClient false
-                    api.deleteMessage(sessionId, remoteId)
+                    val remote = api.messages(sessionId)
+                    val local = messageStore.list(sessionId)
+                    val boundary = resolveRemoteBoundaryIndex(remote, local, messageId) ?: return@withClient false
+                    val start = remote.getOrNull(boundary) ?: return@withClient true
+                    val targetIsUser = local.firstOrNull { it.info.id == messageId }?.info?.role == ROLE_USER
+                    // A reply with no remote counterpart left: the later turn at the boundary is not its to delete.
+                    if (!targetIsUser && start.info.role == ROLE_USER) return@withClient true
+                    api.deleteMessagesFrom(sessionId, start.info.id)
                 }
             if (deleted) {
                 messageStore.removeMessage(sessionId, messageId)
@@ -1823,6 +1837,49 @@ class LocalOpenCodeAcpRuntime(
                 }
             }
             return result
+        }
+
+        /**
+         * Where OpenCode's copy of a session starts at the local message [localMessageId], as an
+         * index into [remote]. `remote.size` means the message is past OpenCode's end (nothing of it
+         * is stored there); null means [localMessageId] is in neither list.
+         *
+         * Local and remote transcripts line up by user turn, not by message: ACP replays and live
+         * turns give local messages their own ids and fold a turn's reply into one assistant
+         * message, while OpenCode may store the reply as several. So a user message maps to the
+         * matching remote user message (same text, nearest by turn, else the same turn number), and
+         * an assistant message maps to the first non-user message after its turn's user message.
+         */
+        internal fun resolveRemoteBoundaryIndex(
+            remote: List<OpenCodeMessage>,
+            local: List<OpenCodeMessage>,
+            localMessageId: String,
+        ): Int? {
+            remote.indexOfFirst { it.info.id == localMessageId }.takeIf { it >= 0 }?.let { return it }
+            val targetIndex = local.indexOfFirst { it.info.id == localMessageId }
+            if (targetIndex < 0) return null
+
+            val remoteUsers = remote.indices.filter { remote[it].info.role == ROLE_USER }
+            val localUsers = local.indices.filter { local[it].info.role == ROLE_USER }
+            val turn = localUsers.count { it <= targetIndex } - 1
+
+            val anchor: Int =
+                if (turn < 0) {
+                    -1
+                } else {
+                    val text = messageText(local[localUsers[turn]])
+                    val byText =
+                        remoteUsers
+                            .withIndex()
+                            .filter { (_, idx) -> text.isNotEmpty() && messageText(remote[idx]) == text }
+                            .minByOrNull { (ordinal, _) -> abs(ordinal - turn) }
+                            ?.value
+                    byText ?: remoteUsers.getOrNull(turn) ?: return remote.size
+                }
+            if (local[targetIndex].info.role == ROLE_USER) return anchor
+
+            val turnEnd = remoteUsers.firstOrNull { it > anchor } ?: remote.size
+            return ((anchor + 1) until turnEnd).firstOrNull { remote[it].info.role != ROLE_USER } ?: turnEnd
         }
 
         private fun userMessageText(message: OpenCodeMessage): String = messageText(message)

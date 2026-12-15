@@ -44,6 +44,27 @@ interface OpenCodeApi {
         messageId: String,
     ): Boolean
 
+    /**
+     * Removes [messageId] and every message after it, so the session ends just before it.
+     *
+     * The default deletes the messages one at a time, newest first, and stops at the first one the
+     * server refuses, so whatever is left is still an unbroken transcript. Returns false when
+     * [messageId] is not in the session or a delete was refused. V2 has no single-message delete
+     * and truncates with a revert instead.
+     */
+    suspend fun deleteMessagesFrom(
+        sessionId: String,
+        messageId: String,
+    ): Boolean {
+        val all = messages(sessionId)
+        val start = all.indexOfFirst { it.info.id == messageId }
+        if (start < 0) return false
+        for (message in all.drop(start).asReversed()) {
+            if (!deleteMessage(sessionId, message.info.id)) return false
+        }
+        return true
+    }
+
     suspend fun providers(): ProviderCatalog
 
     suspend fun agents(): List<OpenCodeAgent>
