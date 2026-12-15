@@ -107,6 +107,25 @@ class TransportResumePlanTest {
     }
 
     @Test
+    fun `plans a resume when the content-safety screening service was temporarily unavailable`() {
+        // The prompt was never judged, so the same turn is resumable like any other outage (#682).
+        val plan =
+            transportResumePlan(
+                listOf(
+                    assistant(
+                        error =
+                            transportError(
+                                message = "The session failed: content safety screening is temporarily unavailable",
+                            ),
+                    ),
+                ),
+            )
+
+        assertEquals("m1", plan?.errorMessageId)
+        assertNotNull(plan)
+    }
+
+    @Test
     fun `a user re-prompt or a stopped turn outranks an overload`() {
         val user =
             OpenCodeMessage(

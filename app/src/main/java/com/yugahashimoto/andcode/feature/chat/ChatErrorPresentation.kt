@@ -102,19 +102,35 @@ private fun classifyByStatusCode(code: Int): ChatErrorKind =
 private val HTTP_CODE_REGEX = Regex("""http\s+(\d{3})""")
 
 /**
+ * Wording for a content-safety *availability* failure: the provider could not run its screening
+ * service, so nothing was refused and the same prompt usually goes through on a later attempt.
+ * This is deliberately narrower than [CONTENT_SAFETY_SIGNAL] - any other content-safety message
+ * still means a refusal, which retrying cannot clear (#682).
+ */
+private val CONTENT_SAFETY_UNAVAILABLE_SIGNALS =
+    listOf(
+        "content safety screening is temporarily unavailable",
+        "content safety screening temporarily unavailable",
+    )
+
+/**
  * Whether a failed turn may be re-prompted automatically, so a provider that was briefly overloaded
  * or unavailable can finish the run instead of leaving it dead until the user types "continue".
  *
  * Content-safety refusals and rate limits are never retried this way: repeating them cannot help,
  * and a rate limit would only add load. An HTTP 429 wins over any overload wording in the same
- * message, while a content-safety refusal wins over everything, including a 5xx code.
+ * message, while a content-safety refusal wins over everything, including a 5xx code. The one
+ * content-safety exception is [CONTENT_SAFETY_UNAVAILABLE_SIGNALS], where the screening service
+ * itself was unreachable and the prompt was never judged.
  */
 internal fun isSafeToAutoResume(message: String?): Boolean {
     val normalized = autoResumeNormalized(message) ?: return false
-    if (normalized.contains(CONTENT_SAFETY_SIGNAL)) return false
+    val screeningUnavailable = CONTENT_SAFETY_UNAVAILABLE_SIGNALS.any(normalized::contains)
+    if (normalized.contains(CONTENT_SAFETY_SIGNAL) && !screeningUnavailable) return false
     val httpCode = autoResumeHttpCode(normalized)
     if (httpCode == RATE_LIMIT_STATUS_CODE) return false
-    return classifyChatError(normalized) == ChatErrorKind.TRANSIENT_CONNECTION ||
+    return screeningUnavailable ||
+        classifyChatError(normalized) == ChatErrorKind.TRANSIENT_CONNECTION ||
         (httpCode != null && httpCode in AUTO_RESUME_STATUS_CODES) ||
         AUTO_RESUME_SIGNALS.any(normalized::contains)
 }
