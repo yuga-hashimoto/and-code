@@ -1106,6 +1106,17 @@ class LocalOpenCodeAcpRuntime(
         return fresh
     }
 
+    /**
+     * Drops the remembered catalogue after the user changes which providers are connected. The
+     * fallback only bridges a server that is still starting; once the connected set has really
+     * changed, the old catalogue is wrong. Without this, disconnecting the last provider left it
+     * connected (and its models in the picker) until the app restarted, because every later
+     * catalogue has no connected model and so would keep falling back to the stale one.
+     */
+    private fun forgetHttpCatalog() {
+        lastHttpCatalog = null
+    }
+
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs
@@ -1242,7 +1253,10 @@ class LocalOpenCodeAcpRuntime(
     ): Boolean =
         withContext(Dispatchers.IO) {
             val ok = ephemeralHttp.finishAuthSession { it.completeProviderOAuth(providerId, methodIndex, code) }
-            if (ok) stopIfIdle()
+            if (ok) {
+                forgetHttpCatalog()
+                stopIfIdle()
+            }
             ok
         }
 
@@ -1263,6 +1277,7 @@ class LocalOpenCodeAcpRuntime(
             } else {
                 writeAuthEntry(rootfs, providerId, apiKey)
             }
+            forgetHttpCatalog()
             stopIfIdle()
             true
         }
@@ -1275,6 +1290,7 @@ class LocalOpenCodeAcpRuntime(
             }
             providerCredentials?.clearCredential(providerId)
             removeAuthEntry(rootfs, providerId)
+            forgetHttpCatalog()
             stopIfIdle()
             true
         }

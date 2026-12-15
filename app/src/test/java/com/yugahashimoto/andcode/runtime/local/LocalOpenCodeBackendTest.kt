@@ -952,6 +952,43 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `on OpenCode 2 disconnecting the last provider drops it from the catalog instead of keeping the old one`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-catalog-disconnect")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        commandRunner = { command, _, _ -> error("2.x has no models --verbose: $command") },
+                        providerCatalogReadyTimeoutMillis = 0L,
+                    )
+                val models =
+                    """{"all":[{"id":"anthropic","name":"Anthropic","models":""" +
+                        """{"claude":{"id":"claude","providerID":"anthropic","name":"Claude"}}}],"""
+                server.enqueue(MockResponse().setBody(models + """"default":{"anthropic":"claude"},"connected":["anthropic"]}"""))
+                assertTrue("anthropic" in runtime.listProviders().connected)
+
+                server.enqueue(MockResponse().setBody("true"))
+                assertTrue(runtime.removeProviderAuth("anthropic"))
+
+                // With nothing connected any more, every catalogue has no connected model; the one
+                // remembered from before the disconnect must not stand in for it.
+                server.enqueue(MockResponse().setBody(models + """"default":{},"connected":[]}"""))
+                val afterDisconnect = runtime.listProviders()
+                assertFalse("anthropic" in afterDisconnect.connected)
+                assertEquals("Claude", afterDisconnect.all.single { it.id == "anthropic" }.models["claude"]?.name)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
     fun `on OpenCode 2 an API key is stored through the server, which no longer reads auth json`() =
         runBlocking {
             val server = MockWebServer()
