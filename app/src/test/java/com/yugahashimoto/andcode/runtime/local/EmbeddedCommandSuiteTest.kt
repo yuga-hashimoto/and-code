@@ -2,43 +2,154 @@ package com.yugahashimoto.andcode.runtime.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class EmbeddedCommandSuiteTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     @Test
     fun environmentIncludesLoader32WhenPresent() {
-        val paths =
-            EmbeddedCommandSuite.Paths(
-                home = File("/home"),
-                tmp = File("/tmp"),
-                nativeLibraryDirectory = File("/native"),
-                proot = File("/native/libopencode_android_proot.so"),
-                loader = File("/native/libopencode_android_proot_loader.so"),
-                loader32 = File("/native/libopencode_android_proot_loader32.so"),
-            )
+        val env = samplePaths(loader32 = File(LOADER32_PATH)).environment()
 
-        val env = paths.environment()
-
-        assertEquals("/native/libopencode_android_proot_loader.so", env["PROOT_LOADER"])
-        assertEquals("/native/libopencode_android_proot_loader32.so", env["PROOT_LOADER_32"])
+        assertEquals(LOADER_PATH, env[ENV_PROOT_LOADER])
+        assertEquals(LOADER32_PATH, env[ENV_PROOT_LOADER_32])
     }
 
     @Test
     fun environmentOmitsLoader32WhenAbsent() {
+        val env = samplePaths(loader32 = null).environment()
+
+        assertEquals(LOADER_PATH, env[ENV_PROOT_LOADER])
+        assertFalse(env.containsKey(ENV_PROOT_LOADER_32))
+    }
+
+    @Test
+    fun resolveInstalledPathsSucceedsWhenLoader32IsMissingAndOptional() {
+        val nativeDir = createNativeDir(includeLoader32 = false)
+        val runtimeDir = tempFolder.newFolder("runtime-no-loader32")
+
         val paths =
-            EmbeddedCommandSuite.Paths(
-                home = File("/home"),
-                tmp = File("/tmp"),
-                nativeLibraryDirectory = File("/native"),
-                proot = File("/native/libopencode_android_proot.so"),
-                loader = File("/native/libopencode_android_proot_loader.so"),
-                loader32 = null,
+            EmbeddedCommandSuite.resolveInstalledPaths(
+                nativeLibraryDirectory = nativeDir,
+                runtimeDirectory = runtimeDir,
+                abi = ABI_ARM64,
+                requireLoader32 = false,
             )
 
-        val env = paths.environment()
+        assertNull(paths.loader32)
+        assertFalse(paths.environment().containsKey(ENV_PROOT_LOADER_32))
+    }
 
-        assertEquals("/native/libopencode_android_proot_loader.so", env["PROOT_LOADER"])
-        assertFalse(env.containsKey("PROOT_LOADER_32"))
+    @Test
+    fun resolveInstalledPathsFailsWhenLoader32IsMissingAndRequired() {
+        val nativeDir = createNativeDir(includeLoader32 = false)
+        val runtimeDir = tempFolder.newFolder("runtime-required-loader32")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            EmbeddedCommandSuite.resolveInstalledPaths(
+                nativeLibraryDirectory = nativeDir,
+                runtimeDirectory = runtimeDir,
+                abi = ABI_ARM64,
+                requireLoader32 = true,
+            )
+        }
+    }
+
+    @Test
+    fun resolveInstalledPathsIgnoresNonExecutableLoader32WhenOptional() {
+        val nativeDir = createNativeDir(includeLoader32 = true, loader32Executable = false)
+        val runtimeDir = tempFolder.newFolder("runtime-non-exec-loader32")
+
+        val paths =
+            EmbeddedCommandSuite.resolveInstalledPaths(
+                nativeLibraryDirectory = nativeDir,
+                runtimeDirectory = runtimeDir,
+                abi = ABI_ARM64,
+                requireLoader32 = false,
+            )
+
+        assertNull(paths.loader32)
+    }
+
+    @Test
+    fun resolveInstalledPathsIncludesExecutableLoader32() {
+        val nativeDir = createNativeDir(includeLoader32 = true, loader32Executable = true)
+        val runtimeDir = tempFolder.newFolder("runtime-with-loader32")
+
+        val paths =
+            EmbeddedCommandSuite.resolveInstalledPaths(
+                nativeLibraryDirectory = nativeDir,
+                runtimeDirectory = runtimeDir,
+                abi = ABI_ARM64,
+                requireLoader32 = true,
+            )
+
+        val expected = File(nativeDir, EmbeddedCommandSuite.LOADER32_LIBRARY_NAME)
+        assertEquals(expected, paths.loader32)
+        assertEquals(expected.absolutePath, paths.environment()[ENV_PROOT_LOADER_32])
+    }
+
+    @Test
+    fun resolveInstalledPathsFailsWhenRequiredLoaderIsMissing() {
+        val nativeDir = tempFolder.newFolder("native-missing-loader")
+        File(nativeDir, EmbeddedCommandSuite.PROOT_LIBRARY_NAME).apply {
+            writeText("stub")
+            setExecutable(true)
+        }
+        val runtimeDir = tempFolder.newFolder("runtime-missing-loader")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            EmbeddedCommandSuite.resolveInstalledPaths(nativeDir, runtimeDir, ABI_ARM64)
+        }
+    }
+
+    private fun createNativeDir(
+        includeLoader32: Boolean,
+        loader32Executable: Boolean = true,
+    ): File {
+        val nativeDir = tempFolder.newFolder()
+        File(nativeDir, EmbeddedCommandSuite.PROOT_LIBRARY_NAME).apply {
+            writeText("proot")
+            setExecutable(true)
+        }
+        File(nativeDir, EmbeddedCommandSuite.LOADER_LIBRARY_NAME).apply {
+            writeText("loader")
+            setExecutable(true)
+        }
+        if (includeLoader32) {
+            File(nativeDir, EmbeddedCommandSuite.LOADER32_LIBRARY_NAME).apply {
+                writeText("loader32")
+                setExecutable(loader32Executable)
+            }
+        }
+        return nativeDir
+    }
+
+    private fun samplePaths(loader32: File?) =
+        EmbeddedCommandSuite.Paths(
+            home = File(HOME_PATH),
+            tmp = File(TMP_PATH),
+            nativeLibraryDirectory = File(NATIVE_PATH),
+            proot = File(PROOT_PATH),
+            loader = File(LOADER_PATH),
+            loader32 = loader32,
+        )
+
+    private companion object {
+        private const val ABI_ARM64 = "arm64-v8a"
+        private const val HOME_PATH = "/home"
+        private const val TMP_PATH = "/tmp"
+        private const val NATIVE_PATH = "/native"
+        private const val PROOT_PATH = "/native/libopencode_android_proot.so"
+        private const val LOADER_PATH = "/native/libopencode_android_proot_loader.so"
+        private const val LOADER32_PATH = "/native/libopencode_android_proot_loader32.so"
+        private const val ENV_PROOT_LOADER = "PROOT_LOADER"
+        private const val ENV_PROOT_LOADER_32 = "PROOT_LOADER_32"
     }
 }
