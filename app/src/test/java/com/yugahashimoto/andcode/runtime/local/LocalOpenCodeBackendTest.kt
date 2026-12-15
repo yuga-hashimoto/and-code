@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeApi
 import com.yugahashimoto.andcode.core.api.OpenCodeApiClient
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -238,6 +240,164 @@ class LocalOpenCodeBackendTest {
             assertEquals(0, promptRequests.get())
             assertTrue(backend.storedMessages("ses_model").isEmpty())
             assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `each assistant turn stores the model it ran on`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_models") }))
+                        "session/set_config_option" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Models", directory = "/workspace/app")
+            sendAndAwaitIdle(
+                backend,
+                "ses_models",
+                PromptRequest(text = "first", providerId = "anthropic", modelId = "claude-sonnet-4-5"),
+            )
+            sendAndAwaitIdle(
+                backend,
+                "ses_models",
+                PromptRequest(text = "second", providerId = "openai", modelId = "gpt-5"),
+            )
+
+            val assistantModels =
+                backend.storedMessages("ses_models")
+                    .filter { it.info.role == "assistant" }
+                    .map { it.info.model }
+            assertEquals(
+                listOf(
+                    OpenCodeModelReference("anthropic", "claude-sonnet-4-5"),
+                    OpenCodeModelReference("openai", "gpt-5"),
+                ),
+                assistantModels,
+            )
+        }
+
+    @Test
+    fun `an assistant turn without a prompt model uses the session config model`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        put("sessionId", "ses_config_model")
+                                        putJsonArray("configOptions") {
+                                            add(modelConfigOption("anthropic", "claude-sonnet-4-5"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Config Model", directory = "/workspace/app")
+            sendAndAwaitIdle(backend, "ses_config_model", PromptRequest(text = "hi"))
+
+            val assistant = backend.storedMessages("ses_config_model").single { it.info.role == "assistant" }
+            assertEquals(
+                OpenCodeModelReference("anthropic", "claude-sonnet-4-5"),
+                assistant.info.model,
+            )
+        }
+
+    @Test
+    fun `a model switch survives reopening a session after an app restart`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder()
+            val firstHandler: (String, JsonPrimitive?, JsonObject?, (JsonObject) -> Unit) -> Unit =
+                { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_models") }))
+                        "session/set_config_option" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+            val (firstBackend, firstRuntime) =
+                createBackendWithRuntime(runtimeDir = runtimeDir, handler = firstHandler)
+
+            firstBackend.createSession(title = "Models", directory = "/workspace/app")
+            sendAndAwaitIdle(
+                firstBackend,
+                "ses_models",
+                PromptRequest(text = "first", providerId = "anthropic", modelId = "claude-sonnet-4-5"),
+            )
+            sendAndAwaitIdle(
+                firstBackend,
+                "ses_models",
+                PromptRequest(text = "second", providerId = "openai", modelId = "gpt-5"),
+            )
+            firstRuntime.stop()
+
+            val (reopened, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_models", "/workspace/app", "Models"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/load" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "user_message_chunk", "first"))
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(sessionUpdateText(sid, "user_message_chunk", "second"))
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("configOptions") {
+                                            add(modelConfigOption("openai", "gpt-5"))
+                                        }
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+
+            val messages = reopened.listMessages("ses_models")
+            assertEquals(
+                listOf(
+                    OpenCodeModelReference("anthropic", "claude-sonnet-4-5"),
+                    OpenCodeModelReference("openai", "gpt-5"),
+                ),
+                messages.filter { it.info.role == "assistant" }.map { it.info.model },
+            )
+            assertEquals(messages, reopened.storedMessages("ses_models"))
         }
 
     @Test
@@ -2331,6 +2491,22 @@ class LocalOpenCodeBackendTest {
         }
     }
 
+    private suspend fun sendAndAwaitIdle(
+        backend: LocalOpenCodeBackend,
+        sessionId: String,
+        request: PromptRequest,
+    ) = coroutineScope {
+        val idle =
+            async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(5_000) {
+                    backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == sessionId }
+                }
+            }
+        backend.sendMessage(sessionId, request)
+        idle.await()
+        Unit
+    }
+
     private fun createBackend(
         onClientResponse: (JsonObject) -> Unit = {},
         onStdinLine: (String) -> Unit = {},
@@ -2502,6 +2678,24 @@ class LocalOpenCodeBackendTest {
                         }
                     }
                 }
+            }
+        }
+
+    private fun modelConfigOption(
+        providerId: String,
+        modelId: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("id", "model")
+            put("name", "Model")
+            put("currentValue", "$providerId/$modelId")
+            putJsonArray("options") {
+                add(
+                    buildJsonObject {
+                        put("value", "$providerId/$modelId")
+                        put("name", "${providerId.replaceFirstChar { it.uppercase() }} / $modelId")
+                    },
+                )
             }
         }
 
