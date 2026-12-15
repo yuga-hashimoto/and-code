@@ -1,8 +1,10 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +17,36 @@ import java.io.ByteArrayOutputStream
 class CodexTurnOrderingTest {
     @get:Rule
     val folder = TemporaryFolder()
+
+    @Test
+    fun `a late start response cannot overwrite the next accepted model`() =
+        runBlocking {
+            val nextModel = "next"
+            val loaded = CodexLoadedThreads()
+            loaded.markLoaded("s", JsonObject(emptyMap()))
+            val response = CompletableDeferred<Unit>()
+            val first =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    loaded.withTurnLock("s") {
+                        response.await()
+                        loaded.acceptedModel("s", "first")
+                    }
+                }
+            val next =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    loaded.withTurnLock("s") { loaded.acceptedModel("s", nextModel) }
+                }
+            val other =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    loaded.withTurnLock("other") { true }
+                }
+            assertFalse(next.isCompleted)
+            assertTrue(other.isCompleted)
+            response.complete(Unit)
+            assertEquals("first", first.await())
+            assertEquals(nextModel, next.await())
+            assertEquals(nextModel, loaded.acceptedModel("s", null))
+        }
 
     @Test
     fun `start response cannot resurrect a turn completed before the caller resumed`() =

@@ -460,10 +460,11 @@ class CodexRuntime(
             buildJsonObject {
                 put("cwd", JsonPrimitive(directory))
             }
-        val result = call("thread/start", params)
+        val current = ensureServerProcess()
+        val result = current.client.call("thread/start", params)
         val thread = result[THREAD_KEY]?.jsonObject ?: error("Codex did not return a thread")
         val session = threadToSession(thread)
-        server?.loadedThreads?.markLoaded(session.id)
+        current.loadedThreads.markLoaded(session.id, result)
         // Its history lives only in the turns this process is about to stream: the first send must
         // not make a thread/items/list round trip looking for history that cannot exist yet.
         historyBackfill.markEmpty(session.id)
@@ -590,10 +591,14 @@ class CodexRuntime(
         val params = codexTurnStartParams(sessionId, prompt, model, effort, serviceTier, attachments)
         awaitHistoryBackfill(sessionId)
         startTurn(sessionId) {
-            ensureThreadLoaded(sessionId)
-            call("turn/start", params).also { result ->
+            val current = ensureServerProcess()
+            current.loadedThreads.withTurnLock(sessionId) {
+                current.ensureThreadLoaded(sessionId)
+                val result = current.client.call("turn/start", params)
                 val turn = (result["turn"] as? JsonObject)?.string("id")
-                if (turn != null && !model.isNullOrBlank()) usage.model(sessionId, turn, model)
+                val effective = current.loadedThreads.acceptedModel(sessionId, model)
+                if (turn != null && effective != null) usage.model(sessionId, turn, effective)
+                result
             }
         }
     }
@@ -780,12 +785,10 @@ class CodexRuntime(
      * a thread from its rollout on disk and answers `turn/start` on it with "thread not found"
      * until the thread is loaded with `thread/resume`.
      */
-    private suspend fun ensureThreadLoaded(threadId: String) {
-        ensureServer()
-        val current = server ?: return
-        if (!current.loadedThreads.needsResume(threadId)) return
-        current.client.call("thread/resume", codexThreadResumeParams(threadId))
-        current.loadedThreads.markLoaded(threadId)
+    private suspend fun ServerProcess.ensureThreadLoaded(threadId: String) {
+        if (!loadedThreads.needsResume(threadId)) return
+        val result = client.call("thread/resume", codexThreadResumeParams(threadId))
+        loadedThreads.markLoaded(threadId, result)
     }
 
     private suspend fun call(
@@ -793,10 +796,12 @@ class CodexRuntime(
         params: JsonElement? = null,
     ): JsonObject = ensureServer().call(method, params)
 
-    private suspend fun ensureServer(): CodexJsonRpcClient =
+    private suspend fun ensureServer(): CodexJsonRpcClient = ensureServerProcess().client
+
+    private suspend fun ensureServerProcess(): ServerProcess =
         serverLock.withLock {
             val existing = server
-            if (existing != null && existing.process.isAlive) return existing.client
+            if (existing != null && existing.process.isAlive) return existing
 
             val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
             require(CodexInstaller.isInstalledIn(runtime.rootfs)) { messages.notInstalled }
@@ -841,7 +846,7 @@ class CodexRuntime(
                 stopServerLocked()
                 throw it
             }
-            client
+            created
         }
 
     private fun onServerEnded(
@@ -1165,12 +1170,36 @@ internal const val DEFAULT_SERVICE_TIER = "default"
  * gets its own instance, so a restarted app-server starts with none.
  */
 internal class CodexLoadedThreads {
-    private val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val models = ConcurrentHashMap<String, String>()
 
-    fun needsResume(threadId: String): Boolean = threadId !in ids
+    private val turnLocks = ConcurrentHashMap<String, Mutex>()
 
-    fun markLoaded(threadId: String) {
-        ids += threadId
+    // Completion can arrive before the turn/start caller resumes. Keep the next start on
+    // this thread behind the previous model update, without blocking unrelated threads.
+    suspend fun <T> withTurnLock(
+        threadId: String,
+        block: suspend () -> T,
+    ): T = turnLocks.computeIfAbsent(threadId) { Mutex() }.withLock { block() }
+
+    fun needsResume(threadId: String): Boolean = !models.containsKey(threadId)
+
+    // Both thread/start and thread/resume report the configured model. An empty value
+    // still denotes a loaded thread when an older server omits this field.
+    fun markLoaded(
+        threadId: String,
+        result: JsonObject,
+    ) {
+        models[threadId] = (result["model"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    }
+
+    // A successful turn/start override also applies to subsequent turns. Never send a
+    // guessed default to the server just to fill in a reporting label.
+    fun acceptedModel(
+        threadId: String,
+        requested: String?,
+    ): String? {
+        if (!requested.isNullOrBlank()) models.replace(threadId, requested)
+        return requested?.takeIf(String::isNotBlank) ?: models[threadId]?.takeIf(String::isNotBlank)
     }
 }
 
