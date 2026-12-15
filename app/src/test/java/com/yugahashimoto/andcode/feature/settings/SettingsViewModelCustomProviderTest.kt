@@ -276,9 +276,14 @@ class SettingsViewModelCustomProviderTest {
         }
 
     @Test
-    fun `an api key save that answers after the timeout still stores the credential the runtime accepted`() =
+    fun `an api key save that answers after the timeout still stores the credential the runtime accepted`() {
+        val target = FakeProviderTarget.localV2().apply { setApiKeyGate = CompletableDeferred() }
+        var timedOutError: String? = null
+        var storedBeforeAnswer = true
+        var storedAfterAnswer = false
+        var dialogAfterAnswer: ProviderAuthDialogState? = null
+        var noticeAfterAnswer: ProviderAuthNotice? = null
         runTest(dispatcher) {
-            val target = FakeProviderTarget.localV2().apply { setApiKeyGate = CompletableDeferred() }
             val f = fixture(target = target)
             advanceUntilIdle()
 
@@ -288,18 +293,25 @@ class SettingsViewModelCustomProviderTest {
             f.viewModel.submitProviderAuth()
             advanceUntilIdle()
 
-            val timedOut = requireNotNull(f.viewModel.state.value.providerAuthDialog)
-            assertEquals("timeout error", API_KEY_TIMEOUT_MESSAGE, timedOut.error)
-            assertFalse("no credential before the late answer", f.credentials.hasCredential(PROVIDER_ID))
+            timedOutError = f.viewModel.state.value.providerAuthDialog?.error
+            storedBeforeAnswer = f.credentials.hasCredential(PROVIDER_ID)
 
             requireNotNull(target.setApiKeyGate).complete(Unit)
             advanceUntilIdle()
 
-            assertEquals("runtime got the key", PROVIDER_ID, target.setApiKeyProviderId)
-            assertTrue("credential stored after the late answer", f.credentials.hasCredential(PROVIDER_ID))
-            assertNull("dialog closed", f.viewModel.state.value.providerAuthDialog)
-            assertEquals("connected notice", ProviderAuthNotice.CONNECTED, f.viewModel.state.value.providerAuthNotice)
+            storedAfterAnswer = f.credentials.hasCredential(PROVIDER_ID)
+            dialogAfterAnswer = f.viewModel.state.value.providerAuthDialog
+            noticeAfterAnswer = f.viewModel.state.value.providerAuthNotice
         }
+
+        // Asserted outside the test coroutine so a failure reports its own line.
+        assertEquals(API_KEY_TIMEOUT_MESSAGE, timedOutError)
+        assertFalse(storedBeforeAnswer)
+        assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
+        assertTrue(storedAfterAnswer)
+        assertNull(dialogAfterAnswer)
+        assertEquals(ProviderAuthNotice.CONNECTED, noticeAfterAnswer)
+    }
 
     @Test
     fun `saving an api key within the timeout connects and stores the credential`() =
