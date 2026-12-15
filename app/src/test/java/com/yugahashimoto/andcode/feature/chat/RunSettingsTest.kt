@@ -18,8 +18,7 @@ class RunSettingsTest {
         autoAccept: Boolean = false,
         thinkingOptions: List<String> = listOf("low", "high"),
         selectedThinking: String? = null,
-        fastModeAvailable: Boolean = false,
-        fastModeEnabled: Boolean = false,
+        enabledFastModeAvailable: Boolean? = null,
         selectedSystemPromptId: String? = null,
     ) = RunSettings(
         isCodex = isCodex,
@@ -32,8 +31,8 @@ class RunSettingsTest {
         autoAccept = autoAccept,
         thinkingOptions = thinkingOptions,
         selectedThinking = selectedThinking,
-        fastModeAvailable = fastModeAvailable,
-        fastModeEnabled = fastModeEnabled,
+        fastModeAvailable = enabledFastModeAvailable == true,
+        fastModeEnabled = enabledFastModeAvailable != null,
         fastModeDescription = null,
         systemPromptPresets = listOf(preset),
         selectedSystemPromptId = selectedSystemPromptId,
@@ -70,7 +69,7 @@ class RunSettingsTest {
     @Test
     fun `thinking level, fast mode, auto-accept and a preset each count as an override`() {
         assertTrue(settings(selectedThinking = "high").hasOverrides)
-        assertTrue(settings(fastModeAvailable = true, fastModeEnabled = true).hasOverrides)
+        assertTrue(settings(enabledFastModeAvailable = true).hasOverrides)
         assertTrue(settings(autoAccept = true).hasOverrides)
         assertTrue(settings(selectedSystemPromptId = "debug").hasOverrides)
     }
@@ -78,7 +77,7 @@ class RunSettingsTest {
     @Test
     fun `settings the runtime does not offer are not overrides`() {
         // A remembered fast-mode choice on a model without a fast tier changes nothing.
-        assertFalse(settings(fastModeAvailable = false, fastModeEnabled = true).hasOverrides)
+        assertFalse(settings(enabledFastModeAvailable = false).hasOverrides)
         // Auto-accept is remembered globally but means nothing where permissions are never asked.
         assertFalse(settings(supportsAutoAccept = false, autoAccept = true).hasOverrides)
         // Claude Code decides permissions by mode, so the OpenCode auto-accept switch is not shown.
