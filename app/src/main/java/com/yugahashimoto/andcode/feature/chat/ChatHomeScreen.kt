@@ -2973,36 +2973,3 @@ private fun ChatHomeScreenCodexFastPreview() {
         )
     }
 }
-
-@Composable
-private fun SlashHelpDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.slash_help_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SlashCommandRegistry.commands.forEach { command ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = command.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = stringResource(command.descriptionRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.slash_help_backend_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.slash_help_close)) }
-        },
-    )
-}
