@@ -13,6 +13,7 @@ import com.yugahashimoto.andcode.core.diagnostics.inspectRun
 import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.feature.chat.isSafeToAutoResume
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -199,6 +201,11 @@ class RuntimeActivityRepository(
         )
 
     init {
+        // Local ACP exposes a hot flow with no replay. Keep one subscription across selections:
+        // switching away does not stop a turn, and switching back cannot recover its idle event.
+        // Collecting this flow does not start the OpenCode process.
+        val localOpenCode = registry.targets.value.firstOrNull { it.agent == LocalAgent.OPEN_CODE }
+        if (localOpenCode != null) scope.launch { streamEvents(localOpenCode) }
         scope.launch {
             registry.selected.collectLatest selected@{ target ->
                 // A runtime switch does not cancel work already submitted to the previous target.
@@ -218,7 +225,7 @@ class RuntimeActivityRepository(
                 // activity, no idle notification. Reconnection is handled by the retry below, so
                 // opening eagerly and retrying is both simpler and strictly more robust.
                 coroutineScope {
-                    launch { streamEvents(target) }
+                    if (target !== localOpenCode) launch { streamEvents(target) }
                     val exits = target.processExits
                     if (exits != null) {
                         launch { exits.collect { settleInterruptedSessions(target) } }
@@ -261,27 +268,23 @@ class RuntimeActivityRepository(
     }
 
     private suspend fun streamEvents(target: RuntimeTarget) {
-        flow { emitAll(target.events()) }
-            .retryWhen { error, attempt ->
-                mutableState.update {
-                    it.copy(
-                        streamError = error.message?.takeIf(String::isNotBlank) ?: messages.streamConnectionFailed,
-                    )
-                }
-                if (retryDelayMillis > 0L) {
-                    val backoff =
-                        (retryDelayMillis * (1L shl attempt.toInt().coerceAtMost(4)))
-                            .coerceAtMost(maxRetryDelayMillis)
-                    delay(backoff)
-                }
-                true
+        target.eventsWithRetry(retryDelayMillis, maxRetryDelayMillis) { error ->
+            if (registry.selected.value === target) {
+                val detail = error.message?.takeIf(String::isNotBlank) ?: messages.streamConnectionFailed
+                mutableState.update { it.copy(streamError = detail) }
             }
-            .collect { event ->
+        }.collect { event ->
+            if (registry.selected.value === target) {
                 mutableState.update { it.copy(streamError = null) }
-                if (event.provesRunProgress()) event.sessionIdOrNull()?.let(::recordActivity)
-                mutableEvents.emit(event)
-                handle(target, event)
+            } else {
+                val id = event.sessionIdOrNull() ?: return@collect
+                val owner = synchronized(activityLock) { sessionTargets[id] }
+                if (!event.tracksBackgroundRun(id, owner, target.id, mutableState.value)) return@collect
             }
+            if (event.provesRunProgress()) event.sessionIdOrNull()?.let(::recordActivity)
+            mutableEvents.emit(event)
+            handle(target, event)
+        }
     }
 
     /**
@@ -553,10 +556,13 @@ class RuntimeActivityRepository(
      * chat sat on the grey idle dot even while it was plainly working. The chat reports its own
      * runs here so the drawer stays truthful whether or not events are flowing.
      */
-    fun markSessionRunning(sessionId: String) {
+    fun markSessionRunning(
+        sessionId: String,
+        runtimeId: String? = registry.selected.value?.id,
+    ) {
         if (sessionId.isBlank()) return
         synchronized(parentLock) { runtimeIdleSessionIds.remove(sessionId) }
-        registry.selected.value?.id?.let { targetId ->
+        runtimeId?.let { targetId ->
             synchronized(activityLock) { sessionTargets[sessionId] = targetId }
         }
         recordActivity(sessionId)
@@ -934,3 +940,37 @@ class RuntimeActivityRepository(
         const val RUNTIME_RESTARTED_ERROR_NAME = "RuntimeRestarted"
     }
 }
+
+// A queued prompt or automatic retry can start another turn while a different runtime is
+// selected. An error clears the owner, so allow busy to reclaim a settled session in that case.
+private fun OpenCodeEvent.tracksBackgroundRun(
+    id: String,
+    owner: String?,
+    targetId: String,
+    state: RuntimeActivityState,
+): Boolean {
+    if (this is OpenCodeEvent.SessionStatusChanged && status == "busy") {
+        return owner == targetId || (owner == null && id in state.settledSessionIds)
+    }
+    if (owner != targetId || id !in state.activeSessionIds) return false
+    return this is OpenCodeEvent.SessionIdle ||
+        this is OpenCodeEvent.SessionError ||
+        (this is OpenCodeEvent.SessionStatusChanged && status == "idle")
+}
+
+private fun RuntimeTarget.eventsWithRetry(
+    retryDelayMillis: Long,
+    maxRetryDelayMillis: Long,
+    onError: (Throwable) -> Unit,
+): Flow<OpenCodeEvent> =
+    flow { emitAll(events()) }
+        .retryWhen { error, attempt ->
+            onError(error)
+            if (retryDelayMillis > 0L) {
+                val backoff =
+                    (retryDelayMillis * (1L shl attempt.toInt().coerceAtMost(4)))
+                        .coerceAtMost(maxRetryDelayMillis)
+                delay(backoff)
+            }
+            true
+        }

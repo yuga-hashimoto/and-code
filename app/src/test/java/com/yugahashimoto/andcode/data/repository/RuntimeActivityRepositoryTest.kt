@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -249,6 +250,66 @@ class RuntimeActivityRepositoryTest {
 
             assertEquals(setOf("ses_1"), repository.state.value.activeSessionIds)
             assertTrue(repository.state.value.completedSessionIds.isEmpty())
+        }
+
+    @Test
+    fun `local OpenCode completes only the finished background chat across runtime switches`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val current = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            current.sessions = listOf("first", "second").map { OpenCodeSession(id = it, title = it) }
+            val next = FakeTarget(id = "codex")
+            current.state.value = RuntimeState.Connected("1.0")
+            next.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = current.id),
+                    localTarget = current,
+                    additionalTargets = listOf(next),
+                    remoteFactory = { error("unused") },
+                )
+            val completions = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    TestScope(dispatcher),
+                    onSessionIdle = { id, _, _ -> completions.add(id) },
+                )
+            advanceUntilIdle()
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("second", "busy"))
+            runCurrent()
+            registry.select(next.id)
+            runCurrent()
+            next.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("other", "busy"))
+            runCurrent()
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("unrelated", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle("other"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle("first"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "idle"))
+            runCurrent()
+
+            assertEquals(setOf("second", "other"), repository.state.value.activeSessionIds)
+            assertEquals(setOf("first"), repository.state.value.completedSessionIds)
+            assertEquals(listOf("first"), completions)
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("first", "busy"))
+            runCurrent()
+            assertEquals(setOf("first", "second", "other"), repository.state.value.activeSessionIds)
+            repository.markSessionRunning("first", current.id)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle("first"))
+            runCurrent()
+            assertEquals(setOf("second", "other"), repository.state.value.activeSessionIds)
+            assertEquals(listOf("first", "first"), completions)
+
+            registry.select(current.id)
+            runCurrent()
+            assertEquals(1, current.eventCalls)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle("second"))
+            runCurrent()
+            assertEquals(setOf("other"), repository.state.value.activeSessionIds)
+            assertEquals(listOf("first", "first", "second"), completions)
         }
 
     @Test
@@ -2235,6 +2296,7 @@ class RuntimeActivityRepositoryTest {
     private class FakeTarget(
         override val id: String = "local-android",
         private val requireConnected: Boolean = true,
+        override val agent: LocalAgent? = null,
     ) : RuntimeTarget {
         override val displayName: String = "このAndroid端末"
         override val kind: BackendKind = BackendKind.LOCAL

@@ -387,6 +387,8 @@ fun AndCodeApp(
     // to stay unread, so this is tracked separately from the chat view model's own session.
     val visibleChatSessionId = remember { mutableStateOf<String?>(null) }
 
+    // A retained chat can drain its queue after the user has selected another runtime.
+    val chatRuntimeId = selectedRuntime?.id
     val chatViewModel: ChatViewModel =
         viewModel(
             key = "chat-${selectedRuntime?.id ?: "none"}",
@@ -426,7 +428,7 @@ fun AndCodeApp(
                         },
                         onRunStateChanged = { sessionId, running ->
                             if (running) {
-                                app.activityRepository.markSessionRunning(sessionId)
+                                app.activityRepository.markSessionRunning(sessionId, chatRuntimeId)
                             } else {
                                 // A chat the user is not currently looking at stays unread; the one
                                 // on screen has just been read by definition.
