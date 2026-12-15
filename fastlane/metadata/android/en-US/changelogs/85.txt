@@ -1,0 +1,6 @@
+- On-device OpenCode 2.x: deleting, editing and branching messages, provider sign-in, API keys and todos work again.
+- Settings lists every OpenCode provider, not only connected ones.
+- A new chat shows on-device models before its first message.
+- Quote selected reply text in the composer.
+- Messages sent while a turn starts are no longer lost.
+- The usage dashboard includes on-device Codex tokens.
