@@ -613,7 +613,8 @@ class RuntimeActivityRepository(
         when (event) {
             OpenCodeEvent.ServerConnected -> appendLog(messages.eventConnectedTitle, messages.eventConnectedDetail)
             is OpenCodeEvent.SessionCreated -> rememberParent(event.session.id, event.session.parentId)
-            is OpenCodeEvent.SessionUpdated -> rememberParent(event.session.id, event.session.parentId)
+            is OpenCodeEvent.SessionUpdated ->
+                if (event.carriesParent) rememberParent(event.session.id, event.session.parentId)
             is OpenCodeEvent.MessagePartUpdated -> {
                 if (event.settled) return
                 val sessionId = event.part.sessionId ?: return

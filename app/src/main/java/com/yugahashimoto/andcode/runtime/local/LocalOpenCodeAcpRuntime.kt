@@ -1366,7 +1366,7 @@ class LocalOpenCodeAcpRuntime(
                 is OpenCodeEvent.SessionUpdated -> {
                     val customTitle = sessionTitleStore.get(event.session.id)?.takeIf(String::isNotBlank)
                     if (customTitle != null) {
-                        outbound = OpenCodeEvent.SessionUpdated(event.session.copy(title = customTitle))
+                        outbound = event.copy(session = event.session.copy(title = customTitle))
                     } else if (event.session.title.isNotBlank()) {
                         sessionTitles[event.session.id] = event.session.title
                     }

@@ -1002,6 +1002,9 @@
     <string name="slash_desc_agent">Сменить агента</string>
     <string name="slash_desc_attach">Прикрепить файл</string>
     <string name="slash_desc_help">Показать справку</string>
+    <string name="slash_help_title">Команды</string>
+    <string name="slash_help_backend_note">При вводе / также показываются команды подключённого агента.</string>
+    <string name="slash_help_close">Закрыть</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">Файлы</string>

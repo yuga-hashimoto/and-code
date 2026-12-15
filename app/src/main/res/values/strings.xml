@@ -988,6 +988,9 @@
     <string name="slash_desc_agent">Switch agent</string>
     <string name="slash_desc_attach">Attach a file</string>
     <string name="slash_desc_help">Show help</string>
+    <string name="slash_help_title">Commands</string>
+    <string name="slash_help_backend_note">Commands from the connected agent also appear when you type /.</string>
+    <string name="slash_help_close">Close</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">Files</string>

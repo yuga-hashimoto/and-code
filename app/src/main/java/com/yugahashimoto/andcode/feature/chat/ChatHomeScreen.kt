@@ -391,6 +391,7 @@ fun ChatHomeScreen(
     val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
     var showSlashCommands by remember { mutableStateOf(false) }
+    var showSlashHelp by remember { mutableStateOf(false) }
     var showSidePanel by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val imageSaveLauncher =
@@ -996,9 +997,23 @@ fun ChatHomeScreen(
                     slashCommands = state.slashCommands,
                     slashSkills = state.slashSkills,
                     onSlashCommandSelect = { suggestion ->
-                        val completed = suggestion.name + " "
-                        inputValue = TextFieldValue(completed, TextRange(completed.length))
                         showSlashCommands = false
+                        if (suggestion !is SlashSuggestion.App) {
+                            val completed = suggestion.name + " "
+                            inputValue = TextFieldValue(completed, TextRange(completed.length))
+                        } else {
+                            inputValue = TextFieldValue("")
+                            when (suggestion.command.action) {
+                                SlashAction.NEW_CHAT, SlashAction.CLEAR -> onNewChat()
+                                SlashAction.MODEL -> {
+                                    onRefreshCatalog()
+                                    showModelPicker = true
+                                }
+                                SlashAction.HELP -> showSlashHelp = true
+                                // The composer opens these pickers itself.
+                                SlashAction.AGENT, SlashAction.ATTACH -> Unit
+                            }
+                        }
                     },
                     githubRefs = githubRefs,
                     pullRequests = state.pullRequests,
@@ -1082,6 +1097,9 @@ fun ChatHomeScreen(
         )
     }
 
+    if (showSlashHelp) {
+        SlashHelpDialog(onDismiss = { showSlashHelp = false })
+    }
     if (showModelPicker) {
         ModelAndRuntimePickerSheet(
             runtimeTargets = runtimeTargets,
@@ -2045,6 +2063,31 @@ private fun ChatComposer(
     val voiceActive = isListening || isSpeechProcessing
     var showAttachMenu by remember { mutableStateOf(false) }
     var showRunSettings by remember { mutableStateOf(false) }
+    val openRunSettings = {
+        showRunSettings = true
+        // Opening the sheet on an OpenCode runtime whose agents never loaded retries the load, as
+        // tapping the old mode chip did.
+        // Claude Code and Antigravity show a permission mode there instead of agents.
+        val showsAgents = claudePermissionMode == null && antigravityPermissionMode == null
+        if (showsAgents && agents.selectablePrimaryAgents().isEmpty() && !agentsLoading) {
+            onRefreshAgents()
+        }
+    }
+    // App commands run here instead of reaching the agent (issue #758). The agent and attach pickers
+    // live in this composer, so it opens them; the caller clears the input and runs the rest.
+    val selectSlashSuggestion: (SlashSuggestion) -> Unit = { suggestion ->
+        when ((suggestion as? SlashSuggestion.App)?.command?.action) {
+            SlashAction.AGENT -> openRunSettings()
+            SlashAction.ATTACH -> showAttachMenu = true
+            else -> Unit
+        }
+        onSlashCommandSelect(suggestion)
+    }
+    // Sending a bare app command typed in full runs it, as picking it from the popup does.
+    val sendOrRunSlashCommand: (SendBehavior?) -> Unit = { behavior ->
+        val appCommand = SlashCommandRegistry.appCommandFor(input, slashCommands, slashSkills)
+        if (appCommand != null) selectSlashSuggestion(SlashSuggestion.App(appCommand)) else onSend(behavior)
+    }
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val currentOnPasteImage by rememberUpdatedState(onPasteImage)
@@ -2107,7 +2150,7 @@ private fun ChatComposer(
                                         )
                                     }
                                 },
-                                onClick = { onSlashCommandSelect(suggestion) },
+                                onClick = { selectSlashSuggestion(suggestion) },
                             )
                         }
                     }
@@ -2256,7 +2299,7 @@ private fun ChatComposer(
                                 KeyboardActions(
                                     onSend = {
                                         if (enterToSend) {
-                                            onSend(null)
+                                            sendOrRunSlashCommand(null)
                                         }
                                     },
                                 ),
@@ -2379,7 +2422,7 @@ private fun ChatComposer(
                         hasContent = hasContent,
                         supportsSteering = supportsSteering,
                         forcesQueue = forcesQueue,
-                        onSend = onSend,
+                        onSend = sendOrRunSlashCommand,
                         onAbort = onAbort,
                     )
                 }
@@ -2460,14 +2503,7 @@ private fun ChatComposer(
             ) {
                 RunSettingsChip(
                     settings = runSettings,
-                    onClick = {
-                        showRunSettings = true
-                        // Opening the sheet on an OpenCode runtime whose agents never loaded retries
-                        // the load, as tapping the old mode chip did.
-                        if (runSettings.permissionMode == null && agents.selectablePrimaryAgents().isEmpty() && !agentsLoading) {
-                            onRefreshAgents()
-                        }
-                    },
+                    onClick = openRunSettings,
                 )
                 if (contextLimit > 0L) {
                     CompactContextMeter(

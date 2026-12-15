@@ -987,6 +987,9 @@
     <string name="slash_desc_agent">エージェントを切替</string>
     <string name="slash_desc_attach">ファイルを添付</string>
     <string name="slash_desc_help">ヘルプを表示</string>
+    <string name="slash_help_title">コマンド</string>
+    <string name="slash_help_backend_note">/ を入力すると、接続中のエージェントのコマンドも表示されます。</string>
+    <string name="slash_help_close">閉じる</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">ファイル</string>
