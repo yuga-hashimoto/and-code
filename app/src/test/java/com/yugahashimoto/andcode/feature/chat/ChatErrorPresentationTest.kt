@@ -236,6 +236,9 @@ class ChatErrorPresentationTest {
                 "Gateway Timeout",
                 // Gemini's wording when the connection drop left a tool declaration stale (#713).
                 "Function id 'call_1' version 'null': Specified function in account 'proj-1' is not found.",
+                // The screening service was unreachable, so the prompt was never judged (#682).
+                "The session failed: content safety screening is temporarily unavailable",
+                "Content safety screening temporarily unavailable",
             )
 
         safeMessages.forEach { message ->
@@ -254,6 +257,8 @@ class ChatErrorPresentationTest {
                 "HTTP 429 overloaded",
                 "content safety policy violation",
                 "HTTP 503 content safety",
+                // A rate limit still wins over the temporary-screen wording (#682).
+                "HTTP 429 content safety screening is temporarily unavailable",
                 // The new transient wording must not outrank the walls that never retry (#713).
                 "HTTP 429 Too Many Requests: Specified function in account 'proj-1' is not found",
                 "content safety screening failed: Specified function in account 'proj-1' is not found",

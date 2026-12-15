@@ -687,6 +687,44 @@ class RuntimeActivityRepositoryTest {
             assertEquals(listOf(RESUME_SESSION_ID), failed)
         }
 
+    /**
+     * A screening service that could not be reached did not refuse anything, so the turn is resumed
+     * with the same bounded backoff as any other provider outage (#682).
+     */
+    @Test
+    fun `a temporarily unavailable content-safety screening is resumed without a failure notification`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target = FakeTarget(requireConnected = false)
+            val screeningUnavailable = "The session failed: content safety screening is temporarily unavailable"
+            target.messages =
+                listOf(assistantTransportsError(id = "m-screening", sessionId = RESUME_SESSION_ID, message = screeningUnavailable))
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val failed = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = TestScope(dispatcher),
+                onSessionError = { sessionId, _, _, _ -> failed += sessionId.orEmpty() },
+                transportResumeDelaysMillis = listOf(1_000L),
+            )
+            advanceUntilIdle()
+
+            target.eventFlow.emit(
+                OpenCodeEvent.SessionError(RESUME_SESSION_ID, screeningUnavailable, name = PROVIDER_TRANSPORT),
+            )
+            advanceUntilIdle()
+
+            val sent = target.sentPrompts.single()
+            assertEquals(RESUME_SESSION_ID, sent.first)
+            assertEquals(TRANSPORT_RESUME_PROMPT, sent.second.text)
+            assertTrue(failed.isEmpty())
+        }
+
     /** Replaying a content-safety refusal cannot help, so it keeps its notification and no resume. */
     @Test
     fun `a content-safety session error notifies and is not resumed`() =
