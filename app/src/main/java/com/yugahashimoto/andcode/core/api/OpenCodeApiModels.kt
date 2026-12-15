@@ -485,8 +485,15 @@ sealed interface OpenCodeEvent {
     /** A new session appeared. Its [OpenCodeSession.parentId] names the session that spawned it. */
     data class SessionCreated(val session: OpenCodeSession) : OpenCodeEvent
 
-    /** A session's metadata changed; carries the same payload as [SessionCreated]. */
-    data class SessionUpdated(val session: OpenCodeSession) : OpenCodeEvent
+    /**
+     * A session's metadata changed; carries the same payload as [SessionCreated]. [carriesParent] is
+     * false when the event names only some fields (a V2 rename, an ACP title update): a null
+     * [OpenCodeSession.parentId] then means "not sent", not "top-level session".
+     */
+    data class SessionUpdated(
+        val session: OpenCodeSession,
+        val carriesParent: Boolean = true,
+    ) : OpenCodeEvent
 
     /**
      * Replacement for the deprecated `session.idle`: status is `idle`, `busy` or `retry`. A `retry`

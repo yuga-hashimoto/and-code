@@ -249,6 +249,21 @@ class OpenCodeV2EventTranslator(
             // subagent parent and mute the wrong session. The repository's REST lookup
             // (`GET api/session/{id}`) is the one reliable source of a parent, so it is left to do that.
             "session.created", "session.forked" -> emptyList()
+            // The server names a chat once its title model has read the first prompt (issue #757).
+            // Only the id and title are sent, so the event says it carries no parent.
+            "session.renamed" -> {
+                val title = data.string("title")?.takeIf(String::isNotBlank)
+                if (title == null) {
+                    emptyList()
+                } else {
+                    listOf(
+                        OpenCodeEvent.SessionUpdated(
+                            OpenCodeSession(id = data.required("sessionID"), title = title),
+                            carriesParent = false,
+                        ),
+                    )
+                }
+            }
             in IgnoredTypes -> emptyList()
             else -> listOf(OpenCodeEvent.Unknown(type, rawData))
         }
@@ -385,9 +400,8 @@ class OpenCodeV2EventTranslator(
         /**
          * Events that carry nothing the app acts on and that repeat often, mostly once per step or per
          * shell command. They are dropped rather than sent as [OpenCodeEvent.Unknown], because every
-         * Unknown is written to the activity log as "Unsupported event". Rename and move are here too:
-         * they carry a partial session, and mapping them to SessionUpdated would overwrite a known
-         * parent with null in the activity repository.
+         * Unknown is written to the activity log as "Unsupported event". Move is here too: it carries
+         * only a new location, which nothing in the app tracks.
          */
         val IgnoredTypes =
             setOf(
@@ -397,7 +411,6 @@ class OpenCodeV2EventTranslator(
                 "session.shell.started",
                 "session.shell.ended",
                 "session.viewed",
-                "session.renamed",
                 "session.moved",
                 "session.deleted",
                 "session.agent.selected",

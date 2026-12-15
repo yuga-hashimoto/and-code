@@ -267,6 +267,7 @@ class AcpEventTranslator(
                         id = update.sessionId,
                         title = update.title,
                     ),
+                    carriesParent = false,
                 )
         }
         when {

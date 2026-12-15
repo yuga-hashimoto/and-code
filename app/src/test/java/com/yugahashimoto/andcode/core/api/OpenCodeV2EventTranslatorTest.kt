@@ -256,11 +256,19 @@ class OpenCodeV2EventTranslatorTest {
     }
 
     @Test
-    fun `session renamed and moved are dropped like other chatter`() {
+    fun `session renamed carries the new title without claiming a parent`() {
+        assertEquals(
+            listOf(OpenCodeEvent.SessionUpdated(OpenCodeSession(id = session, title = "Fix login bug"), carriesParent = false)),
+            translator.translate("""{"id":"evt_1","type":"session.renamed","data":{"sessionID":"$session","title":"Fix login bug"}}"""),
+        )
         assertEquals(
             emptyList<OpenCodeEvent>(),
-            translator.translate("""{"id":"evt_1","type":"session.renamed","data":{"sessionID":"$session","title":"x"}}"""),
+            translator.translate("""{"id":"evt_2","type":"session.renamed","data":{"sessionID":"$session","title":""}}"""),
         )
+    }
+
+    @Test
+    fun `session moved is dropped like other chatter`() {
         assertEquals(
             emptyList<OpenCodeEvent>(),
             translator.translate(
