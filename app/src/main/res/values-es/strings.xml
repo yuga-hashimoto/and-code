@@ -993,6 +993,9 @@
     <string name="slash_desc_agent">Cambiar de agente</string>
     <string name="slash_desc_attach">Adjuntar un archivo</string>
     <string name="slash_desc_help">Mostrar ayuda</string>
+    <string name="slash_help_title">Comandos</string>
+    <string name="slash_help_backend_note">Al escribir / también aparecen los comandos del agente conectado.</string>
+    <string name="slash_help_close">Cerrar</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">Archivos</string>

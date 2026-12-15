@@ -986,6 +986,9 @@
     <string name="slash_desc_agent">عوض کردن عامل</string>
     <string name="slash_desc_attach">پیوست یک فایل</string>
     <string name="slash_desc_help">نمایش راهنما</string>
+    <string name="slash_help_title">فرمان‌ها</string>
+    <string name="slash_help_backend_note">با تایپ / فرمان‌های عامل متصل هم نمایش داده می‌شوند.</string>
+    <string name="slash_help_close">بستن</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">فایل‌ها</string>

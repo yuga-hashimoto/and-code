@@ -975,6 +975,9 @@
     <string name="slash_desc_agent">切换代理</string>
     <string name="slash_desc_attach">附加文件</string>
     <string name="slash_desc_help">显示帮助</string>
+    <string name="slash_help_title">命令</string>
+    <string name="slash_help_backend_note">输入 / 时也会显示已连接代理的命令。</string>
+    <string name="slash_help_close">关闭</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">文件</string>

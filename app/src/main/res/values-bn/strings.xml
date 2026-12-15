@@ -882,6 +882,9 @@
     <string name="slash_desc_agent">এজেন্ট বদলান</string>
     <string name="slash_desc_attach">ফাইল সংযুক্ত করুন</string>
     <string name="slash_desc_help">সাহায্য দেখান</string>
+    <string name="slash_help_title">কমান্ড</string>
+    <string name="slash_help_backend_note">/ লিখলে সংযুক্ত এজেন্টের কমান্ডও দেখা যায়।</string>
+    <string name="slash_help_close">বন্ধ করুন</string>
     <string name="side_panel_files_title">ফাইল</string>
     <string name="side_panel_files_desc">ফাইল এক্সপ্লোরার</string>
     <string name="action_copy">কপি</string>

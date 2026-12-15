@@ -993,6 +993,9 @@
     <string name="slash_desc_agent">Changer d\'agent</string>
     <string name="slash_desc_attach">Joindre un fichier</string>
     <string name="slash_desc_help">Afficher l\'aide</string>
+    <string name="slash_help_title">Commandes</string>
+    <string name="slash_help_backend_note">Les commandes de l\'agent connecté apparaissent aussi quand vous tapez /.</string>
+    <string name="slash_help_close">Fermer</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">Fichiers</string>

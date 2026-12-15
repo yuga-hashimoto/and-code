@@ -15,8 +15,9 @@ data class SlashCommand(
 
 /**
  * One entry in the composer's slash-command popup: either an app-level command or a command/skill
- * the connected backend advertises. All of them end up inserting `/<name> ` into the input; the
- * send path then routes backend commands and skills through the runtime's command handling.
+ * the connected backend advertises. App commands run in the app (open the model picker, start a new
+ * chat, and so on) and never reach the agent. Backend entries insert `/<name> ` into the input; the
+ * send path then routes them through the runtime's command handling.
  *
  * App commands carry a string resource so their description follows the app language; backend
  * entries carry the text the backend advertised.
@@ -79,5 +80,24 @@ object SlashCommandRegistry {
                     .filter { matches("/${it.name}") }
                     .map { SlashSuggestion.Backend("/${it.name}", it.description.orEmpty(), isSkill = true) }
         return app + backend.sortedBy { it.name }
+    }
+
+    /**
+     * The app command [text] names on its own, or null. Only a bare command counts (`/model`, not
+     * `/model gpt`), and a name the connected backend advertises itself stays the backend's, so a
+     * runtime's own `/clear` keeps reaching the runtime.
+     */
+    fun appCommandFor(
+        text: String,
+        backendCommands: List<OpenCodeCommand>,
+        backendSkills: List<OpenCodeSkill>,
+    ): SlashCommand? {
+        val trimmed = text.trim()
+        val command = commands.firstOrNull { it.name.equals(trimmed, ignoreCase = true) } ?: return null
+        val bare = command.name.removePrefix("/")
+        val claimedByBackend =
+            backendCommands.any { it.name.equals(bare, ignoreCase = true) } ||
+                backendSkills.any { it.name.equals(bare, ignoreCase = true) }
+        return command.takeUnless { claimedByBackend }
     }
 }

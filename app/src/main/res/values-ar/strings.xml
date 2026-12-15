@@ -1020,6 +1020,9 @@
     <string name="slash_desc_agent">تبديل الوكيل</string>
     <string name="slash_desc_attach">إرفاق ملف</string>
     <string name="slash_desc_help">عرض المساعدة</string>
+    <string name="slash_help_title">الأوامر</string>
+    <string name="slash_help_backend_note">تظهر أيضًا أوامر الوكيل المتصل عند كتابة /.</string>
+    <string name="slash_help_close">إغلاق</string>
 
     <!-- Chat home -->
     <string name="side_panel_files_title">الملفات</string>
