@@ -88,7 +88,7 @@ class ScheduleModelsTest {
     @Test
     fun `nextAfter in the DST fall-back overlap is never in the past`() {
         val zone = ZoneId.of("America/New_York")
-        val cron = CronExpression.parse("30 1 * * *")!!
+        val cron = checkNotNull(CronExpression.parse("30 1 * * *"))
         // DST ends Sun 2026-11-01: the 01:00-02:00 hour happens twice (EDT, then EST).
         // Before the overlap the first pass at 01:30 EDT is the next run.
         assertEquals(
@@ -111,7 +111,7 @@ class ScheduleModelsTest {
     @Test
     fun `nextAfter in the DST spring-forward gap keeps the shifted time`() {
         val zone = ZoneId.of("America/New_York")
-        val cron = CronExpression.parse("30 2 * * *")!!
+        val cron = checkNotNull(CronExpression.parse("30 2 * * *"))
         // 02:30 does not exist on Sun 2026-03-08; atZone shifts it to 03:30 EDT (07:30Z).
         assertEquals(
             Instant.parse("2026-03-08T07:30:00Z").toEpochMilli(),
