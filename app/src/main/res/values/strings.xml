@@ -535,6 +535,8 @@
     <string name="run_settings_title">Run settings</string>
     <string name="run_settings_auto_accept_caption">Approve permission prompts without asking</string>
     <string name="run_settings_model_default">Model default</string>
+    <string name="run_settings_default_effort">Model default (%1$s)</string>
+    <string name="run_settings_default_effort_short">%1$s (default)</string>
     <string name="run_settings_section_thinking">Thinking level</string>
     <string name="run_settings_section_agent">Agent</string>
     <string name="cd_run_settings">Open run settings</string>

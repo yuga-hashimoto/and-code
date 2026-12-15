@@ -555,6 +555,8 @@
     <string name="run_settings_title">Réglages d\'exécution</string>
     <string name="run_settings_auto_accept_caption">Approuve les demandes d\'autorisation sans confirmation</string>
     <string name="run_settings_model_default">Valeur par défaut du modèle</string>
+    <string name="run_settings_default_effort">Valeur par défaut du modèle (%1$s)</string>
+    <string name="run_settings_default_effort_short">%1$s (par défaut)</string>
     <string name="run_settings_section_thinking">Niveau de réflexion</string>
     <string name="run_settings_section_agent">Agent</string>
     <string name="cd_run_settings">Ouvrir les réglages d\'exécution</string>
