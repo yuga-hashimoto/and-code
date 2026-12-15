@@ -1174,9 +1174,9 @@ internal class CodexLoadedThreads {
     // still denotes a loaded thread when an older server omits this field.
     fun markLoaded(
         threadId: String,
-        result: JsonObject? = null,
+        result: JsonObject,
     ) {
-        models[threadId] = (result?.get("model") as? JsonPrimitive)?.contentOrNull.orEmpty()
+        models[threadId] = (result["model"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     }
 
     // A successful turn/start override also applies to subsequent turns. Never send a

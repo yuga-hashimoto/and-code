@@ -1,8 +1,10 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,15 +22,18 @@ class CodexThreadResumeTest {
     @Test
     fun `a loaded thread is not resumed again`() {
         val loaded = CodexLoadedThreads()
-        loaded.markLoaded("thr_1")
+        loaded.markLoaded("thr_1", JsonObject(emptyMap()))
 
         assertFalse(loaded.needsResume("thr_1"))
         assertTrue(loaded.needsResume("thr_2"))
+        assertNull(loaded.acceptedModel("thr_1", null))
+        assertEquals("chosen", loaded.acceptedModel("thr_1", "chosen"))
+        assertEquals("chosen", loaded.acceptedModel("thr_1", null))
     }
 
     @Test
     fun `a new process starts with no loaded threads`() {
-        CodexLoadedThreads().markLoaded("thr_1")
+        CodexLoadedThreads().markLoaded("thr_1", JsonObject(emptyMap()))
 
         assertTrue(CodexLoadedThreads().needsResume("thr_1"))
     }
