@@ -289,16 +289,16 @@ class SettingsViewModelCustomProviderTest {
             advanceUntilIdle()
 
             val timedOut = requireNotNull(f.viewModel.state.value.providerAuthDialog)
-            assertEquals(API_KEY_TIMEOUT_MESSAGE, timedOut.error)
-            assertFalse(f.credentials.hasCredential(PROVIDER_ID))
+            assertEquals("timeout error", API_KEY_TIMEOUT_MESSAGE, timedOut.error)
+            assertFalse("no credential before the late answer", f.credentials.hasCredential(PROVIDER_ID))
 
             requireNotNull(target.setApiKeyGate).complete(Unit)
             advanceUntilIdle()
 
-            assertEquals(PROVIDER_ID, target.setApiKeyProviderId)
-            assertTrue(f.credentials.hasCredential(PROVIDER_ID))
-            assertNull(f.viewModel.state.value.providerAuthDialog)
-            assertEquals(ProviderAuthNotice.CONNECTED, f.viewModel.state.value.providerAuthNotice)
+            assertEquals("runtime got the key", PROVIDER_ID, target.setApiKeyProviderId)
+            assertTrue("credential stored after the late answer", f.credentials.hasCredential(PROVIDER_ID))
+            assertNull("dialog closed", f.viewModel.state.value.providerAuthDialog)
+            assertEquals("connected notice", ProviderAuthNotice.CONNECTED, f.viewModel.state.value.providerAuthNotice)
         }
 
     @Test
