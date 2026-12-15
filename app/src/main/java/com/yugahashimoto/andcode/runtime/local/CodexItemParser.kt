@@ -326,13 +326,13 @@ class CodexItemParser(
     private fun asyncQuestions(item: JsonObject): List<QuestionPrompt> {
         if (item.string("delivery") != "async") return emptyList()
         val questions = item["questions"] as? JsonArray ?: return emptyList()
-        return questions.map { asyncPrompt(it as? JsonObject ?: return emptyList()) ?: return emptyList() }
+        return questions.map { asyncPrompt(it as? JsonObject) ?: return emptyList() }
     }
 
-    private fun asyncPrompt(question: JsonObject): QuestionPrompt? {
-        val title = (question["title"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+    private fun asyncPrompt(question: JsonObject?): QuestionPrompt? {
+        val title = (question?.get("title") as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
         val options =
-            when (val values = question["options"]) {
+            when (val values = question?.get("options")) {
                 null, kotlinx.serialization.json.JsonNull -> emptyList()
                 is JsonArray ->
                     values.map { value ->

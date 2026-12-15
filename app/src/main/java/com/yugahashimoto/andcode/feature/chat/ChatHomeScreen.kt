@@ -690,11 +690,10 @@ fun ChatHomeScreen(
                                 // for (see issue #269).
                                 val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
                                 items(timelineEntries, key = { it.id }) { entry ->
-                                    val sessionId = state.sessionId
-                                    if (entry is TimelineEntry.Body && entry.part.asyncQuestions.isNotEmpty() &&
-                                        sessionId != null && !state.isReadOnly && onSendAsyncReply != null
-                                    ) {
-                                        AsyncQuestionCard(sessionId, entry.part, state.isConnected) { reply ->
+                                    val sessionId = state.sessionId?.takeUnless { state.isReadOnly }
+                                    val body = (entry as? TimelineEntry.Body)?.part?.takeIf { it.asyncQuestions.isNotEmpty() }
+                                    if (body != null && sessionId != null && onSendAsyncReply != null) {
+                                        AsyncQuestionCard(sessionId, body, state.isConnected) { reply ->
                                             onSendAsyncReply(sessionId, reply)
                                         }
                                         return@items

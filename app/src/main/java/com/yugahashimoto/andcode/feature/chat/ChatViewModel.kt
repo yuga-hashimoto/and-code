@@ -2232,7 +2232,7 @@ class ChatViewModel(
         text: String,
     ): Boolean {
         val state = _uiState.value
-        if (state.sessionId != sessionId || state.isReadOnly || !state.isConnected || text.isBlank()) return false
+        if (state.sessionId != sessionId || state.isReadOnly || !state.isConnected) return false
         val target = backend as? RuntimeTarget ?: return false
         val bubble = optimisticBubble(text, emptyList(), emptyList())
         if (state.isRunning) {
