@@ -322,6 +322,28 @@ class CodexItemParser(
         return message
     }
 
+    // Only structured questions qualify. Keep the entire fallback text on malformed input.
+    private fun asyncQuestions(item: JsonObject): List<QuestionPrompt> {
+        if (item.string("delivery") != "async") return emptyList()
+        val questions = item["questions"] as? JsonArray ?: return emptyList()
+        return questions.map { asyncPrompt(it as? JsonObject) ?: return emptyList() }
+    }
+
+    private fun asyncPrompt(question: JsonObject?): QuestionPrompt? {
+        val title = (question?.get("title") as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() } ?: return null
+        val options =
+            when (val values = question?.get("options")) {
+                null, kotlinx.serialization.json.JsonNull -> emptyList()
+                is JsonArray ->
+                    values.map { value ->
+                        if (value !is JsonPrimitive || !value.isString || value.content.isBlank()) return null
+                        QuestionOption(value.content)
+                    }
+                else -> return null
+            }
+        return QuestionPrompt(question = title.content, options = options)
+    }
+
     /**
      * One [OpenCodePart] per item type this app already has a part shape for.
      *
@@ -345,6 +367,7 @@ class CodexItemParser(
                     messageId = messageId,
                     type = "text",
                     text = item.string("text").orEmpty(),
+                    asyncQuestions = asyncQuestions(item),
                 )
             "reasoning" ->
                 OpenCodePart(

@@ -82,7 +82,11 @@ data class TodoItem(
 sealed interface ChatPart {
     val id: String
 
-    data class Text(override val id: String, val text: String) : ChatPart
+    data class Text(
+        override val id: String,
+        val text: String,
+        val asyncQuestions: List<QuestionPrompt> = emptyList(),
+    ) : ChatPart
 
     data class Reasoning(override val id: String, val text: String) : ChatPart
 
@@ -393,6 +397,7 @@ private data class QueuedPrompt(
      * have no such list and keep their bubble, also after they move to this queue on reconnect.
      */
     val drawn: Boolean = true,
+    val preserveComposer: Boolean = false,
 ) {
     fun belongsTo(
         id: String?,
@@ -420,7 +425,7 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
     val partId = id ?: return null
     val stateMap = state.orEmpty()
     return when (type) {
-        "text" -> ChatPart.Text(partId, text.orEmpty())
+        "text" -> ChatPart.Text(partId, text.orEmpty(), asyncQuestions)
         "reasoning" -> ChatPart.Reasoning(partId, extractReasoningText(text, stateMap))
         "file", "image" -> {
             val partUrl = url.orEmpty()
@@ -2221,6 +2226,34 @@ class ChatViewModel(
         sendMessage(text, fromQueue = false)
     }
 
+    /** Send just the card answer. Never consume the composer or interrupt the current turn. */
+    fun sendAsyncReply(
+        sessionId: String,
+        text: String,
+    ): Boolean {
+        val state = _uiState.value
+        if (state.sessionId != sessionId || state.isReadOnly || !state.isConnected) return false
+        val target = backend as? RuntimeTarget ?: return false
+        val bubble = optimisticBubble(text, emptyList(), emptyList())
+        if (state.isRunning) {
+            if (!target.capabilities.supportsSteering) return false
+            submitSteer(target, PromptRequest(text = text), bubble, text, preserveComposer = true)
+        } else {
+            val prompt =
+                QueuedPrompt(
+                    text = text,
+                    attachments = emptyList(),
+                    imagePreviews = emptyList(),
+                    sessionId = sessionId,
+                    draftGeneration = state.chatGeneration,
+                    drawn = false,
+                    preserveComposer = true,
+                )
+            startPrompt(target, prompt, bubble, state.copy(attachments = emptyList(), imagePreviews = emptyList()))
+        }
+        return true
+    }
+
     fun sendWithBehavior(
         text: String,
         behavior: SendBehavior,
@@ -2335,17 +2368,22 @@ class ChatViewModel(
         request: PromptRequest,
         userMessage: ChatMessage,
         normalized: String,
+        preserveComposer: Boolean = false,
     ) {
         val state = _uiState.value
         val draft = userMessage.copy(parts = listOf(ChatPart.Text(id = userMessage.id, text = normalized)))
         _uiState.update {
-            it.copy(messages = it.messages + userMessage.copy(steered = true), attachments = emptyList(), imagePreviews = emptyList())
+            it.copy(
+                messages = it.messages + userMessage.copy(steered = true),
+                attachments = if (preserveComposer) it.attachments else emptyList(),
+                imagePreviews = if (preserveComposer) it.imagePreviews else emptyList(),
+            )
         }
         val pending = PendingSteer(state.sessionId, state.chatGeneration, target, request, draft)
         pendingSteers.add(pending)
         state.sessionId?.let { id ->
             trackUndelivered(id, userMessage.id)
-            clearDraft(id)
+            if (!preserveComposer) clearDraft(id)
             flushSteers(id)
         }
         if (pending in pendingSteers) {
@@ -2553,8 +2591,8 @@ class ChatViewModel(
         _uiState.update {
             it.copy(
                 messages = if (prompt.drawn) it.messages else it.messages + userMessage,
-                attachments = emptyList(),
-                imagePreviews = emptyList(),
+                attachments = if (prompt.preserveComposer) it.attachments else emptyList(),
+                imagePreviews = if (prompt.preserveComposer) it.imagePreviews else emptyList(),
                 isRunning = true,
                 isThinking = true,
                 retry = null,
@@ -2641,7 +2679,7 @@ class ChatViewModel(
                 )
                 flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
-                clearDraft(targetSessionId)
+                if (!prompt.preserveComposer) clearDraft(targetSessionId)
                 pollSentMessage(currentBackend, targetSessionId, messageIdsBeforeSend, pendingPreviewsByFilename)
             }.onFailure { error ->
                 onSendFailed(

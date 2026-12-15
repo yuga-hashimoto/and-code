@@ -4076,6 +4076,30 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `card replies start a turn then steer without sending or clearing composer attachments`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true, abortsBeforeInterrupt = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = "interrupt")
+            advanceUntilIdle()
+            vm.openSession("s1")
+            advanceUntilIdle()
+            val photo = PromptAttachment("draft.png", "image/png", "data:image/png;base64,YQ==")
+            vm.addAttachment(photo)
+            assertFalse(vm.sendAsyncReply("other", "stale"))
+            assertTrue(vm.sendAsyncReply("s1", "Table"))
+            runCurrent()
+            assertEquals(listOf(photo), vm.uiState.value.attachments)
+            assertTrue(vm.sendAsyncReply("s1", "List"))
+            runCurrent()
+            assertEquals(listOf("prompt:Table", "prompt:List"), backend.calls)
+            assertTrue(backend.sentPrompts.all { it.first == "s1" && it.second.attachments.isEmpty() })
+            assertEquals(listOf(photo), vm.uiState.value.attachments)
+            assertEquals(1, vm.uiState.value.messages.count { it.steered })
+            vm.abort()
+            runCurrent()
+        }
+
+    @Test
     fun `a slow send consumes only its own attachments`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))

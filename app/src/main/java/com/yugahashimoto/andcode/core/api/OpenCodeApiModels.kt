@@ -150,6 +150,8 @@ data class OpenCodePart(
     val tool: String? = null,
     val callID: String? = null,
     val state: Map<String, JsonElement>? = null,
+    // Live reply suggestions have no pending RPC. Never revive them from a disk cache.
+    @kotlinx.serialization.Transient val asyncQuestions: List<QuestionPrompt> = emptyList(),
 )
 
 @Serializable

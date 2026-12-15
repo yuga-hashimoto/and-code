@@ -130,7 +130,10 @@ private fun settleRunningTools(messages: List<OpenCodeMessage>): List<OpenCodeMe
             parts =
                 message.parts.map { part ->
                     val status = part.state?.get("status")?.jsonPrimitive?.contentOrNull
-                    if (part.type == "tool" && status in setOf("running", "pending")) {
+                    if (part.asyncQuestions.isNotEmpty()) {
+                        // History has no indication whether a non-blocking question was already answered.
+                        part.copy(asyncQuestions = emptyList())
+                    } else if (part.type == "tool" && status in setOf("running", "pending")) {
                         part.copy(state = part.state.orEmpty() + ("status" to JsonPrimitive("error")))
                     } else {
                         part
