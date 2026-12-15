@@ -44,7 +44,8 @@ class CodexAsyncQuestionTest {
             )
         for (extra in cases) {
             val body = """{"turnId":"t","item":{"id":"a","type":"agentMessage","text":"- Example",$extra}}"""
-            val part = CodexItemParser().handleNotification("s", "item/completed", json.parseToJsonElement(body).jsonObject).messages.single().parts.single()
+            val result = CodexItemParser().handleNotification("s", "item/completed", json.parseToJsonElement(body).jsonObject)
+            val part = result.messages.single().parts.single()
             assertTrue(part.asyncQuestions.isEmpty())
             assertEquals("- Example", part.text)
         }
