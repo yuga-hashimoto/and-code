@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.ui.runtimeAgentIcon
 import com.yugahashimoto.andcode.ui.runtimeTargetLabel
@@ -291,7 +292,10 @@ fun ModelAndRuntimePickerSheet(
                             .filter { it.status != "deprecated" }
                             .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
                             .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
-                            .sortedBy { it.name.lowercase() }
+                            // Keep the priority order supplied by Codex model/list.
+                            .let { entries ->
+                                if (selectedRuntimeId == LocalAgent.CODEX.targetId) entries else entries.sortedBy { it.name.lowercase() }
+                            }
                     if (models.isNotEmpty()) {
                         item {
                             Text(
