@@ -33,6 +33,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -148,6 +151,21 @@ class CodexTarget(
 
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> =
         withContext(Dispatchers.IO) { runtime.listMessages(sessionId) }
+
+    // Subscribe before the initial read so a write during a session switch cannot be missed.
+    internal fun observeUsage(sessionId: String): Flow<List<CodexTurnUsage>> =
+        runtime.usage.updates
+            .onSubscription { emit(sessionId) }
+            .filter { it == sessionId }
+            .map {
+                try {
+                    recordedUsage(sessionId)
+                } catch (error: java.io.IOException) {
+                    emptyList()
+                } catch (error: IllegalArgumentException) {
+                    emptyList()
+                }
+            }
 
     internal suspend fun recordedUsage(sessionId: String): List<CodexTurnUsage> =
         withContext(Dispatchers.IO) { runtime.usage.read(sessionId) }

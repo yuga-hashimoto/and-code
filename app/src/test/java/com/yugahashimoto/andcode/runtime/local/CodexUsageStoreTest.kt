@@ -7,7 +7,11 @@ import com.yugahashimoto.andcode.feature.usage.UsageRange
 import com.yugahashimoto.andcode.feature.usage.UsageReport
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -41,6 +45,26 @@ class CodexUsageStoreTest {
             """{"total":{"totalTokens":$total},"last":{"inputTokens":1000,"cachedInputTokens":600,
             "outputTokens":200,"reasoningOutputTokens":50,"totalTokens":1200}}""",
         ).jsonObject
+
+    @Test
+    fun `the session observer reads existing counts and follows only that session`() =
+        runBlocking {
+            val runtime = CodexRuntime(folder.root, { error("Unexpected runtime access") })
+            val store = runtime.usage
+            store.started("s", "a")
+            store.record("s", "a", sample(1200))
+            val observed =
+                withTimeout(5000) {
+                    CodexTarget(runtime).observeUsage("s")
+                        .onEach {
+                            store.started("other", "a")
+                            store.record("other", "a", sample(1200))
+                            store.record("s", "a", sample(2400))
+                        }.take(2)
+                        .toList()
+                }
+            assertEquals(listOf(400L, 800L), observed.map { it.single().tokens.input })
+        }
 
     @Test
     fun `live usage survives reopening without importing earlier costs or fetching history`() =
