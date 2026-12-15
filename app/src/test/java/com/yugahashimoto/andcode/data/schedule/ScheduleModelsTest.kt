@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -82,6 +83,40 @@ class ScheduleModelsTest {
         val cron = CronExpression.parse("0 7,9 1-2 * *")!!
         val from = at("2026-08-01T00:00:00")
         assertNextAt(at("2026-08-01T07:00:00"), cron.nextAfter(from))
+    }
+
+    @Test
+    fun `nextAfter in the DST fall-back overlap is never in the past`() {
+        val zone = ZoneId.of("America/New_York")
+        val cron = CronExpression.parse("30 1 * * *")!!
+        // DST ends Sun 2026-11-01: the 01:00-02:00 hour happens twice (EDT, then EST).
+        // Before the overlap the first pass at 01:30 EDT is the next run.
+        assertEquals(
+            Instant.parse("2026-11-01T05:30:00Z").toEpochMilli(),
+            cron.nextAfter(Instant.parse("2026-11-01T05:15:00Z").toEpochMilli(), zone),
+        )
+        // Already in the second pass (01:15 EST): 01:30 must resolve to its EST pass,
+        // not the EDT pass at 05:30Z that atZone picks and that is already in the past.
+        assertEquals(
+            Instant.parse("2026-11-01T06:30:00Z").toEpochMilli(),
+            cron.nextAfter(Instant.parse("2026-11-01T06:15:00Z").toEpochMilli(), zone),
+        )
+        // Past both passes of 01:30, the next run is the following day.
+        assertEquals(
+            Instant.parse("2026-11-02T06:30:00Z").toEpochMilli(),
+            cron.nextAfter(Instant.parse("2026-11-01T06:45:00Z").toEpochMilli(), zone),
+        )
+    }
+
+    @Test
+    fun `nextAfter in the DST spring-forward gap keeps the shifted time`() {
+        val zone = ZoneId.of("America/New_York")
+        val cron = CronExpression.parse("30 2 * * *")!!
+        // 02:30 does not exist on Sun 2026-03-08; atZone shifts it to 03:30 EDT (07:30Z).
+        assertEquals(
+            Instant.parse("2026-03-08T07:30:00Z").toEpochMilli(),
+            cron.nextAfter(Instant.parse("2026-03-08T06:15:00Z").toEpochMilli(), zone),
+        )
     }
 
     @Test
