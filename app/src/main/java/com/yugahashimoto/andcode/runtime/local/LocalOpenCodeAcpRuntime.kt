@@ -1855,27 +1855,27 @@ class LocalOpenCodeAcpRuntime(
             local: List<OpenCodeMessage>,
             localMessageId: String,
         ): Int? {
-            remote.indexOfFirst { it.info.id == localMessageId }.takeIf { it >= 0 }?.let { return it }
+            val direct = remote.indexOfFirst { it.info.id == localMessageId }
             val targetIndex = local.indexOfFirst { it.info.id == localMessageId }
-            if (targetIndex < 0) return null
+            if (direct >= 0 || targetIndex < 0) return direct.takeIf { it >= 0 }
 
             val remoteUsers = remote.indices.filter { remote[it].info.role == ROLE_USER }
             val localUsers = local.indices.filter { local[it].info.role == ROLE_USER }
             val turn = localUsers.count { it <= targetIndex } - 1
-
-            val anchor: Int =
+            // The remote index of the target's user turn: -1 before the first turn, null when OpenCode
+            // has no such turn. Same text wins, nearest by turn number; otherwise the same turn number.
+            val anchor =
                 if (turn < 0) {
                     -1
                 } else {
                     val text = messageText(local[localUsers[turn]])
-                    val byText =
-                        remoteUsers
-                            .withIndex()
-                            .filter { (_, idx) -> text.isNotEmpty() && messageText(remote[idx]) == text }
-                            .minByOrNull { (ordinal, _) -> abs(ordinal - turn) }
-                            ?.value
-                    byText ?: remoteUsers.getOrNull(turn) ?: return remote.size
-                }
+                    remoteUsers
+                        .withIndex()
+                        .filter { (_, idx) -> text.isNotEmpty() && messageText(remote[idx]) == text }
+                        .minByOrNull { (ordinal, _) -> abs(ordinal - turn) }
+                        ?.value
+                        ?: remoteUsers.getOrNull(turn)
+                } ?: return remote.size
             if (local[targetIndex].info.role == ROLE_USER) return anchor
 
             val turnEnd = remoteUsers.firstOrNull { it > anchor } ?: remote.size
