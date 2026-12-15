@@ -216,7 +216,7 @@ fun inspectRun(messages: List<OpenCodeMessage>): RunSignals {
     if (failure?.isAbort == true) return RunSignals(turnCompleted = true)
     val runningTool =
         last.parts
-            .lastOrNull { part -> part.type == "tool" && part.state?.status() in IN_FLIGHT_TOOL_STATUSES }
+            .lastOrNull { part -> part.type in TOOL_PART_TYPES && part.state?.status() in IN_FLIGHT_TOOL_STATUSES }
             ?.let { part -> part.state?.get("title")?.stringOrNull()?.takeIf(String::isNotBlank) ?: part.tool }
     return RunSignals(
         providerFailed = failure != null,
@@ -227,6 +227,7 @@ fun inspectRun(messages: List<OpenCodeMessage>): RunSignals {
     )
 }
 
+private val TOOL_PART_TYPES = setOf("tool", "tool-invocation")
 private val IN_FLIGHT_TOOL_STATUSES = setOf("running", "pending")
 
 private fun Map<String, JsonElement>.status(): String? = get("status")?.stringOrNull()
