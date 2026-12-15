@@ -966,6 +966,12 @@ class ChatViewModel(
     private val messageRoles = mutableMapOf<String, String>()
 
     /**
+     * Maps subagent session IDs to their parent session ID so progress emitted by a child run
+     * keeps the open parent chat's stall clock fresh while it waits on the subagent.
+     */
+    private val sessionParents = mutableMapOf<String, String>()
+
+    /**
      * Questions the user hid with [dismissQuestion]. A recovery fetch must not resurrect them:
      * they are still open server-side, so without this every refetch would put the card back.
      */
@@ -3658,15 +3664,41 @@ class ChatViewModel(
             is OpenCodeEvent.SessionIdle -> handleIdleEvent(event)
             is OpenCodeEvent.SessionError -> handleSessionError(event)
             is OpenCodeEvent.SessionUpdated -> handleSessionUpdated(event)
-            is OpenCodeEvent.SessionCreated, is OpenCodeEvent.Unknown -> Unit
+            is OpenCodeEvent.SessionCreated -> rememberSessionParent(event.session.id, event.session.parentId)
+            is OpenCodeEvent.Unknown -> Unit
         }
     }
 
     private fun recordEventProgress(event: OpenCodeEvent) {
-        val activeSession = _uiState.value.sessionId
-        if (activeSession != null && event.sessionIdOrNull() == activeSession && event.provesRunProgress()) {
+        val activeSession = _uiState.value.sessionId ?: return
+        if (!event.provesRunProgress()) return
+        val eventSessionId = event.sessionIdOrNull() ?: return
+        if (eventSessionId == activeSession || isDescendantOf(eventSessionId, activeSession)) {
             recordProgress()
         }
+    }
+
+    private fun rememberSessionParent(
+        childId: String,
+        parentId: String?,
+    ) {
+        val child = childId.trim()
+        val parent = parentId?.trim().orEmpty()
+        if (child.isEmpty() || parent.isEmpty() || child == parent) return
+        sessionParents[child] = parent
+    }
+
+    private fun isDescendantOf(
+        sessionId: String,
+        ancestorId: String,
+    ): Boolean {
+        val visited = mutableSetOf<String>()
+        var current = sessionParents[sessionId]
+        while (current != null && visited.add(current)) {
+            if (current == ancestorId) return true
+            current = sessionParents[current]
+        }
+        return false
     }
 
     private fun handleServerConnected() {
@@ -3765,6 +3797,7 @@ class ChatViewModel(
     }
 
     private fun handleSessionUpdated(event: OpenCodeEvent.SessionUpdated) {
+        rememberSessionParent(event.session.id, event.session.parentId)
         if (event.session.id == _uiState.value.sessionId &&
             event.session.title.isNotBlank() &&
             event.session.title != _uiState.value.sessionTitle
@@ -3784,6 +3817,11 @@ class ChatViewModel(
         if (messageRoles[messageId] == "user") return
         val partId = part.id ?: messageId
         val chatPart = part.toChatPart(messageId) ?: return
+        if (activeSession != null) {
+            (chatPart as? ChatPart.Tool)?.subagent?.targetThreadId?.let { childId ->
+                rememberSessionParent(childId, activeSession)
+            }
+        }
         val activeInlineCallId = inlineSubagentCallId
         when {
             activeInlineCallId != null -> if (partId == activeInlineCallId) updateInlineRun(chatPart)

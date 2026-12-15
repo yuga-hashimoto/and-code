@@ -252,6 +252,38 @@ class SessionStallDiagnosisTest {
         assertEquals("ApiError", signals.providerError)
     }
 
+    @Test
+    fun `inspectRun recognizes in-flight tool-invocation parts as running tools`() {
+        val message =
+            OpenCodeMessage(
+                info =
+                    OpenCodeMessageInfo(
+                        id = "m1",
+                        sessionId = "s1",
+                        role = "assistant",
+                        time = OpenCodeTime(created = 1L, completed = 2L),
+                    ),
+                parts =
+                    listOf(
+                        OpenCodePart(
+                            id = "p1",
+                            type = "tool-invocation",
+                            tool = "bash",
+                            state =
+                                mapOf(
+                                    "status" to JsonPrimitive("running"),
+                                    "title" to JsonPrimitive("Run integration suite"),
+                                ),
+                        ),
+                    ),
+            )
+
+        val signals = inspectRun(listOf(message))
+
+        assertEquals("Run integration suite", signals.runningTool)
+        assertFalse(signals.turnCompleted)
+    }
+
     private fun assistantMessage(
         completed: Long? = null,
         tool: Pair<String, String>? = null,

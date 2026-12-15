@@ -220,6 +220,92 @@ class ChatViewModelStallTest {
         }
 
     @Test
+    fun `subagent progress resets the parent stall clock and clears an active warning`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+
+            viewModel.sendMessage("Hello")
+            backend.events.emit(
+                OpenCodeEvent.SessionCreated(
+                    OpenCodeSession(id = "sub-1", title = "Explore", parentId = "s1"),
+                ),
+            )
+            advanceUntilIdle()
+            runSilentlyPastThePoll()
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+
+            backend.events.emit(
+                OpenCodeEvent.MessagePartDelta(
+                    sessionId = "sub-1",
+                    messageId = "m-sub-1",
+                    partId = "p-sub-1",
+                    field = "text",
+                    delta = "inspecting files",
+                ),
+            )
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.stall)
+
+            // Advancing less than the threshold after child progress must not re-trigger the warning.
+            advanceTimeBy(STALL_THRESHOLD_MS - 1_000L)
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.stall)
+        }
+
+    @Test
+    fun `nested grandchild subagent progress keeps the parent alive while unrelated sessions do not`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+
+            viewModel.sendMessage("Hello")
+            backend.events.emit(
+                OpenCodeEvent.SessionCreated(
+                    OpenCodeSession(id = "sub-1", title = "Task", parentId = "s1"),
+                ),
+            )
+            backend.events.emit(
+                OpenCodeEvent.SessionUpdated(
+                    OpenCodeSession(id = "sub-2", title = "Nested task", parentId = "sub-1"),
+                ),
+            )
+            advanceUntilIdle()
+
+            runSilentlyPastThePoll()
+            // An unrelated session emitting progress must not reset the open parent's stall clock.
+            backend.events.emit(
+                OpenCodeEvent.MessagePartDelta(
+                    sessionId = "other-session",
+                    messageId = "m-other",
+                    partId = "p-other",
+                    field = "text",
+                    delta = "unrelated",
+                ),
+            )
+            advanceUntilIdle()
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+
+            // Progress on the grandchild subagent clears the warning and resets the parent's clock.
+            backend.events.emit(
+                OpenCodeEvent.MessagePartDelta(
+                    sessionId = "sub-2",
+                    messageId = "m-sub-2",
+                    partId = "p-sub-2",
+                    field = "text",
+                    delta = "still working",
+                ),
+            )
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.stall)
+        }
+
+    @Test
     fun `a provider retry is kept so the chat can say why nothing is coming`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
