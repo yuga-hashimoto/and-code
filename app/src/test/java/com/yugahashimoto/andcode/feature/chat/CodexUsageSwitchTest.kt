@@ -7,8 +7,9 @@ import com.yugahashimoto.andcode.runtime.local.defaultCodexJson
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -57,7 +58,7 @@ class CodexUsageSwitchTest {
                 record(53600)
                 expect(3600)
             } finally {
-                vm.viewModelScope.cancel()
+                vm.viewModelScope.coroutineContext.job.cancelAndJoin()
                 Dispatchers.resetMain()
             }
         }
