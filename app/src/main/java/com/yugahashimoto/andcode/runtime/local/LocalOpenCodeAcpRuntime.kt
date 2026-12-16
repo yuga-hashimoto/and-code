@@ -1850,12 +1850,12 @@ class LocalOpenCodeAcpRuntime(
                                 text = part.builder.toString(),
                             )
                         is MutablePart.Tool -> {
+                            // Replay builds completed messages only. A tool left pending by a dead
+                            // process cannot resume here. Active turns use messagesWithLiveAssistant.
                             val normalizedStatus =
                                 when (part.status.lowercase()) {
-                                    "in_progress", "running" -> "running"
                                     STATUS_COMPLETED, "done" -> STATUS_COMPLETED
-                                    "failed", "error", STOP_REASON_CANCELLED -> "error"
-                                    else -> "pending"
+                                    else -> "error"
                                 }
                             val state =
                                 buildMap<String, JsonElement> {

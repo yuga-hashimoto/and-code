@@ -479,6 +479,46 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `reopening history does not revive interrupted tools or change completed ones`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+                        "session/load" -> {
+                            for (status in listOf("completed", "in_progress", "pending")) {
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        put("method", "session/update")
+                                        putJsonObject("params") {
+                                            put("sessionId", "ses_hist")
+                                            putJsonObject("update") {
+                                                put("sessionUpdate", "tool_call")
+                                                put("toolCallId", status)
+                                                put("title", "Check")
+                                                put("status", status)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History", directory = "/workspace/app")
+            val messages = backend.listMessages("ses_hist")
+            assertEquals(
+                listOf("completed", "error", "error"),
+                messages.single().parts.map { it.state?.get("status")?.jsonPrimitive?.content },
+            )
+            assertNull(inspectRun(messages).runningTool)
+            assertEquals(messages, backend.storedMessages("ses_hist"))
+        }
+
+    @Test
     fun `concurrent history loads for one session replay once and share the transcript`() =
         runBlocking {
             val loadCount = AtomicInteger(0)
