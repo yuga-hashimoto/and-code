@@ -1519,8 +1519,8 @@ class ChatViewModel(
     // The transcript knows neither when the local queue dispatched a prompt nor which user
     // bubbles steered it. Keep these display hints across navigation while the turn is active.
     private fun rememberRunningChat() {
-        runningChats.keys.removeAll { !isSessionRunning(it) }
         val state = _uiState.value
+        runningChats.keys.removeAll { it != state.sessionId && !isSessionRunning(it) }
         val sessionId = state.sessionId ?: return
         if (!state.isRunning || state.isReadOnly || state.isLoadingHistory) return
         val ids = state.messages.filter { it.steered }.mapTo(mutableSetOf()) { it.id }
@@ -1856,7 +1856,13 @@ class ChatViewModel(
             handleSessionIdle(parent.id)
         } else if (savedRunState != null) {
             // Reopening the same session keeps the subagent view's run state; put the parent's back.
-            _uiState.update { it.copy(isRunning = savedRunState.first, isThinking = savedRunState.second) }
+            _uiState.update {
+                it.copy(
+                    isRunning = savedRunState.first,
+                    isThinking = savedRunState.second,
+                    processingStartedAt = runningChats[parent.id]?.startedAt,
+                )
+            }
         }
     }
 
@@ -2534,7 +2540,10 @@ class ChatViewModel(
     private fun handleSessionStatus(event: OpenCodeEvent.SessionStatusChanged) {
         val activeSession = _uiState.value.sessionId
         if (event.status == "busy") flushSteers(event.sessionId)
-        if (event.status == "idle" && event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        if (event.status == "idle" && event.sessionId !in pendingInterrupts) {
+            runningChats.remove(event.sessionId)
+            expireWaitingSteers(event.sessionId)
+        }
         // session.idle is deprecated in favour of session.status; treat idle the same way,
         // and let a busy status pick up a run that was started from another client.
         if (event.sessionId != activeSession) return
@@ -4230,7 +4239,10 @@ class ChatViewModel(
     }
 
     private fun handleIdleEvent(event: OpenCodeEvent.SessionIdle) {
-        if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        if (event.sessionId !in pendingInterrupts) {
+            runningChats.remove(event.sessionId)
+            expireWaitingSteers(event.sessionId)
+        }
         if (event.sessionId != _uiState.value.sessionId) return
         val activeInlineCallId = inlineSubagentCallId
         if (activeInlineCallId != null) {
@@ -4352,6 +4364,7 @@ class ChatViewModel(
     }
 
     private fun handleSessionError(event: OpenCodeEvent.SessionError) {
+        if (!event.isAbort) event.sessionId?.let(runningChats::remove)
         val activeSession = _uiState.value.sessionId
         if (event.sessionId != null && event.sessionId != activeSession) return
         // Stopping a run on purpose - the stop button, or a replacement prompt sent

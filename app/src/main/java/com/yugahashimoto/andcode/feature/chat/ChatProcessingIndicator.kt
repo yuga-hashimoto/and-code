@@ -34,6 +34,8 @@ private const val DOTS = "..."
 // Inline children share the parent's progress clock and rebuild their synthetic prompt on each update.
 internal fun ChatUiState.hasIndependentRunClock(): Boolean = !isReadOnly || sessionId != parentSession?.id
 
+internal fun ChatUiState.processingStartTime(): Long? = processingStartedAt ?: processingStartTime(messages)
+
 internal fun processingStartTime(messages: List<ChatMessage>): Long? =
     messages
         .lastOrNull { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }

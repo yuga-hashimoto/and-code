@@ -766,7 +766,7 @@ fun ChatHomeScreen(
                                         val timedRun = state.takeIf { it.hasIndependentRunClock() }
                                         ChatProcessingIndicator(
                                             sessionId = timedRun?.sessionId,
-                                            start = timedRun?.let { it.processingStartedAt ?: processingStartTime(it.messages) },
+                                            start = timedRun?.processingStartTime(),
                                             quietDurationMs = quietDurationMs,
                                         )
                                     }
