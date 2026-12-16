@@ -282,14 +282,15 @@ class ChatSessionSwitchTest {
 
             viewModel.continueFrom(
                 ChatContinuation(
-                    messages = listOf(
-                        ChatMessage(
-                            id = "u2",
-                            isUser = true,
-                            parts = listOf(ChatPart.Text("p3", "Next topic")),
-                            timestamp = 1,
+                    messages =
+                        listOf(
+                            ChatMessage(
+                                id = "u2",
+                                isUser = true,
+                                parts = listOf(ChatPart.Text("p3", "Next topic")),
+                                timestamp = 1,
+                            ),
                         ),
-                    ),
                     sourceLabel = "Codex",
                     title = "Second plan",
                     directory = "/other",

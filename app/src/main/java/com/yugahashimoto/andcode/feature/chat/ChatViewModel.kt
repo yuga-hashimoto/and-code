@@ -997,6 +997,13 @@ class ChatViewModel(
     /** Prompt/command jobs launched for the current chat, cancelled when [continueFrom] replaces it. */
     private val activeTurnJobs = mutableSetOf<Job>()
 
+    /**
+     * Incremented only when [continueFrom] reassigns this view model to a different carried
+     * conversation. Ordinary chat switches keep pre-existing behavior for sends that were already
+     * creating their own session.
+     */
+    private var continuationEpoch: Long = 0L
+
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
     private var contextLimit: Long = 0L
@@ -1954,6 +1961,7 @@ class ChatViewModel(
     fun continueFrom(continuation: ChatContinuation) {
         // This view model is being reassigned to a different conversation. Work started for the
         // previous one must not resume later and consume this one's pending context or state.
+        continuationEpoch++
         cancelActiveTurns()
         steering.values.forEach { session -> session.jobs.toList().forEach { it.cancel() } }
         steering.clear()
@@ -2702,6 +2710,7 @@ class ChatViewModel(
         deliver: suspend () -> Unit,
     ) {
         val session = steering.getOrPut(sessionId) { SteeringSession() }
+        val epochSnapshot = continuationEpoch
         val job =
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 runCatching {
@@ -2709,10 +2718,10 @@ class ChatViewModel(
                         checkNotNull(withTimeoutOrNull(STEER_TIMEOUT_MS) { deliver() })
                     }
                 }.onFailure { error ->
-                    // A failed write could already have reached the server. Cancellation comes
-                    // from replacing this chat, so its draft no longer belongs on screen.
+                    // A failed or cancelled write could already have reached the server, except
+                    // when continueFrom replaced this chat; then its draft belongs to no screen.
+                    if (continuationEpoch == epochSnapshot) keepUnconfirmed(sessionId, draft)
                     if (error is CancellationException) throw error
-                    keepUnconfirmed(sessionId, draft)
                 }
             }
         session.jobs.add(job)
@@ -2945,8 +2954,9 @@ class ChatViewModel(
         prefixSnapshot: List<ChatMessage>,
         sourceLabelSnapshot: String,
         draftGeneration: Long,
+        expectedContinuationEpoch: Long,
     ): PreparedTurnSession? {
-        if (_uiState.value.chatGeneration != draftGeneration) return null
+        if (continuationEpoch != expectedContinuationEpoch) return null
         val session =
             if (existingSessionId == null) {
                 currentBackend.createSession(
@@ -2957,7 +2967,7 @@ class ChatViewModel(
             } else {
                 null
             }
-        if (session != null && _uiState.value.chatGeneration != draftGeneration) {
+        if (session != null && continuationEpoch != expectedContinuationEpoch) {
             runCatching { currentBackend.deleteSession(session.id) }
             return null
         }
@@ -2965,7 +2975,7 @@ class ChatViewModel(
         if (session != null) {
             attachCreatedSession(session, draftGeneration)
             saveContinuationPrefix(session.id, prefixSnapshot, sourceLabelSnapshot)
-            continuationTitle = null
+            if (_uiState.value.chatGeneration == draftGeneration) continuationTitle = null
             bindSteers(session.id, draftGeneration)
             onSessionCreated()
         }
@@ -2989,6 +2999,7 @@ class ChatViewModel(
         val prefixSnapshot = transcriptPrefix
         val titleSnapshot = continuationTitle
         val sourceLabelSnapshot = continuationSourceLabel
+        val continuationEpochSnapshot = continuationEpoch
         val handoffContextSnapshot = takePendingHandoffContext()
         launchTurn {
             // Captured once the target session is known so onFailure below can tell whether the
@@ -3006,6 +3017,7 @@ class ChatViewModel(
                         prefixSnapshot = prefixSnapshot,
                         sourceLabelSnapshot = sourceLabelSnapshot,
                         draftGeneration = draftGeneration,
+                        expectedContinuationEpoch = continuationEpochSnapshot,
                     ) ?: return@runCatching
                 val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
@@ -3020,15 +3032,15 @@ class ChatViewModel(
                             modelId = requireNotNull(_uiState.value.selectedModelId),
                         )
                     }
-                    if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                    if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                     refreshContextUsage(targetSessionId)
                 }
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
-                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                 sendPromptRequest(currentBackend, targetSessionId, prompt, handoffContextSnapshot)
                 handoffContextSent = true
                 if (handoffContextSnapshot != null) markContinuationDelivered(targetSessionId)
-                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                 flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
                 if (!prompt.preserveComposer) clearDraft(targetSessionId)
@@ -3284,6 +3296,7 @@ class ChatViewModel(
         val prefixSnapshot = transcriptPrefix
         val titleSnapshot = continuationTitle
         val sourceLabelSnapshot = continuationSourceLabel
+        val continuationEpochSnapshot = continuationEpoch
         launchTurn {
             var capturedSessionId: String? = null
             runCatching {
@@ -3296,12 +3309,13 @@ class ChatViewModel(
                         prefixSnapshot = prefixSnapshot,
                         sourceLabelSnapshot = sourceLabelSnapshot,
                         draftGeneration = draftGeneration,
+                        expectedContinuationEpoch = continuationEpochSnapshot,
                     ) ?: return@runCatching
                 val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
 
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
-                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
 
                 // Commands run through the runtime's command endpoint without a handoff prefix;
                 // any pending context stays queued for the next plain prompt (the continuity record
@@ -3322,7 +3336,7 @@ class ChatViewModel(
                     }
                 }
 
-                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                 refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)

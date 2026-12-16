@@ -156,10 +156,11 @@ class SessionHandoffTest {
                 userMessage("We discussed $marker inside the transcript"),
                 assistantMessage("Noted"),
             )
-        val prompt = appendHandoffContext(
-            buildHandoffContext(messages, sourceLabel = "Codex"),
-            "Also keep $marker in my prompt",
-        )
+        val prompt =
+            appendHandoffContext(
+                buildHandoffContext(messages, sourceLabel = "Codex"),
+                "Also keep $marker in my prompt",
+            )
 
         assertEquals("Also keep $marker in my prompt", stripHandoffContext(prompt))
     }

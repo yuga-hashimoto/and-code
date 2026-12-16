@@ -9,8 +9,7 @@ private const val HANDOFF_CONTEXT_CLOSE = "[/AndCode handoff context]"
 /** Prefix on local-only messages carried from before an agent switch. */
 internal const val CARRIED_MESSAGE_ID_PREFIX = "handoff:"
 
-internal fun carriedMessageId(id: String): String =
-    if (id.startsWith(CARRIED_MESSAGE_ID_PREFIX)) id else "$CARRIED_MESSAGE_ID_PREFIX$id"
+internal fun carriedMessageId(id: String): String = if (id.startsWith(CARRIED_MESSAGE_ID_PREFIX)) id else "$CARRIED_MESSAGE_ID_PREFIX$id"
 
 internal fun isCarriedMessageId(id: String): Boolean = id.startsWith(CARRIED_MESSAGE_ID_PREFIX)
 
