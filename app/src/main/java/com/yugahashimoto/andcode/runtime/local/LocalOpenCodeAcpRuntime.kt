@@ -139,6 +139,7 @@ class LocalOpenCodeAcpRuntime(
 
     private val sessionDirectories = ConcurrentHashMap<String, String>()
     private val sessionTitles = ConcurrentHashMap<String, String>()
+    private val sessionModels = ConcurrentHashMap<String, OpenCodeModelReference>()
     private val attachedSessions = ConcurrentHashMap.newKeySet<String>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
@@ -467,6 +468,7 @@ class LocalOpenCodeAcpRuntime(
             val result = client.newSession(cwd = cwd, mcpServers = emptyList())
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
+                rememberSessionModel(result.sessionId, result.configOptions)
             }
             sessionDirectories[result.sessionId] = cwd
             val resolvedTitle = title?.takeIf(String::isNotBlank).orEmpty()
@@ -521,6 +523,7 @@ class LocalOpenCodeAcpRuntime(
                 }
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
+                rememberSessionModel(result.sessionId, result.configOptions)
             }
             sessionDirectories[result.sessionId] = resolvedCwd
             attachedSessions.add(result.sessionId)
@@ -620,7 +623,7 @@ class LocalOpenCodeAcpRuntime(
             }
             val existing = messageStore.list(sessionId)
             if (existing.isNotEmpty() && sessionId in attachedSessions) {
-                return@withContext existing
+                return@withContext withSessionModel(sessionId, existing)
             }
             // Serialize replay per session: two overlapping `session/load` calls would overwrite
             // replayCollectors[sessionId] and split the streamed chunks between the two callers.
@@ -630,13 +633,18 @@ class LocalOpenCodeAcpRuntime(
                 }
                 val cached = messageStore.list(sessionId)
                 if (cached.isNotEmpty() && sessionId in attachedSessions) {
-                    return@withContext cached
+                    return@withContext withSessionModel(sessionId, cached)
                 }
                 // Replay persisted history from OpenCode via ACP `session/load`. This works for both
                 // sessions created by ACP and pre-existing sessions created by `opencode serve`.
                 val replayed = loadSessionHistory(sessionId)
-                if (replayed.isEmpty()) return@withContext cached
-                val merged = mergePreservedAttachments(replayed, cached)
+                if (replayed.isEmpty()) return@withContext withSessionModel(sessionId, cached)
+                val merged =
+                    mergePreservedModels(
+                        replayed = mergePreservedAttachments(replayed, cached),
+                        existing = cached,
+                        fallbackModel = sessionModels[sessionId],
+                    )
                 messageStore.remove(sessionId)
                 merged.forEach { messageStore.upsert(sessionId, it) }
                 messageStore.flush()
@@ -654,12 +662,50 @@ class LocalOpenCodeAcpRuntime(
             liveAssistantMessages[sessionId]
                 ?.toOpenCodeMessage(completedAt = null)
                 ?.takeIf { it.parts.isNotEmpty() }
-        val stored = messageStore.list(sessionId)
+        val stored = withSessionModel(sessionId, messageStore.list(sessionId))
         if (live == null || stored.any { it.info.id == live.info.id }) return stored
         return stored + live
     }
 
-    fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
+    /**
+     * Usage scans read this without attaching sessions. Chats from before models were recorded get
+     * the session's model once they are attached or opened; a model learned at that point is also
+     * written back to the store.
+     */
+    fun storedMessages(sessionId: String): List<OpenCodeMessage> = withSessionModel(sessionId, messageStore.list(sessionId))
+
+    private fun rememberSessionModel(
+        sessionId: String,
+        options: List<AcpConfigOption>,
+    ) {
+        modelReferenceFrom(options)?.let { rememberSessionModel(sessionId, it) }
+    }
+
+    private fun rememberSessionModel(
+        sessionId: String,
+        model: OpenCodeModelReference,
+    ) {
+        if (model.providerId.isBlank() || model.modelId.isBlank()) return
+        sessionModels[sessionId] = model
+        messageStore.backfillAssistantModel(sessionId, model)
+    }
+
+    /** Names assistant messages that carry no model with the session's remembered model. */
+    private fun withSessionModel(
+        sessionId: String,
+        messages: List<OpenCodeMessage>,
+    ): List<OpenCodeMessage> {
+        val model = sessionModels[sessionId] ?: return messages
+        return messages.map { message ->
+            val hasModel =
+                message.info.effectiveModel?.let { it.providerId.isNotBlank() && it.modelId.isNotBlank() } == true
+            if (message.info.role == ROLE_ASSISTANT && !hasModel) {
+                message.copy(info = message.info.copy(model = model))
+            } else {
+                message
+            }
+        }
+    }
 
     private suspend fun loadSessionHistory(sessionId: String): List<OpenCodeMessage> {
         val client = ensureClient()
@@ -682,6 +728,7 @@ class LocalOpenCodeAcpRuntime(
                 }
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
+                rememberSessionModel(sessionId, result.configOptions)
             }
             attachedSessions.add(sessionId)
             collector.buildMessages()
@@ -708,6 +755,7 @@ class LocalOpenCodeAcpRuntime(
             }
         if (result.configOptions.isNotEmpty()) {
             latestConfigOptions = result.configOptions
+            rememberSessionModel(sessionId, result.configOptions)
         }
         attachedSessions.add(sessionId)
     }
@@ -735,7 +783,7 @@ class LocalOpenCodeAcpRuntime(
                 settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
             }
 
-            applySessionConfigForPrompt(client, sessionId, request)
+            val model = applySessionConfigForPrompt(client, sessionId, request)
             recordUserPromptMessage(sessionId, request)
 
             val blocks = buildPromptBlocks(request)
@@ -743,22 +791,13 @@ class LocalOpenCodeAcpRuntime(
             val beginEvents = translator.beginTurn(sessionId)
             val assistantMsgId =
                 beginEvents.filterIsInstance<OpenCodeEvent.MessageUpdated>().firstOrNull()?.info?.id ?: idGenerator()
-            val modelRef =
-                request.modelId
-                    ?.takeIf(String::isNotBlank)
-                    ?.let { modelId ->
-                        OpenCodeModelReference(
-                            providerId = request.providerId?.takeIf(String::isNotBlank).orEmpty(),
-                            modelId = modelId,
-                        )
-                    }
             val liveMessage =
                 LiveAssistantMessage(
                     messageId = assistantMsgId,
                     sessionId = sessionId,
                     createdAt = nowMillis(),
                     agent = request.agent?.takeIf(String::isNotBlank),
-                    model = modelRef,
+                    initialModel = model,
                 )
             liveAssistantMessages[sessionId] = liveMessage
             beginEvents.forEach { events.tryEmit(it) }
@@ -910,15 +949,22 @@ class LocalOpenCodeAcpRuntime(
         client: AcpStdioClient,
         sessionId: String,
         request: PromptRequest,
-    ) {
-        if (!request.providerId.isNullOrBlank() && !request.modelId.isNullOrBlank()) {
-            val baseModel = "${request.providerId}/${request.modelId}"
+    ): OpenCodeModelReference? {
+        var selected = sessionModels[sessionId]
+        val providerId = request.providerId?.takeIf(String::isNotBlank)
+        val modelId = request.modelId?.takeIf(String::isNotBlank)
+        if (providerId != null && modelId != null) {
+            val baseModel = "$providerId/$modelId"
             // A missing/renamed model must fail the turn instead of silently prompting with the
             // session's previous model while the picker keeps showing the requested one.
             val result = client.setConfigOption(sessionId, KEY_MODEL, baseModel)
             if (result.configOptions.isNotEmpty()) {
                 latestConfigOptions = result.configOptions
             }
+            selected =
+                modelReferenceFrom(result.configOptions)
+                    ?: OpenCodeModelReference(providerId = providerId, modelId = modelId)
+            rememberSessionModel(sessionId, selected)
         }
         val variant = request.variant?.takeIf(String::isNotBlank)
         if (variant != null) {
@@ -928,6 +974,7 @@ class LocalOpenCodeAcpRuntime(
         if (agent != null) {
             runCatching { client.setMode(sessionId, agent) }
         }
+        return selected
     }
 
     suspend fun abortSession(sessionId: String): Boolean =
@@ -965,6 +1012,7 @@ class LocalOpenCodeAcpRuntime(
             attachedSessions.remove(sessionId)
             sessionDirectories.remove(sessionId)
             sessionTitles.remove(sessionId)
+            sessionModels.remove(sessionId)
             sessionTitleStore.remove(sessionId)
             archivedSessionStore.unarchive(sessionId)
             messageStore.remove(sessionId)
@@ -1415,7 +1463,13 @@ class LocalOpenCodeAcpRuntime(
     private fun handleSessionUpdate(update: AcpSessionUpdate) {
         when (update) {
             is AcpSessionUpdate.ConfigOptionUpdate -> {
-                if (update.configOptions.isNotEmpty()) latestConfigOptions = update.configOptions
+                if (update.configOptions.isNotEmpty()) {
+                    latestConfigOptions = update.configOptions
+                    rememberSessionModel(update.sessionId, update.configOptions)
+                    modelReferenceFrom(update.configOptions)?.let { model ->
+                        liveAssistantMessages[update.sessionId]?.setModel(model)
+                    }
+                }
                 return
             }
             is AcpSessionUpdate.AvailableCommandsUpdate -> {
@@ -1614,14 +1668,21 @@ class LocalOpenCodeAcpRuntime(
         val sessionId: String,
         val createdAt: Long,
         val agent: String? = null,
-        val model: OpenCodeModelReference? = null,
+        initialModel: OpenCodeModelReference? = null,
     ) {
         private val partsById = linkedMapOf<String, OpenCodePart>()
+
+        @Volatile private var model: OpenCodeModelReference? = initialModel
 
         @Synchronized
         fun upsertPart(part: OpenCodePart) {
             val key = part.id ?: "${part.type}:${partsById.size}"
             partsById[key] = part
+        }
+
+        @Synchronized
+        fun setModel(model: OpenCodeModelReference) {
+            this.model = model
         }
 
         @Synchronized
@@ -1638,7 +1699,7 @@ class LocalOpenCodeAcpRuntime(
                         role = ROLE_ASSISTANT,
                         time = OpenCodeTime(created = createdAt, completed = completedAt),
                         agent = agent,
-                        model = model,
+                        model = this.model,
                         tokens = tokens,
                         error = error,
                         inFlight = completedAt == null && error == null,
@@ -1923,6 +1984,66 @@ class LocalOpenCodeAcpRuntime(
         }
 
         /**
+         * Keeps each cached assistant turn's model across an ACP `session/load` replay, which
+         * carries no model. Turns pair through the user prompt before them rather than by position,
+         * so a turn the server never received (for example a failed send) cannot shift every later
+         * model. Error replies are skipped, and an unmatched turn falls back to [fallbackModel].
+         */
+        internal fun mergePreservedModels(
+            replayed: List<OpenCodeMessage>,
+            existing: List<OpenCodeMessage>,
+            fallbackModel: OpenCodeModelReference?,
+        ): List<OpenCodeMessage> {
+            val cachedTurns = mutableListOf<Pair<String, OpenCodeModelReference?>>()
+            val cachedUsers = existing.withIndex().filter { it.value.info.role == ROLE_USER }
+            cachedUsers.forEachIndexed { userIdx, (messageIdx, user) ->
+                val nextUserIdx = cachedUsers.getOrNull(userIdx + 1)?.index ?: existing.size
+                val replies =
+                    existing.subList(messageIdx + 1, nextUserIdx)
+                        .filter { it.info.role == ROLE_ASSISTANT && it.info.error == null }
+                if (replies.isNotEmpty()) {
+                    val model =
+                        replies.firstNotNullOfOrNull { reply ->
+                            reply.info.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
+                        }
+                    cachedTurns += user.text to model
+                }
+            }
+
+            val result = ArrayList<OpenCodeMessage>(replayed.size)
+            var currentUserText: String? = null
+            replayed.forEach { message ->
+                when (message.info.role) {
+                    ROLE_USER -> {
+                        currentUserText = message.text
+                        result += message
+                    }
+                    ROLE_ASSISTANT -> {
+                        val cachedIndex =
+                            currentUserText?.let { text -> cachedTurns.indexOfFirst { it.first == text } } ?: -1
+                        val cachedModel =
+                            if (cachedIndex >= 0) {
+                                cachedTurns.removeAt(cachedIndex).second
+                            } else {
+                                null
+                            }
+                        val replayedModel =
+                            message.info.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
+                        val model = cachedModel ?: replayedModel ?: fallbackModel
+                        result +=
+                            if (model == null || model == message.info.model) {
+                                message
+                            } else {
+                                message.copy(info = message.info.copy(model = model))
+                            }
+                    }
+                    else -> result += message
+                }
+            }
+            return result
+        }
+
+        /**
          * Preserves saved user file-attachment parts when ACP `session/load` replays a session
          * containing only text/reasoning/tool chunks.
          */
@@ -2110,6 +2231,18 @@ class LocalOpenCodeAcpRuntime(
             val data = url.substring(comma + 1)
             return mime to data
         }
+
+        internal fun parseModelReference(value: String?): OpenCodeModelReference? {
+            val slash = value?.indexOf('/') ?: return null
+            if (slash <= 0 || slash >= value.lastIndex) return null
+            return OpenCodeModelReference(
+                providerId = value.substring(0, slash),
+                modelId = value.substring(slash + 1),
+            )
+        }
+
+        internal fun modelReferenceFrom(options: List<AcpConfigOption>): OpenCodeModelReference? =
+            options.firstOrNull { it.id == KEY_MODEL }?.currentValue?.let(::parseModelReference)
 
         internal fun parseModelsFromConfigOptions(options: List<AcpConfigOption>): Map<String, Pair<String, Map<String, OpenCodeModel>>> {
             val modelOption = options.firstOrNull { it.id == KEY_MODEL } ?: return emptyMap()
