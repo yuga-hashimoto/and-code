@@ -270,6 +270,48 @@ class ChatSessionSwitchTest {
         }
 
     @Test
+    fun `continueFrom cancels in-flight work from the previous chat`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend, eventFlow = backend.events)
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            backend.createSessionGate = gate
+            viewModel.sendMessage("Old prompt")
+            runCurrent()
+
+            viewModel.continueFrom(
+                ChatContinuation(
+                    messages = listOf(
+                        ChatMessage(
+                            id = "u2",
+                            isUser = true,
+                            parts = listOf(ChatPart.Text("p3", "Next topic")),
+                            timestamp = 1,
+                        ),
+                    ),
+                    sourceLabel = "Codex",
+                    title = "Second plan",
+                    directory = "/other",
+                ),
+            )
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(backend.sentPrompts.isEmpty())
+
+            viewModel.sendMessage("New prompt")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val prompt = backend.sentPrompts.single().second.text
+            assertTrue(prompt.startsWith("[AndCode handoff context · Codex]"))
+            assertTrue(prompt.contains("User: Next topic"))
+            assertTrue(prompt.endsWith("New prompt"))
+            assertEquals(listOf("Second plan"), backend.createdTitles)
+        }
+
+    @Test
     fun `carried messages cannot be deleted or forked on the new backend`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -371,6 +413,7 @@ class ChatSessionSwitchTest {
         val forkBoundaries = mutableListOf<String?>()
         var sendFailure: Throwable? = null
         var sendGate: CompletableDeferred<Unit>? = null
+        var createSessionGate: CompletableDeferred<Unit>? = null
         var createSessionCalls = 0
         var lastCreateDirectory: String? = null
         var historyMessages: List<OpenCodeMessage> = emptyList()
@@ -394,6 +437,7 @@ class ChatSessionSwitchTest {
             title: String?,
             directory: String?,
         ): OpenCodeSession {
+            createSessionGate?.await()
             createSessionCalls++
             createdTitles += title
             lastCreateDirectory = directory

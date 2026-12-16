@@ -48,6 +48,7 @@ import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.runtime.local.StagedSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.VideoAttachmentHelper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -422,6 +423,11 @@ private data class QueuedPrompt(
  * since than the [waitingAhead] prompts sent before this one, this one has been recorded too, even
  * under other wording.
  */
+private data class PreparedTurnSession(
+    val sessionId: String,
+    val created: Boolean,
+)
+
 private data class UndeliveredPrompt(
     val sessionId: String,
     val bubble: ChatMessage,
@@ -987,6 +993,9 @@ class ChatViewModel(
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val undeliveredPrompts = MutableStateFlow<List<UndeliveredPrompt>>(emptyList())
+
+    /** Prompt/command jobs launched for the current chat, cancelled when [continueFrom] replaces it. */
+    private val activeTurnJobs = mutableSetOf<Job>()
 
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
@@ -1943,6 +1952,13 @@ class ChatViewModel(
      * not accumulate abandoned view models.
      */
     fun continueFrom(continuation: ChatContinuation) {
+        // This view model is being reassigned to a different conversation. Work started for the
+        // previous one must not resume later and consume this one's pending context or state.
+        cancelActiveTurns()
+        steering.values.forEach { session -> session.jobs.toList().forEach { it.cancel() } }
+        steering.clear()
+        pendingSteers.clear()
+        unconfirmed.clear()
         val seedMessages =
             continuation.messages.map { message ->
                 message.copy(id = carriedMessageId(message.id), isStreaming = false)
@@ -1969,7 +1985,6 @@ class ChatViewModel(
         pendingInterrupts.clear()
         isForking = false
         stickySessionError = null
-        unconfirmed.clear()
         messageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         offlineMessageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         _uiState.update {
@@ -2526,18 +2541,22 @@ class ChatViewModel(
      * Keeps the transcript from before an agent switch attached to the session just created on the
      * new runtime, so reopening it from the drawer does not show only the post-switch half.
      */
-    private fun saveContinuationPrefix(sessionId: String) {
+    private fun saveContinuationPrefix(
+        sessionId: String,
+        prefix: List<ChatMessage>,
+        sourceLabel: String,
+    ) {
         val store = continuityStore ?: return
         val runtimeId = backend?.id ?: return
-        if (transcriptPrefix.isEmpty()) return
-        val stored = transcriptPrefix.mapNotNull(::toContinuityMessage)
+        if (prefix.isEmpty()) return
+        val stored = prefix.mapNotNull(::toContinuityMessage)
         if (stored.isEmpty()) return
         store.save(
             runtimeId,
             sessionId,
             ContinuityRecord(
                 messages = stored,
-                sourceLabel = continuationSourceLabel,
+                sourceLabel = sourceLabel,
                 delivered = false,
             ),
         )
@@ -2895,6 +2914,63 @@ class ChatViewModel(
         launchPrompt(currentBackend, prompt, bubbleId, state, messageIdsBeforeSend, pendingPreviewsByFilename)
     }
 
+    /** Tracks a prompt or command job so [continueFrom] can cancel work for the replaced chat. */
+    private fun launchTurn(block: suspend CoroutineScope.() -> Unit) {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) { block() }
+        synchronized(activeTurnJobs) { activeTurnJobs += job }
+        job.invokeOnCompletion {
+            synchronized(activeTurnJobs) { activeTurnJobs.remove(job) }
+        }
+        job.start()
+    }
+
+    private fun cancelActiveTurns() {
+        val jobs =
+            synchronized(activeTurnJobs) {
+                activeTurnJobs.toList().also { activeTurnJobs.clear() }
+            }
+        jobs.forEach { it.cancel() }
+    }
+
+    /**
+     * Creates the session a prompt or command is about to use, or keeps the existing one.
+     * Returns null when this send belongs to a chat that has since been replaced.
+     */
+    private suspend fun prepareTurnSession(
+        currentBackend: OpenCodeBackend,
+        existingSessionId: String?,
+        workspacePath: String?,
+        titleSnapshot: String?,
+        prefixSnapshot: List<ChatMessage>,
+        sourceLabelSnapshot: String,
+        draftGeneration: Long,
+    ): PreparedTurnSession? {
+        if (_uiState.value.chatGeneration != draftGeneration) return null
+        val session =
+            if (existingSessionId == null) {
+                currentBackend.createSession(
+                    // A carried chat keeps its title; otherwise let OpenCode generate one.
+                    title = titleSnapshot,
+                    directory = workspacePath,
+                )
+            } else {
+                null
+            }
+        if (session != null && _uiState.value.chatGeneration != draftGeneration) {
+            runCatching { currentBackend.deleteSession(session.id) }
+            return null
+        }
+        val targetSessionId = existingSessionId ?: requireNotNull(session).id
+        if (session != null) {
+            attachCreatedSession(session, draftGeneration)
+            saveContinuationPrefix(session.id, prefixSnapshot, sourceLabelSnapshot)
+            continuationTitle = null
+            bindSteers(session.id, draftGeneration)
+            onSessionCreated()
+        }
+        return PreparedTurnSession(targetSessionId, created = session != null)
+    }
+
     private fun launchPrompt(
         currentBackend: OpenCodeBackend,
         prompt: QueuedPrompt,
@@ -2909,33 +2985,31 @@ class ChatViewModel(
         val pendingAttachments = state.attachments
         val pendingPreviews = state.imagePreviews
         val workspacePath = state.selectedWorkspacePath
-        viewModelScope.launch {
+        val prefixSnapshot = transcriptPrefix
+        val titleSnapshot = continuationTitle
+        val sourceLabelSnapshot = continuationSourceLabel
+        val handoffContextSnapshot = takePendingHandoffContext()
+        launchTurn {
             // Captured once the target session is known so onFailure below can tell whether the
             // failure still concerns the chat currently on screen.
             var capturedSessionId: String? = null
-            var handoffContextUsed: String? = null
             var handoffContextSent = false
             runCatching {
                 val existingSessionId = prompt.sessionId
-                val session =
-                    if (existingSessionId == null) {
-                        currentBackend.createSession(
-                            // A carried chat keeps its title; otherwise let OpenCode generate one.
-                            title = continuationTitle,
-                            directory = workspacePath,
-                        )
-                    } else {
-                        null
-                    }
-                val targetSessionId = existingSessionId ?: requireNotNull(session).id
+                val prepared =
+                    prepareTurnSession(
+                        currentBackend = currentBackend,
+                        existingSessionId = existingSessionId,
+                        workspacePath = workspacePath,
+                        titleSnapshot = titleSnapshot,
+                        prefixSnapshot = prefixSnapshot,
+                        sourceLabelSnapshot = sourceLabelSnapshot,
+                        draftGeneration = draftGeneration,
+                    ) ?: return@runCatching
+                val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
-                if (session != null) {
-                    attachCreatedSession(session, draftGeneration)
-                    saveContinuationPrefix(session.id)
-                    continuationTitle = null
-                    trackOutgoingPrompt(session.id, bubbleId, target, interrupting)
-                    bindSteers(session.id, draftGeneration)
-                    onSessionCreated()
+                if (prepared.created) {
+                    trackOutgoingPrompt(targetSessionId, bubbleId, target, interrupting)
                 }
                 if (existingSessionId != null && shouldSummarizeBeforePrompt()) {
                     runCatching {
@@ -2945,21 +3019,23 @@ class ChatViewModel(
                             modelId = requireNotNull(_uiState.value.selectedModelId),
                         )
                     }
+                    if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
                     refreshContextUsage(targetSessionId)
                 }
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
-                sendPromptRequest(currentBackend, targetSessionId, prompt) { context ->
-                    handoffContextUsed = context
-                }
+                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
+                sendPromptRequest(currentBackend, targetSessionId, prompt, handoffContextSnapshot)
                 handoffContextSent = true
-                if (handoffContextUsed != null) markContinuationDelivered(targetSessionId)
+                if (handoffContextSnapshot != null) markContinuationDelivered(targetSessionId)
+                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
                 flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
                 if (!prompt.preserveComposer) clearDraft(targetSessionId)
                 pollSentMessage(currentBackend, targetSessionId, messageIdsBeforeSend, pendingPreviewsByFilename)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 if (!handoffContextSent && _uiState.value.chatGeneration == draftGeneration) {
-                    restorePendingHandoffContext(handoffContextUsed)
+                    restorePendingHandoffContext(handoffContextSnapshot)
                 }
                 onSendFailed(
                     error = error,
@@ -2974,17 +3050,14 @@ class ChatViewModel(
     }
 
     /**
-     * Sends [prompt] with the pending in-session handoff block attached to its text, reporting any
-     * context consumed before the request goes out so a failed send can restore it.
+     * Sends [prompt] with the in-session handoff block captured when this send started.
      */
     private suspend fun sendPromptRequest(
         currentBackend: OpenCodeBackend,
         targetSessionId: String,
         prompt: QueuedPrompt,
-        onHandoffContextTaken: (String?) -> Unit,
+        handoffContext: String?,
     ) {
-        val handoffContext = takePendingHandoffContext()
-        onHandoffContextTaken(handoffContext)
         // Read once, so the attachment check and the request name the same model even if the
         // picker changed while the session was being created or summarised.
         val requestProviderId = _uiState.value.selectedProviderId
@@ -3205,30 +3278,29 @@ class ChatViewModel(
     ) {
         // As in sendMessage - which chat asked, so a preset is not applied to a different one.
         val draftGeneration = _uiState.value.chatGeneration
-        viewModelScope.launch {
+        val existingSessionIdSnapshot = _uiState.value.sessionId
+        val workspacePathSnapshot = _uiState.value.selectedWorkspacePath
+        val prefixSnapshot = transcriptPrefix
+        val titleSnapshot = continuationTitle
+        val sourceLabelSnapshot = continuationSourceLabel
+        launchTurn {
             var capturedSessionId: String? = null
             runCatching {
-                val existingSessionId = _uiState.value.sessionId
-                val session =
-                    if (existingSessionId == null) {
-                        currentBackend.createSession(
-                            title = continuationTitle,
-                            directory = _uiState.value.selectedWorkspacePath,
-                        )
-                    } else {
-                        null
-                    }
-                val targetSessionId = existingSessionId ?: requireNotNull(session).id
+                val prepared =
+                    prepareTurnSession(
+                        currentBackend = currentBackend,
+                        existingSessionId = existingSessionIdSnapshot,
+                        workspacePath = workspacePathSnapshot,
+                        titleSnapshot = titleSnapshot,
+                        prefixSnapshot = prefixSnapshot,
+                        sourceLabelSnapshot = sourceLabelSnapshot,
+                        draftGeneration = draftGeneration,
+                    ) ?: return@runCatching
+                val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
-                if (session != null) {
-                    attachCreatedSession(session, draftGeneration)
-                    saveContinuationPrefix(session.id)
-                    continuationTitle = null
-                    bindSteers(session.id, draftGeneration)
-                    onSessionCreated()
-                }
 
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
+                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
 
                 // Commands run through the runtime's command endpoint without a handoff prefix;
                 // any pending context stays queued for the next plain prompt (the continuity record
@@ -3236,20 +3308,25 @@ class ChatViewModel(
                 // The command endpoint on OpenCode runs the whole turn before answering, so it is
                 // fired in its own coroutine: the poll loop below (and the SSE stream) drive the UI
                 // without waiting on an HTTP call that may outlive a long turn.
-                viewModelScope.launch {
+                launch {
                     runCatching {
                         currentBackend.executeCommand(
                             sessionId = targetSessionId,
                             command = command,
                             arguments = arguments,
                         )
-                    }.onFailure { error -> reportError(error) }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        reportError(error)
+                    }
                 }
 
+                if (_uiState.value.chatGeneration != draftGeneration) return@runCatching
                 refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 onSendFailed(
                     error = error,
                     sentSessionId = capturedSessionId,

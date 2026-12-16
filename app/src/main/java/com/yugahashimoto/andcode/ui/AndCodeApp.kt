@@ -1403,16 +1403,21 @@ fun AndCodeApp(
                             onBatchDelete = { sessionIds ->
                                 voiceScope.launch {
                                     val targets = app.runtimeRegistry.targets.value
-                                    coroutineScope {
-                                        sessionIds.flatMap { id ->
-                                            targets.map { target ->
-                                                async { runCatching { target.deleteSession(id) } }
-                                            }
-                                        }.awaitAll()
-                                    }
-                                    sessionIds.forEach { id ->
-                                        targets.forEach { target -> continuityStore.clear(target.id, id) }
-                                    }
+                                    val deletions =
+                                        coroutineScope {
+                                            sessionIds.flatMap { id ->
+                                                targets.map { target ->
+                                                    async { id to runCatching { target.deleteSession(id) } }
+                                                }
+                                            }.awaitAll()
+                                        }
+                                    deletions
+                                        .filter { (_, result) -> result.getOrNull() == true }
+                                        .map { (id, _) -> id }
+                                        .toSet()
+                                        .forEach { id ->
+                                            targets.forEach { target -> continuityStore.clear(target.id, id) }
+                                        }
                                     sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
                                     app.preferences.setSessionsPinned(sessionIds, false)
