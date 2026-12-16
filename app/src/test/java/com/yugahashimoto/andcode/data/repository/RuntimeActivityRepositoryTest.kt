@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -249,6 +250,123 @@ class RuntimeActivityRepositoryTest {
 
             assertEquals(setOf("ses_1"), repository.state.value.activeSessionIds)
             assertTrue(repository.state.value.completedSessionIds.isEmpty())
+        }
+
+    @Test
+    fun `local OpenCode completes only the finished background chat across runtime switches`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val current = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val finishing = "finishing-chat"
+            val ongoing = "ongoing-chat"
+            val foreign = "other-runtime-chat"
+            current.sessions = listOf(finishing, ongoing).map { OpenCodeSession(id = it, title = it) }
+            val next = FakeTarget(id = "codex")
+            current.state.value = RuntimeState.Connected("1.0")
+            next.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = current.id),
+                    localTarget = current,
+                    additionalTargets = listOf(next),
+                    remoteFactory = { error("unused") },
+                )
+            val completions = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    TestScope(dispatcher),
+                    onSessionIdle = { id, _, _ -> completions.add(id) },
+                )
+            advanceUntilIdle()
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(ongoing, "busy"))
+            runCurrent()
+            registry.select(next.id)
+            runCurrent()
+            next.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(foreign, "busy"))
+            runCurrent()
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("unrelated", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(foreign))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "idle"))
+            runCurrent()
+
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(setOf(finishing), repository.state.value.completedSessionIds)
+            assertEquals(listOf(finishing), completions)
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
+            runCurrent()
+            assertEquals(setOf(finishing, ongoing, foreign), repository.state.value.activeSessionIds)
+            repository.markSessionRunning(finishing, current.id)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
+            runCurrent()
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing), completions)
+
+            registry.select(current.id)
+            runCurrent()
+            assertEquals(1, current.eventCalls)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(ongoing))
+            runCurrent()
+            assertEquals(setOf(foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing, ongoing), completions)
+        }
+
+    @Test
+    fun `background OpenCode exit interrupts once and leaves the selected runtime alone`() =
+        runTest {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val selected = FakeTarget(id = "foreground")
+            local.state.value = RuntimeState.Connected("1.0")
+            selected.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(selected),
+                    remoteFactory = { error("unused") },
+                )
+            val errors = mutableListOf<String?>()
+            val completed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onSessionError = { _, _, name, _ -> errors.add(name) },
+                    onSessionIdle = { id, _, _ -> completed.add(id) },
+                )
+            val events = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.collect { events.add(it) } }
+            runCurrent()
+            val interrupted = "interrupted-chat"
+            repository.markSessionRunning(interrupted)
+            registry.select(selected.id)
+            runCurrent()
+            val request = PermissionRequest(id = "keep", sessionId = "foreground-chat", permission = "bash")
+            selected.eventFlow.emit(OpenCodeEvent.PermissionAsked(request))
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionError(interrupted, null, "RuntimeRestarted"))
+            runCurrent()
+            assertEquals(listOf<String?>("RuntimeRestarted"), errors)
+            local.processExitFlow.emit(Unit)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionIdle(interrupted))
+            local.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(interrupted, "idle"))
+            runCurrent()
+
+            assertEquals(setOf(request.sessionId), repository.state.value.activeSessionIds)
+            assertEquals(listOf(request), repository.state.value.permissions)
+            assertTrue(repository.state.value.completedSessionIds.isEmpty())
+            assertTrue(completed.isEmpty())
+            assertEquals(listOf<String?>(RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME), errors)
+            assertTrue(events.none { it is OpenCodeEvent.SessionIdle })
+            assertEquals(interrupted, events.filterIsInstance<OpenCodeEvent.SessionError>().single().sessionId)
+            registry.select(local.id)
+            runCurrent()
+            assertEquals(1, local.processExitFlow.subscriptionCount.value)
         }
 
     @Test
@@ -2235,6 +2353,7 @@ class RuntimeActivityRepositoryTest {
     private class FakeTarget(
         override val id: String = "local-android",
         private val requireConnected: Boolean = true,
+        override val agent: LocalAgent? = null,
     ) : RuntimeTarget {
         override val displayName: String = "このAndroid端末"
         override val kind: BackendKind = BackendKind.LOCAL

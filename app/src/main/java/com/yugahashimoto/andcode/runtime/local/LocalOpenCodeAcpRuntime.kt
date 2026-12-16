@@ -260,8 +260,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
@@ -358,14 +357,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(
-                    OpenCodeEvent.SessionError(
-                        sessionId = sessionId,
-                        message = cause?.message ?: "Local OpenCode ACP process exited",
-                    ),
-                )
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
@@ -905,7 +897,16 @@ class LocalOpenCodeAcpRuntime(
                 }
                 throw error
             }
-            handlePromptTurnError(sessionId, turnId, liveMessage, error)
+            // EOF fails pending requests before the reader's completion callback can claim the turn.
+            if (client.isClosed) {
+                val turn = activeTurns[sessionId]
+                if (turn != null && turn.turnId == turnId && activeTurns.remove(sessionId, turn)) {
+                    settleInterruptedTurn(sessionId, liveMessage, clearTranslator = true)
+                    events.tryEmit(runtimeRestarted(sessionId))
+                }
+            } else {
+                handlePromptTurnError(sessionId, turnId, liveMessage, error)
+            }
         } finally {
             activeTurns[sessionId]
                 ?.takeIf { it.turnId == turnId && it.job === coroutineContext[Job] }
@@ -2423,3 +2424,6 @@ class JvmAcpProcessHandle(
         onDestroy()
     }
 }
+
+// The manager reports its exit after stop returns. An idle here would complete the turn first.
+private fun runtimeRestarted(sessionId: String) = OpenCodeEvent.SessionError(sessionId, message = null, name = "RuntimeRestarted")
