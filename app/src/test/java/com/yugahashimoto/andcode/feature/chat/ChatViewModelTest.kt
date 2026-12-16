@@ -2648,7 +2648,8 @@ class ChatViewModelTest {
     fun `messages queued offline are sent one turn at a time`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))
-            val viewModel = ChatViewModel(backend, backend.events)
+            var clock = 1_000L
+            val viewModel = ChatViewModel(backend, backend.events, now = { clock })
 
             // Sent before the first health check lands, so the chat is still offline and holds them.
             viewModel.sendMessage("first")
@@ -2657,17 +2658,24 @@ class ChatViewModelTest {
             advanceUntilIdle()
             assertEquals(emptyList<String>(), backend.calls)
 
+            assertNull(processingStartTime(viewModel.uiState.value.messages))
+            clock += 600_000L
             backend.events.tryEmit(OpenCodeEvent.ServerConnected)
             advanceUntilIdle()
             assertEquals(listOf(firstPromptCall), backend.calls)
 
+            assertEquals(clock, viewModel.uiState.value.processingStartedAt)
+            clock += 45_000L
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
             assertEquals(listOf(firstPromptCall, secondPromptCall), backend.calls)
 
+            assertEquals(clock, viewModel.uiState.value.processingStartedAt)
+            clock += 45_000L
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
             assertEquals(listOf(firstPromptCall, secondPromptCall, "prompt:third"), backend.calls)
+            assertEquals(clock, viewModel.uiState.value.processingStartedAt)
         }
 
     /**

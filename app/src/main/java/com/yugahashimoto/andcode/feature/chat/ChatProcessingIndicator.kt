@@ -35,7 +35,10 @@ private const val DOTS = "..."
 internal fun ChatUiState.hasIndependentRunClock(): Boolean = !isReadOnly || sessionId != parentSession?.id
 
 internal fun processingStartTime(messages: List<ChatMessage>): Long? =
-    messages.lastOrNull { it.isUser && !it.steered && !isCarriedMessageId(it.id) }?.timestamp?.takeIf { it > 0L }
+    messages
+        .lastOrNull { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }
+        ?.timestamp
+        ?.takeIf { it > 0L }
 
 internal fun processingDotCount(animationMs: Long): Int = 1 + (animationMs / DOT_INTERVAL_MS % DOTS.length).toInt()
 

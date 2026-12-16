@@ -142,6 +142,27 @@ class ChatViewModelStallTest {
         }
 
     @Test
+    fun `only changed assistant content from a poll resets displayed silence`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            backend.historyMessages = listOf(assistantMessage(text = "A"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(30_000L)
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+
+            backend.historyMessages = listOf(assistantMessage(text = "AB"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
+        }
+
+    @Test
     fun `a quiet run is left alone until the threshold passes`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

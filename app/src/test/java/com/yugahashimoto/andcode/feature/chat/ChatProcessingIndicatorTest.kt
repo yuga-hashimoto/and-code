@@ -27,6 +27,9 @@ class ChatProcessingIndicatorTest {
         val reply = ChatMessage(isUser = false, timestamp = 2000L)
         val messages = history + prompt + reply + prompt.copy(steered = true, timestamp = 3000L)
         assertEquals(1000L, processingStartTime(messages))
+        val waiting = prompt.copy(id = "waiting", timestamp = 3500L, queuedOffline = true)
+        assertNull(processingStartTime(listOf(waiting)))
+        assertEquals(1000L, processingStartTime(messages + waiting))
         assertEquals(4000L, processingStartTime(messages + prompt.copy(id = "second", timestamp = 4000L)))
     }
 
