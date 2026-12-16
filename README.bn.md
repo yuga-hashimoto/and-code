@@ -17,7 +17,7 @@ AndCode একটি নেটিভ অ্যান্ড্রয়েড GUI
 
 [Releases](https://github.com/yuga-hashimoto/and-code/releases/latest)
 
-[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md)
+[English](README.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Français](README.fr.md) | [Português (Brasil)](README.pt-BR.md) | [Русский](README.ru.md) | [العربية](README.ar.md) | [বাংলা](README.bn.md) | [فارسی](README.fa.md) | [Türkçe](README.tr.md)
 
 > [!IMPORTANT]
 > AndCode একটি স্বাধীন, লোকাল-ফার্স্ট গ্রাফিক্যাল ইন্টারফেস, যা ব্যবহারকারীর নিজের অ্যান্ড্রয়েড ডিভাইসে সমর্থিত তৃতীয় পক্ষের কমান্ড-লাইন টুল ইনস্টল বা চালু করে। AndCode নিজে কোনো AI পরিষেবা, সাবস্ক্রিপশন, মডেল অ্যাক্সেস বা অ্যাকাউন্টের অধিকার সরবরাহ বা পুনর্বিক্রয় করে না। প্রমাণীকরণ, মডেল অ্যাক্সেস, ইনফারেন্স ও প্রোভাইডারের সঙ্গে যোগাযোগ সামলায় সংশ্লিষ্ট অফিশিয়াল CLI বা আপনার কনফিগার করা প্রোভাইডার। AndCode OpenCode, Anthropic, Google বা OpenAI-এর সঙ্গে সম্পর্কিত নয়, তাদের অনুমোদিত বা অফিশিয়ালি সমর্থিতও নয়। নিচে [আইনি ও তৃতীয় পক্ষের সফটওয়্যার](#আইনি-ও-তৃতীয়-পক্ষের-সফটওয়্যার) অংশটি দেখুন।

@@ -18,6 +18,7 @@ affected content in the same pull request.
 | [`README.ar.md`](../README.ar.md) | Arabic |
 | [`README.bn.md`](../README.bn.md) | Bengali |
 | [`README.fa.md`](../README.fa.md) | Persian |
+| [`README.tr.md`](../README.tr.md) | Turkish |
 
 Keep the same language links in the same order near the top of every README. Preserve relative
 links (e.g. `docs/CI.md`, `LICENSE`) so they resolve from the repository root. Headings may be
@@ -65,6 +66,7 @@ app/src/main/res/
 ├── values-ja/strings.xml       # Japanese
 ├── values-pt-rBR/strings.xml   # Portuguese (Brazil)
 ├── values-ru/strings.xml       # Russian
+├── values-tr/strings.xml       # Turkish
 └── values-zh-rCN/strings.xml   # Chinese (Simplified)
 ```
 
@@ -81,6 +83,7 @@ app/src/main/res/
 | ja        | Japanese              |
 | pt-rBR    | Portuguese (Brazil)   |
 | ru        | Russian               |
+| tr        | Turkish               |
 | zh-rCN    | Chinese (Simplified)  |
 
 ## Adding a New Language
