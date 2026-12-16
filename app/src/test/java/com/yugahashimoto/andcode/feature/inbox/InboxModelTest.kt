@@ -129,4 +129,50 @@ class InboxModelTest {
 
         assertTrue(inbox.isEmpty)
     }
+
+    @Test
+    fun `the chat on screen is left out of every section`() {
+        val sessions = listOf(ref("running"), ref("blocked"), ref("done"))
+        val activity =
+            RuntimeActivityState(
+                activeSessionIds = setOf("running", "blocked"),
+                completedSessionIds = setOf("done"),
+                permissions = listOf(PermissionRequest("p1", "blocked", "bash")),
+            )
+
+        assertEquals(
+            emptyList<String>(),
+            buildInbox(sessions, activity, "opencode", visibleSessionId = "running").running.map { it.chat.sessionId },
+        )
+        assertEquals(
+            emptyList<InboxApproval>(),
+            buildInbox(sessions, activity, "opencode", visibleSessionId = "blocked").approvals,
+        )
+        assertEquals(
+            emptyList<InboxChat>(),
+            buildInbox(sessions, activity, "opencode", visibleSessionId = "done").finished,
+        )
+        // Leaving the chat brings it back if it still has something for the user.
+        val all = buildInbox(sessions, activity, "opencode")
+        assertEquals(listOf("running"), all.running.map { it.chat.sessionId })
+        assertEquals(listOf("blocked"), all.approvals.map { it.chat.sessionId })
+        assertEquals(listOf("done"), all.finished.map { it.sessionId })
+    }
+
+    @Test
+    fun `watching a subagent also hides the chat that started it`() {
+        val inbox =
+            buildInbox(
+                sessions = listOf(ref("parent"), ref("child", parentId = "parent")),
+                activity =
+                    RuntimeActivityState(
+                        activeSessionIds = setOf("parent", "child"),
+                        permissions = listOf(PermissionRequest("p1", "child", "bash")),
+                    ),
+                selectedRuntimeId = "opencode",
+                visibleSessionId = "child",
+            )
+
+        assertTrue(inbox.isEmpty)
+    }
 }

@@ -139,6 +139,23 @@ class InboxViewModelTest {
         }
 
     @Test
+    fun `the chat on screen is omitted from the inbox until the user leaves it`() =
+        runTest(dispatcher) {
+            val f = fixture(TestScope(dispatcher))
+            advanceUntilIdle()
+            f.activity.markSessionRunning("s1")
+            advanceUntilIdle()
+
+            f.viewModel.setVisibleSession("s1")
+            advanceUntilIdle()
+            assertTrue(f.viewModel.state.value.content.isEmpty)
+
+            f.viewModel.setVisibleSession(null)
+            advanceUntilIdle()
+            assertEquals(listOf("s1"), f.viewModel.state.value.content.running.map { it.chat.sessionId })
+        }
+
+    @Test
     fun `a subagent seen only on the event stream is filed under its parent, not listed as its own chat`() =
         runTest(dispatcher) {
             val f = fixture(TestScope(dispatcher))
