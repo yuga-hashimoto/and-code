@@ -1146,6 +1146,9 @@ fun ChatHomeScreen(
     }
 
     showActionSheet?.let { target ->
+        val forkAllowed = canForkSessions && !state.isReadOnly
+        val forkIdle = forkAllowed && !state.isRunning
+        val forkCarried = isCarriedMessageId(target.id)
         ModalBottomSheet(onDismissRequest = { showActionSheet = null }) {
             Column(modifier = Modifier.padding(bottom = 32.dp)) {
                 DropdownMenuItem(
@@ -1164,7 +1167,7 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
-                if (canForkSessions && !state.isReadOnly && !state.isRunning && !isCarriedMessageId(target.id)) {
+                if (forkIdle && !forkCarried) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_fork_session)) },
                         onClick = {

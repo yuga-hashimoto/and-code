@@ -423,16 +423,16 @@ private data class QueuedPrompt(
  * since than the [waitingAhead] prompts sent before this one, this one has been recorded too, even
  * under other wording.
  */
-private data class PreparedTurnSession(
-    val sessionId: String,
-    val created: Boolean,
-)
-
 private data class UndeliveredPrompt(
     val sessionId: String,
     val bubble: ChatMessage,
     val recordedAtSend: Int,
     val waitingAhead: Int,
+)
+
+private data class PreparedTurnSession(
+    val sessionId: String,
+    val created: Boolean,
 )
 
 internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
@@ -2709,9 +2709,10 @@ class ChatViewModel(
                         checkNotNull(withTimeoutOrNull(STEER_TIMEOUT_MS) { deliver() })
                     }
                 }.onFailure { error ->
-                    // A failed or cancelled write could already have reached the server.
-                    keepUnconfirmed(sessionId, draft)
+                    // A failed write could already have reached the server. Cancellation comes
+                    // from replacing this chat, so its draft no longer belongs on screen.
                     if (error is CancellationException) throw error
+                    keepUnconfirmed(sessionId, draft)
                 }
             }
         session.jobs.add(job)
