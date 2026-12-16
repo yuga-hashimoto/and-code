@@ -1168,7 +1168,6 @@
     <string name="setup_sign_in_description">Connectez les comptes qu’utiliseront vos agents.</string>
     <string name="setup_sign_in_none_installed">Aucun agent n’est encore installé, il n’y a donc rien à connecter.</string>
     <string name="setup_runtime_shared_note">Les agents sélectionnés partagent un même environnement Linux : ce téléchargement n’a lieu qu’une fois.</string>
-    <string name="local_agent_on_device">%1$s · Local</string>
     <string name="runtime_status_stopped_reason">L’environnement local est arrêté</string>
     <string name="runtime_status_connecting_reason">Connexion à l’environnement local</string>
     <string name="claude_error_runtime_missing">L’environnement Linux n’est pas encore installé</string>
@@ -1652,4 +1651,6 @@
     <string name="codex_hooks_managed">Géré</string>
     <string name="add_to_chat">Ajouter à la discussion</string>
     <string name="remove_chat_quote">Retirer la citation</string>
+    <string name="picker_continue_caption">Changer d’agent garde cette discussion ouverte et transmet son contexte au nouvel agent.</string>
+    <string name="chat_error_switch_agent">Changer d’agent</string>
 </resources>

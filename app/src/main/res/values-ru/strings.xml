@@ -1177,7 +1177,6 @@
     <string name="setup_sign_in_description">Подключите учётные записи для ваших агентов.</string>
     <string name="setup_sign_in_none_installed">Ни один агент ещё не установлен, поэтому входить некуда.</string>
     <string name="setup_runtime_shared_note">Выбранные агенты используют одну среду Linux, поэтому загрузка выполняется один раз.</string>
-    <string name="local_agent_on_device">%1$s · Локально</string>
     <string name="runtime_status_stopped_reason">Локальная среда остановлена</string>
     <string name="runtime_status_connecting_reason">Подключение к локальной среде</string>
     <string name="claude_error_runtime_missing">Среда Linux ещё не установлена</string>
@@ -1673,4 +1672,6 @@
     <string name="codex_hooks_managed">Управляемый</string>
     <string name="add_to_chat">Добавить в чат</string>
     <string name="remove_chat_quote">Убрать цитату</string>
+    <string name="picker_continue_caption">При смене агента этот чат остаётся открытым, а контекст беседы передаётся новому агенту.</string>
+    <string name="chat_error_switch_agent">Сменить агента</string>
 </resources>

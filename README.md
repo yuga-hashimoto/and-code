@@ -235,7 +235,7 @@ Pinned versions (updatable via app releases without agent changes; see [`local-r
 
 ## Handoff (Runtime Switching Mid-Conversation)
 
-From the chat header menu → **Continue on another runtime** — the app generates a conversation summary prompt and sends it to the selected runtime, letting you pick up where you left off (e.g., start on-device while commuting, continue on your PC at home).
+Open the model & runtime picker in a chat and choose another agent — the screen stays on the same conversation, and the next message carries the transcript context to the new agent. The same switch is offered from rate-limit, region-locked, and authentication error cards, so a chat can continue on another provider or device without retyping everything (e.g., start on-device while commuting, continue on your PC at home). The carried transcript is also kept when the new session is reopened from the drawer.
 
 ## Connecting to OpenCode Desktop
 

@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -52,7 +51,7 @@ class ModelAndRuntimePickerSheetInstrumentedTest {
         val list = composeRule.onNode(hasScrollToIndexAction())
         list.assertIsDisplayed()
         list.performScrollToIndex(25)
-        composeRule.onNode(hasScrollAction()).performTouchInput {
+        list.performTouchInput {
             swipe(Offset(200f, 240f), Offset(200f, 290f))
         }
 
