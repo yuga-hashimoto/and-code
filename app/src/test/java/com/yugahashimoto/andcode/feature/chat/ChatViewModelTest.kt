@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.QuestionPrompt
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
@@ -630,12 +631,34 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `retained chat checks the latest auto accept preference and drops dead requests on restart`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val cancelled = mutableListOf<String>()
+            var enabled = true
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { enabled }, onQuestionResolved = { cancelled.add(it) })
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            enabled = false
+            backend.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest("p", "s1", "bash")))
+            backend.events.emit(OpenCodeEvent.QuestionAsked(QuestionRequest("q", "s1", listOf(QuestionPrompt("Continue?")))))
+            advanceUntilIdle()
+            assertTrue(backend.permissionResponses.isEmpty())
+            assertEquals("p", viewModel.uiState.value.permissions.single().id)
+            assertEquals("q", viewModel.uiState.value.pendingQuestions.single().request.id)
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", "RuntimeRestarted"))
+            advanceUntilIdle()
+            assertEquals(listOf("q"), cancelled)
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
+            assertTrue(viewModel.uiState.value.pendingQuestions.isEmpty())
+        }
+
+    @Test
     fun `auto accept approves permissions without showing card`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel = ChatViewModel(backend)
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { true })
             advanceUntilIdle()
-            viewModel.setAutoAcceptPermissions(true)
             viewModel.sendMessage("Check git")
             advanceUntilIdle()
 
@@ -659,9 +682,8 @@ class ChatViewModelTest {
     fun `auto accept approves subagent permissions from a different session`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel = ChatViewModel(backend)
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { true })
             advanceUntilIdle()
-            viewModel.setAutoAcceptPermissions(true)
             viewModel.sendMessage("Delegate work")
             advanceUntilIdle()
 
@@ -1072,6 +1094,63 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `runtime restart reloads the interrupted tool and stops streaming`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Run a command")
+            runCurrent()
+            val tool =
+                OpenCodePart(
+                    id = "tool-1",
+                    sessionId = "s1",
+                    messageId = "m-assistant",
+                    type = "tool",
+                    tool = "bash",
+                    state = mapOf("status" to JsonPrimitive("running")),
+                )
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(tool))
+            runCurrent()
+            val running = viewModel.uiState.value.messages.single { it.id == tool.messageId }
+            assertTrue(running.isStreaming)
+            assertEquals(ToolStatus.RUNNING, (running.parts.single() as ChatPart.Tool).status)
+
+            backend.scanTranscript =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo("m-assistant", "s1", "assistant"),
+                        parts = listOf(tool.copy(state = mapOf("status" to JsonPrimitive("error")))),
+                    ),
+                )
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", name = "RuntimeRestarted"))
+            runCurrent()
+            val state = viewModel.uiState.value
+            val settled = state.messages.single { it.id == tool.messageId }
+            assertFalse(state.isRunning)
+            assertFalse(settled.isStreaming)
+            assertEquals(ToolStatus.ERROR, (settled.parts.single() as ChatPart.Tool).status)
+            assertEquals("Interrupted", state.error)
+        }
+
+    @Test
+    fun `runtime restart leaves queued prompts unsent`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage(queuedPromptText)
+            advanceUntilIdle()
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", name = "RuntimeRestarted"))
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertEquals(listOf(queuedPromptText), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(1, backend.sentPrompts.size)
+        }
+
+    @Test
     fun `tool part transitions from pending to running to completed`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -1338,6 +1417,25 @@ class ChatViewModelTest {
             assertTrue(parts[0] is ChatPart.Reasoning)
             assertTrue(parts[1] is ChatPart.Tool)
             assertTrue(parts[2] is ChatPart.Text)
+        }
+
+    @Test
+    fun `reopening a chat restores only its still pending approvals`() =
+        runTest(dispatcher) {
+            val request = PermissionRequest("p1", "s1", "bash")
+            val pending = mutableListOf(request)
+            val viewModel = ChatViewModel(FakeBackend(), pendingPermissions = { id -> pending.filter { it.sessionId == id } })
+            advanceUntilIdle()
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals(listOf(request), viewModel.uiState.value.permissions)
+            viewModel.openSession("s2")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
+            pending.clear()
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
         }
 
     @Test
@@ -4269,6 +4367,10 @@ class ChatViewModelTest {
 
         /** When set, [listMessages] throws this instead of returning [transcript] - simulates the reload itself failing. */
         var listMessagesFailure: Throwable? = null
+
+        var scanTranscript: List<OpenCodeMessage>? = null
+
+        override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? = scanTranscript ?: listMessages(sessionId)
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
             listMessagesFailure?.let { throw it }

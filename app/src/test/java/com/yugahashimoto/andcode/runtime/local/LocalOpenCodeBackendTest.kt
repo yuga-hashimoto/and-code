@@ -479,6 +479,46 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `reopening history does not revive interrupted tools or change completed ones`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+                        "session/load" -> {
+                            for (status in listOf("completed", "in_progress", "pending")) {
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        put("method", "session/update")
+                                        putJsonObject("params") {
+                                            put("sessionId", "ses_hist")
+                                            putJsonObject("update") {
+                                                put("sessionUpdate", "tool_call")
+                                                put("toolCallId", status)
+                                                put("title", "Check")
+                                                put("status", status)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History", directory = "/workspace/app")
+            val messages = backend.listMessages("ses_hist")
+            assertEquals(
+                listOf("completed", "error", "error"),
+                messages.single().parts.map { it.state?.get("status")?.jsonPrimitive?.content },
+            )
+            assertNull(inspectRun(messages).runningTool)
+            assertEquals(messages, backend.storedMessages("ses_hist"))
+        }
+
+    @Test
     fun `concurrent history loads for one session replay once and share the transcript`() =
         runBlocking {
             val loadCount = AtomicInteger(0)
@@ -791,6 +831,15 @@ class LocalOpenCodeBackendTest {
                         "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_abort") }))
                         "session/prompt" -> {
                             pendingPromptId.set(id)
+                            send(elicitationRequest("q", "ses_abort", "target", "Target"))
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("id", "p")
+                                    put("method", "session/request_permission")
+                                    putJsonObject("params") { put("sessionId", "ses_abort") }
+                                },
+                            )
                             promptStarted.countDown()
                         }
                         "session/cancel" -> {
@@ -803,6 +852,18 @@ class LocalOpenCodeBackendTest {
 
             backend.createSession(title = "Abort Test", directory = "/workspace/app")
 
+            val permission =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionAsked } as OpenCodeEvent.PermissionAsked
+                    }
+                }
+            val expired =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionReplied } as OpenCodeEvent.PermissionReplied
+                    }
+                }
             val abortedDeferred =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
@@ -824,7 +885,12 @@ class LocalOpenCodeBackendTest {
             assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
             assertTrue(runtime.needsForeground.value)
 
+            val pending = permission.await().request
+            assertEquals(1, backend.pendingQuestions(directory = null).size)
             assertTrue(backend.abortSession("ses_abort"))
+            assertEquals(pending.id, expired.await().requestId)
+            assertTrue(backend.pendingQuestions(directory = null).isEmpty())
+            assertFalse(backend.respondToPermission("ses_abort", pending.id, PermissionResponse.ONCE, remember = false))
 
             val aborted = abortedDeferred.await()
             assertEquals("MessageAbortedError", aborted.name)
@@ -1463,7 +1529,7 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
-    fun `stop emits SessionIdle and clears needsForeground for running turn`() =
+    fun `stop reports interruption instead of idle and clears needsForeground for running turn`() =
         runBlocking {
             val promptStarted = CountDownLatch(1)
             val (backend, runtime) =
@@ -1476,10 +1542,10 @@ class LocalOpenCodeBackendTest {
                 }
 
             backend.createSession(title = "Stop Test", directory = "/workspace/app")
-            val idleDeferred =
+            val terminal =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
-                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_stop" }
+                        backend.events().first { it is OpenCodeEvent.SessionIdle || it is OpenCodeEvent.SessionError }
                     }
                 }
 
@@ -1488,8 +1554,41 @@ class LocalOpenCodeBackendTest {
             assertTrue(runtime.needsForeground.value)
 
             backend.stopProcess()
-            idleDeferred.await()
+            val error = terminal.await() as OpenCodeEvent.SessionError
+            assertEquals("ses_stop", error.sessionId)
+            assertEquals("RuntimeRestarted", error.name)
             assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `stdout EOF during a prompt reports a runtime restart`() =
+        runBlocking {
+            val promptStarted = CountDownLatch(1)
+            val closeStdout = AtomicReference<() -> Unit>()
+            val (backend, _) =
+                createBackendWithRuntime(onSpawn = { closeStdout.set(it) }) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_eof") }))
+                        "session/prompt" -> promptStarted.countDown()
+                    }
+                }
+
+            backend.createSession(title = "EOF Test", directory = "/workspace/app")
+            val terminal =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle || it is OpenCodeEvent.SessionError }
+                    }
+                }
+
+            backend.sendMessage("ses_eof", PromptRequest(text = "hang forever"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+
+            closeStdout.get().invoke()
+            val error = terminal.await() as OpenCodeEvent.SessionError
+            assertEquals("ses_eof", error.sessionId)
+            assertEquals("RuntimeRestarted", error.name)
         }
 
     @Test

@@ -97,11 +97,13 @@ fun buildInbox(
     // A visible subagent hides the chat that started it too: that is the row the inbox would show.
     val excluded = visibleSessionId?.let { hidden + rootOf(it) } ?: hidden
 
-    // Permissions only ever come from the selected runtime's stream.
     val approvals =
         activity.permissions
             .filter { rootOf(it.sessionId) !in excluded }
-            .map { request -> InboxApproval(chat(rootOf(request.sessionId), selectedRuntimeId), request) }
+            .map { request ->
+                val owner = activity.permissionOwners[request.id] ?: selectedRuntimeId
+                InboxApproval(chat(rootOf(request.sessionId), owner), request)
+            }
     val waiting = approvals.map { it.chat.sessionId }.toSet()
 
     val running =

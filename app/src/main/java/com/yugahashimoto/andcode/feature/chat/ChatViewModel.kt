@@ -33,6 +33,7 @@ import com.yugahashimoto.andcode.core.diagnostics.inspectRun
 import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
+import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.settings.ContinuityAttachment
 import com.yugahashimoto.andcode.data.settings.ContinuityMessage
 import com.yugahashimoto.andcode.data.settings.ContinuityRecord
@@ -692,7 +693,6 @@ data class ChatUiState(
     val isThinking: Boolean = false,
     val isSpeaking: Boolean = false,
     val partialText: String = "",
-    val autoAcceptPermissions: Boolean = false,
     val contextTokensUsed: Long = 0L,
     /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
     val sessionUsage: SessionUsage? = null,
@@ -914,6 +914,8 @@ class ChatViewModel(
      * kills the process), so that send silently discarded the run the user was watching.
      */
     private val isSessionRunning: (String) -> Boolean = { false },
+    private val shouldAutoAccept: () -> Boolean = { false },
+    private val pendingPermissions: (String) -> List<PermissionRequest> = { emptyList() },
     /** Prior conversation carried here by an in-session agent switch. */
     private val continuation: ChatContinuation? = null,
     /** Keeps the pre-switch transcript attached to the session created on the new agent. */
@@ -1381,10 +1383,6 @@ class ChatViewModel(
      */
     private fun serviceTierForPrompt(): String? = codexServiceTier(selectedFastServiceTier, codexFastMode)
 
-    fun setAutoAcceptPermissions(enabled: Boolean) {
-        _uiState.update { it.copy(autoAcceptPermissions = enabled) }
-    }
-
     fun setSendBehavior(behavior: String) {
         _sendBehavior.value = behavior
     }
@@ -1583,7 +1581,7 @@ class ChatViewModel(
                 isLoadingHistory = true,
                 historyLoadFailed = false,
                 messages = transcriptPrefix + queuedBubbles,
-                permissions = emptyList(),
+                permissions = pendingPermissions(sessionId),
                 pendingQuestions = emptyList(),
                 sessionDirectory = directory?.takeIf { dir -> dir.isNotBlank() },
                 offlineQueue = offlineTexts,
@@ -4116,7 +4114,7 @@ class ChatViewModel(
     }
 
     private fun handlePermissionAsked(event: OpenCodeEvent.PermissionAsked) {
-        if (_uiState.value.autoAcceptPermissions) {
+        if (shouldAutoAccept()) {
             val request = event.request
             val autoBackend = backend ?: return
             viewModelScope.launch {
@@ -4317,6 +4315,13 @@ class ChatViewModel(
                 error = message,
             )
         }
+        val restarted = event.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME
+        if (restarted && activeSession != null && event.sessionId == activeSession) {
+            _uiState.value.pendingQuestions.forEach { onQuestionResolved(it.request.id) }
+            _uiState.update { it.copy(pendingQuestions = emptyList(), permissions = emptyList()) }
+            refreshMessages(activeSession, settleStreamingMessages(), afterRestart = true)
+            return
+        }
         // A provider-fetch failure that arrives as session.error (e.g. issue #306:
         // "Cannot connect to API: Unable to connect...") left a static red card with
         // no recovery: only reinstall cleared it. Route transient ones - dropped
@@ -4333,6 +4338,14 @@ class ChatViewModel(
         // prompt sent in its place; acting on it would park the composer on the send button and
         // drain another queued prompt over a turn that is only starting.
         if (sessionId in pendingInterrupts) return
+        val retainedIds = settleStreamingMessages()
+        refreshContextUsage(sessionId)
+        refreshMessages(sessionId, retainedIds)
+        onSessionCreated()
+        drainQueue()
+    }
+
+    private fun settleStreamingMessages(): Set<String> {
         // Captured before the stream cache is cleared: a bubble this client streamed that the
         // transcript still does not carry (an interrupted turn some runtimes never persist) must
         // survive the reload below, not vanish with the cache.
@@ -4348,15 +4361,13 @@ class ChatViewModel(
                 isThinking = false,
             )
         }
-        refreshContextUsage(sessionId)
-        refreshMessages(sessionId, retainedIds)
-        onSessionCreated()
-        drainQueue()
+        return retainedIds
     }
 
     private fun refreshMessages(
         sessionId: String,
         retainIds: Set<String> = emptySet(),
+        afterRestart: Boolean = false,
     ) {
         val currentBackend = backend ?: return
         // Captured before the launch: the idle handler drains the queue right after calling this,
@@ -4365,26 +4376,32 @@ class ChatViewModel(
         val retainUserTexts = pendingQueuedTexts(sessionId)
         val retainUserIds = pendingUndeliveredIds(sessionId)
         viewModelScope.launch {
-            runCatching { currentBackend.listMessages(sessionId) }
-                .onSuccess { messages ->
-                    val reloaded = messages.mapNotNull(::toUiMessage)
-                    _uiState.update { state ->
-                        if (state.sessionId != sessionId) {
-                            state
-                        } else {
-                            val uiMessages =
-                                mergeSessionMessages(
-                                    reloaded,
-                                    state.messages,
-                                    retainIds = retainIds,
-                                    retainUserTexts = retainUserTexts,
-                                    retainUserIds = retainUserIds,
-                                    retainMissingAssistant = true,
-                                )
-                            if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
-                        }
+            // A normal ACP reload respawns the process and replays stale running tools under new ids.
+            runCatching {
+                if (afterRestart && currentBackend is RuntimeTarget) {
+                    currentBackend.listMessagesForScan(sessionId).orEmpty()
+                } else {
+                    currentBackend.listMessages(sessionId)
+                }
+            }.onSuccess { messages ->
+                val reloaded = messages.mapNotNull(::toUiMessage)
+                _uiState.update { state ->
+                    if (state.sessionId != sessionId) {
+                        state
+                    } else {
+                        val uiMessages =
+                            mergeSessionMessages(
+                                reloaded,
+                                state.messages,
+                                retainIds = retainIds,
+                                retainUserTexts = retainUserTexts,
+                                retainUserIds = retainUserIds,
+                                retainMissingAssistant = true,
+                            )
+                        if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
                     }
                 }
+            }
         }
     }
 

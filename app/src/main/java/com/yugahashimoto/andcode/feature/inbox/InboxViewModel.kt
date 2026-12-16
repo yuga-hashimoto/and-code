@@ -100,10 +100,13 @@ class InboxViewModel(
         request: PermissionRequest,
         response: PermissionResponse,
         remember: Boolean,
-    ) = act(request.id, InboxFailure.APPROVAL, runtimeId = null) { backend ->
-        val accepted = backend.respondToPermission(request.sessionId, request.id, response, remember)
-        check(accepted) { "Permission ${request.id} was not accepted" }
-        activity.resolvePermission(request.id)
+    ) {
+        val owner = activity.state.value.permissionOwners[request.id] ?: return
+        act(request.id, InboxFailure.APPROVAL, owner) { backend ->
+            val accepted = backend.respondToPermission(request.sessionId, request.id, response, remember)
+            check(accepted) { "Permission ${request.id} was not accepted" }
+            activity.resolvePermission(request.id)
+        }
     }
 
     /** Stops a run the way the chat's own Stop does: the chat stops counting as running at once. */

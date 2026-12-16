@@ -260,8 +260,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
@@ -358,17 +357,14 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(
-                    OpenCodeEvent.SessionError(
-                        sessionId = sessionId,
-                        message = cause?.message ?: "Local OpenCode ACP process exited",
-                    ),
-                )
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
+    }
+
+    private fun expirePendingRequests(sessionId: String) {
+        translator.clearPendingForSession(sessionId).forEach { events.tryEmit(it) }
     }
 
     private fun settleInterruptedTurn(
@@ -382,7 +378,7 @@ class LocalOpenCodeAcpRuntime(
         }
         if (clearTranslator) {
             messageStore.settleRunningTools(sessionId, "Local OpenCode ACP process exited")
-            translator.clearPendingForSession(sessionId)
+            expirePendingRequests(sessionId)
         }
     }
 
@@ -884,6 +880,7 @@ class LocalOpenCodeAcpRuntime(
             }
             if (ownsTurn) {
                 if (response.stopReason == STOP_REASON_CANCELLED) {
+                    expirePendingRequests(sessionId)
                     events.tryEmit(
                         OpenCodeEvent.SessionError(
                             sessionId = sessionId,
@@ -905,7 +902,16 @@ class LocalOpenCodeAcpRuntime(
                 }
                 throw error
             }
-            handlePromptTurnError(sessionId, turnId, liveMessage, error)
+            // EOF fails pending requests before the reader's completion callback can claim the turn.
+            if (client.isClosed) {
+                val turn = activeTurns[sessionId]
+                if (turn != null && turn.turnId == turnId && activeTurns.remove(sessionId, turn)) {
+                    settleInterruptedTurn(sessionId, liveMessage, clearTranslator = true)
+                    events.tryEmit(runtimeRestarted(sessionId))
+                }
+            } else {
+                handlePromptTurnError(sessionId, turnId, liveMessage, error)
+            }
         } finally {
             activeTurns[sessionId]
                 ?.takeIf { it.turnId == turnId && it.job === coroutineContext[Job] }
@@ -938,7 +944,7 @@ class LocalOpenCodeAcpRuntime(
             events.tryEmit(OpenCodeEvent.MessageUpdated(failed.info))
         }
         if (ownsTurn) {
-            translator.clearPendingForSession(sessionId)
+            expirePendingRequests(sessionId)
             events.tryEmit(OpenCodeEvent.SessionError(sessionId = sessionId, message = message, name = errorName))
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
             events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
@@ -1571,7 +1577,8 @@ class LocalOpenCodeAcpRuntime(
         requestId: JsonPrimitive,
         params: JsonObject?,
     ) {
-        translator.translatePermissionRequest(requestId, params)?.let { events.tryEmit(it) }
+        // JSON-RPC ids are only unique within one process. Notifications outlive runtime switches.
+        translator.translatePermissionRequest(requestId, params, UUID.randomUUID().toString())?.let { events.tryEmit(it) }
     }
 
     private fun handleElicitationRequest(
@@ -1843,12 +1850,12 @@ class LocalOpenCodeAcpRuntime(
                                 text = part.builder.toString(),
                             )
                         is MutablePart.Tool -> {
+                            // Replay builds completed messages only. A tool left pending by a dead
+                            // process cannot resume here. Active turns use messagesWithLiveAssistant.
                             val normalizedStatus =
                                 when (part.status.lowercase()) {
-                                    "in_progress", "running" -> "running"
                                     STATUS_COMPLETED, "done" -> STATUS_COMPLETED
-                                    "failed", "error", STOP_REASON_CANCELLED -> "error"
-                                    else -> "pending"
+                                    else -> "error"
                                 }
                             val state =
                                 buildMap<String, JsonElement> {
@@ -2423,3 +2430,6 @@ class JvmAcpProcessHandle(
         onDestroy()
     }
 }
+
+// The manager reports its exit after stop returns. An idle here would complete the turn first.
+private fun runtimeRestarted(sessionId: String) = OpenCodeEvent.SessionError(sessionId, message = null, name = "RuntimeRestarted")

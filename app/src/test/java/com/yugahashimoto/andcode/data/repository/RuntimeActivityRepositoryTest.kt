@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -24,6 +25,7 @@ import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -249,6 +251,244 @@ class RuntimeActivityRepositoryTest {
 
             assertEquals(setOf("ses_1"), repository.state.value.activeSessionIds)
             assertTrue(repository.state.value.completedSessionIds.isEmpty())
+        }
+
+    @Test
+    fun `local OpenCode completes only the finished background chat across runtime switches`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val current = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val finishing = "finishing-chat"
+            val ongoing = "ongoing-chat"
+            val foreign = "other-runtime-chat"
+            current.sessions = listOf(finishing, ongoing).map { OpenCodeSession(id = it, title = it) }
+            val next = FakeTarget(id = "codex")
+            current.state.value = RuntimeState.Connected("1.0")
+            next.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = current.id),
+                    localTarget = current,
+                    additionalTargets = listOf(next),
+                    remoteFactory = { error("unused") },
+                )
+            val completions = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    TestScope(dispatcher),
+                    onSessionIdle = { id, _, _ -> completions.add(id) },
+                )
+            advanceUntilIdle()
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(ongoing, "busy"))
+            runCurrent()
+            registry.select(next.id)
+            runCurrent()
+            next.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(foreign, "busy"))
+            runCurrent()
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("unrelated", "busy"))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(foreign))
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "idle"))
+            runCurrent()
+
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(setOf(finishing), repository.state.value.completedSessionIds)
+            assertEquals(listOf(finishing), completions)
+
+            current.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(finishing, "busy"))
+            runCurrent()
+            assertEquals(setOf(finishing, ongoing, foreign), repository.state.value.activeSessionIds)
+            repository.markSessionRunning(finishing, current.id)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(finishing))
+            runCurrent()
+            assertEquals(setOf(ongoing, foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing), completions)
+
+            registry.select(current.id)
+            runCurrent()
+            assertEquals(1, current.eventCalls)
+            current.eventFlow.emit(OpenCodeEvent.SessionIdle(ongoing))
+            runCurrent()
+            assertEquals(setOf(foreign), repository.state.value.activeSessionIds)
+            assertEquals(listOf(finishing, finishing, ongoing), completions)
+        }
+
+    @Test
+    fun `queued OpenCode approvals follow their runtime across switches and expire even after abort`() =
+        runTest {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "other")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val notified = mutableListOf<String>()
+            val cancelled = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onPermissionAsked = { _, _, owner -> notified.add(owner) },
+                    onPermissionResolved = { cancelled.add(it) },
+                )
+            val localEvents = mutableListOf<OpenCodeEvent>()
+            val otherEvents = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.forRuntime(local.id).collect { localEvents.add(it) } }
+            backgroundScope.launch { repository.events.forRuntime(other.id).collect { otherEvents.add(it) } }
+            runCurrent()
+            val request = PermissionRequest("p1", "queued", "bash")
+            repository.markSessionRunning("queued")
+            registry.select(other.id)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionIdle("queued"))
+            local.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("queued", "busy"))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request.copy(sessionId = "unknown")))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request))
+            runCurrent()
+            assertEquals(listOf(local.id), notified)
+            assertEquals(request, localEvents.filterIsInstance<OpenCodeEvent.PermissionAsked>().single().request)
+            assertTrue(otherEvents.isEmpty())
+            registry.select(local.id)
+            runCurrent()
+            assertEquals(listOf(request), repository.state.value.permissionsFor(local.id, "queued"))
+            registry.select(other.id)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.PermissionReplied("queued", "p1"))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request.copy(id = "p2")))
+            runCurrent()
+            assertEquals(listOf("p1"), cancelled)
+            repository.markSessionAborted("queued")
+            local.processExitFlow.emit(Unit)
+            runCurrent()
+            assertEquals(listOf("p1", "p2"), cancelled)
+            assertTrue(repository.state.value.permissions.isEmpty())
+            assertTrue(repository.state.value.permissionOwners.isEmpty())
+        }
+
+    @Test
+    fun `approval resolved while looking up its title is not reposted`() =
+        runTest {
+            val target = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            target.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val notifications = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onPermissionAsked = { request, _, _ -> notifications.add(request.id) },
+                )
+            val observed = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.forRuntime(target.id).collect { observed.add(it) } }
+            runCurrent()
+            val gate = CompletableDeferred<Unit>()
+            target.lookupGate = gate
+            target.eventFlow.emit(OpenCodeEvent.PermissionAsked(PermissionRequest("p", "s", "bash")))
+            runCurrent()
+            assertTrue(observed.single() is OpenCodeEvent.PermissionAsked)
+            repository.resolvePermission("p")
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(notifications.isEmpty())
+            assertTrue(repository.state.value.permissions.isEmpty())
+        }
+
+    @Test
+    fun `each interrupted chat reloads only when its own snapshot is ready`() =
+        runTest {
+            val target = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            target.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val repository = RuntimeActivityRepository(registry, backgroundScope)
+            val events = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.forRuntime(target.id).collect { events.add(it) } }
+            runCurrent()
+            repository.markSessionRunning("a")
+            repository.markSessionRunning("b")
+            target.eventFlow.emit(OpenCodeEvent.SessionError("b", null, "RuntimeRestarted"))
+            runCurrent()
+            assertEquals(setOf("a"), repository.state.value.activeSessionIds)
+            assertEquals("b", (events.single() as OpenCodeEvent.SessionError).sessionId)
+            target.eventFlow.emit(OpenCodeEvent.SessionError("a", null, "RuntimeRestarted"))
+            runCurrent()
+            target.processExitFlow.emit(Unit)
+            runCurrent()
+            assertEquals(listOf("b", "a"), events.filterIsInstance<OpenCodeEvent.SessionError>().map { it.sessionId })
+        }
+
+    @Test
+    fun `background OpenCode exit interrupts once and leaves the selected runtime alone`() =
+        runTest {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val selected = FakeTarget(id = "foreground")
+            local.state.value = RuntimeState.Connected("1.0")
+            selected.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(selected),
+                    remoteFactory = { error("unused") },
+                )
+            val errors = mutableListOf<String?>()
+            val completed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onSessionError = { _, _, name, _ -> errors.add(name) },
+                    onSessionIdle = { id, _, _ -> completed.add(id) },
+                )
+            val events = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.forRuntime(local.id).collect { events.add(it) } }
+            runCurrent()
+            val interrupted = "interrupted-chat"
+            repository.markSessionRunning(interrupted)
+            registry.select(selected.id)
+            runCurrent()
+            val request = PermissionRequest(id = "keep", sessionId = "foreground-chat", permission = "bash")
+            selected.eventFlow.emit(OpenCodeEvent.PermissionAsked(request))
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionError(interrupted, null, "RuntimeRestarted"))
+            runCurrent()
+            assertEquals(listOf<String?>("RuntimeRestarted"), errors)
+            // The retained chat reports running=false while the user is on another runtime.
+            repository.markSessionFinished(interrupted, unread = true)
+            assertTrue(repository.state.value.completedSessionIds.isEmpty())
+            local.processExitFlow.emit(Unit)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionIdle(interrupted))
+            local.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(interrupted, "idle"))
+            runCurrent()
+
+            assertEquals(setOf(request.sessionId), repository.state.value.activeSessionIds)
+            assertEquals(listOf(request), repository.state.value.permissions)
+            assertTrue(repository.state.value.completedSessionIds.isEmpty())
+            assertTrue(completed.isEmpty())
+            assertEquals(listOf<String?>(RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME), errors)
+            assertTrue(events.none { it is OpenCodeEvent.SessionIdle })
+            assertEquals(interrupted, events.filterIsInstance<OpenCodeEvent.SessionError>().single().sessionId)
+            registry.select(local.id)
+            runCurrent()
+            assertEquals(1, local.processExitFlow.subscriptionCount.value)
         }
 
     @Test
@@ -2051,7 +2291,10 @@ class RuntimeActivityRepositoryTest {
                     },
                 )
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
@@ -2167,7 +2410,10 @@ class RuntimeActivityRepositoryTest {
                 )
             val repository = RuntimeActivityRepository(registry = registry, scope = TestScope(StandardTestDispatcher(testScheduler)))
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
@@ -2203,7 +2449,10 @@ class RuntimeActivityRepositoryTest {
                     onSessionError = { _, _, _, _ -> errorCalls++ },
                 )
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
@@ -2235,6 +2484,7 @@ class RuntimeActivityRepositoryTest {
     private class FakeTarget(
         override val id: String = "local-android",
         private val requireConnected: Boolean = true,
+        override val agent: LocalAgent? = null,
     ) : RuntimeTarget {
         override val displayName: String = "このAndroid端末"
         override val kind: BackendKind = BackendKind.LOCAL
@@ -2258,7 +2508,12 @@ class RuntimeActivityRepositoryTest {
 
         var sessions: List<OpenCodeSession> = emptyList()
 
-        override suspend fun listSessions(directory: String?): List<OpenCodeSession> = sessions
+        var lookupGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun listSessions(directory: String?): List<OpenCodeSession> {
+            lookupGate?.await()
+            return sessions
+        }
 
         override suspend fun createSession(
             title: String?,
