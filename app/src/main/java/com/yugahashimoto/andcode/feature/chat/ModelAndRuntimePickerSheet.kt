@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,19 +152,22 @@ fun ModelAndRuntimePickerSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(Spacing.sm))
-                    // Tabs stay on one scrollable row so the model list stays close to the top.
+                    // Matches the drawer's agent switcher: the chosen tab spells out its name,
+                    // the others stay compact icons, and a long target list scrolls horizontally.
+                    val scrollable = runtimeTargets.size > 4 || runtimeTargets.any { it.agent == null }
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         runtimeTargets.forEach { target ->
+                            val selected = target.id == selectedRuntimeId
                             RuntimeTab(
                                 target = target,
-                                selected = target.id == selectedRuntimeId,
+                                selected = selected,
+                                fillRemaining = !scrollable && selected,
                                 onClick = { onSelectRuntime(target.id) },
                             )
                         }
@@ -347,37 +353,52 @@ private fun SheetSectionHeader(text: String) {
 }
 
 @Composable
-private fun RuntimeTab(
+private fun RowScope.RuntimeTab(
     target: RuntimeTarget,
     selected: Boolean,
+    fillRemaining: Boolean,
     onClick: () -> Unit,
 ) {
+    val label = runtimeTargetLabel(target)
+    // Local agents have distinct icons, so only the selected one needs a name. Remote targets share
+    // one generic icon and keep their label so separate PCs stay distinguishable.
+    val showLabel = selected || target.agent == null
     Surface(
+        onClick = onClick,
         modifier =
             Modifier
-                .heightIn(min = 48.dp)
-                .clip(AppShapes.pill)
-                .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        shape = AppShapes.pill,
+                .heightIn(min = 44.dp)
+                .then(
+                    when {
+                        fillRemaining -> Modifier.weight(1f)
+                        showLabel -> Modifier
+                        else -> Modifier.width(44.dp)
+                    },
+                )
+                .semantics { this.selected = selected },
+        shape = AppShapes.md,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
                 painter = painterResource(runtimeAgentIcon(target.agent)),
-                contentDescription = null,
+                contentDescription = if (showLabel) null else label,
                 modifier = Modifier.size(18.dp),
             )
-            Text(
-                text = runtimeTargetLabel(target),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-            )
+            if (showLabel) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
