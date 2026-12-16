@@ -3365,13 +3365,17 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.fastModeEnabled)
 
             viewModel.openSession("s1")
-            advanceUntilIdle()
+            // The composer can submit before the first history read even starts.
+            assertTrue(viewModel.uiState.value.isLoadingHistory)
             assertEquals("saved", viewModel.uiState.value.selectedModelId)
             assertFalse(viewModel.uiState.value.fastModeAvailable)
             assertNull(viewModel.uiState.value.fastModeDescription)
             viewModel.sendMessage("standard")
             advanceUntilIdle()
-            assertNull(backend.sentPrompts.single().second.serviceTier)
+            val sent = backend.sentPrompts.single().second
+            assertEquals("saved", sent.modelId)
+            assertEquals("high", sent.variant)
+            assertNull(sent.serviceTier)
 
             val model = OpenCodeModel("saved", codexFastServiceTier = "fast", codexFastDescription = "Restored")
             catalogue =

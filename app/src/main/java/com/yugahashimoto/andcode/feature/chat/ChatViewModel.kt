@@ -1614,7 +1614,11 @@ class ChatViewModel(
         _uiState.update {
             it.copy(
                 sessionId = sessionId,
-                effort = saved?.takeIf { choice -> choice.matches(it.selectedProviderId, it.selectedModelId) },
+                // The composer stays active while history loads. Restore the saved selection
+                // together so even an immediate send belongs to the newly opened chat.
+                selectedProviderId = saved?.providerId ?: it.selectedProviderId,
+                selectedModelId = saved?.modelId ?: it.selectedModelId,
+                effort = saved,
                 sessionTitle = title,
                 parentSession = parent,
                 isReadOnly = readOnly,
@@ -1635,6 +1639,7 @@ class ChatViewModel(
                 error = null,
             )
         }
+        if (saved != null) revalidateModelSelection()
         if (alreadyRunning) recordProgress()
         if (parent == null) resolveParentSession(sessionId)
         refreshPendingQuestions(sessionId)
