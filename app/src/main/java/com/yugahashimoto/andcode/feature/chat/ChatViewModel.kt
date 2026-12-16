@@ -3954,6 +3954,14 @@ class ChatViewModel(
         if (_uiState.value.stall != null) _uiState.update { it.copy(stall = null) }
     }
 
+    /** Read the stall clock on the main thread without probing the runtime or recording progress. */
+    internal fun quietDurationMs(sessionId: String?): Long? {
+        val state = _uiState.value
+        if (sessionId == null || sessionId != state.sessionId || !state.isRunning) return null
+        if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return null
+        return (now() - lastProgressAt).coerceAtLeast(0L)
+    }
+
     /**
      * Asks the runtime what became of a turn that has produced nothing for [STALL_THRESHOLD_MS].
      *

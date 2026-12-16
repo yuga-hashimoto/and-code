@@ -45,6 +45,7 @@
     <string name="chat_suggest_tests">Écris des tests pour le code que j\'ai modifié</string>
     <string name="chat_suggest_review">Relis mes modifications non validées</string>
     <string name="processing">Traitement…</string>
+    <string name="chat_processing_quiet_seconds">Aucune nouvelle depuis %1$d s</string>
     <string name="model">Modèle</string>
     <string name="agent">Agent</string>
     <string name="mcp_boolean_yes">Oui</string>

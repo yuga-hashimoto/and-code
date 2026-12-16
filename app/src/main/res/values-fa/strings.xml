@@ -45,6 +45,7 @@
     <string name="chat_suggest_tests">برای کدی که تغییر دادم تست بنویس</string>
     <string name="chat_suggest_review">تغییرات ثبت‌نشده‌ام را بررسی کن</string>
     <string name="processing">در حال پردازش…</string>
+    <string name="chat_processing_quiet_seconds">%1$d ثانیه بدون به‌روزرسانی</string>
     <string name="model">مدل</string>
     <string name="agent">عامل</string>
     <string name="mcp_boolean_yes">بله</string>

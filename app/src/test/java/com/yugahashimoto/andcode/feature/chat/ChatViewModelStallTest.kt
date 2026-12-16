@@ -79,6 +79,33 @@ class ChatViewModelStallTest {
         }
 
     @Test
+    fun `reading quiet time neither probes the runtime nor postpones stall detection`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertNull(viewModel.quietDurationMs(null))
+            assertNull(viewModel.quietDurationMs("other"))
+
+            advanceTimeBy(30_000L)
+            backend.events.emit(OpenCodeEvent.SessionUpdated(OpenCodeSession(id = "s1", title = "Renamed")))
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(STALL_THRESHOLD_MS - 30_000L)
+            runCurrent()
+            val reads = backend.listMessagesCalls
+            repeat(3) { assertEquals(STALL_THRESHOLD_MS, viewModel.quietDurationMs("s1")) }
+            runCurrent()
+            assertEquals(reads, backend.listMessagesCalls)
+            assertNull(viewModel.uiState.value.stall)
+
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+        }
+
+    @Test
     fun `a quiet run is left alone until the threshold passes`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -142,6 +169,7 @@ class ChatViewModelStallTest {
             viewModel.checkForStall()
             advanceUntilIdle()
 
+            assertNull(viewModel.quietDurationMs("s1"))
             val stall = viewModel.uiState.value.stall
             assertEquals(StallReason.AWAITING_PERMISSION, stall?.reason)
             // The turn is blocked, not dead, so the card stays out of the failure colour.
@@ -217,6 +245,7 @@ class ChatViewModelStallTest {
             advanceUntilIdle()
 
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -248,6 +277,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
 
             // Advancing less than the threshold after child progress must not re-trigger the warning.
             advanceTimeBy(STALL_THRESHOLD_MS - 1_000L)
@@ -287,6 +317,7 @@ class ChatViewModelStallTest {
                 ),
             )
             advanceUntilIdle()
+            assertTrue((viewModel.quietDurationMs("s1") ?: 0L) >= STALL_THRESHOLD_MS)
             viewModel.checkForStall()
             advanceUntilIdle()
             assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
@@ -303,6 +334,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -511,6 +543,7 @@ class ChatViewModelStallTest {
 
             assertNull(viewModel.uiState.value.stall)
             assertFalse(viewModel.uiState.value.isRunning)
+            assertNull(viewModel.quietDurationMs("s1"))
         }
 
     /**
