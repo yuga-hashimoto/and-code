@@ -1,0 +1,4 @@
+- Turkish is now available as an app language.
+- On-device OpenCode: a turn keeps running and finishes properly after you switch to another agent, and approvals reach the right agent.
+- On-device OpenCode: when the runtime restarts, the open chat stops spinning and shows unfinished tools as stopped.
+- On-device OpenCode 2.x: loading providers and agents no longer waits past its time limit.
