@@ -3198,6 +3198,8 @@ class ChatViewModel(
         val answeredThisPrompt =
             messages.any { it.info.role == "assistant" && it.info.id !in messageIdsBeforeSend }
         if (!answeredThisPrompt) return false
+        // The runtime itself says the reply is still being written: the poll ran out, not the turn.
+        if (messages.lastOrNull()?.info?.inFlight == true) return false
         val signals = inspectRun(messages)
         // A failure the provider recorded ends the turn whatever else it left behind: a tool the
         // failure stranded on "running" is not evidence of work.

@@ -2239,6 +2239,7 @@ class LocalOpenCodeBackendTest {
             assertEquals(listOf("user", "assistant"), midTurn.map { it.info.role })
             val liveAssistant = midTurn.last()
             assertNull(liveAssistant.info.time.completed)
+            assertTrue("the runtime marks the reply it is still writing", liveAssistant.info.inFlight)
             assertTrue(liveAssistant.parts.any { it.type == "text" && it.text == "Running checks..." })
             val signals = inspectRun(midTurn)
             assertEquals("Run gradle test", signals.runningTool)
@@ -2250,6 +2251,7 @@ class LocalOpenCodeBackendTest {
             val afterTurn = backend.listMessages(session.id)
             assertEquals(listOf("user", "assistant"), afterTurn.map { it.info.role })
             assertTrue(afterTurn.last().info.time.completed != null)
+            assertFalse(afterTurn.last().info.inFlight)
         }
 
     @Test

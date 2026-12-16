@@ -1641,6 +1641,7 @@ class LocalOpenCodeAcpRuntime(
                         model = model,
                         tokens = tokens,
                         error = error,
+                        inFlight = completedAt == null && error == null,
                     ),
                 parts = partsById.values.toList(),
             )

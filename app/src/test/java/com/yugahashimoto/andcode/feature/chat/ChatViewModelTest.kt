@@ -926,6 +926,51 @@ class ChatViewModelTest {
         }
 
     /**
+     * The local ACP runtime shows the reply it is still writing while the turn runs. A long text or
+     * reasoning reply has no tool in flight and no completion stamp, which on its own reads like a
+     * finished Claude Code or Codex reply, so the timed-out poll would settle it and drain the queue
+     * into a live turn. The runtime marks such a reply in flight, and the poll must leave it alone.
+     */
+    @Test
+    fun `a fallback poll that times out keeps a reply the runtime marks in flight`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2),
+                                inFlight = true,
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "text",
+                                    text = "Thinking this through step by step",
+                                ),
+                            ),
+                    ),
+                )
+
+            advanceTimeBy(RESPONSE_POLL_TIMEOUT_MS + 1L)
+            runCurrent()
+
+            assertTrue("a reply still being written must not be settled by the poll timeout", viewModel.uiState.value.isRunning)
+        }
+
+    /**
      * The other half of the same rule: a runtime that finished the turn but dropped `session.idle`
      * still has to free the composer, or its chat stays on the stop button with no way out.
      *
