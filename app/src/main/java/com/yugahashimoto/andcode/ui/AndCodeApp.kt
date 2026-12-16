@@ -89,6 +89,7 @@ import com.yugahashimoto.andcode.data.browser.GuestBrowserLastUrl
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
 import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
+import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsViewModel
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
@@ -267,6 +268,7 @@ fun AndCodeApp(
     // A chat that moves to another agent mid-session hands its transcript to the target runtime's
     // single chat view model through this one-shot seed, which is applied by [ChatViewModel.continueFrom].
     var pendingContinuation by remember { mutableStateOf<PendingContinuation?>(null) }
+    val effortStore = remember { SessionEffortRepository(context.applicationContext) }
     val continuityStore = remember { SessionContinuityRepository(context.applicationContext) }
     var selectedWorkspace by remember { mutableStateOf<WorkspaceRef?>(null) }
     var notificationsEnabled by remember { mutableStateOf(true) }
@@ -401,6 +403,7 @@ fun AndCodeApp(
                     ChatViewModel(
                         backend = selectedRuntime,
                         continuityStore = continuityStore,
+                        effortStore = effortStore,
                         eventFlow = app.activityRepository.events,
                         onPermissionResolved = app.activityRepository::resolvePermission,
                         onQuestionResolved = app.notifications::cancelQuestion,
@@ -947,6 +950,7 @@ fun AndCodeApp(
     }
 
     LaunchedEffect(
+        chatViewModel,
         preferences.providerId,
         preferences.modelId,
         preferences.agentId,
@@ -970,6 +974,7 @@ fun AndCodeApp(
             fastServiceTier = model?.codexFastServiceTier,
             fastByDefault = model?.codexFastByDefault == true,
             fastDescription = model?.codexFastDescription,
+            fromPreferences = true,
         )
     }
 
@@ -1119,7 +1124,10 @@ fun AndCodeApp(
                                 async {
                                     runCatching {
                                         when (kind) {
-                                            RemovalKind.DELETE -> target.deleteSession(id)
+                                            RemovalKind.DELETE ->
+                                                target.deleteSession(id).also { deleted ->
+                                                    if (deleted) effortStore.clear(target.id, id)
+                                                }
                                             RemovalKind.ARCHIVE -> {
                                                 target.archiveSession(id)
                                                 true
@@ -1413,7 +1421,11 @@ fun AndCodeApp(
                                         coroutineScope {
                                             sessionIds.flatMap { id ->
                                                 targets.map { target ->
-                                                    async { id to runCatching { target.deleteSession(id) } }
+                                                    async {
+                                                        val result = runCatching { target.deleteSession(id) }
+                                                        if (result.getOrNull() == true) effortStore.clear(target.id, id)
+                                                        id to result
+                                                    }
                                                 }
                                             }.awaitAll()
                                         }
@@ -1825,11 +1837,29 @@ fun AndCodeApp(
                                     val codexSelected = selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CODEX
                                     navController.navigate(if (codexSelected) ROUTE_SETTINGS_AGENT_CODEX else ROUTE_SETTINGS_PROVIDERS)
                                 },
-                                onSelectModel = settingsViewModel::selectModel,
+                                onSelectModel = { providerId, modelId ->
+                                    val model = settingsState.providers.firstOrNull { it.id == providerId }?.models?.get(modelId)
+                                    chatViewModel.selectConfiguration(
+                                        providerId,
+                                        modelId,
+                                        chatState.selectedAgentId,
+                                        model?.limit?.context ?: 0L,
+                                        fastServiceTier = model?.codexFastServiceTier,
+                                        fastByDefault = model?.codexFastByDefault == true,
+                                        fastDescription = model?.codexFastDescription,
+                                    )
+                                    settingsViewModel.selectModel(providerId, modelId)
+                                },
                                 onSelectAgent = settingsViewModel::selectAgent,
                                 onRefreshAgents = app.catalogRepository::refreshAgents,
                                 selectedVariant = chatState.selectedVariant,
-                                onSelectVariant = chatViewModel::selectVariant,
+                                onSelectVariant = { variant ->
+                                    chatViewModel.selectVariant(
+                                        variant,
+                                        chatState.selectedProviderId ?: fallbackProviderId,
+                                        chatState.selectedModelId ?: fallbackModelId,
+                                    )
+                                },
                                 onToggleFastMode = chatViewModel::setFastMode,
                                 onAttach = { attachmentLauncher.launch("*/*") },
                                 onRemoveAttachment = chatViewModel::removeAttachment,
@@ -2202,6 +2232,7 @@ fun AndCodeApp(
                                                     val ids = chats.mapTo(HashSet()) { it.session.id }
                                                     chats.forEach { chat ->
                                                         continuityStore.clear(chat.runtimeId, chat.session.id)
+                                                        effortStore.clear(chat.runtimeId, chat.session.id)
                                                     }
                                                     ids.forEach(app.messageSearch::forget)
                                                     app.preferences.setSessionsPinned(ids, false)
