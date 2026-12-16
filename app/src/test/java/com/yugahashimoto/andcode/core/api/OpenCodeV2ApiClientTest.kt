@@ -805,8 +805,11 @@ class OpenCodeV2ApiClientTest {
                 object : Dispatcher() {
                     override fun dispatch(request: RecordedRequest): MockResponse =
                         when (request.path) {
-                            // Headers arrive at once; the body then trickles out a byte every 10 s.
-                            "/api/plugin" -> json(PLUGIN_LIST).throttleBody(1, 10, TimeUnit.SECONDS)
+                            // Headers arrive at once; the body then trickles out a byte every 100 ms,
+                            // about 10 s in all. Short steps let the server notice the dropped call
+                            // and stop before tearDown shuts it down.
+                            "/api/plugin" ->
+                                json(PLUGIN_LIST + " ".repeat(100)).throttleBody(1, 100, TimeUnit.MILLISECONDS)
                             "/api/provider" -> json(PROVIDER_LIST)
                             "/api/model" -> json(MODEL_LIST)
                             "/api/integration" -> json(INTEGRATION_LIST)
