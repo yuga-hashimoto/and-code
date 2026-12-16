@@ -62,8 +62,18 @@ class InboxViewModel(
      */
     private val hidden = MutableStateFlow<Set<String>>(emptySet())
 
+    /**
+     * The chat the user is looking at right now, if any. It is omitted from the inbox while it is
+     * on screen; leaving the chat puts it back if it still has something for the user.
+     */
+    private val visibleSession = MutableStateFlow<String?>(null)
+
     fun setHidden(ids: Set<String>) {
         hidden.value = ids
+    }
+
+    fun setVisibleSession(sessionId: String?) {
+        visibleSession.value = sessionId?.takeIf(String::isNotBlank)
     }
 
     val state: StateFlow<InboxUiState> =
@@ -72,18 +82,18 @@ class InboxViewModel(
             activity.state,
             registry.selected,
             hidden,
-            actions,
-        ) { sessions, events, selected, hiddenIds, action ->
-            action.copy(
-                content =
-                    buildInbox(
-                        sessions = sessions,
-                        activity = events,
-                        selectedRuntimeId = selected?.id,
-                        parentOf = activity::parentOf,
-                        hidden = hiddenIds,
-                    ),
+            visibleSession,
+        ) { sessions, events, selected, hiddenIds, visibleId ->
+            buildInbox(
+                sessions = sessions,
+                activity = events,
+                selectedRuntimeId = selected?.id,
+                parentOf = activity::parentOf,
+                hidden = hiddenIds,
+                visibleSessionId = visibleId,
             )
+        }.combine(actions) { content, action ->
+            action.copy(content = content)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, InboxUiState())
 
     fun respond(

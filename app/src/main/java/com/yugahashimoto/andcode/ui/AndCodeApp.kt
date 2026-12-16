@@ -1244,6 +1244,12 @@ fun AndCodeApp(
         visibleChatSessionId.value = currentChatSessionId
     }
 
+    // Only a chat actually on screen while the app is in front counts as being seen; a run
+    // finishing behind a backgrounded app still belongs in the inbox.
+    LaunchedEffect(currentChatSessionId, appForeground) {
+        inboxViewModel.setVisibleSession(currentChatSessionId.takeIf { appForeground })
+    }
+
     // Opening a chat and watching it finish counts as reading it.
     LaunchedEffect(currentRoute, chatState.sessionId, chatState.isRunning) {
         val sessionId = chatState.sessionId
