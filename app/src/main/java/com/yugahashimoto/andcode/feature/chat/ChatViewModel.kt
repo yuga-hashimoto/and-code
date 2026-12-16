@@ -972,6 +972,13 @@ class ChatViewModel(
     private val sessionParents = mutableMapOf<String, String>()
 
     /**
+     * Replies a runtime handed over while still writing them (the local ACP live snapshot). Their
+     * parts keep the ids the stream uses, so later stream events build on what was restored, the
+     * same way Codex turns do, instead of replacing the reply with only the newest part.
+     */
+    private val liveReplyIds = mutableSetOf<String>()
+
+    /**
      * Questions the user hid with [dismissQuestion]. A recovery fetch must not resurrect them:
      * they are still open server-side, so without this every refetch would put the card back.
      */
@@ -1565,7 +1572,10 @@ class ChatViewModel(
                                     reloaded,
                                     restored,
                                     retainUserTexts = retainedQueuedTexts,
-                                    retainIds = streamedParts.keys.filterTo(mutableSetOf()) { id -> id.startsWith(CODEX_TURN_PREFIX) },
+                                    retainIds =
+                                        streamedParts.keys.filterTo(mutableSetOf()) { id ->
+                                            id.startsWith(CODEX_TURN_PREFIX) || id in liveReplyIds
+                                        },
                                 ) + stillWaiting,
                             selectedProviderId = selectedModel?.providerId ?: it.selectedProviderId,
                             selectedModelId = selectedModel?.modelId ?: it.selectedModelId,
@@ -4031,7 +4041,7 @@ class ChatViewModel(
     private fun streamPartsFor(messageId: String): LinkedHashMap<String, ChatPart> =
         streamedParts.getOrPut(messageId) {
             val restored =
-                if (messageId.startsWith(CODEX_TURN_PREFIX)) {
+                if (messageId.startsWith(CODEX_TURN_PREFIX) || messageId in liveReplyIds) {
                     _uiState.value.messages.lastOrNull { it.id == messageId && !it.isUser }
                 } else {
                     null
@@ -4042,7 +4052,7 @@ class ChatViewModel(
     // The first delta may beat the history read. Reconcile immediately so the earlier
     // text is visible even when no further event follows that delta.
     private fun restoreCodexStream(message: ChatMessage): ChatMessage {
-        if (message.isUser || !message.id.startsWith(CODEX_TURN_PREFIX)) return message
+        if (message.isUser || !(message.id.startsWith(CODEX_TURN_PREFIX) || message.id in liveReplyIds)) return message
         val live = streamedParts[message.id] ?: return message
         val merged = message.parts.associateByTo(linkedMapOf()) { it.id }
         for ((id, part) in live) {
@@ -4110,6 +4120,7 @@ class ChatViewModel(
     private fun toUiMessage(message: OpenCodeMessage): ChatMessage? {
         messageRoles[message.info.id] = message.info.role
         val isUser = message.info.role == "user"
+        if (message.info.inFlight && !isUser) liveReplyIds += message.info.id
         // The transcript carries the workspace path notes the prompt went out with; they are for
         // the agent, so a reloaded bubble shows only the sender's words. A stripped note whose
         // file is not already in the transcript as a part may be the only trace of its attachment

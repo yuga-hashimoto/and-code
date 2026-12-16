@@ -3397,6 +3397,29 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `reopening a local ACP chat keeps the live reply when the next tool arrives`() =
+        runTest(dispatcher) {
+            val session = "live-acp"
+            val backend = FakeBackend()
+            val vm = ChatViewModel(backend, isSessionRunning = { true })
+            advanceUntilIdle()
+            val id = "msg_live"
+            val snapshot = sessionAssistantMessage(session, id, "Running checks")
+            val live = snapshot.copy(info = snapshot.info.copy(inFlight = true))
+            val partId = requireNotNull(live.parts.single().id)
+            backend.historyMessagesBySession = mapOf(session to listOf(live))
+            vm.openSession(session)
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "cmd", sessionId = session, messageId = id, type = "tool", tool = "bash"),
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(listOf(partId, "cmd"), vm.uiState.value.messages.single().parts.map { it.id })
+        }
+
+    @Test
     fun `delta arriving before Codex history is appended once and survives the next event`() =
         runTest(dispatcher) {
             val session = "loading"
