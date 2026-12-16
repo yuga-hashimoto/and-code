@@ -1,0 +1,5 @@
+- On-device OpenCode 2.x: Settings lists every provider you can connect again, and the agent list loads.
+- On-device OpenCode 2.x: the model list is ready right after launch, and replies show while they are still being written.
+- Switch agents in the middle of a conversation.
+- Codex: questions it asks while working, its default reasoning effort and token totals are shown.
+- Fixes for archiving pinned chats, sandbox images and long streaming replies.
