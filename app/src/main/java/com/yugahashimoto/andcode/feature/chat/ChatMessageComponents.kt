@@ -466,10 +466,11 @@ private fun InlineText(
     style: TextStyle,
     linkColor: Color,
     codeBackground: Color,
+    onImageClick: (ChatImageSource) -> Unit,
 ) {
     val annotated =
-        remember(inlines, linkColor, codeBackground) {
-            renderInline(inlines, codeBackground, linkColor)
+        remember(inlines, linkColor, codeBackground, onImageClick) {
+            renderInline(inlines, codeBackground, linkColor, onImageClick)
         }
     // A reply outside a code fence can be one enormous paragraph. Lay out a bounded slice of it,
     // keeping the spans.
@@ -502,6 +503,7 @@ private fun RowScope.TableCellText(
     style: TextStyle,
     linkColor: Color,
     codeBackground: Color,
+    onImageClick: (ChatImageSource) -> Unit,
 ) {
     val inlines = remember(text) { MarkdownLite.parseInline(text) }
     Box(
@@ -515,6 +517,7 @@ private fun RowScope.TableCellText(
             style = style,
             linkColor = linkColor,
             codeBackground = codeBackground,
+            onImageClick = onImageClick,
         )
     }
 }
@@ -580,6 +583,7 @@ private fun MarkdownText(
                             }.copy(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface),
                         linkColor = linkColor,
                         codeBackground = codeInlineBackground,
+                        onImageClick = onImageClick,
                     )
                 is MarkdownBlock.Paragraph -> {
                     val currentInlines = mutableListOf<MarkdownInline>()
@@ -592,6 +596,7 @@ private fun MarkdownText(
                                 style = bodyStyle,
                                 linkColor = linkColor,
                                 codeBackground = codeInlineBackground,
+                                onImageClick = onImageClick,
                             )
                             currentInlines.clear()
                         }
@@ -619,7 +624,7 @@ private fun MarkdownText(
                         block.items.forEach { item ->
                             Row {
                                 Text("•  ", color = MaterialTheme.colorScheme.onSurface)
-                                InlineText(item, bodyStyle, linkColor, codeInlineBackground)
+                                InlineText(item, bodyStyle, linkColor, codeInlineBackground, onImageClick)
                             }
                         }
                     }
@@ -628,7 +633,7 @@ private fun MarkdownText(
                         block.items.forEachIndexed { index, item ->
                             Row {
                                 Text("${index + 1}.  ", color = MaterialTheme.colorScheme.onSurface)
-                                InlineText(item, bodyStyle, linkColor, codeInlineBackground)
+                                InlineText(item, bodyStyle, linkColor, codeInlineBackground, onImageClick)
                             }
                         }
                     }
@@ -653,6 +658,7 @@ private fun MarkdownText(
                                 style = bodyStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                                 linkColor = linkColor,
                                 codeBackground = codeInlineBackground,
+                                onImageClick = onImageClick,
                             )
                         }
                     }
@@ -674,6 +680,7 @@ private fun MarkdownText(
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                         linkColor = linkColor,
                                         codeBackground = codeInlineBackground,
+                                        onImageClick = onImageClick,
                                     )
                                 }
                             }
@@ -689,6 +696,7 @@ private fun MarkdownText(
                                             style = MaterialTheme.typography.bodyMedium,
                                             linkColor = linkColor,
                                             codeBackground = codeInlineBackground,
+                                            onImageClick = onImageClick,
                                         )
                                     }
                                 }
@@ -810,6 +818,14 @@ internal fun imageFileCandidates(
     if (url.startsWith("data:") || url.startsWith("http://") || url.startsWith("https://")) {
         return emptyList()
     }
+    if (url.startsWith("sandbox:")) {
+        val path = sandboxImagePath(url) ?: return emptyList()
+        return if (path.startsWith("/workspace/")) {
+            listOf(File(workspaceHostDir, path.removePrefix("/workspace/")))
+        } else {
+            rootfsDirs.map { File(it, path.removePrefix("/")) }
+        }
+    }
     val raw = if (url.startsWith("file://")) url.removePrefix("file://") else url
     return buildList {
         when {
@@ -928,23 +944,28 @@ private fun ChatImageThumbnail(
 }
 
 /**
- * A [LinkAnnotation.Url] Compose's own text-link handling can dispatch without a competing
+ * A [LinkAnnotation] Compose's own text-link handling can dispatch without a competing
  * `pointerInput`, so it does not swallow gestures a long-press ancestor (e.g. the message bubble's
  * copy/edit action sheet) needs to see - see [LinkedText] for the bug this avoids.
  */
-private fun linkAnnotation(
+internal fun linkAnnotation(
     url: String,
     color: Color,
-): LinkAnnotation.Url =
-    LinkAnnotation.Url(
-        url,
-        TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline)),
-    )
+    onImageClick: ((ChatImageSource) -> Unit)? = null,
+): LinkAnnotation {
+    val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+    if (onImageClick != null) {
+        val image = localImageLink(url)
+        if (image != null) return LinkAnnotation.Clickable(url, styles) { onImageClick(image) }
+    }
+    return LinkAnnotation.Url(url, styles)
+}
 
 private fun renderInline(
     inlines: List<MarkdownInline>,
     codeBackground: Color,
     linkColor: Color,
+    onImageClick: (ChatImageSource) -> Unit,
 ): AnnotatedString =
     buildAnnotatedString {
         // Emphasis is rendered by recursing into its parsed children, so a link nested inside bold
@@ -968,10 +989,10 @@ private fun renderInline(
                         addStringAnnotation("code", inline.text, start, length)
                     }
                     is MarkdownInline.Link -> {
-                        withLink(linkAnnotation(inline.url, linkColor)) { append(inline.text) }
+                        withLink(linkAnnotation(inline.url, linkColor, onImageClick)) { append(inline.text) }
                     }
                     is MarkdownInline.Image -> {
-                        withLink(linkAnnotation(inline.url, linkColor)) {
+                        withLink(linkAnnotation(inline.url, linkColor, onImageClick)) {
                             append(inline.text.ifBlank { "[Image]" })
                         }
                     }
