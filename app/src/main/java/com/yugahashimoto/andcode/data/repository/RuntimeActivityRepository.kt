@@ -205,7 +205,10 @@ class RuntimeActivityRepository(
         // switching away does not stop a turn, and switching back cannot recover its idle event.
         // Collecting this flow does not start the OpenCode process.
         val localOpenCode = registry.targets.value.firstOrNull { it.agent == LocalAgent.OPEN_CODE }
-        if (localOpenCode != null) scope.launch { streamEvents(localOpenCode) }
+        if (localOpenCode != null) {
+            scope.launch { streamEvents(localOpenCode) }
+            scope.launch { localOpenCode.processExits?.collect { settleInterruptedSessions(localOpenCode) } }
+        }
         scope.launch {
             registry.selected.collectLatest selected@{ target ->
                 // A runtime switch does not cancel work already submitted to the previous target.
@@ -227,7 +230,7 @@ class RuntimeActivityRepository(
                 coroutineScope {
                     if (target !== localOpenCode) launch { streamEvents(target) }
                     val exits = target.processExits
-                    if (exits != null) {
+                    if (target !== localOpenCode && exits != null) {
                         launch { exits.collect { settleInterruptedSessions(target) } }
                     }
                     if (onSessionStalled != null) launch { watchForStalls(target) }
@@ -280,6 +283,10 @@ class RuntimeActivityRepository(
                 val id = event.sessionIdOrNull() ?: return@collect
                 val owner = synchronized(activityLock) { sessionTargets[id] }
                 if (!event.tracksBackgroundRun(id, owner, target.id, mutableState.value)) return@collect
+            }
+            if (target.agent == LocalAgent.OPEN_CODE && event.isRuntimeRestart()) {
+                settleInterruptedSessions(target)
+                return@collect
             }
             if (event.provesRunProgress()) event.sessionIdOrNull()?.let(::recordActivity)
             mutableEvents.emit(event)
@@ -478,7 +485,7 @@ class RuntimeActivityRepository(
                 synchronized(activityLock) {
                     current.activeSessionIds.filterTo(mutableSetOf()) { sid ->
                         val owner = sessionTargets[sid]
-                        owner == null || owner == target.id
+                        owner == target.id || (owner == null && registry.selected.value === target)
                     }
                 }
             if (interrupted.isEmpty() && current.permissions.isEmpty()) {
@@ -488,7 +495,7 @@ class RuntimeActivityRepository(
                     activeSessionIds = current.activeSessionIds - interrupted,
                     settledSessionIds = current.settledSessionIds + interrupted,
                     mutedSessionIds = current.mutedSessionIds + interrupted,
-                    permissions = emptyList(),
+                    permissions = current.permissions.filterNot { it.sessionId in interrupted },
                 )
             }
         }
@@ -640,7 +647,7 @@ class RuntimeActivityRepository(
                 appendLog(messages.eventPermission, event.request.permission, event.request.sessionId)
                 onPermissionAsked?.invoke(
                     event.request,
-                    sessionTitle(target, event.request.sessionId),
+                    target.sessionTitle(event.request.sessionId),
                     target.id,
                 )
             }
@@ -660,7 +667,7 @@ class RuntimeActivityRepository(
                 appendLog(messages.eventQuestion, event.request.questions.firstOrNull()?.question, event.request.sessionId)
                 onQuestionAsked?.invoke(
                     event.request,
-                    sessionTitle(target, event.request.sessionId),
+                    target.sessionTitle(event.request.sessionId),
                     target.id,
                 )
             }
@@ -817,7 +824,7 @@ class RuntimeActivityRepository(
         if (muted) return
         parentResolutionOf(target, sessionId).onSuccess { parentId ->
             if (parentId == null) {
-                onSessionIdle?.invoke(sessionId, sessionTitle(target, sessionId), target.id)
+                onSessionIdle?.invoke(sessionId, target.sessionTitle(sessionId), target.id)
             }
         }
     }
@@ -914,13 +921,6 @@ class RuntimeActivityRepository(
             .onSuccess { parentId -> synchronized(parentLock) { parentIds[sessionId] = parentId } }
     }
 
-    private suspend fun sessionTitle(
-        target: RuntimeTarget,
-        sessionId: String,
-    ): String? =
-        runCatching { target.session(sessionId).title.trim().takeIf(String::isNotEmpty) }
-            .getOrNull()
-
     private fun appendLog(
         title: String,
         detail: String? = null,
@@ -974,3 +974,9 @@ private fun RuntimeTarget.eventsWithRetry(
             }
             true
         }
+
+private suspend fun RuntimeTarget.sessionTitle(sessionId: String): String? =
+    runCatching { session(sessionId).title.trim().takeIf(String::isNotEmpty) }.getOrNull()
+
+private fun OpenCodeEvent.isRuntimeRestart(): Boolean =
+    this is OpenCodeEvent.SessionError && name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME

@@ -316,6 +316,57 @@ class RuntimeActivityRepositoryTest {
         }
 
     @Test
+    fun `background OpenCode exit interrupts once and leaves the selected runtime alone`() =
+        runTest {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val selected = FakeTarget(id = "foreground")
+            local.state.value = RuntimeState.Connected("1.0")
+            selected.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(selected),
+                    remoteFactory = { error("unused") },
+                )
+            val errors = mutableListOf<String?>()
+            val completed = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onSessionError = { _, _, name, _ -> errors.add(name) },
+                    onSessionIdle = { id, _, _ -> completed.add(id) },
+                )
+            val events = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.events.collect { events.add(it) } }
+            runCurrent()
+            val interrupted = "interrupted-chat"
+            repository.markSessionRunning(interrupted)
+            registry.select(selected.id)
+            runCurrent()
+            val request = PermissionRequest(id = "keep", sessionId = "foreground-chat", permission = "bash")
+            selected.eventFlow.emit(OpenCodeEvent.PermissionAsked(request))
+            runCurrent()
+            local.processExitFlow.emit(Unit)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionIdle(interrupted))
+            local.eventFlow.emit(OpenCodeEvent.SessionStatusChanged(interrupted, "idle"))
+            runCurrent()
+
+            assertEquals(setOf(request.sessionId), repository.state.value.activeSessionIds)
+            assertEquals(listOf(request), repository.state.value.permissions)
+            assertTrue(repository.state.value.completedSessionIds.isEmpty())
+            assertTrue(completed.isEmpty())
+            assertEquals(listOf<String?>(RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME), errors)
+            assertTrue(events.none { it is OpenCodeEvent.SessionIdle })
+            assertEquals(interrupted, events.filterIsInstance<OpenCodeEvent.SessionError>().single().sessionId)
+            registry.select(local.id)
+            runCurrent()
+            assertEquals(1, local.processExitFlow.subscriptionCount.value)
+        }
+
+    @Test
     fun `switching runtimes keeps an in-flight session active`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)

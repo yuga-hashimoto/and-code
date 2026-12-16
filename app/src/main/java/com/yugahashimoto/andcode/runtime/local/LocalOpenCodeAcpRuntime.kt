@@ -259,8 +259,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
@@ -357,14 +356,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
-                events.tryEmit(
-                    OpenCodeEvent.SessionError(
-                        sessionId = sessionId,
-                        message = cause?.message ?: "Local OpenCode ACP process exited",
-                    ),
-                )
-                events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
-                events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))
+                events.tryEmit(runtimeRestarted(sessionId))
             }
         }
         refreshForegroundNeed()
@@ -2280,3 +2272,7 @@ class JvmAcpProcessHandle(
         onDestroy()
     }
 }
+
+// The manager reports its exit after stop returns. An idle here would complete the turn first.
+private fun runtimeRestarted(sessionId: String) =
+    OpenCodeEvent.SessionError(sessionId, "Local OpenCode ACP process exited", "RuntimeRestarted")

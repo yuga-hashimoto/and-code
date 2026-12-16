@@ -1225,7 +1225,7 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
-    fun `stop emits SessionIdle and clears needsForeground for running turn`() =
+    fun `stop reports interruption instead of idle and clears needsForeground for running turn`() =
         runBlocking {
             val promptStarted = CountDownLatch(1)
             val (backend, runtime) =
@@ -1238,10 +1238,10 @@ class LocalOpenCodeBackendTest {
                 }
 
             backend.createSession(title = "Stop Test", directory = "/workspace/app")
-            val idleDeferred =
+            val terminal =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
-                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_stop" }
+                        backend.events().first { it is OpenCodeEvent.SessionIdle || it is OpenCodeEvent.SessionError }
                     }
                 }
 
@@ -1250,7 +1250,9 @@ class LocalOpenCodeBackendTest {
             assertTrue(runtime.needsForeground.value)
 
             backend.stopProcess()
-            idleDeferred.await()
+            val error = terminal.await() as OpenCodeEvent.SessionError
+            assertEquals("ses_stop", error.sessionId)
+            assertEquals("RuntimeRestarted", error.name)
             assertFalse(runtime.needsForeground.value)
         }
 
