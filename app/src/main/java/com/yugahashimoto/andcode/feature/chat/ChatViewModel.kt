@@ -1751,7 +1751,7 @@ class ChatViewModel(
         val validated = state.effort?.validated(backend?.id, catalogue)
         if (validated != null && validated != state.effort) {
             _uiState.update { it.copy(effort = validated) }
-            state.sessionId?.let { saveEffort(it, validated) }
+            if (!state.isReadOnly) state.sessionId?.let { saveEffort(it, validated) }
         }
         val corrected =
             selectionAfterCatalogueValidation(

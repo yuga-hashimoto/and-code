@@ -12,7 +12,8 @@ internal fun SessionEffort.validated(
     runtimeId: String?,
     catalogue: RuntimeModelCatalogue?,
 ): SessionEffort {
-    if (variant == null || catalogue == null || catalogue.runtimeId != runtimeId || catalogue.isRefreshing) return this
+    if (variant == null || catalogue == null) return this
+    if (catalogue.runtimeId != runtimeId || catalogue.isRefreshing) return this
     val model = catalogue.providers.all.firstOrNull { it.id == providerId }?.models?.get(modelId) ?: return this
     return if (variant in model.variants) this else copy(variant = null)
 }
