@@ -401,6 +401,84 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `a failed turn in the cache does not shift models on replay`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder()
+            var prompts = 0
+            val firstHandler: (String, JsonPrimitive?, JsonObject?, (JsonObject) -> Unit) -> Unit =
+                { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_retry") }))
+                        "session/set_config_option" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" ->
+                            if (prompts++ == 0) {
+                                send(rpcError(id, -32603, "provider failed"))
+                            } else {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                    }
+                }
+            val (firstBackend, firstRuntime) =
+                createBackendWithRuntime(runtimeDir = runtimeDir, handler = firstHandler)
+
+            firstBackend.createSession(title = "Retry", directory = "/workspace/app")
+            sendAndAwaitIdle(
+                firstBackend,
+                "ses_retry",
+                PromptRequest(text = "retry me", providerId = "anthropic", modelId = "claude-sonnet-4-5"),
+            )
+            sendAndAwaitIdle(
+                firstBackend,
+                "ses_retry",
+                PromptRequest(text = "retry me", providerId = "openai", modelId = "gpt-5"),
+            )
+            firstRuntime.stop()
+
+            val (reopened, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_retry", "/workspace/app", "Retry"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/load" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "user_message_chunk", "retry me"))
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("configOptions") {
+                                            add(modelConfigOption("openai", "gpt-5"))
+                                        }
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+
+            val messages = reopened.listMessages("ses_retry")
+            assertEquals(
+                listOf(OpenCodeModelReference("openai", "gpt-5")),
+                messages.filter { it.info.role == "assistant" }.map { it.info.model },
+            )
+            assertEquals(messages, reopened.storedMessages("ses_retry"))
+        }
+
+    @Test
     fun `concurrent history loads for one session replay once and share the transcript`() =
         runBlocking {
             val loadCount = AtomicInteger(0)

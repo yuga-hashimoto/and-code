@@ -1985,30 +1985,62 @@ class LocalOpenCodeAcpRuntime(
 
         /**
          * Keeps each cached assistant turn's model across an ACP `session/load` replay, which
-         * carries no model. Turns the cache has no model for fall back to [fallbackModel]. Replay
-         * and cache list the same assistant turns in order, so they pair by role order.
+         * carries no model. Turns pair through the user prompt before them rather than by position,
+         * so a turn the server never received (for example a failed send) cannot shift every later
+         * model. Error replies are skipped, and an unmatched turn falls back to [fallbackModel].
          */
         internal fun mergePreservedModels(
             replayed: List<OpenCodeMessage>,
             existing: List<OpenCodeMessage>,
             fallbackModel: OpenCodeModelReference?,
         ): List<OpenCodeMessage> {
-            val cachedAssistants = existing.filter { it.info.role == ROLE_ASSISTANT }
-            var assistantIndex = 0
-            return replayed.map { message ->
-                if (message.info.role != ROLE_ASSISTANT) return@map message
-                val cached = cachedAssistants.getOrNull(assistantIndex++)
-                val cachedModel =
-                    cached?.info?.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
-                val replayedModel =
-                    message.info.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
-                val model = cachedModel ?: replayedModel ?: fallbackModel
-                if (model == null || model == message.info.model) {
-                    message
-                } else {
-                    message.copy(info = message.info.copy(model = model))
+            val cachedTurns = mutableListOf<Pair<String, OpenCodeModelReference?>>()
+            val cachedUsers = existing.withIndex().filter { it.value.info.role == ROLE_USER }
+            cachedUsers.forEachIndexed { userIdx, (messageIdx, user) ->
+                val nextUserIdx = cachedUsers.getOrNull(userIdx + 1)?.index ?: existing.size
+                val replies =
+                    existing.subList(messageIdx + 1, nextUserIdx)
+                        .filter { it.info.role == ROLE_ASSISTANT && it.info.error == null }
+                if (replies.isNotEmpty()) {
+                    val model =
+                        replies.firstNotNullOfOrNull { reply ->
+                            reply.info.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
+                        }
+                    cachedTurns += user.text to model
                 }
             }
+
+            val result = ArrayList<OpenCodeMessage>(replayed.size)
+            var currentUserText: String? = null
+            replayed.forEach { message ->
+                when (message.info.role) {
+                    ROLE_USER -> {
+                        currentUserText = message.text
+                        result += message
+                    }
+                    ROLE_ASSISTANT -> {
+                        val cachedIndex =
+                            currentUserText?.let { text -> cachedTurns.indexOfFirst { it.first == text } } ?: -1
+                        val cachedModel =
+                            if (cachedIndex >= 0) {
+                                cachedTurns.removeAt(cachedIndex).second
+                            } else {
+                                null
+                            }
+                        val replayedModel =
+                            message.info.effectiveModel?.takeIf { it.providerId.isNotBlank() && it.modelId.isNotBlank() }
+                        val model = cachedModel ?: replayedModel ?: fallbackModel
+                        result +=
+                            if (model == null || model == message.info.model) {
+                                message
+                            } else {
+                                message.copy(info = message.info.copy(model = model))
+                            }
+                    }
+                    else -> result += message
+                }
+            }
+            return result
         }
 
         /**
