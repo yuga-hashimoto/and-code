@@ -989,6 +989,7 @@ class ChatViewModel(
     }
 
     private val steering = mutableMapOf<String, SteeringSession>()
+    private val steeredIdsBySession = mutableMapOf<String, Set<String>>()
     private val unconfirmed = mutableMapOf<String, MutableList<ChatMessage>>()
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
@@ -1507,6 +1508,17 @@ class ChatViewModel(
         }
     }
 
+    // The transcript records a steer as a user prompt. Once the live bubble has been reconciled,
+    // keep its runtime ID across navigation so reloading the chat cannot restart the elapsed timer.
+    private fun rememberSteersForReload() {
+        steeredIdsBySession.keys.removeAll { !isSessionRunning(it) }
+        val state = _uiState.value
+        val sessionId = state.sessionId ?: return
+        if (!state.isRunning || state.isReadOnly || state.isLoadingHistory) return
+        val ids = state.messages.filter { it.steered }.mapTo(mutableSetOf()) { it.id }
+        if (ids.isNotEmpty()) steeredIdsBySession[sessionId] = ids
+    }
+
     /**
      * @param parent the session this one was spawned from when the caller already knows it
      * (subagent drill-in). When null the parent is resolved from the backend so a subagent session
@@ -1528,6 +1540,7 @@ class ChatViewModel(
             newSession()
             return
         }
+        rememberSteersForReload()
         lastOpenedSessionId = sessionId
         lastOpenedTitle = title
         lastOpenedParent = parent
@@ -1795,6 +1808,7 @@ class ChatViewModel(
      * events arrive on the parent session stream.
      */
     fun openInlineSubagent(meta: SubagentMeta.ClaudeRun) {
+        rememberSteersForReload()
         val current = _uiState.value
         val parent =
             current.parentSession
@@ -1907,6 +1921,7 @@ class ChatViewModel(
     }
 
     fun newSession() {
+        rememberSteersForReload()
         // A fresh chat has no failed load to retry: forget the last open so a later generic
         // error cannot resurrect its retry button or reopen the session that failed (#652).
         lastOpenedSessionId = null
@@ -1969,6 +1984,7 @@ class ChatViewModel(
      * not accumulate abandoned view models.
      */
     fun continueFrom(continuation: ChatContinuation) {
+        rememberSteersForReload()
         // This view model is being reassigned to a different conversation. Work started for the
         // previous one must not resume later and consume this one's pending context or state.
         continuationEpoch++
@@ -4569,6 +4585,7 @@ class ChatViewModel(
             attachments = attachments,
             timestamp = message.info.time.created,
             completedAt = message.info.time.completed,
+            steered = isUser && message.info.id in steeredIdsBySession[message.info.sessionId].orEmpty(),
             isStreaming = false,
         )
     }

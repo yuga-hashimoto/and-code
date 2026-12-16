@@ -3978,6 +3978,44 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `reopening a running chat keeps its original prompt time after a reconciled steer`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
+            val vm = ChatViewModel(backend, initialSendBehavior = steerMode, isSessionRunning = { it == "s1" })
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            vm.sendMessage("adjust")
+            runCurrent()
+            val history =
+                listOf(
+                    sessionUserMessage("s1", "u1", "first", 1_000L),
+                    sessionUserMessage("s1", "u2", "adjust", 45_000L),
+                )
+            backend.transcript = history
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertTrue(vm.uiState.value.messages.single { it.id == "u2" }.steered)
+            assertEquals(1_000L, processingStartTime(vm.uiState.value.messages))
+
+            backend.transcript = listOf(sessionUserMessage(otherSessionId, "u2", "adjust", 50_000L))
+            vm.openSession(otherSessionId)
+            runCurrent()
+            assertEquals(50_000L, processingStartTime(vm.uiState.value.messages))
+            backend.transcript = history
+            vm.openSession("s1")
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            assertTrue(vm.uiState.value.messages.single { it.id == "u2" }.steered)
+            assertEquals(1_000L, processingStartTime(vm.uiState.value.messages))
+
+            backend.transcript = history + sessionUserMessage("s1", "u3", "adjust", 90_000L)
+            vm.openSession("s1")
+            runCurrent()
+            assertEquals(90_000L, processingStartTime(vm.uiState.value.messages))
+        }
+
+    @Test
     fun `steering during session and turn startup appends once in order without draining queued prompts`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))
