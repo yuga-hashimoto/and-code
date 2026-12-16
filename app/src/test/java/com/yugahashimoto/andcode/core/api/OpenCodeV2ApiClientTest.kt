@@ -799,6 +799,28 @@ class OpenCodeV2ApiClientTest {
         }
 
     @Test
+    fun `provider catalog does not wait past the deadline for a plugin body that stalls`() =
+        runBlocking {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            // Headers arrive at once; the body then trickles out a byte every 10 s.
+                            "/api/plugin" -> json(PLUGIN_LIST).throttleBody(1, 10, TimeUnit.SECONDS)
+                            "/api/provider" -> json(PROVIDER_LIST)
+                            "/api/model" -> json(MODEL_LIST)
+                            "/api/integration" -> json(INTEGRATION_LIST)
+                            else -> json(MODEL_DEFAULT)
+                        }
+                }
+            val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
+
+            val catalog = withTimeout(5_000) { client.providers() }
+
+            assertEquals(listOf("opencode"), catalog.connected)
+        }
+
+    @Test
     fun `key connect sends the dialog prompt inputs as the form answer`() =
         runBlocking {
             server.enqueue(json(PLUGIN_LIST))
