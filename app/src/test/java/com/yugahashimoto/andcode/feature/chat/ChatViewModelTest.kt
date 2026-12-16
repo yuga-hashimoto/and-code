@@ -3350,6 +3350,49 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `restoring a saved model drops the previous fast tier and follows a late catalogue`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var catalogue: RuntimeModelCatalogue? = null
+            val viewModel = ChatViewModel(backend, runtimeCatalogue = { catalogue }, initialCodexFastMode = true)
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "saved", null)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            viewModel.selectVariant("high")
+            viewModel.newSession()
+            viewModel.selectConfiguration("p", "fast", null, fastServiceTier = "priority", fastDescription = "Fast")
+            assertTrue(viewModel.uiState.value.fastModeEnabled)
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("saved", viewModel.uiState.value.selectedModelId)
+            assertFalse(viewModel.uiState.value.fastModeAvailable)
+            assertNull(viewModel.uiState.value.fastModeDescription)
+            viewModel.sendMessage("standard")
+            advanceUntilIdle()
+            assertNull(backend.sentPrompts.single().second.serviceTier)
+
+            val model = OpenCodeModel("saved", codexFastServiceTier = "fast", codexFastDescription = "Restored")
+            catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = backend.id,
+                    providers = ProviderCatalog(all = listOf(OpenCodeProvider("p", models = mapOf("saved" to model)))),
+                    isRefreshing = false,
+                )
+            viewModel.revalidateModelSelection()
+            assertTrue(viewModel.uiState.value.fastModeEnabled)
+            assertEquals("Restored", viewModel.uiState.value.fastModeDescription)
+            viewModel.sendMessage("restored")
+            advanceUntilIdle()
+            assertEquals("fast", backend.sentPrompts.last().second.serviceTier)
+
+            viewModel.newSession()
+            assertEquals("fast", viewModel.uiState.value.selectedModelId)
+            assertEquals("Fast", viewModel.uiState.value.fastModeDescription)
+        }
+
+    @Test
     fun `a model with a fast tier shows fast mode off when the user has no choice`() =
         runTest(dispatcher) {
             val viewModel = ChatViewModel(FakeBackend())

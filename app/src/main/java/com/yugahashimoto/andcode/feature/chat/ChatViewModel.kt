@@ -1740,12 +1740,38 @@ class ChatViewModel(
         )
     }
 
+    // History can restore a different model before its catalogue arrives. Never borrow the
+    // previous model's fast tier or context limit while waiting for the matching entry.
+    private fun refreshRestoredModel() {
+        val state = _uiState.value
+        val providerId = state.selectedProviderId
+        val modelId = state.selectedModelId
+        val preferred = preferredConfiguration
+        if (preferred != null && preferred.providerId == providerId && preferred.modelId == modelId) {
+            applyConfiguration(preferred.copy(agentId = state.selectedAgentId))
+            return
+        }
+        val model = catalogueModel(providerId, modelId)
+        applyConfiguration(
+            ModelConfiguration(
+                providerId,
+                modelId,
+                state.selectedAgentId,
+                contextLimit = model?.limit?.context ?: 0L,
+                fastServiceTier = model?.codexFastServiceTier,
+                fastByDefault = model?.codexFastByDefault == true,
+                fastDescription = model?.codexFastDescription,
+            ),
+        )
+    }
+
     /**
      * Replaces a selection the runtime's catalogue no longer lists. A history load can race the
      * catalogue, so this runs after the load and again from the UI when the catalogue settles. Only
      * a catalogue that belongs to this runtime and is not refreshing proves a model is gone.
      */
     fun revalidateModelSelection() {
+        refreshRestoredModel()
         val state = _uiState.value
         val catalogue = runtimeCatalogue() ?: return
         val validated = state.effort?.validated(backend?.id, catalogue)
