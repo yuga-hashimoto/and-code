@@ -1010,9 +1010,10 @@ class OpenCodeV2ApiClient(
         if (pluginWaitDone) return
         val deadline = System.currentTimeMillis() + pluginLoadTimeoutMillis
         while (true) {
+            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
             val loaded =
                 try {
-                    getData<List<JsonElement>>("api/plugin").isNotEmpty()
+                    pluginsListed(remaining)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: OpenCodeApiException) {
@@ -1028,6 +1029,19 @@ class OpenCodeV2ApiClient(
             delay(PLUGIN_POLL_INTERVAL_MS)
         }
     }
+
+    /**
+     * Whether `api/plugin` lists any plugin yet. A server that accepts the request but stalls,
+     * before the headers or while sending the body, must not hold the catalogue past the plugin
+     * deadline, so the whole call, body included, is cut at [timeoutMillis].
+     */
+    private suspend fun pluginsListed(timeoutMillis: Long): Boolean =
+        withContext(Dispatchers.IO) {
+            val client = httpClient.newBuilder().callTimeout(timeoutMillis, TimeUnit.MILLISECONDS).build()
+            executeRead(requestBuilder("api/plugin").get().build(), client) { body ->
+                json.decodeFromJsonElement<List<JsonElement>>(unwrapData(json.parseToJsonElement(body))).isNotEmpty()
+            }
+        }
 
     private suspend fun authMethodAt(
         providerId: String,
