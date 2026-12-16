@@ -3942,7 +3942,7 @@ class ChatViewModel(
         }
         val restarted = event.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME
         if (restarted && activeSession != null && event.sessionId == activeSession) {
-            refreshMessages(activeSession, settleStreamingMessages())
+            refreshMessages(activeSession, settleStreamingMessages(), afterRestart = true)
             return
         }
         // A provider-fetch failure that arrives as session.error (e.g. issue #306:
@@ -3990,6 +3990,7 @@ class ChatViewModel(
     private fun refreshMessages(
         sessionId: String,
         retainIds: Set<String> = emptySet(),
+        afterRestart: Boolean = false,
     ) {
         val currentBackend = backend ?: return
         // Captured before the launch: the idle handler drains the queue right after calling this,
@@ -3998,26 +3999,32 @@ class ChatViewModel(
         val retainUserTexts = pendingQueuedTexts(sessionId)
         val retainUserIds = pendingUndeliveredIds(sessionId)
         viewModelScope.launch {
-            runCatching { currentBackend.listMessages(sessionId) }
-                .onSuccess { messages ->
-                    val reloaded = messages.mapNotNull(::toUiMessage)
-                    _uiState.update { state ->
-                        if (state.sessionId != sessionId) {
-                            state
-                        } else {
-                            val uiMessages =
-                                mergeReloadedMessages(
-                                    reloaded,
-                                    state.messages,
-                                    retainIds = retainIds,
-                                    retainUserTexts = retainUserTexts,
-                                    retainUserIds = retainUserIds,
-                                    retainMissingAssistant = true,
-                                )
-                            if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
-                        }
+            // A normal ACP reload respawns the process and replays stale running tools under new ids.
+            runCatching {
+                if (afterRestart && currentBackend is RuntimeTarget) {
+                    currentBackend.listMessagesForScan(sessionId).orEmpty()
+                } else {
+                    currentBackend.listMessages(sessionId)
+                }
+            }.onSuccess { messages ->
+                val reloaded = messages.mapNotNull(::toUiMessage)
+                _uiState.update { state ->
+                    if (state.sessionId != sessionId) {
+                        state
+                    } else {
+                        val uiMessages =
+                            mergeReloadedMessages(
+                                reloaded,
+                                state.messages,
+                                retainIds = retainIds,
+                                retainUserTexts = retainUserTexts,
+                                retainUserIds = retainUserIds,
+                                retainMissingAssistant = true,
+                            )
+                        if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
                     }
                 }
+            }
         }
     }
 

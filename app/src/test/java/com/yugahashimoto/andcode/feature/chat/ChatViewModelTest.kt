@@ -1074,7 +1074,7 @@ class ChatViewModelTest {
     @Test
     fun `runtime restart reloads the interrupted tool and stops streaming`() =
         runTest(dispatcher) {
-            val backend = FakeBackend()
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
             val viewModel = ChatViewModel(backend)
             advanceUntilIdle()
             viewModel.sendMessage("Run a command")
@@ -1094,7 +1094,7 @@ class ChatViewModelTest {
             assertTrue(running.isStreaming)
             assertEquals(ToolStatus.RUNNING, (running.parts.single() as ChatPart.Tool).status)
 
-            backend.historyMessages =
+            backend.scanTranscript =
                 listOf(
                     OpenCodeMessage(
                         info = OpenCodeMessageInfo("m-assistant", "s1", "assistant"),
@@ -4326,6 +4326,10 @@ class ChatViewModelTest {
 
         /** When set, [listMessages] throws this instead of returning [transcript] - simulates the reload itself failing. */
         var listMessagesFailure: Throwable? = null
+
+        var scanTranscript: List<OpenCodeMessage>? = null
+
+        override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? = scanTranscript ?: listMessages(sessionId)
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> {
             listMessagesFailure?.let { throw it }
