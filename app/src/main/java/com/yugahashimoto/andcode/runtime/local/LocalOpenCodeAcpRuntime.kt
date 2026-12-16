@@ -1283,6 +1283,11 @@ class LocalOpenCodeAcpRuntime(
                     ?.map { option -> OpenCodeAgent(name = option.value, description = option.name, mode = AGENT_MODE_PRIMARY) }
                     .orEmpty()
             if (fromAcp.isNotEmpty()) return@withContext fromAcp
+            // OpenCode 2.x has no `agent list` command (it prints usage and fails), so ask its server.
+            if (isOpenCodeV2()) {
+                val fromHttp = runCatching { ephemeralHttp.withClient { it.agents() } }.getOrNull().orEmpty()
+                if (fromHttp.isNotEmpty()) return@withContext fromHttp
+            }
 
             val cliResult = runCatching { commandRunner("/usr/local/bin/opencode agent list", 20L, null) }.getOrNull()
             val fromCli =

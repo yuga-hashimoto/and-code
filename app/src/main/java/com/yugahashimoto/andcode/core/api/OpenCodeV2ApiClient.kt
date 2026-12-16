@@ -61,6 +61,7 @@ class OpenCodeV2ApiClient(
     private val httpClient: OkHttpClient = OpenCodeApiClient.defaultHttpClient(profile),
     private val json: Json = OpenCodeApiClient.defaultJson,
     private val formRegistry: OpenCodeV2FormRegistry = OpenCodeV2FormRegistry(),
+    private val pluginLoadTimeoutMillis: Long = PLUGIN_LOAD_TIMEOUT_MS,
 ) : OpenCodeApi {
     // Resolved lazily for the same reason as the V1 client: construction must never throw.
     private val baseUrl: HttpUrl by lazy { OpenCodeUrl.normalize(profile.baseUrl).getOrThrow() }
@@ -87,6 +88,13 @@ class OpenCodeV2ApiClient(
 
     /** Provider id to the OAuth attempt started for it; the completion call needs the attempt id. */
     private val oauthAttempts = ConcurrentHashMap<String, String>()
+
+    /**
+     * Set once the wait for the server's plugins has ended, whether they loaded or the deadline
+     * passed, so the wait below runs at most once per server and later reads never wait again.
+     */
+    @Volatile
+    private var pluginWaitDone = false
 
     override suspend fun health(): OpenCodeHealth =
         withContext(Dispatchers.IO) {
@@ -194,6 +202,7 @@ class OpenCodeV2ApiClient(
      * have an authentication method are not connected.
      */
     override suspend fun providers(): ProviderCatalog {
+        awaitPluginsLoaded()
         val providers = getData<List<V2Provider>>("api/provider")
         val models = getData<List<V2Model>>("api/model").filter { it.enabled != false }
         val integrations = runCatching { integrations() }.getOrDefault(emptyList())
@@ -240,14 +249,17 @@ class OpenCodeV2ApiClient(
      * they stay out of the mode picker and settings. Only `true` hides: a missing or `null` flag
      * (as plugin agents send it) is visible.
      */
-    override suspend fun agents(): List<OpenCodeAgent> =
-        getData<List<V2Agent>>("api/agent").filterNot { it.hidden == true }.map { agent ->
+    override suspend fun agents(): List<OpenCodeAgent> {
+        // Agents from the config and from plugins are registered by plugins too.
+        awaitPluginsLoaded()
+        return getData<List<V2Agent>>("api/agent").filterNot { it.hidden == true }.map { agent ->
             OpenCodeAgent(
                 name = agent.id,
                 description = agent.description,
                 mode = agent.mode,
             )
         }
+    }
 
     /**
      * Maps the integration's key and OAuth methods to the V1 shape, with each method's form fields
@@ -256,6 +268,7 @@ class OpenCodeV2ApiClient(
      * A method whose form cannot be represented is left out too, rather than offered half-working.
      */
     override suspend fun providerAuthMethods(): Map<String, List<ProviderAuthMethod>> {
+        awaitPluginsLoaded()
         val result = LinkedHashMap<String, List<ProviderAuthMethod>>()
         integrations().forEach { integration ->
             val methods = integration.methods.filter { it.isSupportedAuthMethod() && it.representable(json) }
@@ -984,6 +997,38 @@ class OpenCodeV2ApiClient(
     /** Every integration the server knows about. Read fresh each time; the list is small and changes when credentials do. */
     private suspend fun integrations(): List<V2Integration> = getData("api/integration")
 
+    /**
+     * OpenCode 2.x registers most integrations (every models.dev provider, Anthropic and OpenRouter
+     * among them) from plugins that load in the background after the server answers. Until they
+     * have, `api/integration` lists only the providers that dedicated plugins or stored
+     * credentials bring in, so a freshly started server hid every provider that was not connected
+     * yet. `api/plugin` stays empty until the whole plugin set has loaded; the `opencode` CLI waits
+     * on it the same way before it lists integrations. A server without the endpoint, or one that
+     * never lists a plugin before the deadline, is read as it is, and is not waited on again.
+     */
+    private suspend fun awaitPluginsLoaded() {
+        if (pluginWaitDone) return
+        val deadline = System.currentTimeMillis() + pluginLoadTimeoutMillis
+        while (true) {
+            val loaded =
+                try {
+                    getData<List<JsonElement>>("api/plugin").isNotEmpty()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: OpenCodeApiException) {
+                    // An older 2.x without the endpoint has nothing to wait for.
+                    error.statusCode == HTTP_NOT_FOUND
+                } catch (_: Exception) {
+                    false
+                }
+            if (loaded || System.currentTimeMillis() >= deadline) {
+                pluginWaitDone = true
+                return
+            }
+            delay(PLUGIN_POLL_INTERVAL_MS)
+        }
+    }
+
     private suspend fun authMethodAt(
         providerId: String,
         methodIndex: Int,
@@ -1199,6 +1244,9 @@ class OpenCodeV2ApiClient(
         private const val MAX_ERROR_BODY_CHARS = 240
         private const val EVENT_BUFFER_CAPACITY = 512
         private const val PROVIDER_AUTH_TIMEOUT_MINUTES = 6L
+        private const val PLUGIN_LOAD_TIMEOUT_MS = 5_000L
+        private const val PLUGIN_POLL_INTERVAL_MS = 100L
+        private const val HTTP_NOT_FOUND = 404
         private const val MCP_AUTH_UNSUPPORTED = "OpenCode V2 does not expose MCP OAuth over REST"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val V2_DIFF_MODES = setOf("working", "branch", "committed")
