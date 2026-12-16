@@ -3268,6 +3268,43 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a late first send never stores the new chat effort on the old chat`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "m", null)
+            viewModel.selectVariant("high")
+            viewModel.sendMessage("first")
+            viewModel.newSession()
+            viewModel.selectVariant("low")
+            advanceUntilIdle()
+
+            assertEquals("high", backend.sentPrompts.single().second.variant)
+            assertEquals("low", viewModel.uiState.value.selectedVariant)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
+        }
+
+    @Test
+    fun `switching models discards only this session effort and does not pin an unrelated model`() =
+        runTest(dispatcher) {
+            val viewModel = ChatViewModel(FakeBackend())
+            advanceUntilIdle()
+            viewModel.selectConfiguration("p", "m", null)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            viewModel.selectVariant("high")
+            viewModel.selectConfiguration("p", "another", null)
+            viewModel.selectConfiguration("p", "m", null, fromPreferences = true)
+            assertEquals("m", viewModel.uiState.value.selectedModelId)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.selectedVariant)
+        }
+
+    @Test
     fun `late history cannot overwrite a selection made while it loaded`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

@@ -1334,14 +1334,15 @@ class ChatViewModel(
         // A catalogue refresh replays the global preference. It must not replace a restored
         // session model (or the fallback model the user just picked an effort for).
         val changed = providerId != state.selectedProviderId || modelId != state.selectedModelId
-        val restoredModel = state.sessionId != null && state.selectedModelId != null
-        if (fromPreferences && changed && (state.effort != null || restoredModel)) {
+        if (fromPreferences && changed && state.effort != null) {
             _uiState.update { it.copy(selectedAgentId = agentId) }
             return
         }
-        if (!fromPreferences) selectionRevision++
+        if (!fromPreferences) {
+            selectionRevision++
+            if (changed && !state.isReadOnly) clearSessionEffort(state.sessionId)
+        }
         applyConfiguration(preferred)
-        if (!fromPreferences && changed && state.selectedModelId != null) selectVariant(null)
     }
 
     private fun applyConfiguration(configuration: ModelConfiguration) {
@@ -1442,6 +1443,10 @@ class ChatViewModel(
         // The composer may be showing a catalogue fallback before a preference has been saved.
         _uiState.update { it.copy(selectedProviderId = providerId, selectedModelId = modelId, effort = effort) }
         state.sessionId?.let { saveEffort(it, effort) }
+    }
+
+    private fun clearSessionEffort(sessionId: String?) {
+        if (backend != null && sessionId != null) effortStore.clear(backend.id, sessionId)
     }
 
     private fun saveEffort(
@@ -1605,10 +1610,11 @@ class ChatViewModel(
         // Prompts queued for this chat (their bubbles are not persisted yet) must be back on screen
         // when it is reopened, and prompts queued for another chat must not leak into it.
         val queuedBubbles = queuedUserMessages(sessionId)
+        val saved = effortStore.load(currentBackend.id, sessionId)
         _uiState.update {
             it.copy(
                 sessionId = sessionId,
-                effort = if (switchingSession) null else it.effort,
+                effort = saved?.takeIf { choice -> choice.matches(it.selectedProviderId, it.selectedModelId) },
                 sessionTitle = title,
                 parentSession = parent,
                 isReadOnly = readOnly,
@@ -1635,7 +1641,7 @@ class ChatViewModel(
         // Snapshotted before the load so a drain below (which removes the prompt from the queue)
         // cannot make the in-flight reload drop the bubble it had already drawn.
         val retainedQueuedTexts = heldQueuedTexts(sessionId)
-        loadSessionHistory(currentBackend, sessionId, retainedQueuedTexts, readOnly)
+        loadSessionHistory(currentBackend, sessionId, retainedQueuedTexts, readOnly, saved)
     }
 
     /**
@@ -1647,6 +1653,7 @@ class ChatViewModel(
         sessionId: String,
         retainedQueuedTexts: Set<String>,
         readOnly: Boolean,
+        saved: SessionEffort?,
     ) {
         val generation = _uiState.value.chatGeneration
         val revision = selectionRevision
@@ -1658,7 +1665,6 @@ class ChatViewModel(
                 .onSuccess { messages ->
                     if (_uiState.value.chatGeneration != generation || _uiState.value.sessionId != sessionId) return@onSuccess
                     val selectedModel = messages.asReversed().firstNotNullOfOrNull { it.info.model }
-                    val saved = effortStore.load(currentBackend.id, sessionId)
                     val restore = revision == selectionRevision
                     val reloaded = messages.mapNotNull(::toUiMessage).map(::restoreCodexStream)
                     // Restored bubbles of prompts recorded meanwhile are left out of the merge.
@@ -1712,8 +1718,6 @@ class ChatViewModel(
                     // chat's spinner or show the old chat's error there (#652).
                     if (_uiState.value.chatGeneration != generation || _uiState.value.sessionId != sessionId) return@onFailure
                     _uiState.update {
-                        val provider = selectedModel?.providerId ?: saved?.providerId ?: it.selectedProviderId
-                        val model = selectedModel?.modelId ?: saved?.modelId ?: it.selectedModelId
                         it.copy(
                             isLoadingHistory = false,
                             historyLoadFailed = true,
@@ -1761,6 +1765,7 @@ class ChatViewModel(
                 .firstOrNull { it.id == corrected.providerId }
                 ?.models
                 ?.get(corrected.modelId)
+        if (!state.isReadOnly) clearSessionEffort(state.sessionId)
         // Through applyConfiguration so the old model's reasoning variant and context limit go too.
         // Not through selectConfiguration: a correction for this chat is not the user's own pick.
         applyConfiguration(
@@ -3080,14 +3085,18 @@ class ChatViewModel(
                 val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
                 if (prepared.created) {
+                    // attachCreatedSession saves the live draft if it is still on screen.
+                    if (_uiState.value.chatGeneration != draftGeneration) {
+                        state.effort?.let { saveEffort(targetSessionId, it) }
+                    }
                     trackOutgoingPrompt(targetSessionId, bubbleId, target, interrupting)
                 }
                 if (existingSessionId != null && shouldSummarizeBeforePrompt()) {
                     runCatching {
                         currentBackend.summarizeSession(
                             sessionId = targetSessionId,
-                            providerId = requireNotNull(state.selectedProviderId),
-                            modelId = requireNotNull(state.selectedModelId),
+                            providerId = requireNotNull(_uiState.value.selectedProviderId),
+                            modelId = requireNotNull(_uiState.value.selectedModelId),
                         )
                     }
                     if (continuationEpoch != continuationEpochSnapshot) return@runCatching
@@ -4835,7 +4844,7 @@ class ChatViewModel(
 
     private fun drainQueue() {
         // A read-only subagent view cannot send; the queue waits for the parent chat.
-        if (_uiState.value.isReadOnly || _uiState.value.isLoadingHistory) return
+        if (_uiState.value.isReadOnly) return
         // Only the chat whose turn just ended drains, and only its own held prompts. Draining the
         // head of a queue shared across chats sent one chat's prompt into whichever chat happened
         // to be idle.

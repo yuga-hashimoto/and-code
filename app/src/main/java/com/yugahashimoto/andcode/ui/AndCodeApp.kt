@@ -949,13 +949,10 @@ fun AndCodeApp(
         }
     }
 
-    LaunchedEffect(
-        chatViewModel,
-        preferences.providerId,
-        preferences.modelId,
-        preferences.agentId,
-        settingsState.providers,
-        settingsState.agents,
+    fun configureChatModel(
+        providerId: String?,
+        modelId: String?,
+        fromPreferences: Boolean,
     ) {
         // Provider, model and agent are all remembered globally, so a selection made against one
         // runtime survives a switch to another that has never heard of it. Forwarding one is not a
@@ -964,18 +961,29 @@ fun AndCodeApp(
         // runtime fall back to its own default.
         val model =
             settingsState.providers
-                .firstOrNull { it.id == preferences.providerId }
-                ?.models?.get(preferences.modelId)
+                .firstOrNull { it.id == providerId }
+                ?.models?.get(modelId)
         chatViewModel.selectConfiguration(
-            preferences.providerId?.takeIf { model != null },
-            preferences.modelId?.takeIf { model != null },
+            providerId?.takeIf { model != null },
+            modelId?.takeIf { model != null },
             preferences.agentId?.takeIf { id -> settingsState.agents.any { it.name == id } },
             model?.limit?.context ?: 0L,
             fastServiceTier = model?.codexFastServiceTier,
             fastByDefault = model?.codexFastByDefault == true,
             fastDescription = model?.codexFastDescription,
-            fromPreferences = true,
+            fromPreferences = fromPreferences,
         )
+    }
+
+    LaunchedEffect(
+        chatViewModel,
+        preferences.providerId,
+        preferences.modelId,
+        preferences.agentId,
+        settingsState.providers,
+        settingsState.agents,
+    ) {
+        configureChatModel(preferences.providerId, preferences.modelId, fromPreferences = true)
     }
 
     // The transcript's model can be older than the runtime's catalogue (the provider removed it).
@@ -1838,16 +1846,7 @@ fun AndCodeApp(
                                     navController.navigate(if (codexSelected) ROUTE_SETTINGS_AGENT_CODEX else ROUTE_SETTINGS_PROVIDERS)
                                 },
                                 onSelectModel = { providerId, modelId ->
-                                    val model = settingsState.providers.firstOrNull { it.id == providerId }?.models?.get(modelId)
-                                    chatViewModel.selectConfiguration(
-                                        providerId,
-                                        modelId,
-                                        chatState.selectedAgentId,
-                                        model?.limit?.context ?: 0L,
-                                        fastServiceTier = model?.codexFastServiceTier,
-                                        fastByDefault = model?.codexFastByDefault == true,
-                                        fastDescription = model?.codexFastDescription,
-                                    )
+                                    configureChatModel(providerId, modelId, fromPreferences = false)
                                     settingsViewModel.selectModel(providerId, modelId)
                                 },
                                 onSelectAgent = settingsViewModel::selectAgent,
