@@ -2274,5 +2274,4 @@ class JvmAcpProcessHandle(
 }
 
 // The manager reports its exit after stop returns. An idle here would complete the turn first.
-private fun runtimeRestarted(sessionId: String) =
-    OpenCodeEvent.SessionError(sessionId, message = null, name = "RuntimeRestarted")
+private fun runtimeRestarted(sessionId: String) = OpenCodeEvent.SessionError(sessionId, message = null, name = "RuntimeRestarted")
