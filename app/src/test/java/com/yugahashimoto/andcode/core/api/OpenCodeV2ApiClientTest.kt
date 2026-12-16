@@ -35,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pins the V2 REST mapping against response bodies captured from a live OpenCode 2.0.28 server
@@ -748,24 +749,31 @@ class OpenCodeV2ApiClientTest {
         }
 
     @Test
-    fun `provider catalog stops waiting for plugins at the deadline`() =
+    fun `provider catalog stops waiting for plugins at the deadline and does not wait again`() =
         runBlocking {
+            val pluginReads = AtomicInteger()
             server.dispatcher =
                 object : Dispatcher() {
                     override fun dispatch(request: RecordedRequest): MockResponse =
                         when (request.path) {
-                            "/api/plugin" -> json(EMPTY_LIST)
+                            "/api/plugin" -> json(EMPTY_LIST).also { pluginReads.incrementAndGet() }
                             "/api/provider" -> json(PROVIDER_LIST)
                             "/api/model" -> json(MODEL_LIST)
                             "/api/integration" -> json(INTEGRATION_LIST)
+                            "/api/agent" -> json(AGENT_LIST)
                             else -> json(MODEL_DEFAULT)
                         }
                 }
             val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
 
             val catalog = client.providers()
+            val readsAfterFirstCatalog = pluginReads.get()
+            client.providers()
+            client.agents()
 
             assertEquals(listOf("opencode"), catalog.connected)
+            assertTrue(readsAfterFirstCatalog > 0)
+            assertEquals("later reads must not wait for plugins again", readsAfterFirstCatalog, pluginReads.get())
         }
 
     @Test

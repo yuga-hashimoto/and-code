@@ -89,9 +89,12 @@ class OpenCodeV2ApiClient(
     /** Provider id to the OAuth attempt started for it; the completion call needs the attempt id. */
     private val oauthAttempts = ConcurrentHashMap<String, String>()
 
-    /** Set once `api/plugin` has listed the server's plugins, so the wait below runs once per server. */
+    /**
+     * Set once the wait for the server's plugins has ended, whether they loaded or the deadline
+     * passed, so the wait below runs at most once per server and later reads never wait again.
+     */
     @Volatile
-    private var pluginsLoaded = false
+    private var pluginWaitDone = false
 
     override suspend fun health(): OpenCodeHealth =
         withContext(Dispatchers.IO) {
@@ -1001,10 +1004,10 @@ class OpenCodeV2ApiClient(
      * credentials bring in, so a freshly started server hid every provider that was not connected
      * yet. `api/plugin` stays empty until the whole plugin set has loaded; the `opencode` CLI waits
      * on it the same way before it lists integrations. A server without the endpoint, or one that
-     * never lists a plugin before the deadline, is read as it is.
+     * never lists a plugin before the deadline, is read as it is, and is not waited on again.
      */
     private suspend fun awaitPluginsLoaded() {
-        if (pluginsLoaded) return
+        if (pluginWaitDone) return
         val deadline = System.currentTimeMillis() + pluginLoadTimeoutMillis
         while (true) {
             val loaded =
@@ -1018,11 +1021,10 @@ class OpenCodeV2ApiClient(
                 } catch (_: Exception) {
                     false
                 }
-            if (loaded) {
-                pluginsLoaded = true
+            if (loaded || System.currentTimeMillis() >= deadline) {
+                pluginWaitDone = true
                 return
             }
-            if (System.currentTimeMillis() >= deadline) return
             delay(PLUGIN_POLL_INTERVAL_MS)
         }
     }
