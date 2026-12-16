@@ -2058,7 +2058,9 @@ class ChatViewModelTest {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
             val viewModel = ChatViewModel(backend)
             advanceUntilIdle()
+            viewModel.selectConfiguration("provider", "model", null)
 
+            viewModel.selectVariant("high")
             viewModel.sendMessage("first")
             advanceUntilIdle()
             viewModel.sendMessage("second")
@@ -2066,6 +2068,7 @@ class ChatViewModelTest {
 
             viewModel.openSession("s2", "Another chat")
             advanceUntilIdle()
+            viewModel.selectVariant("low")
             // s1's turn ends while s2 is on screen; its idle is ignored for the active chat.
             backend.events.tryEmit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
@@ -2073,6 +2076,7 @@ class ChatViewModelTest {
 
             viewModel.openSession("s1", "First chat")
             advanceUntilIdle()
+            assertEquals("high", backend.sentPrompts.last().second.variant)
 
             assertEquals(listOf("s1" to "first", "s1" to "second"), backend.sentPrompts.map { it.first to it.second.text })
             assertEquals(1, viewModel.uiState.value.messages.count { it.isUser && it.text == "second" })
@@ -2088,14 +2092,17 @@ class ChatViewModelTest {
             val backend = FakeBackend(healthy = false)
             val viewModel = ChatViewModel(backend, eventFlow = backend.events)
             advanceUntilIdle()
+            viewModel.selectConfiguration("provider", "model", null)
 
             viewModel.openSession("s1", "First chat")
             advanceUntilIdle()
+            viewModel.selectVariant("high")
             viewModel.sendMessage("offline")
             advanceUntilIdle()
 
             viewModel.openSession("s2", "Another chat")
             advanceUntilIdle()
+            viewModel.selectVariant("low")
             backend.events.tryEmit(OpenCodeEvent.ServerConnected)
             advanceUntilIdle()
 
@@ -2103,6 +2110,7 @@ class ChatViewModelTest {
 
             viewModel.openSession("s1", "First chat")
             advanceUntilIdle()
+            assertEquals("high", backend.sentPrompts.last().second.variant)
 
             assertEquals(listOf("s1" to "offline"), backend.sentPrompts.map { it.first to it.second.text })
         }
@@ -3202,6 +3210,37 @@ class ChatViewModelTest {
 
             assertNull(viewModel.uiState.value.sessionId)
             assertNull(viewModel.uiState.value.parentSession)
+        }
+
+    @Test
+    fun `each session displays and sends its own effort on the same model`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.selectConfiguration("provider", "model", null)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            viewModel.selectVariant("high")
+            viewModel.openSession("s2")
+            assertNull(viewModel.uiState.value.selectedVariant)
+            advanceUntilIdle()
+            viewModel.selectVariant("low")
+            viewModel.sendMessage("second")
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            assertEquals(listOf("s2" to "low", "s1" to "high"), backend.sentPrompts.map { it.first to it.second.variant })
+
+            viewModel.newSession()
+            assertNull(viewModel.uiState.value.selectedVariant)
+            viewModel.openSession("s2")
+            advanceUntilIdle()
+            assertEquals("low", viewModel.uiState.value.selectedVariant)
         }
 
     @Test
