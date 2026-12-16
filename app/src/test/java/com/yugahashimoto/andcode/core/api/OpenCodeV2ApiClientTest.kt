@@ -1321,11 +1321,11 @@ class OpenCodeV2ApiClientTest {
                 """"description":"Which color do you prefer?","type":"string","options":[{"value":"Red","label":"Red"},""" +
                 """{"value":"Blue","label":"Blue"}],"custom":true}]}]}"""
 
-        val PLUGIN_LIST =
+        const val PLUGIN_LIST =
             """{"data":[{"id":"opencode.models.dev","source":{"type":"builtin"},"features":{"server":true},""" +
                 """"state":{"status":"active"}}]}"""
 
-        val EMPTY_LIST = """{"data":[]}"""
+        const val EMPTY_LIST = """{"data":[]}"""
 
         val PROVIDER_LIST =
             """{"data":[{"id":"opencode","integrationID":"opencode","name":"OpenCode","activation":"enabled"}]}"""
