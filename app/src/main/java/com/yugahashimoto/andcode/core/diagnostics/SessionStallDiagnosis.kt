@@ -113,6 +113,12 @@ data class RunSignals(
     val providerError: String? = null,
     /** Name (or title) of the tool call the transcript still shows as in flight. */
     val runningTool: String? = null,
+    /**
+     * A tool call in the transcript is still in flight. Kept apart from [runningTool] because an
+     * unnamed tool part still means the turn is actively working, while its label is only what
+     * there is to show for it.
+     */
+    val hasRunningTool: Boolean = !runningTool.isNullOrBlank(),
     /** The runtime marked the last assistant turn complete. */
     val turnCompleted: Boolean = false,
 )
@@ -159,9 +165,9 @@ fun diagnoseStall(evidence: StallEvidence): StallDiagnosis {
             reason = StallReason.PROVIDER_RETRYING
             detail = evidence.retry.message
         }
-        evidence.transcript.runningTool != null -> {
+        evidence.transcript.hasRunningTool || !evidence.transcript.runningTool.isNullOrBlank() -> {
             reason = StallReason.TOOL_RUNNING
-            detail = evidence.transcript.runningTool
+            detail = evidence.transcript.runningTool?.takeIf(String::isNotBlank)
         }
         else -> {
             reason = StallReason.NO_OUTPUT
@@ -214,16 +220,24 @@ fun inspectRun(messages: List<OpenCodeMessage>): RunSignals {
     // A stopped turn is recorded as an error too. It is over, whatever else the transcript still
     // shows: a tool call the stop left sitting in `running` is not something to report as working.
     if (failure?.isAbort == true) return RunSignals(turnCompleted = true)
-    val runningTool =
+    val runningToolPart =
         last.parts
             .lastOrNull { part -> part.type in TOOL_PART_TYPES && part.state?.status() in IN_FLIGHT_TOOL_STATUSES }
-            ?.let { part -> part.state?.get("title")?.stringOrNull()?.takeIf(String::isNotBlank) ?: part.tool }
+    val runningTool =
+        runningToolPart?.let { part ->
+            part.state?.get("title")?.stringOrNull()?.takeIf(String::isNotBlank)
+                ?: part.tool?.takeIf(String::isNotBlank)
+        }
     return RunSignals(
         providerFailed = failure != null,
-        providerError = failure?.let { it.message ?: it.name },
+        providerError =
+            failure?.let {
+                it.message?.takeIf(String::isNotBlank) ?: it.name?.takeIf(String::isNotBlank)
+            },
         runningTool = runningTool,
+        hasRunningTool = runningToolPart != null,
         // A turn holding an unfinished tool call is not complete, whatever its timestamps say.
-        turnCompleted = runningTool == null && last.info.time.completed != null,
+        turnCompleted = runningToolPart == null && last.info.time.completed != null,
     )
 }
 
