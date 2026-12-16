@@ -1285,7 +1285,12 @@ class LocalOpenCodeAcpRuntime(
             if (fromAcp.isNotEmpty()) return@withContext fromAcp
             // OpenCode 2.x has no `agent list` command (it prints usage and fails), so ask its server.
             if (isOpenCodeV2()) {
-                val fromHttp = runCatching { ephemeralHttp.withClient { it.agents() } }.getOrNull().orEmpty()
+                // A cancelled read must stop here, not fall through to the CLI below.
+                val fromHttp =
+                    runCatching { ephemeralHttp.withClient { it.agents() } }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
+                        .orEmpty()
                 if (fromHttp.isNotEmpty()) return@withContext fromHttp
             }
 

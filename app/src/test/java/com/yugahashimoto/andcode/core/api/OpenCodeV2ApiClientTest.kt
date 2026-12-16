@@ -777,6 +777,28 @@ class OpenCodeV2ApiClientTest {
         }
 
     @Test
+    fun `provider catalog does not wait past the deadline for a plugin read that never answers`() =
+        runBlocking {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            "/api/plugin" -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                            "/api/provider" -> json(PROVIDER_LIST)
+                            "/api/model" -> json(MODEL_LIST)
+                            "/api/integration" -> json(INTEGRATION_LIST)
+                            else -> json(MODEL_DEFAULT)
+                        }
+                }
+            // OkHttp's own read timeout is 10 s, so only the plugin deadline can end this read sooner.
+            val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
+
+            val catalog = withTimeout(5_000) { client.providers() }
+
+            assertEquals(listOf("opencode"), catalog.connected)
+        }
+
+    @Test
     fun `key connect sends the dialog prompt inputs as the form answer`() =
         runBlocking {
             server.enqueue(json(PLUGIN_LIST))

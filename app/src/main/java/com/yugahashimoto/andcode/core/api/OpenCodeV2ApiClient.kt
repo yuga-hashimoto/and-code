@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -1010,9 +1011,14 @@ class OpenCodeV2ApiClient(
         if (pluginWaitDone) return
         val deadline = System.currentTimeMillis() + pluginLoadTimeoutMillis
         while (true) {
+            // A server that accepts the request but never answers must not hold the catalogue
+            // past the deadline, so each read is cut at the time left.
+            val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
             val loaded =
                 try {
-                    getData<List<JsonElement>>("api/plugin").isNotEmpty()
+                    withTimeoutOrNull(remaining) {
+                        getData<List<JsonElement>>("api/plugin").isNotEmpty()
+                    } ?: false
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: OpenCodeApiException) {
