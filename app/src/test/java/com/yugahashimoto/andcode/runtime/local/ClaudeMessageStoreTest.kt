@@ -2,11 +2,13 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -155,6 +157,39 @@ class ClaudeMessageStoreTest {
         assertEquals(MAX_STORED_TOOL_OUTPUT_CHARS, kept.length)
         assertTrue(kept.endsWith("END"))
         directory.deleteRecursively()
+    }
+
+    @Test
+    fun `backfill names only assistant messages without a model`() {
+        val file = File.createTempFile("claude-message-store", ".json").also(File::delete)
+        val json = Json { encodeDefaults = true }
+        val store = ClaudeMessageStore(file, json)
+        store.upsert("s1", OpenCodeMessage(OpenCodeMessageInfo("m1", "s1", "assistant")))
+        store.upsert(
+            "s1",
+            OpenCodeMessage(
+                OpenCodeMessageInfo(
+                    "m2",
+                    "s1",
+                    "assistant",
+                    model = OpenCodeModelReference("openai", "gpt-5"),
+                ),
+            ),
+        )
+        store.upsert("s1", OpenCodeMessage(OpenCodeMessageInfo("m3", "s1", "user")))
+        store.flush()
+
+        val updated = store.backfillAssistantModel("s1", OpenCodeModelReference("anthropic", "claude-sonnet-4-5"))
+
+        assertEquals(
+            OpenCodeModelReference("anthropic", "claude-sonnet-4-5"),
+            updated.first { it.info.id == "m1" }.info.model,
+        )
+        assertEquals(OpenCodeModelReference("openai", "gpt-5"), updated.first { it.info.id == "m2" }.info.model)
+        assertNull(updated.first { it.info.id == "m3" }.info.model)
+        assertEquals(updated, ClaudeMessageStore(file, json).list("s1"))
+
+        file.delete()
     }
 
     private fun messageWithOutput(

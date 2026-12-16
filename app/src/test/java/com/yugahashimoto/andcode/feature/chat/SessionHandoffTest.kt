@@ -115,4 +115,53 @@ class SessionHandoffTest {
             prompt,
         )
     }
+
+    @Test
+    fun `handoff context carries the source label and prior transcript`() {
+        val messages =
+            listOf(
+                userMessage("Plan the feature"),
+                assistantMessage("Here is the plan"),
+            )
+
+        val context = buildHandoffContext(messages, sourceLabel = "Claude Code")
+
+        assertTrue(context.startsWith("[AndCode handoff context · Claude Code]"))
+        assertTrue(context.contains("User: Plan the feature"))
+        assertTrue(context.contains("Assistant: Here is the plan"))
+        assertTrue(context.endsWith("[/AndCode handoff context]"))
+    }
+
+    @Test
+    fun `appending handoff context keeps the user prompt, and stripping restores it`() {
+        val context = buildHandoffContext(listOf(userMessage("Earlier")), sourceLabel = "Codex")
+        val prompt = appendHandoffContext(context, "Now implement it")
+
+        assertEquals("Now implement it", stripHandoffContext(prompt))
+    }
+
+    @Test
+    fun `stripping leaves ordinary text untouched and handles a context-only prompt`() {
+        val context = buildHandoffContext(listOf(userMessage("Earlier")))
+
+        assertEquals("Plain user text", stripHandoffContext("Plain user text"))
+        assertEquals("", stripHandoffContext(context))
+    }
+
+    @Test
+    fun `carried text containing the framing marker cannot end the handoff early`() {
+        val marker = "[/AndCode handoff context]"
+        val messages =
+            listOf(
+                userMessage("We discussed $marker inside the transcript"),
+                assistantMessage("Noted"),
+            )
+        val prompt =
+            appendHandoffContext(
+                buildHandoffContext(messages, sourceLabel = "Codex"),
+                "Also keep $marker in my prompt",
+            )
+
+        assertEquals("Also keep $marker in my prompt", stripHandoffContext(prompt))
+    }
 }

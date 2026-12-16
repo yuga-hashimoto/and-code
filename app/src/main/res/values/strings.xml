@@ -1163,7 +1163,6 @@
     <string name="setup_sign_in_description">Connect the accounts your agents will use.</string>
     <string name="setup_sign_in_none_installed">No agent is installed yet, so there is nothing to sign in to.</string>
     <string name="setup_runtime_shared_note">The selected agents share one Linux environment, so this download happens only once.</string>
-    <string name="local_agent_on_device">%1$s · Local</string>
     <string name="runtime_status_stopped_reason">The local runtime is stopped</string>
     <string name="runtime_status_connecting_reason">Connecting to the local runtime</string>
     <string name="runtime_connection_unhealthy">The local OpenCode runtime is unhealthy</string>
@@ -1661,4 +1660,6 @@
     <string name="codex_hooks_managed">Managed</string>
     <string name="add_to_chat">Add to chat</string>
     <string name="remove_chat_quote">Remove quote</string>
+    <string name="picker_continue_caption">Switching agents keeps this chat open and carries the conversation over to the new agent.</string>
+    <string name="chat_error_switch_agent">Switch agent</string>
 </resources>

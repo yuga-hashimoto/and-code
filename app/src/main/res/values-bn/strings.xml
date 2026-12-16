@@ -1040,7 +1040,6 @@
     <string name="setup_sign_in_description">আপনার এজেন্টরা যে অ্যাকাউন্ট ব্যবহার করবে তা সংযুক্ত করুন।</string>
     <string name="setup_sign_in_none_installed">এখনো কোনো এজেন্ট ইনস্টল করা নেই, তাই সাইন ইন করার কিছু নেই।</string>
     <string name="setup_runtime_shared_note">নির্বাচিত এজেন্টরা একটি লিনাক্স এনভায়রনমেন্ট শেয়ার করে, তাই এই ডাউনলোড একবারই হয়।</string>
-    <string name="local_agent_on_device">%1$s · লোকাল</string>
     <string name="runtime_status_stopped_reason">লোকাল রানটাইম থেমে আছে</string>
     <string name="runtime_status_connecting_reason">লোকাল রানটাইমে সংযুক্ত হচ্ছে</string>
     <string name="runtime_connection_unhealthy">লোকাল OpenCode রানটাইম সুস্থ নেই</string>
@@ -1565,4 +1564,6 @@
     <string name="codex_hooks_managed">পরিচালিত</string>
     <string name="add_to_chat">চ্যাটে যোগ করুন</string>
     <string name="remove_chat_quote">উদ্ধৃতি সরান</string>
+    <string name="picker_continue_caption">এজেন্ট বদলালেও এই চ্যাট খোলা থাকবে এবং কথোপকথনের প্রসঙ্গ নতুন এজেন্টে চলে যাবে।</string>
+    <string name="chat_error_switch_agent">এজেন্ট বদল করুন</string>
 </resources>

@@ -1195,7 +1195,6 @@
     <string name="setup_sign_in_description">اربط الحسابات التي سيستخدمها وكلاؤك.</string>
     <string name="setup_sign_in_none_installed">لا يوجد وكيل مثبّت بعد، لذا لا يوجد ما يمكن تسجيل الدخول إليه.</string>
     <string name="setup_runtime_shared_note">يتشارك الوكلاء المحددون بيئة Linux واحدة، لذا تتم عملية التنزيل مرة واحدة فقط.</string>
-    <string name="local_agent_on_device">%1$s · محلي</string>
     <string name="runtime_status_stopped_reason">بيئة التشغيل المحلية متوقفة</string>
     <string name="runtime_status_connecting_reason">جارٍ الاتصال ببيئة التشغيل المحلية</string>
     <string name="claude_error_runtime_missing">لم يتم تثبيت بيئة Linux بعد</string>
@@ -1711,4 +1710,6 @@
     <string name="codex_hooks_managed">مُدار</string>
     <string name="add_to_chat">إضافة إلى المحادثة</string>
     <string name="remove_chat_quote">إزالة الاقتباس</string>
+    <string name="picker_continue_caption">يُبقي تبديل الوكيل هذه المحادثة مفتوحة وينقل سياقها إلى الوكيل الجديد.</string>
+    <string name="chat_error_switch_agent">تبديل الوكيل</string>
 </resources>

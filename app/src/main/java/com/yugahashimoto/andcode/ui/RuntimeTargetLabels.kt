@@ -11,13 +11,13 @@ import com.yugahashimoto.andcode.runtime.RuntimeTarget
  * The name shown for a runtime everywhere it is listed.
  *
  * Android-local targets used to be labelled by their device ("this Android"), which made OpenCode
- * and Claude Code indistinguishable in every picker. Local targets are now named by their agent and
- * marked as local; remote connections keep the name the user gave them.
+ * and Claude Code indistinguishable in every picker. Local targets are now named by their agent;
+ * remote connections keep the name the user gave them.
  */
 @Composable
 fun runtimeTargetLabel(target: RuntimeTarget): String {
     val agent = target.agent ?: return target.displayName
-    return stringResource(R.string.local_agent_on_device, stringResource(agent.displayNameRes))
+    return stringResource(agent.displayNameRes)
 }
 
 /**

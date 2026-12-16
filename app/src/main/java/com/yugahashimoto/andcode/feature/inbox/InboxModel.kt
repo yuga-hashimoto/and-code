@@ -55,7 +55,8 @@ data class InboxContent(
  * tell. A chat waiting on an
  * approval is listed once, under approvals, not again as running. Finished chats the catalog no
  * longer has (deleted, or [hidden] while a delete can still be undone) are left out; the unread
- * set outlives them.
+ * set outlives them. The chat currently on screen ([visibleSessionId]) is left out entirely: its
+ * run and approvals are already in front of the user, and watching it finish is not news.
  */
 fun buildInbox(
     sessions: List<RuntimeSessionRef>,
@@ -63,6 +64,7 @@ fun buildInbox(
     selectedRuntimeId: String?,
     parentOf: (String) -> String? = { null },
     hidden: Set<String> = emptySet(),
+    visibleSessionId: String? = null,
 ): InboxContent {
     val byId = sessions.associateBy { it.session.id }
 
@@ -92,21 +94,24 @@ fun buildInbox(
 
     fun isRoot(sessionId: String): Boolean = rootOf(sessionId) == sessionId
 
+    // A visible subagent hides the chat that started it too: that is the row the inbox would show.
+    val excluded = visibleSessionId?.let { hidden + rootOf(it) } ?: hidden
+
     // Permissions only ever come from the selected runtime's stream.
     val approvals =
         activity.permissions
-            .filter { rootOf(it.sessionId) !in hidden }
+            .filter { rootOf(it.sessionId) !in excluded }
             .map { request -> InboxApproval(chat(rootOf(request.sessionId), selectedRuntimeId), request) }
     val waiting = approvals.map { it.chat.sessionId }.toSet()
 
     val running =
         activity.activeSessionIds
-            .filter { isRoot(it) && it !in waiting && it !in hidden }
+            .filter { isRoot(it) && it !in waiting && it !in excluded }
             .map { id -> InboxRun(chat(id, selectedRuntimeId)) }
             .sortedByDescending { it.chat.updatedAt }
 
     val finished =
-        (activity.completedSessionIds - activity.activeSessionIds - waiting - hidden)
+        (activity.completedSessionIds - activity.activeSessionIds - waiting - excluded)
             .filter { it in byId && isRoot(it) }
             .map { id -> chat(id, null) }
             .sortedByDescending { it.updatedAt }
