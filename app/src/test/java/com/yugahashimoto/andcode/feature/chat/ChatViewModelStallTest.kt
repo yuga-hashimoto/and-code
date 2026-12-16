@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,6 +104,41 @@ class ChatViewModelStallTest {
             viewModel.checkForStall()
             advanceUntilIdle()
             assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+        }
+
+    @Test
+    fun `an inline child has no independent clock even when its prompt is rebuilt`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertTrue(viewModel.uiState.value.hasIndependentRunClock())
+            viewModel.openInlineSubagent(
+                SubagentMeta.ClaudeRun("child", "Explore", null, "First", state = SubagentState.STARTED),
+            )
+            assertFalse(viewModel.uiState.value.hasIndependentRunClock())
+
+            advanceTimeBy(31_000L)
+            val part =
+                OpenCodePart(
+                    id = "child",
+                    sessionId = "s1",
+                    messageId = "m1",
+                    type = "tool",
+                    tool = "Task",
+                    state =
+                        mapOf(
+                            "status" to JsonPrimitive("running"),
+                            "input" to JsonObject(mapOf("prompt" to JsonPrimitive("Updated"))),
+                        ),
+                )
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(part))
+            runCurrent()
+            val updated = viewModel.uiState.value
+            assertTrue(updated.isRunning)
+            assertEquals("Updated", updated.messages.first().text)
+            assertFalse(updated.hasIndependentRunClock())
         }
 
     @Test

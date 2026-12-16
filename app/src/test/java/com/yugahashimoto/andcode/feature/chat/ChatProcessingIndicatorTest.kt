@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.chat
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatProcessingIndicatorTest {
@@ -9,6 +10,12 @@ class ChatProcessingIndicatorTest {
     fun `dots advance every 400 ms and wrap after the third dot`() {
         val times = listOf(0L, 399L, 400L, 799L, 800L, 1199L, 1200L)
         assertEquals(listOf(1, 1, 2, 2, 3, 3, 1), times.map(::processingDotCount))
+    }
+
+    @Test
+    fun `a read-only child with its own session can still show its times`() {
+        val child = ChatUiState(sessionId = "child", parentSession = ParentSessionRef("parent"), isReadOnly = true)
+        assertTrue(child.hasIndependentRunClock())
     }
 
     @Test

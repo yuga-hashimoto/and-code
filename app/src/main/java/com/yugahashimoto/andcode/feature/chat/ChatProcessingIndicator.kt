@@ -31,6 +31,9 @@ private const val SHOW_QUIET_AFTER_MS = 30_000L
 private const val DOT_INTERVAL_MS = 400L
 private const val DOTS = "..."
 
+// Inline children share the parent's progress clock and rebuild their synthetic prompt on each update.
+internal fun ChatUiState.hasIndependentRunClock(): Boolean = !isReadOnly || sessionId != parentSession?.id
+
 internal fun processingStartTime(messages: List<ChatMessage>): Long? =
     messages.lastOrNull { it.isUser && !it.steered && !isCarriedMessageId(it.id) }?.timestamp?.takeIf { it > 0L }
 
@@ -66,7 +69,7 @@ internal fun ChatProcessingIndicator(
                 val now = System.currentTimeMillis()
                 seconds = start?.let { processingSeconds(it, now) }
                 val untilSecond = 1_000L - (now - (start ?: now)).coerceAtLeast(0L) % 1_000L
-                val quietMs = readQuietDuration(sessionId)
+                val quietMs = sessionId?.let { readQuietDuration(it) }
                 quietSeconds = processingQuietSeconds(quietMs)
                 val untilQuietSecond = 1_000L - (quietMs ?: 0L) % 1_000L
                 delay(minOf(untilDot, untilSecond, untilQuietSecond))

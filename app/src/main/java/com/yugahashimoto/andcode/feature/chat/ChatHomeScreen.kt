@@ -763,9 +763,10 @@ fun ChatHomeScreen(
                                     item(key = "retry") { ChatRetryCard(retry = state.retry) }
                                 } else if (state.isRunning && timelineEntries.isNotEmpty()) {
                                     item(key = "processing") {
+                                        val timedRun = state.takeIf { it.hasIndependentRunClock() }
                                         ChatProcessingIndicator(
-                                            sessionId = state.sessionId,
-                                            start = processingStartTime(state.messages),
+                                            sessionId = timedRun?.sessionId,
+                                            start = timedRun?.let { processingStartTime(it.messages) },
                                             quietDurationMs = quietDurationMs,
                                         )
                                     }
