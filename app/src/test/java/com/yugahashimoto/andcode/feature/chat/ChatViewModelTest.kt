@@ -1072,6 +1072,63 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `runtime restart reloads the interrupted tool and stops streaming`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Run a command")
+            runCurrent()
+            val tool =
+                OpenCodePart(
+                    id = "tool-1",
+                    sessionId = "s1",
+                    messageId = "m-assistant",
+                    type = "tool",
+                    tool = "bash",
+                    state = mapOf("status" to JsonPrimitive("running")),
+                )
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(tool))
+            runCurrent()
+            val running = viewModel.uiState.value.messages.single { it.id == tool.messageId }
+            assertTrue(running.isStreaming)
+            assertEquals(ToolStatus.RUNNING, (running.parts.single() as ChatPart.Tool).status)
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo("m-assistant", "s1", "assistant"),
+                        parts = listOf(tool.copy(state = mapOf("status" to JsonPrimitive("error")))),
+                    ),
+                )
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", name = "RuntimeRestarted"))
+            runCurrent()
+            val state = viewModel.uiState.value
+            val settled = state.messages.single { it.id == tool.messageId }
+            assertFalse(state.isRunning)
+            assertFalse(settled.isStreaming)
+            assertEquals(ToolStatus.ERROR, (settled.parts.single() as ChatPart.Tool).status)
+            assertEquals("Interrupted", state.error)
+        }
+
+    @Test
+    fun `runtime restart leaves queued prompts unsent`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("first")
+            advanceUntilIdle()
+            viewModel.sendMessage(queuedPromptText)
+            advanceUntilIdle()
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", name = "RuntimeRestarted"))
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isRunning)
+            assertEquals(listOf(queuedPromptText), viewModel.uiState.value.queuedMessages.map { it.text })
+            assertEquals(1, backend.sentPrompts.size)
+        }
+
+    @Test
     fun `tool part transitions from pending to running to completed`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
