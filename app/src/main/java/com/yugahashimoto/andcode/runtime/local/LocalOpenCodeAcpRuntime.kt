@@ -374,7 +374,7 @@ class LocalOpenCodeAcpRuntime(
         }
         if (clearTranslator) {
             messageStore.settleRunningTools(sessionId, "Local OpenCode ACP process exited")
-            translator.clearPendingForSession(sessionId)
+            translator.clearPendingForSession(sessionId).forEach { events.tryEmit(it) }
         }
     }
 
@@ -939,7 +939,7 @@ class LocalOpenCodeAcpRuntime(
             events.tryEmit(OpenCodeEvent.MessageUpdated(failed.info))
         }
         if (ownsTurn) {
-            translator.clearPendingForSession(sessionId)
+            translator.clearPendingForSession(sessionId).forEach { events.tryEmit(it) }
             events.tryEmit(OpenCodeEvent.SessionError(sessionId = sessionId, message = message, name = errorName))
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
             events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_IDLE))

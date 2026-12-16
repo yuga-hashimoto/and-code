@@ -915,6 +915,7 @@ class ChatViewModel(
      * kills the process), so that send silently discarded the run the user was watching.
      */
     private val isSessionRunning: (String) -> Boolean = { false },
+    private val shouldAutoAccept: (() -> Boolean)? = null,
     private val pendingPermissions: (String) -> List<PermissionRequest> = { emptyList() },
     /** Prior conversation carried here by an in-session agent switch. */
     private val continuation: ChatContinuation? = null,
@@ -4118,7 +4119,7 @@ class ChatViewModel(
     }
 
     private fun handlePermissionAsked(event: OpenCodeEvent.PermissionAsked) {
-        if (_uiState.value.autoAcceptPermissions) {
+        if (shouldAutoAccept?.invoke() ?: _uiState.value.autoAcceptPermissions) {
             val request = event.request
             val autoBackend = backend ?: return
             viewModelScope.launch {
@@ -4321,6 +4322,8 @@ class ChatViewModel(
         }
         val restarted = event.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME
         if (restarted && activeSession != null && event.sessionId == activeSession) {
+            _uiState.value.pendingQuestions.forEach { onQuestionResolved(it.request.id) }
+            _uiState.update { it.copy(pendingQuestions = emptyList(), permissions = emptyList()) }
             refreshMessages(activeSession, settleStreamingMessages(), afterRestart = true)
             return
         }

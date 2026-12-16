@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.core.api.QuestionPrompt
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
@@ -628,6 +629,30 @@ class ChatViewModelTest {
         val skill = suggestions.filterIsInstance<SlashSuggestion.Backend>().first { it.name == "/git-release" }
         assertTrue(skill.isSkill)
     }
+
+    @Test
+    fun `retained chat checks the latest auto accept preference and drops dead requests on restart`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val cancelled = mutableListOf<String>()
+            var enabled = true
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { enabled }, onQuestionResolved = { cancelled.add(it) })
+            viewModel.setAutoAcceptPermissions(true)
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            enabled = false
+            backend.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest("p", "s1", "bash")))
+            backend.events.emit(OpenCodeEvent.QuestionAsked(QuestionRequest("q", "s1", listOf(QuestionPrompt("Continue?")))))
+            advanceUntilIdle()
+            assertTrue(backend.permissionResponses.isEmpty())
+            assertEquals("p", viewModel.uiState.value.permissions.single().id)
+            assertEquals("q", viewModel.uiState.value.pendingQuestions.single().request.id)
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Interrupted", "RuntimeRestarted"))
+            advanceUntilIdle()
+            assertEquals(listOf("q"), cancelled)
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
+            assertTrue(viewModel.uiState.value.pendingQuestions.isEmpty())
+        }
 
     @Test
     fun `auto accept approves permissions without showing card`() =

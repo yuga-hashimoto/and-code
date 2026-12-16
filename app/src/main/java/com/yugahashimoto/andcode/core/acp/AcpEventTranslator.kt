@@ -108,14 +108,12 @@ class AcpEventTranslator(
         val title = (toolCall?.get(KEY_TITLE) as? JsonPrimitive)?.contentOrNull ?: "Tool permission"
         val kind = (toolCall?.get("kind") as? JsonPrimitive)?.contentOrNull ?: "tool"
         val options = parsePermissionOptions(params["options"] as? JsonArray)
-        // Keep numeric 1 and string "1" apart: both may be pending at once.
-        val key = permissionId
         synchronized(lock) {
-            permissionIds[key] = PendingPermission(requestId = requestId, sessionId = sessionId, options = options)
+            permissionIds[permissionId] = PendingPermission(requestId = requestId, sessionId = sessionId, options = options)
         }
         return OpenCodeEvent.PermissionAsked(
             PermissionRequest(
-                id = key,
+                id = permissionId,
                 sessionId = sessionId,
                 permission = kind,
                 patterns = listOf(title),
@@ -166,7 +164,7 @@ class AcpEventTranslator(
         val fields = parseElicitationFields(properties, fallbackPrompt = message)
         if (fields.isEmpty()) return null
 
-        val key = requestKey(requestId)
+        val key = UUID.randomUUID().toString()
         val request =
             QuestionRequest(
                 id = key,
@@ -244,13 +242,16 @@ class AcpEventTranslator(
             elicitationRequests.remove(questionId)?.requestId
         }
 
-    fun clearPendingForSession(sessionId: String) {
+    fun clearPendingForSession(sessionId: String): List<OpenCodeEvent> =
         synchronized(lock) {
             turns.remove(sessionId)
-            permissionIds.entries.removeAll { it.value.sessionId == sessionId }
-            elicitationRequests.entries.removeAll { it.value.request.sessionId == sessionId }
+            val permissions = permissionIds.filterValues { it.sessionId == sessionId }.keys
+            val questions = elicitationRequests.filterValues { it.request.sessionId == sessionId }.keys
+            permissionIds.keys.removeAll(permissions)
+            elicitationRequests.keys.removeAll(questions)
+            permissions.map { OpenCodeEvent.PermissionReplied(sessionId, it) } +
+                questions.map { OpenCodeEvent.QuestionReplied(sessionId, it) }
         }
-    }
 
     fun endTurn(sessionId: String): List<OpenCodeEvent> {
         synchronized(lock) {
