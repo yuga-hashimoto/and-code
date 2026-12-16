@@ -316,6 +316,63 @@ class RuntimeActivityRepositoryTest {
         }
 
     @Test
+    fun `queued OpenCode approvals follow their runtime across switches and expire even after abort`() =
+        runTest {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "other")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val notified = mutableListOf<String>()
+            val cancelled = mutableListOf<String>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry,
+                    backgroundScope,
+                    onPermissionAsked = { _, _, owner -> notified.add(owner) },
+                    onPermissionResolved = { cancelled.add(it) },
+                )
+            val localEvents = mutableListOf<OpenCodeEvent>()
+            val otherEvents = mutableListOf<OpenCodeEvent>()
+            backgroundScope.launch { repository.eventsFor(local.id).collect { localEvents.add(it) } }
+            backgroundScope.launch { repository.eventsFor(other.id).collect { otherEvents.add(it) } }
+            runCurrent()
+            val request = PermissionRequest("p1", "queued", "bash")
+            repository.markSessionRunning("queued")
+            registry.select(other.id)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.SessionIdle("queued"))
+            local.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("queued", "busy"))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request.copy(sessionId = "unknown")))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request))
+            runCurrent()
+            assertEquals(listOf(local.id), notified)
+            assertEquals(request, localEvents.filterIsInstance<OpenCodeEvent.PermissionAsked>().single().request)
+            assertTrue(otherEvents.isEmpty())
+            registry.select(local.id)
+            runCurrent()
+            assertEquals(listOf(request), repository.state.value.permissionsFor(local.id, "queued"))
+            registry.select(other.id)
+            runCurrent()
+            local.eventFlow.emit(OpenCodeEvent.PermissionReplied("queued", "p1"))
+            local.eventFlow.emit(OpenCodeEvent.PermissionAsked(request.copy(id = "p2")))
+            runCurrent()
+            assertEquals(listOf("p1"), cancelled)
+            repository.markSessionAborted("queued")
+            local.processExitFlow.emit(Unit)
+            runCurrent()
+            assertEquals(listOf("p1", "p2"), cancelled)
+            assertTrue(repository.state.value.permissions.isEmpty())
+            assertTrue(repository.state.value.permissionOwners.isEmpty())
+        }
+
+    @Test
     fun `background OpenCode exit interrupts once and leaves the selected runtime alone`() =
         runTest {
             val local = FakeTarget(agent = LocalAgent.OPEN_CODE)

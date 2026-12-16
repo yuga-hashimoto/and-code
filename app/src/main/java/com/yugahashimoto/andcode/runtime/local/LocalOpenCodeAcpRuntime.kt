@@ -1572,7 +1572,8 @@ class LocalOpenCodeAcpRuntime(
         requestId: JsonPrimitive,
         params: JsonObject?,
     ) {
-        translator.translatePermissionRequest(requestId, params)?.let { events.tryEmit(it) }
+        // JSON-RPC ids are only unique within one process. Notifications outlive runtime switches.
+        translator.translatePermissionRequest(requestId, params, UUID.randomUUID().toString())?.let { events.tryEmit(it) }
     }
 
     private fun handleElicitationRequest(

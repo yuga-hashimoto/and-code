@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,9 +58,25 @@ data class RuntimeActivityState(
     val settledSessionIds: Set<String> = emptySet(),
     val mutedSessionIds: Set<String> = emptySet(),
     val permissions: List<PermissionRequest> = emptyList(),
+    val permissionOwners: Map<String, String> = emptyMap(),
     val logs: List<RuntimeEventLog> = emptyList(),
     val streamError: String? = null,
-)
+) {
+    fun withoutPermissions(ids: Set<String>): RuntimeActivityState =
+        if (ids.isEmpty()) {
+            this
+        } else {
+            copy(
+                permissions = permissions.filterNot { it.id in ids },
+                permissionOwners = permissionOwners - ids,
+            )
+        }
+
+    fun permissionsFor(
+        runtimeId: String?,
+        sessionId: String,
+    ): List<PermissionRequest> = permissions.filter { it.sessionId == sessionId && permissionOwners[it.id] == runtimeId }
+}
 
 @Suppress("LongParameterList")
 class RuntimeActivityRepository(
@@ -127,8 +144,12 @@ class RuntimeActivityRepository(
         )
     val state: StateFlow<RuntimeActivityState> = mutableState.asStateFlow()
 
-    private val mutableEvents = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 128)
-    val events: SharedFlow<OpenCodeEvent> = mutableEvents.asSharedFlow()
+    private val mutableEvents = MutableSharedFlow<Pair<String, OpenCodeEvent>>(extraBufferCapacity = 128)
+    val events: Flow<OpenCodeEvent> = mutableEvents.map { it.second }
+
+    // Retained chat models can auto-answer even a subagent's request. Only its own backend may do so.
+    fun eventsFor(runtimeId: String?): Flow<OpenCodeEvent> =
+        mutableEvents.mapNotNull { (source, event) -> event.takeIf { source == runtimeId } }
 
     /**
      * Permission ids that have been answered somewhere in the app (notification action, activity
@@ -215,7 +236,8 @@ class RuntimeActivityRepository(
                 // Keep its active sessions visible until that target reports completion; clearing
                 // them here made an in-flight chat look idle/completed in the drawer.
                 mutableState.update { current ->
-                    current.copy(permissions = emptyList(), streamError = null)
+                    val dropped = current.permissionOwners.filterValues { it != localOpenCode?.id && it != target?.id }
+                    current.withoutPermissions(dropped.keys).copy(streamError = null)
                 }
                 if (target == null) return@selected
 
@@ -258,10 +280,8 @@ class RuntimeActivityRepository(
                                                 owner == null || owner == target.id
                                             }.also { ids -> ids.forEach { sessionTargets -= it } }
                                     }
-                                current.copy(
-                                    activeSessionIds = current.activeSessionIds - owned,
-                                    permissions = emptyList(),
-                                )
+                                val dropped = current.permissionOwners.filterValues { it == target.id }
+                                current.withoutPermissions(dropped.keys).copy(activeSessionIds = current.activeSessionIds - owned)
                             }
                         }
                     }
@@ -289,8 +309,10 @@ class RuntimeActivityRepository(
                 return@collect
             }
             if (event.provesRunProgress()) event.sessionIdOrNull()?.let(::recordActivity)
-            mutableEvents.emit(event)
-            handle(target, event)
+            // Register before publishing: an automatic reply can arrive immediately.
+            if (event is OpenCodeEvent.PermissionAsked) handle(target, event)
+            mutableEvents.emit(target.id to event)
+            if (event !is OpenCodeEvent.PermissionAsked) handle(target, event)
         }
     }
 
@@ -480,6 +502,7 @@ class RuntimeActivityRepository(
      */
     private suspend fun settleInterruptedSessions(target: RuntimeTarget) {
         var interrupted = emptySet<String>()
+        var expired = emptySet<String>()
         mutableState.update { current ->
             interrupted =
                 synchronized(activityLock) {
@@ -488,17 +511,19 @@ class RuntimeActivityRepository(
                         owner == target.id || (owner == null && registry.selected.value === target)
                     }
                 }
-            if (interrupted.isEmpty() && current.permissions.isEmpty()) {
-                current
+            // An aborted chat may no longer be active even though its ACP request is still pending.
+            expired = current.permissionOwners.filterValues { it == target.id }.keys
+            if (interrupted.isEmpty()) {
+                current.withoutPermissions(expired)
             } else {
-                current.copy(
+                current.withoutPermissions(expired).copy(
                     activeSessionIds = current.activeSessionIds - interrupted,
                     settledSessionIds = current.settledSessionIds + interrupted,
                     mutedSessionIds = current.mutedSessionIds + interrupted,
-                    permissions = current.permissions.filterNot { it.sessionId in interrupted },
                 )
             }
         }
+        expired.forEach(::notifyPermissionResolved)
         if (interrupted.isEmpty()) return
         synchronized(parentLock) { runtimeIdleSessionIds.addAll(interrupted) }
         synchronized(activityLock) {
@@ -511,13 +536,8 @@ class RuntimeActivityRepository(
         }
         val detail = messages.runtimeRestartedError
         for (sessionId in interrupted) {
-            mutableEvents.emit(
-                OpenCodeEvent.SessionError(
-                    sessionId = sessionId,
-                    message = detail,
-                    name = RUNTIME_RESTARTED_ERROR_NAME,
-                ),
-            )
+            val error = OpenCodeEvent.SessionError(sessionId, detail, RUNTIME_RESTARTED_ERROR_NAME)
+            mutableEvents.emit(target.id to error)
             appendLog(messages.eventError, detail, sessionId)
         }
         for (sessionId in interrupted) {
@@ -539,9 +559,11 @@ class RuntimeActivityRepository(
     }
 
     fun resolvePermission(permissionId: String) {
-        mutableState.update { current ->
-            current.copy(permissions = current.permissions.filterNot { it.id == permissionId })
-        }
+        mutableState.update { it.withoutPermissions(setOf(permissionId)) }
+        notifyPermissionResolved(permissionId)
+    }
+
+    private fun notifyPermissionResolved(permissionId: String) {
         mutableResolvedPermissions.tryEmit(permissionId)
         onPermissionResolved?.invoke(permissionId)
     }
@@ -642,7 +664,10 @@ class RuntimeActivityRepository(
                 // A live request proves the session is waiting, settled or not.
                 activateSession(target, event.request.sessionId, force = true)
                 mutableState.update { current ->
-                    current.copy(permissions = current.permissions.filterNot { it.id == event.request.id } + event.request)
+                    current.copy(
+                        permissions = current.permissions.filterNot { it.id == event.request.id } + event.request,
+                        permissionOwners = current.permissionOwners + (event.request.id to target.id),
+                    )
                 }
                 appendLog(messages.eventPermission, event.request.permission, event.request.sessionId)
                 onPermissionAsked?.invoke(
@@ -653,13 +678,7 @@ class RuntimeActivityRepository(
             }
             is OpenCodeEvent.SessionIdle -> handleSessionIdle(target, event.sessionId)
             is OpenCodeEvent.MessageUpdated -> activateSession(target, event.info.sessionId)
-            is OpenCodeEvent.PermissionReplied -> {
-                mutableState.update { current ->
-                    current.copy(permissions = current.permissions.filterNot { it.id == event.requestId })
-                }
-                mutableResolvedPermissions.tryEmit(event.requestId)
-                onPermissionResolved?.invoke(event.requestId)
-            }
+            is OpenCodeEvent.PermissionReplied -> resolvePermission(event.requestId)
             is OpenCodeEvent.SessionStatusChanged -> handleSessionStatusChanged(target, event)
             is OpenCodeEvent.SessionError -> handleSessionError(target, event)
             is OpenCodeEvent.QuestionAsked -> {
@@ -952,8 +971,12 @@ private fun OpenCodeEvent.tracksBackgroundRun(
     if (this is OpenCodeEvent.SessionStatusChanged && status == "busy") {
         return owner == targetId || (owner == null && id in state.settledSessionIds)
     }
+    if (this is OpenCodeEvent.PermissionReplied) return state.permissionOwners[requestId] == targetId
     if (owner != targetId || id !in state.activeSessionIds) return false
-    return this is OpenCodeEvent.SessionIdle ||
+    return this is OpenCodeEvent.PermissionAsked ||
+        this is OpenCodeEvent.QuestionAsked ||
+        this is OpenCodeEvent.QuestionReplied ||
+        this is OpenCodeEvent.SessionIdle ||
         this is OpenCodeEvent.SessionError ||
         (this is OpenCodeEvent.SessionStatusChanged && status == "idle")
 }

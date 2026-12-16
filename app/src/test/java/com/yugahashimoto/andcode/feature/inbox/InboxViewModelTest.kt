@@ -15,6 +15,7 @@ import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogRepository
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.FOLLOW_UP_LOOKUP_TIMEOUT_MS
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeConnectionStore
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
@@ -79,6 +80,36 @@ class InboxViewModelTest {
         val viewModel = InboxViewModel(catalog, activity, registry, onStopped = { stopped += it })
         return Fixture(target, activity, viewModel, stopped)
     }
+
+    @Test
+    fun `an approval is answered on its original runtime after switching agents`() =
+        runTest(dispatcher) {
+            val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget("other")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val scope = TestScope(dispatcher)
+            val activity = RuntimeActivityRepository(registry, scope)
+            val viewModel = InboxViewModel(RuntimeCatalogRepository(registry, scope), activity, registry)
+            advanceUntilIdle()
+            activity.markSessionRunning("fresh")
+            registry.select(other.id)
+            advanceUntilIdle()
+            local.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest("p1", "fresh", "bash")))
+            advanceUntilIdle()
+            val approval = viewModel.state.value.content.approvals.single()
+            assertEquals(local.id, approval.chat.runtimeId)
+            viewModel.respond(approval.request, PermissionResponse.ONCE, remember = false)
+            advanceUntilIdle()
+            assertEquals(listOf("fresh/p1/once"), local.answers)
+            assertTrue(other.answers.isEmpty())
+            assertTrue(activity.state.value.permissions.isEmpty())
+        }
 
     @Test
     fun `answering an approval resolves it, and a refused answer says so`() =
@@ -489,8 +520,10 @@ class InboxViewModelTest {
         override fun deleteConnection(id: String) = Unit
     }
 
-    private class FakeTarget : RuntimeTarget {
-        override val id: String = "local"
+    private class FakeTarget(
+        override val id: String = "local",
+        override val agent: LocalAgent? = null,
+    ) : RuntimeTarget {
         override val type: RuntimeType = RuntimeType.LOCAL
         override val displayName: String = id
         override val kind: BackendKind = BackendKind.LOCAL

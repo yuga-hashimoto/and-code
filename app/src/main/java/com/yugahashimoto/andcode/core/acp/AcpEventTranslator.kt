@@ -101,6 +101,7 @@ class AcpEventTranslator(
     fun translatePermissionRequest(
         requestId: JsonPrimitive,
         params: JsonObject?,
+        permissionId: String = requestKey(requestId),
     ): OpenCodeEvent.PermissionAsked? {
         val sessionId = (params?.get("sessionId") as? JsonPrimitive)?.contentOrNull ?: return null
         val toolCall = params["toolCall"] as? JsonObject
@@ -108,7 +109,7 @@ class AcpEventTranslator(
         val kind = (toolCall?.get("kind") as? JsonPrimitive)?.contentOrNull ?: "tool"
         val options = parsePermissionOptions(params["options"] as? JsonArray)
         // Keep numeric 1 and string "1" apart: both may be pending at once.
-        val key = requestKey(requestId)
+        val key = permissionId
         synchronized(lock) {
             permissionIds[key] = PendingPermission(requestId = requestId, sessionId = sessionId, options = options)
         }

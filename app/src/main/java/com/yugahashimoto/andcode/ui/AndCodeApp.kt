@@ -403,7 +403,8 @@ fun AndCodeApp(
                     ChatViewModel(
                         backend = selectedRuntime,
                         continuityStore = continuityStore,
-                        eventFlow = app.activityRepository.events,
+                        eventFlow = app.activityRepository.eventsFor(chatRuntimeId),
+                        pendingPermissions = { id -> app.activityRepository.state.value.permissionsFor(chatRuntimeId, id) },
                         onPermissionResolved = app.activityRepository::resolvePermission,
                         onQuestionResolved = app.notifications::cancelQuestion,
                         onSessionCreated = app.catalogRepository::refreshSessionsOnly,

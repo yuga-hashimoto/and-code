@@ -1398,6 +1398,25 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `reopening a chat restores only its still pending approvals`() =
+        runTest(dispatcher) {
+            val request = PermissionRequest("p1", "s1", "bash")
+            val pending = mutableListOf(request)
+            val viewModel = ChatViewModel(FakeBackend(), pendingPermissions = { id -> pending.filter { it.sessionId == id } })
+            advanceUntilIdle()
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertEquals(listOf(request), viewModel.uiState.value.permissions)
+            viewModel.openSession("s2")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
+            pending.clear()
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.permissions.isEmpty())
+        }
+
+    @Test
     fun `permission event becomes approval card and successful response removes it`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
