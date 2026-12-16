@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -120,6 +121,38 @@ class ClaudeMessageStore(
             flush()
         }
         return true
+    }
+
+    /**
+     * Names assistant messages saved before the runtime recorded their model with [model].
+     * Messages that already carry a model keep it, so a chat that switched models keeps each turn's
+     * own.
+     */
+    @Synchronized
+    fun backfillAssistantModel(
+        sessionId: String,
+        model: OpenCodeModelReference,
+    ): List<OpenCodeMessage> {
+        val existing = messages[sessionId].orEmpty()
+        if (existing.isEmpty()) return emptyList()
+        var changed = false
+        val updated =
+            existing.map { message ->
+                val hasModel =
+                    message.info.effectiveModel?.let { it.providerId.isNotBlank() && it.modelId.isNotBlank() } == true
+                if (message.info.role == "assistant" && !hasModel) {
+                    changed = true
+                    message.copy(info = message.info.copy(model = model))
+                } else {
+                    message
+                }
+            }
+        if (changed) {
+            messages[sessionId] = updated.toMutableList()
+            dirty = true
+            flush()
+        }
+        return updated.toList()
     }
 
     @Synchronized

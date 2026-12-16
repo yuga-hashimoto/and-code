@@ -20,8 +20,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pins the V2 REST mapping against response bodies captured from a live OpenCode 2.0.28 server
@@ -682,7 +685,8 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `provider catalog includes authenticable integrations without models and marks connections`() =
         runBlocking {
-            // Request order inside providers(): provider, model, integration, then the default model.
+            // Request order inside providers(): plugin, provider, model, integration, then the default model.
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(PROVIDER_LIST))
             server.enqueue(json(MODEL_LIST))
             server.enqueue(json(INTEGRATION_LIST))
@@ -699,12 +703,135 @@ class OpenCodeV2ApiClientTest {
         }
 
     @Test
+    fun `provider catalog waits for the plugins before reading integrations`() =
+        runBlocking {
+            // A cold 2.x server lists no plugins until they have loaded, and only then the
+            // integrations they register (every provider that is not connected yet).
+            server.enqueue(json(EMPTY_LIST))
+            server.enqueue(json(EMPTY_LIST))
+            server.enqueue(json(PLUGIN_LIST))
+            server.enqueue(json(PROVIDER_LIST))
+            server.enqueue(json(MODEL_LIST))
+            server.enqueue(json(INTEGRATION_LIST))
+            server.enqueue(json(MODEL_DEFAULT))
+            val client = client()
+
+            val catalog = client.providers()
+
+            assertTrue(catalog.all.any { it.id == "302ai" })
+            repeat(3) { assertEquals("/api/plugin", server.takeRequest().path) }
+            assertEquals("/api/provider", server.takeRequest().path)
+
+            // The server has loaded its plugins now, so a second read does not wait again.
+            server.enqueue(json(PROVIDER_LIST))
+            server.enqueue(json(MODEL_LIST))
+            server.enqueue(json(INTEGRATION_LIST))
+            server.enqueue(json(MODEL_DEFAULT))
+            client.providers()
+            repeat(3) { server.takeRequest() }
+            assertEquals("/api/provider", server.takeRequest().path)
+        }
+
+    @Test
+    fun `provider catalog reads a server without the plugin endpoint at once`() =
+        runBlocking {
+            server.enqueue(MockResponse().setResponseCode(404).setBody("not found"))
+            server.enqueue(json(PROVIDER_LIST))
+            server.enqueue(json(MODEL_LIST))
+            server.enqueue(json(INTEGRATION_LIST))
+            server.enqueue(json(MODEL_DEFAULT))
+
+            val catalog = client().providers()
+
+            assertEquals(listOf("opencode"), catalog.connected)
+            assertEquals("/api/plugin", server.takeRequest().path)
+            assertEquals("/api/provider", server.takeRequest().path)
+        }
+
+    @Test
+    fun `provider catalog stops waiting for plugins at the deadline and does not wait again`() =
+        runBlocking {
+            val pluginReads = AtomicInteger()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            "/api/plugin" -> json(EMPTY_LIST).also { pluginReads.incrementAndGet() }
+                            "/api/provider" -> json(PROVIDER_LIST)
+                            "/api/model" -> json(MODEL_LIST)
+                            "/api/integration" -> json(INTEGRATION_LIST)
+                            "/api/agent" -> json(AGENT_LIST)
+                            else -> json(MODEL_DEFAULT)
+                        }
+                }
+            val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
+
+            val catalog = client.providers()
+            val readsAfterFirstCatalog = pluginReads.get()
+            client.providers()
+            client.agents()
+
+            assertEquals(listOf("opencode"), catalog.connected)
+            assertTrue(readsAfterFirstCatalog > 0)
+            assertEquals("later reads must not wait for plugins again", readsAfterFirstCatalog, pluginReads.get())
+        }
+
+    @Test
+    fun `provider catalog does not wait past the deadline for a plugin read that never answers`() =
+        runBlocking {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            "/api/plugin" -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                            "/api/provider" -> json(PROVIDER_LIST)
+                            "/api/model" -> json(MODEL_LIST)
+                            "/api/integration" -> json(INTEGRATION_LIST)
+                            else -> json(MODEL_DEFAULT)
+                        }
+                }
+            // OkHttp's own read timeout is 10 s, so only the plugin deadline can end this read sooner.
+            val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
+
+            val catalog = withTimeout(5_000) { client.providers() }
+
+            assertEquals(listOf("opencode"), catalog.connected)
+        }
+
+    @Test
+    fun `provider catalog does not wait past the deadline for a plugin body that stalls`() =
+        runBlocking {
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when (request.path) {
+                            // Headers arrive at once; the body then trickles out a byte every 100 ms,
+                            // about 10 s in all. Short steps let the server notice the dropped call
+                            // and stop before tearDown shuts it down.
+                            "/api/plugin" ->
+                                json(PLUGIN_LIST + " ".repeat(100)).throttleBody(1, 100, TimeUnit.MILLISECONDS)
+                            "/api/provider" -> json(PROVIDER_LIST)
+                            "/api/model" -> json(MODEL_LIST)
+                            "/api/integration" -> json(INTEGRATION_LIST)
+                            else -> json(MODEL_DEFAULT)
+                        }
+                }
+            val client = OpenCodeV2ApiClient(profile(), OkHttpClient(), pluginLoadTimeoutMillis = 300)
+
+            val catalog = withTimeout(5_000) { client.providers() }
+
+            assertEquals(listOf("opencode"), catalog.connected)
+        }
+
+    @Test
     fun `key connect sends the dialog prompt inputs as the form answer`() =
         runBlocking {
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(INTEGRATION_WITH_FORM))
             server.enqueue(noContent())
             val client = client()
             client.providerAuthMethods()
+            server.takeRequest()
             server.takeRequest()
 
             client.setProviderApiKey("custom", "sk-x", mapOf("baseUrl" to "https://api.example.test"))
@@ -717,6 +844,7 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `integration methods with unrepresentable forms are left out of auth`() =
         runBlocking {
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(INTEGRATION_WITH_UNREPRESENTABLE))
 
             val methods = client().providerAuthMethods()
@@ -894,7 +1022,8 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `provider catalog groups models by provider and reads the default`() =
         runBlocking {
-            // Request order inside providers(): provider, model, integration, then the default model.
+            // Request order inside providers(): plugin, provider, model, integration, then the default model.
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(PROVIDER_LIST))
             server.enqueue(json(MODEL_LIST))
             server.enqueue(json(INTEGRATION_LIST))
@@ -914,6 +1043,7 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `agents map id to name, keep mode and drop hidden agents`() =
         runBlocking {
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(AGENT_LIST))
 
             val agents = client().agents()
@@ -925,6 +1055,7 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `provider auth lists key and oauth methods and sends the key`() =
         runBlocking {
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(INTEGRATION_LIST))
             server.enqueue(noContent())
             val client = client()
@@ -933,6 +1064,7 @@ class OpenCodeV2ApiClientTest {
 
             assertEquals("API key", methods.getValue("302ai").single().label)
             assertEquals("oauth", methods.getValue("opencode").last().type)
+            assertEquals("/api/plugin", server.takeRequest().path)
             assertEquals("/api/integration", server.takeRequest().path)
             assertTrue(client.setProviderApiKey("302ai", "sk-test"))
             // Key-based connect is on the integration endpoint.
@@ -958,11 +1090,13 @@ class OpenCodeV2ApiClientTest {
     @Test
     fun `oauth authorize posts the method id and remembers the attempt for completion`() =
         runBlocking {
+            server.enqueue(json(PLUGIN_LIST))
             server.enqueue(json(INTEGRATION_LIST))
             server.enqueue(json(OAUTH_ATTEMPT))
             server.enqueue(noContent())
             val client = client()
             client.providerAuthMethods()
+            assertEquals("/api/plugin", server.takeRequest().path)
             assertEquals("/api/integration", server.takeRequest().path)
 
             val auth = client.authorizeProvider("opencode", methodIndex = 1)
@@ -1241,6 +1375,12 @@ class OpenCodeV2ApiClientTest {
             """{"data":[{"id":"frm_1","sessionID":"ses_one","title":"Questions","fields":[{"key":"q0","title":"Color preference",""" +
                 """"description":"Which color do you prefer?","type":"string","options":[{"value":"Red","label":"Red"},""" +
                 """{"value":"Blue","label":"Blue"}],"custom":true}]}]}"""
+
+        const val PLUGIN_LIST =
+            """{"data":[{"id":"opencode.models.dev","source":{"type":"builtin"},"features":{"server":true},""" +
+                """"state":{"status":"active"}}]}"""
+
+        const val EMPTY_LIST = """{"data":[]}"""
 
         val PROVIDER_LIST =
             """{"data":[{"id":"opencode","integrationID":"opencode","name":"OpenCode","activation":"enabled"}]}"""

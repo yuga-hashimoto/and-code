@@ -252,13 +252,6 @@ fun ChatHomeScreen(
     /** The same, for Antigravity: non-null only while that runtime is the selected one. */
     antigravityPermissionMode: AntigravityPermissionMode? = null,
     onSelectAntigravityPermissionMode: (AntigravityPermissionMode) -> Unit = {},
-    /**
-     * Called once the model and runtime sheet closes.
-     *
-     * Switching runtime and picking a model happen in the same sheet, so anything that reacts to a
-     * switch has to wait for the sheet to close or it acts on a half-made choice.
-     */
-    onModelPickerClosed: () -> Unit = {},
     onSelectQuestionAnswer: (String, Int, String) -> Unit,
     onSubmitQuestion: (String) -> Unit,
     onCancelQuestion: (String) -> Unit = {},
@@ -709,15 +702,17 @@ fun ChatHomeScreen(
                                     }
                                     val copyable =
                                         when (entry) {
-                                            is TimelineEntry.UserMessage ->
+                                            is TimelineEntry.UserMessage -> {
+                                                val carried = isCarriedMessageId(entry.message.id)
                                                 MessageActionTarget(
                                                     id = entry.message.id,
                                                     text = entry.message.text,
                                                     canEdit =
-                                                        canEditMessages && !state.isRunning &&
+                                                        canEditMessages && !state.isRunning && !carried &&
                                                             entry.message.id == lastUserMessageId,
-                                                    canDelete = canEditMessages && !state.isRunning,
+                                                    canDelete = canEditMessages && !state.isRunning && !carried,
                                                 )
+                                            }
                                             is TimelineEntry.Body ->
                                                 MessageActionTarget(entry.messageId, entry.part.text, canEdit = false, canDelete = false)
                                             is TimelineEntry.Image -> null
@@ -810,6 +805,18 @@ fun ChatHomeScreen(
                                             onOpenLocalSetup = onOpenLocalSetup,
                                             onOpenRemoteSetup = onOpenRemoteSetup,
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            onSwitchAgent =
+                                                if (errorKind == ChatErrorKind.RATE_LIMITED ||
+                                                    errorKind == ChatErrorKind.MODEL_REGION_LOCKED ||
+                                                    errorKind == ChatErrorKind.AUTH_ERROR
+                                                ) {
+                                                    {
+                                                        onRefreshCatalog()
+                                                        showModelPicker = true
+                                                    }
+                                                } else {
+                                                    null
+                                                },
                                         )
                                     }
                                 }
@@ -1101,24 +1108,20 @@ fun ChatHomeScreen(
             onSelectModel = { providerId, modelId ->
                 onSelectModel(providerId, modelId)
                 showModelPicker = false
-                onModelPickerClosed()
             },
             favoriteModelKeys = favoriteModelKeys,
             recentModelKeys = recentModelKeys,
             hiddenModelKeys = hiddenModelKeys,
             onToggleFavorite = onToggleFavorite,
+            midConversation = state.messages.isNotEmpty(),
             onConnectProvider =
                 onOpenProviderSettings?.let { open ->
                     {
                         showModelPicker = false
-                        onModelPickerClosed()
                         open()
                     }
                 },
-            onDismiss = {
-                showModelPicker = false
-                onModelPickerClosed()
-            },
+            onDismiss = { showModelPicker = false },
         )
     }
 
@@ -1143,6 +1146,9 @@ fun ChatHomeScreen(
     }
 
     showActionSheet?.let { target ->
+        val forkAllowed = canForkSessions && !state.isReadOnly
+        val forkIdle = forkAllowed && !state.isRunning
+        val forkCarried = isCarriedMessageId(target.id)
         ModalBottomSheet(onDismissRequest = { showActionSheet = null }) {
             Column(modifier = Modifier.padding(bottom = 32.dp)) {
                 DropdownMenuItem(
@@ -1161,7 +1167,7 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
-                if (canForkSessions && !state.isReadOnly && !state.isRunning) {
+                if (forkIdle && !forkCarried) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_fork_session)) },
                         onClick = {
@@ -1751,6 +1757,7 @@ private fun OpenCodeMark() {
     }
 }
 
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun ChatErrorCard(
     error: String,
@@ -1760,6 +1767,7 @@ private fun ChatErrorCard(
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
     onOpenProviderSettings: (() -> Unit)?,
+    onSwitchAgent: (() -> Unit)? = null,
     historyLoadFailed: Boolean = false,
     onRetryHistoryLoad: () -> Unit = {},
 ) {
@@ -1780,7 +1788,18 @@ private fun ChatErrorCard(
                     text = stringResource(guided.second),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (onOpenProviderSettings != null) {
+                if (onSwitchAgent != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onSwitchAgent) {
+                        Text(stringResource(R.string.chat_error_switch_agent))
+                    }
+                    if (onOpenProviderSettings != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onOpenProviderSettings) {
+                            Text(stringResource(R.string.chat_error_zen_free_tier_action))
+                        }
+                    }
+                } else if (onOpenProviderSettings != null) {
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onOpenProviderSettings) {
                         Text(stringResource(R.string.chat_error_zen_free_tier_action))
@@ -1832,6 +1851,12 @@ private fun ChatErrorCard(
                 Text(text = error, color = MaterialTheme.colorScheme.error)
                 if (historyLoadFailed) {
                     HistoryLoadRetryButton(onRetryHistoryLoad)
+                }
+                if (onSwitchAgent != null && (kind == ChatErrorKind.RATE_LIMITED || kind == ChatErrorKind.AUTH_ERROR)) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onSwitchAgent) {
+                        Text(stringResource(R.string.chat_error_switch_agent))
+                    }
                 }
             }
         }

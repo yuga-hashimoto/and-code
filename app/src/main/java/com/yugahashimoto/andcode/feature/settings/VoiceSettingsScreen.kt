@@ -661,7 +661,6 @@ private fun AssistantTargetSection(
             selectedModelId = assistantModelId,
             favoriteModelKeys = favoriteModelKeys,
             onToggleFavorite = onToggleFavoriteModel,
-            showLocalSuffix = false,
             onSelectModel = { providerId, modelId ->
                 onModelChange(providerId, modelId)
                 showPicker = false

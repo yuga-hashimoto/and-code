@@ -835,7 +835,7 @@ private fun WorkspaceProjectRow(
 @Composable
 private fun runtimeSummaryLabel(target: RuntimeSummary): String {
     val agent = target.agent ?: return target.name
-    return stringResource(R.string.local_agent_on_device, stringResource(agent.displayNameRes))
+    return stringResource(agent.displayNameRes)
 }
 
 @Composable

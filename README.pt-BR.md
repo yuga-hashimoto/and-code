@@ -211,7 +211,7 @@ Versões fixadas (atualizáveis por releases do aplicativo sem alterar o agente;
 
 ## Handoff (troca de runtime no meio da conversa)
 
-No menu do cabeçalho da conversa → **Continuar em outro runtime** — o aplicativo gera um prompt de resumo da conversa e o envia ao runtime selecionado, permitindo retomar de onde parou (por exemplo, começar no dispositivo no trajeto e continuar no PC em casa).
+Abra o seletor de modelo e runtime em uma conversa e escolha outro agente — a tela permanece na mesma conversa e a próxima mensagem leva o contexto do histórico para o novo agente. A mesma troca é oferecida nos cards de erro de limite de uso, região e autenticação, para continuar em outro provedor ou dispositivo sem explicar tudo de novo (por exemplo, começar no dispositivo no trajeto e continuar no PC em casa). O histórico transferido também é mantido ao reabrir a nova sessão pelo menu lateral.
 
 ## Conexão com o OpenCode Desktop
 

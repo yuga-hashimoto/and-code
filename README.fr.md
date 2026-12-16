@@ -211,7 +211,7 @@ Versions épinglées (mises à jour via les releases de l'application sans chang
 
 ## Bascule à chaud (changement de runtime en cours de conversation)
 
-Depuis le menu de l'en-tête de conversation → **Continuer sur un autre runtime** — l'application génère une invite de résumé de la conversation et l'envoie au runtime sélectionné, vous permettant de reprendre là où vous en étiez (par exemple, commencer sur l'appareil pendant le trajet et continuer sur votre PC à la maison).
+Ouvrez le sélecteur de modèle et de runtime dans une conversation et choisissez un autre agent — l'écran reste sur la même conversation, et le message suivant transmet le contexte de l'historique au nouvel agent. Le même changement est proposé sur les cartes d'erreur de limite d'utilisation, de région et d'authentification, pour continuer sur un autre fournisseur ou appareil sans tout réexpliquer (par exemple, commencer sur l'appareil pendant le trajet et continuer sur votre PC à la maison). L'historique transféré est aussi conservé lorsqu'on rouvre la nouvelle session depuis le menu latéral.
 
 ## Connexion à OpenCode Desktop
 

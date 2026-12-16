@@ -211,7 +211,7 @@ Versiones fijadas (actualizables mediante releases de la app sin cambios en el a
 
 ## Handoff (cambio de runtime a mitad de conversación)
 
-Desde el menú de la cabecera del chat → **Continuar en otro runtime** — la app genera un prompt de resumen de la conversación y lo envía al runtime seleccionado, permitiéndote retomar donde lo dejaste (por ejemplo, empezar en el dispositivo mientras viajas y continuar en tu PC al llegar a casa).
+Abre el selector de modelo y runtime en un chat y elige otro agente: la pantalla sigue en la misma conversación y el siguiente mensaje lleva el contexto del historial al nuevo agente. El mismo cambio se ofrece en las tarjetas de error por límite de uso, región o autenticación, para continuar en otro proveedor o dispositivo sin volver a explicarlo todo (por ejemplo, empezar en el dispositivo mientras viajas y continuar en tu PC al llegar a casa). El historial transferido también se conserva al reabrir la nueva sesión desde el panel lateral.
 
 ## Conexión con OpenCode Desktop
 

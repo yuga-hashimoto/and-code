@@ -34,8 +34,12 @@ import com.yugahashimoto.andcode.core.diagnostics.provesRunProgress
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
+import com.yugahashimoto.andcode.data.settings.ContinuityAttachment
+import com.yugahashimoto.andcode.data.settings.ContinuityMessage
+import com.yugahashimoto.andcode.data.settings.ContinuityRecord
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
+import com.yugahashimoto.andcode.data.settings.SessionContinuityStore
 import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoChatSnapshot
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
@@ -45,6 +49,7 @@ import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.runtime.local.StagedSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.VideoAttachmentHelper
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -373,6 +378,9 @@ internal const val STALL_RECHECK_INTERVAL_MS = 300_000L
 /** Floor between transcript scans for pull request links, so streaming does not drive them. */
 private const val PULL_REQUEST_SCAN_THROTTLE_MS = 300L
 
+/** Data URLs longer than this are not copied into persisted continuation history. */
+private const val MAX_CONTINUITY_URL_CHARS = 4096
+
 data class QueuedMessageUi(
     val id: String,
     val text: String,
@@ -421,6 +429,11 @@ private data class UndeliveredPrompt(
     val bubble: ChatMessage,
     val recordedAtSend: Int,
     val waitingAhead: Int,
+)
+
+private data class PreparedTurnSession(
+    val sessionId: String,
+    val created: Boolean,
 )
 
 internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
@@ -751,6 +764,19 @@ data class ChatUiState(
 )
 
 /**
+ * Conversation carried into a chat after the user switched to another agent mid-session.
+ *
+ * The visible transcript stays in place, and its context is prefixed to the next prompt so the new
+ * agent can pick up where the previous one stopped.
+ */
+data class ChatContinuation(
+    val messages: List<ChatMessage>,
+    val sourceLabel: String = "",
+    val title: String = "",
+    val directory: String? = null,
+)
+
+/**
  * The `serviceTier` a prompt carries for a model whose fast tier is [fastTier], given the user's
  * [fastMode] choice: null when the model has no fast tier or the choice still follows the model's
  * default (Codex decides), the tier when fast mode is on, and `"default"` when it was turned off on a
@@ -889,6 +915,10 @@ class ChatViewModel(
      * kills the process), so that send silently discarded the run the user was watching.
      */
     private val isSessionRunning: (String) -> Boolean = { false },
+    /** Prior conversation carried here by an in-session agent switch. */
+    private val continuation: ChatContinuation? = null,
+    /** Keeps the pre-switch transcript attached to the session created on the new agent. */
+    private val continuityStore: SessionContinuityStore? = null,
 ) : ViewModel() {
     /** [workspaceAttachmentNoteTemplate] split around its placeholder, or null when it has none. */
     private val workspaceNoteAffixes: Pair<String, String>? = workspaceNoteAffixesFor(workspaceAttachmentNoteTemplate)
@@ -896,9 +926,33 @@ class ChatViewModel(
     /** Identifies this chat's slot in the process-wide floating todo registry. */
     private val floatingTodoKey: String = UUID.randomUUID().toString()
 
+    /**
+     * Messages from before the agent switch, kept ahead of everything the new backend returns.
+     * Ids are namespaced so they can never collide with ids minted by the new runtime.
+     */
+    private val continuationMessages: List<ChatMessage> =
+        continuation?.messages.orEmpty().map { message ->
+            message.copy(id = carriedMessageId(message.id), isStreaming = false)
+        }
+    private var transcriptPrefix: List<ChatMessage> = continuationMessages
+    private var continuationSourceLabel: String = continuation?.sourceLabel.orEmpty()
+    private var continuationTitle: String? =
+        continuation?.title?.takeIf { it.isNotBlank() && continuationMessages.isNotEmpty() }
+
+    /** Handoff block waiting to be prefixed to the first prompt sent on the new agent. */
+    private var pendingHandoffContext: String? =
+        continuation
+            ?.takeIf { it.messages.isNotEmpty() }
+            ?.let { buildHandoffContext(continuationMessages, sourceLabel = it.sourceLabel) }
+
     private val _uiState =
         MutableStateFlow(
-            ChatUiState(backendName = backend?.displayName.orEmpty()),
+            ChatUiState(
+                backendName = backend?.displayName.orEmpty(),
+                sessionTitle = continuationTitle.orEmpty(),
+                messages = continuationMessages,
+                selectedWorkspacePath = continuation?.directory,
+            ),
         )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
@@ -940,6 +994,16 @@ class ChatViewModel(
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val undeliveredPrompts = MutableStateFlow<List<UndeliveredPrompt>>(emptyList())
+
+    /** Prompt/command jobs launched for the current chat, cancelled when [continueFrom] replaces it. */
+    private val activeTurnJobs = mutableSetOf<Job>()
+
+    /**
+     * Incremented only when [continueFrom] reassigns this view model to a different carried
+     * conversation. Ordinary chat switches keep pre-existing behavior for sends that were already
+     * creating their own session.
+     */
+    private var continuationEpoch: Long = 0L
 
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
@@ -1470,6 +1534,14 @@ class ChatViewModel(
         lastOpenedParent = parent
         lastOpenedDirectory = directory
         lastOpenedReadOnly = readOnly
+        continuationTitle = null
+        val record = continuityStore?.load(currentBackend.id, sessionId)
+        transcriptPrefix = record?.messages.orEmpty().mapNotNull(::fromContinuityMessage)
+        continuationSourceLabel = record?.sourceLabel.orEmpty()
+        pendingHandoffContext =
+            record
+                ?.takeIf { !it.delivered && transcriptPrefix.isNotEmpty() }
+                ?.let { buildHandoffContext(transcriptPrefix, sourceLabel = it.sourceLabel) }
         // Switching away from whatever chat was previously loaded here must drop its running
         // state too — otherwise the composer opens the new chat already stuck on the stop button
         // because the old chat happened to be mid-turn when the user navigated away.
@@ -1511,7 +1583,7 @@ class ChatViewModel(
                 isReadOnly = readOnly,
                 isLoadingHistory = true,
                 historyLoadFailed = false,
-                messages = queuedBubbles,
+                messages = transcriptPrefix + queuedBubbles,
                 permissions = emptyList(),
                 pendingQuestions = emptyList(),
                 sessionDirectory = directory?.takeIf { dir -> dir.isNotBlank() },
@@ -1569,7 +1641,7 @@ class ChatViewModel(
                             isLoadingHistory = false,
                             historyLoadFailed = false,
                             messages =
-                                mergeReloadedMessages(
+                                mergeSessionMessages(
                                     reloaded,
                                     restored,
                                     retainUserTexts = retainedQueuedTexts,
@@ -1843,6 +1915,10 @@ class ChatViewModel(
         lastOpenedParent = null
         lastOpenedDirectory = null
         lastOpenedReadOnly = false
+        transcriptPrefix = emptyList()
+        continuationSourceLabel = ""
+        continuationTitle = null
+        pendingHandoffContext = null
         streamedParts.clear()
         messageRoles.clear()
         inlineSubagentCallId = null
@@ -1887,6 +1963,91 @@ class ChatViewModel(
     }
 
     /**
+     * Replaces this runtime's chat state with a conversation carried over from another agent.
+     *
+     * Used instead of creating another keyed view model per switch, so each runtime keeps one
+     * instance with one event subscription and a long session of switching back and forth does
+     * not accumulate abandoned view models.
+     */
+    fun continueFrom(continuation: ChatContinuation) {
+        // This view model is being reassigned to a different conversation. Work started for the
+        // previous one must not resume later and consume this one's pending context or state.
+        continuationEpoch++
+        cancelActiveTurns()
+        steering.values.forEach { session -> session.jobs.toList().forEach { it.cancel() } }
+        steering.clear()
+        pendingSteers.clear()
+        unconfirmed.clear()
+        val seedMessages =
+            continuation.messages.map { message ->
+                message.copy(id = carriedMessageId(message.id), isStreaming = false)
+            }
+        transcriptPrefix = seedMessages
+        continuationSourceLabel = continuation.sourceLabel
+        continuationTitle = continuation.title.takeIf { it.isNotBlank() && seedMessages.isNotEmpty() }
+        pendingHandoffContext =
+            continuation
+                .takeIf { it.messages.isNotEmpty() }
+                ?.let { buildHandoffContext(seedMessages, sourceLabel = it.sourceLabel) }
+        lastOpenedSessionId = null
+        lastOpenedTitle = ""
+        lastOpenedParent = null
+        lastOpenedDirectory = null
+        lastOpenedReadOnly = false
+        streamedParts.clear()
+        messageRoles.clear()
+        inlineSubagentCallId = null
+        parentRunStateBeforeInline = null
+        parentIdledWhileInline = false
+        dismissedQuestionIds.clear()
+        dismissedPullRequestKeys.clear()
+        pendingInterrupts.clear()
+        isForking = false
+        stickySessionError = null
+        messageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
+        offlineMessageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
+        _uiState.update {
+            it.copy(
+                chatGeneration = it.chatGeneration + 1,
+                draftSystemPrompt = null,
+                sessionUsage = null,
+                sessionId = null,
+                sessionTitle = continuationTitle.orEmpty(),
+                parentSession = null,
+                isReadOnly = false,
+                messages = seedMessages,
+                permissions = emptyList(),
+                pendingQuestions = emptyList(),
+                sessionDirectory = null,
+                selectedWorkspacePath = continuation.directory,
+                offlineQueue = emptyList(),
+                isOfflineQueued = false,
+                unconfirmedSteer = null,
+                queuedMessages = emptyList(),
+                isRunning = false,
+                isThinking = false,
+                isListening = false,
+                isSpeechProcessing = false,
+                partialText = "",
+                attachments = emptyList(),
+                imagePreviews = emptyList(),
+                dismissedTodoBarId = null,
+                stall = null,
+                retry = null,
+                error = null,
+                reconnectStalled = false,
+                editDraft = null,
+                patchDiff = null,
+                isLoadingHistory = false,
+                historyLoadFailed = false,
+                contextTokensUsed = 0L,
+            )
+        }
+        // The chat just left may have put its own transcript model in place of the user's pick.
+        preferredConfiguration?.let(::applyConfiguration)
+    }
+
+    /**
      * Removes the last user message from the open session — and anything the runtime already
      * replied with since — so its text can be corrected and resent: the "edit & resend" affordance
      * other chat UIs offer for undoing what you just sent (see issue #269).
@@ -1913,6 +2074,8 @@ class ChatViewModel(
         val messages = _uiState.value.messages
         val lastUserIndex = messages.indexOfLast { it.isUser }
         if (lastUserIndex < 0) return
+        // Messages carried from another agent exist only on this client, not in this session.
+        if (isCarriedMessageId(messages[lastUserIndex].id)) return
         val toRemove = messages.subList(lastUserIndex, messages.size).toList()
         val originalText = messages[lastUserIndex].text
         val idsToRemove = toRemove.map { it.id }.toSet()
@@ -1944,10 +2107,12 @@ class ChatViewModel(
         val sessionId = _uiState.value.sessionId ?: return
         if (_uiState.value.isRunning || _uiState.value.isReadOnly) return
         if ((currentBackend as? RuntimeTarget)?.capabilities?.editMessages != true) return
+        if (isCarriedMessageId(messageId)) return
         val messages = _uiState.value.messages
         val index = messages.indexOfFirst { it.id == messageId }
         if (index < 0 || !messages[index].isUser) return
         val toRemove = messages.subList(index, messages.size).toList()
+        if (toRemove.any { isCarriedMessageId(it.id) }) return
         val idsToRemove = toRemove.map { it.id }.toSet()
         _uiState.update {
             it.copy(messages = it.messages.filterNot { message -> message.id in idsToRemove })
@@ -1973,6 +2138,7 @@ class ChatViewModel(
         sessionId: String,
         toRemove: List<ChatMessage>,
     ) {
+        if (toRemove.any { isCarriedMessageId(it.id) }) return
         var anyDeleteFailed = false
         toRemove.asReversed().forEach { message ->
             runCatching { currentBackend.deleteMessage(sessionId, message.id) }
@@ -2011,6 +2177,7 @@ class ChatViewModel(
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
         if (_uiState.value.isRunning || _uiState.value.isReadOnly || isForking) return
+        if (isCarriedMessageId(messageId)) return
         val nativeFork = (currentBackend as? RuntimeTarget)?.capabilities?.forkSessions == true
         val snapshotMessages = _uiState.value.messages
         val generation = _uiState.value.chatGeneration
@@ -2137,7 +2304,7 @@ class ChatViewModel(
             } else {
                 state.copy(
                     messages =
-                        mergeReloadedMessages(
+                        mergeSessionMessages(
                             reloaded,
                             state.messages,
                             retainUserTexts = retainUserTexts,
@@ -2381,12 +2548,127 @@ class ChatViewModel(
             _uiState.update {
                 it.copy(
                     sessionId = session.id,
-                    sessionTitle = session.title,
+                    sessionTitle = session.title.ifBlank { it.sessionTitle },
                     sessionDirectory = session.directory?.takeIf { dir -> dir.isNotBlank() } ?: it.selectedWorkspacePath,
                 )
             }
         }
         adoptUnassignedQueuedPrompts(session.id, draftGeneration)
+    }
+
+    /**
+     * Keeps the transcript from before an agent switch attached to the session just created on the
+     * new runtime, so reopening it from the drawer does not show only the post-switch half.
+     */
+    private fun saveContinuationPrefix(
+        sessionId: String,
+        prefix: List<ChatMessage>,
+        sourceLabel: String,
+    ) {
+        val store = continuityStore ?: return
+        val runtimeId = backend?.id ?: return
+        if (prefix.isEmpty()) return
+        val stored = prefix.mapNotNull(::toContinuityMessage)
+        if (stored.isEmpty()) return
+        store.save(
+            runtimeId,
+            sessionId,
+            ContinuityRecord(
+                messages = stored,
+                sourceLabel = sourceLabel,
+                delivered = false,
+            ),
+        )
+    }
+
+    /** Records that the first prompt carrying the pre-switch context reached the new backend. */
+    private fun markContinuationDelivered(sessionId: String) {
+        val store = continuityStore ?: return
+        val runtimeId = backend?.id ?: return
+        val record = store.load(runtimeId, sessionId) ?: return
+        if (!record.delivered) {
+            store.save(runtimeId, sessionId, record.copy(delivered = true))
+        }
+    }
+
+    private fun toContinuityMessage(message: ChatMessage): ContinuityMessage? {
+        val text = message.text
+        val attachments =
+            message.attachments.map { attachment ->
+                ContinuityAttachment(
+                    filename = attachment.filename,
+                    mime = attachment.mime,
+                    url =
+                        attachment.url.takeUnless { url ->
+                            url.startsWith("data:") && url.length > MAX_CONTINUITY_URL_CHARS
+                        }.orEmpty(),
+                )
+            }
+        if (text.isBlank() && attachments.isEmpty()) return null
+        return ContinuityMessage(
+            id = message.id,
+            isUser = message.isUser,
+            text = text,
+            timestamp = message.timestamp,
+            completedAt = message.completedAt,
+            attachments = attachments,
+        )
+    }
+
+    private fun fromContinuityMessage(stored: ContinuityMessage): ChatMessage? {
+        val attachments = stored.attachments.map { PromptAttachment(it.filename, it.mime, it.url) }
+        if (stored.text.isBlank() && attachments.isEmpty()) return null
+        return ChatMessage(
+            id = stored.id,
+            isUser = stored.isUser,
+            parts =
+                stored.text.takeIf { it.isNotBlank() }?.let {
+                    listOf(ChatPart.Text(id = "${stored.id}:text", text = it))
+                }.orEmpty(),
+            attachments = attachments,
+            timestamp = stored.timestamp,
+            completedAt = stored.completedAt,
+            isStreaming = false,
+        )
+    }
+
+    /**
+     * Reconciles a backend transcript with what is on screen while keeping the carried transcript
+     * ahead of the new runtime's segment. An empty backend result keeps the current view, matching
+     * [mergeReloadedMessages].
+     */
+    private fun mergeSessionMessages(
+        reloaded: List<ChatMessage>,
+        existing: List<ChatMessage>,
+        previewsByFilename: Map<String, Bitmap> = emptyMap(),
+        retainIds: Set<String> = emptySet(),
+        retainUserTexts: Set<String> = emptySet(),
+        retainUserIds: Set<String> = emptySet(),
+        retainMissingAssistant: Boolean = false,
+    ): List<ChatMessage> {
+        if (reloaded.isEmpty()) return existing
+        val withPrefix = if (transcriptPrefix.isEmpty()) reloaded else transcriptPrefix + reloaded
+        return mergeReloadedMessages(
+            reloaded = withPrefix,
+            existing = existing,
+            previewsByFilename = previewsByFilename,
+            retainIds = retainIds,
+            retainUserTexts = retainUserTexts,
+            retainUserIds = retainUserIds,
+            retainMissingAssistant = retainMissingAssistant,
+        )
+    }
+
+    private fun takePendingHandoffContext(): String? {
+        val context = pendingHandoffContext ?: return null
+        pendingHandoffContext = null
+        return context
+    }
+
+    private fun restorePendingHandoffContext(context: String?) {
+        if (context != null && pendingHandoffContext == null) {
+            pendingHandoffContext = context
+        }
     }
 
     private fun bindSteers(
@@ -2439,6 +2721,7 @@ class ChatViewModel(
         deliver: suspend () -> Unit,
     ) {
         val session = steering.getOrPut(sessionId) { SteeringSession() }
+        val epochSnapshot = continuationEpoch
         val job =
             viewModelScope.launch(start = CoroutineStart.LAZY) {
                 runCatching {
@@ -2446,8 +2729,9 @@ class ChatViewModel(
                         checkNotNull(withTimeoutOrNull(STEER_TIMEOUT_MS) { deliver() })
                     }
                 }.onFailure { error ->
-                    // A failed or cancelled write could already have reached the server.
-                    keepUnconfirmed(sessionId, draft)
+                    // A failed or cancelled write could already have reached the server, except
+                    // when continueFrom replaced this chat; then its draft belongs to no screen.
+                    if (continuationEpoch == epochSnapshot) keepUnconfirmed(sessionId, draft)
                     if (error is CancellationException) throw error
                 }
             }
@@ -2651,6 +2935,64 @@ class ChatViewModel(
         launchPrompt(currentBackend, prompt, bubbleId, state, messageIdsBeforeSend, pendingPreviewsByFilename)
     }
 
+    /** Tracks a prompt or command job so [continueFrom] can cancel work for the replaced chat. */
+    private fun launchTurn(block: suspend CoroutineScope.() -> Unit) {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) { block() }
+        synchronized(activeTurnJobs) { activeTurnJobs += job }
+        job.invokeOnCompletion {
+            synchronized(activeTurnJobs) { activeTurnJobs.remove(job) }
+        }
+        job.start()
+    }
+
+    private fun cancelActiveTurns() {
+        val jobs =
+            synchronized(activeTurnJobs) {
+                activeTurnJobs.toList().also { activeTurnJobs.clear() }
+            }
+        jobs.forEach { it.cancel() }
+    }
+
+    /**
+     * Creates the session a prompt or command is about to use, or keeps the existing one.
+     * Returns null when this send belongs to a chat that has since been replaced.
+     */
+    private suspend fun prepareTurnSession(
+        currentBackend: OpenCodeBackend,
+        existingSessionId: String?,
+        workspacePath: String?,
+        titleSnapshot: String?,
+        prefixSnapshot: List<ChatMessage>,
+        sourceLabelSnapshot: String,
+        draftGeneration: Long,
+        expectedContinuationEpoch: Long,
+    ): PreparedTurnSession? {
+        if (continuationEpoch != expectedContinuationEpoch) return null
+        val session =
+            if (existingSessionId == null) {
+                currentBackend.createSession(
+                    // A carried chat keeps its title; otherwise let OpenCode generate one.
+                    title = titleSnapshot,
+                    directory = workspacePath,
+                )
+            } else {
+                null
+            }
+        if (session != null && continuationEpoch != expectedContinuationEpoch) {
+            runCatching { currentBackend.deleteSession(session.id) }
+            return null
+        }
+        val targetSessionId = existingSessionId ?: requireNotNull(session).id
+        if (session != null) {
+            attachCreatedSession(session, draftGeneration)
+            saveContinuationPrefix(session.id, prefixSnapshot, sourceLabelSnapshot)
+            if (_uiState.value.chatGeneration == draftGeneration) continuationTitle = null
+            bindSteers(session.id, draftGeneration)
+            onSessionCreated()
+        }
+        return PreparedTurnSession(targetSessionId, created = session != null)
+    }
+
     private fun launchPrompt(
         currentBackend: OpenCodeBackend,
         prompt: QueuedPrompt,
@@ -2665,29 +3007,33 @@ class ChatViewModel(
         val pendingAttachments = state.attachments
         val pendingPreviews = state.imagePreviews
         val workspacePath = state.selectedWorkspacePath
-        viewModelScope.launch {
+        val prefixSnapshot = transcriptPrefix
+        val titleSnapshot = continuationTitle
+        val sourceLabelSnapshot = continuationSourceLabel
+        val continuationEpochSnapshot = continuationEpoch
+        val handoffContextSnapshot = takePendingHandoffContext()
+        launchTurn {
             // Captured once the target session is known so onFailure below can tell whether the
             // failure still concerns the chat currently on screen.
             var capturedSessionId: String? = null
+            var handoffContextSent = false
             runCatching {
                 val existingSessionId = prompt.sessionId
-                val session =
-                    if (existingSessionId == null) {
-                        currentBackend.createSession(
-                            // Let OpenCode generate the concise chat summary from the first prompt.
-                            title = null,
-                            directory = workspacePath,
-                        )
-                    } else {
-                        null
-                    }
-                val targetSessionId = existingSessionId ?: requireNotNull(session).id
+                val prepared =
+                    prepareTurnSession(
+                        currentBackend = currentBackend,
+                        existingSessionId = existingSessionId,
+                        workspacePath = workspacePath,
+                        titleSnapshot = titleSnapshot,
+                        prefixSnapshot = prefixSnapshot,
+                        sourceLabelSnapshot = sourceLabelSnapshot,
+                        draftGeneration = draftGeneration,
+                        expectedContinuationEpoch = continuationEpochSnapshot,
+                    ) ?: return@runCatching
+                val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
-                if (session != null) {
-                    attachCreatedSession(session, draftGeneration)
-                    trackOutgoingPrompt(session.id, bubbleId, target, interrupting)
-                    bindSteers(session.id, draftGeneration)
-                    onSessionCreated()
+                if (prepared.created) {
+                    trackOutgoingPrompt(targetSessionId, bubbleId, target, interrupting)
                 }
                 if (existingSessionId != null && shouldSummarizeBeforePrompt()) {
                     runCatching {
@@ -2697,30 +3043,24 @@ class ChatViewModel(
                             modelId = requireNotNull(_uiState.value.selectedModelId),
                         )
                     }
+                    if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                     refreshContextUsage(targetSessionId)
                 }
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
-                // Read once, so the attachment check and the request name the same model even if the
-                // picker changed while the session was being created or summarised.
-                val requestProviderId = _uiState.value.selectedProviderId
-                val requestModelId = _uiState.value.selectedModelId
-                currentBackend.sendMessage(
-                    targetSessionId,
-                    PromptRequest(
-                        text = prompt.text,
-                        providerId = requestProviderId,
-                        modelId = requestModelId,
-                        agent = _uiState.value.selectedAgentId,
-                        variant = _uiState.value.selectedVariant,
-                        attachments = requestAttachments(prompt.attachments, requestProviderId, requestModelId),
-                        serviceTier = serviceTierForPrompt(),
-                    ),
-                )
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
+                sendPromptRequest(currentBackend, targetSessionId, prompt, handoffContextSnapshot)
+                handoffContextSent = true
+                if (handoffContextSnapshot != null) markContinuationDelivered(targetSessionId)
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                 flushSteers(targetSessionId)
                 refreshSentTitle(currentBackend, targetSessionId)
                 if (!prompt.preserveComposer) clearDraft(targetSessionId)
                 pollSentMessage(currentBackend, targetSessionId, messageIdsBeforeSend, pendingPreviewsByFilename)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (!handoffContextSent && _uiState.value.chatGeneration == draftGeneration) {
+                    restorePendingHandoffContext(handoffContextSnapshot)
+                }
                 onSendFailed(
                     error = error,
                     sentSessionId = capturedSessionId,
@@ -2731,6 +3071,33 @@ class ChatViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * Sends [prompt] with the in-session handoff block captured when this send started.
+     */
+    private suspend fun sendPromptRequest(
+        currentBackend: OpenCodeBackend,
+        targetSessionId: String,
+        prompt: QueuedPrompt,
+        handoffContext: String?,
+    ) {
+        // Read once, so the attachment check and the request name the same model even if the
+        // picker changed while the session was being created or summarised.
+        val requestProviderId = _uiState.value.selectedProviderId
+        val requestModelId = _uiState.value.selectedModelId
+        currentBackend.sendMessage(
+            targetSessionId,
+            PromptRequest(
+                text = handoffContext?.let { appendHandoffContext(it, prompt.text) } ?: prompt.text,
+                providerId = requestProviderId,
+                modelId = requestModelId,
+                agent = _uiState.value.selectedAgentId,
+                variant = _uiState.value.selectedVariant,
+                attachments = requestAttachments(prompt.attachments, requestProviderId, requestModelId),
+                serviceTier = serviceTierForPrompt(),
+            ),
+        )
     }
 
     private suspend fun pollSentMessage(
@@ -2761,7 +3128,7 @@ class ChatViewModel(
                         .onSuccess { serverMessages ->
                             if (!isStillActive()) return@onSuccess
                             val uiMessages =
-                                mergeReloadedMessages(
+                                mergeSessionMessages(
                                     serverMessages.mapNotNull(::toUiMessage),
                                     _uiState.value.messages,
                                     pendingPreviewsByFilename,
@@ -2935,46 +3302,57 @@ class ChatViewModel(
     ) {
         // As in sendMessage - which chat asked, so a preset is not applied to a different one.
         val draftGeneration = _uiState.value.chatGeneration
-        viewModelScope.launch {
+        val existingSessionIdSnapshot = _uiState.value.sessionId
+        val workspacePathSnapshot = _uiState.value.selectedWorkspacePath
+        val prefixSnapshot = transcriptPrefix
+        val titleSnapshot = continuationTitle
+        val sourceLabelSnapshot = continuationSourceLabel
+        val continuationEpochSnapshot = continuationEpoch
+        launchTurn {
             var capturedSessionId: String? = null
             runCatching {
-                val existingSessionId = _uiState.value.sessionId
-                val session =
-                    if (existingSessionId == null) {
-                        currentBackend.createSession(
-                            title = null,
-                            directory = _uiState.value.selectedWorkspacePath,
-                        )
-                    } else {
-                        null
-                    }
-                val targetSessionId = existingSessionId ?: requireNotNull(session).id
+                val prepared =
+                    prepareTurnSession(
+                        currentBackend = currentBackend,
+                        existingSessionId = existingSessionIdSnapshot,
+                        workspacePath = workspacePathSnapshot,
+                        titleSnapshot = titleSnapshot,
+                        prefixSnapshot = prefixSnapshot,
+                        sourceLabelSnapshot = sourceLabelSnapshot,
+                        draftGeneration = draftGeneration,
+                        expectedContinuationEpoch = continuationEpochSnapshot,
+                    ) ?: return@runCatching
+                val targetSessionId = prepared.sessionId
                 capturedSessionId = targetSessionId
-                if (session != null) {
-                    attachCreatedSession(session, draftGeneration)
-                    bindSteers(session.id, draftGeneration)
-                    onSessionCreated()
-                }
 
                 if (interrupting) interruptRunningTurn(currentBackend, targetSessionId)
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
 
+                // Commands run through the runtime's command endpoint without a handoff prefix;
+                // any pending context stays queued for the next plain prompt (the continuity record
+                // remains undelivered until that send succeeds).
                 // The command endpoint on OpenCode runs the whole turn before answering, so it is
                 // fired in its own coroutine: the poll loop below (and the SSE stream) drive the UI
                 // without waiting on an HTTP call that may outlive a long turn.
-                viewModelScope.launch {
+                launch {
                     runCatching {
                         currentBackend.executeCommand(
                             sessionId = targetSessionId,
                             command = command,
                             arguments = arguments,
                         )
-                    }.onFailure { error -> reportError(error) }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        reportError(error)
+                    }
                 }
 
+                if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                 refreshSentTitle(currentBackend, targetSessionId)
                 clearDraft(targetSessionId)
                 pollCommand(currentBackend, targetSessionId, messageIdsBeforeSend)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 onSendFailed(
                     error = error,
                     sentSessionId = capturedSessionId,
@@ -3042,7 +3420,7 @@ class ChatViewModel(
             .onSuccess { serverMessages ->
                 if (_uiState.value.sessionId != targetSessionId) return@onSuccess
                 val uiMessages =
-                    mergeReloadedMessages(
+                    mergeSessionMessages(
                         serverMessages.mapNotNull(::toUiMessage),
                         _uiState.value.messages,
                         retainIds = retainIds,
@@ -3110,7 +3488,7 @@ class ChatViewModel(
         // otherwise drops them, and a runtime whose attachment URLs are not inlineable data URLs
         // would lose the just-sent image the moment the send completed.
         val uiMessages =
-            mergeReloadedMessages(
+            mergeSessionMessages(
                 serverMessages.mapNotNull(::toUiMessage),
                 _uiState.value.messages,
                 previewsByFilename,
@@ -4013,7 +4391,7 @@ class ChatViewModel(
                         state
                     } else {
                         val uiMessages =
-                            mergeReloadedMessages(
+                            mergeSessionMessages(
                                 reloaded,
                                 state.messages,
                                 retainIds = retainIds,
@@ -4108,8 +4486,9 @@ class ChatViewModel(
 
             val incomingText = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
             // An echo of the sender's prompt arrives with its workspace path notes still in it,
-            // while the bubble on screen shows the sender's words only.
-            val visibleIncomingText = stripWorkspaceAttachmentRefs(incomingText).first
+            // and the first prompt after an agent switch also carries the handoff context block;
+            // the bubble on screen shows the sender's words only.
+            val visibleIncomingText = stripWorkspaceAttachmentRefs(stripHandoffContext(incomingText)).first
             val userEchoIndex = state.messages.indexOfLast { it.isUser && it.text == visibleIncomingText }
             if (incomingText.isNotBlank() && userEchoIndex >= 0) {
                 val updated =
@@ -4154,7 +4533,7 @@ class ChatViewModel(
                         if (part !is ChatPart.Text) {
                             part
                         } else {
-                            val (visible, paths) = stripWorkspaceAttachmentRefs(part.text)
+                            val (visible, paths) = stripWorkspaceAttachmentRefs(stripHandoffContext(part.text))
                             referencedPaths = referencedPaths + paths
                             part.copy(text = visible)
                         }
@@ -4619,7 +4998,7 @@ class ChatViewModel(
             } else {
                 state.copy(
                     messages =
-                        mergeReloadedMessages(
+                        mergeSessionMessages(
                             reloaded,
                             state.messages,
                             retainIds = retainedIds,

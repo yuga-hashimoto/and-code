@@ -1,7 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,16 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -42,7 +41,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +82,7 @@ internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCod
  * the execution target (this Android device or a registered remote runtime) and
  * the model to use from the currently selected provider's catalog.
  */
+@Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelAndRuntimePickerSheet(
@@ -98,12 +99,12 @@ fun ModelAndRuntimePickerSheet(
     onToggleFavorite: (String, String) -> Unit,
     recentModelKeys: List<String> = emptyList(),
     hiddenModelKeys: Set<String> = emptySet(),
-    showLocalSuffix: Boolean = true,
+    /** True while a conversation is open, where switching runtime continues it instead of starting over. */
+    midConversation: Boolean = false,
     onConnectProvider: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var runtimesExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val sheetState =
         rememberModalBottomSheetState(
@@ -142,6 +143,46 @@ fun ModelAndRuntimePickerSheet(
                     )
                 }
             }
+            item(key = "section_runtime") {
+                Column(modifier = Modifier.padding(top = Spacing.md)) {
+                    Text(
+                        text = stringResource(R.string.section_runtime),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    // Matches the drawer's agent switcher: the chosen tab spells out its name,
+                    // the others stay compact icons, and a long target list scrolls horizontally.
+                    val scrollable = runtimeTargets.size > 4 || runtimeTargets.any { it.agent == null }
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        runtimeTargets.forEach { target ->
+                            val selected = target.id == selectedRuntimeId
+                            RuntimeTab(
+                                target = target,
+                                selected = selected,
+                                fillRemaining = !scrollable && selected,
+                                onClick = { onSelectRuntime(target.id) },
+                            )
+                        }
+                    }
+                    if (midConversation) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = stringResource(R.string.picker_continue_caption),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
             item {
                 OutlinedTextField(
                     value = query,
@@ -158,43 +199,6 @@ fun ModelAndRuntimePickerSheet(
                             unfocusedBorderColor = Color.Transparent,
                         ),
                 )
-            }
-
-            item(key = "section_runtime") {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { runtimesExpanded = !runtimesExpanded }
-                            .padding(top = 12.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (runtimesExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
-                        contentDescription = stringResource(R.string.cd_expand_collapse),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.section_runtime),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                AnimatedVisibility(visible = runtimesExpanded) {
-                    // One choice among the agents, so TalkBack reads the rows as a radio group.
-                    Column(modifier = Modifier.selectableGroup()) {
-                        runtimeTargets.forEach { target ->
-                            RuntimeRow(
-                                target = target,
-                                selected = target.id == selectedRuntimeId,
-                                showLocalSuffix = showLocalSuffix,
-                                onClick = { onSelectRuntime(target.id) },
-                            )
-                        }
-                    }
-                }
             }
 
             item {
@@ -349,32 +353,53 @@ private fun SheetSectionHeader(text: String) {
 }
 
 @Composable
-private fun RuntimeRow(
+private fun RowScope.RuntimeTab(
     target: RuntimeTarget,
     selected: Boolean,
-    showLocalSuffix: Boolean,
+    fillRemaining: Boolean,
     onClick: () -> Unit,
 ) {
-    val agent = target.agent
-    PickerRowSurface(selected = selected, onClick = onClick) {
-        Icon(
-            painter = painterResource(runtimeAgentIcon(target.agent)),
-            // The label beside it names the agent, so the icon would only repeat "Runtime type".
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text =
-                if (showLocalSuffix || agent == null) {
-                    runtimeTargetLabel(target)
-                } else {
-                    stringResource(agent.displayNameRes)
-                },
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        SelectedCheck(selected)
+    val label = runtimeTargetLabel(target)
+    // Local agents have distinct icons, so only the selected one needs a name. Remote targets share
+    // one generic icon and keep their label so separate PCs stay distinguishable.
+    val showLabel = selected || target.agent == null
+    Surface(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .heightIn(min = 44.dp)
+                .then(
+                    when {
+                        fillRemaining -> Modifier.weight(1f)
+                        showLabel -> Modifier
+                        else -> Modifier.width(44.dp)
+                    },
+                )
+                .semantics { this.selected = selected },
+        shape = AppShapes.md,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                painter = painterResource(runtimeAgentIcon(target.agent)),
+                contentDescription = if (showLabel) null else label,
+                modifier = Modifier.size(18.dp),
+            )
+            if (showLabel) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
