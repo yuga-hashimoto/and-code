@@ -458,7 +458,7 @@ class RuntimeActivityRepositoryTest {
                     onSessionIdle = { id, _, _ -> completed.add(id) },
                 )
             val events = mutableListOf<OpenCodeEvent>()
-            backgroundScope.launch { repository.events.all.collect { events.add(it) } }
+            backgroundScope.launch { repository.events.forRuntime(local.id).collect { events.add(it) } }
             runCurrent()
             val interrupted = "interrupted-chat"
             repository.markSessionRunning(interrupted)
@@ -470,6 +470,9 @@ class RuntimeActivityRepositoryTest {
             local.eventFlow.emit(OpenCodeEvent.SessionError(interrupted, null, "RuntimeRestarted"))
             runCurrent()
             assertEquals(listOf<String?>("RuntimeRestarted"), errors)
+            // The retained chat reports running=false while the user is on another runtime.
+            repository.markSessionFinished(interrupted, unread = true)
+            assertTrue(repository.state.value.completedSessionIds.isEmpty())
             local.processExitFlow.emit(Unit)
             runCurrent()
             local.eventFlow.emit(OpenCodeEvent.SessionIdle(interrupted))
@@ -2288,7 +2291,10 @@ class RuntimeActivityRepositoryTest {
                     },
                 )
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.all.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
@@ -2404,7 +2410,10 @@ class RuntimeActivityRepositoryTest {
                 )
             val repository = RuntimeActivityRepository(registry = registry, scope = TestScope(StandardTestDispatcher(testScheduler)))
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.all.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")
@@ -2440,7 +2449,10 @@ class RuntimeActivityRepositoryTest {
                     onSessionError = { _, _, _, _ -> errorCalls++ },
                 )
             val collectedEvents = mutableListOf<OpenCodeEvent>()
-            val collector = launch(StandardTestDispatcher(testScheduler)) { repository.events.all.collect { collectedEvents += it } }
+            val collector =
+                launch(StandardTestDispatcher(testScheduler)) {
+                    repository.events.forRuntime(target.id).collect { collectedEvents += it }
+                }
             advanceUntilIdle()
 
             target.state.value = RuntimeState.Connected("1.18.3")

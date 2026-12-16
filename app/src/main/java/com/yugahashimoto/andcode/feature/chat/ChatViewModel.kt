@@ -693,7 +693,6 @@ data class ChatUiState(
     val isThinking: Boolean = false,
     val isSpeaking: Boolean = false,
     val partialText: String = "",
-    val autoAcceptPermissions: Boolean = false,
     val contextTokensUsed: Long = 0L,
     /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
     val sessionUsage: SessionUsage? = null,
@@ -915,7 +914,7 @@ class ChatViewModel(
      * kills the process), so that send silently discarded the run the user was watching.
      */
     private val isSessionRunning: (String) -> Boolean = { false },
-    private val shouldAutoAccept: (() -> Boolean)? = null,
+    private val shouldAutoAccept: () -> Boolean = { false },
     private val pendingPermissions: (String) -> List<PermissionRequest> = { emptyList() },
     /** Prior conversation carried here by an in-session agent switch. */
     private val continuation: ChatContinuation? = null,
@@ -1383,10 +1382,6 @@ class ChatViewModel(
      * on, and `"default"` when they turned it off on a model that would otherwise be fast.
      */
     private fun serviceTierForPrompt(): String? = codexServiceTier(selectedFastServiceTier, codexFastMode)
-
-    fun setAutoAcceptPermissions(enabled: Boolean) {
-        _uiState.update { it.copy(autoAcceptPermissions = enabled) }
-    }
 
     fun setSendBehavior(behavior: String) {
         _sendBehavior.value = behavior
@@ -4119,7 +4114,7 @@ class ChatViewModel(
     }
 
     private fun handlePermissionAsked(event: OpenCodeEvent.PermissionAsked) {
-        if (shouldAutoAccept?.invoke() ?: _uiState.value.autoAcceptPermissions) {
+        if (shouldAutoAccept()) {
             val request = event.request
             val autoBackend = backend ?: return
             viewModelScope.launch {

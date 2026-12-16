@@ -637,7 +637,6 @@ class ChatViewModelTest {
             val cancelled = mutableListOf<String>()
             var enabled = true
             val viewModel = ChatViewModel(backend, shouldAutoAccept = { enabled }, onQuestionResolved = { cancelled.add(it) })
-            viewModel.setAutoAcceptPermissions(true)
             viewModel.openSession("s1")
             advanceUntilIdle()
             enabled = false
@@ -658,9 +657,8 @@ class ChatViewModelTest {
     fun `auto accept approves permissions without showing card`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel = ChatViewModel(backend)
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { true })
             advanceUntilIdle()
-            viewModel.setAutoAcceptPermissions(true)
             viewModel.sendMessage("Check git")
             advanceUntilIdle()
 
@@ -684,9 +682,8 @@ class ChatViewModelTest {
     fun `auto accept approves subagent permissions from a different session`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel = ChatViewModel(backend)
+            val viewModel = ChatViewModel(backend, shouldAutoAccept = { true })
             advanceUntilIdle()
-            viewModel.setAutoAcceptPermissions(true)
             viewModel.sendMessage("Delegate work")
             advanceUntilIdle()
 

@@ -1006,10 +1006,6 @@ fun AndCodeApp(
         preferences.modelId?.takeIf { activeProvider?.models?.containsKey(it) == true }
             ?: settingsState.providers.firstOrNull { it.id == fallbackProviderId }?.models?.keys?.firstOrNull()
 
-    LaunchedEffect(preferences.autoAcceptPermissions) {
-        chatViewModel.setAutoAcceptPermissions(preferences.autoAcceptPermissions)
-    }
-
     LaunchedEffect(
         selectedRuntime?.id,
         workspaceState.workspaces,

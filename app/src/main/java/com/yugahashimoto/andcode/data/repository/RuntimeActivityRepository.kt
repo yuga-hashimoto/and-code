@@ -90,7 +90,6 @@ data class RuntimeActivityState(
 
 class RuntimeEventStream {
     private val mutableEvents = MutableSharedFlow<Pair<String, OpenCodeEvent>>(extraBufferCapacity = 128)
-    val all: Flow<OpenCodeEvent> = mutableEvents.map { it.second }
 
     // Retained chat models can auto-answer even a subagent's request. Only its own backend may do so.
     fun forRuntime(runtimeId: String?): Flow<OpenCodeEvent> =
@@ -656,8 +655,9 @@ class RuntimeActivityRepository(
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
+                // A retained chat also reports running=false after an interruption.
                 completedSessionIds =
-                    if (unread) {
+                    if (unread && sessionId !in current.mutedSessionIds) {
                         current.completedSessionIds + sessionId
                     } else {
                         current.completedSessionIds - sessionId
