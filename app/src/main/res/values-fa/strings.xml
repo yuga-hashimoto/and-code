@@ -1160,7 +1160,6 @@
     <string name="setup_sign_in_description">حساب‌هایی که عامل‌ها استفاده می‌کنند را وصل کنید.</string>
     <string name="setup_sign_in_none_installed">هنوز هیچ عاملی نصب نشده، برای همین چیزی برای ورود وجود ندارد.</string>
     <string name="setup_runtime_shared_note">عامل‌های انتخاب‌شده یک محیط Linux(لینوکس) مشترک دارند، برای همین این دانلود فقط یک‌بار انجام می‌شود.</string>
-    <string name="local_agent_on_device">%1$s · محلی</string>
     <string name="runtime_status_stopped_reason">runtime(محیط اجرا) محلی خاموش است</string>
     <string name="runtime_status_connecting_reason">در حال اتصال به runtime(محیط اجرا) محلی</string>
     <string name="runtime_connection_unhealthy">runtime(محیط اجرا) OpenCode محلی ناسالم است</string>

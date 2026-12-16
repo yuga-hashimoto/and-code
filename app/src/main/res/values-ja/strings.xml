@@ -1162,7 +1162,6 @@
     <string name="setup_sign_in_description">エージェントが使用するアカウントを接続します。</string>
     <string name="setup_sign_in_none_installed">インストール済みのエージェントがないため、サインインする対象がありません。</string>
     <string name="setup_runtime_shared_note">選んだエージェントは1つのLinux環境を共有するため、このダウンロードは一度だけです。</string>
-    <string name="local_agent_on_device">%1$s・ローカル</string>
     <string name="runtime_status_stopped_reason">ローカルランタイムは停止しています</string>
     <string name="runtime_status_connecting_reason">ローカルランタイムへ接続しています</string>
     <string name="runtime_connection_unhealthy">ローカルOpenCodeが正常に動作していません</string>

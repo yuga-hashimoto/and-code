@@ -96,7 +96,6 @@ fun ModelAndRuntimePickerSheet(
     onToggleFavorite: (String, String) -> Unit,
     recentModelKeys: List<String> = emptyList(),
     hiddenModelKeys: Set<String> = emptySet(),
-    showLocalSuffix: Boolean = true,
     /** True while a conversation is open, where switching runtime continues it instead of starting over. */
     midConversation: Boolean = false,
     onConnectProvider: (() -> Unit)? = null,
@@ -163,7 +162,6 @@ fun ModelAndRuntimePickerSheet(
                             RuntimeTab(
                                 target = target,
                                 selected = target.id == selectedRuntimeId,
-                                showLocalSuffix = showLocalSuffix,
                                 onClick = { onSelectRuntime(target.id) },
                             )
                         }
@@ -352,10 +350,8 @@ private fun SheetSectionHeader(text: String) {
 private fun RuntimeTab(
     target: RuntimeTarget,
     selected: Boolean,
-    showLocalSuffix: Boolean,
     onClick: () -> Unit,
 ) {
-    val agent = target.agent
     Surface(
         modifier =
             Modifier
@@ -377,12 +373,7 @@ private fun RuntimeTab(
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text =
-                    if (showLocalSuffix || agent == null) {
-                        runtimeTargetLabel(target)
-                    } else {
-                        stringResource(agent.displayNameRes)
-                    },
+                text = runtimeTargetLabel(target),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
