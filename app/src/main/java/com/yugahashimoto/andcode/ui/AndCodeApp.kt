@@ -264,10 +264,9 @@ fun AndCodeApp(
     // What was typed in the drawer's search when "Search messages" was tapped; the search screen
     // starts on it.
     var pendingSearchQuery by remember { mutableStateOf("") }
-    // A chat that moves to another agent mid-session hands its transcript to the new runtime's
-    // view model through this one-shot seed; [chatInstance] gives that view model a fresh key.
+    // A chat that moves to another agent mid-session hands its transcript to the target runtime's
+    // single chat view model through this one-shot seed, which is applied by [ChatViewModel.continueFrom].
     var pendingContinuation by remember { mutableStateOf<PendingContinuation?>(null) }
-    var chatInstance by rememberSaveable { mutableStateOf(0) }
     val continuityStore = remember { SessionContinuityRepository(context.applicationContext) }
     var selectedWorkspace by remember { mutableStateOf<WorkspaceRef?>(null) }
     var notificationsEnabled by remember { mutableStateOf(true) }
@@ -396,15 +395,11 @@ fun AndCodeApp(
 
     val chatViewModel: ChatViewModel =
         viewModel(
-            key = "chat-${selectedRuntime?.id ?: "none"}-$chatInstance",
+            key = "chat-${selectedRuntime?.id ?: "none"}",
             factory =
                 ViewModelFactory {
                     ChatViewModel(
                         backend = selectedRuntime,
-                        continuation =
-                            pendingContinuation
-                                ?.takeIf { it.targetRuntimeId == selectedRuntime?.id }
-                                ?.continuation,
                         continuityStore = continuityStore,
                         eventFlow = app.activityRepository.events,
                         onPermissionResolved = app.activityRepository::resolvePermission,
@@ -479,12 +474,13 @@ fun AndCodeApp(
                 },
         )
     val chatState by chatViewModel.uiState.collectAsState()
-    // The new view model has already been built with the seed; clear it so a later runtime
-    // selection does not replay an old handoff.
-    LaunchedEffect(selectedRuntime?.id, chatInstance) {
-        if (pendingContinuation?.targetRuntimeId == selectedRuntime?.id) {
-            pendingContinuation = null
-        }
+    // The target runtime already owns its chat view model (or just created a blank one). Hand the
+    // carried conversation to it in place, then clear the seed so later selections do not replay it.
+    LaunchedEffect(selectedRuntime?.id, pendingContinuation) {
+        val pending = pendingContinuation ?: return@LaunchedEffect
+        if (pending.targetRuntimeId != selectedRuntime?.id) return@LaunchedEffect
+        chatViewModel.continueFrom(pending.continuation)
+        pendingContinuation = null
     }
 
     // Not keyed on the runtime: actions exist only for the local one, and a run in progress must not
@@ -1134,6 +1130,9 @@ fun AndCodeApp(
                             }.awaitAll()
                         }
                     removalFailure(kind, results)?.let { throw it }
+                    if (kind == RemovalKind.DELETE) {
+                        targets.forEach { target -> continuityStore.clear(target.id, id) }
+                    }
                     app.messageSearch.forget(id)
                     app.catalogRepository.refreshSessionsOnly()
                     // refreshSessionsOnly() only launches the refresh, so keep the row hidden
@@ -1410,6 +1409,9 @@ fun AndCodeApp(
                                                 async { runCatching { target.deleteSession(id) } }
                                             }
                                         }.awaitAll()
+                                    }
+                                    sessionIds.forEach { id ->
+                                        targets.forEach { target -> continuityStore.clear(target.id, id) }
                                     }
                                     sessionIds.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
@@ -1798,7 +1800,6 @@ fun AndCodeApp(
                                                             directory = carriedDirectory,
                                                         ),
                                                 )
-                                            chatInstance += 1
                                         } else {
                                             pendingContinuation = null
                                         }
@@ -2188,6 +2189,9 @@ fun AndCodeApp(
                                                 },
                                                 onDeleted = { chats ->
                                                     val ids = chats.mapTo(HashSet()) { it.session.id }
+                                                    chats.forEach { chat ->
+                                                        continuityStore.clear(chat.runtimeId, chat.session.id)
+                                                    }
                                                     ids.forEach(app.messageSearch::forget)
                                                     app.preferences.setSessionsPinned(ids, false)
                                                     app.preferences.forgetRestoredSessions(ids)

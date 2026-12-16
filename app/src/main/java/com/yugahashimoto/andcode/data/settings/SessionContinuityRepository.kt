@@ -24,17 +24,35 @@ data class ContinuityMessage(
     val attachments: List<ContinuityAttachment> = emptyList(),
 )
 
+/**
+ * The transcript carried into a session after an agent switch.
+ *
+ * [delivered] stays false until the first prompt actually sends the handoff context to the new
+ * backend, so reopening the session after a failed first send still carries that context on retry.
+ */
+@Serializable
+data class ContinuityRecord(
+    val messages: List<ContinuityMessage> = emptyList(),
+    val sourceLabel: String = "",
+    val delivered: Boolean = false,
+)
+
 /** Where the transcript that precedes an agent switch is kept for the new session. */
 interface SessionContinuityStore {
     fun load(
         runtimeId: String,
         sessionId: String,
-    ): List<ContinuityMessage>
+    ): ContinuityRecord?
 
     fun save(
         runtimeId: String,
         sessionId: String,
-        messages: List<ContinuityMessage>,
+        record: ContinuityRecord,
+    )
+
+    fun clear(
+        runtimeId: String,
+        sessionId: String,
     )
 }
 
@@ -52,22 +70,21 @@ class SessionContinuityRepository(context: Context) : SessionContinuityStore {
     override fun load(
         runtimeId: String,
         sessionId: String,
-    ): List<ContinuityMessage> =
+    ): ContinuityRecord? =
         runCatching {
             preferences.getString(key(runtimeId, sessionId), null)
-                ?.let { json.decodeFromString<List<ContinuityMessage>>(it) }
-                .orEmpty()
-        }.getOrDefault(emptyList())
+                ?.let { json.decodeFromString<ContinuityRecord>(it) }
+        }.getOrNull()
 
     @Synchronized
     override fun save(
         runtimeId: String,
         sessionId: String,
-        messages: List<ContinuityMessage>,
+        record: ContinuityRecord,
     ) {
-        val trimmed = messages.takeLast(MAX_STORED_MESSAGES)
-        if (trimmed.isEmpty()) {
-            preferences.edit().remove(key(runtimeId, sessionId)).apply()
+        val trimmed = record.copy(messages = record.messages.takeLast(MAX_STORED_MESSAGES))
+        if (trimmed.messages.isEmpty()) {
+            clear(runtimeId, sessionId)
             return
         }
         runCatching {
@@ -75,6 +92,14 @@ class SessionContinuityRepository(context: Context) : SessionContinuityStore {
                 .putString(key(runtimeId, sessionId), json.encodeToString(trimmed))
                 .apply()
         }
+    }
+
+    @Synchronized
+    override fun clear(
+        runtimeId: String,
+        sessionId: String,
+    ) {
+        preferences.edit().remove(key(runtimeId, sessionId)).apply()
     }
 
     private fun key(

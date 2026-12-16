@@ -10,15 +10,23 @@ import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
-import com.yugahashimoto.andcode.data.settings.ContinuityMessage
+import com.yugahashimoto.andcode.data.settings.ContinuityRecord
 import com.yugahashimoto.andcode.data.settings.SessionContinuityStore
 import com.yugahashimoto.andcode.runtime.BackendKind
-import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
+import com.yugahashimoto.andcode.runtime.RuntimeState
+import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.runtime.RuntimeType
+import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -28,10 +36,12 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatSessionSwitchTest {
@@ -72,18 +82,22 @@ class ChatSessionSwitchTest {
             directory = "/repo",
         )
 
+    private fun continuationViewModel(
+        backend: FakeBackend,
+        store: InMemoryContinuityStore? = null,
+    ) = ChatViewModel(
+        backend = backend,
+        eventFlow = backend.events,
+        continuation = continuation(),
+        continuityStore = store,
+    )
+
     @Test
     fun `a continuation keeps the transcript and prefixes only the next prompt`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
             val store = InMemoryContinuityStore()
-            val viewModel =
-                ChatViewModel(
-                    backend = backend,
-                    eventFlow = backend.events,
-                    continuation = continuation(),
-                    continuityStore = store,
-                )
+            val viewModel = continuationViewModel(backend, store)
             advanceUntilIdle()
 
             assertEquals("Feature plan", viewModel.uiState.value.sessionTitle)
@@ -103,7 +117,9 @@ class ChatSessionSwitchTest {
             assertEquals("/repo", backend.lastCreateDirectory)
             assertFalse(viewModel.uiState.value.messages.any { it.text.contains("[AndCode handoff context") })
             assertTrue(viewModel.uiState.value.messages.any { it.text == "Implement it" })
-            assertEquals(listOf("handoff:u1", "handoff:a1"), store.load("fake", "s1").map { it.id })
+            val record = store.load("fake", "s1")
+            assertEquals(listOf("handoff:u1", "handoff:a1"), record?.messages?.map { it.id })
+            assertEquals(true, record?.delivered)
 
             viewModel.sendMessage("Second step")
             runCurrent()
@@ -114,15 +130,30 @@ class ChatSessionSwitchTest {
         }
 
     @Test
+    fun `continueFrom replaces a reused runtime view model with the carried conversation`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend, eventFlow = backend.events)
+            advanceUntilIdle()
+
+            viewModel.continueFrom(continuation())
+            assertEquals("Feature plan", viewModel.uiState.value.sessionTitle)
+            assertEquals("/repo", viewModel.uiState.value.selectedWorkspacePath)
+            assertEquals(listOf("Plan the feature", "Here is the plan."), viewModel.uiState.value.messages.map { it.text })
+
+            viewModel.sendMessage("Implement it")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertTrue(backend.sentPrompts.single().second.text.startsWith("[AndCode handoff context · Claude Code]"))
+        }
+
+    @Test
     fun `starting a new chat after a continuation does not reuse the carried title`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel =
-                ChatViewModel(
-                    backend = backend,
-                    eventFlow = backend.events,
-                    continuation = continuation(),
-                )
+            val viewModel = continuationViewModel(backend)
             advanceUntilIdle()
 
             viewModel.newSession()
@@ -139,12 +170,7 @@ class ChatSessionSwitchTest {
     fun `backend transcript with handoff context is shown as the original prompt`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
-            val viewModel =
-                ChatViewModel(
-                    backend = backend,
-                    eventFlow = backend.events,
-                    continuation = continuation(),
-                )
+            val viewModel = continuationViewModel(backend)
             advanceUntilIdle()
 
             viewModel.sendMessage("Implement it")
@@ -165,13 +191,7 @@ class ChatSessionSwitchTest {
         runTest(dispatcher) {
             val backend = FakeBackend()
             val store = InMemoryContinuityStore()
-            val first =
-                ChatViewModel(
-                    backend = backend,
-                    eventFlow = backend.events,
-                    continuation = continuation(),
-                    continuityStore = store,
-                )
+            val first = continuationViewModel(backend, store)
             advanceUntilIdle()
             first.sendMessage("Implement it")
             runCurrent()
@@ -181,12 +201,7 @@ class ChatSessionSwitchTest {
             backend.sessionsById = mapOf("s1" to fakeSession())
             backend.historyMessages = historyWithReply(sentText)
 
-            val reopened =
-                ChatViewModel(
-                    backend = backend,
-                    eventFlow = backend.events,
-                    continuityStore = store,
-                )
+            val reopened = ChatViewModel(backend, eventFlow = backend.events, continuityStore = store)
             advanceUntilIdle()
             reopened.openSession("s1", title = "Feature plan", directory = "/repo")
             advanceUntilIdle()
@@ -195,6 +210,84 @@ class ChatSessionSwitchTest {
                 listOf("Plan the feature", "Here is the plan.", "Implement it", "Done."),
                 reopened.uiState.value.messages.map { it.text },
             )
+        }
+
+    @Test
+    fun `reopening after a failed first send still carries the handoff context on retry`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val store = InMemoryContinuityStore()
+            val first = continuationViewModel(backend, store)
+            advanceUntilIdle()
+            backend.sendFailure = IOException("send failed")
+            first.sendMessage("Implement it")
+            advanceUntilIdle()
+            val failedRecord = store.load("fake", "s1")
+            assertNotNull(failedRecord)
+            assertEquals(false, failedRecord?.delivered)
+            backend.sendFailure = null
+
+            val reopened = ChatViewModel(backend, eventFlow = backend.events, continuityStore = store)
+            advanceUntilIdle()
+            reopened.openSession("s1", title = "Feature plan", directory = "/repo")
+            advanceUntilIdle()
+            reopened.sendMessage("Retry")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            val retryPrompt = backend.sentPrompts.single().second.text
+            assertTrue(retryPrompt.startsWith("[AndCode handoff context · Claude Code]"))
+            assertTrue(retryPrompt.endsWith("Retry"))
+            assertEquals(true, store.load("fake", "s1")?.delivered)
+        }
+
+    @Test
+    fun `a delayed failed send does not restore context into another chat`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = continuationViewModel(backend)
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            backend.sendGate = gate
+            backend.sendFailure = IOException("send failed")
+            viewModel.sendMessage("Implement it")
+            runCurrent()
+
+            viewModel.openSession("s2", title = "Other chat", directory = "/repo")
+            advanceUntilIdle()
+            gate.complete(Unit)
+            advanceUntilIdle()
+            backend.sendGate = null
+            backend.sendFailure = null
+
+            viewModel.sendMessage("Fresh prompt")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s2"))
+            advanceUntilIdle()
+
+            assertEquals("Fresh prompt", backend.sentPrompts.last().second.text)
+        }
+
+    @Test
+    fun `carried messages cannot be deleted or forked on the new backend`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = continuationViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Implement it")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            backend.deletedMessageIds.clear()
+
+            viewModel.deleteMessagesFrom("handoff:u1")
+            viewModel.forkSessionAt("handoff:u1")
+            advanceUntilIdle()
+
+            assertTrue(backend.deletedMessageIds.isEmpty())
+            assertTrue(backend.forkBoundaries.isEmpty())
+            assertTrue(viewModel.uiState.value.messages.any { it.text == "Plan the feature" })
         }
 
     private fun historyWithReply(sentText: String): List<OpenCodeMessage> =
@@ -239,33 +332,55 @@ class ChatSessionSwitchTest {
         )
 
     private class InMemoryContinuityStore : SessionContinuityStore {
-        private val saved = mutableMapOf<Pair<String, String>, List<ContinuityMessage>>()
+        private val saved = mutableMapOf<Pair<String, String>, ContinuityRecord>()
 
         override fun load(
             runtimeId: String,
             sessionId: String,
-        ): List<ContinuityMessage> = saved[runtimeId to sessionId].orEmpty()
+        ): ContinuityRecord? = saved[runtimeId to sessionId]
 
         override fun save(
             runtimeId: String,
             sessionId: String,
-            messages: List<ContinuityMessage>,
+            record: ContinuityRecord,
         ) {
-            saved[runtimeId to sessionId] = messages
+            saved[runtimeId to sessionId] = record
+        }
+
+        override fun clear(
+            runtimeId: String,
+            sessionId: String,
+        ) {
+            saved.remove(runtimeId to sessionId)
         }
     }
 
-    private class FakeBackend : OpenCodeBackend {
+    private class FakeBackend : RuntimeTarget {
         override val id: String = "fake"
         override val displayName: String = "Fake"
-        override val kind: BackendKind = BackendKind.REMOTE
+        override val kind: BackendKind = BackendKind.LOCAL
+        override val type: RuntimeType = RuntimeType.LOCAL
+        override val capabilities: RuntimeCapabilities =
+            RuntimeCapabilities(editMessages = true, forkSessions = true)
+        private val mutableState = MutableStateFlow<RuntimeState>(RuntimeState.Connected("test"))
+        override val state: StateFlow<RuntimeState> = mutableState.asStateFlow()
         val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 20)
         val sentPrompts = mutableListOf<Pair<String, PromptRequest>>()
         val createdTitles = mutableListOf<String?>()
+        val deletedMessageIds = mutableListOf<String>()
+        val forkBoundaries = mutableListOf<String?>()
+        var sendFailure: Throwable? = null
+        var sendGate: CompletableDeferred<Unit>? = null
         var createSessionCalls = 0
         var lastCreateDirectory: String? = null
         var historyMessages: List<OpenCodeMessage> = emptyList()
         var sessionsById: Map<String, OpenCodeSession> = emptyMap()
+
+        override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "test"))
+
+        override fun disconnect() = Unit
+
+        override suspend fun listWorkspaces(): List<WorkspaceRef> = emptyList()
 
         override suspend fun health(): OpenCodeHealth = OpenCodeHealth(true, "test")
 
@@ -292,6 +407,22 @@ class ChatSessionSwitchTest {
 
         override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = historyMessages
 
+        override suspend fun deleteMessage(
+            sessionId: String,
+            messageId: String,
+        ): Boolean {
+            deletedMessageIds += messageId
+            return true
+        }
+
+        override suspend fun forkSession(
+            sessionId: String,
+            messageId: String?,
+        ): OpenCodeSession {
+            forkBoundaries += messageId
+            return OpenCodeSession(id = "forked", time = OpenCodeTime(created = 1))
+        }
+
         override suspend fun listProviders(): ProviderCatalog = ProviderCatalog()
 
         override suspend fun listAgents(): List<OpenCodeAgent> = emptyList()
@@ -300,6 +431,8 @@ class ChatSessionSwitchTest {
             sessionId: String,
             request: PromptRequest,
         ) {
+            sendGate?.await()
+            sendFailure?.let { throw it }
             sentPrompts += sessionId to request
         }
 

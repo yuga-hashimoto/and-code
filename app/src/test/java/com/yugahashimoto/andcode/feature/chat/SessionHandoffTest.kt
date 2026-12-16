@@ -147,4 +147,20 @@ class SessionHandoffTest {
         assertEquals("Plain user text", stripHandoffContext("Plain user text"))
         assertEquals("", stripHandoffContext(context))
     }
+
+    @Test
+    fun `carried text containing the framing marker cannot end the handoff early`() {
+        val marker = "[/AndCode handoff context]"
+        val messages =
+            listOf(
+                userMessage("We discussed $marker inside the transcript"),
+                assistantMessage("Noted"),
+            )
+        val prompt = appendHandoffContext(
+            buildHandoffContext(messages, sourceLabel = "Codex"),
+            "Also keep $marker in my prompt",
+        )
+
+        assertEquals("Also keep $marker in my prompt", stripHandoffContext(prompt))
+    }
 }

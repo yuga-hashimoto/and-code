@@ -702,15 +702,17 @@ fun ChatHomeScreen(
                                     }
                                     val copyable =
                                         when (entry) {
-                                            is TimelineEntry.UserMessage ->
+                                            is TimelineEntry.UserMessage -> {
+                                                val carried = isCarriedMessageId(entry.message.id)
                                                 MessageActionTarget(
                                                     id = entry.message.id,
                                                     text = entry.message.text,
                                                     canEdit =
-                                                        canEditMessages && !state.isRunning &&
+                                                        canEditMessages && !state.isRunning && !carried &&
                                                             entry.message.id == lastUserMessageId,
-                                                    canDelete = canEditMessages && !state.isRunning,
+                                                    canDelete = canEditMessages && !state.isRunning && !carried,
                                                 )
+                                            }
                                             is TimelineEntry.Body ->
                                                 MessageActionTarget(entry.messageId, entry.part.text, canEdit = false, canDelete = false)
                                             is TimelineEntry.Image -> null
@@ -1162,7 +1164,7 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
-                if (canForkSessions && !state.isReadOnly && !state.isRunning) {
+                if (canForkSessions && !state.isReadOnly && !state.isRunning && !isCarriedMessageId(target.id)) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_fork_session)) },
                         onClick = {

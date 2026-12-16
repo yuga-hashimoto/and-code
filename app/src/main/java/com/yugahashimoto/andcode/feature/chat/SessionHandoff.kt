@@ -6,6 +6,14 @@ private const val HANDOFF_HEADER =
 private const val HANDOFF_CONTEXT_OPEN = "[AndCode handoff context"
 private const val HANDOFF_CONTEXT_CLOSE = "[/AndCode handoff context]"
 
+/** Prefix on local-only messages carried from before an agent switch. */
+internal const val CARRIED_MESSAGE_ID_PREFIX = "handoff:"
+
+internal fun carriedMessageId(id: String): String =
+    if (id.startsWith(CARRIED_MESSAGE_ID_PREFIX)) id else "$CARRIED_MESSAGE_ID_PREFIX$id"
+
+internal fun isCarriedMessageId(id: String): Boolean = id.startsWith(CARRIED_MESSAGE_ID_PREFIX)
+
 fun buildHandoffPrompt(
     messages: List<ChatMessage>,
     maxChars: Int = 6000,
@@ -47,9 +55,9 @@ internal fun buildHandoffContext(
     sourceLabel: String? = null,
     maxChars: Int = 6000,
 ): String {
-    val label = sourceLabel.orEmpty().replace(Regex("\\s+"), " ").trim().take(60)
+    val label = escapeHandoffFrame(sourceLabel.orEmpty().replace(Regex("\\s+"), " ").trim().take(60))
     val opening = if (label.isEmpty()) "$HANDOFF_CONTEXT_OPEN]" else "$HANDOFF_CONTEXT_OPEN · $label]"
-    val body = buildHandoffPrompt(messages, maxChars)
+    val body = escapeHandoffFrame(buildHandoffPrompt(messages, maxChars))
     return buildString {
         append(opening)
         append('\n')
@@ -60,6 +68,12 @@ internal fun buildHandoffContext(
         append(HANDOFF_CONTEXT_CLOSE)
     }
 }
+
+/** Keeps carried text from imitating the framing marker that [stripHandoffContext] looks for. */
+private fun escapeHandoffFrame(text: String): String =
+    text
+        .replace(HANDOFF_CONTEXT_CLOSE, "[/AndCode handoff_context]")
+        .replace(HANDOFF_CONTEXT_OPEN, "[AndCode handoff_context")
 
 internal fun appendHandoffContext(
     context: String,
