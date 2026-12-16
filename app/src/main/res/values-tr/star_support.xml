@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="github_star_prompt_title">AndCode\'u desteklemek ister misiniz?</string>
+    <string name="github_star_prompt_body">AndCode açık kaynaklıdır. Faydalı buluyorsanız GitHub yıldızı vermek, gelişimin sürmesine destek olmanın kolay bir yoludur.</string>
+    <string name="github_star_second_prompt_title">AndCode işinize yaradı mı?</string>
+    <string name="github_star_second_prompt_body">İlk göreviniz iyi geçtiyse, GitHub yıldızı vererek AndCode\'u desteklemeyi düşünün.</string>
+    <string name="github_star_count">%1$d GitHub Yıldızı</string>
+    <string name="github_star_action">GitHub\'da yıldızla</string>
+    <string name="github_star_later">Belki daha sonra</string>
+    <string name="github_star_not_now">Şimdi değil</string>
+    <string name="github_star_verified">AndCode\'a yıldız verdiğiniz için teşekkürler!</string>
+    <string name="github_star_thanks_snackbar">GitHub yıldızı için teşekkürler! AndCode\'un gelişmeye devam etmesine katkı sağlıyor.</string>
+    <string name="github_support_button">Destekle</string>
+    <string name="github_support_title">AndCode\'u destekleyin</string>
+    <string name="github_support_body">AndCode açık kaynaklı bir projedir. Depoya yıldız verin, kaynağa göz atın veya bir sorun bildirin.</string>
+    <string name="github_repo_action">GitHub deposu</string>
+    <string name="github_issue_action">Sorun bildir</string>
+    <string name="github_license_action">Lisans</string>
+    <string name="github_version_label">Sürüm</string>
+</resources>

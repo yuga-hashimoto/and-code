@@ -694,6 +694,7 @@
     <string name="language_arabic">العربية(عربی)</string>
     <string name="language_bengali">বাংলা(بنگالی)</string>
     <string name="language_persian">فارسی</string>
+    <string name="language_turkish">Türkçe</string>
     <string name="ui_font_size_row">اندازه فونت رابط کاربری</string>
     <string name="code_font_size_row">اندازه فونت کد</string>
     <string name="syntax_theme_row">پوسته نحو</string>
