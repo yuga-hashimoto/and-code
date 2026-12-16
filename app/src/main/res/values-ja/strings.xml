@@ -1636,4 +1636,6 @@
     <string name="codex_hooks_managed">管理対象</string>
     <string name="add_to_chat">チャットに追加</string>
     <string name="remove_chat_quote">引用を削除</string>
+    <string name="picker_continue_caption">エージェントを切り替えても、このチャットと会話の文脈はそのまま引き継がれます。</string>
+    <string name="chat_error_switch_agent">別のエージェントに切り替え</string>
 </resources>

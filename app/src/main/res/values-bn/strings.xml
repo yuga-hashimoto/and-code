@@ -1565,4 +1565,6 @@
     <string name="codex_hooks_managed">পরিচালিত</string>
     <string name="add_to_chat">চ্যাটে যোগ করুন</string>
     <string name="remove_chat_quote">উদ্ধৃতি সরান</string>
+    <string name="picker_continue_caption">এজেন্ট বদলালেও এই চ্যাট খোলা থাকবে এবং কথোপকথনের প্রসঙ্গ নতুন এজেন্টে চলে যাবে।</string>
+    <string name="chat_error_switch_agent">এজেন্ট বদল করুন</string>
 </resources>

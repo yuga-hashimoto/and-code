@@ -252,13 +252,6 @@ fun ChatHomeScreen(
     /** The same, for Antigravity: non-null only while that runtime is the selected one. */
     antigravityPermissionMode: AntigravityPermissionMode? = null,
     onSelectAntigravityPermissionMode: (AntigravityPermissionMode) -> Unit = {},
-    /**
-     * Called once the model and runtime sheet closes.
-     *
-     * Switching runtime and picking a model happen in the same sheet, so anything that reacts to a
-     * switch has to wait for the sheet to close or it acts on a half-made choice.
-     */
-    onModelPickerClosed: () -> Unit = {},
     onSelectQuestionAnswer: (String, Int, String) -> Unit,
     onSubmitQuestion: (String) -> Unit,
     onCancelQuestion: (String) -> Unit = {},
@@ -810,6 +803,18 @@ fun ChatHomeScreen(
                                             onOpenLocalSetup = onOpenLocalSetup,
                                             onOpenRemoteSetup = onOpenRemoteSetup,
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            onSwitchAgent =
+                                                if (errorKind == ChatErrorKind.RATE_LIMITED ||
+                                                    errorKind == ChatErrorKind.MODEL_REGION_LOCKED ||
+                                                    errorKind == ChatErrorKind.AUTH_ERROR
+                                                ) {
+                                                    {
+                                                        onRefreshCatalog()
+                                                        showModelPicker = true
+                                                    }
+                                                } else {
+                                                    null
+                                                },
                                         )
                                     }
                                 }
@@ -1101,24 +1106,20 @@ fun ChatHomeScreen(
             onSelectModel = { providerId, modelId ->
                 onSelectModel(providerId, modelId)
                 showModelPicker = false
-                onModelPickerClosed()
             },
             favoriteModelKeys = favoriteModelKeys,
             recentModelKeys = recentModelKeys,
             hiddenModelKeys = hiddenModelKeys,
             onToggleFavorite = onToggleFavorite,
+            midConversation = state.messages.isNotEmpty(),
             onConnectProvider =
                 onOpenProviderSettings?.let { open ->
                     {
                         showModelPicker = false
-                        onModelPickerClosed()
                         open()
                     }
                 },
-            onDismiss = {
-                showModelPicker = false
-                onModelPickerClosed()
-            },
+            onDismiss = { showModelPicker = false },
         )
     }
 
@@ -1751,6 +1752,7 @@ private fun OpenCodeMark() {
     }
 }
 
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun ChatErrorCard(
     error: String,
@@ -1760,6 +1762,7 @@ private fun ChatErrorCard(
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
     onOpenProviderSettings: (() -> Unit)?,
+    onSwitchAgent: (() -> Unit)? = null,
     historyLoadFailed: Boolean = false,
     onRetryHistoryLoad: () -> Unit = {},
 ) {
@@ -1780,7 +1783,18 @@ private fun ChatErrorCard(
                     text = stringResource(guided.second),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (onOpenProviderSettings != null) {
+                if (onSwitchAgent != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onSwitchAgent) {
+                        Text(stringResource(R.string.chat_error_switch_agent))
+                    }
+                    if (onOpenProviderSettings != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onOpenProviderSettings) {
+                            Text(stringResource(R.string.chat_error_zen_free_tier_action))
+                        }
+                    }
+                } else if (onOpenProviderSettings != null) {
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onOpenProviderSettings) {
                         Text(stringResource(R.string.chat_error_zen_free_tier_action))
@@ -1832,6 +1846,12 @@ private fun ChatErrorCard(
                 Text(text = error, color = MaterialTheme.colorScheme.error)
                 if (historyLoadFailed) {
                     HistoryLoadRetryButton(onRetryHistoryLoad)
+                }
+                if (onSwitchAgent != null && (kind == ChatErrorKind.RATE_LIMITED || kind == ChatErrorKind.AUTH_ERROR)) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onSwitchAgent) {
+                        Text(stringResource(R.string.chat_error_switch_agent))
+                    }
                 }
             }
         }

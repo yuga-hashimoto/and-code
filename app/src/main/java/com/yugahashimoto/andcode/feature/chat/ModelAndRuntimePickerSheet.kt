@@ -82,6 +82,7 @@ internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCod
  * the execution target (this Android device or a registered remote runtime) and
  * the model to use from the currently selected provider's catalog.
  */
+@Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelAndRuntimePickerSheet(
@@ -99,11 +100,13 @@ fun ModelAndRuntimePickerSheet(
     recentModelKeys: List<String> = emptyList(),
     hiddenModelKeys: Set<String> = emptySet(),
     showLocalSuffix: Boolean = true,
+    /** True while a conversation is open, where switching runtime continues it instead of starting over. */
+    midConversation: Boolean = false,
     onConnectProvider: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var runtimesExpanded by remember { mutableStateOf(false) }
+    var runtimesExpanded by rememberSaveable { mutableStateOf(true) }
     val listState = rememberLazyListState()
     val sheetState =
         rememberModalBottomSheetState(
@@ -180,6 +183,14 @@ fun ModelAndRuntimePickerSheet(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (midConversation) {
+                    Text(
+                        text = stringResource(R.string.picker_continue_caption),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
                 AnimatedVisibility(visible = runtimesExpanded) {

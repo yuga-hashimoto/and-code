@@ -88,6 +88,7 @@ import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.data.browser.GuestBrowserLastUrl
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.data.settings.DraftRepository
+import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsViewModel
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
@@ -110,13 +111,13 @@ import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
 import com.yugahashimoto.andcode.feature.browser.activeWorkspaceHostDirectory
 import com.yugahashimoto.andcode.feature.browser.browserStatusFile
+import com.yugahashimoto.andcode.feature.chat.ChatContinuation
 import com.yugahashimoto.andcode.feature.chat.ChatHomeScreen
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
 import com.yugahashimoto.andcode.feature.chat.SessionToolsUiState
 import com.yugahashimoto.andcode.feature.chat.SubagentInfo
 import com.yugahashimoto.andcode.feature.chat.agentBrowserPreviewTarget
-import com.yugahashimoto.andcode.feature.chat.buildHandoffPrompt
 import com.yugahashimoto.andcode.feature.chat.loopbackPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runningSessionPreviewTargets
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
@@ -238,6 +239,12 @@ private val CollapsedSectionsSaver =
         restore = { it.toSet() },
     )
 
+/** A conversation waiting for the view model keyed to [targetRuntimeId] to pick it up. */
+private data class PendingContinuation(
+    val targetRuntimeId: String,
+    val continuation: ChatContinuation,
+)
+
 @Composable
 fun AndCodeApp(
     onOpenAssistantSettings: () -> Unit,
@@ -257,11 +264,11 @@ fun AndCodeApp(
     // What was typed in the drawer's search when "Search messages" was tapped; the search screen
     // starts on it.
     var pendingSearchQuery by remember { mutableStateOf("") }
-    var pendingHandoffPrompt by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // A handoff waits for the model sheet to close: the runtime and the model are chosen in the
-    // same sheet, and sending the moment the runtime changes would use whichever model happened
-    // to be selected first.
-    var handoffReady by remember { mutableStateOf(false) }
+    // A chat that moves to another agent mid-session hands its transcript to the new runtime's
+    // view model through this one-shot seed; [chatInstance] gives that view model a fresh key.
+    var pendingContinuation by remember { mutableStateOf<PendingContinuation?>(null) }
+    var chatInstance by rememberSaveable { mutableStateOf(0) }
+    val continuityStore = remember { SessionContinuityRepository(context.applicationContext) }
     var selectedWorkspace by remember { mutableStateOf<WorkspaceRef?>(null) }
     var notificationsEnabled by remember { mutableStateOf(true) }
     var showCloneDialog by remember { mutableStateOf(false) }
@@ -389,11 +396,16 @@ fun AndCodeApp(
 
     val chatViewModel: ChatViewModel =
         viewModel(
-            key = "chat-${selectedRuntime?.id ?: "none"}",
+            key = "chat-${selectedRuntime?.id ?: "none"}-$chatInstance",
             factory =
                 ViewModelFactory {
                     ChatViewModel(
                         backend = selectedRuntime,
+                        continuation =
+                            pendingContinuation
+                                ?.takeIf { it.targetRuntimeId == selectedRuntime?.id }
+                                ?.continuation,
+                        continuityStore = continuityStore,
                         eventFlow = app.activityRepository.events,
                         onPermissionResolved = app.activityRepository::resolvePermission,
                         onQuestionResolved = app.notifications::cancelQuestion,
@@ -467,6 +479,13 @@ fun AndCodeApp(
                 },
         )
     val chatState by chatViewModel.uiState.collectAsState()
+    // The new view model has already been built with the seed; clear it so a later runtime
+    // selection does not replay an old handoff.
+    LaunchedEffect(selectedRuntime?.id, chatInstance) {
+        if (pendingContinuation?.targetRuntimeId == selectedRuntime?.id) {
+            pendingContinuation = null
+        }
+    }
 
     // Not keyed on the runtime: actions exist only for the local one, and a run in progress must not
     // lose its output sheet because the user glanced at another runtime.
@@ -1059,13 +1078,6 @@ fun AndCodeApp(
             }
         },
     )
-
-    val onHandoff: (String) -> Unit = { targetRuntimeId ->
-        val prompt = buildHandoffPrompt(chatState.messages)
-        pendingHandoffPrompt = targetRuntimeId to prompt
-        handoffReady = false
-        app.selectRuntime(targetRuntimeId)
-    }
 
     val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
     val completeOnboardingAndGoToChat: () -> Unit = {
@@ -1665,14 +1677,6 @@ fun AndCodeApp(
                                 chatViewModel.openSession(pending.first, pending.second, directory = knownDirectory)
                                 pendingSession = null
                             }
-                            LaunchedEffect(pendingHandoffPrompt, selectedRuntime?.id, handoffReady) {
-                                val pending = pendingHandoffPrompt
-                                if (pending != null && handoffReady && selectedRuntime?.id == pending.first) {
-                                    chatViewModel.sendMessage(pending.second)
-                                    pendingHandoffPrompt = null
-                                    handoffReady = false
-                                }
-                            }
                             // A pull request is usually merged or closed on GitHub, not from here, so the
                             // badges are refreshed while the chat is on screen. The repository decides what
                             // is actually stale, so this only costs a request when something can change.
@@ -1764,14 +1768,41 @@ fun AndCodeApp(
                                 onSelectAntigravityPermissionMode = { mode ->
                                     app.antigravityController.setPermissionMode(mode, chatState.sessionId)
                                 },
-                                onModelPickerClosed = { handoffReady = true },
                                 onSelectRuntime = { id ->
                                     if (id != selectedRuntime?.id) {
                                         if (chatState.messages.isNotEmpty()) {
-                                            onHandoff(id)
+                                            if (chatState.isRunning) chatViewModel.abort()
+                                            val sourceLabel =
+                                                selectedRuntime?.let { target ->
+                                                    target.agent?.let { agent -> context.getString(agent.displayNameRes) }
+                                                        ?: target.displayName
+                                                }.orEmpty()
+                                            val target = runtimeTargets.firstOrNull { it.id == id }
+                                            // Local agents share the Android workspace paths, so carrying the
+                                            // folder keeps the same project. A remote runtime may use different
+                                            // paths, so it falls back to its own workspace catalogue.
+                                            val carriedDirectory =
+                                                if (selectedRuntime?.kind == BackendKind.LOCAL && target?.kind == BackendKind.LOCAL) {
+                                                    chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                                                } else {
+                                                    null
+                                                }
+                                            pendingContinuation =
+                                                PendingContinuation(
+                                                    targetRuntimeId = id,
+                                                    continuation =
+                                                        ChatContinuation(
+                                                            messages = chatState.messages,
+                                                            sourceLabel = sourceLabel,
+                                                            title = chatState.sessionTitle,
+                                                            directory = carriedDirectory,
+                                                        ),
+                                                )
+                                            chatInstance += 1
                                         } else {
-                                            app.selectRuntime(id)
+                                            pendingContinuation = null
                                         }
+                                        app.selectRuntime(id)
                                     } else if (id == LOCAL_RUNTIME_ID) {
                                         app.selectRuntime(id)
                                     }
