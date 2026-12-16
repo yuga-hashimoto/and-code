@@ -993,17 +993,20 @@ private fun OpenCodeEvent.tracksBackgroundRun(
     targetId: String,
     state: RuntimeActivityState,
 ): Boolean {
-    if (this is OpenCodeEvent.SessionStatusChanged && status == "busy") {
-        return owner == targetId || (owner == null && id in state.settledSessionIds)
+    val active = owner == targetId && id in state.activeSessionIds
+    return when (this) {
+        is OpenCodeEvent.SessionStatusChanged ->
+            when (status) {
+                "busy" -> owner == targetId || (owner == null && id in state.settledSessionIds)
+                "idle" -> active
+                else -> false
+            }
+        is OpenCodeEvent.PermissionReplied -> state.permissionOwners[requestId] == targetId
+        is OpenCodeEvent.QuestionReplied -> owner == targetId
+        is OpenCodeEvent.PermissionAsked, is OpenCodeEvent.QuestionAsked -> active
+        is OpenCodeEvent.SessionIdle, is OpenCodeEvent.SessionError -> active
+        else -> false
     }
-    if (this is OpenCodeEvent.PermissionReplied) return state.permissionOwners[requestId] == targetId
-    if (this is OpenCodeEvent.QuestionReplied) return owner == targetId
-    if (owner != targetId || id !in state.activeSessionIds) return false
-    return this is OpenCodeEvent.PermissionAsked ||
-        this is OpenCodeEvent.QuestionAsked ||
-        this is OpenCodeEvent.SessionIdle ||
-        this is OpenCodeEvent.SessionError ||
-        (this is OpenCodeEvent.SessionStatusChanged && status == "idle")
 }
 
 private fun RuntimeTarget.eventsWithRetry(
