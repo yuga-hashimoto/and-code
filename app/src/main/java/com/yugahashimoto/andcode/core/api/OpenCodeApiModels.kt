@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.core.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -94,6 +95,13 @@ data class OpenCodeMessageInfo(
     val cost: Double? = null,
     /** Provider/session failure recorded on the message, e.g. `ApiError` with `statusCode` 429. */
     val error: OpenCodeMessageError? = null,
+    /**
+     * True only on a reply the runtime is still writing, which the local ACP runtime shows mid-turn
+     * so reconnects and the stall check can see it. A missing completion stamp cannot say this on
+     * its own (Claude Code and Codex never write one), so the runtime says it outright. Never read
+     * from or written to JSON: a stored or server message is always a finished one.
+     */
+    @Transient val inFlight: Boolean = false,
 ) {
     /** The message's model, from the nested object when present, else the top-level fields. */
     val effectiveModel: OpenCodeModelReference?
