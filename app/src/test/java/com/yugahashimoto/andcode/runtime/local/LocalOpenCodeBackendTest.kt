@@ -791,6 +791,15 @@ class LocalOpenCodeBackendTest {
                         "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_abort") }))
                         "session/prompt" -> {
                             pendingPromptId.set(id)
+                            send(elicitationRequest("q", "ses_abort", "target", "Target"))
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("id", "p")
+                                    put("method", "session/request_permission")
+                                    putJsonObject("params") { put("sessionId", "ses_abort") }
+                                },
+                            )
                             promptStarted.countDown()
                         }
                         "session/cancel" -> {
@@ -803,6 +812,18 @@ class LocalOpenCodeBackendTest {
 
             backend.createSession(title = "Abort Test", directory = "/workspace/app")
 
+            val permission =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionAsked } as OpenCodeEvent.PermissionAsked
+                    }
+                }
+            val expired =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.PermissionReplied } as OpenCodeEvent.PermissionReplied
+                    }
+                }
             val abortedDeferred =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     withTimeout(5_000) {
@@ -824,7 +845,12 @@ class LocalOpenCodeBackendTest {
             assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
             assertTrue(runtime.needsForeground.value)
 
+            val pending = permission.await().request
+            assertEquals(1, backend.pendingQuestions(directory = null).size)
             assertTrue(backend.abortSession("ses_abort"))
+            assertEquals(pending.id, expired.await().requestId)
+            assertTrue(backend.pendingQuestions(directory = null).isEmpty())
+            assertFalse(backend.respondToPermission("ses_abort", pending.id, PermissionResponse.ONCE, remember = false))
 
             val aborted = abortedDeferred.await()
             assertEquals("MessageAbortedError", aborted.name)

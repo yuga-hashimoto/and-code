@@ -876,6 +876,7 @@ class LocalOpenCodeAcpRuntime(
             }
             if (ownsTurn) {
                 if (response.stopReason == STOP_REASON_CANCELLED) {
+                    translator.clearPendingForSession(sessionId).forEach { events.tryEmit(it) }
                     events.tryEmit(
                         OpenCodeEvent.SessionError(
                             sessionId = sessionId,
