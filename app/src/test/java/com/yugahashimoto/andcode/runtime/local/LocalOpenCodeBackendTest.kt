@@ -1257,6 +1257,37 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `stdout EOF during a prompt reports a runtime restart`() =
+        runBlocking {
+            val promptStarted = CountDownLatch(1)
+            val closeStdout = AtomicReference<() -> Unit>()
+            val (backend, _) =
+                createBackendWithRuntime(onSpawn = { closeStdout.set(it) }) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_eof") }))
+                        "session/prompt" -> promptStarted.countDown()
+                    }
+                }
+
+            backend.createSession(title = "EOF Test", directory = "/workspace/app")
+            val terminal =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle || it is OpenCodeEvent.SessionError }
+                    }
+                }
+
+            backend.sendMessage("ses_eof", PromptRequest(text = "hang forever"))
+            assertTrue(promptStarted.await(5, TimeUnit.SECONDS))
+
+            closeStdout.get().invoke()
+            val error = terminal.await() as OpenCodeEvent.SessionError
+            assertEquals("ses_eof", error.sessionId)
+            assertEquals("RuntimeRestarted", error.name)
+        }
+
+    @Test
     fun `skills scans OpenCode rootfs and workspace skill directories`() =
         runBlocking {
             val runtimeDir = temporaryFolder.newFolder("skills-runtime")
