@@ -154,6 +154,8 @@ data class ChatMessage(
     val completedAt: Long? = null,
     val isStreaming: Boolean = false,
     val steered: Boolean = false,
+    // This optimistic bubble was drawn while offline. Its timestamp measures time in the queue.
+    val queuedOffline: Boolean = false,
 ) {
     val text: String
         get() = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
@@ -685,6 +687,7 @@ data class ChatUiState(
     val pendingQuestions: List<PendingQuestionUi> = emptyList(),
     val isConnected: Boolean = false,
     val isRunning: Boolean = false,
+    val processingStartedAt: Long? = null,
     val isLoadingHistory: Boolean = false,
     /** The initial transcript read failed or timed out, so the error card offers a retry (#652). */
     val historyLoadFailed: Boolean = false,
@@ -991,6 +994,13 @@ class ChatViewModel(
     }
 
     private val steering = mutableMapOf<String, SteeringSession>()
+
+    private data class RunningChat(
+        val startedAt: Long?,
+        val steeredIds: Set<String>,
+    )
+
+    private val runningChats = mutableMapOf<String, RunningChat>()
     private val unconfirmed = mutableMapOf<String, MutableList<ChatMessage>>()
     private val messageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
     private val offlineMessageQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
@@ -1062,6 +1072,7 @@ class ChatViewModel(
 
     /** When the running turn last produced something the chat could see. */
     private var lastProgressAt: Long = now()
+    private var lastPolledOutputAt: Long = 0L
 
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
@@ -1193,9 +1204,7 @@ class ChatViewModel(
                     .collectLatest { running ->
                         if (!running) {
                             // Whatever the run was doing, it is not doing it any more.
-                            if (_uiState.value.stall != null || _uiState.value.retry != null) {
-                                _uiState.update { it.copy(stall = null, retry = null) }
-                            }
+                            _uiState.update { it.copy(stall = null, retry = null, processingStartedAt = null) }
                             return@collectLatest
                         }
                         recordProgress()
@@ -1505,6 +1514,17 @@ class ChatViewModel(
         }
     }
 
+    // The transcript knows neither when the local queue dispatched a prompt nor which user
+    // bubbles steered it. Keep these display hints across navigation while the turn is active.
+    private fun rememberRunningChat() {
+        val state = _uiState.value
+        runningChats.keys.removeAll { it != state.sessionId && !isSessionRunning(it) }
+        val sessionId = state.sessionId ?: return
+        if (!state.isRunning || state.isReadOnly || state.isLoadingHistory) return
+        val ids = state.messages.filter { it.steered }.mapTo(mutableSetOf()) { it.id }
+        runningChats[sessionId] = RunningChat(state.processingStartedAt, ids)
+    }
+
     /**
      * @param parent the session this one was spawned from when the caller already knows it
      * (subagent drill-in). When null the parent is resolved from the backend so a subagent session
@@ -1526,6 +1546,7 @@ class ChatViewModel(
             newSession()
             return
         }
+        rememberRunningChat()
         lastOpenedSessionId = sessionId
         lastOpenedTitle = title
         lastOpenedParent = parent
@@ -1589,6 +1610,7 @@ class ChatViewModel(
                 unconfirmedSteer = unconfirmed[sessionId]?.firstOrNull(),
                 queuedMessages = queuedMessagesFor(sessionId),
                 isRunning = if (switchingSession) alreadyRunning else it.isRunning,
+                processingStartedAt = if (switchingSession) runningChats[sessionId]?.startedAt else it.processingStartedAt,
                 isThinking = if (switchingSession) alreadyRunning else it.isThinking,
                 dismissedTodoBarId = null,
                 editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
@@ -1793,6 +1815,7 @@ class ChatViewModel(
      * events arrive on the parent session stream.
      */
     fun openInlineSubagent(meta: SubagentMeta.ClaudeRun) {
+        rememberRunningChat()
         val current = _uiState.value
         val parent =
             current.parentSession
@@ -1831,7 +1854,13 @@ class ChatViewModel(
             handleSessionIdle(parent.id)
         } else if (savedRunState != null) {
             // Reopening the same session keeps the subagent view's run state; put the parent's back.
-            _uiState.update { it.copy(isRunning = savedRunState.first, isThinking = savedRunState.second) }
+            _uiState.update {
+                it.copy(
+                    isRunning = savedRunState.first,
+                    isThinking = savedRunState.second,
+                    processingStartedAt = runningChats[parent.id]?.startedAt,
+                )
+            }
         }
     }
 
@@ -1905,6 +1934,7 @@ class ChatViewModel(
     }
 
     fun newSession() {
+        rememberRunningChat()
         // A fresh chat has no failed load to retry: forget the last open so a later generic
         // error cannot resurrect its retry button or reopen the session that failed (#652).
         lastOpenedSessionId = null
@@ -1944,6 +1974,7 @@ class ChatViewModel(
                 unconfirmedSteer = null,
                 queuedMessages = emptyList(),
                 isRunning = false,
+                processingStartedAt = null,
                 isThinking = false,
                 isListening = false,
                 isSpeechProcessing = false,
@@ -1967,6 +1998,7 @@ class ChatViewModel(
      * not accumulate abandoned view models.
      */
     fun continueFrom(continuation: ChatContinuation) {
+        rememberRunningChat()
         // This view model is being reassigned to a different conversation. Work started for the
         // previous one must not resume later and consume this one's pending context or state.
         continuationEpoch++
@@ -2022,6 +2054,7 @@ class ChatViewModel(
                 unconfirmedSteer = null,
                 queuedMessages = emptyList(),
                 isRunning = false,
+                processingStartedAt = null,
                 isThinking = false,
                 isListening = false,
                 isSpeechProcessing = false,
@@ -2505,7 +2538,10 @@ class ChatViewModel(
     private fun handleSessionStatus(event: OpenCodeEvent.SessionStatusChanged) {
         val activeSession = _uiState.value.sessionId
         if (event.status == "busy") flushSteers(event.sessionId)
-        if (event.status == "idle" && event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        if (event.status == "idle" && event.sessionId !in pendingInterrupts) {
+            runningChats.remove(event.sessionId)
+            expireWaitingSteers(event.sessionId)
+        }
         // session.idle is deprecated in favour of session.status; treat idle the same way,
         // and let a busy status pick up a run that was started from another client.
         if (event.sessionId != activeSession) return
@@ -2857,6 +2893,7 @@ class ChatViewModel(
             ChatMessage(
                 isUser = true,
                 parts = listOf(ChatPart.Text(id = UUID.randomUUID().toString(), text = prompt.previewText)),
+                queuedOffline = true,
                 attachments = pendingAttachments,
                 imagePreviews = prompt.imagePreviews,
             )
@@ -2907,6 +2944,7 @@ class ChatViewModel(
         val messageIdsBeforeSend = state.messages.map { it.id }.toSet()
         val pendingPreviewsByFilename = previewsByFilename(state.attachments, state.imagePreviews)
         val interrupting = state.isRunning
+        val startedAt = now()
 
         _uiState.update {
             it.copy(
@@ -2914,6 +2952,7 @@ class ChatViewModel(
                 attachments = if (prompt.preserveComposer) it.attachments else emptyList(),
                 imagePreviews = if (prompt.preserveComposer) it.imagePreviews else emptyList(),
                 isRunning = true,
+                processingStartedAt = startedAt,
                 isThinking = true,
                 retry = null,
                 partialText = "",
@@ -3097,6 +3136,25 @@ class ChatViewModel(
         )
     }
 
+    private fun applyPolledMessages(
+        messages: List<ChatMessage>,
+        messageIdsBeforeSend: Set<String>,
+    ) {
+        val previous = _uiState.value.messages
+        if (messages.isEmpty() || messages == previous) return
+        // A disconnected event stream can leave polling as the only source of visible output.
+        // Only new assistant content moves the display clock. Leave the stall watchdog alone.
+        val previousParts = previous.associate { it.id to it.parts }
+        val hasOutput =
+            messages.any {
+                !it.isUser && it.id !in messageIdsBeforeSend && it.parts.isNotEmpty() && it.parts != previousParts[it.id]
+            }
+        if (hasOutput) {
+            lastPolledOutputAt = now()
+        }
+        _uiState.update { it.copy(messages = messages) }
+    }
+
     private suspend fun pollSentMessage(
         currentBackend: OpenCodeBackend,
         targetSessionId: String,
@@ -3134,9 +3192,7 @@ class ChatViewModel(
                                     retainUserIds = pendingUndeliveredIds(targetSessionId),
                                     retainMissingAssistant = true,
                                 )
-                            if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
-                                _uiState.update { it.copy(messages = uiMessages) }
-                            }
+                            applyPolledMessages(uiMessages, messageIdsBeforeSend)
                             // Completion is read off the transcript. A session object
                             // carries no completion time — only assistant messages do — so
                             // polling the session never ended the run and the composer sat
@@ -3242,11 +3298,13 @@ class ChatViewModel(
             return
         }
         val interrupting = _uiState.value.isRunning
+        val startedAt = now()
 
         _uiState.update {
             it.copy(
                 messages = if (alreadyDrawn) it.messages else it.messages + userMessage,
                 isRunning = true,
+                processingStartedAt = startedAt,
                 isThinking = true,
                 retry = null,
                 partialText = "",
@@ -3283,7 +3341,7 @@ class ChatViewModel(
         offlineMessageQueue.update { it + prompt }
         _uiState.update {
             it.copy(
-                messages = if (alreadyDrawn) it.messages else it.messages + message,
+                messages = if (alreadyDrawn) it.messages else it.messages + message.copy(queuedOffline = true),
                 offlineQueue = it.offlineQueue + message.text,
                 isOfflineQueued = true,
             )
@@ -3425,9 +3483,7 @@ class ChatViewModel(
                         retainUserIds = pendingUndeliveredIds(targetSessionId),
                         retainMissingAssistant = true,
                     )
-                if (uiMessages.isNotEmpty() && uiMessages != _uiState.value.messages) {
-                    _uiState.update { it.copy(messages = uiMessages) }
-                }
+                applyPolledMessages(uiMessages, messageIdsBeforeSend)
                 if (turnFinished(serverMessages, messageIdsBeforeSend)) {
                     completed = true
                     _uiState.update { it.copy(isRunning = false, isThinking = false) }
@@ -3954,6 +4010,14 @@ class ChatViewModel(
         if (_uiState.value.stall != null) _uiState.update { it.copy(stall = null) }
     }
 
+    /** Read the display clock on the main thread without probing the runtime or recording progress. */
+    internal fun quietDurationMs(sessionId: String?): Long? {
+        val state = _uiState.value
+        if (sessionId == null || sessionId != state.sessionId || !state.isRunning) return null
+        if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return null
+        return (now() - maxOf(lastProgressAt, lastPolledOutputAt)).coerceAtLeast(0L)
+    }
+
     /**
      * Asks the runtime what became of a turn that has produced nothing for [STALL_THRESHOLD_MS].
      *
@@ -4175,7 +4239,10 @@ class ChatViewModel(
     }
 
     private fun handleIdleEvent(event: OpenCodeEvent.SessionIdle) {
-        if (event.sessionId !in pendingInterrupts) expireWaitingSteers(event.sessionId)
+        if (event.sessionId !in pendingInterrupts) {
+            runningChats.remove(event.sessionId)
+            expireWaitingSteers(event.sessionId)
+        }
         if (event.sessionId != _uiState.value.sessionId) return
         val activeInlineCallId = inlineSubagentCallId
         if (activeInlineCallId != null) {
@@ -4297,6 +4364,7 @@ class ChatViewModel(
     }
 
     private fun handleSessionError(event: OpenCodeEvent.SessionError) {
+        if (!event.isAbort) event.sessionId?.let(runningChats::remove)
         val activeSession = _uiState.value.sessionId
         if (event.sessionId != null && event.sessionId != activeSession) return
         // Stopping a run on purpose - the stop button, or a replacement prompt sent
@@ -4580,6 +4648,7 @@ class ChatViewModel(
             attachments = attachments,
             timestamp = message.info.time.created,
             completedAt = message.info.time.completed,
+            steered = isUser && message.info.id in runningChats[message.info.sessionId]?.steeredIds.orEmpty(),
             isStreaming = false,
         )
     }
@@ -4742,6 +4811,7 @@ class ChatViewModel(
                 .map { queued ->
                     ChatMessage(
                         id = queued.messageId ?: UUID.randomUUID().toString(),
+                        queuedOffline = true,
                         isUser = true,
                         parts =
                             stripWorkspaceAttachmentRefs(queued.previewText).first.takeIf { it.isNotEmpty() }?.let {

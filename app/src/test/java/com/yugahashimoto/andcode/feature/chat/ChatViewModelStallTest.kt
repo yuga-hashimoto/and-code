@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +77,89 @@ class ChatViewModelStallTest {
             assertEquals(StallReason.NO_OUTPUT, stall?.reason)
             assertTrue((stall?.silentForMillis ?: 0L) >= STALL_THRESHOLD_MS)
             assertTrue(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `reading quiet time neither probes the runtime nor postpones stall detection`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertNull(viewModel.quietDurationMs(null))
+            assertNull(viewModel.quietDurationMs("other"))
+
+            advanceTimeBy(30_000L)
+            backend.events.emit(OpenCodeEvent.SessionUpdated(OpenCodeSession(id = "s1", title = "Renamed")))
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(STALL_THRESHOLD_MS - 30_000L)
+            runCurrent()
+            val reads = backend.listMessagesCalls
+            repeat(3) { assertEquals(STALL_THRESHOLD_MS, viewModel.quietDurationMs("s1")) }
+            runCurrent()
+            assertEquals(reads, backend.listMessagesCalls)
+            assertNull(viewModel.uiState.value.stall)
+
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+        }
+
+    @Test
+    fun `an inline child has no independent clock even when its prompt is rebuilt`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertTrue(viewModel.uiState.value.hasIndependentRunClock())
+            viewModel.openInlineSubagent(
+                SubagentMeta.ClaudeRun("child", "Explore", null, "First", state = SubagentState.STARTED),
+            )
+            assertFalse(viewModel.uiState.value.hasIndependentRunClock())
+
+            advanceTimeBy(31_000L)
+            val part =
+                OpenCodePart(
+                    id = "child",
+                    sessionId = "s1",
+                    messageId = "m1",
+                    type = "tool",
+                    tool = "Task",
+                    state =
+                        mapOf(
+                            "status" to JsonPrimitive("running"),
+                            "input" to JsonObject(mapOf("prompt" to JsonPrimitive("Updated"))),
+                        ),
+                )
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(part))
+            runCurrent()
+            val updated = viewModel.uiState.value
+            assertTrue(updated.isRunning)
+            assertEquals("Updated", updated.messages.first().text)
+            assertFalse(updated.hasIndependentRunClock())
+        }
+
+    @Test
+    fun `only changed assistant content from a poll resets displayed silence`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            backend.historyMessages = listOf(assistantMessage(text = "A"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(30_000L)
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+
+            backend.historyMessages = listOf(assistantMessage(text = "AB"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
         }
 
     @Test
@@ -142,6 +226,7 @@ class ChatViewModelStallTest {
             viewModel.checkForStall()
             advanceUntilIdle()
 
+            assertNull(viewModel.quietDurationMs("s1"))
             val stall = viewModel.uiState.value.stall
             assertEquals(StallReason.AWAITING_PERMISSION, stall?.reason)
             // The turn is blocked, not dead, so the card stays out of the failure colour.
@@ -217,6 +302,7 @@ class ChatViewModelStallTest {
             advanceUntilIdle()
 
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -248,6 +334,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
 
             // Advancing less than the threshold after child progress must not re-trigger the warning.
             advanceTimeBy(STALL_THRESHOLD_MS - 1_000L)
@@ -287,6 +374,7 @@ class ChatViewModelStallTest {
                 ),
             )
             advanceUntilIdle()
+            assertTrue((viewModel.quietDurationMs("s1") ?: 0L) >= STALL_THRESHOLD_MS)
             viewModel.checkForStall()
             advanceUntilIdle()
             assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
@@ -303,6 +391,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -511,6 +600,7 @@ class ChatViewModelStallTest {
 
             assertNull(viewModel.uiState.value.stall)
             assertFalse(viewModel.uiState.value.isRunning)
+            assertNull(viewModel.quietDurationMs("s1"))
         }
 
     /**
