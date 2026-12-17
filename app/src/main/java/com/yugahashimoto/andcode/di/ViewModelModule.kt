@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
+import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
@@ -29,6 +30,7 @@ val viewModelModule =
             ChatViewModel(
                 draftRepo = get(),
                 continuityStore = SessionContinuityRepository(androidContext()),
+                effortStore = SessionEffortRepository(androidContext()),
                 pullRequestStatuses = get(),
                 // Same Codex fast-mode wiring as the factory in ui/AndCodeApp.kt; keep the two in step.
                 onCodexFastModeChanged = preferences::setCodexFastMode,

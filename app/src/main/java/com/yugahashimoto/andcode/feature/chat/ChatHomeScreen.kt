@@ -161,6 +161,7 @@ import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.core.diagnostics.explain
 import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
+import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
@@ -2949,7 +2950,7 @@ private fun ChatHomeScreenCodexFastPreview() {
                 ChatUiState(
                     backendName = "Codex",
                     isConnected = true,
-                    selectedVariant = "ultra",
+                    effort = SessionEffort("openai", "gpt-6-astra", "ultra"),
                     fastModeAvailable = true,
                     fastModeEnabled = true,
                     fastModeDescription = "1.5x speed, increased usage",
