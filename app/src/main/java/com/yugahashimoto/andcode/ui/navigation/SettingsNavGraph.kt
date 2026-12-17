@@ -413,6 +413,7 @@ fun NavGraphBuilder.settingsNavGraph(
             providers = settingsState.availableProviders.filter { it.id in settingsState.connectedProviderIds },
             hiddenModelKeys = settingsState.hiddenModelKeys,
             onToggleModelVisibility = settingsViewModel::toggleModelVisibility,
+            onSetModelsVisible = settingsViewModel::setModelsVisible,
             onBack = { navController.popBackStack() },
         )
     }

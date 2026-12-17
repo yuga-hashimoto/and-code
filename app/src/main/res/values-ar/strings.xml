@@ -862,6 +862,7 @@
     <string name="model_visibility_row">النماذج المرئية</string>
     <string name="model_visibility_title">النماذج المرئية</string>
     <string name="model_visibility_caption">أزل التحديد عن النماذج لإخفائها من قائمة اختيار النموذج.</string>
+    <string name="model_visibility_toggle_all">إظهار أو إخفاء كل نماذج %1$s</string>
 
     <!-- Subagent sessions -->
     <string name="subagent_session_label">جلسة الوكيل الفرعي</string>

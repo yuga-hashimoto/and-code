@@ -582,6 +582,7 @@
     <string name="model_visibility_row">Visible models</string>
     <string name="model_visibility_title">Visible models</string>
     <string name="model_visibility_caption">Uncheck models to hide them from the model picker.</string>
+    <string name="model_visibility_toggle_all">Show or hide all %1$s models</string>
 
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">Welcome to %1$s</string>

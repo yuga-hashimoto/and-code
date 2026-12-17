@@ -588,6 +588,7 @@
     <string name="model_visibility_row">表示するモデル</string>
     <string name="model_visibility_title">表示するモデル</string>
     <string name="model_visibility_caption">チェックを外したモデルはモデル一覧から非表示になります。</string>
+    <string name="model_visibility_toggle_all">%1$s のモデルをすべて表示または非表示にする</string>
 
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">%1$sへようこそ</string>

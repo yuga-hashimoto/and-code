@@ -95,6 +95,32 @@ class AppPreferencesRepositoryTest {
         )
     }
 
+    @Test
+    fun `hides every listed model of one provider and keeps other hidden keys`() {
+        val result =
+            withModelsVisible(
+                hiddenModelKeys = setOf("other/x"),
+                providerId = "acme",
+                modelIds = listOf("a", "b"),
+                visible = false,
+            )
+
+        assertEquals(setOf("other/x", "acme/a", "acme/b"), result)
+    }
+
+    @Test
+    fun `shows only the listed models and leaves the rest of the provider hidden`() {
+        val result =
+            withModelsVisible(
+                hiddenModelKeys = setOf("acme/a", "acme/b", "acme/c", "other/a"),
+                providerId = "acme",
+                modelIds = listOf("a", "b"),
+                visible = true,
+            )
+
+        assertEquals(setOf("acme/c", "other/a"), result)
+    }
+
     private fun catalog(
         connected: List<String>,
         providers: List<OpenCodeProvider>,

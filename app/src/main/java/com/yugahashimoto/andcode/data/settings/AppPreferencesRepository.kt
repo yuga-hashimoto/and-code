@@ -341,6 +341,18 @@ class AppPreferencesRepository(
         mutableState.update { it.copy(hiddenModelKeys = updated) }
     }
 
+    fun setModelsVisible(
+        providerId: String,
+        modelIds: Collection<String>,
+        visible: Boolean,
+    ) {
+        val current = mutableState.value.hiddenModelKeys
+        val updated = withModelsVisible(current, providerId, modelIds, visible)
+        if (updated == current) return
+        settings.hiddenModelKeys = updated
+        mutableState.update { it.copy(hiddenModelKeys = updated) }
+    }
+
     fun setTheme(theme: String) {
         settings.theme = theme
         mutableState.update { it.copy(theme = theme) }
@@ -540,4 +552,15 @@ internal fun reconcileModelSelection(
             ?: providerId?.let { catalog.default[it] }?.takeIf { it in models }
             ?: models.values.firstOrNull { it.status == null || it.status == "active" }?.id
     return ReconciledModelSelection(providerId, modelId)
+}
+
+/** Returns [hiddenModelKeys] with every model in [modelIds] of [providerId] shown or hidden. */
+internal fun withModelsVisible(
+    hiddenModelKeys: Set<String>,
+    providerId: String,
+    modelIds: Collection<String>,
+    visible: Boolean,
+): Set<String> {
+    val keys = modelIds.map { "$providerId/$it" }
+    return if (visible) hiddenModelKeys - keys.toSet() else hiddenModelKeys + keys
 }

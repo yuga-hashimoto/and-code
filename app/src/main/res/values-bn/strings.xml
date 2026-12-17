@@ -521,6 +521,7 @@
     <string name="model_visibility_row">দৃশ্যমান মডেল</string>
     <string name="model_visibility_title">দৃশ্যমান মডেল</string>
     <string name="model_visibility_caption">মডেল পিকার থেকে লুকাতে যে মডেল চান তার টিক তুলে দিন।</string>
+    <string name="model_visibility_toggle_all">%1$s-এর সব মডেল দেখান বা লুকান</string>
     <string name="onboarding_welcome_title">%1$s-এ স্বাগতম</string>
     <string name="onboarding_subtitle">কোড লিখুন, ঠিক করুন আর বুঝুন। শুরু করতে শুধু একটি এক্সিকিউশন পথ বেছে নিন।</string>
     <string name="onboarding_feature_agents">Claude Code, Codex, OpenCode বা Antigravity সরাসরি আপনার ফোনে চালান</string>
