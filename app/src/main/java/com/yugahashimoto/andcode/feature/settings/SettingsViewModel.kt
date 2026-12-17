@@ -51,6 +51,8 @@ import java.util.Locale
 
 data class SettingsUiState(
     val providers: List<OpenCodeProvider> = emptyList(),
+    /** Only a settled catalogue can tell a chat that its provider was disconnected. */
+    val chatProviderRuntimeId: String? = null,
     val availableProviders: List<OpenCodeProvider> = emptyList(),
     val connectedProviderIds: Set<String> = emptySet(),
     val agents: List<OpenCodeAgent> = emptyList(),
@@ -230,6 +232,11 @@ class SettingsViewModel(
             val managed = core.providerCatalog ?: core.runtime.providers
             SettingsUiState(
                 providers = core.runtime.providers.all.filter { it.id in chatConnected },
+                chatProviderRuntimeId =
+                    core.runtime.runtime?.id?.takeIf {
+                        !core.runtime.isRefreshing &&
+                            (core.runtime.providers.connected.isNotEmpty() || oauth.locallyDisconnected.isNotEmpty())
+                    },
                 availableProviders = managed.all,
                 connectedProviderIds = (managed.connected.toSet() + oauth.locallyConnected) - oauth.locallyDisconnected,
                 agents = core.runtime.agents.selectablePrimaryAgents(),

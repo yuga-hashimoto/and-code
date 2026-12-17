@@ -428,7 +428,14 @@ fun AndCodeApp(
                                 catalog = app.catalogRepository.state.value,
                                 selectedRuntimeId = app.runtimeRegistry.selected.value?.id,
                                 preferences = app.preferences.state.value,
-                            )
+                            )?.let { catalogue ->
+                                val picker = settingsViewModel.state.value
+                                if (picker.chatProviderRuntimeId == catalogue.runtimeId) {
+                                    catalogue.copy(availableProviderIds = picker.providers.mapTo(mutableSetOf()) { it.id })
+                                } else {
+                                    catalogue
+                                }
+                            }
                         },
                         // A chat opened while its run is still in flight must look running, or the
                         // next send is treated as idle and interrupts (kills) that run.
@@ -981,12 +988,15 @@ fun AndCodeApp(
 
     LaunchedEffect(
         chatViewModel,
+        runtimeCatalogState.runtime?.id,
         preferences.providerId,
         preferences.modelId,
         preferences.agentId,
         settingsState.providers,
+        settingsState.chatProviderRuntimeId,
         settingsState.agents,
     ) {
+        if (runtimeCatalogState.runtime?.id != chatRuntimeId) return@LaunchedEffect
         configureChatModel(preferences.providerId, preferences.modelId, fromPreferences = true)
     }
 
@@ -997,6 +1007,8 @@ fun AndCodeApp(
         runtimeCatalogState.runtime?.id,
         runtimeCatalogState.isRefreshing,
         runtimeCatalogState.providers,
+        settingsState.chatProviderRuntimeId,
+        settingsState.providers,
         chatState.selectedProviderId,
         chatState.selectedModelId,
     ) {

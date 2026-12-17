@@ -24,7 +24,15 @@ data class RuntimeModelCatalogue(
     val isRefreshing: Boolean,
     val preferredProviderId: String? = null,
     val preferredModelId: String? = null,
-)
+    // The picker also knows about local disconnections still present in the server cache.
+    val availableProviderIds: Set<String>? = null,
+) {
+    fun providerUnavailable(providerId: String?): Boolean {
+        if (providerId == null) return false
+        availableProviderIds?.let { return providerId !in it }
+        return providers.all.isNotEmpty() && providers.all.none { it.id == providerId }
+    }
+}
 
 /**
  * The app's catalogue as a chat may validate against it, or null when it does not belong to the
@@ -83,14 +91,17 @@ internal fun selectionAfterCatalogueValidation(
 ): ModelSelection? {
     if (!isOpenCodeRuntime || runtimeId == null) return null
     if (catalogue == null || catalogue.runtimeId != runtimeId || catalogue.isRefreshing) return null
-    if (!isModelMissingFromCatalogue(selection, catalogue.providers)) return null
+    val removed = catalogue.providerUnavailable(selection.providerId)
+    if (!removed && !isModelMissingFromCatalogue(selection, catalogue.providers)) return null
     return savedPreferenceSelection(catalogue)
 }
 
 private fun savedPreferenceSelection(catalogue: RuntimeModelCatalogue): ModelSelection {
     val preferredProviderId = catalogue.preferredProviderId
     val preferredModelId = catalogue.preferredModelId
-    if (preferredProviderId == null || preferredModelId == null) return ModelSelection(null, null)
+    if (preferredProviderId == null || preferredModelId == null || catalogue.providerUnavailable(preferredProviderId)) {
+        return ModelSelection(null, null)
+    }
     val provider =
         catalogue.providers.all.firstOrNull {
             it.id == preferredProviderId && it.id in catalogue.providers.connected
