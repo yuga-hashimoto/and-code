@@ -24,6 +24,15 @@ class SessionEffortTest {
     }
 
     @Test
+    fun `a placeholder model without effort metadata cannot erase a saved choice`() {
+        val placeholder = provider.copy(models = mapOf("m" to OpenCodeModel("m")))
+        val snapshot = catalogue.copy(providers = ProviderCatalog(all = listOf(placeholder)))
+        assertEquals(high, high.validated("local", snapshot))
+        val reset = high.copy(variant = null)
+        assertEquals(reset, reset.validated("local", snapshot))
+    }
+
+    @Test
     fun `only a settled matching catalogue can discard a removed level`() {
         assertEquals(high, high.validated("local", null))
         assertEquals(high, high.validated("local", catalogue.copy(isRefreshing = true)))

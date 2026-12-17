@@ -1345,7 +1345,9 @@ class ChatViewModel(
         val changed = providerId != state.selectedProviderId || modelId != state.selectedModelId
         val replacingEffort = changed && state.effort != null
         val replay = fromPreferences && replacingEffort
-        if (replay && (providerId != null || runtimeCatalogue() != null)) {
+        val codex = (backend as? RuntimeTarget)?.agent == LocalAgent.CODEX
+        val keepSelection = providerId != null || codex || runtimeCatalogue() != null
+        if (replay && keepSelection) {
             _uiState.update { it.copy(selectedAgentId = agentId) }
             revalidateModelSelection()
             return
@@ -1795,12 +1797,19 @@ class ChatViewModel(
             applyConfiguration(preferred.copy(agentId = state.selectedAgentId))
             return
         }
+        applyCatalogueModel(providerId, modelId)
+    }
+
+    private fun applyCatalogueModel(
+        providerId: String?,
+        modelId: String?,
+    ) {
         val model = catalogueModel(providerId, modelId)
         applyConfiguration(
             ModelConfiguration(
                 providerId,
                 modelId,
-                state.selectedAgentId,
+                _uiState.value.selectedAgentId,
                 contextLimit = model?.limit?.context ?: 0L,
                 fastServiceTier = model?.codexFastServiceTier,
                 fastByDefault = model?.codexFastByDefault == true,
@@ -1816,6 +1825,10 @@ class ChatViewModel(
      */
     fun revalidateModelSelection() {
         refreshRestoredModel()
+        validateCatalogueSelection()
+    }
+
+    private fun validateCatalogueSelection() {
         val state = _uiState.value
         val catalogue = runtimeCatalogue() ?: return
         val validated = state.effort?.validated(backend?.id, catalogue)
@@ -1827,39 +1840,13 @@ class ChatViewModel(
             selectionAfterCatalogueValidation(
                 selection = ModelSelection(state.selectedProviderId, state.selectedModelId),
                 runtimeId = backend?.id,
-                isOpenCodeRuntime = supportsCatalogueModelValidation(),
+                agent = (backend as? RuntimeTarget)?.agent,
                 catalogue = catalogue,
             ) ?: return
-        val model =
-            catalogue.providers.all
-                .firstOrNull { it.id == corrected.providerId }
-                ?.models
-                ?.get(corrected.modelId)
         selectionRevision++
         if (!state.isReadOnly) clearSessionEffort(state.sessionId)
-        // Through applyConfiguration so the old model's reasoning variant and context limit go too.
-        // Not through selectConfiguration: a correction for this chat is not the user's own pick.
-        applyConfiguration(
-            ModelConfiguration(
-                corrected.providerId,
-                corrected.modelId,
-                state.selectedAgentId,
-                contextLimit = model?.limit?.context ?: 0L,
-                fastServiceTier = null,
-                fastByDefault = false,
-                fastDescription = null,
-            ),
-        )
-    }
-
-    /**
-     * OpenCode is the runtime whose catalogue lists every model it accepts. Claude Code, Codex and
-     * Antigravity have their own fixed selections, and a plain test/remote backend has no target to
-     * ask, so it counts as remote OpenCode.
-     */
-    private fun supportsCatalogueModelValidation(): Boolean {
-        val target = backend as? RuntimeTarget ?: return true
-        return target.agent == null || target.agent == LocalAgent.OPEN_CODE
+        // A fallback belongs to this chat. Keep the global preference unchanged.
+        applyCatalogueModel(corrected.providerId, corrected.modelId)
     }
 
     private val inlineSubagentCallId: String? get() = _uiState.value.inlineSubagentCallId
@@ -2921,10 +2908,8 @@ class ChatViewModel(
         overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
     ) {
-        // A dispatch can beat the UI effect that observes a provider disconnection.
-        if (_uiState.value.selectedProviderId in runtimeCatalogue()?.disconnectedProviderIds.orEmpty()) {
-            revalidateModelSelection()
-        }
+        // Dispatch (including a queue drain) can beat the UI effect for a catalogue update.
+        validateCatalogueSelection()
         val state = _uiState.value
         if (state.isReadOnly) return
         val normalized = text.trim()
@@ -3232,7 +3217,11 @@ class ChatViewModel(
             providerId = state.selectedProviderId,
             modelId = state.selectedModelId,
             agent = state.selectedAgentId,
-            variant = state.selectedVariant,
+            // Keep the saved choice while metadata is missing, but don't send an unlisted level.
+            variant =
+                state.selectedVariant?.takeUnless {
+                    catalogueModel(state.selectedProviderId, state.selectedModelId)?.variants?.isEmpty() == true
+                },
             attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
             serviceTier = serviceTierForPrompt(),
         )

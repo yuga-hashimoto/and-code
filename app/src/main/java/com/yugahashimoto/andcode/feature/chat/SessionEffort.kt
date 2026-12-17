@@ -15,5 +15,6 @@ internal fun SessionEffort.validated(
     if (variant == null || catalogue == null) return this
     if (catalogue.runtimeId != runtimeId || catalogue.isRefreshing) return this
     val model = catalogue.providers.all.firstOrNull { it.id == providerId }?.models?.get(modelId) ?: return this
-    return if (variant in model.variants) this else copy(variant = null)
+    // A cold start can supply only an ACP model id until the HTTP catalogue is ready.
+    return if (model.variants.isEmpty() || variant in model.variants) this else copy(variant = null)
 }

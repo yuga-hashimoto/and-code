@@ -3617,6 +3617,108 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a settled Codex catalogue clears a retired model even when history names it`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            backend.transcript = historyWithModel("openai", "retired")
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val saved = SessionEffort("openai", "retired", "high")
+            store.save(backend.id, "s1", saved)
+            val provider = OpenCodeProvider("openai", models = mapOf("current" to OpenCodeModel("current")))
+            var catalogue: RuntimeModelCatalogue? = null
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, effortStore = store)
+            advanceUntilIdle()
+            vm.openSession("s1")
+            vm.selectConfiguration(null, null, null, fromPreferences = true)
+            assertEquals(saved, vm.uiState.value.effort)
+            catalogue =
+                RuntimeModelCatalogue(
+                    backend.id,
+                    ProviderCatalog(all = listOf(provider), connected = listOf("openai")),
+                    isRefreshing = true,
+                )
+            vm.selectConfiguration(null, null, null, fromPreferences = true)
+            assertEquals(saved, store.load(backend.id, "s1"))
+            catalogue = catalogue.copy(isRefreshing = false)
+            vm.selectConfiguration(null, null, null, fromPreferences = true)
+            assertNull(vm.uiState.value.selectedModelId)
+            assertNull(store.load(backend.id, "s1"))
+            advanceUntilIdle()
+            vm.newSession()
+            vm.openSession("s1")
+            advanceUntilIdle()
+            vm.sendMessage("use default")
+            runCurrent()
+            val request = backend.sentPrompts.single().second
+            assertNull(request.providerId)
+            assertNull(request.modelId)
+            assertNull(request.variant)
+        }
+
+    @Test
+    fun `a Codex dispatch before the refresh effect uses the valid preference and its fast tier`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CODEX)
+            var catalogue: RuntimeModelCatalogue? = null
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, initialCodexFastMode = true)
+            advanceUntilIdle()
+            vm.selectVariant("high", "openai", "retired")
+            val model = OpenCodeModel("current", codexFastServiceTier = "priority", codexFastDescription = "Current fast")
+            val provider = OpenCodeProvider("openai", models = mapOf("current" to model))
+            catalogue =
+                RuntimeModelCatalogue(
+                    backend.id,
+                    ProviderCatalog(all = listOf(provider), connected = listOf("openai")),
+                    isRefreshing = false,
+                    preferredProviderId = "openai",
+                    preferredModelId = "current",
+                )
+            vm.sendMessage("send immediately")
+            runCurrent()
+            val request = backend.sentPrompts.single().second
+            assertEquals("current", request.modelId)
+            assertEquals("priority", request.serviceTier)
+            assertEquals("Current fast", vm.uiState.value.fastModeDescription)
+            assertNull(request.variant)
+        }
+
+    @Test
+    fun `a cold start with a placeholder model preserves effort until its metadata arrives`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val high = SessionEffort("p", "m", "high")
+            store.save(backend.id, "s1", high)
+
+            fun snapshot(vararg levels: String): RuntimeModelCatalogue {
+                val model = OpenCodeModel("m", variants = levels.associateWith { JsonPrimitive(it) })
+                val provider = OpenCodeProvider("p", models = mapOf("m" to model))
+                return RuntimeModelCatalogue(backend.id, ProviderCatalog(all = listOf(provider)), isRefreshing = false)
+            }
+
+            var catalogue = snapshot()
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, effortStore = store)
+            vm.openSession("s1")
+            advanceUntilIdle()
+            vm.sendMessage("before metadata")
+            advanceUntilIdle()
+            assertNull(backend.sentPrompts.single().second.variant)
+            assertEquals(high, store.load(backend.id, "s1"))
+            catalogue = snapshot("high", "low")
+            vm.revalidateModelSelection()
+            assertEquals("high", vm.uiState.value.selectedVariant)
+            vm.sendMessage("with metadata")
+            advanceUntilIdle()
+            assertEquals("high", backend.sentPrompts.last().second.variant)
+            catalogue = snapshot("low")
+            vm.revalidateModelSelection()
+            assertEquals(high.copy(variant = null), store.load(backend.id, "s1"))
+            catalogue = snapshot("high", "low")
+            vm.revalidateModelSelection()
+            assertNull(vm.uiState.value.selectedVariant)
+        }
+
+    @Test
     fun `late history cannot resurrect an effort invalidated during loading`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
