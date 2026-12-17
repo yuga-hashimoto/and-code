@@ -4156,6 +4156,30 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `opening a remote compaction without a new prompt does not time the previous finished turn`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val vm = ChatViewModel(backend, isSessionRunning = { it == "s1" }, now = { 3_600_000L })
+            vm.openSession(otherSessionId)
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            runCurrent()
+            val reply = sessionAssistantMessage("s1", "a1", "Done")
+            backend.transcript =
+                listOf(
+                    sessionUserMessage("s1", "u1", "Old prompt", 1_000L),
+                    reply.copy(info = reply.info.copy(time = OpenCodeTime(created = 2_000L, completed = 3_000L))),
+                )
+            vm.openSession("s1")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            assertEquals(2, vm.uiState.value.messages.size)
+            assertNull(vm.uiState.value.processingStartTime())
+        }
+
+    @Test
     fun `a background abort without idle expires the saved prompt time`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())

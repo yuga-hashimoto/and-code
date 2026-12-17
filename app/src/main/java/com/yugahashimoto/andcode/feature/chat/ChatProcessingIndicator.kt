@@ -36,11 +36,21 @@ internal fun ChatUiState.hasIndependentRunClock(): Boolean = inlineSubagentCallI
 
 internal fun ChatUiState.processingStartTime(): Long? = processingStartedAt ?: processingStartTime(messages)
 
-internal fun processingStartTime(messages: List<ChatMessage>): Long? =
-    messages
-        .lastOrNull { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }
-        ?.timestamp
-        ?.takeIf { it > 0L }
+internal fun processingStartTime(messages: List<ChatMessage>): Long? {
+    // A remote run such as manual compaction need not add a prompt. Do not time it from
+    // the last finished turn. A step can carry a completion stamp while its tool still runs.
+    val prompt = messages.indexOfLast { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }
+    if (prompt < 0) return null
+    val reply = messages.indexOfLast { !it.isUser }
+    if (reply > prompt && messages[reply].completedAt != null) {
+        val liveTool =
+            messages[reply].parts.any {
+                it is ChatPart.Tool && (it.status == ToolStatus.PENDING || it.status == ToolStatus.RUNNING)
+            }
+        if (!liveTool) return null
+    }
+    return messages[prompt].timestamp.takeIf { it > 0L }
+}
 
 internal fun processingDotCount(animationMs: Long): Int = 1 + (animationMs / DOT_INTERVAL_MS % DOTS.length).toInt()
 

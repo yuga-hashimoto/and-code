@@ -36,6 +36,18 @@ class ChatProcessingIndicatorTest {
     }
 
     @Test
+    fun `history cannot time another run from a finished reply but an unfinished tool keeps its prompt`() {
+        val prompt = ChatMessage(isUser = true, timestamp = 1_000L)
+        val reply = ChatMessage(isUser = false, timestamp = 2_000L, completedAt = 3_000L)
+        assertNull(processingStartTime(listOf(prompt, reply)))
+        for (status in listOf(ToolStatus.PENDING, ToolStatus.RUNNING)) {
+            val working = reply.copy(parts = listOf(ChatPart.Tool("tool", "bash", status)))
+            assertEquals(1_000L, processingStartTime(listOf(prompt, working)))
+        }
+        assertEquals(4_000L, processingStartTime(listOf(prompt, reply, prompt.copy(id = "next", timestamp = 4_000L))))
+    }
+
+    @Test
     fun `quiet time includes the first thirty seconds and stays in seconds across minutes`() {
         assertNull(processingQuietSeconds(null))
         assertNull(processingQuietSeconds(-1L))
