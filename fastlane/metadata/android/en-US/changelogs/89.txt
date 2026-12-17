@@ -1,0 +1,2 @@
+- While a chat is working, the processing row shows how long it has been running and how long it has been quiet.
+- Settings > Visible Models: fold each provider, see how many of its models are shown, and show or hide all of them at once.
