@@ -187,6 +187,17 @@ class SettingsViewModel(
     private fun Set<Pair<String, String>>.forRuntime(runtimeId: String?): Set<String> =
         mapNotNullTo(mutableSetOf()) { (owner, provider) -> provider.takeIf { owner == runtimeId } }
 
+    private fun OAuthState.connectedIds(
+        runtimeId: String?,
+        catalog: ProviderCatalog,
+    ): Set<String> = (catalog.connected.toSet() + locallyConnected.forRuntime(runtimeId)) - locallyDisconnected.forRuntime(runtimeId)
+
+    /** Chat validation and the picker must agree even before the server reflects an auth change. */
+    fun chatProviders(
+        runtimeId: String,
+        catalog: ProviderCatalog,
+    ): ProviderCatalog = catalog.copy(connected = oauthState.value.connectedIds(runtimeId, catalog).toList())
+
     fun disconnectedProviderIds(runtimeId: String): Set<String> = oauthState.value.locallyDisconnected.forRuntime(runtimeId)
 
     private data class GitHubState(
@@ -231,17 +242,13 @@ class SettingsViewModel(
             // `availableProviders` answers "whose credentials can I manage", which is always the
             // provider-owning runtime. Serving both from one catalogue put OpenCode's models in the
             // model picker while Claude Code was the active agent.
-            val chatId = core.runtime.runtime?.id
-            val chatConnected =
-                (core.runtime.providers.connected.toSet() + oauth.locallyConnected.forRuntime(chatId)) -
-                    oauth.locallyDisconnected.forRuntime(chatId)
+            val chatConnected = oauth.connectedIds(core.runtime.runtime?.id, core.runtime.providers)
             val managed = core.providerCatalog ?: core.runtime.providers
             val owner = providerTarget()?.id
             SettingsUiState(
                 providers = core.runtime.providers.all.filter { it.id in chatConnected },
                 availableProviders = managed.all,
-                connectedProviderIds =
-                    (managed.connected.toSet() + oauth.locallyConnected.forRuntime(owner)) - oauth.locallyDisconnected.forRuntime(owner),
+                connectedProviderIds = oauth.connectedIds(owner, managed),
                 agents = core.runtime.agents.selectablePrimaryAgents(),
                 agentsLoading = core.runtime.agentsLoading,
                 providerId = core.preferences.providerId,

@@ -3542,6 +3542,31 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a newly connected provider keeps its effort when the previous preference replays`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val model = OpenCodeModel("m", variants = mapOf("high" to JsonPrimitive("high")))
+            val providers = listOf("old", "new").map { OpenCodeProvider(it, models = mapOf("m" to model)) }
+            val catalogue =
+                RuntimeModelCatalogue(
+                    backend.id,
+                    ProviderCatalog(all = providers, connected = listOf("old", "new")),
+                    isRefreshing = false,
+                    preferredProviderId = "old",
+                    preferredModelId = "m",
+                )
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, effortStore = store)
+            vm.openSession("s1")
+            advanceUntilIdle()
+            vm.selectVariant("high", "new", "m")
+            vm.selectConfiguration("old", "m", null, fromPreferences = true)
+            assertEquals(SessionEffort("new", "m", "high"), store.load(backend.id, "s1"))
+            assertEquals("new", vm.uiState.value.selectedProviderId)
+            assertEquals("high", vm.uiState.value.selectedVariant)
+        }
+
+    @Test
     fun `a disconnected provider in the server cache stays cleared through history and reopen`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

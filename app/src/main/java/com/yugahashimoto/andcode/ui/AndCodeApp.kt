@@ -429,7 +429,10 @@ fun AndCodeApp(
                                 selectedRuntimeId = app.runtimeRegistry.selected.value?.id,
                                 preferences = app.preferences.state.value,
                             )?.let { catalogue ->
-                                catalogue.copy(disconnectedProviderIds = settingsViewModel.disconnectedProviderIds(catalogue.runtimeId))
+                                catalogue.copy(
+                                    providers = settingsViewModel.chatProviders(catalogue.runtimeId, catalogue.providers),
+                                    disconnectedProviderIds = settingsViewModel.disconnectedProviderIds(catalogue.runtimeId),
+                                )
                             }
                         },
                         // A chat opened while its run is still in flight must look running, or the

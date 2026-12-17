@@ -2950,6 +2950,8 @@ private fun ChatHomeScreenCodexFastPreview() {
                 ChatUiState(
                     backendName = "Codex",
                     isConnected = true,
+                    selectedProviderId = "openai",
+                    selectedModelId = "gpt-6-astra",
                     effort = SessionEffort("openai", "gpt-6-astra", "ultra"),
                     fastModeAvailable = true,
                     fastModeEnabled = true,
