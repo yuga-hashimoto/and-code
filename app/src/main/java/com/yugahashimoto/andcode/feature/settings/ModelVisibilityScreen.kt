@@ -119,12 +119,7 @@ private fun ProviderVisibilityHeader(
     onToggleCollapsed: () -> Unit,
     onSetAllVisible: (Boolean) -> Unit,
 ) {
-    val state =
-        when (visibleCount) {
-            total -> ToggleableState.On
-            0 -> ToggleableState.Off
-            else -> ToggleableState.Indeterminate
-        }
+    val state = providerVisibilityState(visibleCount, total)
     val toggleAllLabel = stringResource(R.string.model_visibility_toggle_all, name)
     Row(
         modifier =
@@ -147,10 +142,9 @@ private fun ProviderVisibilityHeader(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        // Like other parent checkboxes, a mixed group shows all of its models; a fully shown group hides them all.
         TriStateCheckbox(
             state = state,
-            onClick = { onSetAllVisible(state != ToggleableState.On) },
+            onClick = { onSetAllVisible(showAllOnToggle(state)) },
             modifier = Modifier.semantics { contentDescription = toggleAllLabel },
         )
     }
@@ -209,3 +203,16 @@ private fun ModelVisibilityIntro(
         )
     }
 }
+
+internal fun providerVisibilityState(
+    visibleCount: Int,
+    total: Int,
+): ToggleableState =
+    when (visibleCount) {
+        total -> ToggleableState.On
+        0 -> ToggleableState.Off
+        else -> ToggleableState.Indeterminate
+    }
+
+/** Like other parent checkboxes, a mixed group shows all of its models; a fully shown group hides them all. */
+internal fun showAllOnToggle(state: ToggleableState): Boolean = state != ToggleableState.On
