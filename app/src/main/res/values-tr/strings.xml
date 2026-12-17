@@ -582,6 +582,7 @@
     <string name="model_visibility_row">Görünür modeller</string>
     <string name="model_visibility_title">Görünür modeller</string>
     <string name="model_visibility_caption">Model seçiciden gizlemek için modelleri işaretini kaldırın.</string>
+    <string name="model_visibility_toggle_all">Tüm %1$s modellerini göster veya gizle</string>
 
     <!-- Redesign: onboarding -->
     <string name="onboarding_welcome_title">%1$s\'a hoş geldiniz</string>
