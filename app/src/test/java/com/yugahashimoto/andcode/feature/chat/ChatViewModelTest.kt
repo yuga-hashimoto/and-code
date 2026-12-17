@@ -3683,6 +3683,29 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a Codex card reply starting a new turn also checks for a retired model`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true), agent = LocalAgent.CODEX)
+            var catalogue: RuntimeModelCatalogue? = null
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            vm.openSession("s1")
+            advanceUntilIdle()
+            vm.selectVariant("high", "openai", "retired")
+            val provider = OpenCodeProvider("openai", models = mapOf("current" to OpenCodeModel("current")))
+            catalogue =
+                RuntimeModelCatalogue(
+                    backend.id,
+                    ProviderCatalog(all = listOf(provider), connected = listOf("openai")),
+                    isRefreshing = false,
+                )
+            assertTrue(vm.sendAsyncReply("s1", "Table"))
+            runCurrent()
+            val request = backend.sentPrompts.single().second
+            assertNull(request.modelId)
+            assertNull(request.variant)
+        }
+
+    @Test
     fun `a cold start with a placeholder model preserves effort until its metadata arrives`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

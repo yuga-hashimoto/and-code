@@ -2569,7 +2569,7 @@ class ChatViewModel(
                     drawn = false,
                     preserveComposer = true,
                 )
-            startPrompt(target, prompt, bubble, state.copy(attachments = emptyList(), imagePreviews = emptyList()))
+            startPrompt(target, prompt, bubble)
         }
         return true
     }
@@ -2908,8 +2908,6 @@ class ChatViewModel(
         overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
     ) {
-        // Dispatch (including a queue drain) can beat the UI effect for a catalogue update.
-        validateCatalogueSelection()
         val state = _uiState.value
         if (state.isReadOnly) return
         val normalized = text.trim()
@@ -2973,7 +2971,7 @@ class ChatViewModel(
             submitDuringTurn(prompt, userMessage, normalized, target, behavior, fromQueue)
             return
         }
-        startPrompt(currentBackend, prompt, userMessage, state)
+        startPrompt(currentBackend, prompt, userMessage)
     }
 
     private fun holdOfflinePrompt(
@@ -3029,8 +3027,11 @@ class ChatViewModel(
         currentBackend: OpenCodeBackend,
         prompt: QueuedPrompt,
         userMessage: ChatMessage,
-        state: ChatUiState,
     ) {
+        // A send, queue drain or card reply can beat the UI effect for a catalogue update.
+        validateCatalogueSelection()
+        val live = _uiState.value
+        val state = if (prompt.preserveComposer) live.copy(attachments = emptyList(), imagePreviews = emptyList()) else live
         val target = currentBackend as? RuntimeTarget
         val messageIdsBeforeSend = state.messages.map { it.id }.toSet()
         val pendingPreviewsByFilename = previewsByFilename(state.attachments, state.imagePreviews)
