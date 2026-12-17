@@ -233,6 +233,8 @@ class SettingsViewModelCustomProviderTest {
 
             assertEquals(0, restarts)
             assertFalse(PROVIDER_ID in f.viewModel.state.value.connectedProviderIds)
+            assertEquals(setOf(PROVIDER_ID), f.viewModel.disconnectedProviderIds(target.id))
+            assertTrue(f.viewModel.disconnectedProviderIds(FakeProviderTarget.remoteV2().id).isEmpty())
         }
 
     @Test

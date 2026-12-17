@@ -769,7 +769,7 @@ data class ChatUiState(
     /** The diff dialog open on a tapped [ChatPart.Patch] card, or null when none is open. */
     val patchDiff: PatchDiffState? = null,
 ) {
-    val selectedVariant: String? get() = effort?.variant
+    val selectedVariant: String? get() = effort?.takeIf { it.matches(selectedProviderId, selectedModelId) }?.variant
 }
 
 /**
@@ -1344,7 +1344,8 @@ class ChatViewModel(
         // session model (or the fallback model the user just picked an effort for).
         val changed = providerId != state.selectedProviderId || modelId != state.selectedModelId
         val replacingEffort = changed && state.effort != null
-        if (fromPreferences && replacingEffort && (providerId != null || runtimeCatalogue() != null)) {
+        val replay = fromPreferences && replacingEffort
+        if (replay && (providerId != null || runtimeCatalogue() != null)) {
             _uiState.update { it.copy(selectedAgentId = agentId) }
             revalidateModelSelection()
             return
@@ -1686,7 +1687,7 @@ class ChatViewModel(
         // Snapshotted before the load so a drain below (which removes the prompt from the queue)
         // cannot make the in-flight reload drop the bubble it had already drawn.
         val retainedQueuedTexts = heldQueuedTexts(sessionId)
-        loadSessionHistory(currentBackend, sessionId, retainedQueuedTexts, readOnly, _uiState.value.effort)
+        loadSessionHistory(currentBackend, sessionId, retainedQueuedTexts, readOnly)
     }
 
     /**
@@ -1698,7 +1699,6 @@ class ChatViewModel(
         sessionId: String,
         retainedQueuedTexts: Set<String>,
         readOnly: Boolean,
-        saved: SessionEffort?,
     ) {
         val generation = _uiState.value.chatGeneration
         val revision = selectionRevision
@@ -1710,7 +1710,8 @@ class ChatViewModel(
                 .onSuccess { messages ->
                     if (_uiState.value.chatGeneration != generation || _uiState.value.sessionId != sessionId) return@onSuccess
                     val selectedModel = messages.asReversed().firstNotNullOfOrNull { it.info.model }
-                    val restore = revision == selectionRevision
+                    // A choice made after the last turn may already be newer than the transcript.
+                    val restore = revision == selectionRevision && _uiState.value.effort == null
                     val reloaded = messages.mapNotNull(::toUiMessage).map(::restoreCodexStream)
                     // Restored bubbles of prompts recorded meanwhile are left out of the merge.
                     pruneUndeliveredRecordedIn(sessionId, reloaded)
@@ -1721,9 +1722,7 @@ class ChatViewModel(
                         // out of the merge, where they could be taken for an earlier message with the
                         // same text (or an earlier image), and go after it: they were sent last.
                         val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
-                        // A choice made after the last turn may already be newer than the transcript.
-                        val provider = saved?.providerId ?: selectedModel?.providerId ?: it.selectedProviderId
-                        val model = saved?.modelId ?: selectedModel?.modelId ?: it.selectedModelId
+                        val fromHistory = selectedModel?.takeIf { restore }
                         it.copy(
                             isLoadingHistory = false,
                             historyLoadFailed = false,
@@ -1737,9 +1736,8 @@ class ChatViewModel(
                                             id.startsWith(CODEX_TURN_PREFIX) || id in liveReplyIds
                                         },
                                 ) + stillWaiting,
-                            selectedProviderId = if (restore) provider else it.selectedProviderId,
-                            selectedModelId = if (restore) model else it.selectedModelId,
-                            effort = if (restore) saved?.takeIf { choice -> choice.matches(provider, model) } else it.effort,
+                            selectedProviderId = fromHistory?.providerId ?: it.selectedProviderId,
+                            selectedModelId = fromHistory?.modelId ?: it.selectedModelId,
                         )
                     }
                     // A transcript can name a model its provider no longer offers.
@@ -2923,6 +2921,10 @@ class ChatViewModel(
         overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
     ) {
+        // A dispatch can beat the UI effect that observes a provider disconnection.
+        if (_uiState.value.selectedProviderId in runtimeCatalogue()?.disconnectedProviderIds.orEmpty()) {
+            revalidateModelSelection()
+        }
         val state = _uiState.value
         if (state.isReadOnly) return
         val normalized = text.trim()

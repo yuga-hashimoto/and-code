@@ -3561,16 +3561,54 @@ class ChatViewModelTest {
             val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, effortStore = store)
             vm.openSession("s1")
             assertEquals("high", vm.uiState.value.selectedVariant)
-            catalogue = catalogue.copy(availableProviderIds = emptySet())
+            catalogue = catalogue.copy(disconnectedProviderIds = setOf("removed"), isRefreshing = true)
             vm.selectConfiguration(null, null, null, fromPreferences = true)
             assertNull(vm.uiState.value.selectedProviderId)
             advanceUntilIdle()
             assertNull(store.load(backend.id, "s1"))
+            catalogue = catalogue.copy(isRefreshing = false)
             vm.newSession()
             vm.openSession("s1")
             advanceUntilIdle()
             assertNull(vm.uiState.value.selectedProviderId)
             assertNull(vm.uiState.value.selectedVariant)
+        }
+
+    @Test
+    fun `an immediate send observes a disconnect before the preference effect`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var catalogue = RuntimeModelCatalogue(backend.id, ProviderCatalog(), isRefreshing = true)
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue })
+            advanceUntilIdle()
+            vm.selectVariant("high", "p", "m")
+            catalogue = catalogue.copy(disconnectedProviderIds = setOf("p"))
+            vm.sendMessage("now")
+            advanceUntilIdle()
+            val request = backend.sentPrompts.single().second
+            assertNull(request.providerId)
+            assertNull(request.modelId)
+            assertNull(request.variant)
+        }
+
+    @Test
+    fun `late history cannot resurrect an effort invalidated during loading`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages = historyWithModel("p", "m")
+            val model = OpenCodeModel("m", variants = mapOf("low" to JsonPrimitive("low")))
+            val provider = OpenCodeProvider("p", models = mapOf("m" to model))
+            var catalogue = RuntimeModelCatalogue(backend.id, ProviderCatalog(all = listOf(provider)), isRefreshing = true)
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            store.save(backend.id, "s1", SessionEffort("p", "m", "high"))
+            val vm = ChatViewModel(backend, runtimeCatalogue = { catalogue }, effortStore = store)
+            vm.openSession("s1")
+            assertEquals("high", vm.uiState.value.selectedVariant)
+            catalogue = catalogue.copy(isRefreshing = false)
+            vm.revalidateModelSelection()
+            catalogue = catalogue.copy(isRefreshing = true)
+            advanceUntilIdle()
+            assertEquals(SessionEffort("p", "m", null), vm.uiState.value.effort)
         }
 
     @Test

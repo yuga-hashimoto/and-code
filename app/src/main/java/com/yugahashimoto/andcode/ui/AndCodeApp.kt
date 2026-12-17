@@ -429,12 +429,7 @@ fun AndCodeApp(
                                 selectedRuntimeId = app.runtimeRegistry.selected.value?.id,
                                 preferences = app.preferences.state.value,
                             )?.let { catalogue ->
-                                val picker = settingsViewModel.state.value
-                                if (picker.chatProviderRuntimeId == catalogue.runtimeId) {
-                                    catalogue.copy(availableProviderIds = picker.providers.mapTo(mutableSetOf()) { it.id })
-                                } else {
-                                    catalogue
-                                }
+                                catalogue.copy(disconnectedProviderIds = settingsViewModel.disconnectedProviderIds(catalogue.runtimeId))
                             }
                         },
                         // A chat opened while its run is still in flight must look running, or the
@@ -993,7 +988,6 @@ fun AndCodeApp(
         preferences.modelId,
         preferences.agentId,
         settingsState.providers,
-        settingsState.chatProviderRuntimeId,
         settingsState.agents,
     ) {
         if (runtimeCatalogState.runtime?.id != chatRuntimeId) return@LaunchedEffect
@@ -1007,7 +1001,6 @@ fun AndCodeApp(
         runtimeCatalogState.runtime?.id,
         runtimeCatalogState.isRefreshing,
         runtimeCatalogState.providers,
-        settingsState.chatProviderRuntimeId,
         settingsState.providers,
         chatState.selectedProviderId,
         chatState.selectedModelId,

@@ -51,8 +51,6 @@ import java.util.Locale
 
 data class SettingsUiState(
     val providers: List<OpenCodeProvider> = emptyList(),
-    /** Only a settled catalogue can tell a chat that its provider was disconnected. */
-    val chatProviderRuntimeId: String? = null,
     val availableProviders: List<OpenCodeProvider> = emptyList(),
     val connectedProviderIds: Set<String> = emptySet(),
     val agents: List<OpenCodeAgent> = emptyList(),
@@ -173,7 +171,8 @@ class SettingsViewModel(
         val dialog: ProviderAuthDialogState? = null,
         val notice: ProviderAuthNotice? = null,
         val message: String? = null,
-        val locallyConnected: Set<String> = emptySet(),
+        // The same provider id can belong to several independent OpenCode servers.
+        val locallyConnected: Set<Pair<String, String>> = emptySet(),
         /**
          * Providers the user just disconnected, kept separate from the server's report.
          *
@@ -182,8 +181,13 @@ class SettingsViewModel(
          * the row snaps right back to "Connected" and disconnect looks like it silently did
          * nothing.
          */
-        val locallyDisconnected: Set<String> = emptySet(),
+        val locallyDisconnected: Set<Pair<String, String>> = emptySet(),
     )
+
+    private fun Set<Pair<String, String>>.forRuntime(runtimeId: String?): Set<String> =
+        mapNotNullTo(mutableSetOf()) { (owner, provider) -> provider.takeIf { owner == runtimeId } }
+
+    fun disconnectedProviderIds(runtimeId: String): Set<String> = oauthState.value.locallyDisconnected.forRuntime(runtimeId)
 
     private data class GitHubState(
         val deviceCode: GitHubDeviceCode? = null,
@@ -227,18 +231,17 @@ class SettingsViewModel(
             // `availableProviders` answers "whose credentials can I manage", which is always the
             // provider-owning runtime. Serving both from one catalogue put OpenCode's models in the
             // model picker while Claude Code was the active agent.
+            val chatId = core.runtime.runtime?.id
             val chatConnected =
-                (core.runtime.providers.connected.toSet() + oauth.locallyConnected) - oauth.locallyDisconnected
+                (core.runtime.providers.connected.toSet() + oauth.locallyConnected.forRuntime(chatId)) -
+                    oauth.locallyDisconnected.forRuntime(chatId)
             val managed = core.providerCatalog ?: core.runtime.providers
+            val owner = providerTarget()?.id
             SettingsUiState(
                 providers = core.runtime.providers.all.filter { it.id in chatConnected },
-                chatProviderRuntimeId =
-                    core.runtime.runtime?.id?.takeIf {
-                        !core.runtime.isRefreshing &&
-                            (core.runtime.providers.connected.isNotEmpty() || oauth.locallyDisconnected.isNotEmpty())
-                    },
                 availableProviders = managed.all,
-                connectedProviderIds = (managed.connected.toSet() + oauth.locallyConnected) - oauth.locallyDisconnected,
+                connectedProviderIds =
+                    (managed.connected.toSet() + oauth.locallyConnected.forRuntime(owner)) - oauth.locallyDisconnected.forRuntime(owner),
                 agents = core.runtime.agents.selectablePrimaryAgents(),
                 agentsLoading = core.runtime.agentsLoading,
                 providerId = core.preferences.providerId,
@@ -540,7 +543,7 @@ class SettingsViewModel(
                     if (target.kind == BackendKind.LOCAL) {
                         credentials.setCredential(dialog.providerId, apiKey)
                     }
-                    finishProviderAuth(ProviderAuthNotice.CONNECTED)
+                    finishProviderAuth(ProviderAuthNotice.CONNECTED, target)
                 } else {
                     updateProviderAuthError(null)
                 }
@@ -569,7 +572,7 @@ class SettingsViewModel(
         }
         val dialog = oauthState.value.dialog
         if (dialog != null && dialog.providerId == providerId && !dialog.isSubmitting) {
-            finishProviderAuth(ProviderAuthNotice.CONNECTED)
+            finishProviderAuth(ProviderAuthNotice.CONNECTED, target)
         }
     }
 
@@ -621,7 +624,7 @@ class SettingsViewModel(
                             }
                             android.util.Log.w(TAG, "OAuth polling finished: completed=$completed")
                             if (completed) {
-                                finishProviderAuth(ProviderAuthNotice.CONNECTED)
+                                finishProviderAuth(ProviderAuthNotice.CONNECTED, target)
                             } else {
                                 updateProviderAuthError(null)
                             }
@@ -648,7 +651,7 @@ class SettingsViewModel(
                 runCatching { target.completeProviderOAuth(dialog.providerId, methodIndex, code.trim()) }
                     .onSuccess { completed ->
                         if (completed) {
-                            finishProviderAuth(ProviderAuthNotice.CONNECTED)
+                            finishProviderAuth(ProviderAuthNotice.CONNECTED, target)
                         } else {
                             updateProviderAuthError(null)
                         }
@@ -674,12 +677,16 @@ class SettingsViewModel(
                             val keepsFreeTier = local && providerId == OPENCODE_PROVIDER_ID
                             oauthState.update {
                                 it.copy(
-                                    locallyConnected = it.locallyConnected - providerId,
+                                    locallyConnected = it.locallyConnected - (target.id to providerId),
                                     locallyDisconnected =
-                                        if (keepsFreeTier) it.locallyDisconnected else it.locallyDisconnected + providerId,
+                                        if (keepsFreeTier) {
+                                            it.locallyDisconnected
+                                        } else {
+                                            it.locallyDisconnected + (target.id to providerId)
+                                        },
                                 )
                             }
-                            finishProviderAuth(ProviderAuthNotice.DISCONNECTED)
+                            finishProviderAuth(ProviderAuthNotice.DISCONNECTED, target)
                             // OpenCode works out which models it offers when it starts, with the key
                             // it had then, so restart it to bring the free models back.
                             if (keepsFreeTier) onLocalRuntimeRestartNeeded?.invoke()
@@ -979,8 +986,8 @@ class SettingsViewModel(
                                 dialog = null,
                                 notice = ProviderAuthNotice.DISCONNECTED,
                                 message = null,
-                                locallyConnected = it.locallyConnected - providerId,
-                                locallyDisconnected = it.locallyDisconnected + providerId,
+                                locallyConnected = it.locallyConnected - (target.id to providerId),
+                                locallyDisconnected = it.locallyDisconnected + (target.id to providerId),
                             )
                         }
                         settingsTick.update { it + 1 }
@@ -1012,9 +1019,12 @@ class SettingsViewModel(
         updateProviderAuthError(message.takeIf(String::isNotBlank))
     }
 
-    private fun finishProviderAuth(notice: ProviderAuthNotice) {
+    private fun finishProviderAuth(
+        notice: ProviderAuthNotice,
+        target: RuntimeTarget,
+    ) {
         providerAuthJob = null
-        val connectedId = oauthState.value.dialog?.providerId
+        val connectedId = oauthState.value.dialog?.providerId?.let { target.id to it }
         oauthState.update {
             it.copy(
                 dialog = null,
@@ -1037,7 +1047,7 @@ class SettingsViewModel(
         settingsTick.update { it + 1 }
         if (notice == ProviderAuthNotice.CONNECTED) {
             onProviderAuthCompleted?.invoke()
-            if (providerTarget()?.kind == BackendKind.LOCAL) {
+            if (target.kind == BackendKind.LOCAL) {
                 onLocalRuntimeRestartNeeded?.invoke()
             }
         }
