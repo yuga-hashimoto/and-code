@@ -1368,6 +1368,7 @@ class LocalOpenCodeBackendTest {
                         customProviders = custom,
                     )
                 val configFile = File(installed.rootfs, "root/.config/opencode/opencode.json")
+
                 fun acmeOptions() =
                     Json.parseToJsonElement(configFile.readText()).jsonObject["provider"]!!
                         .jsonObject["acme"]!!.jsonObject["options"]!!.jsonObject
