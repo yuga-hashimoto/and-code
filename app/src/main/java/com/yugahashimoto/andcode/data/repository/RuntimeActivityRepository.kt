@@ -320,7 +320,13 @@ class RuntimeActivityRepository(
             } else {
                 val id = event.sessionIdOrNull() ?: return@collect
                 val owner = synchronized(activityLock) { sessionTargets[id] }
-                if (!event.tracksBackgroundRun(id, owner, target.id, mutableState.value)) return@collect
+                if (!event.tracksBackgroundRun(id, owner, target.id, mutableState.value)) {
+                    // A background turn still makes progress while its runtime is unselected. Its
+                    // events are not forwarded to the foreground chat, but they must keep the
+                    // owning session's stall clock fresh for when the user switches back.
+                    if (owner == target.id && event.provesRunProgress()) recordActivity(id)
+                    return@collect
+                }
             }
             if (target.agent == LocalAgent.OPEN_CODE && event.isRuntimeRestart()) {
                 // Only this session's snapshot is durable. Process exit remains the all-session fallback.
@@ -367,12 +373,23 @@ class RuntimeActivityRepository(
                 while (true) {
                     delay(stallCheckIntervalMillis)
                     val active = mutableState.value.activeSessionIds
+                    // A runtime left running in the background has its own stream; probing its
+                    // sessions here would ask the selected runtime about a session it has never
+                    // heard of and diagnose a healthy background turn against the wrong backend.
+                    val ownActive =
+                        synchronized(activityLock) {
+                            val selected = registry.selected.value === target
+                            active.filterTo(mutableSetOf()) { sid ->
+                                val owner = sessionTargets[sid]
+                                owner == target.id || (owner == null && selected)
+                            }
+                        }
                     synchronized(activityLock) {
                         reportedStalls.retainAll(active)
                         lastActivityAt.keys.retainAll(active)
                         stallDetectedAt.keys.retainAll(active)
                     }
-                    for (sessionId in active) {
+                    for (sessionId in ownActive) {
                         val lastActivity = synchronized(activityLock) { lastActivityAt.getOrPut(sessionId) { now() } }
                         if (now() - lastActivity < stallThresholdMillis) continue
                         // Already diagnosed and not yet worth a re-probe: the settle grace is

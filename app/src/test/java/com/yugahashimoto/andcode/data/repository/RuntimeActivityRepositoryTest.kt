@@ -317,6 +317,114 @@ class RuntimeActivityRepositoryTest {
         }
 
     @Test
+    fun `background OpenCode session is not diagnosed against another selected runtime`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "codex")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val scope = TestScope(dispatcher)
+            val stalled = mutableListOf<Pair<String, String>>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = scope,
+                    onSessionStalled = { sessionId, _, _, runtimeId -> stalled += sessionId to runtimeId },
+                    stallThresholdMillis = 1_000L,
+                    stallCheckIntervalMillis = 100L,
+                    now = { testScheduler.currentTime },
+                )
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+                repository.markSessionRunning("background-chat", local.id)
+                registry.select(other.id)
+                runCurrent()
+
+                advanceTimeBy(2_000L)
+                runCurrent()
+
+                assertTrue("background-chat" in repository.state.value.activeSessionIds)
+                assertTrue(stalled.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `background OpenCode progress keeps the session from stalling when selected again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "codex")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val scope = TestScope(dispatcher)
+            val stalled = mutableListOf<String>()
+            RuntimeActivityRepository(
+                registry = registry,
+                scope = scope,
+                onSessionStalled = { sessionId, _, _, _ -> stalled += sessionId },
+                stallThresholdMillis = 1_000L,
+                stallCheckIntervalMillis = 100L,
+                now = { testScheduler.currentTime },
+            ).markSessionRunning("background-chat", local.id)
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+                registry.select(other.id)
+                runCurrent()
+
+                advanceTimeBy(500L)
+                local.eventFlow.emit(
+                    OpenCodeEvent.MessagePartDelta(
+                        sessionId = "background-chat",
+                        messageId = "m1",
+                        partId = "p1",
+                        field = "text",
+                        delta = "still working",
+                    ),
+                )
+                runCurrent()
+                advanceTimeBy(200L)
+                local.eventFlow.emit(
+                    OpenCodeEvent.MessagePartDelta(
+                        sessionId = "background-chat",
+                        messageId = "m1",
+                        partId = "p1",
+                        field = "text",
+                        delta = " more",
+                    ),
+                )
+                runCurrent()
+
+                registry.select(local.id)
+                runCurrent()
+                advanceTimeBy(600L)
+                runCurrent()
+
+                assertTrue(stalled.isEmpty())
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
     fun `queued OpenCode approvals follow their runtime across switches and expire even after abort`() =
         runTest {
             val local = FakeTarget(agent = LocalAgent.OPEN_CODE)
