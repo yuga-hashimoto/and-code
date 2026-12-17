@@ -101,6 +101,36 @@ class CustomProviderStoreTest {
     }
 
     @Test
+    fun `sync writes the stored api key into the provider options and drops it once cleared`() {
+        val rootfs = temp.newFolder("key-rootfs")
+        val memory = memoryStore()
+        memory.store.upsert(CustomProviderDefinition("acme", "Acme", "https://acme.example/v1", listOf("m1")))
+        memory.apiKeys["acme"] = " sk-acme "
+
+        val configFile = memory.store.syncToRuntime(rootfs)
+
+        fun options() =
+            Json.parseToJsonElement(configFile.readText()).jsonObject["provider"]!!
+                .jsonObject["acme"]!!.jsonObject["options"]!!.jsonObject
+        assertEquals("sk-acme", options()["apiKey"]!!.jsonPrimitive.content)
+        assertEquals("https://acme.example/v1", options()["baseURL"]!!.jsonPrimitive.content)
+
+        memory.apiKeys.remove("acme")
+        memory.store.syncToRuntime(rootfs)
+
+        assertFalse("apiKey" in options())
+    }
+
+    @Test
+    fun `isCustom matches only stored definitions`() {
+        val memory = memoryStore()
+        memory.store.upsert(CustomProviderDefinition("acme", "Acme", "https://acme.example/v1", listOf("m1")))
+
+        assertTrue(memory.store.isCustom("acme"))
+        assertFalse(memory.store.isCustom("openai"))
+    }
+
+    @Test
     fun `sync preserves hand-written provider entries it does not own`() {
         val rootfs = temp.newFolder("preserve-rootfs")
         val configFile =
@@ -239,6 +269,7 @@ class CustomProviderStoreTest {
         val definitions = mutableListOf<CustomProviderDefinition>()
         val syncedIds = mutableSetOf<String>()
         val syncedModels = mutableMapOf<String, Set<String>>()
+        val apiKeys = mutableMapOf<String, String>()
         val store =
             CustomProviderStore(
                 load = { definitions.toList() },
@@ -256,13 +287,15 @@ class CustomProviderStoreTest {
                     syncedModels.clear()
                     syncedModels.putAll(it)
                 },
+                loadApiKeys = { apiKeys.toMap() },
             )
-        return MemoryProviderStore(store, syncedIds, syncedModels)
+        return MemoryProviderStore(store, syncedIds, syncedModels, apiKeys)
     }
 
     private data class MemoryProviderStore(
         val store: CustomProviderStore,
         val syncedIds: MutableSet<String>,
         val syncedModels: MutableMap<String, Set<String>>,
+        val apiKeys: MutableMap<String, String>,
     )
 }

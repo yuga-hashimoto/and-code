@@ -1361,9 +1361,12 @@ class LocalOpenCodeAcpRuntime(
     ): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            val custom = customProviders?.isCustom(providerId) == true
             // 2.x keeps credentials in its database and reads auth.json only once, when it first
-            // migrates, so a key written there later never reaches it.
-            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
+            // migrates, so a key written there later never reaches it. A provider defined in
+            // opencode.json has no integration there (the call answers 404); its key goes into
+            // the provider's own options in opencode.json instead.
+            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
                 return@withContext false
             }
             providerCredentials?.setCredential(providerId, apiKey)
@@ -1372,6 +1375,7 @@ class LocalOpenCodeAcpRuntime(
             } else {
                 writeAuthEntry(rootfs, providerId, apiKey)
             }
+            if (custom) customProviders?.syncToRuntime(rootfs)
             forgetHttpCatalog()
             stopIfIdle()
             true
@@ -1380,11 +1384,13 @@ class LocalOpenCodeAcpRuntime(
     suspend fun removeProviderAuth(providerId: String): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
-            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.removeProviderAuth(providerId) }) {
+            val custom = customProviders?.isCustom(providerId) == true
+            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.removeProviderAuth(providerId) }) {
                 return@withContext false
             }
             providerCredentials?.clearCredential(providerId)
             removeAuthEntry(rootfs, providerId)
+            if (custom) customProviders?.syncToRuntime(rootfs)
             forgetHttpCatalog()
             stopIfIdle()
             true
