@@ -142,7 +142,7 @@ class ChatViewModelStallTest {
         }
 
     @Test
-    fun `reconnect output resets the display but identical reloads and polls do not postpone a diagnosis`() =
+    fun `reconnect output resets progress but identical reloads and polls do not postpone a diagnosis`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
             val vm = viewModel(backend)
@@ -161,11 +161,21 @@ class ChatViewModelStallTest {
             backend.events.emit(OpenCodeEvent.ServerConnected)
             runCurrent()
             assertEquals(31_000L, vm.quietDurationMs("s1"))
-            advanceTimeBy(STALL_THRESHOLD_MS - 65_000L)
+            advanceTimeBy(STALL_THRESHOLD_MS - 31_000L - 1L)
             runCurrent()
             vm.checkForStall()
             runCurrent()
+            assertNull(vm.uiState.value.stall)
+            advanceTimeBy(1L)
+            vm.checkForStall()
+            runCurrent()
             assertEquals(StallReason.TOOL_RUNNING, vm.uiState.value.stall?.reason)
+
+            backend.historyMessages = listOf(assistantMessage(text = "ABC", runningTool = "build"))
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertNull(vm.uiState.value.stall)
+            assertEquals(0L, vm.quietDurationMs("s1"))
         }
 
     @Test
@@ -202,13 +212,13 @@ class ChatViewModelStallTest {
         }
 
     @Test
-    fun `only changed assistant content from a poll resets displayed silence`() =
+    fun `only changed assistant content from a poll resets both quiet and stall timing`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
             val viewModel = viewModel(backend)
             viewModel.sendMessage("Hello")
             runCurrent()
-            backend.historyMessages = listOf(assistantMessage(text = "A"))
+            backend.historyMessages = listOf(assistantMessage(text = "A", runningTool = "build"))
             advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
             runCurrent()
             assertEquals(0L, viewModel.quietDurationMs("s1"))
@@ -216,10 +226,21 @@ class ChatViewModelStallTest {
             runCurrent()
             assertEquals(30_000L, viewModel.quietDurationMs("s1"))
 
-            backend.historyMessages = listOf(assistantMessage(text = "AB"))
+            backend.historyMessages = listOf(assistantMessage(text = "AB", runningTool = "build"))
             advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
             runCurrent()
             assertEquals(0L, viewModel.quietDurationMs("s1"))
+
+            // Polls keep returning AB until the timeout. The live tool keeps the turn open.
+            advanceTimeBy(STALL_THRESHOLD_MS - 1L)
+            runCurrent()
+            viewModel.checkForStall()
+            runCurrent()
+            assertNull(viewModel.uiState.value.stall)
+            advanceTimeBy(1L)
+            viewModel.checkForStall()
+            runCurrent()
+            assertEquals(STALL_THRESHOLD_MS, viewModel.uiState.value.stall?.silentForMillis)
         }
 
     @Test

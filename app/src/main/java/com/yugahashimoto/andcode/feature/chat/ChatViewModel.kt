@@ -1074,7 +1074,6 @@ class ChatViewModel(
 
     /** When the running turn last produced something the chat could see. */
     private var lastProgressAt: Long = now()
-    private var lastDisplayProgressAt = lastProgressAt
 
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
@@ -3144,7 +3143,7 @@ class ChatViewModel(
         val state = _uiState.value
         if (messages == state.messages) return
         // Reconnecting can reveal output before the next poll. Compare the content the user
-        // sees, ignoring metadata such as streaming flags. Leave the stall watchdog alone.
+        // sees, ignoring metadata such as streaming flags, so both clocks agree on progress.
         if (state.isRunning) {
             val previous = state.messages.associateBy { it.id }
             val hasOutput =
@@ -3153,7 +3152,7 @@ class ChatViewModel(
                     !message.isUser && message.id !in messageIdsBeforeSend &&
                         (old == null || message.parts != old.parts || message.attachments != old.attachments)
                 }
-            if (hasOutput) lastDisplayProgressAt = now()
+            if (hasOutput) recordProgress()
         }
         _uiState.update { it.copy(messages = messages) }
     }
@@ -3683,7 +3682,7 @@ class ChatViewModel(
 
     private fun removeAnsweredPermission(permissionId: String) {
         if (_uiState.value.permissions.none { it.id == permissionId }) return
-        lastDisplayProgressAt = now()
+        recordProgress()
         _uiState.update { state ->
             state.copy(permissions = state.permissions.filterNot { it.id == permissionId })
         }
@@ -3791,7 +3790,7 @@ class ChatViewModel(
                 }
             }.onSuccess { accepted ->
                 if (accepted) {
-                    if (_uiState.value.pendingQuestions.any { it.request.id == questionId }) lastDisplayProgressAt = now()
+                    if (_uiState.value.pendingQuestions.any { it.request.id == questionId }) recordProgress()
                     onQuestionResolved(questionId)
                 }
                 _uiState.update { state ->
@@ -4020,7 +4019,6 @@ class ChatViewModel(
      */
     private fun recordProgress() {
         lastProgressAt = now()
-        lastDisplayProgressAt = lastProgressAt
         if (_uiState.value.stall != null) _uiState.update { it.copy(stall = null) }
     }
 
@@ -4030,7 +4028,7 @@ class ChatViewModel(
         if (sessionId == null || sessionId != state.sessionId || !state.isRunning) return null
         if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return null
         if (dismissedQuestionIds.isNotEmpty()) return null
-        return (now() - lastDisplayProgressAt).coerceAtLeast(0L)
+        return (now() - lastProgressAt).coerceAtLeast(0L)
     }
 
     /**
