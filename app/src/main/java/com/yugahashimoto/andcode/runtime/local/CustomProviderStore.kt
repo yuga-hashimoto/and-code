@@ -83,7 +83,11 @@ class CustomProviderStore(
      * Merges stored definitions into the runtime's `opencode.json`, removing only the entries this
      * store previously wrote there itself (tracked via [loadSyncedIds]/[saveSyncedIds]) so a
      * provider defined some other way — or by hand-editing the file — is left untouched.
+     *
+     * Synchronized because a runtime start and a key change can both sync at once; each run reads
+     * the stored keys inside the lock, so the last write always carries the newest key.
      */
+    @Synchronized
     fun syncToRuntime(rootfs: File): File {
         val configFile = File(rootfs, "root/.config/opencode/opencode.json")
         val existingRoot = readExistingPayload(configFile)

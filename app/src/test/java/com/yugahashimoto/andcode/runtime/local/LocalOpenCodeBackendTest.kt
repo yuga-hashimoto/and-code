@@ -1376,6 +1376,13 @@ class LocalOpenCodeBackendTest {
                 assertTrue(runtime.setProviderApiKey("acme", "sk-acme"))
                 assertEquals("sk-acme", acmeOptions()["apiKey"]!!.jsonPrimitive.content)
 
+                // The config screen never shows the key, and saving what it shows keeps the real one.
+                val shown = runtime.config().jsonObject
+                val shownOptions = shown["provider"]!!.jsonObject["acme"]!!.jsonObject["options"]!!.jsonObject
+                assertEquals(LocalOpenCodeAcpRuntime.REDACTED_API_KEY, shownOptions["apiKey"]!!.jsonPrimitive.content)
+                runtime.updateConfig(shown)
+                assertEquals("sk-acme", acmeOptions()["apiKey"]!!.jsonPrimitive.content)
+
                 assertTrue(runtime.removeProviderAuth("acme"))
                 assertFalse("apiKey" in acmeOptions())
                 // OpenCode 2.x has no integration for a provider defined in opencode.json.
