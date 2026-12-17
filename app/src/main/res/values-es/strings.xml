@@ -835,6 +835,7 @@
     <string name="model_visibility_row">Modelos visibles</string>
     <string name="model_visibility_title">Modelos visibles</string>
     <string name="model_visibility_caption">Desmarca los modelos para ocultarlos del selector de modelos.</string>
+    <string name="model_visibility_toggle_all">Mostrar u ocultar todos los modelos de %1$s</string>
 
     <!-- Subagent sessions -->
     <string name="subagent_session_label">Sesión de subagente</string>

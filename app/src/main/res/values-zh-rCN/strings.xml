@@ -817,6 +817,7 @@
     <string name="model_visibility_row">显示的模型</string>
     <string name="model_visibility_title">显示的模型</string>
     <string name="model_visibility_caption">取消勾选的模型将不会出现在模型选择器中。</string>
+    <string name="model_visibility_toggle_all">显示或隐藏 %1$s 的所有模型</string>
 
     <!-- Subagent sessions -->
     <string name="subagent_session_label">子代理会话</string>

@@ -844,6 +844,7 @@
     <string name="model_visibility_row">Показываемые модели</string>
     <string name="model_visibility_title">Показываемые модели</string>
     <string name="model_visibility_caption">Снимите отметку с моделей, чтобы скрыть их из списка выбора.</string>
+    <string name="model_visibility_toggle_all">Показать или скрыть все модели %1$s</string>
 
     <!-- Subagent sessions -->
     <string name="subagent_session_label">Сессия субагента</string>
