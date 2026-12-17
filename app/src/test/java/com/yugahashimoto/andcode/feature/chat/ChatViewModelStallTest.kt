@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +77,170 @@ class ChatViewModelStallTest {
             assertEquals(StallReason.NO_OUTPUT, stall?.reason)
             assertTrue((stall?.silentForMillis ?: 0L) >= STALL_THRESHOLD_MS)
             assertTrue(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `reading quiet time neither probes the runtime nor postpones stall detection`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertNull(viewModel.quietDurationMs(null))
+            assertNull(viewModel.quietDurationMs("other"))
+
+            advanceTimeBy(30_000L)
+            backend.events.emit(OpenCodeEvent.SessionUpdated(OpenCodeSession(id = "s1", title = "Renamed")))
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(STALL_THRESHOLD_MS - 30_000L)
+            runCurrent()
+            val reads = backend.listMessagesCalls
+            repeat(3) { assertEquals(STALL_THRESHOLD_MS, viewModel.quietDurationMs("s1")) }
+            runCurrent()
+            assertEquals(reads, backend.listMessagesCalls)
+            assertNull(viewModel.uiState.value.stall)
+
+            viewModel.checkForStall()
+            advanceUntilIdle()
+            assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
+        }
+
+    @Test
+    fun `an inline child has no independent clock even when its prompt is rebuilt`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            assertTrue(viewModel.uiState.value.hasIndependentRunClock())
+            viewModel.openInlineSubagent(
+                SubagentMeta.ClaudeRun("child", "Explore", null, "First", state = SubagentState.STARTED),
+            )
+            assertFalse(viewModel.uiState.value.hasIndependentRunClock())
+
+            advanceTimeBy(31_000L)
+            val part =
+                OpenCodePart(
+                    id = "child",
+                    sessionId = "s1",
+                    messageId = "m1",
+                    type = "tool",
+                    tool = "Task",
+                    state =
+                        mapOf(
+                            "status" to JsonPrimitive("running"),
+                            "input" to JsonObject(mapOf("prompt" to JsonPrimitive("Updated"))),
+                        ),
+                )
+            backend.events.emit(OpenCodeEvent.MessagePartUpdated(part))
+            runCurrent()
+            val updated = viewModel.uiState.value
+            assertTrue(updated.isRunning)
+            assertEquals("Updated", updated.messages.first().text)
+            assertFalse(updated.hasIndependentRunClock())
+        }
+
+    @Test
+    fun `reconnect output resets progress but identical reloads and polls do not postpone a diagnosis`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = viewModel(backend)
+            vm.sendMessage("Hello")
+            runCurrent()
+            backend.historyMessages = listOf(assistantMessage(text = "A", runningTool = "build"))
+            advanceTimeBy(34_000L)
+            runCurrent()
+            assertTrue(requireNotNull(vm.quietDurationMs("s1")) >= 30_000L)
+            backend.historyMessages = listOf(assistantMessage(text = "AB", runningTool = "build"))
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertEquals(0L, vm.quietDurationMs("s1"))
+
+            advanceTimeBy(31_000L)
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertEquals(31_000L, vm.quietDurationMs("s1"))
+            advanceTimeBy(STALL_THRESHOLD_MS - 31_000L - 1L)
+            runCurrent()
+            vm.checkForStall()
+            runCurrent()
+            assertNull(vm.uiState.value.stall)
+            advanceTimeBy(1L)
+            vm.checkForStall()
+            runCurrent()
+            assertEquals(StallReason.TOOL_RUNNING, vm.uiState.value.stall?.reason)
+
+            backend.historyMessages = listOf(assistantMessage(text = "ABC", runningTool = "build"))
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertNull(vm.uiState.value.stall)
+            assertEquals(0L, vm.quietDurationMs("s1"))
+        }
+
+    @Test
+    fun `switching directly between running chats drops the previous retry`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = ChatViewModel(backend, isSessionRunning = { true }, now = { testScheduler.currentTime })
+            vm.openSession("s1")
+            runCurrent()
+            backend.events.emit(retryStatus(attempt = 1, message = "Overloaded"))
+            runCurrent()
+            assertTrue(vm.uiState.value.retry != null)
+            advanceTimeBy(35_000L)
+            vm.openSession("other")
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            assertNull(vm.uiState.value.retry)
+            assertEquals(0L, vm.quietDurationMs("other"))
+        }
+
+    @Test
+    fun `accepting an approval without a reply event starts a fresh quiet interval`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = viewModel(backend)
+            vm.sendMessage("Hello")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest(id = "p", sessionId = "s1", permission = "bash")))
+            advanceTimeBy(45_000L)
+            assertNull(vm.quietDurationMs("s1"))
+            vm.respondToPermission("p", PermissionResponse.ONCE, false)
+            runCurrent()
+            assertEquals(0L, vm.quietDurationMs("s1"))
+        }
+
+    @Test
+    fun `only changed assistant content from a poll resets both quiet and stall timing`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = viewModel(backend)
+            viewModel.sendMessage("Hello")
+            runCurrent()
+            backend.historyMessages = listOf(assistantMessage(text = "A", runningTool = "build"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
+            advanceTimeBy(30_000L)
+            runCurrent()
+            assertEquals(30_000L, viewModel.quietDurationMs("s1"))
+
+            backend.historyMessages = listOf(assistantMessage(text = "AB", runningTool = "build"))
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS)
+            runCurrent()
+            assertEquals(0L, viewModel.quietDurationMs("s1"))
+
+            // Polls keep returning AB until the timeout. The live tool keeps the turn open.
+            advanceTimeBy(STALL_THRESHOLD_MS - 1L)
+            runCurrent()
+            viewModel.checkForStall()
+            runCurrent()
+            assertNull(viewModel.uiState.value.stall)
+            advanceTimeBy(1L)
+            viewModel.checkForStall()
+            runCurrent()
+            assertEquals(STALL_THRESHOLD_MS, viewModel.uiState.value.stall?.silentForMillis)
         }
 
     @Test
@@ -142,6 +307,7 @@ class ChatViewModelStallTest {
             viewModel.checkForStall()
             advanceUntilIdle()
 
+            assertNull(viewModel.quietDurationMs("s1"))
             val stall = viewModel.uiState.value.stall
             assertEquals(StallReason.AWAITING_PERMISSION, stall?.reason)
             // The turn is blocked, not dead, so the card stays out of the failure colour.
@@ -217,6 +383,7 @@ class ChatViewModelStallTest {
             advanceUntilIdle()
 
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -248,6 +415,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
 
             // Advancing less than the threshold after child progress must not re-trigger the warning.
             advanceTimeBy(STALL_THRESHOLD_MS - 1_000L)
@@ -287,6 +455,7 @@ class ChatViewModelStallTest {
                 ),
             )
             advanceUntilIdle()
+            assertTrue((viewModel.quietDurationMs("s1") ?: 0L) >= STALL_THRESHOLD_MS)
             viewModel.checkForStall()
             advanceUntilIdle()
             assertEquals(StallReason.NO_OUTPUT, viewModel.uiState.value.stall?.reason)
@@ -303,6 +472,7 @@ class ChatViewModelStallTest {
             )
             advanceUntilIdle()
             assertNull(viewModel.uiState.value.stall)
+            assertNull(processingQuietSeconds(viewModel.quietDurationMs("s1")))
         }
 
     @Test
@@ -511,6 +681,7 @@ class ChatViewModelStallTest {
 
             assertNull(viewModel.uiState.value.stall)
             assertFalse(viewModel.uiState.value.isRunning)
+            assertNull(viewModel.quietDurationMs("s1"))
         }
 
     /**

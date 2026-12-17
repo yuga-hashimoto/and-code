@@ -42,6 +42,7 @@
     <string name="chat_suggest_tests">আমি যে কোড পরিবর্তন করেছি তার জন্য টেস্ট লিখুন</string>
     <string name="chat_suggest_review">আমার আনকমিটেড পরিবর্তনগুলো রিভিউ করুন</string>
     <string name="processing">প্রসেসিং…</string>
+    <string name="chat_processing_quiet_seconds">%1$d সেকেন্ড ধরে কোনো আপডেট নেই</string>
     <string name="model">মডেল</string>
     <string name="agent">এজেন্ট</string>
     <string name="mcp_boolean_yes">হ্যাঁ</string>

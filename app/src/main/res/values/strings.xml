@@ -45,6 +45,7 @@
     <string name="chat_suggest_tests">Write tests for the code I changed</string>
     <string name="chat_suggest_review">Review my uncommitted changes</string>
     <string name="processing">Processing…</string>
+    <string name="chat_processing_quiet_seconds">No updates for %1$d s</string>
     <string name="model">Model</string>
     <string name="agent">Agent</string>
     <string name="mcp_boolean_yes">Yes</string>

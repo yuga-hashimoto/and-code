@@ -1914,6 +1914,7 @@ fun AndCodeApp(
                                 onPermission = chatViewModel::respondToPermission,
                                 onAbort = chatViewModel::abort,
                                 onRecheckStall = chatViewModel::checkForStall,
+                                quietDurationMs = chatViewModel::quietDurationMs,
                                 onRetryReconnect = chatViewModel::retryReconnect,
                                 onRetryHistoryLoad = chatViewModel::retryHistoryLoad,
                                 rateLimit = activeRateLimit,

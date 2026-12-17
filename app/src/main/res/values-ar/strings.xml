@@ -45,6 +45,7 @@
     <string name="chat_suggest_tests">اكتب اختبارات للشيفرة التي غيّرتها</string>
     <string name="chat_suggest_review">راجع تغييراتي التي لم تُودَع بعد</string>
     <string name="processing">جارٍ المعالجة…</string>
+    <string name="chat_processing_quiet_seconds">لا تحديثات منذ %1$d ث</string>
     <string name="model">النموذج</string>
     <string name="agent">الوكيل</string>
     <string name="mcp_boolean_yes">نعم</string>

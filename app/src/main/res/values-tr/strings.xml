@@ -45,6 +45,7 @@
     <string name="chat_suggest_tests">Değiştirdiğim kod için testler yazın</string>
     <string name="chat_suggest_review">Commit edilmemiş değişikliklerimi incele</string>
     <string name="processing">İşleniyor…</string>
+    <string name="chat_processing_quiet_seconds">%1$d saniyedir güncelleme yok</string>
     <string name="model">Model</string>
     <string name="agent">Ajan</string>
     <string name="mcp_boolean_yes">Evet</string>
