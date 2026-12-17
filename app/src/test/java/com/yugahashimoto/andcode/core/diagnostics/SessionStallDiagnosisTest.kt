@@ -280,8 +280,78 @@ class SessionStallDiagnosisTest {
 
         val signals = inspectRun(listOf(message))
 
+        assertTrue(signals.hasRunningTool)
         assertEquals("Run integration suite", signals.runningTool)
         assertFalse(signals.turnCompleted)
+    }
+
+    @Test
+    fun `inspectRun keeps an unnamed in-flight tool alive instead of reporting completion or no output`() {
+        val message =
+            OpenCodeMessage(
+                info =
+                    OpenCodeMessageInfo(
+                        id = "m1",
+                        sessionId = "s1",
+                        role = "assistant",
+                        time = OpenCodeTime(created = 1L, completed = 2L),
+                    ),
+                parts =
+                    listOf(
+                        OpenCodePart(
+                            id = "p1",
+                            type = "tool",
+                            tool = "   ",
+                            state =
+                                mapOf(
+                                    "status" to JsonPrimitive("running"),
+                                    "title" to JsonPrimitive(" "),
+                                ),
+                        ),
+                    ),
+            )
+
+        val signals = inspectRun(listOf(message))
+
+        assertTrue(signals.hasRunningTool)
+        assertNull(signals.runningTool)
+        assertFalse(signals.turnCompleted)
+
+        val diagnosis = diagnoseStall(StallEvidence(silentForMillis = 200_000L, transcript = signals))
+
+        assertEquals(StallReason.TOOL_RUNNING, diagnosis.reason)
+        assertNull(diagnosis.detail)
+        assertFalse(diagnosis.isStopped)
+    }
+
+    @Test
+    fun `inspectRun falls back to the error name when the provider message is blank`() {
+        val signals =
+            inspectRun(
+                listOf(
+                    assistantMessage(
+                        error =
+                            OpenCodeMessageError(
+                                name = "RateLimitError",
+                                data = mapOf("message" to JsonPrimitive("   ")),
+                            ),
+                    ),
+                ),
+            )
+
+        assertTrue(signals.providerFailed)
+        assertEquals("RateLimitError", signals.providerError)
+    }
+
+    @Test
+    fun `inspectRun treats a blank provider error name with no message as an unnamed failure`() {
+        val signals =
+            inspectRun(
+                listOf(assistantMessage(error = OpenCodeMessageError(name = "   "))),
+            )
+
+        assertTrue(signals.providerFailed)
+        assertNull(signals.providerError)
     }
 
     private fun assistantMessage(

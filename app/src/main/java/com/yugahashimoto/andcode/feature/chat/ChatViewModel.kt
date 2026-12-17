@@ -3595,7 +3595,7 @@ class ChatViewModel(
         if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return false
         // A tool still in flight, or a retry the runtime announced, is the run working. The
         // transcript says so whatever the timestamps do.
-        return signals.runningTool == null && state.retry == null
+        return !signals.hasRunningTool && state.retry == null
     }
 
     private fun shouldSummarizeBeforePrompt(): Boolean =
