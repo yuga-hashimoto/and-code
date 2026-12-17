@@ -373,16 +373,9 @@ class RuntimeActivityRepository(
                 while (true) {
                     delay(stallCheckIntervalMillis)
                     val active = mutableState.value.activeSessionIds
-                    // A runtime left running in the background has its own stream; probing its
-                    // sessions here would ask the selected runtime about a session it has never
-                    // heard of and diagnose a healthy background turn against the wrong backend.
                     val ownActive =
                         synchronized(activityLock) {
-                            val selected = registry.selected.value === target
-                            active.filterTo(mutableSetOf()) { sid ->
-                                val owner = sessionTargets[sid]
-                                owner == target.id || (owner == null && selected)
-                            }
+                            sessionsOwnedBy(active, sessionTargets, target.id, registry.selected.value === target)
                         }
                     synchronized(activityLock) {
                         reportedStalls.retainAll(active)
@@ -1001,6 +994,18 @@ class RuntimeActivityRepository(
         const val RUNTIME_RESTARTED_ERROR_NAME = "RuntimeRestarted"
     }
 }
+
+// Never diagnose a background session against a different runtime.
+private fun sessionsOwnedBy(
+    active: Set<String>,
+    owners: Map<String, String>,
+    targetId: String,
+    selected: Boolean,
+): Set<String> =
+    active.filterTo(mutableSetOf()) { id ->
+        val owner = owners[id]
+        owner == targetId || (owner == null && selected)
+    }
 
 // A queued prompt or automatic retry can start another turn while a different runtime is
 // selected. An error clears the owner, so allow busy to reclaim a settled session in that case.
