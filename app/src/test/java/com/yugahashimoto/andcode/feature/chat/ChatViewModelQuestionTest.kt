@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -208,6 +209,28 @@ class ChatViewModelQuestionTest {
 
             assertEquals(listOf(listOf("neither, use scripts/")), backend.answeredQuestions.single().answers)
             assertTrue(viewModel.uiState.value.pendingQuestions.isEmpty())
+        }
+
+    @Test
+    fun `a hidden question still suppresses silence until answered elsewhere`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var clock = 1_000L
+            val vm = ChatViewModel(backend, now = { clock })
+            vm.openSession("session-1")
+            advanceUntilIdle()
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("session-1", "busy"))
+            backend.events.emit(OpenCodeEvent.QuestionAsked(request(id = "q-1", sessionId = "session-1")))
+            advanceUntilIdle()
+            clock += 45_000L
+            vm.dismissQuestion("q-1")
+            assertTrue(vm.uiState.value.pendingQuestions.isEmpty())
+            assertNull(vm.quietDurationMs("session-1"))
+            backend.events.emit(OpenCodeEvent.QuestionReplied(sessionId = "session-1", requestId = "q-1"))
+            advanceUntilIdle()
+            assertEquals(0L, vm.quietDurationMs("session-1"))
+            clock += 31_000L
+            assertEquals(31_000L, vm.quietDurationMs("session-1"))
         }
 
     @Test

@@ -682,6 +682,8 @@ data class ChatUiState(
      * lifecycle is owned by its parent agent). Hides the composer and rejects sends/edits.
      */
     val isReadOnly: Boolean = false,
+    /** An inline Claude run shares its session and event stream with the parent. */
+    val inlineSubagentCallId: String? = null,
     val messages: List<ChatMessage> = emptyList(),
     val permissions: List<PermissionRequest> = emptyList(),
     val pendingQuestions: List<PendingQuestionUi> = emptyList(),
@@ -1072,7 +1074,7 @@ class ChatViewModel(
 
     /** When the running turn last produced something the chat could see. */
     private var lastProgressAt: Long = now()
-    private var lastPolledOutputAt: Long = 0L
+    private var lastDisplayProgressAt = lastProgressAt
 
     /** Guards against a slow probe being started again by the next watchdog tick. */
     private var stallCheckRunning = false
@@ -1097,11 +1099,7 @@ class ChatViewModel(
         // as an event, so without this the chat keeps showing a card for a settled request.
         resolvedPermissionFlow?.let { flow ->
             viewModelScope.launch {
-                flow.collect { permissionId ->
-                    _uiState.update { state ->
-                        state.copy(permissions = state.permissions.filterNot { it.id == permissionId })
-                    }
-                }
+                flow.collect { removeAnsweredPermission(it) }
             }
         }
         if (publishFloatingTodoOverlay) {
@@ -1204,6 +1202,7 @@ class ChatViewModel(
                     .collectLatest { running ->
                         if (!running) {
                             // Whatever the run was doing, it is not doing it any more.
+                            if (inlineSubagentCallId == null) dismissedQuestionIds.clear()
                             _uiState.update { it.copy(stall = null, retry = null, processingStartedAt = null) }
                             return@collectLatest
                         }
@@ -1520,7 +1519,12 @@ class ChatViewModel(
         val state = _uiState.value
         runningChats.keys.removeAll { it != state.sessionId && !isSessionRunning(it) }
         val sessionId = state.sessionId ?: return
-        if (!state.isRunning || state.isReadOnly || state.isLoadingHistory) return
+        if (state.inlineSubagentCallId != null) return
+        if (!state.isRunning) {
+            runningChats.remove(sessionId)
+            return
+        }
+        if (state.isLoadingHistory) return
         val ids = state.messages.filter { it.steered }.mapTo(mutableSetOf()) { it.id }
         runningChats[sessionId] = RunningChat(state.processingStartedAt, ids)
     }
@@ -1581,7 +1585,6 @@ class ChatViewModel(
         }
         streamedParts.clear()
         messageRoles.clear()
-        inlineSubagentCallId = null
         // Opening the chat is an explicit act of attention, so questions the user hid earlier are
         // offered again rather than staying suppressed by a stale dismissal.
         dismissedQuestionIds.clear()
@@ -1599,6 +1602,8 @@ class ChatViewModel(
                 sessionTitle = title,
                 parentSession = parent,
                 isReadOnly = readOnly,
+                inlineSubagentCallId = null,
+                retry = if (switchingSession) null else it.retry,
                 isLoadingHistory = true,
                 historyLoadFailed = false,
                 messages = transcriptPrefix + queuedBubbles,
@@ -1762,11 +1767,7 @@ class ChatViewModel(
         return target.agent == null || target.agent == LocalAgent.OPEN_CODE
     }
 
-    /**
-     * Tool call id of the Claude subagent currently shown inline in read-only mode, or null when
-     * viewing a normal session or an external Codex subagent thread.
-     */
-    private var inlineSubagentCallId: String? = null
+    private val inlineSubagentCallId: String? get() = _uiState.value.inlineSubagentCallId
 
     /**
      * The parent chat's run state while a Claude subagent is shown inline: whether it was running
@@ -1824,12 +1825,12 @@ class ChatViewModel(
             parentRunStateBeforeInline = current.isRunning to current.isThinking
             parentIdledWhileInline = false
         }
-        inlineSubagentCallId = meta.callId
         _uiState.update {
             it.copy(
                 sessionTitle = meta.displayTitle ?: meta.subagentType ?: subagentDefaultTitle,
                 parentSession = parent,
                 isReadOnly = true,
+                inlineSubagentCallId = meta.callId,
                 isLoadingHistory = false,
                 messages = meta.toChatMessages(),
                 isRunning = meta.state == SubagentState.STARTED,
@@ -1843,7 +1844,6 @@ class ChatViewModel(
     fun openParentSession() {
         val parent = _uiState.value.parentSession ?: return
         val wasInline = inlineSubagentCallId != null
-        inlineSubagentCallId = null
         val savedRunState = parentRunStateBeforeInline
         val idled = parentIdledWhileInline
         parentRunStateBeforeInline = null
@@ -1948,7 +1948,6 @@ class ChatViewModel(
         pendingHandoffContext = null
         streamedParts.clear()
         messageRoles.clear()
-        inlineSubagentCallId = null
         dismissedQuestionIds.clear()
         dismissedPullRequestKeys.clear()
         pendingInterrupts.clear()
@@ -1965,6 +1964,7 @@ class ChatViewModel(
                 sessionTitle = "",
                 parentSession = null,
                 isReadOnly = false,
+                inlineSubagentCallId = null,
                 messages = emptyList(),
                 permissions = emptyList(),
                 pendingQuestions = emptyList(),
@@ -2025,7 +2025,6 @@ class ChatViewModel(
         lastOpenedReadOnly = false
         streamedParts.clear()
         messageRoles.clear()
-        inlineSubagentCallId = null
         parentRunStateBeforeInline = null
         parentIdledWhileInline = false
         dismissedQuestionIds.clear()
@@ -2044,6 +2043,7 @@ class ChatViewModel(
                 sessionTitle = continuationTitle.orEmpty(),
                 parentSession = null,
                 isReadOnly = false,
+                inlineSubagentCallId = null,
                 messages = seedMessages,
                 permissions = emptyList(),
                 pendingQuestions = emptyList(),
@@ -2550,7 +2550,7 @@ class ChatViewModel(
             "busy", "retry" -> {
                 closeInterruptWindow(event.sessionId)
                 if (!_uiState.value.isRunning) {
-                    _uiState.update { it.copy(isRunning = true) }
+                    _uiState.update { it.copy(isRunning = true, processingStartedAt = now()) }
                 }
                 // Kept through the busy that starts each new attempt and only cleared by
                 // output or the end of the run, so the card does not flicker back to
@@ -2944,6 +2944,7 @@ class ChatViewModel(
         val messageIdsBeforeSend = state.messages.map { it.id }.toSet()
         val pendingPreviewsByFilename = previewsByFilename(state.attachments, state.imagePreviews)
         val interrupting = state.isRunning
+        dismissedQuestionIds.clear()
         val startedAt = now()
 
         _uiState.update {
@@ -3136,21 +3137,23 @@ class ChatViewModel(
         )
     }
 
-    private fun applyPolledMessages(
+    private fun applyRefreshedMessages(
         messages: List<ChatMessage>,
-        messageIdsBeforeSend: Set<String>,
+        messageIdsBeforeSend: Set<String> = emptySet(),
     ) {
-        val previous = _uiState.value.messages
-        if (messages.isEmpty() || messages == previous) return
-        // A disconnected event stream can leave polling as the only source of visible output.
-        // Only new assistant content moves the display clock. Leave the stall watchdog alone.
-        val previousParts = previous.associate { it.id to it.parts }
-        val hasOutput =
-            messages.any {
-                !it.isUser && it.id !in messageIdsBeforeSend && it.parts.isNotEmpty() && it.parts != previousParts[it.id]
-            }
-        if (hasOutput) {
-            lastPolledOutputAt = now()
+        val state = _uiState.value
+        if (messages == state.messages) return
+        // Reconnecting can reveal output before the next poll. Compare the content the user
+        // sees, ignoring metadata such as streaming flags. Leave the stall watchdog alone.
+        if (state.isRunning) {
+            val previous = state.messages.associateBy { it.id }
+            val hasOutput =
+                messages.any { message ->
+                    val old = previous[message.id]
+                    !message.isUser && message.id !in messageIdsBeforeSend &&
+                        (old == null || message.parts != old.parts || message.attachments != old.attachments)
+                }
+            if (hasOutput) lastDisplayProgressAt = now()
         }
         _uiState.update { it.copy(messages = messages) }
     }
@@ -3192,7 +3195,7 @@ class ChatViewModel(
                                     retainUserIds = pendingUndeliveredIds(targetSessionId),
                                     retainMissingAssistant = true,
                                 )
-                            applyPolledMessages(uiMessages, messageIdsBeforeSend)
+                            if (uiMessages.isNotEmpty()) applyRefreshedMessages(uiMessages, messageIdsBeforeSend)
                             // Completion is read off the transcript. A session object
                             // carries no completion time — only assistant messages do — so
                             // polling the session never ended the run and the composer sat
@@ -3298,6 +3301,7 @@ class ChatViewModel(
             return
         }
         val interrupting = _uiState.value.isRunning
+        dismissedQuestionIds.clear()
         val startedAt = now()
 
         _uiState.update {
@@ -3483,7 +3487,7 @@ class ChatViewModel(
                         retainUserIds = pendingUndeliveredIds(targetSessionId),
                         retainMissingAssistant = true,
                     )
-                applyPolledMessages(uiMessages, messageIdsBeforeSend)
+                if (uiMessages.isNotEmpty()) applyRefreshedMessages(uiMessages, messageIdsBeforeSend)
                 if (turnFinished(serverMessages, messageIdsBeforeSend)) {
                     completed = true
                     _uiState.update { it.copy(isRunning = false, isThinking = false) }
@@ -3677,6 +3681,14 @@ class ChatViewModel(
                 previews.getOrNull(index)?.let { attachment.filename to it }
             }.toMap()
 
+    private fun removeAnsweredPermission(permissionId: String) {
+        if (_uiState.value.permissions.none { it.id == permissionId }) return
+        lastDisplayProgressAt = now()
+        _uiState.update { state ->
+            state.copy(permissions = state.permissions.filterNot { it.id == permissionId })
+        }
+    }
+
     fun respondToPermission(
         permissionId: String,
         response: PermissionResponse,
@@ -3694,9 +3706,7 @@ class ChatViewModel(
                 )
             }.onSuccess { accepted ->
                 if (accepted) {
-                    _uiState.update { state ->
-                        state.copy(permissions = state.permissions.filterNot { it.id == permissionId })
-                    }
+                    removeAnsweredPermission(permissionId)
                     onPermissionResolved(permissionId)
                 } else {
                     _uiState.update { it.copy(error = "OpenCode could not apply that permission response") }
@@ -3780,7 +3790,10 @@ class ChatViewModel(
                     )
                 }
             }.onSuccess { accepted ->
-                if (accepted) onQuestionResolved(questionId)
+                if (accepted) {
+                    if (_uiState.value.pendingQuestions.any { it.request.id == questionId }) lastDisplayProgressAt = now()
+                    onQuestionResolved(questionId)
+                }
                 _uiState.update { state ->
                     if (accepted) {
                         state.copy(
@@ -4007,6 +4020,7 @@ class ChatViewModel(
      */
     private fun recordProgress() {
         lastProgressAt = now()
+        lastDisplayProgressAt = lastProgressAt
         if (_uiState.value.stall != null) _uiState.update { it.copy(stall = null) }
     }
 
@@ -4015,7 +4029,8 @@ class ChatViewModel(
         val state = _uiState.value
         if (sessionId == null || sessionId != state.sessionId || !state.isRunning) return null
         if (state.permissions.isNotEmpty() || state.pendingQuestions.isNotEmpty()) return null
-        return (now() - maxOf(lastProgressAt, lastPolledOutputAt)).coerceAtLeast(0L)
+        if (dismissedQuestionIds.isNotEmpty()) return null
+        return (now() - lastDisplayProgressAt).coerceAtLeast(0L)
     }
 
     /**
@@ -4222,6 +4237,7 @@ class ChatViewModel(
     private fun handleQuestionReplied(event: OpenCodeEvent.QuestionReplied) {
         // Answered or cancelled elsewhere — another device, the TUI, or a turn stop. Drop the stale card.
         if (event.sessionId != _uiState.value.sessionId) return
+        dismissedQuestionIds.remove(event.requestId)
         onQuestionResolved(event.requestId)
         _uiState.update { state ->
             state.copy(
@@ -4364,8 +4380,10 @@ class ChatViewModel(
     }
 
     private fun handleSessionError(event: OpenCodeEvent.SessionError) {
-        if (!event.isAbort) event.sessionId?.let(runningChats::remove)
         val activeSession = _uiState.value.sessionId
+        // A background abort may be the only end signal. A foreground interrupt, however,
+        // can be the acknowledgement of a turn we have already replaced.
+        if (!event.isAbort || event.sessionId != activeSession) event.sessionId?.let(runningChats::remove)
         if (event.sessionId != null && event.sessionId != activeSession) return
         // Stopping a run on purpose - the stop button, or a replacement prompt sent
         // mid-turn - makes the runtime emit this same event carrying an abort error.
@@ -4539,6 +4557,9 @@ class ChatViewModel(
         parts: List<ChatPart>,
     ) {
         _uiState.update { state ->
+            // Some remote runs first announce themselves with output, without a busy event.
+            // The last user bubble still belongs to the previous turn in that case.
+            val startedAt = if (state.isRunning) state.processingStartedAt else now()
             val index = state.messages.indexOfFirst { it.id == messageId }
             if (index >= 0) {
                 val existing = state.messages[index]
@@ -4550,7 +4571,13 @@ class ChatViewModel(
                                 isStreaming = !existing.isUser,
                             )
                     }
-                return@update state.copy(messages = updated, isRunning = true, isThinking = false, retry = null)
+                return@update state.copy(
+                    messages = updated,
+                    isRunning = true,
+                    processingStartedAt = startedAt,
+                    isThinking = false,
+                    retry = null,
+                )
             }
 
             val incomingText = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
@@ -4577,6 +4604,7 @@ class ChatViewModel(
                             isStreaming = true,
                         ),
                 isRunning = true,
+                processingStartedAt = startedAt,
                 isThinking = false,
                 retry = null,
             )
@@ -5063,23 +5091,16 @@ class ChatViewModel(
         // Read outside the update below: it also drops prompts that are no longer waiting.
         val retainUserTexts = pendingQueuedTexts(session)
         val retainUserIds = pendingUndeliveredIds(session)
-        _uiState.update { state ->
-            if (state.sessionId != session) {
-                state
-            } else {
-                state.copy(
-                    messages =
-                        mergeSessionMessages(
-                            reloaded,
-                            state.messages,
-                            retainIds = retainedIds,
-                            retainUserTexts = retainUserTexts,
-                            retainUserIds = retainUserIds,
-                            retainMissingAssistant = true,
-                        ),
-                )
-            }
-        }
+        val uiMessages =
+            mergeSessionMessages(
+                reloaded,
+                _uiState.value.messages,
+                retainIds = retainedIds,
+                retainUserTexts = retainUserTexts,
+                retainUserIds = retainUserIds,
+                retainMissingAssistant = true,
+            )
+        applyRefreshedMessages(uiMessages)
     }
 }
 

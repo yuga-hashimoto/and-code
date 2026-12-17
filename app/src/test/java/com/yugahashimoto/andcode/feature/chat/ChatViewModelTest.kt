@@ -4128,6 +4128,53 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `remote runs start when observed instead of timing an old prompt`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            var clock = 3_600_000L
+            val vm = ChatViewModel(backend, now = { clock })
+            backend.transcript = listOf(sessionUserMessage("s1", "old", "old prompt", 1_000L))
+            vm.openSession("s1")
+            runCurrent()
+            assertFalse(vm.uiState.value.isRunning)
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            runCurrent()
+            assertEquals(clock, vm.uiState.value.processingStartTime())
+            clock += 12_000L
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", "a1", "p1", TEXT_FIELD, "answer"))
+            runCurrent()
+            assertEquals(3_600_000L, vm.uiState.value.processingStartTime())
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            runCurrent()
+            clock += 60_000L
+            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", "a2", "p2", TEXT_FIELD, "another"))
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            assertEquals(clock, vm.uiState.value.processingStartTime())
+        }
+
+    @Test
+    fun `a background abort without idle expires the saved prompt time`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val vm = ChatViewModel(backend, isSessionRunning = { it == "s1" }, now = { 1_000L })
+            advanceUntilIdle()
+            vm.sendMessage("first")
+            runCurrent()
+            vm.openSession(otherSessionId)
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionError("s1", "Aborted", name = "MessageAbortedError"))
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "busy"))
+            runCurrent()
+            backend.transcript = listOf(sessionUserMessage("s1", "u2", "second", 90_000L))
+            vm.openSession("s1")
+            runCurrent()
+            assertEquals(90_000L, vm.uiState.value.processingStartTime())
+        }
+
+    @Test
     fun `reopening a running chat keeps its original prompt time after a reconciled steer`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(supportsSteering = true))

@@ -32,7 +32,7 @@ private const val DOT_INTERVAL_MS = 400L
 private const val DOTS = "..."
 
 // Inline children share the parent's progress clock and rebuild their synthetic prompt on each update.
-internal fun ChatUiState.hasIndependentRunClock(): Boolean = !isReadOnly || sessionId != parentSession?.id
+internal fun ChatUiState.hasIndependentRunClock(): Boolean = inlineSubagentCallId == null
 
 internal fun ChatUiState.processingStartTime(): Long? = processingStartedAt ?: processingStartTime(messages)
 

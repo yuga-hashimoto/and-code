@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +17,7 @@ class ChatProcessingIndicatorTest {
     fun `a read-only child with its own session can still show its times`() {
         val child = ChatUiState(sessionId = "child", parentSession = ParentSessionRef("parent"), isReadOnly = true)
         assertTrue(child.hasIndependentRunClock())
+        assertFalse(child.copy(inlineSubagentCallId = "nested").hasIndependentRunClock())
     }
 
     @Test

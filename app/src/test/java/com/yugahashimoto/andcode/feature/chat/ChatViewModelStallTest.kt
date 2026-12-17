@@ -142,6 +142,66 @@ class ChatViewModelStallTest {
         }
 
     @Test
+    fun `reconnect output resets the display but identical reloads and polls do not postpone a diagnosis`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = viewModel(backend)
+            vm.sendMessage("Hello")
+            runCurrent()
+            backend.historyMessages = listOf(assistantMessage(text = "A", runningTool = "build"))
+            advanceTimeBy(34_000L)
+            runCurrent()
+            assertTrue(requireNotNull(vm.quietDurationMs("s1")) >= 30_000L)
+            backend.historyMessages = listOf(assistantMessage(text = "AB", runningTool = "build"))
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertEquals(0L, vm.quietDurationMs("s1"))
+
+            advanceTimeBy(31_000L)
+            backend.events.emit(OpenCodeEvent.ServerConnected)
+            runCurrent()
+            assertEquals(31_000L, vm.quietDurationMs("s1"))
+            advanceTimeBy(STALL_THRESHOLD_MS - 65_000L)
+            runCurrent()
+            vm.checkForStall()
+            runCurrent()
+            assertEquals(StallReason.TOOL_RUNNING, vm.uiState.value.stall?.reason)
+        }
+
+    @Test
+    fun `switching directly between running chats drops the previous retry`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = ChatViewModel(backend, isSessionRunning = { true }, now = { testScheduler.currentTime })
+            vm.openSession("s1")
+            runCurrent()
+            backend.events.emit(retryStatus(attempt = 1, message = "Overloaded"))
+            runCurrent()
+            assertTrue(vm.uiState.value.retry != null)
+            advanceTimeBy(35_000L)
+            vm.openSession("other")
+            runCurrent()
+            assertTrue(vm.uiState.value.isRunning)
+            assertNull(vm.uiState.value.retry)
+            assertEquals(0L, vm.quietDurationMs("other"))
+        }
+
+    @Test
+    fun `accepting an approval without a reply event starts a fresh quiet interval`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val vm = viewModel(backend)
+            vm.sendMessage("Hello")
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.PermissionAsked(PermissionRequest(id = "p", sessionId = "s1", permission = "bash")))
+            advanceTimeBy(45_000L)
+            assertNull(vm.quietDurationMs("s1"))
+            vm.respondToPermission("p", PermissionResponse.ONCE, false)
+            runCurrent()
+            assertEquals(0L, vm.quietDurationMs("s1"))
+        }
+
+    @Test
     fun `only changed assistant content from a poll resets displayed silence`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
