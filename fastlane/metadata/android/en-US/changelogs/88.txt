@@ -1,0 +1,3 @@
+- On-device OpenCode 2.x: a provider you added yourself can now be used after you save its API key, instead of failing with a 404.
+- The config screen hides provider API keys.
+- A chat no longer stops waiting while a tool is still running.
