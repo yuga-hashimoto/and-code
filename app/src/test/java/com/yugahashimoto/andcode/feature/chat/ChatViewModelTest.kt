@@ -892,6 +892,50 @@ class ChatViewModelTest {
         }
 
     /**
+     * A runtime can stamp `time.completed` on a reply whose tool call is still in flight. The
+     * fallback poll used to take the timestamp alone as the end of the run and free the composer
+     * while the tool kept working.
+     */
+    @Test
+    fun `a fallback poll keeps a completed reply whose tool is still running`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            runCurrent()
+
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                time = OpenCodeTime(created = 2L, completed = 3L),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(
+                                    id = "p1",
+                                    sessionId = "s1",
+                                    messageId = "m-assistant",
+                                    type = "tool",
+                                    tool = " ",
+                                    state = mapOf("status" to JsonPrimitive("running")),
+                                ),
+                            ),
+                    ),
+                )
+
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS + 1L)
+            runCurrent()
+
+            assertTrue(viewModel.uiState.value.isRunning)
+        }
+
+    /**
      * The reply a runtime persists before its first tool call is an assistant message too. The
      * bounded post-send poll used to take its mere existence as proof the turn was over, so a
      * turn two minutes into a long tool call was dropped on screen: the composer came back, the

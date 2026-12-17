@@ -3556,7 +3556,9 @@ class ChatViewModel(
         if (newest.role == "user") return false
         val answeredThisPrompt =
             messages.any { it.info.role != "user" && it.info.id !in messageIdsBeforeSend }
-        return answeredThisPrompt && (newest.error != null || newest.time.completed != null)
+        // A completed timestamp next to a tool call still in flight is not the end of the turn.
+        val completed = newest.time.completed != null && !inspectRun(messages).hasRunningTool
+        return answeredThisPrompt && (newest.error != null || completed)
     }
 
     /**
