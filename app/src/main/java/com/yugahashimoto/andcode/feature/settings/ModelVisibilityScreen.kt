@@ -147,7 +147,7 @@ private fun ProviderVisibilityHeader(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        // Hiding everything is the one-tap way out of a mixed group; a fully hidden group shows all again.
+        // Like other parent checkboxes, a mixed group shows all of its models; a fully shown group hides them all.
         TriStateCheckbox(
             state = state,
             onClick = { onSetAllVisible(state != ToggleableState.On) },
