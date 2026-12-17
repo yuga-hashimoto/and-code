@@ -2507,7 +2507,10 @@ class LocalOpenCodeBackendTest {
                 ).jsonObject
 
             assertEquals("dark", updated["theme"]?.jsonPrimitive?.content)
-            val providers = updated["provider"]!!.jsonObject
+            // The returned config is shown on screen, so its keys are hidden; the file keeps them.
+            val shownAnthropic = updated["provider"]!!.jsonObject["anthropic"]!!.jsonObject["options"]!!.jsonObject
+            assertEquals(LocalOpenCodeAcpRuntime.REDACTED_API_KEY, shownAnthropic["apiKey"]?.jsonPrimitive?.content)
+            val providers = Json.parseToJsonElement(configFile.readText()).jsonObject["provider"]!!.jsonObject
             assertTrue(providers.containsKey("openai"))
             assertEquals(
                 "sk-oai-456",
