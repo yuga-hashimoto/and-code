@@ -189,8 +189,7 @@ class ModelSelectionValidationTest {
         val settled = RuntimeModelCatalogue("codex", catalogue, isRefreshing = false)
         val selection = ModelSelection("open", "gone")
 
-        fun correction(snapshot: RuntimeModelCatalogue) =
-            selectionAfterCatalogueValidation(selection, "codex", LocalAgent.CODEX, snapshot)
+        fun correction(snapshot: RuntimeModelCatalogue) = selectionAfterCatalogueValidation(selection, "codex", LocalAgent.CODEX, snapshot)
 
         assertNull(correction(settled.copy(runtimeId = "another")))
         assertNull(correction(settled.copy(isRefreshing = true)))
