@@ -1361,9 +1361,12 @@ class LocalOpenCodeAcpRuntime(
     ): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
+            val custom = customProviders?.isCustom(providerId) == true
             // 2.x keeps credentials in its database and reads auth.json only once, when it first
-            // migrates, so a key written there later never reaches it.
-            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
+            // migrates, so a key written there later never reaches it. A provider defined in
+            // opencode.json has no integration there (the call answers 404); its key goes into
+            // the provider's own options in opencode.json instead.
+            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.setProviderApiKey(providerId, apiKey) }) {
                 return@withContext false
             }
             providerCredentials?.setCredential(providerId, apiKey)
@@ -1372,6 +1375,7 @@ class LocalOpenCodeAcpRuntime(
             } else {
                 writeAuthEntry(rootfs, providerId, apiKey)
             }
+            if (custom) customProviders?.syncToRuntime(rootfs)
             forgetHttpCatalog()
             stopIfIdle()
             true
@@ -1380,11 +1384,13 @@ class LocalOpenCodeAcpRuntime(
     suspend fun removeProviderAuth(providerId: String): Boolean =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext false
-            if (isOpenCodeV2() && !ephemeralHttp.withClient { it.removeProviderAuth(providerId) }) {
+            val custom = customProviders?.isCustom(providerId) == true
+            if (isOpenCodeV2() && !custom && !ephemeralHttp.withClient { it.removeProviderAuth(providerId) }) {
                 return@withContext false
             }
             providerCredentials?.clearCredential(providerId)
             removeAuthEntry(rootfs, providerId)
+            if (custom) customProviders?.syncToRuntime(rootfs)
             forgetHttpCatalog()
             stopIfIdle()
             true
@@ -1395,7 +1401,9 @@ class LocalOpenCodeAcpRuntime(
             val rootfs = installedRuntimeProvider()?.rootfs ?: return@withContext JsonObject(emptyMap())
             val file = File(rootfs, OPENCODE_CONFIG_PATH)
             if (!file.isFile) return@withContext JsonObject(emptyMap())
-            runCatching { json.parseToJsonElement(file.readText()) }.getOrDefault(JsonObject(emptyMap()))
+            val parsed = runCatching { json.parseToJsonElement(file.readText()) }.getOrDefault(JsonObject(emptyMap()))
+            // Shown as-is on the config screen, so provider keys must not appear in it.
+            (parsed as? JsonObject)?.let(::redactProviderApiKeys) ?: parsed
         }
 
     suspend fun updateConfig(patch: JsonObject): JsonElement =
@@ -1408,11 +1416,12 @@ class LocalOpenCodeAcpRuntime(
                 } else {
                     JsonObject(emptyMap())
                 }
-            val merged = deepMergeJsonObjects(existing, patch)
+            // A config edited from the redacted view carries the placeholder; keep the real key.
+            val merged = deepMergeJsonObjects(existing, dropRedactedProviderApiKeys(patch))
             file.parentFile?.mkdirs()
             file.writeText(json.encodeToString(JsonObject.serializer(), merged) + "\n")
             stopIfIdle()
-            merged
+            redactProviderApiKeys(merged)
         }
 
     suspend fun configProviders(): List<ConfiguredProvider> =
@@ -2169,6 +2178,31 @@ class LocalOpenCodeAcpRuntime(
                 .mapNotNull { it.text }
                 .joinToString("")
                 .trim()
+
+        internal const val REDACTED_API_KEY = "********"
+
+        /** Replaces every `provider.<id>.options.apiKey` with [REDACTED_API_KEY]. */
+        internal fun redactProviderApiKeys(config: JsonObject): JsonObject =
+            config.mapProviderOptions { options ->
+                if (options["apiKey"] is JsonPrimitive) JsonObject(options + ("apiKey" to JsonPrimitive(REDACTED_API_KEY))) else options
+            }
+
+        /** Drops every `provider.<id>.options.apiKey` that is still [REDACTED_API_KEY], so a merge keeps the stored key. */
+        internal fun dropRedactedProviderApiKeys(patch: JsonObject): JsonObject =
+            patch.mapProviderOptions { options ->
+                if ((options["apiKey"] as? JsonPrimitive)?.contentOrNull == REDACTED_API_KEY) JsonObject(options - "apiKey") else options
+            }
+
+        private fun JsonObject.mapProviderOptions(transform: (JsonObject) -> JsonObject): JsonObject {
+            val providers = this["provider"] as? JsonObject ?: return this
+            val updated =
+                providers.mapValues { (_, value) ->
+                    val provider = value as? JsonObject ?: return@mapValues value
+                    val options = provider["options"] as? JsonObject ?: return@mapValues value
+                    JsonObject(provider + ("options" to transform(options)))
+                }
+            return JsonObject(this + ("provider" to JsonObject(updated)))
+        }
 
         internal fun deepMergeJsonObjects(
             base: JsonObject,

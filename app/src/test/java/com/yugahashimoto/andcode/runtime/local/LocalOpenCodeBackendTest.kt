@@ -1331,6 +1331,68 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `on OpenCode 2 a custom provider key goes into opencode json instead of the integration API`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v2-custom-key")
+                val installed = createFakeInstalledRuntime(runtimeDir, openCodeVersion = "2.5.1")
+                val keys = mutableMapOf<String, String>()
+                val definitions =
+                    mutableListOf(CustomProviderDefinition("acme", "Acme", "https://acme.example/v1", listOf("m1")))
+                val credentials =
+                    LocalProviderCredentialStore(
+                        load = { keys.toMap() },
+                        save = {
+                            keys.clear()
+                            keys.putAll(it)
+                        },
+                    )
+                val custom =
+                    CustomProviderStore(
+                        load = { definitions.toList() },
+                        save = {
+                            definitions.clear()
+                            definitions.addAll(it)
+                        },
+                        loadApiKeys = { keys.toMap() },
+                    )
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("storing a key must not launch ACP") },
+                        providerCredentials = credentials,
+                        customProviders = custom,
+                    )
+                val configFile = File(installed.rootfs, "root/.config/opencode/opencode.json")
+
+                fun acmeOptions() =
+                    Json.parseToJsonElement(configFile.readText()).jsonObject["provider"]!!
+                        .jsonObject["acme"]!!.jsonObject["options"]!!.jsonObject
+
+                assertTrue(runtime.setProviderApiKey("acme", "sk-acme"))
+                assertEquals("sk-acme", acmeOptions()["apiKey"]!!.jsonPrimitive.content)
+
+                // The config screen never shows the key, and saving what it shows keeps the real one.
+                val shown = runtime.config().jsonObject
+                val shownOptions = shown["provider"]!!.jsonObject["acme"]!!.jsonObject["options"]!!.jsonObject
+                assertEquals(LocalOpenCodeAcpRuntime.REDACTED_API_KEY, shownOptions["apiKey"]!!.jsonPrimitive.content)
+                runtime.updateConfig(shown)
+                assertEquals("sk-acme", acmeOptions()["apiKey"]!!.jsonPrimitive.content)
+
+                assertTrue(runtime.removeProviderAuth("acme"))
+                assertFalse("apiKey" in acmeOptions())
+                // OpenCode 2.x has no integration for a provider defined in opencode.json.
+                assertEquals(0, server.requestCount)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
     fun `parseModelsVerboseOutput parses JSON metadata blocks cleanly`() {
         val sample =
             """
@@ -2445,7 +2507,10 @@ class LocalOpenCodeBackendTest {
                 ).jsonObject
 
             assertEquals("dark", updated["theme"]?.jsonPrimitive?.content)
-            val providers = updated["provider"]!!.jsonObject
+            // The returned config is shown on screen, so its keys are hidden; the file keeps them.
+            val shownAnthropic = updated["provider"]!!.jsonObject["anthropic"]!!.jsonObject["options"]!!.jsonObject
+            assertEquals(LocalOpenCodeAcpRuntime.REDACTED_API_KEY, shownAnthropic["apiKey"]?.jsonPrimitive?.content)
+            val providers = Json.parseToJsonElement(configFile.readText()).jsonObject["provider"]!!.jsonObject
             assertTrue(providers.containsKey("openai"))
             assertEquals(
                 "sk-oai-456",
