@@ -15,6 +15,7 @@ import com.yugahashimoto.andcode.core.api.McpAuthStatus
 import com.yugahashimoto.andcode.core.api.McpServer
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeApi
+import com.yugahashimoto.andcode.core.api.OpenCodeApiException
 import com.yugahashimoto.andcode.core.api.OpenCodeCommand
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
@@ -187,6 +188,12 @@ class LocalOpenCodeAcpRuntime(
     ) {
         /** Set only after [AcpStdioClient.initialize] succeeds; readers must wait until then. */
         @Volatile var initialized: Boolean = false
+
+        /**
+         * Whether this ACP server supports `session/delete` (`true`/`false` when advertised in
+         * `sessionCapabilities`, `null` when omitted and discovered on first call).
+         */
+        @Volatile var supportsSessionDelete: Boolean? = null
     }
 
     private data class ActiveTurn(
@@ -316,6 +323,7 @@ class LocalOpenCodeAcpRuntime(
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
+                created.supportsSessionDelete = init.supportsSessionDelete
                 events.tryEmit(OpenCodeEvent.ServerConnected)
                 created.initialized = true
                 client
@@ -1011,21 +1019,81 @@ class LocalOpenCodeAcpRuntime(
             updated
         }
 
+    private enum class RemoteDeleteResult {
+        DELETED,
+        NOT_FOUND,
+        FAILED,
+    }
+
     suspend fun deleteSession(sessionId: String): Boolean =
         withContext(Dispatchers.IO) {
             val client = ensureClient()
-            client.deleteSession(sessionId)
-            attachedSessions.remove(sessionId)
-            sessionDirectories.remove(sessionId)
-            sessionTitles.remove(sessionId)
-            sessionModels.remove(sessionId)
-            sessionTitleStore.remove(sessionId)
-            archivedSessionStore.unarchive(sessionId)
-            messageStore.remove(sessionId)
-            todosBySession.remove(sessionId)
-            historyLoadLocks.remove(sessionId)
-            true
+            val directory = sessionDirectories[sessionId]
+            val process = activeProcess?.takeIf { it.client === client }
+            val result =
+                if (process?.supportsSessionDelete == false) {
+                    deleteSessionViaHttp(sessionId, directory)
+                } else {
+                    try {
+                        client.deleteSession(sessionId)
+                        RemoteDeleteResult.DELETED
+                    } catch (rpc: AcpRpcException) {
+                        when {
+                            rpc.isMethodNotFound -> {
+                                process?.supportsSessionDelete = false
+                                deleteSessionViaHttp(sessionId, directory)
+                            }
+                            rpc.isSessionNotFound() -> RemoteDeleteResult.NOT_FOUND
+                            else -> throw rpc
+                        }
+                    }
+                }
+            when (result) {
+                RemoteDeleteResult.DELETED -> {
+                    clearLocalSessionState(sessionId)
+                    true
+                }
+                RemoteDeleteResult.NOT_FOUND -> clearLocalSessionState(sessionId)
+                RemoteDeleteResult.FAILED -> false
+            }
         }
+
+    private suspend fun deleteSessionViaHttp(
+        sessionId: String,
+        directory: String?,
+    ): RemoteDeleteResult =
+        try {
+            if (ephemeralHttp.withClient { api -> api.deleteSession(sessionId, directory) }) {
+                RemoteDeleteResult.DELETED
+            } else {
+                RemoteDeleteResult.FAILED
+            }
+        } catch (error: OpenCodeApiException) {
+            if (error.statusCode == HTTP_NOT_FOUND) RemoteDeleteResult.NOT_FOUND else throw error
+        }
+
+    private fun clearLocalSessionState(sessionId: String): Boolean {
+        val removedAttached = attachedSessions.remove(sessionId)
+        val removedDirectory = sessionDirectories.remove(sessionId) != null
+        val removedTitle = sessionTitles.remove(sessionId) != null
+        val removedModel = sessionModels.remove(sessionId) != null
+        val removedStoredTitle = sessionTitleStore.remove(sessionId)
+        val removedArchived = archivedSessionStore.unarchive(sessionId)
+        val hadStoredMessages = messageStore.list(sessionId).isNotEmpty()
+        messageStore.remove(sessionId)
+        val removedTodos = todosBySession.remove(sessionId) != null
+        historyLoadLocks.remove(sessionId)
+        return removedAttached ||
+            removedDirectory ||
+            removedTitle ||
+            removedModel ||
+            removedStoredTitle ||
+            removedArchived ||
+            hadStoredMessages ||
+            removedTodos
+    }
+
+    private fun AcpRpcException.isSessionNotFound(): Boolean = !isMethodNotFound && message.contains("not found", ignoreCase = true)
 
     suspend fun archiveSession(sessionId: String): OpenCodeSession =
         withContext(Dispatchers.IO) {
@@ -1919,11 +1987,12 @@ class LocalOpenCodeAcpRuntime(
             write(next)
         }
 
-        fun unarchive(sessionId: String) =
+        fun unarchive(sessionId: String): Boolean =
             synchronized(lock) {
                 val current = all()
-                if (sessionId !in current) return
+                if (sessionId !in current) return false
                 write(current - sessionId)
+                true
             }
 
         private fun write(entries: Map<String, Long>) {
@@ -1955,11 +2024,12 @@ class LocalOpenCodeAcpRuntime(
             write(next)
         }
 
-        fun remove(sessionId: String) =
+        fun remove(sessionId: String): Boolean =
             synchronized(lock) {
                 val current = all()
-                if (sessionId !in current) return
+                if (sessionId !in current) return false
                 write(current - sessionId)
+                true
             }
 
         private fun write(entries: Map<String, String>) {
@@ -1970,6 +2040,7 @@ class LocalOpenCodeAcpRuntime(
     }
 
     companion object {
+        private const val HTTP_NOT_FOUND = 404
         const val WORKSPACE_ROOT = "/workspace"
         private const val MAX_SESSION_PAGES = 20
         private const val ABORT_SETTLE_TIMEOUT_MS = 1_500L

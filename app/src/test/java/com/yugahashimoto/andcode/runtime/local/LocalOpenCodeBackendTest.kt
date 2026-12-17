@@ -2749,6 +2749,243 @@ class LocalOpenCodeBackendTest {
         Unit
     }
 
+    @Test
+    fun `deleteSession falls back to ephemeral HTTP when initialize omits sessionCapabilities delete`() =
+        runBlocking {
+            val acpDeleteCalls = AtomicInteger(0)
+            val server = MockWebServer()
+            server.enqueue(MockResponse().setResponseCode(200).setBody("false"))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("true"))
+            server.start()
+            try {
+                val (backend, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = mockBridge(server)) { method, id, params, send ->
+                        when (method) {
+                            "initialize" ->
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            put("protocolVersion", 1)
+                                            put(
+                                                "agentCapabilities",
+                                                buildJsonObject {
+                                                    put(
+                                                        "sessionCapabilities",
+                                                        buildJsonObject {
+                                                            put("close", buildJsonObject {})
+                                                            put("fork", buildJsonObject {})
+                                                            put("list", buildJsonObject {})
+                                                            put("resume", buildJsonObject {})
+                                                        },
+                                                    )
+                                                },
+                                            )
+                                        },
+                                    ),
+                                )
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_v1") }))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hi"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                            "session/delete" -> {
+                                acpDeleteCalls.incrementAndGet()
+                                send(rpcError(id, -32601, "Method not found"))
+                            }
+                        }
+                    }
+
+                val session = backend.createSession(title = "V1 chat", directory = "/workspace/app")
+                sendAndAwaitIdle(backend, session.id, PromptRequest(text = "hello"))
+                assertTrue(runtime.storedMessages(session.id).isNotEmpty())
+
+                // HTTP returning false must preserve local state and return false.
+                assertFalse(backend.deleteSession(session.id))
+                assertTrue(runtime.storedMessages(session.id).isNotEmpty())
+
+                assertTrue(backend.deleteSession(session.id))
+                assertEquals(0, acpDeleteCalls.get())
+                val firstRequest = server.takeRequest()
+                assertEquals("DELETE", firstRequest.method)
+                assertTrue(firstRequest.path.orEmpty().startsWith("/session/ses_v1"))
+                val secondRequest = server.takeRequest()
+                assertEquals("DELETE", secondRequest.method)
+                assertTrue(secondRequest.path.orEmpty().startsWith("/session/ses_v1"))
+                assertTrue(runtime.storedMessages(session.id).isEmpty())
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteSession uses ACP directly when initialize advertises sessionCapabilities delete`() =
+        runBlocking {
+            val acpDeleteCalls = AtomicInteger(0)
+            val httpCalls = AtomicInteger(0)
+            val unusedBridge =
+                object : EphemeralOpenCodeHttpBridge {
+                    override suspend fun <T> withClient(block: suspend (OpenCodeApi) -> T): T {
+                        httpCalls.incrementAndGet()
+                        error("HTTP bridge should not be called")
+                    }
+
+                    override suspend fun <T> beginAuthSession(block: suspend (OpenCodeApi) -> T): T = error("unused")
+
+                    override suspend fun <T> finishAuthSession(block: suspend (OpenCodeApi) -> T): T = error("unused")
+
+                    override suspend fun resetAuthSession() = Unit
+
+                    override fun close() = Unit
+                }
+
+            val (backend, runtime) =
+                createBackendWithRuntime(ephemeralHttp = unusedBridge) { method, id, params, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        put("protocolVersion", 1)
+                                        put(
+                                            "agentCapabilities",
+                                            buildJsonObject {
+                                                put(
+                                                    "sessionCapabilities",
+                                                    buildJsonObject {
+                                                        put("delete", buildJsonObject {})
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    },
+                                ),
+                            )
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_v2") }))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "hi"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                        "session/delete" -> {
+                            acpDeleteCalls.incrementAndGet()
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+
+            val session = backend.createSession(title = "V2 chat", directory = "/workspace/app")
+            sendAndAwaitIdle(backend, session.id, PromptRequest(text = "hello"))
+            assertTrue(runtime.storedMessages(session.id).isNotEmpty())
+
+            assertTrue(backend.deleteSession(session.id))
+            assertEquals(1, acpDeleteCalls.get())
+            assertEquals(0, httpCalls.get())
+            assertTrue(runtime.storedMessages(session.id).isEmpty())
+        }
+
+    @Test
+    fun `deleteSession falls back on JSON-RPC method not found and caches unsupported capability`() =
+        runBlocking {
+            val acpDeleteCalls = AtomicInteger(0)
+            val server = MockWebServer()
+            server.enqueue(MockResponse().setResponseCode(200).setBody("true"))
+            server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
+            server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"not found"}"""))
+            server.start()
+            try {
+                val (backend, runtime) =
+                    createBackendWithRuntime(ephemeralHttp = mockBridge(server)) { method, id, params, send ->
+                        when (method) {
+                            "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                            "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_ghost") }))
+                            "session/prompt" -> {
+                                val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                                send(sessionUpdateText(sid, "agent_message_chunk", "hi"))
+                                send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                            }
+                            "session/delete" -> {
+                                acpDeleteCalls.incrementAndGet()
+                                send(rpcError(id, -32601, "Method not found"))
+                            }
+                        }
+                    }
+
+                val ghost = backend.createSession(title = "Ghost", directory = "/workspace/app")
+                sendAndAwaitIdle(backend, ghost.id, PromptRequest(text = "hello"))
+                assertTrue(runtime.storedMessages(ghost.id).isNotEmpty())
+
+                assertTrue(backend.deleteSession("ses_first"))
+                assertEquals(1, acpDeleteCalls.get())
+                // Subsequent deletes skip ACP because -32601 marked session/delete unsupported.
+                // HTTP 404 returns true and clears local state for a local ghost session...
+                assertTrue(backend.deleteSession(ghost.id))
+                assertTrue(runtime.storedMessages(ghost.id).isEmpty())
+                // ...and returns false for an unknown session owned by another runtime.
+                assertFalse(backend.deleteSession("ses_other_runtime"))
+                assertEquals(1, acpDeleteCalls.get())
+                assertEquals(3, server.requestCount)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
+    fun `deleteSession handles ACP session not found by local state and propagates server errors`() =
+        runBlocking {
+            val (backend, runtime) =
+                createBackendWithRuntime { method, id, params, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        put("protocolVersion", 1)
+                                        put(
+                                            "agentCapabilities",
+                                            buildJsonObject {
+                                                put(
+                                                    "sessionCapabilities",
+                                                    buildJsonObject {
+                                                        put("delete", buildJsonObject {})
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    },
+                                ),
+                            )
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_ghost") }))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "hi"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                        "session/delete" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            when (sid) {
+                                "ses_ghost", "ses_other_runtime" -> send(rpcError(id, -32000, "Session not found"))
+                                else -> send(rpcError(id, -32000, "database locked"))
+                            }
+                        }
+                    }
+                }
+
+            val ghost = backend.createSession(title = "Ghost", directory = "/workspace/app")
+            sendAndAwaitIdle(backend, ghost.id, PromptRequest(text = "hello"))
+            assertTrue(runtime.storedMessages(ghost.id).isNotEmpty())
+
+            assertTrue(backend.deleteSession(ghost.id))
+            assertTrue(runtime.storedMessages(ghost.id).isEmpty())
+            assertFalse(backend.deleteSession("ses_other_runtime"))
+
+            val failure = runCatching { backend.deleteSession("ses_locked") }.exceptionOrNull()
+            assertTrue(failure is AcpRpcException)
+        }
+
     private fun createBackend(
         onClientResponse: (JsonObject) -> Unit = {},
         onStdinLine: (String) -> Unit = {},
