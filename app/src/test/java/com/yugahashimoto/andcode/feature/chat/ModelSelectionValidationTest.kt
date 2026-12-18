@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.feature.chat
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,7 +51,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -70,7 +71,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -91,7 +92,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -111,7 +112,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "good"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -129,7 +130,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-2",
@@ -149,7 +150,7 @@ class ModelSelectionValidationTest {
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -164,12 +165,12 @@ class ModelSelectionValidationTest {
     }
 
     @Test
-    fun `a non opencode runtime is ignored`() {
+    fun `Claude aliases are not checked against the OpenCode catalogue`() {
         val corrected =
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = false,
+                agent = LocalAgent.CLAUDE_CODE,
                 catalogue =
                     RuntimeModelCatalogue(
                         runtimeId = "runtime-1",
@@ -184,12 +185,27 @@ class ModelSelectionValidationTest {
     }
 
     @Test
+    fun `Codex waits for a settled connected provider with a nonempty model list`() {
+        val settled = RuntimeModelCatalogue("codex", catalogue, isRefreshing = false)
+        val selection = ModelSelection("open", "gone")
+
+        fun correction(snapshot: RuntimeModelCatalogue) = selectionAfterCatalogueValidation(selection, "codex", LocalAgent.CODEX, snapshot)
+
+        assertNull(correction(settled.copy(runtimeId = "another")))
+        assertNull(correction(settled.copy(isRefreshing = true)))
+        assertNull(correction(settled.copy(providers = catalogue.copy(connected = emptyList()))))
+        assertNull(correction(settled.copy(providers = catalogue.copy(all = listOf(OpenCodeProvider("open"))))))
+        assertEquals(ModelSelection(null, null), correction(settled))
+        assertNull(selectionAfterCatalogueValidation(selection, "codex", LocalAgent.ANTIGRAVITY, settled))
+    }
+
+    @Test
     fun `no catalogue means no decision`() {
         assertNull(
             selectionAfterCatalogueValidation(
                 selection = ModelSelection("open", "gone"),
                 runtimeId = "runtime-1",
-                isOpenCodeRuntime = true,
+                agent = LocalAgent.OPEN_CODE,
                 catalogue = null,
             ),
         )

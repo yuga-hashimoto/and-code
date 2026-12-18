@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.feature.chat
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.data.repository.RuntimeCatalogState
 import com.yugahashimoto.andcode.data.settings.AppPreferences
+import com.yugahashimoto.andcode.runtime.LocalAgent
 
 /** Provider/model pair a chat sends with its next prompt. Nulls mean "let the runtime choose". */
 internal data class ModelSelection(
@@ -24,6 +25,8 @@ data class RuntimeModelCatalogue(
     val isRefreshing: Boolean,
     val preferredProviderId: String? = null,
     val preferredModelId: String? = null,
+    // A successful local disconnect can precede the server catalogue update.
+    val disconnectedProviderIds: Set<String> = emptySet(),
 )
 
 /**
@@ -78,19 +81,33 @@ internal fun isModelMissingFromCatalogue(
 internal fun selectionAfterCatalogueValidation(
     selection: ModelSelection,
     runtimeId: String?,
-    isOpenCodeRuntime: Boolean,
+    agent: LocalAgent?,
     catalogue: RuntimeModelCatalogue?,
 ): ModelSelection? {
-    if (!isOpenCodeRuntime || runtimeId == null) return null
-    if (catalogue == null || catalogue.runtimeId != runtimeId || catalogue.isRefreshing) return null
-    if (!isModelMissingFromCatalogue(selection, catalogue.providers)) return null
-    return savedPreferenceSelection(catalogue)
+    if (catalogue == null || catalogue.runtimeId != runtimeId) return null
+    // A remote target has no local agent and speaks OpenCode.
+    val openCode = agent == null || agent == LocalAgent.OPEN_CODE
+    if (openCode && selection.providerId in catalogue.disconnectedProviderIds) return ModelSelection(null, null)
+    if (catalogue.isRefreshing) return null
+    val providers = catalogue.providers
+    val missing = isModelMissingFromCatalogue(selection, providers)
+    val removed = selection.providerId != null && providers.connected.isNotEmpty() && selection.providerId !in providers.connected
+    val replace =
+        when {
+            openCode -> missing || removed
+            // Codex can also list models while signed out. Only a connected model list is conclusive.
+            agent == LocalAgent.CODEX -> missing && selection.providerId in providers.connected
+            else -> false
+        }
+    return if (replace) savedPreferenceSelection(catalogue) else null
 }
 
 private fun savedPreferenceSelection(catalogue: RuntimeModelCatalogue): ModelSelection {
     val preferredProviderId = catalogue.preferredProviderId
     val preferredModelId = catalogue.preferredModelId
-    if (preferredProviderId == null || preferredModelId == null) return ModelSelection(null, null)
+    if (preferredProviderId == null || preferredModelId == null || preferredProviderId in catalogue.disconnectedProviderIds) {
+        return ModelSelection(null, null)
+    }
     val provider =
         catalogue.providers.all.firstOrNull {
             it.id == preferredProviderId && it.id in catalogue.providers.connected

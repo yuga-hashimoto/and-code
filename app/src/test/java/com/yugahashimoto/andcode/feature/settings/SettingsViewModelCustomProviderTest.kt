@@ -233,6 +233,8 @@ class SettingsViewModelCustomProviderTest {
 
             assertEquals(0, restarts)
             assertFalse(PROVIDER_ID in f.viewModel.state.value.connectedProviderIds)
+            assertEquals(setOf(PROVIDER_ID), f.viewModel.disconnectedProviderIds(target.id))
+            assertTrue(f.viewModel.disconnectedProviderIds(FakeProviderTarget.remoteV2().id).isEmpty())
         }
 
     @Test
@@ -332,6 +334,11 @@ class SettingsViewModelCustomProviderTest {
             assertNull(f.viewModel.state.value.providerAuthDialog)
             assertEquals(ProviderAuthNotice.CONNECTED, f.viewModel.state.value.providerAuthNotice)
             assertTrue(f.credentials.hasCredential(PROVIDER_ID))
+
+            // The server can still list only the previous connection when the picker first shows the new one.
+            val stale = ProviderCatalog(connected = listOf(OPENCODE_ID))
+            assertEquals(listOf(OPENCODE_ID, PROVIDER_ID), f.viewModel.chatProviders(target.id, stale).connected)
+            assertEquals(stale, f.viewModel.chatProviders(FakeProviderTarget.remoteV2().id, stale))
         }
 
     @Test
