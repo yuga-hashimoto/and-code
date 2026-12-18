@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
+import androidx.compose.ui.text.AnnotatedString
+
 sealed interface MarkdownInline {
     val text: String
 
@@ -33,6 +35,8 @@ sealed interface MarkdownBlock {
     data class Heading(val level: Int, val inlines: List<MarkdownInline>) : MarkdownBlock
 
     data class Paragraph(val inlines: List<MarkdownInline>) : MarkdownBlock
+
+    data class DisplayMath(val formula: AnnotatedString) : MarkdownBlock
 
     data class CodeBlock(val code: String, val language: String? = null) : MarkdownBlock
 
@@ -75,11 +79,23 @@ object MarkdownLite {
             }
         }
 
+        var inDollarFallback = false
         var i = 0
         while (i < lines.size) {
             val line = lines[i]
             val trimmed = line.trimStart()
+            val delimiter = trimmed.trimEnd()
+            val closingDollar = inDollarFallback && delimiter == "$$"
+            val math = if (closingDollar) null else displayMath(lines, i, delimiter)
+            // A rendered block consumes both markers. On fallback Markdown still
+            // handles every line, but the matching $$ must not open another block.
+            if (delimiter == "$$" && math == null) inDollarFallback = !inDollarFallback
             when {
+                math != null -> {
+                    flushParagraph()
+                    blocks += MarkdownBlock.DisplayMath(math)
+                    i += 2
+                }
                 trimmed.startsWith("```") -> {
                     flushParagraph()
                     val language = trimmed.removePrefix("```").trim().ifBlank { null }
@@ -150,6 +166,25 @@ object MarkdownLite {
         }
         flushParagraph()
         return blocks
+    }
+
+    // Only accept a single formula line between standalone delimiters. Inline
+    // delimiters can be escaped regex brackets or shell syntax in coding chats.
+    private fun displayMath(
+        lines: List<String>,
+        start: Int,
+        first: String,
+    ): AnnotatedString? {
+        val close =
+            when (first) {
+                "\\[" -> "\\]"
+                "$$" -> "$$"
+                else -> return null
+            }
+        if (lines.getOrNull(start + 2)?.trim() != close) return null
+        val body = lines[start + 1].trim()
+        if (body.startsWith("- ") || body.startsWith(">") || ORDERED_REGEX.containsMatchIn(body)) return null
+        return renderDisplayMath(body)
     }
 
     private fun splitTableRow(line: String): List<String> =
