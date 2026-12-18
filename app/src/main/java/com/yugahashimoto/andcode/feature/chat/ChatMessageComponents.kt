@@ -618,16 +618,18 @@ private fun MarkdownText(
                         PreviewLinkChip(previewUrl, onPreviewRequested)
                     }
                 }
-                is MarkdownBlock.DisplayMath ->
+                is MarkdownBlock.DisplayMath -> {
+                    val scrollState = rememberScrollState()
                     key(LocalChatSelectionReset.current?.generation) {
                         SelectionContainer {
                             Text(
                                 text = block.formula,
                                 style = bodyStyle.copy(textDirection = TextDirection.Ltr),
-                                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                                modifier = Modifier.horizontalScroll(scrollState).padding(vertical = 4.dp),
                             )
                         }
                     }
+                }
                 is MarkdownBlock.CodeBlock -> CodeBlockView(block.code)
                 is MarkdownBlock.BulletList ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
