@@ -1,0 +1,4 @@
+- Each chat now keeps its own reasoning effort, and reopening a chat restores the model and effort it used.
+- Simple display equations in replies show as formatted text instead of raw TeX.
+- On-device OpenCode: deleting a chat works again.
+- A run on another runtime is no longer reported as stalled while you look at a different one.
