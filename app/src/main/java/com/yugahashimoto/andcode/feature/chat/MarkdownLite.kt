@@ -79,11 +79,17 @@ object MarkdownLite {
             }
         }
 
+        var inDollarFallback = false
         var i = 0
         while (i < lines.size) {
             val line = lines[i]
             val trimmed = line.trimStart()
-            val math = displayMath(lines, i, trimmed)
+            val delimiter = trimmed.trimEnd()
+            val closingDollar = inDollarFallback && delimiter == "$$"
+            val math = if (closingDollar) null else displayMath(lines, i, delimiter)
+            // A rendered block consumes both markers. On fallback Markdown still
+            // handles every line, but the matching $$ must not open another block.
+            if (delimiter == "$$" && math == null) inDollarFallback = !inDollarFallback
             when {
                 math != null -> {
                     flushParagraph()
@@ -170,7 +176,7 @@ object MarkdownLite {
         first: String,
     ): AnnotatedString? {
         val close =
-            when (first.trimEnd()) {
+            when (first) {
                 "\\[" -> "\\]"
                 "$$" -> "$$"
                 else -> return null

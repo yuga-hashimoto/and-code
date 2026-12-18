@@ -52,6 +52,32 @@ class MarkdownLiteTest {
     }
 
     @Test
+    fun `a closing dollar delimiter cannot pair with the next opening delimiter after fallback`() {
+        val prose = "where x_1 is the input"
+        for (body in listOf("\\frac{a}{b}", "x_i^2", "a\nb")) {
+            val prefix = "$$\n$body\n$$\n$prose"
+            val blocks = MarkdownLite.parse("$prefix\n$$\ny_2\n$$")
+            assertEquals(2, blocks.size)
+            assertEquals(MarkdownBlock.Paragraph(listOf(MarkdownInline.Plain(prefix))), blocks.first())
+            assertEquals("y2", (blocks.last() as MarkdownBlock.DisplayMath).formula.text)
+        }
+    }
+
+    @Test
+    fun `fenced dollars do not change pairing and Markdown still works inside fallback`() {
+        val blocks = MarkdownLite.parse("```\n$$\n```\n$$\n- x_1\n$$\nwhere x_1 is the input\n$$\ny_2\n$$\n$$\nz^3\n$$")
+        assertEquals(MarkdownBlock.CodeBlock("$$"), blocks.first())
+        assertTrue(blocks[2] is MarkdownBlock.BulletList)
+        assertEquals(listOf("y2", "z3"), blocks.filterIsInstance<MarkdownBlock.DisplayMath>().map { it.formula.text })
+    }
+
+    @Test
+    fun `unmatched dollar does not suppress independent bracket math`() {
+        val blocks = MarkdownLite.parse("$$\n\n\\[\nx^2\n\\]")
+        assertTrue(blocks.last() is MarkdownBlock.DisplayMath)
+    }
+
+    @Test
     fun `partial output stays plain until the closing delimiter is complete`() {
         val source = "\\[\nx_1\n\\]"
         for (end in 1 until source.length) {
