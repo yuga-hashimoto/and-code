@@ -31,7 +31,14 @@ class AcpRpcException(
     val code: Int,
     override val message: String,
     val data: JsonElement? = null,
-) : IllegalStateException("ACP JSON-RPC error $code: $message")
+) : IllegalStateException("ACP JSON-RPC error $code: $message") {
+    val isMethodNotFound: Boolean
+        get() = code == JSON_RPC_METHOD_NOT_FOUND
+
+    companion object {
+        const val JSON_RPC_METHOD_NOT_FOUND = -32601
+    }
+}
 
 /**
  * Bidirectional JSON-RPC 2.0 over stdio client for ACP-compliant coding agent CLIs.
@@ -318,7 +325,7 @@ class AcpStdioClient(
                 put(
                     "error",
                     buildJsonObject {
-                        put("code", JSON_RPC_METHOD_NOT_FOUND)
+                        put("code", AcpRpcException.JSON_RPC_METHOD_NOT_FOUND)
                         put("message", "Method not supported by client: $method")
                     },
                 )
@@ -334,7 +341,6 @@ class AcpStdioClient(
     }
 
     private companion object {
-        private const val JSON_RPC_METHOD_NOT_FOUND = -32601
         private val NEWLINE_BYTES = "\n".toByteArray(Charsets.UTF_8)
     }
 }

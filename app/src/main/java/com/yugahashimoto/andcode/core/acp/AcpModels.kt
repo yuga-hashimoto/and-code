@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Wire models for the Agent Client Protocol (ACP) over newline-delimited JSON-RPC 2.0 stdio.
@@ -56,7 +57,24 @@ data class AcpInitializeResult(
     val protocolVersion: Int = ACP_PROTOCOL_VERSION,
     val agentInfo: AcpAgentInfo? = null,
     val agentCapabilities: JsonObject? = null,
-)
+) {
+    /**
+     * Whether the agent advertised `sessionCapabilities.delete` during `initialize`:
+     * - `true`: `sessionCapabilities.delete` is present (an object or `true`).
+     * - `false`: `sessionCapabilities` was advertised without `delete` (e.g., OpenCode 1.x ACP).
+     * - `null`: the server did not advertise `sessionCapabilities`, so support is unknown.
+     */
+    val supportsSessionDelete: Boolean?
+        get() {
+            val sessionCaps = agentCapabilities?.get("sessionCapabilities") as? JsonObject ?: return null
+            val deleteCap = sessionCaps["delete"] ?: return false
+            return when (deleteCap) {
+                is JsonObject -> true
+                is JsonPrimitive -> deleteCap.contentOrNull?.equals("true", ignoreCase = true) == true
+                else -> false
+            }
+        }
+}
 
 @Serializable
 data class AcpConfigOptionChoice(
