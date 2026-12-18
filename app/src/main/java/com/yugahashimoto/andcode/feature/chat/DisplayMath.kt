@@ -43,7 +43,12 @@ private val mathToken =
 private val subscript = SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 0.75.em)
 private val superscript = SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = 0.75.em)
 
-internal fun renderDisplayMath(source: String): AnnotatedString? {
+// Oversized input stays on the regular bounded paragraph path, including its
+// shortened notice. Check before building any spans. No token expands the input.
+internal fun renderDisplayMath(source: String): AnnotatedString? =
+    if (source.length > MAX_CHAT_DISPLAY_CHARS) null else parseDisplayMath(source)
+
+private fun parseDisplayMath(source: String): AnnotatedString? {
     val matcher = mathToken.matcher(source)
     val result = AnnotatedString.Builder()
     var hasMath = false

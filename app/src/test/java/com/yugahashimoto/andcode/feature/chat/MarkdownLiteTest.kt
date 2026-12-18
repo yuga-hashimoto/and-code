@@ -26,6 +26,17 @@ class MarkdownLiteTest {
     }
 
     @Test
+    fun `oversized math uses the bounded paragraph path without losing the full message`() {
+        val body = "x".repeat(MAX_CHAT_DISPLAY_CHARS - 2) + "_1"
+        assertTrue(MarkdownLite.parse("\\[\n$body\n\\]").single() is MarkdownBlock.DisplayMath)
+        val source = "\\[\n${body}x\n\\]"
+        val paragraph = MarkdownLite.parse(source).single() as MarkdownBlock.Paragraph
+        val text = paragraph.inlines.single().text
+        assertEquals(source, text)
+        assertTrue(boundTextForDisplay(text).shortened)
+    }
+
+    @Test
     fun `escaped brackets shell and prices remain literal`() {
         for (source in listOf("""\[a-z\]""", "$$ echo $$", "echo $$", "Cost $10 and $20", "$$\nhello-world\n$$")) {
             assertEquals(MarkdownBlock.Paragraph(listOf(MarkdownInline.Plain(source))), MarkdownLite.parse(source).single())
