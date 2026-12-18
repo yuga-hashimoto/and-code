@@ -618,6 +618,12 @@ private fun MarkdownText(
                         PreviewLinkChip(previewUrl, onPreviewRequested)
                     }
                 }
+                is MarkdownBlock.DisplayMath ->
+                    Text(
+                        text = block.formula,
+                        style = bodyStyle.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    )
                 is MarkdownBlock.CodeBlock -> CodeBlockView(block.code)
                 is MarkdownBlock.BulletList ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
