@@ -29,10 +29,11 @@ class RuntimeStorageUsageTest {
         write("cache/alpine.tar.gz", 1_000)
         write("logs/claude-stderr.log", 7)
         write("proot-tmp/proot-1-abc/glue", 3)
+        write("tmp/codex.tar.gz", 40)
 
         val usage = RuntimeStorageUsage.measure(temporaryFolder.root)
 
-        assertEquals(RuntimeStorageUsage(environment = 350, workspace = 20, cache = 1_000, logs = 7, temp = 3), usage)
+        assertEquals(RuntimeStorageUsage(environment = 350, workspace = 20, cache = 1_000, logs = 7, temp = 43), usage)
     }
 
     @Test
@@ -45,6 +46,6 @@ class RuntimeStorageUsageTest {
 
         assertEquals(0L, usage.environment)
         assertEquals(0L, usage.cache)
-        assertEquals(0L, directorySize(File(temporaryFolder.root, "absent")))
+        assertEquals(RuntimeStorageUsage(0, 0, 0, 0, 0), RuntimeStorageUsage.measure(File(temporaryFolder.root, "absent")))
     }
 }

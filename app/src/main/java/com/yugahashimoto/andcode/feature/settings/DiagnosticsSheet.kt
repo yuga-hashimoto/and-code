@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import com.yugahashimoto.andcode.ui.components.LabelValueRow
 import com.yugahashimoto.andcode.ui.components.SectionCard
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -69,7 +72,11 @@ fun DiagnosticsSheet(
     // Where the runtime's space goes (#800). Walking a large install takes a moment, so the rows
     // fill in once it is done; a failed walk shows a dash rather than staying on "Calculating".
     val runtimeUsage by produceState<Result<RuntimeStorageUsage>?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) { runCatching { RuntimeStorageUsage.measure(File(context.filesDir, "runtime")) } }
+        value =
+            withContext(Dispatchers.IO) {
+                // Closing the sheet cancels this; the check stops the walk instead of letting it finish.
+                runCatching { RuntimeStorageUsage.measure(File(context.filesDir, "runtime")) { ensureActive() } }
+            }
     }
     val usage = runtimeUsage?.getOrNull()
 
@@ -115,9 +122,12 @@ fun DiagnosticsSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
+            // The storage rows made the sheet taller than a short screen, or one with large text;
+            // scrolling keeps every row and the copy and share buttons reachable.
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
