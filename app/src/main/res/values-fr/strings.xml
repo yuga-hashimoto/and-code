@@ -1068,6 +1068,12 @@
     <string name="diagnostics_max">Maximum</string>
     <string name="diagnostics_section_storage">Stockage</string>
     <string name="diagnostics_available">Disponible</string>
+    <string name="diagnostics_storage_environment">Environnements Linux</string>
+    <string name="diagnostics_storage_workspace">Espace de travail</string>
+    <string name="diagnostics_storage_cache">Cache des téléchargements</string>
+    <string name="diagnostics_storage_logs">Journaux</string>
+    <string name="diagnostics_storage_temp">Fichiers temporaires</string>
+    <string name="diagnostics_storage_calculating">Calcul en cours…</string>
     <string name="diagnostics_copy_button">Copier les diagnostics</string>
 
     <!-- Session detail -->

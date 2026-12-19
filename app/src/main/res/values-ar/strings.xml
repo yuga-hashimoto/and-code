@@ -1095,6 +1095,12 @@
     <string name="diagnostics_max">الحد الأقصى</string>
     <string name="diagnostics_section_storage">التخزين</string>
     <string name="diagnostics_available">متاح</string>
+    <string name="diagnostics_storage_environment">بيئات Linux</string>
+    <string name="diagnostics_storage_workspace">مساحة العمل</string>
+    <string name="diagnostics_storage_cache">ذاكرة التنزيلات المؤقتة</string>
+    <string name="diagnostics_storage_logs">السجلات</string>
+    <string name="diagnostics_storage_temp">الملفات المؤقتة</string>
+    <string name="diagnostics_storage_calculating">جارٍ الحساب…</string>
     <string name="diagnostics_copy_button">نسخ التشخيص</string>
 
     <!-- Session detail -->

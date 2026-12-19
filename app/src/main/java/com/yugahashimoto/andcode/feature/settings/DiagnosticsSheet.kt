@@ -17,6 +17,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -28,9 +30,13 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
+import com.yugahashimoto.andcode.runtime.local.RuntimeStorageUsage
 import com.yugahashimoto.andcode.ui.components.LabelValueRow
 import com.yugahashimoto.andcode.ui.components.SectionCard
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +66,12 @@ fun DiagnosticsSheet(
     val deviceModel = remember { deviceModelName() }
     val androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
     val shareSubject = stringResource(R.string.diagnostics_share_subject)
+    // Where the runtime's space goes (#800). Walking a large install takes a moment, so the rows
+    // fill in once it is done; a failed walk shows a dash rather than staying on "Calculating".
+    val runtimeUsage by produceState<Result<RuntimeStorageUsage>?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { runCatching { RuntimeStorageUsage.measure(File(context.filesDir, "runtime")) } }
+    }
+    val usage = runtimeUsage?.getOrNull()
 
     val markdown =
         buildString {
@@ -85,6 +97,13 @@ fun DiagnosticsSheet(
             appendLine("## Storage")
             appendLine("- Available: ${formatBytes(availableBytes)}")
             appendLine("- Total: ${formatBytes(totalBytes)}")
+            if (usage != null) {
+                appendLine("- Linux environments: ${formatBytes(usage.environment)}")
+                appendLine("- Workspace: ${formatBytes(usage.workspace)}")
+                appendLine("- Download cache: ${formatBytes(usage.cache)}")
+                appendLine("- Logs: ${formatBytes(usage.logs)}")
+                appendLine("- Temporary files: ${formatBytes(usage.temp)}")
+            }
             if (lastCrash != null) {
                 appendLine()
                 appendLine("## Last crash")
@@ -146,6 +165,7 @@ fun DiagnosticsSheet(
                     DiagnosticsSectionHeader(stringResource(R.string.diagnostics_section_storage))
                     LabelValueRow(label = stringResource(R.string.diagnostics_available), value = formatBytes(availableBytes))
                     LabelValueRow(label = stringResource(R.string.diagnostics_total), value = formatBytes(totalBytes))
+                    RuntimeUsageRows(runtimeUsage)
                 }
             }
 
@@ -193,6 +213,24 @@ fun DiagnosticsSheet(
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun RuntimeUsageRows(result: Result<RuntimeStorageUsage>?) {
+    val calculating = stringResource(R.string.diagnostics_storage_calculating)
+    val usage = result?.getOrNull()
+
+    fun size(part: (RuntimeStorageUsage) -> Long): String =
+        when {
+            usage != null -> formatBytes(part(usage))
+            result == null -> calculating
+            else -> "-"
+        }
+    LabelValueRow(label = stringResource(R.string.diagnostics_storage_environment), value = size { it.environment })
+    LabelValueRow(label = stringResource(R.string.diagnostics_storage_workspace), value = size { it.workspace })
+    LabelValueRow(label = stringResource(R.string.diagnostics_storage_cache), value = size { it.cache })
+    LabelValueRow(label = stringResource(R.string.diagnostics_storage_logs), value = size { it.logs })
+    LabelValueRow(label = stringResource(R.string.diagnostics_storage_temp), value = size { it.temp })
 }
 
 @Composable
