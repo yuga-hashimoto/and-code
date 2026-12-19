@@ -1,0 +1,3 @@
+- Diagnostics now shows how much space the Linux environments, workspace, download cache, logs and temporary files take.
+- On-device runtime: leftover temporary files from interrupted commands are cleared at app start.
+- Old package versions are dropped from the package caches after installs.
