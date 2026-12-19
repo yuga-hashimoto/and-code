@@ -1133,7 +1133,15 @@ fun AndCodeApp(
                     result == SnackbarResult.ActionPerformed
                 },
                 commit = { id, kind ->
-                    val targets = app.runtimeRegistry.targets.value
+                    val allTargets = app.runtimeRegistry.targets.value
+                    // A delete goes to the chat's owner only; see deletionTargets (#811).
+                    val targets =
+                        if (kind == RemovalKind.DELETE) {
+                            val owners = app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                            deletionTargets(id, owners, allTargets) { it.id }
+                        } else {
+                            allTargets
+                        }
                     val results =
                         coroutineScope {
                             targets.map { target ->
@@ -1155,7 +1163,7 @@ fun AndCodeApp(
                         }
                     removalFailure(kind, results)?.let { throw it }
                     if (kind == RemovalKind.DELETE) {
-                        targets.forEach { target -> continuityStore.clear(target.id, id) }
+                        allTargets.forEach { target -> continuityStore.clear(target.id, id) }
                     }
                     app.messageSearch.forget(id)
                     app.catalogRepository.refreshSessionsOnly()
@@ -1433,29 +1441,25 @@ fun AndCodeApp(
                             onBatchDelete = { sessionIds ->
                                 voiceScope.launch {
                                     val targets = app.runtimeRegistry.targets.value
-                                    val deletions =
-                                        coroutineScope {
-                                            sessionIds.flatMap { id ->
-                                                targets.map { target ->
-                                                    async {
-                                                        val result = runCatching { target.deleteSession(id) }
-                                                        if (result.getOrNull() == true) effortStore.clear(target.id, id)
-                                                        id to result
-                                                    }
-                                                }
-                                            }.awaitAll()
+                                    val owners =
+                                        app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                                    // Owners only, one chat at a time per runtime (#811): a batch used to
+                                    // start a fallback OpenCode server per chat at once and fail silently.
+                                    val deleted =
+                                        deleteOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
+                                            target.deleteSession(id).also { if (it) effortStore.clear(target.id, id) }
                                         }
-                                    deletions
-                                        .filter { (_, result) -> result.getOrNull() == true }
-                                        .map { (id, _) -> id }
-                                        .toSet()
-                                        .forEach { id ->
-                                            targets.forEach { target -> continuityStore.clear(target.id, id) }
-                                        }
-                                    sessionIds.forEach(app.messageSearch::forget)
+                                    deleted.forEach { id ->
+                                        targets.forEach { target -> continuityStore.clear(target.id, id) }
+                                        app.messageSearch.forget(id)
+                                    }
                                     app.catalogRepository.refreshSessionsOnly()
-                                    app.preferences.setSessionsPinned(sessionIds, false)
-                                    app.preferences.forgetRestoredSessions(sessionIds)
+                                    // Only chats that are really gone lose their pin and restore time.
+                                    app.preferences.setSessionsPinned(deleted, false)
+                                    app.preferences.forgetRestoredSessions(deleted)
+                                    if (deleted.size < sessionIds.size) {
+                                        snackbarHostState.showSnackbar(context.getString(R.string.drawer_delete_some_failed))
+                                    }
                                 }
                             },
                             onBatchArchive = { sessionIds ->

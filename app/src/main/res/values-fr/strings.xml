@@ -520,6 +520,7 @@
     <string name="drawer_chat_archived">Discussion archivée</string>
     <string name="drawer_undo">Annuler</string>
     <string name="drawer_rename_failed">Impossible de renommer la discussion</string>
+    <string name="drawer_delete_some_failed">Certaines discussions n’ont pas pu être supprimées</string>
     <string name="drawer_features">Fonctionnalités</string>
     <string name="drawer_plan_label">Plan gratuit</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

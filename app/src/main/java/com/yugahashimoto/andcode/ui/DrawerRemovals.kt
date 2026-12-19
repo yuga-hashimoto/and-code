@@ -2,6 +2,9 @@ package com.yugahashimoto.andcode.ui
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,3 +68,54 @@ internal class DrawerRemovals(
         }
     }
 }
+
+/**
+ * The targets a chat should be deleted on: only its owner when the drawer's catalogue knows it,
+ * otherwise every target, as before. Asking every runtime is not free: the on-device OpenCode
+ * runtime starts a short-lived HTTP server for each delete its ACP server cannot handle, even for a
+ * chat that belongs to Claude Code or Codex (issue #811).
+ */
+internal fun <T> deletionTargets(
+    sessionId: String,
+    owners: Map<String, String>,
+    targets: List<T>,
+    targetId: (T) -> String,
+): List<T> {
+    val owner = owners[sessionId] ?: return targets
+    return targets.filter { targetId(it) == owner }.ifEmpty { targets }
+}
+
+/**
+ * Deletes [sessionIds] on their owning targets and returns the ids that were deleted.
+ *
+ * Runtimes work in parallel, but each one deletes its chats one at a time, so a batch on the
+ * on-device OpenCode runtime never starts several fallback servers at once (issue #811). A failure
+ * leaves that chat out of the result instead of failing the batch.
+ */
+internal suspend fun <T> deleteOnOwners(
+    sessionIds: Collection<String>,
+    owners: Map<String, String>,
+    targets: List<T>,
+    targetId: (T) -> String,
+    delete: suspend (T, String) -> Boolean,
+): Set<String> =
+    coroutineScope {
+        val plan = sessionIds.distinct().flatMap { id -> deletionTargets(id, owners, targets, targetId).map { it to id } }
+        plan
+            .groupBy({ it.first }, { it.second })
+            .map { (target, ids) ->
+                async {
+                    ids.filter { id ->
+                        try {
+                            delete(target, id)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (_: Exception) {
+                            false
+                        }
+                    }
+                }
+            }.awaitAll()
+            .flatten()
+            .toSet()
+    }

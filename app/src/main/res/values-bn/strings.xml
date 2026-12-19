@@ -444,6 +444,7 @@
     <string name="drawer_chat_archived">চ্যাট আর্কাইভ হয়েছে</string>
     <string name="drawer_undo">ফিরিয়ে নিন</string>
     <string name="drawer_rename_failed">চ্যাটের নাম বদলানো যায়নি</string>
+    <string name="drawer_delete_some_failed">কিছু চ্যাট মোছা যায়নি</string>
     <string name="drawer_features">ফিচার</string>
     <string name="drawer_plan_label">ফ্রি প্ল্যান</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

@@ -504,6 +504,7 @@
     <string name="drawer_chat_archived">聊天已归档</string>
     <string name="drawer_undo">撤销</string>
     <string name="drawer_rename_failed">无法重命名聊天</string>
+    <string name="drawer_delete_some_failed">部分聊天未能删除</string>
     <string name="drawer_features">功能</string>
     <string name="drawer_plan_label">免费方案</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

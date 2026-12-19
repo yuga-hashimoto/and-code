@@ -499,6 +499,7 @@
     <string name="drawer_chat_archived">Chat archived</string>
     <string name="drawer_undo">Undo</string>
     <string name="drawer_rename_failed">Couldn\'t rename the chat</string>
+    <string name="drawer_delete_some_failed">Some chats couldn\'t be deleted</string>
     <string name="drawer_features">Features</string>
     <string name="drawer_plan_label">Free plan</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>
