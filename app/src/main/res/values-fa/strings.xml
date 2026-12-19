@@ -499,6 +499,7 @@
     <string name="drawer_chat_archived">گفتگو بایگانی شد</string>
     <string name="drawer_undo">واگرد</string>
     <string name="drawer_rename_failed">تغییر نام گفتگو نشد</string>
+    <string name="drawer_delete_some_failed">برخی گفتگوها حذف نشدند</string>
     <string name="drawer_features">ویژگی‌ها</string>
     <string name="drawer_plan_label">طرح رایگان</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

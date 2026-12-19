@@ -520,6 +520,7 @@
     <string name="drawer_chat_archived">Chat arquivado</string>
     <string name="drawer_undo">Desfazer</string>
     <string name="drawer_rename_failed">Não foi possível renomear o chat</string>
+    <string name="drawer_delete_some_failed">Não foi possível excluir alguns chats</string>
     <string name="drawer_features">Recursos</string>
     <string name="drawer_plan_label">Plano gratuito</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

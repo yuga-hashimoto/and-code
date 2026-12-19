@@ -544,6 +544,7 @@
     <string name="drawer_chat_archived">تمت أرشفة الدردشة</string>
     <string name="drawer_undo">تراجع</string>
     <string name="drawer_rename_failed">تعذّرت إعادة تسمية الدردشة</string>
+    <string name="drawer_delete_some_failed">تعذّر حذف بعض الدردشات</string>
     <string name="drawer_features">الميزات</string>
     <string name="drawer_plan_label">الخطة المجانية</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

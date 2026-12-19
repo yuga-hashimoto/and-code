@@ -505,6 +505,7 @@
     <string name="drawer_chat_archived">チャットをアーカイブしました</string>
     <string name="drawer_undo">元に戻す</string>
     <string name="drawer_rename_failed">チャット名を変更できませんでした</string>
+    <string name="drawer_delete_some_failed">一部のチャットを削除できませんでした</string>
     <string name="drawer_features">機能</string>
     <string name="drawer_plan_label">無料プラン</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>

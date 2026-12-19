@@ -528,6 +528,7 @@
     <string name="drawer_chat_archived">Чат архивирован</string>
     <string name="drawer_undo">Отменить</string>
     <string name="drawer_rename_failed">Не удалось переименовать чат</string>
+    <string name="drawer_delete_some_failed">Не удалось удалить некоторые чаты</string>
     <string name="drawer_features">Функции</string>
     <string name="drawer_plan_label">Бесплатный план</string>
     <string name="drawer_user_email_placeholder">user@example.com</string>
