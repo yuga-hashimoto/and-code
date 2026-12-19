@@ -187,9 +187,11 @@ class DebianRootfsInstaller(
                     "apt-get update -qq && " +
                     "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends " +
                     "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
-                    // Keep-Downloaded-Packages holds every .deb ever fetched; drop the versions
-                    // Debian no longer offers while the package lists are still there (#800).
-                    "{ apt-get autoclean -qq || true; } && " +
+                    // Keep-Downloaded-Packages holds every .deb ever fetched; drop the versions no
+                    // source offers any more while the package lists are still there (#800). When gh
+                    // follows, its own run cleans instead: here its repository is not listed yet, so
+                    // its cached .deb would be dropped and downloaded again.
+                    (if ("gh" in packages) "" else APT_AUTOCLEAN) +
                     "rm -rf /var/lib/apt/lists/*",
             )
         val installLog =
@@ -290,6 +292,7 @@ class DebianRootfsInstaller(
                     "https://cli.github.com/packages stable main\" > /etc/apt/sources.list.d/github-cli.list && " +
                     "apt-get update -qq && " +
                     "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh && " +
+                    APT_AUTOCLEAN +
                     "rm -rf /var/lib/apt/lists/*",
             )
         val installLog =
@@ -331,6 +334,9 @@ class DebianRootfsInstaller(
 
     internal companion object {
         private const val TERMINATION_WAIT_SECONDS = 15L
+
+        /** Drops cached .deb versions no source offers any more; a failed clean never fails the install. */
+        private const val APT_AUTOCLEAN = "{ apt-get autoclean -qq || true; } && "
 
         val REQUIRED_RUNTIME_PACKAGES =
             listOf(
