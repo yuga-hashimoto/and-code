@@ -1134,14 +1134,9 @@ fun AndCodeApp(
                 },
                 commit = { id, kind ->
                     val allTargets = app.runtimeRegistry.targets.value
-                    // A delete goes to the chat's owner only; see deletionTargets (#811).
-                    val targets =
-                        if (kind == RemovalKind.DELETE) {
-                            val owners = app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
-                            deletionTargets(id, owners, allTargets) { it.id }
-                        } else {
-                            allTargets
-                        }
+                    // Route deletes and archives to the chat's owner when known; see deletionTargets (#811).
+                    val owners = app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                    val targets = deletionTargets(id, owners, allTargets) { it.id }
                     val results =
                         coroutineScope {
                             targets.map { target ->
@@ -1465,17 +1460,17 @@ fun AndCodeApp(
                             onBatchArchive = { sessionIds ->
                                 voiceScope.launch {
                                     val targets = app.runtimeRegistry.targets.value
-                                    coroutineScope {
-                                        sessionIds.flatMap { id ->
-                                            targets.map { target ->
-                                                async { runCatching { target.archiveSession(id) } }
-                                            }
-                                        }.awaitAll()
-                                    }
-                                    sessionIds.forEach(app.messageSearch::forget)
+                                    val owners =
+                                        app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                                    val archived =
+                                        runOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
+                                            target.archiveSession(id)
+                                            true
+                                        }
+                                    archived.forEach(app.messageSearch::forget)
                                     app.catalogRepository.refreshSessionsOnly()
-                                    app.preferences.setSessionsPinned(sessionIds, false)
-                                    app.preferences.forgetRestoredSessions(sessionIds)
+                                    app.preferences.setSessionsPinned(archived, false)
+                                    app.preferences.forgetRestoredSessions(archived)
                                 }
                             },
                             collapsedSections = collapsedSections,

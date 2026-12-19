@@ -117,6 +117,72 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `archiveSession for unknown session does not pollute archived store`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder()
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_1", "/workspace/app", "First"))
+                                        }
+                                    },
+                                ),
+                            )
+                    }
+                }
+
+            val result = runCatching { backend.archiveSession("foreign_claude_session") }
+
+            assertTrue(result.isFailure)
+            val archivedFile = File(runtimeDir, "opencode-archived-sessions.json")
+            assertTrue(!archivedFile.exists() || !archivedFile.readText().contains("foreign_claude_session"))
+        }
+
+    @Test
+    fun `unarchiveSession keeps archived state when session lookup fails`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder()
+            val failList = AtomicBoolean(false)
+            val (backend, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            if (failList.get()) {
+                                send(rpcError(id, -32000, "temporary lookup error"))
+                            } else {
+                                send(
+                                    rpcResult(
+                                        id,
+                                        buildJsonObject {
+                                            putJsonArray("sessions") {
+                                                add(sessionObj("ses_1", "/workspace/app", "First"))
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
+                    }
+                }
+
+            backend.archiveSession("ses_1")
+            failList.set(true)
+
+            val result = runCatching { backend.unarchiveSession("ses_1") }
+
+            assertTrue(result.isFailure)
+            failList.set(false)
+            assertEquals(listOf("ses_1"), backend.listArchivedSessions().map { it.id })
+        }
+
+    @Test
     fun `concurrent cold-start callers wait for initialize before sending session requests`() =
         runBlocking {
             val initializeReceived = CompletableDeferred<Unit>()
