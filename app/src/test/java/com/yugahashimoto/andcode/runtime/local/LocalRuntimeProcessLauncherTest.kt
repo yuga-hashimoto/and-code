@@ -735,4 +735,21 @@ class LocalRuntimeProcessLauncherTest {
         agentStderrLog(runtimeDirectory, "codex-stderr.log", maxBytes = 1_000L)
         assertEquals("short\n", created.readText())
     }
+
+    @Test
+    fun `log truncation of a very large file reads only the kept tail`() {
+        // Sparse: a 2 GB file that occupies almost no disk. Reading it whole would need a 2 GB array.
+        val logFile = temporaryFolder.newFile("huge-stderr.log")
+        val lastLine = "the newest line\n".toByteArray()
+        java.io.RandomAccessFile(logFile, "rw").use { file ->
+            file.setLength(2_000_000_000L)
+            file.seek(file.length() - lastLine.size)
+            file.write(lastLine)
+        }
+
+        truncateLogFile(logFile, maxBytes = 1_000L)
+
+        assertTrue("Trimmed file must be at most half the cap but was ${logFile.length()}", logFile.length() <= 500L)
+        assertTrue(logFile.readText().endsWith("the newest line\n"))
+    }
 }
