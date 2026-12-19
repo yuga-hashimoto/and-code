@@ -839,6 +839,8 @@
     <string name="cd_folder">Klasör</string>
     <string name="cd_expand_dropdown">Açılır menüyü genişlet</string>
     <string name="cd_expand_collapse">Genişlet veya daralt</string>
+    <string name="state_expanded">Genişletildi</string>
+    <string name="state_collapsed">Daraltıldı</string>
     <string name="cd_search">Ara</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">İzin</string>

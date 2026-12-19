@@ -872,6 +872,8 @@
     <string name="cd_folder">مجلد</string>
     <string name="cd_expand_dropdown">توسيع القائمة المنسدلة</string>
     <string name="cd_expand_collapse">توسيع أو طي</string>
+    <string name="state_expanded">موسّع</string>
+    <string name="state_collapsed">مطويّ</string>
     <string name="cd_search">بحث</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">إذن</string>

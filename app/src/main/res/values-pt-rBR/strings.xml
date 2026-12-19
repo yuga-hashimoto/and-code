@@ -845,6 +845,8 @@
     <string name="cd_folder">Pasta</string>
     <string name="cd_expand_dropdown">Expandir menu suspenso</string>
     <string name="cd_expand_collapse">Expandir ou recolher</string>
+    <string name="state_expanded">Expandido</string>
+    <string name="state_collapsed">Recolhido</string>
     <string name="cd_search">Pesquisar</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">Permissão</string>

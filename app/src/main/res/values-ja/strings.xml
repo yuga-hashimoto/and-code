@@ -840,6 +840,8 @@
     <string name="cd_folder">フォルダ</string>
     <string name="cd_expand_dropdown">ドロップダウンを展開</string>
     <string name="cd_expand_collapse">展開または折りたたみ</string>
+    <string name="state_expanded">展開中</string>
+    <string name="state_collapsed">折りたたみ中</string>
     <string name="cd_search">検索</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">権限</string>

@@ -845,6 +845,8 @@
     <string name="cd_folder">Dossier</string>
     <string name="cd_expand_dropdown">Développer le menu</string>
     <string name="cd_expand_collapse">Développer ou réduire</string>
+    <string name="state_expanded">Développé</string>
+    <string name="state_collapsed">Réduit</string>
     <string name="cd_search">Rechercher</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">Autorisation</string>

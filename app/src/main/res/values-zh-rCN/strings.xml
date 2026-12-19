@@ -827,6 +827,8 @@
     <string name="cd_folder">文件夹</string>
     <string name="cd_expand_dropdown">展开下拉菜单</string>
     <string name="cd_expand_collapse">展开或折叠</string>
+    <string name="state_expanded">已展开</string>
+    <string name="state_collapsed">已折叠</string>
     <string name="cd_search">搜索</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">权限</string>
