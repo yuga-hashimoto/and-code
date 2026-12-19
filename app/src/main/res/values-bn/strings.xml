@@ -952,6 +952,13 @@
     <string name="diagnostics_storage_logs">লগ</string>
     <string name="diagnostics_storage_temp">অস্থায়ী ফাইল</string>
     <string name="diagnostics_storage_calculating">হিসাব করা হচ্ছে…</string>
+    <string name="diagnostics_storage_clear_cache">ডাউনলোড ক্যাশ মুছুন</string>
+    <string name="diagnostics_storage_clear_cache_title">ডাউনলোড ক্যাশ মুছবেন?</string>
+    <string name="diagnostics_storage_clear_cache_body">এটি সংরক্ষিত ইনস্টল ডাউনলোডের %1$s মুছে ফেলবে। পরের বার রানটাইম ইনস্টল বা পুনর্নির্মাণ করলে এগুলো আবার ডাউনলোড হবে। আপনার চ্যাট, ওয়ার্কস্পেস ও Linux এনভায়রনমেন্ট যেমন আছে তেমনই থাকবে।</string>
+    <string name="diagnostics_storage_clear_cache_confirm">মুছুন</string>
+    <string name="diagnostics_storage_cache_cleared">ডাউনলোড ক্যাশ মোছা হয়েছে</string>
+    <string name="diagnostics_storage_cache_busy">একটি ইনস্টল চলছে। শেষ হলে আবার চেষ্টা করুন।</string>
+    <string name="diagnostics_storage_cache_failed">ডাউনলোড ক্যাশ মোছা যায়নি</string>
     <string name="diagnostics_copy_button">ডায়াগনস্টিকস কপি করুন</string>
     <string name="runtime_diagnostics_failed">লোকাল রানটাইম নির্ণয় করা যায়নি</string>
     <string name="runtime_update_check_failed">OpenCode আপডেট দেখা যায়নি</string>

@@ -1057,6 +1057,13 @@
     <string name="diagnostics_storage_logs">日志</string>
     <string name="diagnostics_storage_temp">临时文件</string>
     <string name="diagnostics_storage_calculating">正在计算…</string>
+    <string name="diagnostics_storage_clear_cache">清除下载缓存</string>
+    <string name="diagnostics_storage_clear_cache_title">要清除下载缓存吗？</string>
+    <string name="diagnostics_storage_clear_cache_body">这会删除 %1$s 已保存的安装下载文件。下次安装或重建运行环境时会重新下载。你的聊天、工作区和 Linux 环境保持不变。</string>
+    <string name="diagnostics_storage_clear_cache_confirm">清除</string>
+    <string name="diagnostics_storage_cache_cleared">已清除下载缓存</string>
+    <string name="diagnostics_storage_cache_busy">正在安装。请在安装完成后重试。</string>
+    <string name="diagnostics_storage_cache_failed">无法清除下载缓存</string>
     <string name="diagnostics_copy_button">复制诊断信息</string>
 
     <!-- Session detail -->

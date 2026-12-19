@@ -1069,6 +1069,13 @@
     <string name="diagnostics_storage_logs">ログ</string>
     <string name="diagnostics_storage_temp">一時ファイル</string>
     <string name="diagnostics_storage_calculating">計算中…</string>
+    <string name="diagnostics_storage_clear_cache">ダウンロードキャッシュを消去</string>
+    <string name="diagnostics_storage_clear_cache_title">ダウンロードキャッシュを消去しますか？</string>
+    <string name="diagnostics_storage_clear_cache_body">保存済みのインストール用ダウンロード（%1$s）を削除します。次にランタイムをインストールまたは再構築するときに、もう一度ダウンロードされます。チャット、ワークスペース、Linux環境はそのまま残ります。</string>
+    <string name="diagnostics_storage_clear_cache_confirm">消去</string>
+    <string name="diagnostics_storage_cache_cleared">ダウンロードキャッシュを消去しました</string>
+    <string name="diagnostics_storage_cache_busy">インストール中です。終わってからもう一度お試しください。</string>
+    <string name="diagnostics_storage_cache_failed">ダウンロードキャッシュを消去できませんでした</string>
     <string name="diagnostics_copy_button">診断情報をコピー</string>
 
     <!-- Session detail -->

@@ -26,6 +26,12 @@ class AntigravityInstaller(
         rootfs: File,
         onProgress: (Float) -> Unit = {},
         release: AntigravityRelease,
+    ): String = RuntimeCacheGuard.whileInstalling { installIntoGuarded(rootfs, onProgress, release) }
+
+    private suspend fun installIntoGuarded(
+        rootfs: File,
+        onProgress: (Float) -> Unit,
+        release: AntigravityRelease,
     ): String =
         withContext(Dispatchers.IO) {
             require(runtimeDirectory.usableSpace >= AntigravityManifest.MIN_FREE_BYTES) {

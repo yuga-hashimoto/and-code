@@ -68,6 +68,16 @@ class LocalRuntimeInstaller(
          */
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
     ): InstalledRuntime =
+        RuntimeCacheGuard.whileInstalling {
+            installGuarded(agents, installFullDevelopmentTools, installFullDebianDevelopmentTools, onProgress)
+        }
+
+    private suspend fun installGuarded(
+        agents: Set<LocalAgent>,
+        installFullDevelopmentTools: Boolean,
+        installFullDebianDevelopmentTools: Boolean,
+        onProgress: (Float?, String, LocalAgent?) -> Unit,
+    ): InstalledRuntime =
         withContext(Dispatchers.IO) {
             // A new step must not inherit the previous step's log or byte counters. Steps that do
             // have details publish them themselves right after this label change.
@@ -421,6 +431,9 @@ class LocalRuntimeInstaller(
 
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
+        RuntimeCacheGuard.whileInstalling { installFullDevelopmentToolsGuarded(onProgress) }
+
+    private suspend fun installFullDevelopmentToolsGuarded(onProgress: (Float?, String, LocalAgent?) -> Unit): LocalRuntimeMetadata =
         withContext(Dispatchers.IO) {
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             InstallDetailsTracker.clear()

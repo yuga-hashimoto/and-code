@@ -1075,6 +1075,13 @@
     <string name="diagnostics_storage_logs">Registros</string>
     <string name="diagnostics_storage_temp">Archivos temporales</string>
     <string name="diagnostics_storage_calculating">Calculando…</string>
+    <string name="diagnostics_storage_clear_cache">Borrar caché de descargas</string>
+    <string name="diagnostics_storage_clear_cache_title">¿Borrar la caché de descargas?</string>
+    <string name="diagnostics_storage_clear_cache_body">Esto elimina %1$s de descargas de instalación guardadas. Se volverán a descargar la próxima vez que se instale o reconstruya un entorno. Tus chats, el espacio de trabajo y los entornos Linux no cambian.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Borrar</string>
+    <string name="diagnostics_storage_cache_cleared">Caché de descargas borrada</string>
+    <string name="diagnostics_storage_cache_busy">Hay una instalación en curso. Vuelve a intentarlo cuando termine.</string>
+    <string name="diagnostics_storage_cache_failed">No se pudo borrar la caché de descargas</string>
     <string name="diagnostics_copy_button">Copiar diagnóstico</string>
 
     <!-- Session detail -->

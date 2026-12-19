@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -12,16 +13,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -32,12 +39,14 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
+import com.yugahashimoto.andcode.runtime.local.RuntimeCacheGuard
 import com.yugahashimoto.andcode.runtime.local.RuntimeStorageUsage
 import com.yugahashimoto.andcode.ui.components.LabelValueRow
 import com.yugahashimoto.andcode.ui.components.SectionCard
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -71,11 +80,15 @@ fun DiagnosticsSheet(
     val shareSubject = stringResource(R.string.diagnostics_share_subject)
     // Where the runtime's space goes (#800). Walking a large install takes a moment, so the rows
     // fill in once it is done; a failed walk shows a dash rather than staying on "Calculating".
-    val runtimeUsage by produceState<Result<RuntimeStorageUsage>?>(initialValue = null) {
+    val runtimeDirectory = remember { File(context.filesDir, "runtime") }
+    // Bumped after the cache is cleared, so the rows are measured again.
+    var usageGeneration by remember { mutableIntStateOf(0) }
+    val runtimeUsage by produceState<Result<RuntimeStorageUsage>?>(initialValue = null, usageGeneration) {
+        value = null
         value =
             withContext(Dispatchers.IO) {
                 // Closing the sheet cancels this; the check stops the walk instead of letting it finish.
-                runCatching { RuntimeStorageUsage.measure(File(context.filesDir, "runtime")) { ensureActive() } }
+                runCatching { RuntimeStorageUsage.measure(runtimeDirectory) { ensureActive() } }
             }
     }
     val usage = runtimeUsage?.getOrNull()
@@ -176,6 +189,13 @@ fun DiagnosticsSheet(
                     LabelValueRow(label = stringResource(R.string.diagnostics_available), value = formatBytes(availableBytes))
                     LabelValueRow(label = stringResource(R.string.diagnostics_total), value = formatBytes(totalBytes))
                     RuntimeUsageRows(runtimeUsage)
+                    if ((usage?.cache ?: 0L) > 0L) {
+                        ClearCacheButton(
+                            cacheBytes = usage?.cache ?: 0L,
+                            runtimeDirectory = runtimeDirectory,
+                            onCleared = { usageGeneration++ },
+                        )
+                    }
                 }
             }
 
@@ -241,6 +261,62 @@ private fun RuntimeUsageRows(result: Result<RuntimeStorageUsage>?) {
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_cache), value = size { it.cache })
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_logs), value = size { it.logs })
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_temp), value = size { it.temp })
+}
+
+/**
+ * Empties the download cache (#800). It only holds install archives and package downloads, which
+ * the next install or rebuild fetches again, so nothing the user made is lost. An install that is
+ * using the cache makes the clear refuse rather than pull an archive out from under it.
+ */
+@Composable
+private fun ClearCacheButton(
+    cacheBytes: Long,
+    runtimeDirectory: File,
+    onCleared: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirming by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    val cleared = stringResource(R.string.diagnostics_storage_cache_cleared)
+    val busy = stringResource(R.string.diagnostics_storage_cache_busy)
+    val failed = stringResource(R.string.diagnostics_storage_cache_failed)
+
+    TextButton(onClick = { confirming = true }, enabled = !clearing) {
+        Text(stringResource(R.string.diagnostics_storage_clear_cache))
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.diagnostics_storage_clear_cache_title)) },
+            text = { Text(stringResource(R.string.diagnostics_storage_clear_cache_body, formatBytes(cacheBytes))) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        clearing = true
+                        scope.launch {
+                            val done = withContext(Dispatchers.IO) { runCatching { RuntimeCacheGuard.clear(runtimeDirectory) } }
+                            clearing = false
+                            val message =
+                                when (done.getOrNull()) {
+                                    true -> cleared
+                                    false -> busy
+                                    null -> failed
+                                }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            onCleared()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.diagnostics_storage_clear_cache_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 }
 
 @Composable
