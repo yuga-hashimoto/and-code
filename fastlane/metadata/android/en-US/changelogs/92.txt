@@ -1,3 +1,3 @@
-- On-device runtime: the Claude Code, Codex and Antigravity error logs are now capped at 1 MB instead of growing forever.
+- On-device runtime: the Claude Code, Codex and Antigravity error logs are now trimmed each time an agent starts instead of growing forever.
 - Attachment copies sent to on-device agents are removed once they are a month old.
 - Install downloads left over from older runtime versions are now deleted.
