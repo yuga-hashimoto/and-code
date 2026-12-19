@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 
 /**
@@ -198,6 +199,25 @@ class LocalRuntimeProcessLauncher(
     }
 }
 
+/** Cap for each agent's stderr log under `logs/`; trimmed to its newer half before every launch. */
+internal const val MAX_AGENT_STDERR_LOG_BYTES = 1_048_576L
+
+/**
+ * Returns `[runtimeDirectory]/logs/[name]` ready to receive a newly launched agent's stderr.
+ *
+ * The agent CLIs append to these logs for the runtime's whole lifetime, and they sit in
+ * app-private storage the user can't clear, so each launch first trims an oversized log.
+ */
+internal fun agentStderrLog(
+    runtimeDirectory: File,
+    name: String,
+    maxBytes: Long = MAX_AGENT_STDERR_LOG_BYTES,
+): File =
+    File(runtimeDirectory, "logs/$name").also {
+        it.parentFile?.mkdirs()
+        truncateLogFile(it, maxBytes)
+    }
+
 internal fun truncateLogFile(
     logFile: File,
     maxBytes: Long,
@@ -206,12 +226,16 @@ internal fun truncateLogFile(
     val currentSize = logFile.length()
     if (currentSize <= maxBytes) return
     runCatching {
-        val keepSize = maxBytes / 2
-        val bytes = logFile.readBytes()
-        val cutPoint = (bytes.size - keepSize.toInt()).coerceAtLeast(0)
-        val lineBreak = (cutPoint until bytes.size).firstOrNull { bytes[it] == '\n'.code.toByte() } ?: -1
-        val start = if (lineBreak >= 0 && lineBreak < bytes.size - 1) lineBreak + 1 else cutPoint
-        logFile.writeBytes(bytes.copyOfRange(start, bytes.size))
+        // Read only the tail that is kept: a log that was never capped can be far larger than memory.
+        val keepSize = (maxBytes / 2).coerceAtMost(currentSize)
+        val tail = ByteArray(keepSize.toInt())
+        RandomAccessFile(logFile, "r").use { file ->
+            file.seek(currentSize - keepSize)
+            file.readFully(tail)
+        }
+        val lineBreak = tail.indexOfFirst { it == '\n'.code.toByte() }
+        val start = if (lineBreak >= 0 && lineBreak < tail.size - 1) lineBreak + 1 else 0
+        logFile.writeBytes(tail.copyOfRange(start, tail.size))
     }
 }
 

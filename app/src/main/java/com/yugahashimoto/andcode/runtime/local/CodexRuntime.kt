@@ -806,7 +806,7 @@ class CodexRuntime(
             val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
             require(CodexInstaller.isInstalledIn(runtime.rootfs)) { messages.notInstalled }
 
-            val stderrLog = File(runtimeDirectory, "logs/codex-stderr.log").also { it.parentFile?.mkdirs() }
+            val stderrLog = agentStderrLog(runtimeDirectory, "codex-stderr.log")
             val process =
                 buildCodexProcess(runtime, CodexSandboxLauncher.appServerArguments)
                     .redirectError(ProcessBuilder.Redirect.appendTo(stderrLog))
