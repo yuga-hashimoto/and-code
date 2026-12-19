@@ -36,5 +36,8 @@ internal fun openCodeDisplayTitle(
 private fun firstPromptTitle(messages: List<OpenCodeMessage>): String? {
     val prompt = messages.firstOrNull { it.info.role == "user" }?.text ?: return null
     val line = prompt.lineSequence().map(String::trim).firstOrNull(String::isNotEmpty) ?: return null
-    return if (line.length <= STAND_IN_TITLE_LENGTH) line else line.take(STAND_IN_TITLE_LENGTH).trimEnd() + "…"
+    if (line.length <= STAND_IN_TITLE_LENGTH) return line
+    // Never cut an emoji or other surrogate pair in half.
+    val end = if (line[STAND_IN_TITLE_LENGTH - 1].isHighSurrogate()) STAND_IN_TITLE_LENGTH - 1 else STAND_IN_TITLE_LENGTH
+    return line.take(end).trimEnd() + "…"
 }

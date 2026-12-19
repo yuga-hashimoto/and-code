@@ -46,6 +46,15 @@ class OpenCodeTitlesTest {
     }
 
     @Test
+    fun `the cut never splits an emoji`() {
+        val prompt = "a".repeat(39) + "\uD83D\uDE00 and more text"
+
+        val title = openCodeDisplayTitle("", customTitle = null) { listOf(message("user", prompt)) }
+
+        assertEquals("a".repeat(39) + "…", title)
+    }
+
+    @Test
     fun `a real server title and a title the user set both win over the stand-in`() {
         val messages = listOf(message("user", "first prompt"))
 
