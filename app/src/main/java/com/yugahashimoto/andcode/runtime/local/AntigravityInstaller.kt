@@ -1,7 +1,5 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class AntigravityInstaller(
@@ -26,14 +24,8 @@ class AntigravityInstaller(
         rootfs: File,
         onProgress: (Float) -> Unit = {},
         release: AntigravityRelease,
-    ): String = RuntimeCacheGuard.whileInstalling { installIntoGuarded(rootfs, onProgress, release) }
-
-    private suspend fun installIntoGuarded(
-        rootfs: File,
-        onProgress: (Float) -> Unit,
-        release: AntigravityRelease,
     ): String =
-        withContext(Dispatchers.IO) {
+        whileUsingRuntimeCache {
             require(runtimeDirectory.usableSpace >= AntigravityManifest.MIN_FREE_BYTES) {
                 insufficientSpaceMessage(runtimeDirectory.usableSpace)
             }

@@ -1,5 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -33,3 +36,7 @@ internal object RuntimeCacheGuard {
             true
         }
 }
+
+/** Runs [block] on the IO dispatcher as an install that uses the download cache; see [RuntimeCacheGuard]. */
+internal suspend fun <T> whileUsingRuntimeCache(block: suspend CoroutineScope.() -> T): T =
+    RuntimeCacheGuard.whileInstalling { withContext(Dispatchers.IO, block) }
