@@ -1075,6 +1075,13 @@
     <string name="diagnostics_storage_logs">Logs</string>
     <string name="diagnostics_storage_temp">Arquivos temporários</string>
     <string name="diagnostics_storage_calculating">Calculando…</string>
+    <string name="diagnostics_storage_clear_cache">Limpar cache de downloads</string>
+    <string name="diagnostics_storage_clear_cache_title">Limpar o cache de downloads?</string>
+    <string name="diagnostics_storage_clear_cache_body">Isso remove %1$s de downloads de instalação salvos. Eles serão baixados novamente na próxima vez que um ambiente for instalado ou reconstruído. Seus chats, o espaço de trabalho e os ambientes Linux continuam como estão.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Limpar</string>
+    <string name="diagnostics_storage_cache_cleared">Cache de downloads limpo</string>
+    <string name="diagnostics_storage_cache_busy">Há uma instalação em andamento. Tente novamente quando ela terminar.</string>
+    <string name="diagnostics_storage_cache_failed">Não foi possível limpar o cache de downloads</string>
     <string name="diagnostics_copy_button">Copiar diagnóstico</string>
 
     <!-- Session detail -->

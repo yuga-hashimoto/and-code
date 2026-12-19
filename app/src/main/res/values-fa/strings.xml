@@ -1068,6 +1068,13 @@
     <string name="diagnostics_storage_logs">گزارش‌ها</string>
     <string name="diagnostics_storage_temp">فایل‌های موقت</string>
     <string name="diagnostics_storage_calculating">در حال محاسبه…</string>
+    <string name="diagnostics_storage_clear_cache">پاک کردن حافظهٔ موقت دانلودها</string>
+    <string name="diagnostics_storage_clear_cache_title">حافظهٔ موقت دانلودها پاک شود؟</string>
+    <string name="diagnostics_storage_clear_cache_body">این کار %1$s از دانلودهای ذخیره‌شدهٔ نصب را حذف می‌کند. دفعهٔ بعد که محیط اجرا نصب یا بازسازی شود، دوباره دانلود می‌شوند. گفتگوها، فضای کاری و محیط‌های Linux شما تغییری نمی‌کنند.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">پاک کردن</string>
+    <string name="diagnostics_storage_cache_cleared">حافظهٔ موقت دانلودها پاک شد</string>
+    <string name="diagnostics_storage_cache_busy">نصبی در حال اجراست. پس از پایان آن دوباره امتحان کنید.</string>
+    <string name="diagnostics_storage_cache_failed">پاک کردن حافظهٔ موقت دانلودها ممکن نشد</string>
     <string name="diagnostics_copy_button">کپی تشخیص‌ها</string>
 
     <!-- Session detail -->

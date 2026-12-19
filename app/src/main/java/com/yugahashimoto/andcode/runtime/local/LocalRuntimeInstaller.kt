@@ -4,10 +4,8 @@ import android.content.Context
 import android.system.Os
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalAgent
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -68,7 +66,7 @@ class LocalRuntimeInstaller(
          */
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
     ): InstalledRuntime =
-        withContext(Dispatchers.IO) {
+        whileUsingRuntimeCache {
             // A new step must not inherit the previous step's log or byte counters. Steps that do
             // have details publish them themselves right after this label change.
             var lastStep: String? = null
@@ -421,7 +419,7 @@ class LocalRuntimeInstaller(
 
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
-        withContext(Dispatchers.IO) {
+        whileUsingRuntimeCache {
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             InstallDetailsTracker.clear()
             try {

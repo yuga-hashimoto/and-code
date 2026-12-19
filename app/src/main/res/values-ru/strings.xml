@@ -1084,6 +1084,13 @@
     <string name="diagnostics_storage_logs">Журналы</string>
     <string name="diagnostics_storage_temp">Временные файлы</string>
     <string name="diagnostics_storage_calculating">Подсчёт…</string>
+    <string name="diagnostics_storage_clear_cache">Очистить кэш загрузок</string>
+    <string name="diagnostics_storage_clear_cache_title">Очистить кэш загрузок?</string>
+    <string name="diagnostics_storage_clear_cache_body">Будет удалено %1$s сохранённых загрузок для установки. Они будут загружены снова при следующей установке или пересборке среды. Чаты, рабочая папка и среды Linux не изменятся.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Очистить</string>
+    <string name="diagnostics_storage_cache_cleared">Кэш загрузок очищен</string>
+    <string name="diagnostics_storage_cache_busy">Идёт установка. Повторите попытку, когда она завершится.</string>
+    <string name="diagnostics_storage_cache_failed">Не удалось очистить кэш загрузок</string>
     <string name="diagnostics_copy_button">Копировать диагностику</string>
 
     <!-- Session detail -->

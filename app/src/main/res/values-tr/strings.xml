@@ -1068,6 +1068,13 @@
     <string name="diagnostics_storage_logs">Günlükler</string>
     <string name="diagnostics_storage_temp">Geçici dosyalar</string>
     <string name="diagnostics_storage_calculating">Hesaplanıyor…</string>
+    <string name="diagnostics_storage_clear_cache">İndirme önbelleğini temizle</string>
+    <string name="diagnostics_storage_clear_cache_title">İndirme önbelleği temizlensin mi?</string>
+    <string name="diagnostics_storage_clear_cache_body">Bu işlem, kaydedilmiş %1$s kurulum indirmesini siler. Bir ortam bir sonraki kurulumda veya yeniden oluşturulduğunda tekrar indirilir. Sohbetleriniz, çalışma alanınız ve Linux ortamlarınız olduğu gibi kalır.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Temizle</string>
+    <string name="diagnostics_storage_cache_cleared">İndirme önbelleği temizlendi</string>
+    <string name="diagnostics_storage_cache_busy">Bir kurulum sürüyor. Bittiğinde tekrar deneyin.</string>
+    <string name="diagnostics_storage_cache_failed">İndirme önbelleği temizlenemedi</string>
     <string name="diagnostics_copy_button">Tanılamayı kopyala</string>
 
     <!-- Session detail -->

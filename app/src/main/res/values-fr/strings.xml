@@ -1075,6 +1075,13 @@
     <string name="diagnostics_storage_logs">Journaux</string>
     <string name="diagnostics_storage_temp">Fichiers temporaires</string>
     <string name="diagnostics_storage_calculating">Calcul en cours…</string>
+    <string name="diagnostics_storage_clear_cache">Vider le cache des téléchargements</string>
+    <string name="diagnostics_storage_clear_cache_title">Vider le cache des téléchargements ?</string>
+    <string name="diagnostics_storage_clear_cache_body">Cela supprime %1$s de téléchargements d’installation enregistrés. Ils seront de nouveau téléchargés lors de la prochaine installation ou reconstruction d’un environnement. Vos conversations, votre espace de travail et vos environnements Linux restent inchangés.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Vider</string>
+    <string name="diagnostics_storage_cache_cleared">Cache des téléchargements vidé</string>
+    <string name="diagnostics_storage_cache_busy">Une installation est en cours. Réessayez quand elle sera terminée.</string>
+    <string name="diagnostics_storage_cache_failed">Impossible de vider le cache des téléchargements</string>
     <string name="diagnostics_copy_button">Copier les diagnostics</string>
 
     <!-- Session detail -->

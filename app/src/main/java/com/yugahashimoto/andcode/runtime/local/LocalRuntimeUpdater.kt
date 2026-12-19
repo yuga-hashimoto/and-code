@@ -74,7 +74,7 @@ class LocalRuntimeUpdater(
         onProgress: (Float?, String) -> Unit = { _, _ -> },
     ): PreparedRuntimeUpdate =
         operationMutex.withLock {
-            withContext(Dispatchers.IO) {
+            whileUsingRuntimeCache {
                 prepareLocked(release, onProgress)
             }
         }

@@ -1071,6 +1071,13 @@
     <string name="diagnostics_storage_logs">Logs</string>
     <string name="diagnostics_storage_temp">Temporary files</string>
     <string name="diagnostics_storage_calculating">Calculating…</string>
+    <string name="diagnostics_storage_clear_cache">Clear download cache</string>
+    <string name="diagnostics_storage_clear_cache_title">Clear the download cache?</string>
+    <string name="diagnostics_storage_clear_cache_body">This removes %1$s of saved install downloads. They are downloaded again the next time a runtime is installed or rebuilt. Your chats, workspace and Linux environments stay as they are.</string>
+    <string name="diagnostics_storage_clear_cache_confirm">Clear</string>
+    <string name="diagnostics_storage_cache_cleared">Download cache cleared</string>
+    <string name="diagnostics_storage_cache_busy">An install is running. Try again when it finishes.</string>
+    <string name="diagnostics_storage_cache_failed">Couldn\'t clear the download cache</string>
     <string name="diagnostics_copy_button">Copy Diagnostics</string>
 
     <!-- Session detail -->
