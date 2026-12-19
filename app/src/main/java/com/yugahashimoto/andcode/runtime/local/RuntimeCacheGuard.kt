@@ -49,6 +49,13 @@ internal object RuntimeCacheGuard {
         }
 }
 
-/** Runs [block] on the IO dispatcher as an install that uses the download cache; see [RuntimeCacheGuard]. */
+/**
+ * Runs [block] on the IO dispatcher as an install that uses the download cache; see
+ * [RuntimeCacheGuard]. The guard is entered on the IO dispatcher too, so waiting for a clear to
+ * finish never blocks the caller's thread, which may be the main one.
+ */
 internal suspend fun <T> whileUsingRuntimeCache(block: suspend CoroutineScope.() -> T): T =
-    RuntimeCacheGuard.whileInstalling { withContext(Dispatchers.IO, block) }
+    withContext(Dispatchers.IO) {
+        val scope = this
+        RuntimeCacheGuard.whileInstalling { scope.block() }
+    }
