@@ -99,6 +99,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.LocalTerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
+import com.yugahashimoto.andcode.runtime.local.StaleAttachmentPruner
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner
 import com.yugahashimoto.andcode.runtime.local.SystemPromptStore
 import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
@@ -356,6 +357,11 @@ class AndCodeApplication : Application() {
         // Built-in MCP servers are otherwise only re-registered when OpenCode starts, which never
         // happens on a runtime without OpenCode (#609). Idempotent, and a failure is ignored.
         applicationScope.launch { runCatching { installer.provisionGuestCapabilitiesForExistingInstall() } }
+        // Attachment copies in the workspace are never removed with their chat (#801); clear out
+        // month-old ones once per app start, off the main thread.
+        applicationScope.launch {
+            runCatching { StaleAttachmentPruner.prune(File(runtimeDirectory, "workspace")) }
+        }
         // Guest startup commands (issue #379): read from the workspace on every runtime start,
         // launched detached so they can neither block nor fail the start itself.
         val startupCommandsRunner =
