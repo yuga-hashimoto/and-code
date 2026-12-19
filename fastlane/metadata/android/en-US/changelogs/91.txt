@@ -1,0 +1,2 @@
+- The chat model picker can now fold each provider's models away; tap a provider header to collapse or expand it. Searching always shows every match.
+- Screen readers now announce whether a provider group is expanded or collapsed, in the model picker and in Visible Models.
