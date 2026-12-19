@@ -187,6 +187,9 @@ class DebianRootfsInstaller(
                     "apt-get update -qq && " +
                     "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends " +
                     "${packages.filterNot { it == "gh" }.joinToString(" ")} && " +
+                    // Keep-Downloaded-Packages holds every .deb ever fetched; drop the versions
+                    // Debian no longer offers while the package lists are still there (#800).
+                    "{ apt-get autoclean -qq || true; } && " +
                     "rm -rf /var/lib/apt/lists/*",
             )
         val installLog =

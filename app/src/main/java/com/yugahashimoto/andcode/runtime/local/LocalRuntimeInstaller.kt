@@ -578,7 +578,10 @@ class LocalRuntimeInstaller(
                 "-lc",
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
                     "/sbin/apk --cache-dir /var/cache/apk add ${packages.joinToString(" ")} && " +
-                    "/usr/sbin/update-ca-certificates",
+                    "/usr/sbin/update-ca-certificates && " +
+                    // Drop cached packages no installed package needs any more, such as the
+                    // previous version after an upgrade (#800). A failed clean never fails the install.
+                    "{ /sbin/apk --cache-dir /var/cache/apk cache clean || true; }",
             )
         val installLog =
             File(runtimeDirectory, "logs/tool-install.log").apply {
