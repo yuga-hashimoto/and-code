@@ -1062,6 +1062,12 @@
     <string name="diagnostics_max">最大</string>
     <string name="diagnostics_section_storage">ストレージ</string>
     <string name="diagnostics_available">利用可能</string>
+    <string name="diagnostics_storage_environment">Linux環境</string>
+    <string name="diagnostics_storage_workspace">ワークスペース</string>
+    <string name="diagnostics_storage_cache">ダウンロードキャッシュ</string>
+    <string name="diagnostics_storage_logs">ログ</string>
+    <string name="diagnostics_storage_temp">一時ファイル</string>
+    <string name="diagnostics_storage_calculating">計算中…</string>
     <string name="diagnostics_copy_button">診断情報をコピー</string>
 
     <!-- Session detail -->

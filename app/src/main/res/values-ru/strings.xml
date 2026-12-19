@@ -1077,6 +1077,12 @@
     <string name="diagnostics_max">Максимум</string>
     <string name="diagnostics_section_storage">Хранилище</string>
     <string name="diagnostics_available">Доступно</string>
+    <string name="diagnostics_storage_environment">Среды Linux</string>
+    <string name="diagnostics_storage_workspace">Рабочая область</string>
+    <string name="diagnostics_storage_cache">Кэш загрузок</string>
+    <string name="diagnostics_storage_logs">Журналы</string>
+    <string name="diagnostics_storage_temp">Временные файлы</string>
+    <string name="diagnostics_storage_calculating">Подсчёт…</string>
     <string name="diagnostics_copy_button">Копировать диагностику</string>
 
     <!-- Session detail -->

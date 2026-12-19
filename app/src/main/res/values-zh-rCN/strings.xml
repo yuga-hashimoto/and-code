@@ -1050,6 +1050,12 @@
     <string name="diagnostics_max">最大</string>
     <string name="diagnostics_section_storage">存储空间</string>
     <string name="diagnostics_available">可用</string>
+    <string name="diagnostics_storage_environment">Linux 环境</string>
+    <string name="diagnostics_storage_workspace">工作区</string>
+    <string name="diagnostics_storage_cache">下载缓存</string>
+    <string name="diagnostics_storage_logs">日志</string>
+    <string name="diagnostics_storage_temp">临时文件</string>
+    <string name="diagnostics_storage_calculating">正在计算…</string>
     <string name="diagnostics_copy_button">复制诊断信息</string>
 
     <!-- Session detail -->

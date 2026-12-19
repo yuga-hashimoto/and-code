@@ -1061,6 +1061,12 @@
     <string name="diagnostics_max">Maksimum</string>
     <string name="diagnostics_section_storage">Depolama</string>
     <string name="diagnostics_available">Mevcut</string>
+    <string name="diagnostics_storage_environment">Linux ortamları</string>
+    <string name="diagnostics_storage_workspace">Çalışma alanı</string>
+    <string name="diagnostics_storage_cache">İndirme önbelleği</string>
+    <string name="diagnostics_storage_logs">Günlükler</string>
+    <string name="diagnostics_storage_temp">Geçici dosyalar</string>
+    <string name="diagnostics_storage_calculating">Hesaplanıyor…</string>
     <string name="diagnostics_copy_button">Tanılamayı kopyala</string>
 
     <!-- Session detail -->

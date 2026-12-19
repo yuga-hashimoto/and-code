@@ -1061,6 +1061,12 @@
     <string name="diagnostics_max">حداکثر</string>
     <string name="diagnostics_section_storage">حافظه ذخیره‌سازی</string>
     <string name="diagnostics_available">در دسترس</string>
+    <string name="diagnostics_storage_environment">محیط‌های Linux</string>
+    <string name="diagnostics_storage_workspace">فضای کاری</string>
+    <string name="diagnostics_storage_cache">حافظهٔ پنهان دانلودها</string>
+    <string name="diagnostics_storage_logs">گزارش‌ها</string>
+    <string name="diagnostics_storage_temp">فایل‌های موقت</string>
+    <string name="diagnostics_storage_calculating">در حال محاسبه…</string>
     <string name="diagnostics_copy_button">کپی تشخیص‌ها</string>
 
     <!-- Session detail -->

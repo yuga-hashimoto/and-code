@@ -945,6 +945,12 @@
     <string name="diagnostics_max">সর্বোচ্চ</string>
     <string name="diagnostics_section_storage">স্টোরেজ</string>
     <string name="diagnostics_available">উপলব্ধ</string>
+    <string name="diagnostics_storage_environment">Linux পরিবেশ</string>
+    <string name="diagnostics_storage_workspace">ওয়ার্কস্পেস</string>
+    <string name="diagnostics_storage_cache">ডাউনলোড ক্যাশে</string>
+    <string name="diagnostics_storage_logs">লগ</string>
+    <string name="diagnostics_storage_temp">অস্থায়ী ফাইল</string>
+    <string name="diagnostics_storage_calculating">হিসাব করা হচ্ছে…</string>
     <string name="diagnostics_copy_button">ডায়াগনস্টিকস কপি করুন</string>
     <string name="runtime_diagnostics_failed">লোকাল রানটাইম নির্ণয় করা যায়নি</string>
     <string name="runtime_update_check_failed">OpenCode আপডেট দেখা যায়নি</string>
