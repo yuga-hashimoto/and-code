@@ -4520,6 +4520,9 @@ class ChatViewModel(
         val retainedIds = settleStreamingMessages()
         refreshContextUsage(sessionId)
         refreshMessages(sessionId, retainedIds)
+        // The title is generated while the turn runs, after the read right after sending, and some
+        // runtimes never announce it (on-device OpenCode, #757); read it again now the turn is over.
+        backend?.let { currentBackend -> viewModelScope.launch { refreshSentTitle(currentBackend, sessionId) } }
         onSessionCreated()
         drainQueue()
     }
