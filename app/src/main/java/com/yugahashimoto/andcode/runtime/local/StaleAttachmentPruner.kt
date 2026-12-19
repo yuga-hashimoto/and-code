@@ -51,7 +51,7 @@ internal object StaleAttachmentPruner {
                     val name = dir.fileName?.toString()
                     return when {
                         dir != root && name == ATTACHMENT_DIRECTORY -> {
-                            found += dir
+                            found.add(dir)
                             FileVisitResult.SKIP_SUBTREE
                         }
                         name in skippedDirectoryNames -> FileVisitResult.SKIP_SUBTREE
@@ -64,7 +64,7 @@ internal object StaleAttachmentPruner {
                     file: Path,
                     attrs: BasicFileAttributes,
                 ): FileVisitResult {
-                    if (attrs.isDirectory && file.fileName?.toString() == ATTACHMENT_DIRECTORY) found += file
+                    if (attrs.isDirectory && file.fileName?.toString() == ATTACHMENT_DIRECTORY) found.add(file)
                     return FileVisitResult.CONTINUE
                 }
 
