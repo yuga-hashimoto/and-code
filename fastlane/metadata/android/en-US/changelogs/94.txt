@@ -1,0 +1,2 @@
+- Deleting several chats at once from the drawer works again, and says so when some chats could not be deleted.
+- On-device OpenCode: chats get a title from their first message instead of staying on "New session", and the title updates when a reply ends.
