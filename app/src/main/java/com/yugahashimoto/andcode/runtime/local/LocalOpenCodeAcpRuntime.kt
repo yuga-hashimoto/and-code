@@ -132,6 +132,13 @@ class LocalOpenCodeAcpRuntime(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val processLock = Mutex()
+
+    /**
+     * One fallback delete at a time: each starts its own `opencode serve` inside PRoot, and the phone
+     * cannot carry several. Two drawer batches confirmed back to back, or a batch beside a single
+     * delete, would otherwise start them in parallel (issue #811).
+     */
+    private val httpDeleteLock = Mutex()
     private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
     private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
@@ -1062,14 +1069,16 @@ class LocalOpenCodeAcpRuntime(
         sessionId: String,
         directory: String?,
     ): RemoteDeleteResult =
-        try {
-            if (ephemeralHttp.withClient { api -> api.deleteSession(sessionId, directory) }) {
-                RemoteDeleteResult.DELETED
-            } else {
-                RemoteDeleteResult.FAILED
+        httpDeleteLock.withLock {
+            try {
+                if (ephemeralHttp.withClient { api -> api.deleteSession(sessionId, directory) }) {
+                    RemoteDeleteResult.DELETED
+                } else {
+                    RemoteDeleteResult.FAILED
+                }
+            } catch (error: OpenCodeApiException) {
+                if (error.statusCode == HTTP_NOT_FOUND) RemoteDeleteResult.NOT_FOUND else throw error
             }
-        } catch (error: OpenCodeApiException) {
-            if (error.statusCode == HTTP_NOT_FOUND) RemoteDeleteResult.NOT_FOUND else throw error
         }
 
     private fun clearLocalSessionState(sessionId: String): Boolean {

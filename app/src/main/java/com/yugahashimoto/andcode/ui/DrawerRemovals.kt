@@ -89,7 +89,8 @@ internal fun <T> deletionTargets(
  * Deletes [sessionIds] on their owning targets and returns the ids that were deleted.
  *
  * Runtimes work in parallel, but each one deletes its chats one at a time, so a batch on the
- * on-device OpenCode runtime never starts several fallback servers at once (issue #811). A failure
+ * on-device OpenCode runtime never starts several fallback servers at once (issue #811). Across
+ * batches and single deletes, that runtime also takes its fallback deletes one at a time. A failure
  * leaves that chat out of the result instead of failing the batch.
  */
 internal suspend fun <T> deleteOnOwners(
