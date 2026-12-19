@@ -1681,7 +1681,7 @@ class LocalOpenCodeAcpRuntime(
             id = info.sessionId,
             parentId = parentId,
             directory = info.cwd ?: WORKSPACE_ROOT,
-            title = customTitle?.takeIf(String::isNotBlank) ?: info.title.orEmpty(),
+            title = openCodeDisplayTitle(info.title, customTitle) { messageStore.list(info.sessionId) },
             time = OpenCodeTime(created = updatedMillis, updated = updatedMillis, archived = archivedAt),
         )
     }
