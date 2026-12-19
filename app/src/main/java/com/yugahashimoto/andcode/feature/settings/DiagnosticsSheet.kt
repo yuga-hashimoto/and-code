@@ -300,9 +300,9 @@ private fun ClearCacheButton(
                             clearing = false
                             val message =
                                 when (done.getOrNull()) {
-                                    true -> cleared
-                                    false -> busy
-                                    null -> failed
+                                    RuntimeCacheGuard.ClearResult.CLEARED -> cleared
+                                    RuntimeCacheGuard.ClearResult.BUSY -> busy
+                                    RuntimeCacheGuard.ClearResult.INCOMPLETE, null -> failed
                                 }
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             onCleared()

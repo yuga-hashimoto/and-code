@@ -29,7 +29,7 @@ class RuntimeCacheGuardTest {
     fun `clear empties the cache and leaves everything else`() {
         val runtime = runtimeWithCache()
 
-        assertTrue(RuntimeCacheGuard.clear(runtime))
+        assertEquals(RuntimeCacheGuard.ClearResult.CLEARED, RuntimeCacheGuard.clear(runtime))
 
         assertTrue(File(runtime, "cache").isDirectory)
         assertEquals(0, File(runtime, "cache").listFiles()!!.size)
@@ -51,12 +51,12 @@ class RuntimeCacheGuardTest {
                 }
             started.await()
 
-            assertFalse(RuntimeCacheGuard.clear(runtime))
+            assertEquals(RuntimeCacheGuard.ClearResult.BUSY, RuntimeCacheGuard.clear(runtime))
             assertTrue(File(runtime, "cache/alpine.tar.gz").exists())
 
             finish.complete(Unit)
             install.await()
-            assertTrue(RuntimeCacheGuard.clear(runtime))
+            assertEquals(RuntimeCacheGuard.ClearResult.CLEARED, RuntimeCacheGuard.clear(runtime))
             assertFalse(File(runtime, "cache/alpine.tar.gz").exists())
         }
 
@@ -67,11 +67,11 @@ class RuntimeCacheGuardTest {
 
             runCatching { RuntimeCacheGuard.whileInstalling { error("download failed") } }
 
-            assertTrue(RuntimeCacheGuard.clear(runtime))
+            assertEquals(RuntimeCacheGuard.ClearResult.CLEARED, RuntimeCacheGuard.clear(runtime))
         }
 
     @Test
     fun `clear with no cache folder succeeds`() {
-        assertTrue(RuntimeCacheGuard.clear(temporaryFolder.newFolder("empty")))
+        assertEquals(RuntimeCacheGuard.ClearResult.CLEARED, RuntimeCacheGuard.clear(temporaryFolder.newFolder("empty")))
     }
 }

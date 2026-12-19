@@ -13,6 +13,16 @@ import java.io.File
  * so neither side ever sees a half-deleted archive.
  */
 internal object RuntimeCacheGuard {
+    enum class ClearResult {
+        CLEARED,
+
+        /** An install was using the cache, so nothing was removed. */
+        BUSY,
+
+        /** Some entries could not be removed. */
+        INCOMPLETE,
+    }
+
     private val lock = Any()
     private var installs = 0
 
@@ -26,14 +36,16 @@ internal object RuntimeCacheGuard {
     }
 
     /**
-     * Empties `cache` under [runtimeDirectory], keeping the folder itself. Returns false, having
-     * removed nothing, while an install is running. Links inside are removed, never followed.
+     * Empties `cache` under [runtimeDirectory], keeping the folder itself, and removes nothing
+     * while an install is running. Links inside are removed, never followed.
      */
-    fun clear(runtimeDirectory: File): Boolean =
+    fun clear(runtimeDirectory: File): ClearResult =
         synchronized(lock) {
-            if (installs > 0) return false
-            File(runtimeDirectory, "cache").listFiles()?.forEach { deleteTreeWithoutFollowingLinks(it) }
-            true
+            if (installs > 0) return ClearResult.BUSY
+            val entries = File(runtimeDirectory, "cache").listFiles().orEmpty()
+            // Every entry is tried, so one that can't be removed doesn't keep the rest.
+            val removedAll = entries.map { deleteTreeWithoutFollowingLinks(it) }.all { it }
+            if (removedAll) ClearResult.CLEARED else ClearResult.INCOMPLETE
         }
 }
 
