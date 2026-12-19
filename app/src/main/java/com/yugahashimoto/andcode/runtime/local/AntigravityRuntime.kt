@@ -225,7 +225,7 @@ class AntigravityRuntime(
             val runtime = installedRuntimeProvider() ?: return@runCatching emptyList()
             val workspace = File(runtimeDirectory, "workspace").apply { mkdirs() }
             AntigravityProcessGate.exclusive {
-                val stderrLog = File(runtimeDirectory, "logs/agy-stderr.log").also { it.parentFile?.mkdirs() }
+                val stderrLog = agentStderrLog(runtimeDirectory, "agy-stderr.log")
                 val result =
                     with(AntigravityProcessGate) {
                         ProcessBuilder(AntigravitySandboxLauncher.command(runtime, workspace.absolutePath, listOf("models"), false))
@@ -635,7 +635,7 @@ class AntigravityRuntime(
         val runtime = installedRuntimeProvider() ?: error("Linux environment is not installed")
         require(isInstalled()) { "Antigravity is not installed" }
         val workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() }
-        val stderrLog = File(runtimeDirectory, "logs/agy-stderr.log").also { it.parentFile?.mkdirs() }
+        val stderrLog = agentStderrLog(runtimeDirectory, "agy-stderr.log")
         val process =
             AntigravityProcessGate.acquireThenRelease(PROCESS_STARTUP_GRACE_MS) {
                 ProcessBuilder(

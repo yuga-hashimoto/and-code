@@ -550,7 +550,7 @@ class ClaudeCodeRuntime(
                 permissionMode
             }
 
-        val stderrLog = File(runtimeDirectory, "logs/claude-stderr.log").also { it.parentFile?.mkdirs() }
+        val stderrLog = agentStderrLog(runtimeDirectory, "claude-stderr.log")
         val process =
             ProcessBuilder(
                 ClaudeSandboxLauncher.command(
@@ -1002,7 +1002,7 @@ class ClaudeCodeRuntime(
         val runtime = installedRuntimeProvider() ?: return null
         if (!ClaudeCodeInstaller.isInstalledIn(runtime.rootfs)) return null
         ClaudeCodeInstaller.ensureDnsPreload(runtime.rootfs)
-        val stderrLog = File(runtimeDirectory, "logs/claude-stderr.log").also { it.parentFile?.mkdirs() }
+        val stderrLog = agentStderrLog(runtimeDirectory, "claude-stderr.log")
         val process =
             runCatching {
                 ProcessBuilder(

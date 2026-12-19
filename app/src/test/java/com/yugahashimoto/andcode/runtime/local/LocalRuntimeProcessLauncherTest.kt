@@ -708,4 +708,31 @@ class LocalRuntimeProcessLauncherTest {
             remaining.contains("19$line") || remaining.contains("18$line"),
         )
     }
+
+    @Test
+    fun `agent stderr log is trimmed to its newer half before a launch`() {
+        val runtimeDirectory = temporaryFolder.newFolder("runtime")
+        val logFile = File(runtimeDirectory, "logs/claude-stderr.log").apply { parentFile?.mkdirs() }
+        logFile.writeText(List(200) { "line $it of the agent stderr\n" }.joinToString(""))
+
+        val returned = agentStderrLog(runtimeDirectory, "claude-stderr.log", maxBytes = 1_000L)
+
+        assertEquals(logFile, returned)
+        val remaining = logFile.readText()
+        assertTrue("Trimmed log must fit in half the cap but was ${remaining.length}", remaining.length <= 500)
+        assertTrue("Trimmed log keeps the newest line", remaining.endsWith("line 199 of the agent stderr\n"))
+        assertTrue("Trimmed log starts on a line boundary: '$remaining'", remaining.startsWith("line "))
+    }
+
+    @Test
+    fun `agent stderr log creates the logs directory and leaves a small log untouched`() {
+        val runtimeDirectory = temporaryFolder.newFolder("fresh-runtime")
+
+        val created = agentStderrLog(runtimeDirectory, "codex-stderr.log", maxBytes = 1_000L)
+
+        assertTrue(created.parentFile?.isDirectory == true)
+        created.writeText("short\n")
+        agentStderrLog(runtimeDirectory, "codex-stderr.log", maxBytes = 1_000L)
+        assertEquals("short\n", created.readText())
+    }
 }
