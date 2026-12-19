@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -323,7 +324,11 @@ fun ModelAndRuntimePickerSheet(
                                 modelCount = models.size,
                                 collapsed = collapsed,
                                 onToggleCollapsed = {
-                                    collapsedProviderIds = collapsedProviderIds.toggleCollapsedProvider(provider.id)
+                                    // While searching every group is forced open; a tap then would only
+                                    // flip a hidden flag that surprises the user once the query is cleared.
+                                    if (query.isBlank()) {
+                                        collapsedProviderIds = collapsedProviderIds.toggleCollapsedProvider(provider.id)
+                                    }
                                 },
                             )
                         }
@@ -367,12 +372,15 @@ private fun ProviderPickerHeader(
     collapsed: Boolean,
     onToggleCollapsed: () -> Unit,
 ) {
+    val stateLabel = stringResource(if (collapsed) R.string.state_collapsed else R.string.state_expanded)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(top = Spacing.sm)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onToggleCollapsed)
+                .semantics { stateDescription = stateLabel }
                 .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),

@@ -839,6 +839,8 @@
     <string name="cd_folder">پوشه</string>
     <string name="cd_expand_dropdown">باز کردن منوی کشویی</string>
     <string name="cd_expand_collapse">باز یا جمع کردن</string>
+    <string name="state_expanded">باز</string>
+    <string name="state_collapsed">بسته</string>
     <string name="cd_search">جستجو</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">مجوز</string>

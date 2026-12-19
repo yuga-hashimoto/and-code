@@ -854,6 +854,8 @@
     <string name="cd_folder">Папка</string>
     <string name="cd_expand_dropdown">Раскрыть список</string>
     <string name="cd_expand_collapse">Развернуть или свернуть</string>
+    <string name="state_expanded">Развёрнуто</string>
+    <string name="state_collapsed">Свёрнуто</string>
     <string name="cd_search">Поиск</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">Разрешение</string>

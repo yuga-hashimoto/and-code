@@ -749,6 +749,8 @@
     <string name="cd_folder">ফোল্ডার</string>
     <string name="cd_expand_dropdown">ড্রপডাউন খুলুন</string>
     <string name="cd_expand_collapse">খুলুন বা গুটিয়ে নিন</string>
+    <string name="state_expanded">প্রসারিত</string>
+    <string name="state_collapsed">সংকুচিত</string>
     <string name="cd_search">খুঁজুন</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">অনুমতি</string>

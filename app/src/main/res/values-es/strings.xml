@@ -845,6 +845,8 @@
     <string name="cd_folder">Carpeta</string>
     <string name="cd_expand_dropdown">Desplegar menú</string>
     <string name="cd_expand_collapse">Expandir o contraer</string>
+    <string name="state_expanded">Expandido</string>
+    <string name="state_collapsed">Contraído</string>
     <string name="cd_search">Buscar</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">Permiso</string>

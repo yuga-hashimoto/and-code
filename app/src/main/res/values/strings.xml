@@ -841,6 +841,8 @@
     <string name="cd_folder">Folder</string>
     <string name="cd_expand_dropdown">Expand dropdown</string>
     <string name="cd_expand_collapse">Expand or collapse</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
     <string name="cd_search">Search</string>
     <string name="cd_app_logo">AndCode</string>
     <string name="cd_permission">Permission</string>

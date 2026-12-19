@@ -29,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import com.yugahashimoto.andcode.R
@@ -81,7 +83,10 @@ fun ModelVisibilityScreen(
                             visibleCount = visibleCount,
                             total = models.size,
                             collapsed = collapsed,
-                            onToggleCollapsed = { collapsedProviderIds = collapsedProviderIds.toggled(provider.id) },
+                            onToggleCollapsed = {
+                                // Search forces every group open; ignore taps so no hidden flag flips.
+                                if (query.isBlank()) collapsedProviderIds = collapsedProviderIds.toggled(provider.id)
+                            },
                             onSetAllVisible = { visible ->
                                 onSetModelsVisible(provider.id, models.map { it.id }, visible)
                             },
@@ -121,12 +126,14 @@ private fun ProviderVisibilityHeader(
 ) {
     val state = providerVisibilityState(visibleCount, total)
     val toggleAllLabel = stringResource(R.string.model_visibility_toggle_all, name)
+    val stateLabel = stringResource(if (collapsed) R.string.state_collapsed else R.string.state_expanded)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(top = Spacing.lg)
-                .clickable(onClick = onToggleCollapsed),
+                .clickable(role = Role.Button, onClick = onToggleCollapsed)
+                .semantics { stateDescription = stateLabel },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
