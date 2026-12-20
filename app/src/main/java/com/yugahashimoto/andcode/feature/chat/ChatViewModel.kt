@@ -2060,6 +2060,7 @@ class ChatViewModel(
                 chatGeneration = it.chatGeneration + 1,
                 draftSystemPrompt = null,
                 sessionUsage = null,
+                contextWindowSize = 0L,
                 sessionId = null,
                 effort = null,
                 sessionTitle = "",
