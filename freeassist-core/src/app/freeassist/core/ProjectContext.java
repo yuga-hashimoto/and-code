@@ -28,6 +28,8 @@ public final class ProjectContext {
     public String summary = "";        // rolling project summary (PROJECT_STATE.md)
     public String architecture = "";   // ARCHITECTURE.md
     public String currentTask = "";
+    /** How many of `messages` are already reflected in summary/architecture/decisions/tasks. */
+    public int summarizedMessageCount = 0;
     public final List<String> nextSteps = new ArrayList<String>();
     public final List<String> decisions = new ArrayList<String>();   // DECISIONS.md entries
     public final List<Task> tasks = new ArrayList<Task>();

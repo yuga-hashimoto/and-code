@@ -23,6 +23,7 @@ public final class ProjectStore {
         m.put("summary", c.summary);
         m.put("architecture", c.architecture);
         m.put("currentTask", c.currentTask);
+        m.put("summarizedMessageCount", Integer.valueOf(c.summarizedMessageCount));
         m.put("nextSteps", new ArrayList<Object>(c.nextSteps));
         m.put("decisions", new ArrayList<Object>(c.decisions));
 
@@ -87,6 +88,8 @@ public final class ProjectStore {
         c.summary = Json.str(m, "summary", "");
         c.architecture = Json.str(m, "architecture", "");
         c.currentTask = Json.str(m, "currentTask", "");
+        Object sm = m.get("summarizedMessageCount");
+        if (sm instanceof Number) c.summarizedMessageCount = ((Number) sm).intValue();
         addStrings(Json.asList(m.get("nextSteps")), c.nextSteps);
         addStrings(Json.asList(m.get("decisions")), c.decisions);
 
