@@ -221,6 +221,36 @@ class McpViewModelTest {
         }
 
     @Test
+    fun `a saved value with a line break or edge spaces survives an edit of another variable`() =
+        runTest(dispatcher) {
+            val key = "-----BEGIN KEY-----\nabc==\n-----END KEY-----"
+            val backend =
+                SavingBackend(
+                    McpServerSpec(
+                        name = "github",
+                        command = listOf("npx", "server"),
+                        env = mapOf("PEM" to key, "PAD" to " x ", "PORT" to "1"),
+                        agents = setOf("opencode"),
+                    ),
+                )
+            val viewModel = McpViewModel({ backend })
+            advanceUntilIdle()
+
+            viewModel.startEdit("github")
+            advanceUntilIdle()
+            val text = viewModel.state.value.addEnvironment
+            viewModel.updateAddEnvironment(text.replace("PORT=1", "PORT=2") + "\nNEW=yes")
+            viewModel.addServer()
+            advanceUntilIdle()
+
+            val environment = requireNotNull(backend.addBody)["config"]!!.jsonObject["environment"]!!.jsonObject
+            assertEquals(key, environment["PEM"]!!.jsonPrimitive.content)
+            assertEquals(" x ", environment["PAD"]!!.jsonPrimitive.content)
+            assertEquals("2", environment["PORT"]!!.jsonPrimitive.content)
+            assertEquals("yes", environment["NEW"]!!.jsonPrimitive.content)
+        }
+
+    @Test
     fun `servers the runtime does not save offer no edit or remove`() =
         runTest(dispatcher) {
             val viewModel = McpViewModel({ FakeBackend() })

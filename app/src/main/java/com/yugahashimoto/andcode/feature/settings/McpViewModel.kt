@@ -34,6 +34,11 @@ data class McpUiState(
     val editingName: String? = null,
     /** Environment of a local OpenCode server, one `NAME=value` per line. */
     val addEnvironment: String = "",
+    /**
+     * The saved environment of the server being edited. While [addEnvironment] still reads as it
+     * was filled in, this is saved back as is, so a value with a line break or edge spaces survives.
+     */
+    val editingEnvironment: Map<String, String> = emptyMap(),
     val isAdding: Boolean = false,
     /** Whether a remote server can carry request headers (OpenCode only). */
     val supportsHeaders: Boolean = false,
@@ -159,7 +164,8 @@ class McpViewModel(
                         it.copy(
                             showAddDialog = true,
                             editingName = spec.name,
-                            addEnvironment = spec.env.entries.joinToString("\n") { (key, value) -> "$key=$value" },
+                            addEnvironment = environmentText(spec.env),
+                            editingEnvironment = spec.env,
                             addName = spec.name,
                             addUrl = spec.url.orEmpty(),
                             addCommand = spec.command?.let(::joinCommand).orEmpty(),
@@ -261,6 +267,7 @@ class McpViewModel(
                 showAddDialog = true,
                 editingName = null,
                 addEnvironment = "",
+                editingEnvironment = emptyMap(),
                 addName = "",
                 addCommand = "",
                 addUrl = "",
@@ -270,7 +277,7 @@ class McpViewModel(
     }
 
     fun dismissAddDialog() {
-        _state.update { it.copy(showAddDialog = false, editingName = null, addEnvironment = "") }
+        _state.update { it.copy(showAddDialog = false, editingName = null, addEnvironment = "", editingEnvironment = emptyMap()) }
     }
 
     fun updateAddHeaders(value: String) {
@@ -308,7 +315,7 @@ class McpViewModel(
             }
         val environment =
             if (current.supportsHeaders && current.addUrl.isBlank()) {
-                parseEntries(current.addEnvironment, '=').getOrElse { e ->
+                parseEnvironment(current.addEnvironment, current.editingEnvironment).getOrElse { e ->
                     _state.update { it.copy(error = invalidEnvironmentTemplate.format(e.message)) }
                     return
                 }
@@ -351,7 +358,15 @@ class McpViewModel(
                 }
             runCatching { backend.addMcpServer(body) }
                 .onSuccess {
-                    _state.update { it.copy(showAddDialog = false, isAdding = false, editingName = null, addEnvironment = "") }
+                    _state.update {
+                        it.copy(
+                            showAddDialog = false,
+                            isAdding = false,
+                            editingName = null,
+                            addEnvironment = "",
+                            editingEnvironment = emptyMap(),
+                        )
+                    }
                     refresh()
                 }
                 .onFailure { e ->
@@ -377,27 +392,6 @@ class McpViewModel(
             .filter { it !in AgentMcpConfig.BUILT_IN }
             .filterTo(mutableSetOf()) { name -> runCatching { saved.savedMcpServer(name) }.getOrNull() != null }
     }
-
-    /**
-     * Reads one entry per line, split at the first [separator]: `Name: value` headers or
-     * `NAME=value` environment variables. A line without a name, with a space in the name, or (for
-     * headers) without a value fails with that line as the message. An environment value may be
-     * empty.
-     */
-    private fun parseEntries(
-        text: String,
-        separator: Char,
-    ): Result<Map<String, String>> =
-        runCatching {
-            text.lines().map(String::trim).filter(String::isNotEmpty).associate { line ->
-                val index = line.indexOf(separator)
-                val key = if (index > 0) line.substring(0, index).trim() else ""
-                val value = if (index > 0) line.substring(index + 1).trim() else ""
-                val valueMissing = separator == ':' && value.isEmpty()
-                if (key.isEmpty() || valueMissing || key.any { it.isWhitespace() }) throw IllegalArgumentException(line)
-                key to value
-            }
-        }
 
     /** The inverse of [commandParts]: quotes only the arguments that need it. */
     private fun joinCommand(parts: List<String>): String =
@@ -444,4 +438,51 @@ class McpViewModel(
         /** Characters [commandParts] treats specially, so an argument holding one must be quoted. */
         const val SHELL_QUOTES = "\"'\\"
     }
+}
+
+/** The dialog's text for [environment], one `NAME=value` per line. */
+private fun environmentText(environment: Map<String, String>): String =
+    environment.entries.joinToString("\n") { (key, value) -> "$key=$value" }
+
+/**
+ * Reads one entry per line, split at the first [separator]: `Name: value` headers or
+ * `NAME=value` environment variables. A line without a name, with a space in the name, or (for
+ * headers) without a value fails with that line as the message. An environment value may be
+ * empty.
+ */
+private fun parseEntries(
+    text: String,
+    separator: Char,
+): Result<Map<String, String>> =
+    runCatching {
+        text.lines().map(String::trim).filter(String::isNotEmpty).associate { line ->
+            val index = line.indexOf(separator)
+            val key = if (index > 0) line.substring(0, index).trim() else ""
+            val value = if (index > 0) line.substring(index + 1).trim() else ""
+            val valueMissing = separator == ':' && value.isEmpty()
+            if (key.isEmpty() || valueMissing || key.any { it.isWhitespace() }) throw IllegalArgumentException(line)
+            key to value
+        }
+    }
+
+/**
+ * Reads the environment field of a server whose saved environment is [saved]. The text is one
+ * `NAME=value` per line, but a saved value can hold a line break or edge spaces that such a line
+ * cannot: each saved entry still written out exactly as it was filled in is kept as saved, and only
+ * the rest of the text is read line by line.
+ */
+private fun parseEnvironment(
+    text: String,
+    saved: Map<String, String>,
+): Result<Map<String, String>> {
+    var rest = "\n$text\n"
+    val kept = linkedMapOf<String, String>()
+    saved.forEach { (key, value) ->
+        val written = "\n$key=$value\n"
+        if (rest.contains(written)) {
+            rest = rest.replaceFirst(written, "\n")
+            kept[key] = value
+        }
+    }
+    return parseEntries(rest, '=').map { typed -> kept + typed }
 }
