@@ -48,18 +48,24 @@ internal object ConfigImport {
         val skipped = mutableListOf<String>()
         for ((key, value) in imported) {
             val incoming = importable(key, value, builtInMcp, skipped) ?: continue
-            val existing = current[key]
-            if (incoming is JsonObject && existing is JsonObject) {
-                incoming.forEach { (name, entry) ->
-                    if (existing[name] != null && existing[name] != entry) replaced += "$key.$name"
-                }
-            } else if (existing != null && existing != incoming) {
-                replaced += key
-            }
+            replaced += replacedBy(key, current[key], incoming)
             patch[key] = incoming
         }
         return ConfigImportPlan(JsonObject(patch), replaced, skipped)
     }
+
+    /** The settings under [key] that [incoming] changes from what [existing] has. */
+    private fun replacedBy(
+        key: String,
+        existing: JsonElement?,
+        incoming: JsonElement,
+    ): List<String> =
+        when {
+            incoming is JsonObject && existing is JsonObject ->
+                incoming.filter { (name, entry) -> existing[name] != null && existing[name] != entry }.keys.map { "$key.$it" }
+            existing != null && existing != incoming -> listOf(key)
+            else -> emptyList()
+        }
 
     /** [value] as it is imported under [key], or null when none of it is; what is left out goes in [skipped]. */
     private fun importable(
@@ -84,35 +90,46 @@ internal object ConfigImport {
     internal fun stripJsonc(text: String): String {
         val out = StringBuilder(text.length)
         var i = 0
-        var inString = false
         while (i < text.length) {
             val c = text[i]
-            if (inString) {
-                out.append(c)
-                if (c == '\\' && i + 1 < text.length) {
-                    out.append(text[i + 1])
-                    i++
-                } else if (c == '"') {
-                    inString = false
-                }
-                i++
-            } else {
-                val afterComment = commentEnd(text, i)
+            val afterComment = commentEnd(text, i)
+            i =
                 when {
+                    c == '"' -> copyString(text, i, out)
                     afterComment > i -> {
                         out.append(' ')
-                        i = afterComment
+                        afterComment
                     }
-                    c == ',' && nextSignificant(text, i + 1) in closers -> i++
+                    c == ',' && nextSignificant(text, i + 1) in closers -> i + 1
                     else -> {
-                        if (c == '"') inString = true
                         out.append(c)
-                        i++
+                        i + 1
                     }
                 }
-            }
         }
         return out.toString()
+    }
+
+    /** Copies the string literal that opens at [start] into [out] and returns the index after it. */
+    private fun copyString(
+        text: String,
+        start: Int,
+        out: StringBuilder,
+    ): Int {
+        out.append(text[start])
+        var i = start + 1
+        while (i < text.length) {
+            val c = text[i]
+            out.append(c)
+            i++
+            if (c == '\\' && i < text.length) {
+                out.append(text[i])
+                i++
+            } else if (c == '"') {
+                return i
+            }
+        }
+        return i
     }
 
     /** Where a comment starting at [index] ends, or [index] when none starts there. */
