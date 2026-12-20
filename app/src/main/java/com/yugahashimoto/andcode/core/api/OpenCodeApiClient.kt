@@ -342,14 +342,18 @@ class OpenCodeApiClient(
         sessionId: String,
         providerId: String,
         modelId: String,
-    ): Boolean =
-        post(
+    ): Boolean {
+        require(providerId.isNotBlank() && modelId.isNotBlank()) {
+            "OpenCode V1 session summarization requires providerId and modelId"
+        }
+        return post(
             "session/${encodePath(sessionId)}/summarize",
             buildJsonObject {
                 put("providerID", providerId)
                 put("modelID", modelId)
             },
         )
+    }
 
     override suspend fun abortSession(sessionId: String): Boolean = post("session/${encodePath(sessionId)}/abort", JsonObject(emptyMap()))
 
