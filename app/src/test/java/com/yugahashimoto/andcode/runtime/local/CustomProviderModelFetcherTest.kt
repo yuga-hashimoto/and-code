@@ -194,6 +194,8 @@ class CustomProviderModelFetcherTest {
                 "gpt-4o-transcribe",
                 "omni-moderation-latest",
                 "dall-e-3",
+                "openai/dall-e-2",
+                "openai/text-embedding-3-large",
                 "qwen2.5-coder",
             )
 
@@ -201,6 +203,19 @@ class CustomProviderModelFetcherTest {
             listOf("llama-3.1-8b", "qwen2.5-coder"),
             CustomProviderModelFetcher.chatModelIds(ids),
         )
+    }
+
+    @Test
+    fun `fetch leaves non-chat models out of what it returns`() {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":[{"id":"llama3"},{"id":"nomic-embed-text"},{"id":"openai/dall-e-3"},{"id":"openai/gpt-4o"}]}""",
+            ),
+        )
+
+        val models = runBlocking { fetcher.fetch(server.url("/v1").toString(), null) }
+
+        assertEquals(listOf("llama3", "openai/gpt-4o"), models)
     }
 
     @Test

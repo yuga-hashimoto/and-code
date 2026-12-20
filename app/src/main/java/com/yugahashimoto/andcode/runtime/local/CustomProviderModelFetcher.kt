@@ -120,7 +120,7 @@ class CustomProviderModelFetcher(
          */
         private val nonChatModel =
             Regex(
-                """(^|[-_./:])(embed|embeds|embedding|embeddings|rerank|reranker|whisper|tts|transcribe|moderation)([-_./:]|$)""",
+                """(^|[-_./:])(embed|embeds|embedding|embeddings|rerank|reranker|whisper|tts|transcribe|moderation|dall-e)([-_./:]|$)""",
                 RegexOption.IGNORE_CASE,
             )
 
@@ -129,7 +129,7 @@ class CustomProviderModelFetcher(
          * kept whole: a server whose ids all look that way is better shown than reported empty.
          */
         fun chatModelIds(ids: List<String>): List<String> {
-            val chat = ids.filterNot { nonChatModel.containsMatchIn(it) || it.startsWith("dall-e", ignoreCase = true) }
+            val chat = ids.filterNot { nonChatModel.containsMatchIn(it) }
             return chat.ifEmpty { ids }
         }
 
