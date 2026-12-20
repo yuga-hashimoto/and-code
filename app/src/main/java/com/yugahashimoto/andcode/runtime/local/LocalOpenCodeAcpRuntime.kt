@@ -1577,7 +1577,11 @@ class LocalOpenCodeAcpRuntime(
             removed
         }
 
-    private fun handleSessionUpdate(update: AcpSessionUpdate) {
+    /**
+     * Records what an update says about the session rather than the turn. Returns true when that
+     * is all it carries, so nothing reaches the transcript.
+     */
+    private fun recordSessionMetadata(update: AcpSessionUpdate): Boolean {
         when (update) {
             is AcpSessionUpdate.ConfigOptionUpdate -> {
                 if (update.configOptions.isNotEmpty()) {
@@ -1587,28 +1591,33 @@ class LocalOpenCodeAcpRuntime(
                         liveAssistantMessages[update.sessionId]?.setModel(model)
                     }
                 }
-                return
             }
-            is AcpSessionUpdate.AvailableCommandsUpdate -> {
-                latestCommands = update.commands
-                return
-            }
+            is AcpSessionUpdate.AvailableCommandsUpdate -> latestCommands = update.commands
             is AcpSessionUpdate.UsageUpdate -> {
                 // A replayed history ends on the latest figure too, so replay updates count as well.
                 if (update.size > 0L) contextUsageBySession[update.sessionId] = ContextWindowUsage(update.used, update.size)
-                return
             }
             is AcpSessionUpdate.Plan -> {
                 todosBySession[update.sessionId] =
                     update.entries.map { entry ->
                         OpenCodeTodo(content = entry.content, status = entry.status, priority = entry.priority)
                     }
-                return
             }
-            is AcpSessionUpdate.ToolCall -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
-            is AcpSessionUpdate.ToolCallUpdate -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
-            else -> Unit
+            is AcpSessionUpdate.ToolCall -> {
+                recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+                return false
+            }
+            is AcpSessionUpdate.ToolCallUpdate -> {
+                recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+                return false
+            }
+            else -> return false
         }
+        return true
+    }
+
+    private fun handleSessionUpdate(update: AcpSessionUpdate) {
+        if (recordSessionMetadata(update)) return
 
         // If `session/load` is currently replaying history for this session, route updates to the
         // replay collector instead of emitting live turn events.
