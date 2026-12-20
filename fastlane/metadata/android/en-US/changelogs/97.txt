@@ -1,0 +1,1 @@
+- A local OpenCode MCP server can be given environment variables, one NAME=value per line.
