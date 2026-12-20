@@ -796,6 +796,8 @@
     <string name="mcp_save_server">ذخیره</string>
     <string name="mcp_headers_hint">هدرها (هر خط یکی، Name: value)</string>
     <string name="mcp_invalid_header">هر هدر باید نام و مقدار داشته باشد، مثل Authorization: Bearer abc123. این خط را چک کنید: %1$s</string>
+    <string name="mcp_environment_hint">متغیرهای محیطی (هر خط یکی، NAME=value)</string>
+    <string name="mcp_invalid_environment">هر متغیر باید نام داشته باشد، مثل API_KEY=abc123. این خط را چک کنید: %1$s</string>
     <string name="mcp_remove_confirm_title">%1$s حذف شود؟</string>
     <string name="mcp_remove_confirm_body">AndCode آن را از تنظیمات OpenCode حذف می‌کند، برای همین بعد از ری‌استارت برنمی‌گردد.</string>
     <string name="mcp_settings_row">سرورهای MCP(پروتکل زمینه مدل)</string>

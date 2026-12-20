@@ -795,6 +795,8 @@
     <string name="mcp_save_server">Guardar</string>
     <string name="mcp_headers_hint">Encabezados (uno por línea, Nombre: valor)</string>
     <string name="mcp_invalid_header">Cada encabezado necesita un nombre y un valor, como Authorization: Bearer abc123. Revisa esta línea: %1$s</string>
+    <string name="mcp_environment_hint">Variables de entorno (una por línea, NOMBRE=valor)</string>
+    <string name="mcp_invalid_environment">Cada variable necesita un nombre, como API_KEY=abc123. Revisa esta línea: %1$s</string>
     <string name="mcp_remove_confirm_title">¿Eliminar %1$s?</string>
     <string name="mcp_remove_confirm_body">AndCode lo borra de la configuración de OpenCode, así que no volverá tras un reinicio.</string>
     <string name="mcp_settings_row">Servidores MCP</string>

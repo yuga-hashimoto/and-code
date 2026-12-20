@@ -32,8 +32,8 @@ data class McpUiState(
     val addHeaders: String = "",
     /** The server being edited, or null when the dialog adds a new one. */
     val editingName: String? = null,
-    /** Env of the server being edited: not shown in the dialog, but kept when it is saved again. */
-    val editingEnvironment: Map<String, String> = emptyMap(),
+    /** Environment of a local OpenCode server, one `NAME=value` per line. */
+    val addEnvironment: String = "",
     val isAdding: Boolean = false,
     /** Whether a remote server can carry request headers (OpenCode only). */
     val supportsHeaders: Boolean = false,
@@ -64,6 +64,7 @@ class McpViewModel(
     private val authNotRemovedMessage: String = "Authentication was not removed",
     private val authFailedTemplate: String = "Authentication failed: %1\$s",
     private val invalidHeaderTemplate: String = "Each header needs a name and a value, like Authorization: Bearer abc123. Check: %1\$s",
+    private val invalidEnvironmentTemplate: String = "Each variable needs a name, like API_KEY=abc123. Check: %1\$s",
 ) : ViewModel() {
     constructor(
         registry: RuntimeRegistry,
@@ -71,7 +72,8 @@ class McpViewModel(
         authNotRemovedMessage: String = "Authentication was not removed",
         authFailedTemplate: String = "Authentication failed: %1\$s",
         invalidHeaderTemplate: String = "Each header needs a name and a value, like Authorization: Bearer abc123. Check: %1\$s",
-    ) : this(registry::targetFor, agent, authNotRemovedMessage, authFailedTemplate, invalidHeaderTemplate)
+        invalidEnvironmentTemplate: String = "Each variable needs a name, like API_KEY=abc123. Check: %1\$s",
+    ) : this(registry::targetFor, agent, authNotRemovedMessage, authFailedTemplate, invalidHeaderTemplate, invalidEnvironmentTemplate)
 
     private val _state =
         MutableStateFlow(
@@ -157,7 +159,7 @@ class McpViewModel(
                         it.copy(
                             showAddDialog = true,
                             editingName = spec.name,
-                            editingEnvironment = spec.env,
+                            addEnvironment = spec.env.entries.joinToString("\n") { (key, value) -> "$key=$value" },
                             addName = spec.name,
                             addUrl = spec.url.orEmpty(),
                             addCommand = spec.command?.let(::joinCommand).orEmpty(),
@@ -258,7 +260,7 @@ class McpViewModel(
             it.copy(
                 showAddDialog = true,
                 editingName = null,
-                editingEnvironment = emptyMap(),
+                addEnvironment = "",
                 addName = "",
                 addCommand = "",
                 addUrl = "",
@@ -268,11 +270,15 @@ class McpViewModel(
     }
 
     fun dismissAddDialog() {
-        _state.update { it.copy(showAddDialog = false, editingName = null, editingEnvironment = emptyMap()) }
+        _state.update { it.copy(showAddDialog = false, editingName = null, addEnvironment = "") }
     }
 
     fun updateAddHeaders(value: String) {
         _state.update { it.copy(addHeaders = value) }
+    }
+
+    fun updateAddEnvironment(value: String) {
+        _state.update { it.copy(addEnvironment = value) }
     }
 
     fun updateAddName(value: String) {
@@ -293,8 +299,17 @@ class McpViewModel(
         if (current.addName.isBlank() || (current.addCommand.isBlank() && current.addUrl.isBlank())) return
         val headers =
             if (current.supportsHeaders && current.addUrl.isNotBlank()) {
-                parseHeaders(current.addHeaders).getOrElse { e ->
+                parseEntries(current.addHeaders, ':').getOrElse { e ->
                     _state.update { it.copy(error = invalidHeaderTemplate.format(e.message)) }
+                    return
+                }
+            } else {
+                emptyMap()
+            }
+        val environment =
+            if (current.supportsHeaders && current.addUrl.isBlank()) {
+                parseEntries(current.addEnvironment, '=').getOrElse { e ->
+                    _state.update { it.copy(error = invalidEnvironmentTemplate.format(e.message)) }
                     return
                 }
             } else {
@@ -311,8 +326,8 @@ class McpViewModel(
                     } else if (current.addCommand.isNotBlank()) {
                         put("type", "local")
                         put("command", buildJsonArray { commandParts(current.addCommand).forEach(::add) })
-                        if (current.editingEnvironment.isNotEmpty()) {
-                            put("environment", buildJsonObject { current.editingEnvironment.forEach { (key, value) -> put(key, value) } })
+                        if (environment.isNotEmpty()) {
+                            put("environment", buildJsonObject { environment.forEach { (key, value) -> put(key, value) } })
                         }
                     }
                 }
@@ -336,7 +351,7 @@ class McpViewModel(
                 }
             runCatching { backend.addMcpServer(body) }
                 .onSuccess {
-                    _state.update { it.copy(showAddDialog = false, isAdding = false, editingName = null, editingEnvironment = emptyMap()) }
+                    _state.update { it.copy(showAddDialog = false, isAdding = false, editingName = null, addEnvironment = "") }
                     refresh()
                 }
                 .onFailure { e ->
@@ -363,14 +378,23 @@ class McpViewModel(
             .filterTo(mutableSetOf()) { name -> runCatching { saved.savedMcpServer(name) }.getOrNull() != null }
     }
 
-    /** Reads `Name: value` lines; a line without a name or a value fails with that line as the message. */
-    private fun parseHeaders(text: String): Result<Map<String, String>> =
+    /**
+     * Reads one entry per line, split at the first [separator]: `Name: value` headers or
+     * `NAME=value` environment variables. A line without a name, with a space in the name, or (for
+     * headers) without a value fails with that line as the message. An environment value may be
+     * empty.
+     */
+    private fun parseEntries(
+        text: String,
+        separator: Char,
+    ): Result<Map<String, String>> =
         runCatching {
             text.lines().map(String::trim).filter(String::isNotEmpty).associate { line ->
-                val separator = line.indexOf(':')
-                val key = if (separator > 0) line.substring(0, separator).trim() else ""
-                val value = if (separator > 0) line.substring(separator + 1).trim() else ""
-                if (key.isEmpty() || value.isEmpty() || key.any { it.isWhitespace() }) throw IllegalArgumentException(line)
+                val index = line.indexOf(separator)
+                val key = if (index > 0) line.substring(0, index).trim() else ""
+                val value = if (index > 0) line.substring(index + 1).trim() else ""
+                val valueMissing = separator == ':' && value.isEmpty()
+                if (key.isEmpty() || valueMissing || key.any { it.isWhitespace() }) throw IllegalArgumentException(line)
                 key to value
             }
         }

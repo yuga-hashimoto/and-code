@@ -715,6 +715,8 @@
     <string name="mcp_save_server">সংরক্ষণ</string>
     <string name="mcp_headers_hint">হেডার (প্রতি লাইনে একটি, নাম: মান)</string>
     <string name="mcp_invalid_header">প্রতিটি হেডারের একটি নাম ও মান দরকার, যেমন Authorization: Bearer abc123। এই লাইনটি দেখুন: %1$s</string>
+    <string name="mcp_environment_hint">এনভায়রনমেন্ট ভেরিয়েবল (প্রতি লাইনে একটি, NAME=value)</string>
+    <string name="mcp_invalid_environment">প্রতিটি ভেরিয়েবলের একটি নাম দরকার, যেমন API_KEY=abc123। এই লাইনটি দেখুন: %1$s</string>
     <string name="mcp_remove_confirm_title">%1$s সরাবেন?</string>
     <string name="mcp_remove_confirm_body">AndCode এটি OpenCode-এর সেটিংস থেকে মুছে দেয়, তাই রিস্টার্টের পরেও এটি ফিরে আসবে না।</string>
     <string name="mcp_settings_row">MCP সার্ভার</string>

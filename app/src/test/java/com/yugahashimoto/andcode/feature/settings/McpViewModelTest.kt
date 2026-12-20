@@ -147,6 +147,44 @@ class McpViewModelTest {
         }
 
     @Test
+    fun `local server environment variables are sent in the OpenCode config`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = McpViewModel({ backend })
+            advanceUntilIdle()
+
+            viewModel.showAddDialog()
+            viewModel.updateAddName("docling")
+            viewModel.updateAddCommand("uvx docling-mcp")
+            viewModel.updateAddEnvironment("API_KEY=a=b\n\n  PORT = 8080 \nEMPTY=")
+            viewModel.addServer()
+            advanceUntilIdle()
+
+            val environment = requireNotNull(backend.addBody)["config"]!!.jsonObject["environment"]!!.jsonObject
+            assertEquals("a=b", environment["API_KEY"]!!.jsonPrimitive.content)
+            assertEquals("8080", environment["PORT"]!!.jsonPrimitive.content)
+            assertEquals("", environment["EMPTY"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun `an environment line without a name is reported and nothing is sent`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = McpViewModel({ backend }, invalidEnvironmentTemplate = "bad: %1\$s")
+            advanceUntilIdle()
+
+            viewModel.showAddDialog()
+            viewModel.updateAddName("docling")
+            viewModel.updateAddCommand("uvx docling-mcp")
+            viewModel.updateAddEnvironment("=value")
+            viewModel.addServer()
+            advanceUntilIdle()
+
+            assertNull(backend.addBody)
+            assertEquals("bad: =value", viewModel.state.value.error)
+        }
+
+    @Test
     fun `saved servers can be edited with their headers and env kept, and removed`() =
         runTest(dispatcher) {
             val backend =
@@ -168,6 +206,7 @@ class McpViewModelTest {
             assertTrue(editing.showAddDialog)
             assertEquals("github", editing.editingName)
             assertEquals("npx 'my server'", editing.addCommand)
+            assertEquals("TOKEN=x", editing.addEnvironment)
 
             viewModel.addServer()
             advanceUntilIdle()
