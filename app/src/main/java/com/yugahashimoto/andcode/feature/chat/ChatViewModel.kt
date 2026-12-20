@@ -3335,12 +3335,6 @@ class ChatViewModel(
     }
 
     /**
-     * Puts the composer back the way the send found it after a prompt could not be delivered.
-     *
-     * Only the chat that asked is restored: a draft that belongs to another chat, or one the user
-     * has retyped since (a newer [draftGeneration]), keeps whatever it has now.
-     */
-    /**
      * Compacts [sessionId] before a prompt goes out (#819). Returns false when the user stopped
      * the compaction, so the prompt it was for must not be sent either.
      */
@@ -3385,6 +3379,12 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * Puts the composer back the way the send found it after a prompt could not be delivered.
+     *
+     * Only the chat that asked is restored: a draft that belongs to another chat, or one the user
+     * has retyped since (a newer [draftGeneration]), keeps whatever it has now.
+     */
     private fun onSendFailed(
         error: Throwable,
         sentSessionId: String?,
