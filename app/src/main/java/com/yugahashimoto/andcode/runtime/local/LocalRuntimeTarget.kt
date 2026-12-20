@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.PermissionResponse
@@ -408,6 +409,8 @@ class LocalRuntimeTarget(
         providerId: String,
         modelId: String,
     ): Boolean = backend.summarizeSession(sessionId, providerId, modelId)
+
+    override suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = backend.contextWindowUsage(sessionId)
 
     override suspend fun answerQuestion(
         requestId: String,

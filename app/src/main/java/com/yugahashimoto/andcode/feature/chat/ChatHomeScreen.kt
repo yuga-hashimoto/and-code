@@ -990,7 +990,7 @@ fun ChatHomeScreen(
                     forcesQueue = forcesQueue,
                     enterToSend = enterToSend,
                     contextTokensUsed = state.contextTokensUsed,
-                    contextLimit = selectedModel?.limit?.context ?: 0L,
+                    contextLimit = state.contextWindowSize.takeIf { it > 0L } ?: selectedModel?.limit?.context ?: 0L,
                     tokensPerSecond = state.connectionQuality?.tokensPerSecond ?: 0.0,
                     showSlashCommands = showSlashCommands,
                     slashCommands = state.slashCommands,

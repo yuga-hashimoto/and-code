@@ -702,6 +702,11 @@ data class ChatUiState(
     val isSpeaking: Boolean = false,
     val partialText: String = "",
     val contextTokensUsed: Long = 0L,
+    /**
+     * The open chat's context window as its runtime reports it, or 0 when it reports none and the
+     * selected model's limit applies (#819).
+     */
+    val contextWindowSize: Long = 0L,
     /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
     val sessionUsage: SessionUsage? = null,
     val effort: SessionEffort? = null,
@@ -1528,15 +1533,18 @@ class ChatViewModel(
         viewModelScope.launch {
             runCatching {
                 val messages = currentBackend.listMessages(sessionId)
-                val latestMessageTokens =
-                    messages.asReversed()
+                // The runtime's own count wins: an estimate from message tokens can miss cached
+                // tokens or count the whole session's history (#819).
+                val reported = currentBackend.contextWindowUsage(sessionId)
+                val used =
+                    reported?.used ?: messages.asReversed()
                         .firstNotNullOfOrNull { message ->
                             message.info.tokens?.contextUsed
                                 ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
                         }
-                val used = latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
-                used to summarizeSessionUsage(messages)
-            }.onSuccess { (used, usage) ->
+                        ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
+                Triple(used, reported?.size ?: 0L, summarizeSessionUsage(messages))
+            }.onSuccess { (used, windowSize, usage) ->
                 _uiState.update {
                     // Only onto the chat it was read for: a slow read must not give another chat
                     // these totals or its context-window token count.
@@ -1545,6 +1553,7 @@ class ChatViewModel(
                     } else {
                         it.copy(
                             contextTokensUsed = used,
+                            contextWindowSize = windowSize,
                             sessionUsage = if (currentBackend is CodexTarget) it.sessionUsage else usage,
                         )
                     }
@@ -2155,6 +2164,7 @@ class ChatViewModel(
                 isLoadingHistory = false,
                 historyLoadFailed = false,
                 contextTokensUsed = 0L,
+                contextWindowSize = 0L,
             )
         }
         // The chat just left may have put its own transcript model in place of the user's pick.
@@ -3752,9 +3762,12 @@ class ChatViewModel(
         return !signals.hasRunningTool && state.retry == null
     }
 
-    private fun shouldSummarizeBeforePrompt(): Boolean =
-        contextLimit > 0L &&
-            _uiState.value.contextTokensUsed.toDouble() / contextLimit.toDouble() >= 0.9
+    private fun shouldSummarizeBeforePrompt(): Boolean {
+        // The window the runtime reports is the one the session runs in, which need not be the
+        // selected model's (#819).
+        val limit = _uiState.value.contextWindowSize.takeIf { it > 0L } ?: contextLimit
+        return limit > 0L && _uiState.value.contextTokensUsed.toDouble() / limit.toDouble() >= 0.9
+    }
 
     /**
      * The in-memory previews of the attachments about to be sent, keyed by filename, so a reload

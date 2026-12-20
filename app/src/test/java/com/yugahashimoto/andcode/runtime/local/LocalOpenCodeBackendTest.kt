@@ -12,6 +12,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.diagnostics.inspectRun
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.data.repository.transportResumePlan
+import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -306,6 +307,59 @@ class LocalOpenCodeBackendTest {
             assertEquals(0, promptRequests.get())
             assertTrue(backend.storedMessages("ses_model").isEmpty())
             assertFalse(runtime.needsForeground.value)
+        }
+
+    @Test
+    fun `the context the server reports in usage_update is what the chat reads`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_usage") }))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(usageUpdate(sid, used = 41_000L, size = 200_000L))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Usage", directory = "/workspace/app")
+            assertNull(backend.contextWindowUsage("ses_usage"))
+            sendAndAwaitIdle(backend, "ses_usage", PromptRequest(text = "hi"))
+
+            assertEquals(ContextWindowUsage(used = 41_000L, size = 200_000L), backend.contextWindowUsage("ses_usage"))
+        }
+
+    @Test
+    fun `summarizeSession returns only after the compaction turn ends`() =
+        runBlocking {
+            val compactStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_compact") }))
+                        "session/prompt" -> {
+                            compactStarted.countDown()
+                            // The compaction turn ends only once the test lets it.
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Compact", directory = "/workspace/app")
+            val summarize = async(Dispatchers.IO) { backend.summarizeSession("ses_compact", "p", "m") }
+            assertTrue(compactStarted.await(5, TimeUnit.SECONDS))
+            delay(NO_DIFF_TIMEOUT_MILLIS)
+            assertFalse(summarize.isCompleted)
+
+            release.countDown()
+            assertTrue(withTimeout(5_000) { summarize.await() })
         }
 
     @Test
@@ -3260,6 +3314,24 @@ class LocalOpenCodeBackendTest {
         sessionId: String,
         role: String,
     ): String = """{"info":{"id":"$id","sessionID":"$sessionId","role":"$role","time":{"created":1}},"parts":[]}"""
+
+    private fun usageUpdate(
+        sessionId: String,
+        used: Long,
+        size: Long,
+    ): JsonObject =
+        buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("method", "session/update")
+            putJsonObject("params") {
+                put("sessionId", sessionId)
+                putJsonObject("update") {
+                    put("sessionUpdate", "usage_update")
+                    put("used", used)
+                    put("size", size)
+                }
+            }
+        }
 
     private fun sessionUpdateText(
         sessionId: String,

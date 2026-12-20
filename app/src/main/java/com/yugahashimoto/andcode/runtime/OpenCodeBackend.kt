@@ -42,6 +42,12 @@ enum class PermissionResponse(val apiValue: String) {
     REJECT("reject"),
 }
 
+/** Tokens in the session's current context and the size of its window, as the runtime reports them. */
+data class ContextWindowUsage(
+    val used: Long,
+    val size: Long,
+)
+
 interface OpenCodeBackend {
     val id: String
     val displayName: String
@@ -230,6 +236,12 @@ interface OpenCodeBackend {
         providerId: String,
         modelId: String,
     ): Boolean = unsupported("session summarization")
+
+    /**
+     * The context the runtime itself last reported for [sessionId], or null when it reports none.
+     * Preferred over an estimate from message tokens, which can be far off either way (issue #819).
+     */
+    suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = null
 
     suspend fun abortSession(sessionId: String): Boolean
 
