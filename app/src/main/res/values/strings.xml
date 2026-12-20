@@ -812,6 +812,17 @@
     <string name="server_info_tab_commands">Commands</string>
     <string name="server_info_tab_skills">Skills</string>
     <string name="server_info_edit_config">Edit config</string>
+    <string name="server_info_import_config">Import</string>
+    <string name="server_info_import_title">Import a config</string>
+    <string name="server_info_import_hint">Paste an opencode.json or opencode.jsonc. Comments are allowed.</string>
+    <string name="server_info_import_review">Review</string>
+    <string name="server_info_import_confirm_title">Import this config?</string>
+    <string name="server_info_import_apply">Import</string>
+    <string name="server_info_import_nothing">Nothing in this config can be imported. Provider and model settings and AndCode\'s own MCP servers are left as they are.</string>
+    <string name="server_info_import_adds">Merged in: %1$s</string>
+    <string name="server_info_import_replaced">Already set and replaced: %1$s</string>
+    <string name="server_info_import_skipped">Left as they are in AndCode: %1$s</string>
+    <string name="server_info_import_invalid">This isn\'t a valid config: %1$s</string>
     <string name="server_info_no_providers">No configured providers</string>
     <string name="server_info_no_commands">No custom commands</string>
     <string name="server_info_no_skills">No skills available</string>

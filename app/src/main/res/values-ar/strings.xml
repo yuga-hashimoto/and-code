@@ -835,6 +835,17 @@
     <string name="server_info_tab_commands">الأوامر</string>
     <string name="server_info_tab_skills">المهارات</string>
     <string name="server_info_edit_config">تعديل التكوين</string>
+    <string name="server_info_import_config">استيراد</string>
+    <string name="server_info_import_title">استيراد تكوين</string>
+    <string name="server_info_import_hint">الصق ملف opencode.json أو opencode.jsonc. التعليقات مسموحة.</string>
+    <string name="server_info_import_review">مراجعة</string>
+    <string name="server_info_import_confirm_title">هل تريد استيراد هذا التكوين؟</string>
+    <string name="server_info_import_apply">استيراد</string>
+    <string name="server_info_import_nothing">لا يوجد في هذا التكوين ما يمكن استيراده. تبقى إعدادات المزوّد والنموذج وخوادم MCP الخاصة بـ AndCode كما هي.</string>
+    <string name="server_info_import_adds">سيُدمج: %1$s</string>
+    <string name="server_info_import_replaced">مُعيَّن مسبقًا وسيُستبدل: %1$s</string>
+    <string name="server_info_import_skipped">يبقى كما هو في AndCode: %1$s</string>
+    <string name="server_info_import_invalid">هذا ليس تكوينًا صالحًا: %1$s</string>
     <string name="server_info_no_providers">لا يوجد موفرون مهيأون</string>
     <string name="server_info_no_commands">لا توجد أوامر مخصصة</string>
     <string name="server_info_no_skills">لا توجد مهارات متاحة</string>

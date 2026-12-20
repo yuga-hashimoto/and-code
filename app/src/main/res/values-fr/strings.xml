@@ -808,6 +808,17 @@
     <string name="server_info_tab_commands">Commandes</string>
     <string name="server_info_tab_skills">Compétences</string>
     <string name="server_info_edit_config">Modifier la configuration</string>
+    <string name="server_info_import_config">Importer</string>
+    <string name="server_info_import_title">Importer une configuration</string>
+    <string name="server_info_import_hint">Collez un opencode.json ou opencode.jsonc. Les commentaires sont acceptés.</string>
+    <string name="server_info_import_review">Vérifier</string>
+    <string name="server_info_import_confirm_title">Importer cette configuration ?</string>
+    <string name="server_info_import_apply">Importer</string>
+    <string name="server_info_import_nothing">Rien dans cette configuration ne peut être importé. Les réglages de fournisseur et de modèle et les serveurs MCP propres à AndCode restent tels quels.</string>
+    <string name="server_info_import_adds">Fusionné : %1$s</string>
+    <string name="server_info_import_replaced">Déjà défini et remplacé : %1$s</string>
+    <string name="server_info_import_skipped">Conservé tel quel dans AndCode : %1$s</string>
+    <string name="server_info_import_invalid">Ce n’est pas une configuration valide : %1$s</string>
     <string name="server_info_no_providers">Aucun fournisseur configuré</string>
     <string name="server_info_no_commands">Aucune commande personnalisée</string>
     <string name="server_info_no_skills">Aucune compétence disponible</string>

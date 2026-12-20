@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,12 +60,17 @@ fun ServerInfoScreen(
     registry: RuntimeRegistry,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val viewModel: ServerInfoViewModel =
         viewModel(
             key = "server-info",
-            factory = ViewModelFactory { ServerInfoViewModel(registry) },
+            factory =
+                ViewModelFactory {
+                    ServerInfoViewModel(registry, invalidImportTemplate = context.getString(R.string.server_info_import_invalid))
+                },
         )
     val state by viewModel.state.collectAsState()
+    ConfigImportDialogs(state, viewModel)
     var selectedTab by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val configSavedMessage = stringResource(R.string.server_info_config_saved)
@@ -143,6 +149,65 @@ fun ServerInfoScreen(
     }
 }
 
+/** Pasting a config to import (#824), then confirming what it changes. */
+@Composable
+private fun ConfigImportDialogs(
+    state: ServerInfoUiState,
+    viewModel: ServerInfoViewModel,
+) {
+    val draft = state.importDraft ?: return
+    val plan = state.importPlan
+    if (plan == null) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImport,
+            title = { Text(stringResource(R.string.server_info_import_title)) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = viewModel::updateImportDraft,
+                    label = { Text(stringResource(R.string.server_info_import_hint)) },
+                    modifier = Modifier.fillMaxWidth().height(280.dp),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = CodeFontFamily, fontSize = 11.sp),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::reviewImport, enabled = draft.isNotBlank()) {
+                    Text(stringResource(R.string.server_info_import_review))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = viewModel::cancelImport,
+        title = { Text(stringResource(R.string.server_info_import_confirm_title)) },
+        text = { Text(importSummary(plan)) },
+        confirmButton = {
+            TextButton(onClick = viewModel::confirmImport, enabled = plan.patch.isNotEmpty() && !state.isSaving) {
+                Text(stringResource(R.string.server_info_import_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun importSummary(plan: ConfigImportPlan): String =
+    buildList {
+        if (plan.patch.isEmpty()) {
+            add(stringResource(R.string.server_info_import_nothing))
+        } else {
+            add(stringResource(R.string.server_info_import_adds, plan.patch.keys.joinToString(", ")))
+        }
+        if (plan.replaced.isNotEmpty()) add(stringResource(R.string.server_info_import_replaced, plan.replaced.joinToString(", ")))
+        if (plan.skipped.isNotEmpty()) add(stringResource(R.string.server_info_import_skipped, plan.skipped.joinToString(", ")))
+    }.joinToString("\n\n")
+
 @Composable
 private fun ConfigTab(
     state: ServerInfoUiState,
@@ -175,6 +240,9 @@ private fun ConfigTab(
                         }
                     }
                 } else if (state.configEditable) {
+                    TextButton(onClick = viewModel::startImport) {
+                        Text(stringResource(R.string.server_info_import_config))
+                    }
                     IconButton(onClick = viewModel::startEditConfig) {
                         Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.server_info_edit_config))
                     }

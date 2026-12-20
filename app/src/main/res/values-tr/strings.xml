@@ -810,6 +810,17 @@
     <string name="server_info_tab_commands">Komutlar</string>
     <string name="server_info_tab_skills">Yetenekler</string>
     <string name="server_info_edit_config">Yapılandırmayı düzenle</string>
+    <string name="server_info_import_config">İçe aktar</string>
+    <string name="server_info_import_title">Yapılandırma içe aktar</string>
+    <string name="server_info_import_hint">Bir opencode.json veya opencode.jsonc yapıştırın. Yorumlara izin verilir.</string>
+    <string name="server_info_import_review">İncele</string>
+    <string name="server_info_import_confirm_title">Bu yapılandırma içe aktarılsın mı?</string>
+    <string name="server_info_import_apply">İçe aktar</string>
+    <string name="server_info_import_nothing">Bu yapılandırmada içe aktarılabilecek bir şey yok. Sağlayıcı ve model ayarları ile AndCode\'un kendi MCP sunucuları olduğu gibi kalır.</string>
+    <string name="server_info_import_adds">Birleştirilecek: %1$s</string>
+    <string name="server_info_import_replaced">Zaten ayarlı, değiştirilecek: %1$s</string>
+    <string name="server_info_import_skipped">AndCode\'da olduğu gibi kalacak: %1$s</string>
+    <string name="server_info_import_invalid">Bu geçerli bir yapılandırma değil: %1$s</string>
     <string name="server_info_no_providers">Yapılandırılmış sağlayıcı yok</string>
     <string name="server_info_no_commands">Özel komut yok</string>
     <string name="server_info_no_skills">Kullanılabilir beceri yok</string>

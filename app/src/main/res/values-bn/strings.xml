@@ -727,6 +727,17 @@
     <string name="server_info_tab_commands">কমান্ড</string>
     <string name="server_info_tab_skills">স্কিল</string>
     <string name="server_info_edit_config">কনফিগ সম্পাদনা করুন</string>
+    <string name="server_info_import_config">ইমপোর্ট</string>
+    <string name="server_info_import_title">একটি কনফিগ ইমপোর্ট করুন</string>
+    <string name="server_info_import_hint">একটি opencode.json বা opencode.jsonc পেস্ট করুন। মন্তব্য রাখা যাবে।</string>
+    <string name="server_info_import_review">পর্যালোচনা</string>
+    <string name="server_info_import_confirm_title">এই কনফিগ ইমপোর্ট করবেন?</string>
+    <string name="server_info_import_apply">ইমপোর্ট</string>
+    <string name="server_info_import_nothing">এই কনফিগে ইমপোর্ট করার মতো কিছু নেই। প্রোভাইডার ও মডেল সেটিংস এবং AndCode-এর নিজস্ব MCP সার্ভার যেমন আছে তেমনই থাকবে।</string>
+    <string name="server_info_import_adds">যুক্ত হবে: %1$s</string>
+    <string name="server_info_import_replaced">আগে থেকে সেট করা, বদলে যাবে: %1$s</string>
+    <string name="server_info_import_skipped">AndCode-এ যেমন আছে তেমনই থাকবে: %1$s</string>
+    <string name="server_info_import_invalid">এটি বৈধ কনফিগ নয়: %1$s</string>
     <string name="server_info_no_providers">কোনো প্রোভাইডার কনফিগার করা নেই</string>
     <string name="server_info_no_commands">কোনো কাস্টম কমান্ড নেই</string>
     <string name="server_info_no_skills">কোনো স্কিল নেই</string>
