@@ -4582,6 +4582,12 @@ class ChatViewModel(
         // prompt sent in its place; acting on it would park the composer on the send button and
         // drain another queued prompt over a turn that is only starting.
         if (sessionId in pendingInterrupts) return
+        // A compaction before a prompt ends with an idle of its own, but the send is not over: the
+        // prompt goes out next. Staying "running" keeps Stop on screen and the queue held (#819).
+        if (sessionId in compactingBeforePrompt) {
+            refreshContextUsage(sessionId)
+            return
+        }
         val retainedIds = settleStreamingMessages()
         refreshContextUsage(sessionId)
         refreshMessages(sessionId, retainedIds)
@@ -4589,9 +4595,7 @@ class ChatViewModel(
         // runtimes never announce it (on-device OpenCode, #757); read it again now the turn is over.
         backend?.let { currentBackend -> viewModelScope.launch { refreshSentTitle(currentBackend, sessionId) } }
         onSessionCreated()
-        // A compaction before a prompt ends with an idle of its own; the prompt it was for is sent
-        // next, so a queued prompt must wait for that turn instead.
-        if (sessionId !in compactingBeforePrompt) drainQueue()
+        drainQueue()
     }
 
     private fun settleStreamingMessages(): Set<String> {
