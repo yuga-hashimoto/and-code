@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.settings
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -74,11 +75,13 @@ internal object ConfigImport {
         builtInMcp: Set<String>,
         skipped: MutableList<String>,
     ): JsonElement? {
-        if (key in keptKeys) {
+        // A null, or an MCP section that is not an object, would wipe the whole section on merge.
+        val wipesSection = value is JsonNull || (key == MCP && value !is JsonObject)
+        if (key in keptKeys || wipesSection) {
             skipped += key
             return null
         }
-        if (key != MCP || value !is JsonObject) return value
+        if (value !is JsonObject || key != MCP) return value
         value.keys.filter { it in builtInMcp }.forEach { skipped += "$MCP.$it" }
         return JsonObject(value.filterKeys { it !in builtInMcp }).takeIf { it.isNotEmpty() }
     }
@@ -139,7 +142,11 @@ internal object ConfigImport {
     ): Int =
         when {
             text.startsWith("//", index) -> text.indexOf('\n', index).let { if (it < 0) text.length else it }
-            text.startsWith("/*", index) -> text.indexOf("*/", index + 2).let { if (it < 0) text.length else it + 2 }
+            text.startsWith("/*", index) ->
+                text.indexOf("*/", index + 2).let {
+                    require(it >= 0) { "unterminated block comment" }
+                    it + 2
+                }
             else -> index
         }
 

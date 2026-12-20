@@ -115,7 +115,7 @@ class ServerInfoViewModel(
     }
 
     fun startImport() {
-        if (!_state.value.configEditable) return
+        if (!_state.value.configEditable || _state.value.isSaving) return
         _state.update { it.copy(importDraft = "", importPlan = null) }
     }
 
@@ -124,6 +124,9 @@ class ServerInfoViewModel(
     }
 
     fun cancelImport() {
+        // An import being saved closes the dialog itself; cancelling now would let a new draft be
+        // cleared by that save.
+        if (_state.value.isSaving) return
         _state.update { it.copy(importDraft = null, importPlan = null) }
     }
 

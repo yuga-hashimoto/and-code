@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -184,7 +185,11 @@ private fun ConfigImportDialogs(
     AlertDialog(
         onDismissRequest = viewModel::cancelImport,
         title = { Text(stringResource(R.string.server_info_import_confirm_title)) },
-        text = { Text(importSummary(plan)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(importSummary(plan))
+            }
+        },
         confirmButton = {
             TextButton(onClick = viewModel::confirmImport, enabled = plan.patch.isNotEmpty() && !state.isSaving) {
                 Text(stringResource(R.string.server_info_import_apply))

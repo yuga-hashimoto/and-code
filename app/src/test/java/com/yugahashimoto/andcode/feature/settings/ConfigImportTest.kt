@@ -41,6 +41,7 @@ class ConfigImportTest {
     fun `a config that is not an object, or not json, fails`() {
         assertTrue(ConfigImport.parse("[1, 2]").isFailure)
         assertTrue(ConfigImport.parse("{ \"a\": ").isFailure)
+        assertTrue(ConfigImport.parse("{\"theme\":\"dark\"} /*").isFailure)
     }
 
     @Test
@@ -80,5 +81,18 @@ class ConfigImportTest {
 
         assertTrue(plan.patch.isEmpty())
         assertEquals(listOf("provider", "mcp.and-code-android"), plan.skipped)
+    }
+
+    @Test
+    fun `a null setting or an MCP section that is not an object is left out, so it cannot wipe a section`() {
+        val plan =
+            ConfigImport.plan(
+                obj("""{"mcp":{"docs":{}},"permission":{"edit":"ask"}}"""),
+                obj("""{"mcp":null,"permission":null,"theme":"dark"}"""),
+                emptySet(),
+            )
+
+        assertEquals(listOf("theme"), plan.patch.keys.toList())
+        assertEquals(listOf("mcp", "permission"), plan.skipped)
     }
 }
