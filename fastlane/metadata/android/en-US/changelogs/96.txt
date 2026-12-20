@@ -1,0 +1,2 @@
+- The context meter uses the window size OpenCode reports, and automatic compaction waits for /compact to finish before sending your prompt.
+- Fetching models for a custom provider leaves out embedding, speech, image and moderation models.
