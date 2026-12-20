@@ -798,6 +798,8 @@
     <string name="mcp_save_server">Save</string>
     <string name="mcp_headers_hint">Headers (one per line, Name: value)</string>
     <string name="mcp_invalid_header">Each header needs a name and a value, like Authorization: Bearer abc123. Check this line: %1$s</string>
+    <string name="mcp_environment_hint">Environment variables (one per line, NAME=value)</string>
+    <string name="mcp_invalid_environment">Each variable needs a name, like API_KEY=abc123. Check this line: %1$s</string>
     <string name="mcp_remove_confirm_title">Remove %1$s?</string>
     <string name="mcp_remove_confirm_body">AndCode deletes it from OpenCode\'s settings, so it won\'t come back after a restart.</string>
     <string name="mcp_settings_row">MCP servers</string>

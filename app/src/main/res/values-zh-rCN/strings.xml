@@ -777,6 +777,8 @@
     <string name="mcp_save_server">保存</string>
     <string name="mcp_headers_hint">请求头（每行一个，名称: 值）</string>
     <string name="mcp_invalid_header">每个请求头都需要名称和值，例如 Authorization: Bearer abc123。请检查这一行：%1$s</string>
+    <string name="mcp_environment_hint">环境变量（每行一个，名称=值）</string>
+    <string name="mcp_invalid_environment">每个变量都需要名称，例如 API_KEY=abc123。请检查这一行：%1$s</string>
     <string name="mcp_remove_confirm_title">删除 %1$s？</string>
     <string name="mcp_remove_confirm_body">AndCode 会将其从 OpenCode 的设置中删除，重启后也不会恢复。</string>
     <string name="mcp_settings_row">MCP 服务器</string>

@@ -804,6 +804,8 @@
     <string name="mcp_save_server">Сохранить</string>
     <string name="mcp_headers_hint">Заголовки (по одному в строке, Имя: значение)</string>
     <string name="mcp_invalid_header">У каждого заголовка должны быть имя и значение, например Authorization: Bearer abc123. Проверьте строку: %1$s</string>
+    <string name="mcp_environment_hint">Переменные окружения (по одной в строке, ИМЯ=значение)</string>
+    <string name="mcp_invalid_environment">У каждой переменной должно быть имя, например API_KEY=abc123. Проверьте строку: %1$s</string>
     <string name="mcp_remove_confirm_title">Удалить %1$s?</string>
     <string name="mcp_remove_confirm_body">AndCode удалит его из настроек OpenCode, и после перезапуска он не вернётся.</string>
     <string name="mcp_settings_row">Серверы MCP</string>

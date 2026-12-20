@@ -792,6 +792,8 @@
     <string name="mcp_save_server">保存</string>
     <string name="mcp_headers_hint">ヘッダー（1行に1つ、名前: 値）</string>
     <string name="mcp_invalid_header">ヘッダーには名前と値が必要です（例: Authorization: Bearer abc123）。この行を確認してください: %1$s</string>
+    <string name="mcp_environment_hint">環境変数（1行に1つ、名前=値）</string>
+    <string name="mcp_invalid_environment">環境変数には名前が必要です（例: API_KEY=abc123）。この行を確認してください: %1$s</string>
     <string name="mcp_remove_confirm_title">%1$s を削除しますか？</string>
     <string name="mcp_remove_confirm_body">OpenCodeの設定から削除するので、再起動しても戻りません。</string>
     <string name="mcp_settings_row">MCPサーバー</string>

@@ -796,6 +796,8 @@
     <string name="mcp_save_server">Kaydet</string>
     <string name="mcp_headers_hint">Başlıklar (her satıra bir tane, Ad: değer)</string>
     <string name="mcp_invalid_header">Her başlık bir ad ve değer içermelidir; örneğin Authorization: Bearer abc123. Bu satırı kontrol edin: %1$s</string>
+    <string name="mcp_environment_hint">Ortam değişkenleri (her satıra bir tane, AD=değer)</string>
+    <string name="mcp_invalid_environment">Her değişkenin bir adı olmalıdır; örneğin API_KEY=abc123. Bu satırı kontrol edin: %1$s</string>
     <string name="mcp_remove_confirm_title">%1$s kaldırılsın mı?</string>
     <string name="mcp_remove_confirm_body">AndCode onu OpenCode\'in ayarlarından siler, böylece yeniden başlatmanın ardından geri gelmez.</string>
     <string name="mcp_settings_row">MCP sunucular</string>
