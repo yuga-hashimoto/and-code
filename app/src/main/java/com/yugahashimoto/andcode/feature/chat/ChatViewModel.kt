@@ -1696,8 +1696,9 @@ class ChatViewModel(
                 dismissedTodoBarId = null,
                 editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
                 error = null,
-                // Another chat's window must not size this chat's meter while its usage loads.
-                contextWindowSize = if (switchingSession) 0L else it.contextWindowSize,
+                // Another chat's window must not size this chat's meter while its usage loads;
+                // the usage read below sets it again.
+                contextWindowSize = 0L,
             )
         }
         if (saved != null) revalidateModelSelection()
