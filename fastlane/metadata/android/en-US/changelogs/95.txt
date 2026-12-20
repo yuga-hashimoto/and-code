@@ -1,0 +1,2 @@
+- Diagnostics can clear the download cache, which frees space taken by saved install downloads.
+- Archiving a chat goes only to the runtime that owns it.
