@@ -31,8 +31,14 @@ public final class ProviderRouter {
 
     /** First usable account in priority order, or null if none is available right now. */
     public synchronized ProviderAccount pick() {
+        return pick(java.util.Collections.<String>emptySet());
+    }
+
+    /** Like {@link #pick()} but skips the given account ids (already tried for this request). */
+    public synchronized ProviderAccount pick(java.util.Set<String> excludeIds) {
         long now = clock.nowMs();
         for (ProviderAccount a : accounts) {
+            if (excludeIds.contains(a.id)) continue;
             if (a.paid && !allowPaid) continue;
             if (a.state(now) == ProviderAccount.State.READY) return a;
         }
@@ -41,7 +47,7 @@ public final class ProviderRouter {
 
     /**
      * Report the outcome of a request.
-     * @param httpStatus      HTTP status code of the response
+     * @param httpStatus      HTTP status code of the response (0 = network failure)
      * @param retryAfterSecs  value of Retry-After in seconds, or null if the header was absent
      */
     public synchronized void report(ProviderAccount a, int httpStatus, Long retryAfterSecs) {
@@ -60,7 +66,7 @@ public final class ProviderRouter {
             a.startCooldown(now + wait);
         } else if (httpStatus == 401 || httpStatus == 403) {
             a.markInvalidKey();
-        } else if (httpStatus >= 500) {
+        } else if (httpStatus >= 500 || httpStatus <= 0) {   // server error or network failure
             a.startCooldown(now + SERVER_ERROR_COOLDOWN_MS);
         }
     }
