@@ -1106,15 +1106,17 @@ class LocalOpenCodeAcpRuntime(
 
     suspend fun archiveSession(sessionId: String): OpenCodeSession =
         withContext(Dispatchers.IO) {
+            val existing = session(sessionId)
             val now = nowMillis()
             archivedSessionStore.archive(sessionId, now)
-            session(sessionId).let { it.copy(time = it.time.copy(archived = now)) }
+            existing.copy(time = existing.time.copy(archived = now))
         }
 
     suspend fun unarchiveSession(sessionId: String): OpenCodeSession =
         withContext(Dispatchers.IO) {
+            val existing = session(sessionId)
             archivedSessionStore.unarchive(sessionId)
-            session(sessionId).let { it.copy(time = it.time.copy(archived = null)) }
+            existing.copy(time = existing.time.copy(archived = null))
         }
 
     suspend fun respondToPermission(

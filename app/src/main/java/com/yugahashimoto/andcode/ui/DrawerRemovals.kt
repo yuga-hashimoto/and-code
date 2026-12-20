@@ -86,19 +86,19 @@ internal fun <T> deletionTargets(
 }
 
 /**
- * Deletes [sessionIds] on their owning targets and returns the ids that were deleted.
+ * Runs [action] on each session's owning target and returns the ids for which it succeeded.
  *
- * Runtimes work in parallel, but each one deletes its chats one at a time, so a batch on the
- * on-device OpenCode runtime never starts several fallback servers at once (issue #811). Across
- * batches and single deletes, that runtime also takes its fallback deletes one at a time. A failure
- * leaves that chat out of the result instead of failing the batch.
+ * Runtimes work in parallel, but each one handles its chats one at a time, so a batch on the
+ * on-device OpenCode runtime never starts several fallback servers at once (issue #811) and
+ * archiving never wakes unrelated runtimes for another runtime's chat ID. A failure leaves that
+ * chat out of the result instead of failing the batch.
  */
-internal suspend fun <T> deleteOnOwners(
+internal suspend fun <T> runOnOwners(
     sessionIds: Collection<String>,
     owners: Map<String, String>,
     targets: List<T>,
     targetId: (T) -> String,
-    delete: suspend (T, String) -> Boolean,
+    action: suspend (T, String) -> Boolean,
 ): Set<String> =
     coroutineScope {
         val plan = sessionIds.distinct().flatMap { id -> deletionTargets(id, owners, targets, targetId).map { it to id } }
@@ -108,7 +108,7 @@ internal suspend fun <T> deleteOnOwners(
                 async {
                     ids.filter { id ->
                         try {
-                            delete(target, id)
+                            action(target, id)
                         } catch (cancellation: CancellationException) {
                             throw cancellation
                         } catch (_: Exception) {
@@ -120,3 +120,17 @@ internal suspend fun <T> deleteOnOwners(
             .flatten()
             .toSet()
     }
+
+/**
+ * Deletes [sessionIds] on their owning targets and returns the ids that were deleted.
+ *
+ * Across batches and single deletes, the on-device OpenCode runtime also takes its fallback
+ * deletes one at a time (issue #811).
+ */
+internal suspend fun <T> deleteOnOwners(
+    sessionIds: Collection<String>,
+    owners: Map<String, String>,
+    targets: List<T>,
+    targetId: (T) -> String,
+    delete: suspend (T, String) -> Boolean,
+): Set<String> = runOnOwners(sessionIds, owners, targets, targetId, delete)

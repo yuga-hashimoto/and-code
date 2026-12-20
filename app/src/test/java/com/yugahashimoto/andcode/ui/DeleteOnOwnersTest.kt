@@ -65,4 +65,21 @@ class DeleteOnOwnersTest {
             gates.getValue("b").complete(Unit)
             assertEquals(setOf("a", "b"), batch.await())
         }
+
+    @Test
+    fun `runOnOwners routes batch archive only to owning targets and omits failures`() =
+        runTest {
+            val owners = mapOf("claude-1" to "claude", "codex-1" to "codex")
+            val calls = mutableListOf<Pair<String, String>>()
+
+            val archived =
+                runOnOwners(listOf("claude-1", "codex-1"), owners, targets, { it }) { target, id ->
+                    calls += target to id
+                    if (id == "codex-1") error("codex unavailable")
+                    true
+                }
+
+            assertEquals(setOf("claude-1"), archived)
+            assertEquals(setOf("claude" to "claude-1", "codex" to "codex-1"), calls.toSet())
+        }
 }
