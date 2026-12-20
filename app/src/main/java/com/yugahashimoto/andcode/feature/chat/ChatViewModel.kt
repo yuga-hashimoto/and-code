@@ -1001,6 +1001,13 @@ class ChatViewModel(
      */
     private val pendingInterrupts = mutableSetOf<String>()
 
+    /**
+     * Chats compacting before a prompt (#819). The compaction turn's idle must not drain the queue
+     * over the prompt still waiting to be sent, and a stop during it cancels that prompt too.
+     */
+    private val compactingBeforePrompt = mutableSetOf<String>()
+    private val stoppedWhileCompacting = mutableSetOf<String>()
+
     private class SteeringSession {
         val lock = Mutex()
         val jobs = mutableSetOf<Job>()
@@ -1689,6 +1696,8 @@ class ChatViewModel(
                 dismissedTodoBarId = null,
                 editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
                 error = null,
+                // Another chat's window must not size this chat's meter while its usage loads.
+                contextWindowSize = if (switchingSession) 0L else it.contextWindowSize,
             )
         }
         if (saved != null) revalidateModelSelection()
@@ -3180,12 +3189,9 @@ class ChatViewModel(
                     trackOutgoingPrompt(targetSessionId, bubbleId, target, interrupting)
                 }
                 if (summarize) {
-                    runCatching {
-                        currentBackend.summarizeSession(
-                            sessionId = targetSessionId,
-                            providerId = requireNotNull(request.providerId),
-                            modelId = requireNotNull(request.modelId),
-                        )
+                    if (!compactBeforePrompt(currentBackend, targetSessionId, request)) {
+                        returnStoppedPrompt(targetSessionId, bubbleId, prompt)
+                        return@runCatching
                     }
                     if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                     refreshContextUsage(targetSessionId)
@@ -3332,6 +3338,51 @@ class ChatViewModel(
      * Only the chat that asked is restored: a draft that belongs to another chat, or one the user
      * has retyped since (a newer [draftGeneration]), keeps whatever it has now.
      */
+    /**
+     * Compacts [sessionId] before a prompt goes out (#819). Returns false when the user stopped
+     * the compaction, so the prompt it was for must not be sent either.
+     */
+    private suspend fun compactBeforePrompt(
+        currentBackend: OpenCodeBackend,
+        sessionId: String,
+        request: PromptRequest,
+    ): Boolean {
+        compactingBeforePrompt += sessionId
+        try {
+            runCatching {
+                currentBackend.summarizeSession(
+                    sessionId = sessionId,
+                    providerId = requireNotNull(request.providerId),
+                    modelId = requireNotNull(request.modelId),
+                )
+            }
+        } finally {
+            compactingBeforePrompt -= sessionId
+        }
+        return !stoppedWhileCompacting.remove(sessionId)
+    }
+
+    /**
+     * Puts a prompt whose pre-prompt compaction was stopped back in the composer, unsent (#819):
+     * the stop was for the whole send, not only for the compaction in front of it.
+     */
+    private fun returnStoppedPrompt(
+        sessionId: String,
+        bubbleId: String?,
+        prompt: QueuedPrompt,
+    ) {
+        bubbleId?.let(::forgetUndelivered)
+        if (_uiState.value.sessionId != sessionId) return
+        _uiState.update { state ->
+            state.copy(
+                messages = if (bubbleId == null) state.messages else state.messages.filterNot { it.id == bubbleId },
+                editDraft = prompt.text.takeIf(String::isNotBlank) ?: state.editDraft,
+                attachments = state.attachments.ifEmpty { prompt.attachments },
+                imagePreviews = if (state.attachments.isEmpty()) prompt.imagePreviews else state.imagePreviews,
+            )
+        }
+    }
+
     private fun onSendFailed(
         error: Throwable,
         sentSessionId: String?,
@@ -4057,6 +4108,7 @@ class ChatViewModel(
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
         cancelSteers(sessionId)
+        if (sessionId in compactingBeforePrompt) stoppedWhileCompacting += sessionId
         // Stopping by hand ends the turn outright, so the idle it produces is the one the chat is
         // waiting for rather than a leftover to skip past.
         closeInterruptWindow(sessionId)
@@ -4537,7 +4589,9 @@ class ChatViewModel(
         // runtimes never announce it (on-device OpenCode, #757); read it again now the turn is over.
         backend?.let { currentBackend -> viewModelScope.launch { refreshSentTitle(currentBackend, sessionId) } }
         onSessionCreated()
-        drainQueue()
+        // A compaction before a prompt ends with an idle of its own; the prompt it was for is sent
+        // next, so a queued prompt must wait for that turn instead.
+        if (sessionId !in compactingBeforePrompt) drainQueue()
     }
 
     private fun settleStreamingMessages(): Set<String> {
