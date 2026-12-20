@@ -806,6 +806,17 @@
     <string name="server_info_tab_commands">コマンド</string>
     <string name="server_info_tab_skills">スキル</string>
     <string name="server_info_edit_config">設定を編集</string>
+    <string name="server_info_import_config">インポート</string>
+    <string name="server_info_import_title">設定をインポート</string>
+    <string name="server_info_import_hint">opencode.json か opencode.jsonc を貼り付けてください。コメントも使えます。</string>
+    <string name="server_info_import_review">確認</string>
+    <string name="server_info_import_confirm_title">この設定をインポートしますか？</string>
+    <string name="server_info_import_apply">インポート</string>
+    <string name="server_info_import_nothing">この設定にはインポートできる項目がありません。プロバイダーとモデルの設定、AndCode組み込みのMCPサーバーはそのまま残ります。</string>
+    <string name="server_info_import_adds">統合する項目: %1$s</string>
+    <string name="server_info_import_replaced">すでに設定があり置き換わる項目: %1$s</string>
+    <string name="server_info_import_skipped">AndCodeの設定のまま残る項目: %1$s</string>
+    <string name="server_info_import_invalid">有効な設定ではありません: %1$s</string>
     <string name="server_info_no_providers">設定済みプロバイダがありません</string>
     <string name="server_info_no_commands">カスタムコマンドがありません</string>
     <string name="server_info_no_skills">利用可能なスキルがありません</string>

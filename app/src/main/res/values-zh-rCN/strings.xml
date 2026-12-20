@@ -790,6 +790,17 @@
     <string name="server_info_tab_commands">命令</string>
     <string name="server_info_tab_skills">技能</string>
     <string name="server_info_edit_config">编辑配置</string>
+    <string name="server_info_import_config">导入</string>
+    <string name="server_info_import_title">导入配置</string>
+    <string name="server_info_import_hint">粘贴 opencode.json 或 opencode.jsonc，可以包含注释。</string>
+    <string name="server_info_import_review">检查</string>
+    <string name="server_info_import_confirm_title">导入此配置吗？</string>
+    <string name="server_info_import_apply">导入</string>
+    <string name="server_info_import_nothing">此配置中没有可导入的内容。提供商和模型设置以及 AndCode 自带的 MCP 服务器保持不变。</string>
+    <string name="server_info_import_adds">合并：%1$s</string>
+    <string name="server_info_import_replaced">已有设置，将被替换：%1$s</string>
+    <string name="server_info_import_skipped">在 AndCode 中保持不变：%1$s</string>
+    <string name="server_info_import_invalid">这不是有效的配置：%1$s</string>
     <string name="server_info_no_providers">没有已配置的提供商</string>
     <string name="server_info_no_commands">没有自定义命令</string>
     <string name="server_info_no_skills">没有可用的技能</string>

@@ -810,6 +810,17 @@
     <string name="server_info_tab_commands">دستورها</string>
     <string name="server_info_tab_skills">مهارت‌ها</string>
     <string name="server_info_edit_config">ویرایش پیکربندی</string>
+    <string name="server_info_import_config">وارد کردن</string>
+    <string name="server_info_import_title">وارد کردن پیکربندی</string>
+    <string name="server_info_import_hint">یک opencode.json یا opencode.jsonc جای‌گذاری کنید. توضیحات مجاز است.</string>
+    <string name="server_info_import_review">بررسی</string>
+    <string name="server_info_import_confirm_title">این پیکربندی وارد شود؟</string>
+    <string name="server_info_import_apply">وارد کردن</string>
+    <string name="server_info_import_nothing">در این پیکربندی چیزی برای وارد کردن نیست. تنظیمات ارائه‌دهنده و مدل و سرورهای MCP خود AndCode دست‌نخورده می‌مانند.</string>
+    <string name="server_info_import_adds">ادغام می‌شود: %1$s</string>
+    <string name="server_info_import_replaced">از قبل تنظیم شده و جایگزین می‌شود: %1$s</string>
+    <string name="server_info_import_skipped">در AndCode همان‌طور می‌ماند: %1$s</string>
+    <string name="server_info_import_invalid">این پیکربندی معتبر نیست: %1$s</string>
     <string name="server_info_no_providers">هیچ ارائه‌دهنده‌ای پیکربندی نشده</string>
     <string name="server_info_no_commands">هیچ دستور سفارشی نیست</string>
     <string name="server_info_no_skills">هیچ مهارتی در دسترس نیست</string>

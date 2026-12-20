@@ -817,6 +817,17 @@
     <string name="server_info_tab_commands">Команды</string>
     <string name="server_info_tab_skills">Навыки</string>
     <string name="server_info_edit_config">Изменить конфигурацию</string>
+    <string name="server_info_import_config">Импорт</string>
+    <string name="server_info_import_title">Импорт конфигурации</string>
+    <string name="server_info_import_hint">Вставьте opencode.json или opencode.jsonc. Комментарии допускаются.</string>
+    <string name="server_info_import_review">Проверить</string>
+    <string name="server_info_import_confirm_title">Импортировать эту конфигурацию?</string>
+    <string name="server_info_import_apply">Импортировать</string>
+    <string name="server_info_import_nothing">В этой конфигурации нечего импортировать. Настройки провайдера и модели и собственные MCP-серверы AndCode остаются как есть.</string>
+    <string name="server_info_import_adds">Будет добавлено: %1$s</string>
+    <string name="server_info_import_replaced">Уже задано и будет заменено: %1$s</string>
+    <string name="server_info_import_skipped">Останется как в AndCode: %1$s</string>
+    <string name="server_info_import_invalid">Это недопустимая конфигурация: %1$s</string>
     <string name="server_info_no_providers">Нет настроенных провайдеров</string>
     <string name="server_info_no_commands">Нет пользовательских команд</string>
     <string name="server_info_no_skills">Нет доступных навыков</string>
