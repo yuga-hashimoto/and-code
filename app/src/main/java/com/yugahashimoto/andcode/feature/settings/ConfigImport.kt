@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
  * @property skipped settings left as they are: AndCode's own MCP servers and the provider and
  *   model settings, which AndCode manages itself.
  */
-internal data class ConfigImportPlan(
+data class ConfigImportPlan(
     val patch: JsonObject,
     val replaced: List<String>,
     val skipped: List<String>,
