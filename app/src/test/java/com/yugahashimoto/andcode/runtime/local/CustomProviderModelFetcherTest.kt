@@ -180,4 +180,33 @@ class CustomProviderModelFetcherTest {
         assertTrue(cancelled)
         assertTrue("Expected fast cancellation, took ${elapsedMs}ms", elapsedMs < 3_000L)
     }
+
+    @Test
+    fun `models a chat cannot use are left out of the fetched list`() {
+        val ids =
+            listOf(
+                "llama-3.1-8b",
+                "nomic-embed-text",
+                "text-embedding-3-small",
+                "bge-reranker-v2",
+                "whisper-1",
+                "gpt-4o-mini-tts",
+                "gpt-4o-transcribe",
+                "omni-moderation-latest",
+                "dall-e-3",
+                "qwen2.5-coder",
+            )
+
+        assertEquals(
+            listOf("llama-3.1-8b", "qwen2.5-coder"),
+            CustomProviderModelFetcher.chatModelIds(ids),
+        )
+    }
+
+    @Test
+    fun `a list of only non-chat models is kept whole`() {
+        val ids = listOf("nomic-embed-text", "whisper-1")
+
+        assertEquals(ids, CustomProviderModelFetcher.chatModelIds(ids))
+    }
 }

@@ -50,7 +50,7 @@ class CustomProviderModelFetcher(
                     .build()
             client.newCall(request).await().use { response ->
                 check(response.isSuccessful) { "HTTP ${response.code} from $url" }
-                parseModelIds(readBoundedUtf8(response, maxResponseBytes), json)
+                chatModelIds(parseModelIds(readBoundedUtf8(response, maxResponseBytes), json))
             }
         }
 
@@ -111,6 +111,26 @@ class CustomProviderModelFetcher(
                 .filter(String::isNotEmpty)
                 .distinct()
                 .sorted()
+        }
+
+        /**
+         * Kinds of model a chat cannot use, matched as a whole segment of the id (#821). A server
+         * such as LocalAI lists every model it hosts under `/models`, embeddings and speech too,
+         * and choosing one of those in the chat only fails.
+         */
+        private val nonChatModel =
+            Regex(
+                """(^|[-_./:])(embed|embeds|embedding|embeddings|rerank|reranker|whisper|tts|transcribe|moderation)([-_./:]|$)""",
+                RegexOption.IGNORE_CASE,
+            )
+
+        /**
+         * Drops the ids that are plainly not chat models. If that would leave nothing, the list is
+         * kept whole: a server whose ids all look that way is better shown than reported empty.
+         */
+        fun chatModelIds(ids: List<String>): List<String> {
+            val chat = ids.filterNot { nonChatModel.containsMatchIn(it) || it.startsWith("dall-e", ignoreCase = true) }
+            return chat.ifEmpty { ids }
         }
 
         private fun modelId(entry: JsonElement): String? =
