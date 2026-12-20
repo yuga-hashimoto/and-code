@@ -1,0 +1,1 @@
+- Server info → Config can import a pasted opencode.json or opencode.jsonc. It shows what will change first, and keeps provider and model settings and the built-in MCP servers as they are.
