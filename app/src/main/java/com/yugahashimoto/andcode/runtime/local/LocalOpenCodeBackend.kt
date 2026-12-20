@@ -26,6 +26,7 @@ import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.Dispatchers
@@ -261,6 +262,8 @@ class LocalOpenCodeBackend(
         providerId: String,
         modelId: String,
     ): Boolean = acpRuntime.summarizeSession(sessionId)
+
+    override suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = acpRuntime.contextWindowUsage(sessionId)
 
     override suspend fun abortSession(sessionId: String): Boolean = acpRuntime.abortSession(sessionId)
 

@@ -702,6 +702,11 @@ data class ChatUiState(
     val isSpeaking: Boolean = false,
     val partialText: String = "",
     val contextTokensUsed: Long = 0L,
+    /**
+     * The open chat's context window as its runtime reports it, or 0 when it reports none and the
+     * selected model's limit applies (#819).
+     */
+    val contextWindowSize: Long = 0L,
     /** What the open chat has used so far, from its messages; null until read, or when none reported usage. */
     val sessionUsage: SessionUsage? = null,
     val effort: SessionEffort? = null,
@@ -995,6 +1000,13 @@ class ChatViewModel(
      * without ever getting there.
      */
     private val pendingInterrupts = mutableSetOf<String>()
+
+    /**
+     * Chats compacting before a prompt (#819). The compaction turn's idle must not drain the queue
+     * over the prompt still waiting to be sent, and a stop during it cancels that prompt too.
+     */
+    private val compactingBeforePrompt = mutableSetOf<String>()
+    private val stoppedWhileCompacting = mutableSetOf<String>()
 
     private class SteeringSession {
         val lock = Mutex()
@@ -1528,15 +1540,18 @@ class ChatViewModel(
         viewModelScope.launch {
             runCatching {
                 val messages = currentBackend.listMessages(sessionId)
-                val latestMessageTokens =
-                    messages.asReversed()
+                // The runtime's own count wins: an estimate from message tokens can miss cached
+                // tokens or count the whole session's history (#819).
+                val reported = currentBackend.contextWindowUsage(sessionId)
+                val used =
+                    reported?.used ?: messages.asReversed()
                         .firstNotNullOfOrNull { message ->
                             message.info.tokens?.contextUsed
                                 ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
                         }
-                val used = latestMessageTokens ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
-                used to summarizeSessionUsage(messages)
-            }.onSuccess { (used, usage) ->
+                        ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
+                Triple(used, reported?.size ?: 0L, summarizeSessionUsage(messages))
+            }.onSuccess { (used, windowSize, usage) ->
                 _uiState.update {
                     // Only onto the chat it was read for: a slow read must not give another chat
                     // these totals or its context-window token count.
@@ -1545,6 +1560,7 @@ class ChatViewModel(
                     } else {
                         it.copy(
                             contextTokensUsed = used,
+                            contextWindowSize = windowSize,
                             sessionUsage = if (currentBackend is CodexTarget) it.sessionUsage else usage,
                         )
                     }
@@ -1680,6 +1696,9 @@ class ChatViewModel(
                 dismissedTodoBarId = null,
                 editDraft = initialDraft ?: if (switchingSession) null else it.editDraft,
                 error = null,
+                // Another chat's window must not size this chat's meter while its usage loads;
+                // the usage read below sets it again.
+                contextWindowSize = 0L,
             )
         }
         if (saved != null) revalidateModelSelection()
@@ -2042,6 +2061,7 @@ class ChatViewModel(
                 chatGeneration = it.chatGeneration + 1,
                 draftSystemPrompt = null,
                 sessionUsage = null,
+                contextWindowSize = 0L,
                 sessionId = null,
                 effort = null,
                 sessionTitle = "",
@@ -2155,6 +2175,7 @@ class ChatViewModel(
                 isLoadingHistory = false,
                 historyLoadFailed = false,
                 contextTokensUsed = 0L,
+                contextWindowSize = 0L,
             )
         }
         // The chat just left may have put its own transcript model in place of the user's pick.
@@ -3170,12 +3191,9 @@ class ChatViewModel(
                     trackOutgoingPrompt(targetSessionId, bubbleId, target, interrupting)
                 }
                 if (summarize) {
-                    runCatching {
-                        currentBackend.summarizeSession(
-                            sessionId = targetSessionId,
-                            providerId = requireNotNull(request.providerId),
-                            modelId = requireNotNull(request.modelId),
-                        )
+                    if (!compactBeforePrompt(currentBackend, targetSessionId, request)) {
+                        returnStoppedPrompt(targetSessionId, bubbleId, prompt)
+                        return@runCatching
                     }
                     if (continuationEpoch != continuationEpochSnapshot) return@runCatching
                     refreshContextUsage(targetSessionId)
@@ -3312,6 +3330,51 @@ class ChatViewModel(
                 previewsByFilename = pendingPreviewsByFilename,
                 sessionCompleted = sessionCompleted,
                 stillOpen = ::isStillActive,
+            )
+        }
+    }
+
+    /**
+     * Compacts [sessionId] before a prompt goes out (#819). Returns false when the user stopped
+     * the compaction, so the prompt it was for must not be sent either.
+     */
+    private suspend fun compactBeforePrompt(
+        currentBackend: OpenCodeBackend,
+        sessionId: String,
+        request: PromptRequest,
+    ): Boolean {
+        compactingBeforePrompt += sessionId
+        try {
+            runCatching {
+                currentBackend.summarizeSession(
+                    sessionId = sessionId,
+                    providerId = requireNotNull(request.providerId),
+                    modelId = requireNotNull(request.modelId),
+                )
+            }
+        } finally {
+            compactingBeforePrompt -= sessionId
+        }
+        return !stoppedWhileCompacting.remove(sessionId)
+    }
+
+    /**
+     * Puts a prompt whose pre-prompt compaction was stopped back in the composer, unsent (#819):
+     * the stop was for the whole send, not only for the compaction in front of it.
+     */
+    private fun returnStoppedPrompt(
+        sessionId: String,
+        bubbleId: String?,
+        prompt: QueuedPrompt,
+    ) {
+        bubbleId?.let(::forgetUndelivered)
+        if (_uiState.value.sessionId != sessionId) return
+        _uiState.update { state ->
+            state.copy(
+                messages = if (bubbleId == null) state.messages else state.messages.filterNot { it.id == bubbleId },
+                editDraft = prompt.text.takeIf(String::isNotBlank) ?: state.editDraft,
+                attachments = state.attachments.ifEmpty { prompt.attachments },
+                imagePreviews = if (state.attachments.isEmpty()) prompt.imagePreviews else state.imagePreviews,
             )
         }
     }
@@ -3752,9 +3815,12 @@ class ChatViewModel(
         return !signals.hasRunningTool && state.retry == null
     }
 
-    private fun shouldSummarizeBeforePrompt(): Boolean =
-        contextLimit > 0L &&
-            _uiState.value.contextTokensUsed.toDouble() / contextLimit.toDouble() >= 0.9
+    private fun shouldSummarizeBeforePrompt(): Boolean {
+        // The window the runtime reports is the one the session runs in, which need not be the
+        // selected model's (#819).
+        val limit = _uiState.value.contextWindowSize.takeIf { it > 0L } ?: contextLimit
+        return limit > 0L && _uiState.value.contextTokensUsed.toDouble() / limit.toDouble() >= 0.9
+    }
 
     /**
      * The in-memory previews of the attachments about to be sent, keyed by filename, so a reload
@@ -4044,6 +4110,7 @@ class ChatViewModel(
         val currentBackend = backend ?: return
         val sessionId = _uiState.value.sessionId ?: return
         cancelSteers(sessionId)
+        if (sessionId in compactingBeforePrompt) stoppedWhileCompacting += sessionId
         // Stopping by hand ends the turn outright, so the idle it produces is the one the chat is
         // waiting for rather than a leftover to skip past.
         closeInterruptWindow(sessionId)
@@ -4517,6 +4584,12 @@ class ChatViewModel(
         // prompt sent in its place; acting on it would park the composer on the send button and
         // drain another queued prompt over a turn that is only starting.
         if (sessionId in pendingInterrupts) return
+        // A compaction before a prompt ends with an idle of its own, but the send is not over: the
+        // prompt goes out next. Staying "running" keeps Stop on screen and the queue held (#819).
+        if (sessionId in compactingBeforePrompt) {
+            refreshContextUsage(sessionId)
+            return
+        }
         val retainedIds = settleStreamingMessages()
         refreshContextUsage(sessionId)
         refreshMessages(sessionId, retainedIds)

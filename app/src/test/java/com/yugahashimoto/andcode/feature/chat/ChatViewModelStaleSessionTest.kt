@@ -12,6 +12,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.runtime.BackendKind
+import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
@@ -154,6 +155,22 @@ class ChatViewModelStaleSessionTest {
         }
 
     @Test
+    fun `the context the runtime reports wins over the message estimate`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.messagesBySession["s1"] = listOf(assistantMessage("s1", "a1", "Cached chat", contextTokens = 900L))
+            backend.reportedUsage["s1"] = ContextWindowUsage(used = 64_000L, size = 128_000L)
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Cached")
+            advanceUntilIdle()
+
+            assertEquals(64_000L, viewModel.uiState.value.contextTokensUsed)
+            assertEquals(128_000L, viewModel.uiState.value.contextWindowSize)
+        }
+
+    @Test
     fun `stale reloadMessages after failed edit delete does not overwrite newly opened session`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -199,6 +216,9 @@ class ChatViewModelStaleSessionTest {
         val secondCallGateForSession = mutableMapOf<String, CompletableDeferred<Unit>>()
         private val callCountBySession = mutableMapOf<String, Int>()
         var deleteMessageResult: Boolean = true
+        val reportedUsage = mutableMapOf<String, ContextWindowUsage>()
+
+        override suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = reportedUsage[sessionId]
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "test"))
 

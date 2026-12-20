@@ -40,6 +40,7 @@ import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.api.hasConnectedModels
+import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -154,6 +155,9 @@ class LocalOpenCodeAcpRuntime(
     private val historyLoadLocks = ConcurrentHashMap<String, Mutex>()
     private val liveAssistantMessages = ConcurrentHashMap<String, LiveAssistantMessage>()
     private val todosBySession = ConcurrentHashMap<String, List<OpenCodeTodo>>()
+
+    /** The last `usage_update` per session: what the server itself counts in its context (#819). */
+    private val contextUsageBySession = ConcurrentHashMap<String, ContextWindowUsage>()
 
     @Volatile private var latestConfigOptions: List<AcpConfigOption> = emptyList()
 
@@ -1091,6 +1095,7 @@ class LocalOpenCodeAcpRuntime(
         val hadStoredMessages = messageStore.list(sessionId).isNotEmpty()
         messageStore.remove(sessionId)
         val removedTodos = todosBySession.remove(sessionId) != null
+        contextUsageBySession.remove(sessionId)
         historyLoadLocks.remove(sessionId)
         return removedAttached ||
             removedDirectory ||
@@ -1170,10 +1175,18 @@ class LocalOpenCodeAcpRuntime(
         sendMessage(sessionId, PromptRequest(text = text))
     }
 
+    /**
+     * Compacts [sessionId] and returns once the compaction turn has ended. A prompt sent right
+     * after cancels the turn in flight, so returning as soon as `/compact` was sent let the
+     * pre-prompt compaction cancel itself (issue #819).
+     */
     suspend fun summarizeSession(sessionId: String): Boolean {
         executeCommand(sessionId, "compact", "")
+        activeTurns[sessionId]?.job?.join()
         return true
     }
+
+    fun contextWindowUsage(sessionId: String): ContextWindowUsage? = contextUsageBySession[sessionId]
 
     fun commands(): List<OpenCodeCommand> =
         latestCommands.map { cmd ->
@@ -1564,7 +1577,11 @@ class LocalOpenCodeAcpRuntime(
             removed
         }
 
-    private fun handleSessionUpdate(update: AcpSessionUpdate) {
+    /**
+     * Records what an update says about the session rather than the turn. Returns true when that
+     * is all it carries, so nothing reaches the transcript.
+     */
+    private fun recordSessionMetadata(update: AcpSessionUpdate): Boolean {
         when (update) {
             is AcpSessionUpdate.ConfigOptionUpdate -> {
                 if (update.configOptions.isNotEmpty()) {
@@ -1574,23 +1591,33 @@ class LocalOpenCodeAcpRuntime(
                         liveAssistantMessages[update.sessionId]?.setModel(model)
                     }
                 }
-                return
             }
-            is AcpSessionUpdate.AvailableCommandsUpdate -> {
-                latestCommands = update.commands
-                return
+            is AcpSessionUpdate.AvailableCommandsUpdate -> latestCommands = update.commands
+            is AcpSessionUpdate.UsageUpdate -> {
+                // A replayed history ends on the latest figure too, so replay updates count as well.
+                if (update.size > 0L) contextUsageBySession[update.sessionId] = ContextWindowUsage(update.used, update.size)
             }
             is AcpSessionUpdate.Plan -> {
                 todosBySession[update.sessionId] =
                     update.entries.map { entry ->
                         OpenCodeTodo(content = entry.content, status = entry.status, priority = entry.priority)
                     }
-                return
             }
-            is AcpSessionUpdate.ToolCall -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
-            is AcpSessionUpdate.ToolCallUpdate -> recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
-            else -> Unit
+            is AcpSessionUpdate.ToolCall -> {
+                recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+                return false
+            }
+            is AcpSessionUpdate.ToolCallUpdate -> {
+                recordTodosFromToolUpdate(update.sessionId, update.title, update.rawInput)
+                return false
+            }
+            else -> return false
         }
+        return true
+    }
+
+    private fun handleSessionUpdate(update: AcpSessionUpdate) {
+        if (recordSessionMetadata(update)) return
 
         // If `session/load` is currently replaying history for this session, route updates to the
         // replay collector instead of emitting live turn events.
