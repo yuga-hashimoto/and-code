@@ -1,0 +1,186 @@
+name: FreeAssist Test APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [freeassist-integration]
+    paths: ['.github/workflows/freeassist-apk.yml', 'freeassist-core/**']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Create test app
+        run: |
+          mkdir -p testapp/src/main/java/app/freeassist/android
+          cat > testapp/settings.gradle <<'END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'freeassist-test'
+          END
+          cat > testapp/build.gradle <<'END'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'app.freeassist.android'
+              compileSdk 35
+              defaultConfig { applicationId 'app.freeassist.test'; minSdk 26; targetSdk 34; versionCode 2; versionName '0.2' }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+              sourceSets { main { java { srcDirs += '../freeassist-core/src'; exclude '**/*Test.java' } } }
+          }
+          END
+          cat > testapp/src/main/AndroidManifest.xml <<'END'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="FreeAssist Test" android:allowBackup="false"
+                android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:windowSoftInputMode="adjustResize">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          END
+          cat > testapp/src/main/java/app/freeassist/android/MainActivity.java <<'END'
+          package app.freeassist.android;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.security.keystore.KeyGenParameterSpec;
+          import android.security.keystore.KeyProperties;
+          import android.text.InputType;
+          import android.util.Base64;
+          import android.widget.*;
+          import app.freeassist.core.*;
+          import java.io.File;
+          import java.security.KeyStore;
+          import javax.crypto.*;
+          import javax.crypto.spec.GCMParameterSpec;
+
+          public class MainActivity extends Activity {
+              private ProjectContext context;
+              private ChatSession session;
+              private final ProviderRouter router = new ProviderRouter(System::currentTimeMillis);
+              private volatile String key = "";
+
+              @Override protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(32, 32, 32, 32);
+                  EditText keyField = field(root, "API-Key");
+                  EditText url = field(root, "Basis-URL (ohne /chat/completions)");
+                  url.setText(getPreferences(0).getString("url", "https://openrouter.ai/api/v1"));
+                  keyField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                  EditText model = field(root, "Modell-Name");
+                  model.setText(getPreferences(0).getString("model", ""));
+                  Button save = new Button(this);
+                  save.setText("Speichern");
+                  root.addView(save);
+                  TextView log = new TextView(this);
+                  log.setTextIsSelectable(true);
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(log);
+                  root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+                  EditText input = field(root, "Nachricht");
+                  Button send = new Button(this);
+                  send.setText("Senden");
+                  root.addView(send);
+                  setContentView(root);
+
+                  File file = new File(getFilesDir(), "project.json");
+                  try { context = ProjectStore.load(file); }
+                  catch (Exception e) { context = new ProjectContext(); log.append("Laden: " + e + "\n"); }
+                  for (ProjectContext.Message m : context.messages) log.append(m.role + ": " + m.content + "\n\n");
+                  try { key = loadKey(); } catch (Exception e) { log.append("Key neu eingeben.\n"); }
+                  setup(url.getText().toString(), model.getText().toString());
+
+                  save.setOnClickListener(v -> {
+                      try {
+                          String k = keyField.getText().toString().trim();
+                          if (!k.isEmpty()) { saveKey(k); key = k; keyField.setText(""); }
+                          getPreferences(0).edit().putString("model", model.getText().toString().trim())
+                                  .putString("url", url.getText().toString().trim()).apply();
+                          recreate();
+                      } catch (Exception e) { log.append("Speichern: " + e + "\n"); }
+                  });
+                  send.setOnClickListener(v -> {
+                      String text = input.getText().toString().trim();
+                      if (text.isEmpty()) return;
+                      send.setEnabled(false);
+                      save.setEnabled(false);
+                      log.append("user: " + text + "\n\n");
+                      new Thread(() -> {
+                          String out;
+                          try {
+                              ChatSession.Result r = session.send(text);
+                              out = String.join("\n", r.notices) + (r.ok ? "\n" + r.account.id + ": " + r.reply : "");
+                              if (r.ok) ProjectStore.save(context, file);
+                          } catch (Exception e) { out = "Fehler: " + e; }
+                          String shown = out;
+                          runOnUiThread(() -> {
+                              log.append(shown + "\n\n");
+                              input.setText("");
+                              send.setEnabled(true);
+                              save.setEnabled(true);
+                          });
+                      }).start();
+                  });
+              }
+
+              private void setup(String url, String model) {
+                  router.add(new ProviderAccount("api", "api", url, model, 6000, false));
+                  session = new ChatSession(context, router, new HttpChatTransport(), id -> key);
+              }
+
+              private EditText field(LinearLayout root, String hint) {
+                  EditText e = new EditText(this);
+                  e.setHint(hint);
+                  root.addView(e);
+                  return e;
+              }
+
+              private SecretKey secret() throws Exception {
+                  KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+                  store.load(null);
+                  if (store.containsAlias("api")) return (SecretKey) store.getKey("api", null);
+                  KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
+                  g.init(new KeyGenParameterSpec.Builder("api",
+                          KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                          .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                          .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+                  return g.generateKey();
+              }
+
+              private void saveKey(String k) throws Exception {
+                  Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                  c.init(Cipher.ENCRYPT_MODE, secret());
+                  getPreferences(0).edit()
+                          .putString("iv", Base64.encodeToString(c.getIV(), Base64.NO_WRAP))
+                          .putString("key", Base64.encodeToString(c.doFinal(k.getBytes("UTF-8")), Base64.NO_WRAP))
+                          .apply();
+              }
+
+              private String loadKey() throws Exception {
+                  String data = getPreferences(0).getString("key", null);
+                  if (data == null) return "";
+                  Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                  c.init(Cipher.DECRYPT_MODE, secret(), new GCMParameterSpec(128,
+                          Base64.decode(getPreferences(0).getString("iv", ""), Base64.NO_WRAP)));
+                  return new String(c.doFinal(Base64.decode(data, Base64.NO_WRAP)), "UTF-8");
+              }
+          }
+          END
+      - name: Build APK
+        run: gradle -p testapp assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freeassist-test-apk
+          path: testapp/build/outputs/apk/debug/*.apk
