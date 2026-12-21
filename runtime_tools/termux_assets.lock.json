@@ -21,10 +21,10 @@
         },
         {
           "depends": [],
-          "filename": "pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb",
+          "filename": "pool/main/libt/libtalloc/libtalloc_2.6.0_aarch64.deb",
           "name": "libtalloc",
-          "sha256": "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7",
-          "version": "2.5.0"
+          "sha256": "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d",
+          "version": "2.6.0"
         }
       ],
       "termux_arch": "aarch64"
@@ -50,10 +50,10 @@
         },
         {
           "depends": [],
-          "filename": "pool/main/libt/libtalloc/libtalloc_2.5.0_x86_64.deb",
+          "filename": "pool/main/libt/libtalloc/libtalloc_2.6.0_x86_64.deb",
           "name": "libtalloc",
-          "sha256": "b8c6d95f20075dc1f9ec6573575b2444e8d526e48e0d8d6d5cf4e071e6e06530",
-          "version": "2.5.0"
+          "sha256": "55769ac31bb6ff4ac4ef3df9e12d4d78a48ac788047d3b45581bdcf577c93fff",
+          "version": "2.6.0"
         }
       ],
       "termux_arch": "x86_64"
