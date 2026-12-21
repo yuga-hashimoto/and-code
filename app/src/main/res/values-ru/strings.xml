@@ -487,6 +487,8 @@
     <string name="speech_error_unknown">Неизвестная ошибка (%1$d)</string>
     <string name="speech_error_no_result">Нет результата распознавания</string>
     <string name="speech_error_start">Ошибка запуска: %1$s</string>
+    <string name="speech_error_no_response">Сервис распознавания речи (%1$s) не начал слушать. Проверьте, какой сервис распознавания речи выбран в настройках Android.</string>
+    <string name="speech_error_no_response_default">Сервис распознавания речи не начал слушать. Проверьте, что сервис распознавания речи установлен и выбран в настройках Android.</string>
 
     <string name="notification_runtime_not_installed">Локальная среда выполнения не установлена</string>
     <string name="notification_runtime_setting_up">Настройка локального OpenCode</string>

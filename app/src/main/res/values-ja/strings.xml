@@ -463,6 +463,8 @@
     <string name="speech_error_unknown">不明なエラー (%1$d)</string>
     <string name="speech_error_no_result">認識結果がありません</string>
     <string name="speech_error_start">開始エラー: %1$s</string>
+    <string name="speech_error_no_response">音声認識サービス（%1$s）が聞き取りを始めませんでした。Androidの設定で、どの音声認識サービスが選ばれているか確認してください。</string>
+    <string name="speech_error_no_response_default">音声認識サービスが聞き取りを始めませんでした。音声認識サービスがインストールされ、Androidの設定で選ばれているか確認してください。</string>
 
     <string name="notification_runtime_not_installed">ローカルランタイムは未導入です</string>
     <string name="notification_runtime_setting_up">ローカルランタイムをセットアップ中</string>

@@ -463,6 +463,8 @@
     <string name="speech_error_unknown">未知错误（%1$d）</string>
     <string name="speech_error_no_result">没有识别结果</string>
     <string name="speech_error_start">启动错误：%1$s</string>
+    <string name="speech_error_no_response">语音识别服务（%1$s）没有开始聆听。请在 Android 设置中检查所选的语音识别服务。</string>
+    <string name="speech_error_no_response_default">语音识别服务没有开始聆听。请确认已安装语音识别服务，并在 Android 设置中选中它。</string>
 
     <string name="notification_runtime_not_installed">本地运行时未安装</string>
     <string name="notification_runtime_setting_up">正在设置本地 OpenCode</string>

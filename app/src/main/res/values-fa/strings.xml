@@ -457,6 +457,8 @@
     <string name="speech_error_unknown">خطای ناشناخته (%1$d)</string>
     <string name="speech_error_no_result">نتیجه‌ای پیدا نشد</string>
     <string name="speech_error_start">خطای شروع: %1$s</string>
+    <string name="speech_error_no_response">سرویس تشخیص گفتار (%1$s) شروع به گوش دادن نکرد. در تنظیمات Android بررسی کنید کدام سرویس تشخیص گفتار انتخاب شده است.</string>
+    <string name="speech_error_no_response_default">سرویس تشخیص گفتار شروع به گوش دادن نکرد. بررسی کنید یک سرویس تشخیص گفتار نصب و در تنظیمات Android انتخاب شده باشد.</string>
 
     <string name="notification_runtime_not_installed">runtime(محیط اجرا) محلی نصب نشده</string>
     <string name="notification_runtime_setting_up">در حال راه‌اندازی runtime(محیط اجرا) محلی</string>

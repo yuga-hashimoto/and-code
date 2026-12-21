@@ -406,6 +406,8 @@
     <string name="speech_error_unknown">অজানা ত্রুটি (%1$d)</string>
     <string name="speech_error_no_result">কোনো ফলাফল পাওয়া যায়নি</string>
     <string name="speech_error_start">চালু করতে ত্রুটি: %1$s</string>
+    <string name="speech_error_no_response">স্পিচ রিকগনাইজার (%1$s) শোনা শুরু করেনি। Android সেটিংসে কোন স্পিচ রিকগনিশন সার্ভিস সেট আছে দেখুন।</string>
+    <string name="speech_error_no_response_default">স্পিচ রিকগনাইজার শোনা শুরু করেনি। একটি স্পিচ রিকগনিশন সার্ভিস ইনস্টল ও Android সেটিংসে সেট আছে কিনা দেখুন।</string>
     <string name="notification_runtime_not_installed">লোকাল রানটাইম ইনস্টল করা নেই</string>
     <string name="notification_runtime_setting_up">লোকাল রানটাইম সেট আপ হচ্ছে</string>
     <string name="notification_runtime_starting">লোকাল রানটাইম চালু হচ্ছে</string>
