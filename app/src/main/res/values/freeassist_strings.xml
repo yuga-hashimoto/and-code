@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English only for now; marked translatable="false" so the i18n check does not require copies. -->
+    <string name="freeassist_memory_row" translatable="false">Project memory</string>
+    <string name="freeassist_memory_title" translatable="false">Project memory</string>
+    <string name="freeassist_memory_description" translatable="false">Notes that are handed to the next agent when you switch agents, for example after a rate limit. The next agent is told to check them before relying on them. Do not put secrets here.</string>
+    <string name="freeassist_memory_project" translatable="false">Project folder path</string>
+    <string name="freeassist_memory_load" translatable="false">Load</string>
+    <string name="freeassist_memory_current_task" translatable="false">Current task</string>
+    <string name="freeassist_memory_summary" translatable="false">Summary</string>
+    <string name="freeassist_memory_next_steps" translatable="false">Next steps (one per line)</string>
+    <string name="freeassist_memory_decisions" translatable="false">Decisions (one per line)</string>
+    <string name="freeassist_memory_save" translatable="false">Save</string>
+    <string name="freeassist_memory_saved" translatable="false">Saved</string>
+    <string name="freeassist_memory_save_failed" translatable="false">Could not save</string>
+    <string name="freeassist_model_warning" translatable="false">Optional: a second AI writes the memory. With a key set, recent chat messages are sent to that provider. Free tiers may train on them. Leave the key empty to switch this off.</string>
+    <string name="freeassist_model_url" translatable="false">API address (https, OpenAI-compatible)</string>
+    <string name="freeassist_model_name" translatable="false">Model name</string>
+    <string name="freeassist_model_key" translatable="false">API key</string>
+    <string name="freeassist_model_save" translatable="false">Save AI settings</string>
+</resources>

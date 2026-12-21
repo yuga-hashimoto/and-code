@@ -8,6 +8,9 @@ import com.yugahashimoto.andcode.data.settings.SessionContinuityRepository
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
+import com.yugahashimoto.andcode.feature.chat.FreeAssistMemoryStore
+import com.yugahashimoto.andcode.feature.chat.MemoryKeeper
+import com.yugahashimoto.andcode.feature.chat.MemoryModelConfig
 import com.yugahashimoto.andcode.feature.chat.runtimeModelCatalogue
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceViewModel
@@ -30,6 +33,12 @@ val viewModelModule =
             ChatViewModel(
                 draftRepo = get(),
                 continuityStore = SessionContinuityRepository(androidContext()),
+                memoryStore = FreeAssistMemoryStore(java.io.File(androidContext().filesDir, "freeassist-memory")),
+                memoryKeeper =
+                    MemoryKeeper(
+                        FreeAssistMemoryStore(java.io.File(androidContext().filesDir, "freeassist-memory")),
+                        { MemoryModelConfig(settings.memoryApiUrl, settings.memoryModel, settings.memoryApiKey) },
+                    ),
                 effortStore = SessionEffortRepository(androidContext()),
                 pullRequestStatuses = get(),
                 // Same Codex fast-mode wiring as the factory in ui/AndCodeApp.kt; keep the two in step.

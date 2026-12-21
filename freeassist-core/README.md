@@ -21,6 +21,23 @@ Pure Java, no dependencies, so it runs on Android and on a plain JVM.
 | `KeyProvider` | Interface; the Android app implements it with the Keystore. |
 | `SelfTest`, `SessionTest`, `UpdaterTest` | 21 + 25 + 15 = 61 checks, no test framework needed. |
 
+## Integration into the AndCode app (in progress)
+
+The repo is the open-source Android app AndCode (MIT) plus this folder. Instead of a second UI,
+the memory idea is being ported to Kotlin inside the app, in
+`app/src/main/java/com/yugahashimoto/andcode/feature/chat/`:
+
+| Kotlin | Port of | State |
+|---|---|---|
+| `FreeAssistMemory` (+ JSON) | subset of `ProjectContext` | written, **not compiled or run yet** |
+| `renderMemoryBlock` | `HandoverBuilder` (priority order, size budget, "Left out") | written, untested by CI |
+| `FreeAssistMemoryStore` | `ProjectStore` | written, untested by CI |
+| `buildHandoffContext(..., memory)` in `SessionHandoff.kt` | handover prompt | optional parameter; no caller passes memory yet |
+
+Also: Settings > "Project memory" screen (`ProjectMemoryScreen`) to view/edit the memory by hand.
+The chat loads the store when it builds a handoff. Not done yet: automatic AI memory writing, automatic memory updates (the `ContextUpdater`
+idea), provider status in the UI. See `docs/SESSION_HANDOFF.md` for the exact next steps.
+
 ## Typical use
 
 ```java

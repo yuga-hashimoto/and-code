@@ -935,6 +935,10 @@ class ChatViewModel(
     private val continuation: ChatContinuation? = null,
     /** Keeps the pre-switch transcript attached to the session created on the new agent. */
     private val continuityStore: SessionContinuityStore? = null,
+    /** Project memory added to the handoff block; absent in tests, where handoffs stay transcript-only. */
+    private val memoryStore: FreeAssistMemoryStore? = null,
+    /** Writes the project memory after each turn; absent in tests. */
+    private val memoryKeeper: MemoryKeeper? = null,
     private val effortStore: SessionEffortRepository = SessionEffortRepository(InMemorySharedPreferences()),
 ) : ViewModel() {
     /** [workspaceAttachmentNoteTemplate] split around its placeholder, or null when it has none. */
@@ -960,7 +964,7 @@ class ChatViewModel(
     private var pendingHandoffContext: String? =
         continuation
             ?.takeIf { it.messages.isNotEmpty() }
-            ?.let { buildHandoffContext(continuationMessages, sourceLabel = it.sourceLabel) }
+            ?.let { buildHandoffContext(continuationMessages, sourceLabel = it.sourceLabel, memory = memoryFor(it.directory)) }
 
     private val _uiState =
         MutableStateFlow(
@@ -1056,6 +1060,14 @@ class ChatViewModel(
     private var lastOpenedTitle: String = ""
     private var lastOpenedParent: ParentSessionRef? = null
     private var lastOpenedDirectory: String? = null
+
+    /** Saved project memory for [directory], or null when there is none (or no store). */
+    private fun memoryFor(directory: String?): FreeAssistMemory? =
+        directory
+            ?.takeIf { it.isNotBlank() }
+            ?.let { memoryStore?.load(it) }
+            ?.takeIf { !it.isEmpty() }
+
     private var lastOpenedReadOnly: Boolean = false
 
     /** Message id to role, learned from `message.updated`, so user echoes can be skipped. */
@@ -1167,6 +1179,11 @@ class ChatViewModel(
                         runningSession?.let { previous ->
                             if (previous == sessionId && !running) {
                                 onRunStateChanged(previous, false)
+                                val state = uiState.value
+                                memoryKeeper?.onTurnFinished(
+                                    state.sessionDirectory ?: state.selectedWorkspacePath,
+                                    state.messages,
+                                )
                                 runningSession = null
                             } else if (previous != sessionId) {
                                 runningSession = null
@@ -1633,7 +1650,9 @@ class ChatViewModel(
         pendingHandoffContext =
             record
                 ?.takeIf { !it.delivered && transcriptPrefix.isNotEmpty() }
-                ?.let { buildHandoffContext(transcriptPrefix, sourceLabel = it.sourceLabel) }
+                ?.let {
+                    buildHandoffContext(transcriptPrefix, sourceLabel = it.sourceLabel, memory = memoryFor(directory))
+                }
         // Switching away from whatever chat was previously loaded here must drop its running
         // state too — otherwise the composer opens the new chat already stuck on the stop button
         // because the old chat happened to be mid-turn when the user navigated away.
@@ -2120,7 +2139,7 @@ class ChatViewModel(
         pendingHandoffContext =
             continuation
                 .takeIf { it.messages.isNotEmpty() }
-                ?.let { buildHandoffContext(seedMessages, sourceLabel = it.sourceLabel) }
+                ?.let { buildHandoffContext(seedMessages, sourceLabel = it.sourceLabel, memory = memoryFor(it.directory)) }
         lastOpenedSessionId = null
         lastOpenedTitle = ""
         lastOpenedParent = null

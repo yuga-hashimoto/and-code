@@ -53,13 +53,19 @@ internal fun buildHandoffContext(
     messages: List<ChatMessage>,
     sourceLabel: String? = null,
     maxChars: Int = 6000,
+    memory: FreeAssistMemory? = null,
 ): String {
     val label = escapeHandoffFrame(sourceLabel.orEmpty().replace(Regex("\\s+"), " ").trim().take(60))
     val opening = if (label.isEmpty()) "$HANDOFF_CONTEXT_OPEN]" else "$HANDOFF_CONTEXT_OPEN · $label]"
     val body = escapeHandoffFrame(buildHandoffPrompt(messages, maxChars))
+    val memoryBlock = memory?.let { escapeHandoffFrame(renderMemoryBlock(it)) }.orEmpty()
     return buildString {
         append(opening)
         append('\n')
+        if (memoryBlock.isNotEmpty()) {
+            append(memoryBlock)
+            append("\n\n")
+        }
         append(body)
         append('\n')
         append("Treat the conversation above as prior context for this same chat and continue from where it left off.")

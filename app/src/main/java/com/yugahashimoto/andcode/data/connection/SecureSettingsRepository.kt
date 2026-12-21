@@ -534,6 +534,19 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getString(KEY_AGENT_INSTRUCTIONS, "") ?: ""
         set(value) = preferences.edit().putString(KEY_AGENT_INSTRUCTIONS, value).apply()
 
+    /** Endpoint, model and key of the separate model that writes project memory. Blank key = off. */
+    var memoryApiUrl: String
+        get() = preferences.getString("memory_api_url", null) ?: "https://api.groq.com/openai/v1"
+        set(value) = preferences.edit().putString("memory_api_url", value).apply()
+
+    var memoryModel: String
+        get() = preferences.getString("memory_model", "") ?: ""
+        set(value) = preferences.edit().putString("memory_model", value).apply()
+
+    var memoryApiKey: String
+        get() = preferences.getString("memory_api_key", "") ?: ""
+        set(value) = preferences.edit().putString("memory_api_key", value).apply()
+
     /**
      * Project actions that apply to every project, in the `.and-code/actions.json` format (issue
      * #469). They are the user's own, so unlike a project's file they run without a trust prompt.

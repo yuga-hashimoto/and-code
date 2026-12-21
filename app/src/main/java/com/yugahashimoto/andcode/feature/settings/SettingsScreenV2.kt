@@ -149,6 +149,7 @@ fun SettingsScreenV2(
     onOpenFloatingTodoOverlayPermission: () -> Unit = {},
     onOpenAgentInstructions: () -> Unit = {},
     onOpenProjectActions: () -> Unit = {},
+    onOpenProjectMemory: () -> Unit = {},
     autoArchiveStaleEnabled: Boolean = false,
     onAutoArchiveStaleEnabledChange: (Boolean) -> Unit = {},
     autoArchiveStaleDays: Int = 30,
@@ -340,6 +341,12 @@ fun SettingsScreenV2(
                     icon = Icons.Default.PlayArrow,
                     title = stringResource(R.string.project_actions_settings_row),
                     onClick = onOpenProjectActions,
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Default.DataObject,
+                    title = stringResource(R.string.freeassist_memory_row),
+                    onClick = onOpenProjectMemory,
                 )
             }
 
