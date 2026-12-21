@@ -3,6 +3,7 @@ package app.freeassist.core;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -32,6 +33,7 @@ public final class ChatSession {
     private final ChatTransport transport;
     private final KeyProvider keys;
     private ProviderAccount lastUsed;
+    private PatchApplier.Result lastEdit;   // one undo step, in memory only
 
     public ChatSession(ProjectContext context, ProviderRouter router, ChatTransport transport, KeyProvider keys) {
         this.context = context;
@@ -59,7 +61,8 @@ public final class ChatSession {
             int reserve = Math.min(4000, a.contextWindowTokens / 4);
             HandoverBuilder.Result h = HandoverBuilder.build(context, a.contextWindowTokens, reserve);
             List<ChatMessage> msgs = new ArrayList<ChatMessage>();
-            msgs.add(new ChatMessage("system", h.prompt));
+            msgs.add(new ChatMessage("system", context.files.isEmpty() ? h.prompt
+                    : h.prompt + "\n\nTo change files, answer with a unified diff (--- a/path, +++ b/path, @@ hunks)."));
             msgs.add(new ChatMessage("user", userText));
 
             ChatTransport.Response r = transport.send(a, keys.keyFor(a.id), msgs);
@@ -81,5 +84,28 @@ public final class ChatSession {
             // Failure: say why, then move on to the next account (never the same one again).
             notices.add(a + " failed (" + (r.status == 0 ? "network" : "HTTP " + r.status) + "): " + r.error);
         }
+    }
+
+    /** Shows what the diff in a reply would change in context.files. Changes nothing. */
+    public PatchApplier.Result previewEdit(String reply) throws PatchApplier.PatchException {
+        return PatchApplier.preview(context.files, reply);
+    }
+
+    /** Applies a previewed edit, unless one of its files changed since the preview. */
+    public void applyEdit(PatchApplier.Result edit) throws PatchApplier.PatchException {
+        for (String path : edit.before.keySet()) {
+            if (!Objects.equals(context.files.get(path), edit.before.get(path)))
+                throw new PatchApplier.PatchException("File changed since preview: " + path);
+        }
+        edit.applyTo(context.files);
+        lastEdit = edit;
+    }
+
+    /** Reverts the last applied edit. Returns false if there is none. */
+    public boolean undoEdit() {
+        if (lastEdit == null) return false;
+        lastEdit.undo(context.files);
+        lastEdit = null;
+        return true;
     }
 }
