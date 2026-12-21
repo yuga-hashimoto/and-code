@@ -789,7 +789,10 @@ class ClaudeCodeRuntime(
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) {
             messageStore.flush()
-            turnsInFlight.ended(sessionId)
+            // A result line still buffered in a replaced process's reader must not end the new
+            // process's turn, the same rule the reader's exit path follows.
+            val current = synchronized(this) { sessions[sessionId]?.parser === parser }
+            if (current) turnsInFlight.ended(sessionId)
         }
     }
 
