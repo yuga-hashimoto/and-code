@@ -83,6 +83,15 @@ class ClaudeCodeRuntime(
      */
     private val hasLiveSessions = MutableStateFlow(false)
 
+    private val turnsInFlight = ClaudeTurnsInFlight()
+
+    /**
+     * True while any chat has a turn running. The CLI is a child of this process, so Android may kill
+     * it with the app once nothing keeps the app in the foreground (exit code 137 mid-turn, #841); the
+     * application holds the local runtime's keep-alive for as long as this is true.
+     */
+    val needsForeground: StateFlow<Boolean> = turnsInFlight.active
+
     /** One live CLI process, plus what is needed to decide whether it can be reused. */
     private class SessionProcess(
         val process: Process,
@@ -409,6 +418,7 @@ class ClaudeCodeRuntime(
             val session =
                 ensureProcess(sessionId, directory.ifBlank { "/workspace" }, permissionMode, model, effort, systemPrompt)
             session.parser.beginTurn()
+            turnsInFlight.started(sessionId)
             recordUserMessage(sessionId, prompt, attachments, model)
             session.process.outputStream.apply {
                 write((json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)) + "\n").toByteArray())
@@ -416,6 +426,7 @@ class ClaudeCodeRuntime(
             }
             Unit
         }.onFailure { error ->
+            turnsInFlight.ended(sessionId)
             events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
         }
@@ -423,6 +434,7 @@ class ClaudeCodeRuntime(
     /** Stops the process backing [sessionId]; the next send resumes the same Claude conversation. */
     @Synchronized
     fun stop(sessionId: String) {
+        turnsInFlight.ended(sessionId)
         unregisterSession(sessionId)?.let { session ->
             session.readerJob.cancel()
             if (session.process.isAlive) session.process.destroyForcibly()
@@ -593,7 +605,9 @@ class ClaudeCodeRuntime(
                     }.exceptionOrNull()
                         .takeUnless { it is CancellationException }
                 messageStore.flush()
-                unregisterSession(sessionId, onlyProcess = process)
+                // Only the process still registered for the chat may end its turn: an old reader
+                // finishing after a relaunch must not clear the new process's turn.
+                if (unregisterSession(sessionId, onlyProcess = process) != null) turnsInFlight.ended(sessionId)
                 // stop() cancels this job; the abort path owns the state transitions, and an idle
                 // emitted here would announce the killed run as completed.
                 if (!isActive) return@launch
@@ -773,7 +787,10 @@ class ClaudeCodeRuntime(
         if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
-        if (parsed.turnFinished) messageStore.flush()
+        if (parsed.turnFinished) {
+            messageStore.flush()
+            turnsInFlight.ended(sessionId)
+        }
     }
 
     /**

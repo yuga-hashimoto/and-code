@@ -604,8 +604,11 @@ class AndCodeApplication : Application() {
         // it instead blocks the idle auto-stop directly, in LocalRuntimeService.checkIdleStop.
         adbConnectionManager.startAutoReconnect(applicationScope)
         applicationScope.launch {
-            localOpenCodeAcpRuntime.needsForeground
-                .dropWhile { !it }
+            // Claude Code turns need the same standing as OpenCode's (#841). One combined flow, so
+            // one runtime going idle cannot stop the keep-alive while the other is mid-turn.
+            combine(localOpenCodeAcpRuntime.needsForeground, claudeCodeRuntime.needsForeground) { openCode, claude ->
+                openCode || claude
+            }.dropWhile { !it }
                 .collectLatest { needed ->
                     if (needed) {
                         localRuntimeController.startKeepAlive()
