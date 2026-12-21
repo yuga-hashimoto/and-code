@@ -30,6 +30,21 @@ import com.yugahashimoto.andcode.feature.chat.FreeAssistMemory
 import com.yugahashimoto.andcode.feature.chat.FreeAssistMemoryStore
 import kotlinx.coroutines.launch
 
+/** An OpenAI-compatible service that can be picked with one tap. */
+internal data class MemoryProviderPreset(
+    val name: String,
+    val baseUrl: String,
+)
+
+internal val MEMORY_PROVIDER_PRESETS =
+    listOf(
+        MemoryProviderPreset("Groq", "https://api.groq.com/openai/v1"),
+        MemoryProviderPreset("OpenRouter", "https://openrouter.ai/api/v1"),
+        MemoryProviderPreset("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        MemoryProviderPreset("Cerebras", "https://api.cerebras.ai/v1"),
+        MemoryProviderPreset("Mistral", "https://api.mistral.ai/v1"),
+    )
+
 /** Splits a multi-line text field into trimmed, non-blank entries. */
 internal fun linesOf(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -115,6 +130,13 @@ private fun AiModelSettings(
             text = stringResource(R.string.freeassist_model_warning),
             style = MaterialTheme.typography.bodyMedium,
         )
+        ProviderPresets { preset ->
+            // A key belongs to one provider: never carry it over to another address.
+            val isSaved = preset.baseUrl == settings.memoryApiUrl
+            apiUrl = preset.baseUrl
+            apiModel = if (isSaved) settings.memoryModel else ""
+            apiKey = if (isSaved) settings.memoryApiKey else ""
+        }
         OutlinedTextField(
             value = apiUrl,
             onValueChange = { apiUrl = it },
@@ -147,6 +169,20 @@ private fun AiModelSettings(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(R.string.freeassist_model_save))
+        }
+    }
+}
+
+@Composable
+private fun ProviderPresets(onPick: (MemoryProviderPreset) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        MEMORY_PROVIDER_PRESETS.forEach { preset ->
+            OutlinedButton(
+                onClick = { onPick(preset) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(preset.name)
+            }
         }
     }
 }
