@@ -1,0 +1,1 @@
+- Automatic compaction before a prompt now also runs in chats that use the default model, and stopping it no longer sends the prompt.
