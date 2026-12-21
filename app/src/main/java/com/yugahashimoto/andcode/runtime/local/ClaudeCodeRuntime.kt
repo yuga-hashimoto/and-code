@@ -607,7 +607,9 @@ class ClaudeCodeRuntime(
                 messageStore.flush()
                 // Only the process still registered for the chat may end its turn: an old reader
                 // finishing after a relaunch must not clear the new process's turn.
-                if (unregisterSession(sessionId, onlyProcess = process) != null) turnsInFlight.ended(sessionId)
+                synchronized(this@ClaudeCodeRuntime) {
+                    if (unregisterSession(sessionId, onlyProcess = process) != null) turnsInFlight.ended(sessionId)
+                }
                 // stop() cancels this job; the abort path owns the state transitions, and an idle
                 // emitted here would announce the killed run as completed.
                 if (!isActive) return@launch
@@ -785,14 +787,35 @@ class ClaudeCodeRuntime(
         // A background subagent's card is settled before the turn's own events go out: the chat
         // marks itself running on any part update, so the idle that ends the turn must come last.
         if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
+        trackTurn(sessionId, parser, parsed)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
-        if (parsed.turnFinished) {
-            messageStore.flush()
-            // A result line still buffered in a replaced process's reader must not end the new
-            // process's turn, the same rule the reader's exit path follows.
-            val current = synchronized(this) { sessions[sessionId]?.parser === parser }
-            if (current) turnsInFlight.ended(sessionId)
+        if (parsed.turnFinished) messageStore.flush()
+    }
+
+    /**
+     * Keeps [turnsInFlight] in step with what the CLI is doing, before the line's events go out: the
+     * idle a result line emits can make the chat send its next prompt at once, and clearing the turn
+     * after that would drop the new turn's hold.
+     *
+     * Output outside a turn this app started marks the chat busy too. The CLI starts turns of its
+     * own - to handle a background subagent's completion, or a prompt that arrived just as the
+     * previous turn ended - and those end at their own result line. A prompt written mid-turn is
+     * folded into the running turn (one result for both), which is why this is a set per chat and
+     * not a count of prompts. Only the process still registered for the chat may change it: a line
+     * still buffered in a replaced process's reader must not touch the new process's turn.
+     */
+    private fun trackTurn(
+        sessionId: String,
+        parser: ClaudeStreamJsonParser,
+        parsed: ClaudeStreamJsonParser.Parsed,
+    ) {
+        synchronized(this) {
+            if (sessions[sessionId]?.parser !== parser) return
+            when {
+                parsed.turnFinished -> turnsInFlight.ended(sessionId)
+                parsed.messages.isNotEmpty() -> turnsInFlight.started(sessionId)
+            }
         }
     }
 
