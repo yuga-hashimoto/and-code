@@ -61,6 +61,7 @@ Everything below reflects the state after commit `6d5f455`.
 | `b38fb05` | `freeassist-core/`: ProviderAccount, ProviderRouter, ProjectContext, HandoverBuilder, SelfTest, README |
 | `53d4790` | Json, ChatMessage, KeyProvider, ChatTransport, HttpChatTransport, ProjectStore, ChatSession, SessionTest; router gets `pick(excludeIds)` and treats network failure (status 0) like a short server-error cooldown |
 | `6d5f455` | ContextUpdater, UpdaterTest; `ProjectContext.summarizedMessageCount` persisted in ProjectStore; README usage example |
+| not committed (2026-12-21) | `PatchApplier`, `PatchTest`, `EditTest`; `ChatSession.previewEdit/applyEdit/undoEdit`; fix: a diff that adds a missing final newline now does so. Made on a ZIP that looks like `main`; intended branch `freeassist-integration` was not checked. |
 
 ## 4. Research summary (details in the research doc; all from web sources, nothing run on a device)
 
@@ -95,6 +96,8 @@ Everything below reflects the state after commit `6d5f455`.
 | `Json` | Minimal parser/writer (numbers are `Double`). |
 | `KeyProvider` | `keyFor(accountId)`; to be implemented with Android Keystore. |
 | `SelfTest`, `SessionTest`, `UpdaterTest` | Plain-Java test mains. 21 + 25 + 15 = **61 checks, all passing**. |
+| `PatchApplier` | Unified diff on a path->content map: preview, apply, undo, all or nothing, rejects unsafe paths and renames. |
+| `PatchTest`, `EditTest` | Plain-Java test mains for patching and the ChatSession integration. |
 
 (An earlier message in the session said "47 checks" when 46 existed; the real total is now 61.)
 
@@ -124,8 +127,17 @@ Everything below reflects the state after commit `6d5f455`.
   (`--release 17` did not work there; `-source 17 -target 17` prints a harmless warning. A normal
   JDK can use `javac -d out ...`.)
 - The GitHub connector can read/write the repo (it was used for every commit).
+- 2026-12-21: all five test mains compiled together and passed with the commands above, plus
+  `PatchTest` and `EditTest`. No git push possible from that sandbox.
 
 ## 8. Next steps (priority order)
+
+**First:** upload the changed files to `freeassist-integration` and check that `ChatSession.java`
+there does not differ from the version used here. Then rerun all tests.
+
+Untested: patching with real model output; `PatchApplier` on Android. Open: edits change only
+`ProjectContext.files` (memory), nothing is written to the workspace; undo is one step and not
+persisted; the caller must save with `ProjectStore`; there is no UI for preview.
 
 1. **Real-provider smoke test** with one free key (Groq or Gemini via its OpenAI-compatible URL).
    Check `HttpChatTransport` end to end, real `429` + `Retry-After` behaviour, and whether free
