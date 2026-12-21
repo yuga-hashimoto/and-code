@@ -171,6 +171,49 @@ class ChatViewModelStaleSessionTest {
         }
 
     @Test
+    fun `pre-prompt compaction runs without an explicit model when runtime reports context near limit`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.messagesBySession["s1"] = listOf(assistantMessage("s1", "a1", "Long chat", contextTokens = 5_000L))
+            backend.reportedUsage["s1"] = ContextWindowUsage(used = 95_000L, size = 100_000L)
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Long")
+            advanceUntilIdle()
+
+            viewModel.sendMessage("next prompt")
+            advanceUntilIdle()
+
+            assertEquals(listOf("summarize:s1::", "send:s1:next prompt"), backend.operations)
+        }
+
+    @Test
+    fun `stopping during pre-prompt compaction cancels the pending prompt and restores draft`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.messagesBySession["s1"] = listOf(assistantMessage("s1", "a1", "Long chat", contextTokens = 5_000L))
+            backend.reportedUsage["s1"] = ContextWindowUsage(used = 95_000L, size = 100_000L)
+            val compactGate = CompletableDeferred<Unit>()
+            backend.summarizeGate = compactGate
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Long")
+            advanceUntilIdle()
+
+            viewModel.sendMessage("hold this")
+            runCurrent()
+
+            viewModel.abort()
+            compactGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("summarize:s1::"), backend.operations)
+            assertEquals("hold this", viewModel.uiState.value.editDraft)
+        }
+
+    @Test
     fun `stale reloadMessages after failed edit delete does not overwrite newly opened session`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -217,8 +260,20 @@ class ChatViewModelStaleSessionTest {
         private val callCountBySession = mutableMapOf<String, Int>()
         var deleteMessageResult: Boolean = true
         val reportedUsage = mutableMapOf<String, ContextWindowUsage>()
+        val operations = mutableListOf<String>()
+        var summarizeGate: CompletableDeferred<Unit>? = null
 
         override suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = reportedUsage[sessionId]
+
+        override suspend fun summarizeSession(
+            sessionId: String,
+            providerId: String,
+            modelId: String,
+        ): Boolean {
+            operations += "summarize:$sessionId:$providerId:$modelId"
+            summarizeGate?.await()
+            return true
+        }
 
         override suspend fun connect(): Result<OpenCodeHealth> = Result.success(OpenCodeHealth(true, "test"))
 
@@ -257,7 +312,9 @@ class ChatViewModelStaleSessionTest {
         override suspend fun sendMessage(
             sessionId: String,
             request: PromptRequest,
-        ) = Unit
+        ) {
+            operations += "send:$sessionId:${request.text}"
+        }
 
         override suspend fun abortSession(sessionId: String): Boolean = true
 

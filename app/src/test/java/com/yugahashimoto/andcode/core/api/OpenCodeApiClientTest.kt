@@ -220,6 +220,19 @@ class OpenCodeApiClientTest {
         }
 
     @Test
+    fun `summarizeSession rejects blank providerId or modelId without calling server`() =
+        runBlocking {
+            val client = client()
+
+            val cases = listOf("" to "", "" to "model-1", "opencode" to "", "   " to "model-1", "opencode" to "   ")
+            for ((providerId, modelId) in cases) {
+                val failure = runCatching { client.summarizeSession("s1", providerId, modelId) }.exceptionOrNull()
+                assertTrue("Expected IllegalArgumentException for ($providerId, $modelId)", failure is IllegalArgumentException)
+            }
+            assertEquals(0, server.requestCount)
+        }
+
+    @Test
     fun `responds to permission request`() =
         runBlocking {
             server.enqueue(MockResponse().setBody("true"))

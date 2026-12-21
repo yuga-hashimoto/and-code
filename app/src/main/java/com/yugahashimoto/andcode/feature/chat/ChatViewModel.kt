@@ -3344,18 +3344,19 @@ class ChatViewModel(
         request: PromptRequest,
     ): Boolean {
         compactingBeforePrompt += sessionId
-        try {
+        return try {
             runCatching {
                 currentBackend.summarizeSession(
                     sessionId = sessionId,
-                    providerId = requireNotNull(request.providerId),
-                    modelId = requireNotNull(request.modelId),
+                    providerId = request.providerId.orEmpty(),
+                    modelId = request.modelId.orEmpty(),
                 )
-            }
+            }.onFailure { if (it is CancellationException) throw it }
+            !stoppedWhileCompacting.remove(sessionId)
         } finally {
             compactingBeforePrompt -= sessionId
+            stoppedWhileCompacting -= sessionId
         }
-        return !stoppedWhileCompacting.remove(sessionId)
     }
 
     /**
