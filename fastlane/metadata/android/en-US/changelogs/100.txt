@@ -1,0 +1,1 @@
+- Voice input now shows an error naming the speech recognizer when it never starts listening, instead of staying on "Listening…".
