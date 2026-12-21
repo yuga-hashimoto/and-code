@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlin.coroutines.EmptyCoroutineContext
 
 private const val TAG = "SpeechRecognizerManager"
@@ -27,6 +28,10 @@ private const val MAX_RESULTS = 3
 // ("expected Integer but value was a java.lang.Long" in the recognizer's log) - which is how this
 // spent a release having no effect at all.
 private const val SILENCE_LENGTH_MS = 3000
+
+// A recogniser that never says it is ready, such as a placeholder service on a phone without a
+// real one (#826), would otherwise leave the caller showing "Listening" forever.
+private const val READY_TIMEOUT_MS = 10_000L
 
 /**
  * Manages the platform speech recognizer.
@@ -71,14 +76,22 @@ class SpeechRecognizerManager(private val context: Context) {
                 SpeechPermissions.createSpeechRecognizerWithBoundComponent(appContext)
             boundRecognitionPackage = boundComponent?.packageName
             recognizer = newRecognizer
+            val readyTimeout =
+                launch {
+                    delay(READY_TIMEOUT_MS)
+                    trySend(SpeechResult.Error(noResponseMessage()))
+                    close()
+                }
 
             newRecognizer.setRecognitionListener(
                 object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
+                        readyTimeout.cancel()
                         trySend(SpeechResult.Ready)
                     }
 
                     override fun onBeginningOfSpeech() {
+                        readyTimeout.cancel()
                         trySend(SpeechResult.Listening)
                     }
 
@@ -91,6 +104,7 @@ class SpeechRecognizerManager(private val context: Context) {
                     }
 
                     override fun onError(error: Int) {
+                        readyTimeout.cancel()
                         val errorMessage =
                             when (error) {
                                 SpeechRecognizer.ERROR_AUDIO -> context.getString(R.string.speech_error_audio)
@@ -116,6 +130,7 @@ class SpeechRecognizerManager(private val context: Context) {
                     }
 
                     override fun onResults(results: Bundle?) {
+                        readyTimeout.cancel()
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
 
@@ -187,6 +202,12 @@ class SpeechRecognizerManager(private val context: Context) {
                 )
             }
         }
+
+    /** Names the recogniser that never became ready, so the user knows which one to change. */
+    private fun noResponseMessage(): String =
+        boundRecognitionPackage
+            ?.let { context.getString(R.string.speech_error_no_response, it) }
+            ?: context.getString(R.string.speech_error_no_response_default)
 
     /**
      * Stop listening manually

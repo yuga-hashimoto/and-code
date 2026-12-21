@@ -457,6 +457,8 @@
     <string name="speech_error_unknown">Bilinmeyen hata (%1$d)</string>
     <string name="speech_error_no_result">Tanıma sonucu yok</string>
     <string name="speech_error_start">Başlatma hatası: %1$s</string>
+    <string name="speech_error_no_response">Konuşma tanıma hizmeti (%1$s) dinlemeye başlamadı. Android ayarlarında hangi konuşma tanıma hizmetinin seçili olduğunu kontrol edin.</string>
+    <string name="speech_error_no_response_default">Konuşma tanıma hizmeti dinlemeye başlamadı. Bir konuşma tanıma hizmetinin yüklü olduğunu ve Android ayarlarında seçildiğini kontrol edin.</string>
 
     <string name="notification_runtime_not_installed">Yerel çalışma zamanı yüklü değil</string>
     <string name="notification_runtime_setting_up">Yerel çalışma zamanı kuruluyor</string>

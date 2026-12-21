@@ -479,6 +479,8 @@
     <string name="speech_error_unknown">Erreur inconnue (%1$d)</string>
     <string name="speech_error_no_result">Aucun résultat de reconnaissance</string>
     <string name="speech_error_start">Erreur de démarrage : %1$s</string>
+    <string name="speech_error_no_response">Le service de reconnaissance vocale (%1$s) n’a pas commencé à écouter. Vérifiez quel service de reconnaissance vocale est choisi dans les réglages Android.</string>
+    <string name="speech_error_no_response_default">Le service de reconnaissance vocale n’a pas commencé à écouter. Vérifiez qu’un service de reconnaissance vocale est installé et choisi dans les réglages Android.</string>
 
     <string name="notification_runtime_not_installed">L\'environnement d\'exécution local n\'est pas installé</string>
     <string name="notification_runtime_setting_up">Configuration d\'OpenCode local</string>

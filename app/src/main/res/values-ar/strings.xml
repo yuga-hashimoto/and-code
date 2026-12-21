@@ -503,6 +503,8 @@
     <string name="speech_error_unknown">خطأ غير معروف (%1$d)</string>
     <string name="speech_error_no_result">لا توجد نتيجة تعرف</string>
     <string name="speech_error_start">خطأ في البدء: %1$s</string>
+    <string name="speech_error_no_response">لم تبدأ خدمة التعرّف على الكلام (%1$s) بالاستماع. تحقّق من خدمة التعرّف على الكلام المحدّدة في إعدادات Android.</string>
+    <string name="speech_error_no_response_default">لم تبدأ خدمة التعرّف على الكلام بالاستماع. تحقّق من تثبيت خدمة للتعرّف على الكلام وتحديدها في إعدادات Android.</string>
 
     <string name="notification_runtime_not_installed">بيئة التشغيل المحلية غير مثبتة</string>
     <string name="notification_runtime_setting_up">جارٍ إعداد OpenCode المحلي</string>

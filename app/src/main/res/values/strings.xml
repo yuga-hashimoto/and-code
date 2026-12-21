@@ -457,6 +457,8 @@
     <string name="speech_error_unknown">Unknown error (%1$d)</string>
     <string name="speech_error_no_result">No recognition result</string>
     <string name="speech_error_start">Start error: %1$s</string>
+    <string name="speech_error_no_response">The speech recognizer (%1$s) didn\'t start listening. Check which speech recognition service is set in Android settings.</string>
+    <string name="speech_error_no_response_default">The speech recognizer didn\'t start listening. Check that a speech recognition service is installed and set in Android settings.</string>
 
     <string name="notification_runtime_not_installed">Local runtime is not installed</string>
     <string name="notification_runtime_setting_up">Setting up local runtime</string>
