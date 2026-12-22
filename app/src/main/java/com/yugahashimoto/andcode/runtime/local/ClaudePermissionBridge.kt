@@ -134,12 +134,44 @@ class ClaudePermissionBridge(
      */
     fun pendingRequests(): List<Request> = readPendingFiles().map(::toRequest)
 
-    private fun readPendingFiles(): List<StoredRequest> =
+    private fun readPendingFiles(now: Long = System.currentTimeMillis()): List<StoredRequest> =
         pendingDir
             .listFiles().orEmpty()
             .filter { it.extension == "json" }
+            .filterNot { file -> isAbandoned(file, now) }
             .sortedBy { it.name }
             .mapNotNull { file -> runCatching { json.decodeFromString<StoredRequest>(file.readText()) }.getOrNull() }
+
+    /**
+     * A request older than the longest wait the hook allows has no hook left to read its answer, so
+     * it would come back on every start (#852); it is removed instead. The file's own time is used
+     * because the hook without jq records no creation time.
+     */
+    private fun isAbandoned(
+        file: File,
+        now: Long,
+    ): Boolean {
+        val modified = file.lastModified()
+        if (modified == 0L || now - modified < ABANDONED_AFTER_MS) return false
+        discard(file.nameWithoutExtension)
+        return true
+    }
+
+    /**
+     * Drops the requests [androidSessionId] left waiting. Its process has been stopped or the chat
+     * deleted, so the hook that would have read an answer and removed them is gone (#852).
+     */
+    fun discardSession(androidSessionId: String) {
+        readPendingFiles()
+            .filter { it.androidSessionId == androidSessionId }
+            .forEach { discard(it.requestId) }
+    }
+
+    private fun discard(requestId: String) {
+        File(pendingDir, "$requestId.json").delete()
+        File(responsesDir, "$requestId.json").delete()
+        emitted.remove(requestId)
+    }
 
     private fun toRequest(stored: StoredRequest): Request =
         Request(
@@ -366,5 +398,8 @@ class ClaudePermissionBridge(
     companion object {
         const val GUEST_BRIDGE_PATH = "/root/.andcode/claude-bridge"
         const val HOST_DIR_NAME = "claude-bridge"
+
+        /** Past the hook's longest wait (a question's, just under an hour), with room to spare. */
+        private const val ABANDONED_AFTER_MS = 2L * 60 * 60 * 1000
     }
 }

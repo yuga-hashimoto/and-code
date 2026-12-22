@@ -427,6 +427,9 @@ class ClaudeCodeRuntime(
             session.readerJob.cancel()
             if (session.process.isAlive) session.process.destroyForcibly()
         }
+        // The hook waiting on a prompt died with the process, so nothing would read an answer to it
+        // or remove it, and it came back on every start (#852).
+        runCatching { permissionBridge.discardSession(sessionId) }
         messageStore.flush()
     }
 
