@@ -64,10 +64,21 @@ internal object FolderArchive {
                         } else {
                             input.use {
                                 zip.putNextEntry(ZipEntry(entryName(root, file)))
-                                copy(it, zip, checkActive)
+                                // Only what was there when the file was reached: a ZIP being written
+                                // inside this folder would otherwise read itself until space ran out.
+                                copy(it, zip, attributes.size(), checkActive)
                                 zip.closeEntry()
                             }
                         }
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    // The default rethrows a listing error and would fail the whole export.
+                    override fun postVisitDirectory(
+                        directory: Path,
+                        error: IOException?,
+                    ): FileVisitResult {
+                        if (error != null) skipped++
                         return FileVisitResult.CONTINUE
                     }
 
@@ -137,7 +148,7 @@ internal object FolderArchive {
         val folder = requireNotNull(file.parentFile)
         folder.mkdirs()
         file.outputStream().use { output ->
-            copy(input, output) {
+            copy(input, output, Long.MAX_VALUE) {
                 checkActive()
                 if (folder.usableSpace < minFreeBytes) throw IOException("Not enough space")
             }
@@ -180,14 +191,17 @@ internal object FolderArchive {
     private inline fun copy(
         input: InputStream,
         output: OutputStream,
+        limit: Long,
         onChunk: () -> Unit,
     ) {
         val buffer = ByteArray(BUFFER_BYTES)
-        while (true) {
+        var remaining = limit
+        while (remaining > 0) {
             onChunk()
-            val read = input.read(buffer)
+            val read = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
             if (read < 0) return
             output.write(buffer, 0, read)
+            remaining -= read
         }
     }
 }

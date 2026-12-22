@@ -55,6 +55,16 @@ class FolderArchiveTest {
     }
 
     @Test
+    fun `exporting into the folder itself finishes`() {
+        val project = temporaryFolder.newFolder("self")
+        File(project, "a.txt").writeText("a")
+
+        File(project, "self.zip").outputStream().use { FolderArchive.export(project, it) }
+
+        assertTrue(File(project, "self.zip").length() < 10_000)
+    }
+
+    @Test
     fun `an import never writes over an existing folder`() {
         val parent = temporaryFolder.newFolder("target")
         File(parent, "project").mkdirs()
