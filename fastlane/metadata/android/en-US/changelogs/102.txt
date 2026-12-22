@@ -1,0 +1,2 @@
+- Fixed tapping Allow on a Claude Code permission prompt having no effect.
+- Fixed a prompt from a deleted or stopped Claude Code chat coming back on every start, which could also keep the phone from sleeping.
