@@ -284,6 +284,8 @@ fun ChatHomeScreen(
     onEditLastMessage: () -> Unit = {},
     /** Removes the tapped user message and everything after it from the chat and the model's context. */
     onDeleteMessagesFrom: (String) -> Unit = {},
+    onAnswerCompactionQuestion: (Boolean) -> Unit = {},
+    onDismissCompactionQuestion: () -> Unit = {},
     /** True when an active runtime is selected so the "Fork session" action is offered. */
     canForkSessions: Boolean = false,
     /** Forks the active session at the tapped message id into a new chat. */
@@ -1204,6 +1206,24 @@ fun ChatHomeScreen(
                 }
             }
         }
+    }
+
+    if (state.compactionQuestion != null) {
+        AlertDialog(
+            onDismissRequest = onDismissCompactionQuestion,
+            title = { Text(stringResource(R.string.compaction_question_title)) },
+            text = { Text(stringResource(R.string.compaction_question_body)) },
+            confirmButton = {
+                TextButton(onClick = { onAnswerCompactionQuestion(true) }) {
+                    Text(stringResource(R.string.compaction_question_compact))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAnswerCompactionQuestion(false) }) {
+                    Text(stringResource(R.string.compaction_question_send))
+                }
+            },
+        )
     }
 
     deleteFromTarget?.let { target ->

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FilterList
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
@@ -83,14 +85,18 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
+import com.yugahashimoto.andcode.feature.chat.CompactionMode
+import com.yugahashimoto.andcode.feature.chat.CompactionPolicy
 import com.yugahashimoto.andcode.feature.chat.SendBehavior
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.AppTheme
 import com.yugahashimoto.andcode.ui.theme.Spacing
 import com.yugahashimoto.andcode.ui.theme.supportsDynamicColor
+import kotlin.math.roundToInt
 
 /** Compact settings landing screen backed only by real destinations and state. */
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 fun SettingsScreenV2(
     assistantConfigured: Boolean,
@@ -149,6 +155,10 @@ fun SettingsScreenV2(
     onOpenFloatingTodoOverlayPermission: () -> Unit = {},
     onOpenAgentInstructions: () -> Unit = {},
     onOpenProjectActions: () -> Unit = {},
+    compactionMode: String = "auto",
+    onCompactionModeChange: (String) -> Unit = {},
+    compactionThresholdPercent: Int = CompactionPolicy.DEFAULT_THRESHOLD_PERCENT,
+    onCompactionThresholdPercentChange: (Int) -> Unit = {},
     autoArchiveStaleEnabled: Boolean = false,
     onAutoArchiveStaleEnabledChange: (Boolean) -> Unit = {},
     autoArchiveStaleDays: Int = 30,
@@ -164,6 +174,7 @@ fun SettingsScreenV2(
     var showUiFontDialog by remember { mutableStateOf(false) }
     var showCodeFontDialog by remember { mutableStateOf(false) }
     var showSyntaxThemeDialog by remember { mutableStateOf(false) }
+    var showCompactionThresholdDialog by remember { mutableStateOf(false) }
     var showAutoArchiveStaleDaysDialog by remember { mutableStateOf(false) }
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
 
@@ -300,6 +311,33 @@ fun SettingsScreenV2(
                         onSendBehaviorChange(modes.getOrNull(next)?.key ?: "auto")
                     },
                 )
+                SettingsDivider()
+                val compaction = CompactionMode.fromKey(compactionMode)
+                SettingsRow(
+                    icon = Icons.Default.Compress,
+                    title = stringResource(R.string.compaction_mode_row),
+                    value =
+                        stringResource(
+                            when (compaction) {
+                                CompactionMode.AUTOMATIC -> R.string.compaction_mode_auto
+                                CompactionMode.ASK -> R.string.compaction_mode_ask
+                                CompactionMode.OFF -> R.string.compaction_mode_off
+                            },
+                        ),
+                    onClick = {
+                        val modes = CompactionMode.entries
+                        onCompactionModeChange(modes[(compaction.ordinal + 1) % modes.size].key)
+                    },
+                )
+                if (compaction != CompactionMode.OFF) {
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Percent,
+                        title = stringResource(R.string.compaction_threshold_row),
+                        value = stringResource(R.string.compaction_threshold_value, compactionThresholdPercent),
+                        onClick = { showCompactionThresholdDialog = true },
+                    )
+                }
                 SettingsDivider()
                 SettingsToggleRow(
                     icon = Icons.AutoMirrored.Filled.KeyboardReturn,
@@ -771,6 +809,40 @@ fun SettingsScreenV2(
             confirmButton = {
                 TextButton(onClick = { showSyntaxThemeDialog = false }) {
                     Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showCompactionThresholdDialog) {
+        var sliderValue by remember { mutableFloatStateOf(compactionThresholdPercent.toFloat()) }
+        AlertDialog(
+            onDismissRequest = { showCompactionThresholdDialog = false },
+            title = { Text(stringResource(R.string.compaction_threshold_row)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.compaction_threshold_value, sliderValue.roundToInt()))
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        valueRange =
+                            CompactionPolicy.MIN_THRESHOLD_PERCENT.toFloat()..CompactionPolicy.MAX_THRESHOLD_PERCENT.toFloat(),
+                        // One stop every 5%.
+                        steps = 8,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onCompactionThresholdPercentChange(sliderValue.roundToInt())
+                    showCompactionThresholdDialog = false
+                }) {
+                    Text(stringResource(R.string.close_description))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompactionThresholdDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )

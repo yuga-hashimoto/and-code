@@ -1081,6 +1081,9 @@
     <string name="diagnostics_section_storage">Storage</string>
     <string name="diagnostics_available">Available</string>
     <string name="diagnostics_storage_environment">Linux environments</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Leftover setup files</string>
     <string name="diagnostics_storage_workspace">Workspace</string>
     <string name="diagnostics_storage_cache">Download cache</string>
     <string name="diagnostics_storage_logs">Logs</string>
@@ -1703,4 +1706,14 @@
     <string name="folder_exported_skipped">Folder exported. Items left out (links or unreadable files): %1$d</string>
     <string name="folder_imported">Imported into “%1$s”</string>
     <string name="folder_archive_failed">That didn’t work. Check the file and the free space.</string>
+    <string name="compaction_mode_row">Compact a nearly full chat</string>
+    <string name="compaction_mode_auto">Automatically</string>
+    <string name="compaction_mode_ask">Ask first</string>
+    <string name="compaction_mode_off">Never</string>
+    <string name="compaction_threshold_row">Context used before compacting</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Compact before sending?</string>
+    <string name="compaction_question_body">This chat’s context is nearly full. Compacting summarizes the history to make room.</string>
+    <string name="compaction_question_compact">Compact and send</string>
+    <string name="compaction_question_send">Send as is</string>
 </resources>

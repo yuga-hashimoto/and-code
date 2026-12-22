@@ -42,7 +42,21 @@ data class DrawerRecentSession(
     val projectPath: String? = null,
     /** Display name of [projectId], resolved from known projects; null when unknown. */
     val projectName: String? = null,
+    /** Chats this one spawned (subagents), shown nested under it; see [visibleSubchats]. */
+    val subchats: List<DrawerRecentSession> = emptyList(),
 )
+
+/**
+ * The sub-chats to draw under [session] (issue #604): all of them while the user is in that chat or
+ * one of them, otherwise only those still running, so finished subagents don't crowd the list.
+ */
+internal fun visibleSubchats(
+    session: DrawerRecentSession,
+    currentSessionId: String?,
+): List<DrawerRecentSession> {
+    val inFamily = session.id == currentSessionId || session.subchats.any { it.id == currentSessionId }
+    return if (inFamily) session.subchats else session.subchats.filter { it.isActive }
+}
 
 /** An agent offered by the drawer's switcher. */
 data class DrawerAgent(
@@ -65,11 +79,23 @@ private fun String?.usableProjectPath(): String? =
         it.isNotBlank() && it !in NON_PROJECT_PATHS && !isSystemWorkspacePath(it)
     }
 
+private fun drawerSessionStatus(
+    id: String,
+    activeSessionIds: Set<String>,
+    completedSessionIds: Set<String>,
+): SessionStatus =
+    when (id) {
+        in activeSessionIds -> SessionStatus.RUNNING
+        in completedSessionIds -> SessionStatus.COMPLETED_UNREAD
+        else -> SessionStatus.IDLE
+    }
+
 /**
- * Turns the catalog into drawer rows. Top-level chats only, and pinned ones are kept regardless of
+ * Turns the catalog into drawer rows. Top-level chats, each carrying its sub-chats, and pinned ones are kept regardless of
  * the cap so pinning one never has to push another chat out to stay visible. Catalog order is
  * preserved for both groups.
  */
+@Suppress("LongMethod")
 internal fun drawerRecentSessions(
     allSessions: List<RuntimeSessionRef>,
     activeSessionIds: Set<String>,
@@ -90,6 +116,27 @@ internal fun drawerRecentSessions(
                 workspace.projectId.normalizedProjectId()?.let { it to workspace }
             }
             .toMap()
+    val childrenByParent =
+        allSessions
+            .filter { it.session.parentId != null && it.session.id !in pendingRemoval }
+            .groupBy { it.runtimeId to it.session.parentId }
+
+    fun subchatsOf(ref: RuntimeSessionRef): List<DrawerRecentSession> =
+        childrenByParent[ref.runtimeId to ref.session.id].orEmpty().map { child ->
+            val id = child.session.id
+            DrawerRecentSession(
+                id = id,
+                title = child.session.title.ifBlank { child.session.slug ?: id },
+                relativeTime = timeLabel(child.session.time.updated ?: child.session.time.created),
+                directory = child.session.directory,
+                isActive = id in activeSessionIds,
+                hasUnread = id in completedSessionIds,
+                status = drawerSessionStatus(id, activeSessionIds, completedSessionIds),
+                runtimeId = child.runtimeId,
+                agent = child.agent,
+            )
+        }
+
     var unpinnedCount = 0
     return allSessions.mapNotNull { ref ->
         val session = ref.session
@@ -109,12 +156,7 @@ internal fun drawerRecentSessions(
             directory = session.directory,
             isActive = session.id in activeSessionIds,
             hasUnread = session.id in completedSessionIds,
-            status =
-                when {
-                    session.id in activeSessionIds -> SessionStatus.RUNNING
-                    session.id in completedSessionIds -> SessionStatus.COMPLETED_UNREAD
-                    else -> SessionStatus.IDLE
-                },
+            status = drawerSessionStatus(session.id, activeSessionIds, completedSessionIds),
             runtimeId = ref.runtimeId,
             agent = ref.agent,
             pullRequest = pullRequestStatuses[session.id]?.firstOrNull(),
@@ -122,6 +164,7 @@ internal fun drawerRecentSessions(
             projectId = resolvedProjectId,
             projectPath = resolvedProjectId?.let { projectById[it]?.path },
             projectName = resolvedProjectId?.let { projectById[it]?.name },
+            subchats = subchatsOf(ref),
         )
     }
 }

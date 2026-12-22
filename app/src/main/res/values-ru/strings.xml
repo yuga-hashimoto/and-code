@@ -1094,6 +1094,9 @@
     <string name="diagnostics_section_storage">Хранилище</string>
     <string name="diagnostics_available">Доступно</string>
     <string name="diagnostics_storage_environment">Среды Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Остатки установки</string>
     <string name="diagnostics_storage_workspace">Рабочая область</string>
     <string name="diagnostics_storage_cache">Кэш загрузок</string>
     <string name="diagnostics_storage_logs">Журналы</string>
@@ -1715,4 +1718,14 @@
     <string name="folder_exported_skipped">Папка экспортирована. Пропущено (ссылки и нечитаемые файлы): %1$d</string>
     <string name="folder_imported">Импортировано в «%1$s»</string>
     <string name="folder_archive_failed">Не получилось. Проверьте файл и свободное место.</string>
+    <string name="compaction_mode_row">Когда чат почти заполнен</string>
+    <string name="compaction_mode_auto">Сжимать автоматически</string>
+    <string name="compaction_mode_ask">Сначала спрашивать</string>
+    <string name="compaction_mode_off">Не сжимать</string>
+    <string name="compaction_threshold_row">Заполнение контекста для сжатия</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Сжать перед отправкой?</string>
+    <string name="compaction_question_body">Контекст этого чата почти заполнен. Сжатие резюмирует историю и освобождает место.</string>
+    <string name="compaction_question_compact">Сжать и отправить</string>
+    <string name="compaction_question_send">Отправить как есть</string>
 </resources>

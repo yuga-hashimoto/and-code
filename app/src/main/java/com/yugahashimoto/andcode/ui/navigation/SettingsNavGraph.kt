@@ -169,6 +169,10 @@ fun NavGraphBuilder.settingsNavGraph(
             onAutoArchiveMaxSessionsEnabledChange = appPreferences::setAutoArchiveMaxSessionsEnabled,
             autoArchiveMaxSessions = preferences().autoArchiveMaxSessions,
             onAutoArchiveMaxSessionsChange = appPreferences::setAutoArchiveMaxSessions,
+            compactionMode = preferences().compactionMode,
+            onCompactionModeChange = appPreferences::setCompactionMode,
+            compactionThresholdPercent = preferences().compactionThresholdPercent,
+            onCompactionThresholdPercentChange = appPreferences::setCompactionThresholdPercent,
             wakeWordEnabled = settingsState.wakeWordEnabled,
         )
 

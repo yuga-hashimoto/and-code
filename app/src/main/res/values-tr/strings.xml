@@ -1078,6 +1078,9 @@
     <string name="diagnostics_section_storage">Depolama</string>
     <string name="diagnostics_available">Mevcut</string>
     <string name="diagnostics_storage_environment">Linux ortamları</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Kurulum artıkları</string>
     <string name="diagnostics_storage_workspace">Çalışma alanı</string>
     <string name="diagnostics_storage_cache">İndirme önbelleği</string>
     <string name="diagnostics_storage_logs">Günlükler</string>
@@ -1700,4 +1703,14 @@
     <string name="folder_exported_skipped">Klasör dışa aktarıldı. Dışarıda bırakılan öğeler (bağlantılar veya okunamayan dosyalar): %1$d</string>
     <string name="folder_imported">“%1$s” içine aktarıldı</string>
     <string name="folder_archive_failed">İşlem başarısız. Dosyayı ve boş alanı kontrol edin.</string>
+    <string name="compaction_mode_row">Sohbet dolmak üzereyken</string>
+    <string name="compaction_mode_auto">Otomatik sıkıştır</string>
+    <string name="compaction_mode_ask">Önce sor</string>
+    <string name="compaction_mode_off">Sıkıştırma</string>
+    <string name="compaction_threshold_row">Sıkıştırma için bağlam kullanımı</string>
+    <string name="compaction_threshold_value">%%%1$d</string>
+    <string name="compaction_question_title">Göndermeden önce sıkıştırılsın mı?</string>
+    <string name="compaction_question_body">Bu sohbetin bağlamı dolmak üzere. Sıkıştırma, yer açmak için geçmişi özetler.</string>
+    <string name="compaction_question_compact">Sıkıştır ve gönder</string>
+    <string name="compaction_question_send">Olduğu gibi gönder</string>
 </resources>

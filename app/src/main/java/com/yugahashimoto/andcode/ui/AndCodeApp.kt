@@ -420,6 +420,7 @@ fun AndCodeApp(
                         onCodexFastModeChanged = app.preferences::setCodexFastMode,
                         initialCodexFastMode = app.settings.codexFastMode,
                         initialSendBehavior = preferences.sendBehavior,
+                        compactionPolicy = app.preferences::compactionPolicy,
                         // Read live: a history load can finish before the runtime's catalogue has
                         // settled, and null then means "cannot confirm ownership, leave it alone".
                         // Keep in step with di/ViewModelModule.kt.
@@ -1937,6 +1938,8 @@ fun AndCodeApp(
                                     stopVoiceInput()
                                     chatViewModel.editLastUserMessage()
                                 },
+                                onAnswerCompactionQuestion = chatViewModel::answerCompactionQuestion,
+                                onDismissCompactionQuestion = chatViewModel::dismissCompactionQuestion,
                                 onDeleteMessagesFrom = { messageId ->
                                     stopVoiceInput()
                                     chatViewModel.deleteMessagesFrom(messageId)

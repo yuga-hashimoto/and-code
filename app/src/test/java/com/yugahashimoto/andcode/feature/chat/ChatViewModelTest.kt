@@ -540,6 +540,25 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a new sub-chat refreshes the catalog once so the drawer can list it`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            var refreshes = 0
+            val viewModel = ChatViewModel(backend, onSessionCreated = { refreshes++ })
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+            val before = refreshes
+
+            val child = OpenCodeSession(id = "sub-1", title = "Explore", parentId = "s1")
+            backend.events.emit(OpenCodeEvent.SessionCreated(child))
+            backend.events.emit(OpenCodeEvent.SessionCreated(child))
+            backend.events.emit(OpenCodeEvent.SessionCreated(OpenCodeSession(id = "top", title = "Other")))
+            advanceUntilIdle()
+
+            assertEquals(before + 1, refreshes)
+        }
+
+    @Test
     fun `selected workspace is used when creating a new session`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

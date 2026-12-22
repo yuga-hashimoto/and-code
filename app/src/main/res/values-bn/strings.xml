@@ -962,6 +962,9 @@
     <string name="diagnostics_section_storage">স্টোরেজ</string>
     <string name="diagnostics_available">উপলব্ধ</string>
     <string name="diagnostics_storage_environment">Linux পরিবেশ</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· সেটআপের অবশিষ্ট ফাইল</string>
     <string name="diagnostics_storage_workspace">ওয়ার্কস্পেস</string>
     <string name="diagnostics_storage_cache">ডাউনলোড ক্যাশে</string>
     <string name="diagnostics_storage_logs">লগ</string>
@@ -1607,4 +1610,14 @@
     <string name="folder_exported_skipped">ফোল্ডার এক্সপোর্ট হয়েছে। বাদ পড়া আইটেম (লিংক বা অপাঠ্য ফাইল): %1$d</string>
     <string name="folder_imported">“%1$s”-এ ইমপোর্ট হয়েছে</string>
     <string name="folder_archive_failed">কাজটি হয়নি। ফাইল ও খালি জায়গা যাচাই করুন।</string>
+    <string name="compaction_mode_row">চ্যাট প্রায় পূর্ণ হলে</string>
+    <string name="compaction_mode_auto">স্বয়ংক্রিয়ভাবে সংকুচিত করুন</string>
+    <string name="compaction_mode_ask">আগে জিজ্ঞাসা করুন</string>
+    <string name="compaction_mode_off">সংকুচিত করবেন না</string>
+    <string name="compaction_threshold_row">সংকোচনের আগে ব্যবহৃত কনটেক্সট</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">পাঠানোর আগে সংকুচিত করবেন?</string>
+    <string name="compaction_question_body">এই চ্যাটের কনটেক্সট প্রায় পূর্ণ। সংকোচন জায়গা করতে ইতিহাসের সারাংশ তৈরি করে।</string>
+    <string name="compaction_question_compact">সংকুচিত করে পাঠান</string>
+    <string name="compaction_question_send">যেমন আছে পাঠান</string>
 </resources>

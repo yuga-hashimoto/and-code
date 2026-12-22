@@ -1078,6 +1078,9 @@
     <string name="diagnostics_section_storage">حافظه ذخیره‌سازی</string>
     <string name="diagnostics_available">در دسترس</string>
     <string name="diagnostics_storage_environment">محیط‌های Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· فایل‌های باقی‌مانده از نصب</string>
     <string name="diagnostics_storage_workspace">فضای کاری</string>
     <string name="diagnostics_storage_cache">حافظهٔ پنهان دانلودها</string>
     <string name="diagnostics_storage_logs">گزارش‌ها</string>
@@ -1700,4 +1703,14 @@
     <string name="folder_exported_skipped">از پوشه خروجی گرفته شد. موارد کنار گذاشته‌شده (پیوندها یا فایل‌های ناخوانا): %1$d</string>
     <string name="folder_imported">در «%1$s» درون‌ریزی شد</string>
     <string name="folder_archive_failed">انجام نشد. فایل و فضای خالی را بررسی کنید.</string>
+    <string name="compaction_mode_row">وقتی گفتگو تقریباً پر است</string>
+    <string name="compaction_mode_auto">فشرده‌سازی خودکار</string>
+    <string name="compaction_mode_ask">اول بپرس</string>
+    <string name="compaction_mode_off">فشرده نشود</string>
+    <string name="compaction_threshold_row">میزان زمینه برای فشرده‌سازی</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">پیش از ارسال فشرده شود؟</string>
+    <string name="compaction_question_body">زمینه این گفتگو تقریباً پر است. فشرده‌سازی تاریخچه را خلاصه می‌کند تا جا باز شود.</string>
+    <string name="compaction_question_compact">فشرده و ارسال</string>
+    <string name="compaction_question_send">همین‌طور ارسال</string>
 </resources>

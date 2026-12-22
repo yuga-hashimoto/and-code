@@ -1085,6 +1085,9 @@
     <string name="diagnostics_section_storage">Stockage</string>
     <string name="diagnostics_available">Disponible</string>
     <string name="diagnostics_storage_environment">Environnements Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Restes d’installation</string>
     <string name="diagnostics_storage_workspace">Espace de travail</string>
     <string name="diagnostics_storage_cache">Cache des téléchargements</string>
     <string name="diagnostics_storage_logs">Journaux</string>
@@ -1694,4 +1697,14 @@
     <string name="folder_exported_skipped">Dossier exporté. Éléments omis (liens ou fichiers illisibles) : %1$d</string>
     <string name="folder_imported">Importé dans « %1$s »</string>
     <string name="folder_archive_failed">Échec. Vérifiez le fichier et l’espace libre.</string>
+    <string name="compaction_mode_row">Quand le chat est presque plein</string>
+    <string name="compaction_mode_auto">Compacter automatiquement</string>
+    <string name="compaction_mode_ask">Demander d’abord</string>
+    <string name="compaction_mode_off">Ne pas compacter</string>
+    <string name="compaction_threshold_row">Contexte utilisé avant compactage</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Compacter avant d’envoyer ?</string>
+    <string name="compaction_question_body">Le contexte de ce chat est presque plein. Le compactage résume l’historique pour libérer de la place.</string>
+    <string name="compaction_question_compact">Compacter et envoyer</string>
+    <string name="compaction_question_send">Envoyer tel quel</string>
 </resources>

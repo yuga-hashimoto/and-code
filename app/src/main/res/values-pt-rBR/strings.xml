@@ -1085,6 +1085,9 @@
     <string name="diagnostics_section_storage">Armazenamento</string>
     <string name="diagnostics_available">Disponível</string>
     <string name="diagnostics_storage_environment">Ambientes Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Sobras da instalação</string>
     <string name="diagnostics_storage_workspace">Espaço de trabalho</string>
     <string name="diagnostics_storage_cache">Cache de downloads</string>
     <string name="diagnostics_storage_logs">Logs</string>
@@ -1694,4 +1697,14 @@
     <string name="folder_exported_skipped">Pasta exportada. Itens deixados de fora (links ou arquivos ilegíveis): %1$d</string>
     <string name="folder_imported">Importado em “%1$s”</string>
     <string name="folder_archive_failed">Não funcionou. Verifique o arquivo e o espaço livre.</string>
+    <string name="compaction_mode_row">Quando o chat está quase cheio</string>
+    <string name="compaction_mode_auto">Compactar automaticamente</string>
+    <string name="compaction_mode_ask">Perguntar antes</string>
+    <string name="compaction_mode_off">Não compactar</string>
+    <string name="compaction_threshold_row">Uso do contexto para compactar</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Compactar antes de enviar?</string>
+    <string name="compaction_question_body">O contexto deste chat está quase cheio. Compactar resume o histórico para liberar espaço.</string>
+    <string name="compaction_question_compact">Compactar e enviar</string>
+    <string name="compaction_question_send">Enviar assim mesmo</string>
 </resources>

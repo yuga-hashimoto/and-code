@@ -119,6 +119,9 @@ fun DiagnosticsSheet(
             appendLine("- Total: ${formatBytes(totalBytes)}")
             if (usage != null) {
                 appendLine("- Linux environments: ${formatBytes(usage.environment)}")
+                appendLine("  - Alpine: ${formatBytes(usage.alpine)}")
+                appendLine("  - Debian: ${formatBytes(usage.debian)}")
+                appendLine("  - Leftover setup files: ${formatBytes(usage.leftover)}")
                 appendLine("- Workspace: ${formatBytes(usage.workspace)}")
                 appendLine("- Download cache: ${formatBytes(usage.cache)}")
                 appendLine("- Logs: ${formatBytes(usage.logs)}")
@@ -257,6 +260,18 @@ private fun RuntimeUsageRows(result: Result<RuntimeStorageUsage>?) {
             else -> "-"
         }
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_environment), value = size { it.environment })
+    // What makes up that total (#845); a part that isn't there is not listed.
+    if (usage != null) {
+        if (usage.alpine > 0L) {
+            LabelValueRow(label = stringResource(R.string.diagnostics_storage_alpine), value = formatBytes(usage.alpine))
+        }
+        if (usage.debian > 0L) {
+            LabelValueRow(label = stringResource(R.string.diagnostics_storage_debian), value = formatBytes(usage.debian))
+        }
+        if (usage.leftover > 0L) {
+            LabelValueRow(label = stringResource(R.string.diagnostics_storage_leftover), value = formatBytes(usage.leftover))
+        }
+    }
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_workspace), value = size { it.workspace })
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_cache), value = size { it.cache })
     LabelValueRow(label = stringResource(R.string.diagnostics_storage_logs), value = size { it.logs })

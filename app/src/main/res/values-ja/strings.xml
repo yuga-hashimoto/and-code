@@ -1079,6 +1079,9 @@
     <string name="diagnostics_section_storage">ストレージ</string>
     <string name="diagnostics_available">利用可能</string>
     <string name="diagnostics_storage_environment">Linux環境</string>
+    <string name="diagnostics_storage_alpine">・Alpine</string>
+    <string name="diagnostics_storage_debian">・Debian</string>
+    <string name="diagnostics_storage_leftover">・セットアップの残りファイル</string>
     <string name="diagnostics_storage_workspace">ワークスペース</string>
     <string name="diagnostics_storage_cache">ダウンロードキャッシュ</string>
     <string name="diagnostics_storage_logs">ログ</string>
@@ -1678,4 +1681,14 @@
     <string name="folder_exported_skipped">フォルダを書き出しました。除外した項目（リンクや読めないファイル）: %1$d</string>
     <string name="folder_imported">「%1$s」に読み込みました</string>
     <string name="folder_archive_failed">失敗しました。ファイルと空き容量を確認してください。</string>
+    <string name="compaction_mode_row">コンテキストが一杯に近いとき</string>
+    <string name="compaction_mode_auto">自動で圧縮</string>
+    <string name="compaction_mode_ask">送信前に確認</string>
+    <string name="compaction_mode_off">圧縮しない</string>
+    <string name="compaction_threshold_row">圧縮するコンテキスト使用率</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">送信前に圧縮しますか？</string>
+    <string name="compaction_question_body">このチャットのコンテキストは一杯に近づいています。圧縮すると履歴を要約して空きを作ります。</string>
+    <string name="compaction_question_compact">圧縮して送信</string>
+    <string name="compaction_question_send">そのまま送信</string>
 </resources>

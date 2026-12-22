@@ -1112,6 +1112,9 @@
     <string name="diagnostics_section_storage">التخزين</string>
     <string name="diagnostics_available">متاح</string>
     <string name="diagnostics_storage_environment">بيئات Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· ملفات إعداد متبقية</string>
     <string name="diagnostics_storage_workspace">مساحة العمل</string>
     <string name="diagnostics_storage_cache">ذاكرة التنزيلات المؤقتة</string>
     <string name="diagnostics_storage_logs">السجلات</string>
@@ -1753,4 +1756,14 @@
     <string name="folder_exported_skipped">تم تصدير المجلد. العناصر المستبعدة (روابط أو ملفات تتعذر قراءتها): %1$d</string>
     <string name="folder_imported">تم الاستيراد إلى «%1$s»</string>
     <string name="folder_archive_failed">تعذر ذلك. تحقق من الملف والمساحة الخالية.</string>
+    <string name="compaction_mode_row">عند اقتراب امتلاء المحادثة</string>
+    <string name="compaction_mode_auto">ضغط تلقائيًا</string>
+    <string name="compaction_mode_ask">السؤال أولًا</string>
+    <string name="compaction_mode_off">عدم الضغط</string>
+    <string name="compaction_threshold_row">نسبة السياق المستخدمة قبل الضغط</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">الضغط قبل الإرسال؟</string>
+    <string name="compaction_question_body">سياق هذه المحادثة شبه ممتلئ. يلخّص الضغط السجل لإفساح المجال.</string>
+    <string name="compaction_question_compact">اضغط وأرسل</string>
+    <string name="compaction_question_send">أرسل كما هي</string>
 </resources>
