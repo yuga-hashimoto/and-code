@@ -129,4 +129,48 @@ class FolderArchiveTest {
         assertTrue(result.isFailure)
         assertEquals(emptyList<String>(), parent.list()!!.toList())
     }
+
+    @Test
+    fun `windows backslash entries unpack as nested folders and files`() {
+        val restored =
+            import(
+                zipOf("src\\main\\App.kt" to "fun main() = Unit", "empty\\" to ""),
+                temporaryFolder.newFolder("target"),
+                "C:\\Users\\alice\\MyProject.ZIP",
+            )
+
+        assertEquals("MyProject", restored.name)
+        assertEquals("fun main() = Unit", File(restored, "src/main/App.kt").readText())
+        assertTrue(File(restored, "empty").isDirectory)
+    }
+
+    @Test
+    fun `backslash traversal, drive-prefixed, and nul-byte entries are refused`() {
+        val unsafeNames =
+            listOf(
+                "..\\escape.txt",
+                "sub\\..\\..\\escape.txt",
+                "\\escape.txt",
+                "C:\\escape.txt",
+                "C:/escape.txt",
+                "bad\u0000name.txt",
+            )
+        for (unsafe in unsafeNames) {
+            val parent = temporaryFolder.newFolder()
+            val result = runCatching { import(zipOf("ok.txt" to "1", unsafe to "2"), parent) }
+            assertTrue("Expected failure for $unsafe", result.isFailure)
+            assertEquals(emptyList<String>(), parent.list()!!.toList())
+        }
+        assertFalse(File(temporaryFolder.root, "escape.txt").exists())
+    }
+
+    @Test
+    fun `a file colliding with a later child directory fails cleanly`() {
+        val parent = temporaryFolder.newFolder("target")
+
+        val result = runCatching { import(zipOf("a" to "file", "a/b.txt" to "child"), parent) }
+
+        assertTrue(result.isFailure)
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+    }
 }
