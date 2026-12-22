@@ -630,6 +630,15 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, 50)
         set(value) = preferences.edit().putInt(KEY_AUTO_ARCHIVE_MAX_SESSIONS, value).apply()
 
+    /** What to do before sending into a nearly full chat; see CompactionMode (#819). */
+    var compactionMode: String
+        get() = preferences.getString(KEY_COMPACTION_MODE, "auto") ?: "auto"
+        set(value) = preferences.edit().putString(KEY_COMPACTION_MODE, value).apply()
+
+    var compactionThresholdPercent: Int
+        get() = preferences.getInt(KEY_COMPACTION_THRESHOLD_PERCENT, 90)
+        set(value) = preferences.edit().putInt(KEY_COMPACTION_THRESHOLD_PERCENT, value).apply()
+
     /**
      * Opt-in toggle for importing Claude Code terminal sessions into the chat drawer.
      * Off by default so terminal transcripts are never scanned unless the user asks for it.
@@ -759,6 +768,8 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_AUTO_ARCHIVE_STALE_DAYS = "auto_archive_stale_days"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS_ENABLED = "auto_archive_max_sessions_enabled"
         private const val KEY_AUTO_ARCHIVE_MAX_SESSIONS = "auto_archive_max_sessions"
+        private const val KEY_COMPACTION_MODE = "compaction_mode"
+        private const val KEY_COMPACTION_THRESHOLD_PERCENT = "compaction_threshold_percent"
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
     }

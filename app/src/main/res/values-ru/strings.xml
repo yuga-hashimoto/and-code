@@ -1711,4 +1711,14 @@
     <string name="remove_chat_quote">Убрать цитату</string>
     <string name="picker_continue_caption">При смене агента этот чат остаётся открытым, а контекст беседы передаётся новому агенту.</string>
     <string name="chat_error_switch_agent">Сменить агента</string>
+    <string name="compaction_mode_row">Когда чат почти заполнен</string>
+    <string name="compaction_mode_auto">Сжимать автоматически</string>
+    <string name="compaction_mode_ask">Сначала спрашивать</string>
+    <string name="compaction_mode_off">Не сжимать</string>
+    <string name="compaction_threshold_row">Заполнение контекста для сжатия</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Сжать перед отправкой?</string>
+    <string name="compaction_question_body">Контекст этого чата почти заполнен. Сжатие резюмирует историю и освобождает место.</string>
+    <string name="compaction_question_compact">Сжать и отправить</string>
+    <string name="compaction_question_send">Отправить как есть</string>
 </resources>

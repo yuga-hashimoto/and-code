@@ -1654,4 +1654,14 @@
     <string name="remove_chat_quote">移除引用</string>
     <string name="picker_continue_caption">切换智能体后，当前对话会保持打开，并将上下文交给新的智能体。</string>
     <string name="chat_error_switch_agent">切换智能体</string>
+    <string name="compaction_mode_row">上下文接近上限时</string>
+    <string name="compaction_mode_auto">自动压缩</string>
+    <string name="compaction_mode_ask">发送前询问</string>
+    <string name="compaction_mode_off">不压缩</string>
+    <string name="compaction_threshold_row">触发压缩的上下文用量</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">发送前压缩吗？</string>
+    <string name="compaction_question_body">此对话的上下文快满了。压缩会总结历史记录以腾出空间。</string>
+    <string name="compaction_question_compact">压缩并发送</string>
+    <string name="compaction_question_send">直接发送</string>
 </resources>
