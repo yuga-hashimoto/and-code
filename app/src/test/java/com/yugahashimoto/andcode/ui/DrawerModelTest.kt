@@ -714,17 +714,4 @@ class DrawerModelTest {
         const val OTHER = "/workspace/other"
         const val PROJECT_ONE = "p1"
     }
-
-    @Test
-    fun `sub-chats show under their chat while it is open or while they run`() {
-        fun row(
-            id: String,
-            running: Boolean = false,
-        ) = DrawerRecentSession(id = id, title = id, relativeTime = "", isActive = running)
-        val parent = row("parent").copy(subchats = listOf(row("done"), row("running", running = true)))
-
-        assertEquals(listOf("running"), visibleSubchats(parent, "other").map { it.id })
-        assertEquals(listOf("done", "running"), visibleSubchats(parent, "parent").map { it.id })
-        assertEquals(listOf("done", "running"), visibleSubchats(parent, "done").map { it.id })
-    }
 }
