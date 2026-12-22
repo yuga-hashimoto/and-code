@@ -104,6 +104,7 @@ enum class DiffViewMode { UNIFIED, SPLIT }
 /** Whether the changed file can be opened in the viewer. Deleted files no longer exist on disk. */
 internal fun OpenCodeFileChange.isOpenable(): Boolean = displayPath.isNotBlank() && !status.equals("deleted", ignoreCase = true)
 
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceExplorerScreen(
@@ -127,6 +128,7 @@ fun WorkspaceExplorerScreen(
     onOpenChange: (OpenCodeFileChange) -> Unit = {},
     onOpenCodexHooks: (() -> Unit)? = null,
     fileActions: ExplorerFileActions? = null,
+    archiveActions: ExplorerArchiveActions? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs =
@@ -206,7 +208,7 @@ fun WorkspaceExplorerScreen(
         if (tabManager != null) {
             WorkspaceTabContent(tabManager = tabManager) {
                 when (selectedTab) {
-                    0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions)
+                    0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions, archiveActions)
                     1 -> SearchTab(state, onSearch)
                     2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
                     else -> PrTab(prTitle, prStatus, prDescription)
@@ -214,7 +216,7 @@ fun WorkspaceExplorerScreen(
             }
         } else {
             when (selectedTab) {
-                0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions)
+                0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions, archiveActions)
                 1 -> SearchTab(state, onSearch)
                 2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
                 else -> PrTab(prTitle, prStatus, prDescription)
@@ -390,12 +392,14 @@ private fun TerminalTabPlaceholder() {
     }
 }
 
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun FilesTab(
     state: WorkspaceExplorerUiState,
     onOpenNode: (OpenCodeFileNode) -> Unit,
     onNavigateUp: () -> Unit,
     fileActions: ExplorerFileActions? = null,
+    archiveActions: ExplorerArchiveActions? = null,
 ) {
     // The view model lists folders first, then files, each alphabetically.
     val sorted = state.files
@@ -429,6 +433,7 @@ private fun FilesTab(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                archiveActions?.let { FolderArchiveMenu(state.currentPath, state.archive, it) }
             }
         }
 

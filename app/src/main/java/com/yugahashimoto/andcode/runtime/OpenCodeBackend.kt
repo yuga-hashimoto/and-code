@@ -179,6 +179,9 @@ interface OpenCodeBackend {
         path: String,
     ): File? = null
 
+    /** [directory] as a folder on this device, or null when its files are not here. */
+    suspend fun localDirectory(directory: String): File? = null
+
     /**
      * Deletes the file at [path] under [directory]; folders are refused. Like [writeFile] this exists
      * only for backends with [RuntimeCapabilities.fileEditing]. Refusals throw [FileEditException].

@@ -1711,6 +1711,13 @@
     <string name="remove_chat_quote">Убрать цитату</string>
     <string name="picker_continue_caption">При смене агента этот чат остаётся открытым, а контекст беседы передаётся новому агенту.</string>
     <string name="chat_error_switch_agent">Сменить агента</string>
+    <string name="folder_actions">Действия с папкой</string>
+    <string name="folder_export_zip">Экспортировать папку в ZIP</string>
+    <string name="folder_import_zip">Импортировать ZIP сюда</string>
+    <string name="folder_exported">Папка экспортирована</string>
+    <string name="folder_exported_skipped">Папка экспортирована. Пропущено (ссылки и нечитаемые файлы): %1$d</string>
+    <string name="folder_imported">Импортировано в «%1$s»</string>
+    <string name="folder_archive_failed">Не получилось. Проверьте файл и свободное место.</string>
     <string name="compaction_mode_row">Когда чат почти заполнен</string>
     <string name="compaction_mode_auto">Сжимать автоматически</string>
     <string name="compaction_mode_ask">Сначала спрашивать</string>

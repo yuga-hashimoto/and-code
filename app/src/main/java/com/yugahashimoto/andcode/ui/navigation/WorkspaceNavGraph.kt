@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -16,6 +17,7 @@ import com.yugahashimoto.andcode.feature.workspace.AndroidCodeViewerMessages
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerScreen
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerViewModel
 import com.yugahashimoto.andcode.feature.workspace.CodexHooksScreen
+import com.yugahashimoto.andcode.feature.workspace.ExplorerArchiveActions
 import com.yugahashimoto.andcode.feature.workspace.ExplorerFileActions
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementScreen
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel
@@ -191,6 +193,19 @@ fun NavGraphBuilder.workspaceNavGraph(
                 remember(explorerViewModel) {
                     ExplorerFileActions(localFile = explorerViewModel::localFile, delete = explorerViewModel::delete)
                 }
+            val contentResolver = LocalContext.current.applicationContext.contentResolver
+            val archiveActions =
+                remember(explorerViewModel) {
+                    ExplorerArchiveActions(
+                        export = { directory, uri ->
+                            explorerViewModel.exportZip(directory) { contentResolver.openOutputStream(uri, "wt") }
+                        },
+                        import = { directory, name, uri ->
+                            explorerViewModel.importZip(directory, name) { contentResolver.openInputStream(uri) }
+                        },
+                        dismissStatus = explorerViewModel::dismissArchiveStatus,
+                    )
+                }
             WorkspaceExplorerScreen(
                 state = explorerState,
                 onBack = { navController.popBackStack() },
@@ -221,6 +236,7 @@ fun NavGraphBuilder.workspaceNavGraph(
                     }
                 },
                 fileActions = fileActions.takeIf { explorerState.fileActions },
+                archiveActions = archiveActions.takeIf { explorerState.fileActions },
             )
         }
     }

@@ -1603,6 +1603,13 @@
     <string name="remove_chat_quote">উদ্ধৃতি সরান</string>
     <string name="picker_continue_caption">এজেন্ট বদলালেও এই চ্যাট খোলা থাকবে এবং কথোপকথনের প্রসঙ্গ নতুন এজেন্টে চলে যাবে।</string>
     <string name="chat_error_switch_agent">এজেন্ট বদল করুন</string>
+    <string name="folder_actions">ফোল্ডারের কাজ</string>
+    <string name="folder_export_zip">ফোল্ডার ZIP হিসেবে এক্সপোর্ট করুন</string>
+    <string name="folder_import_zip">এখানে ZIP ইমপোর্ট করুন</string>
+    <string name="folder_exported">ফোল্ডার এক্সপোর্ট হয়েছে</string>
+    <string name="folder_exported_skipped">ফোল্ডার এক্সপোর্ট হয়েছে। বাদ পড়া আইটেম (লিংক বা অপাঠ্য ফাইল): %1$d</string>
+    <string name="folder_imported">“%1$s”-এ ইমপোর্ট হয়েছে</string>
+    <string name="folder_archive_failed">কাজটি হয়নি। ফাইল ও খালি জায়গা যাচাই করুন।</string>
     <string name="compaction_mode_row">চ্যাট প্রায় পূর্ণ হলে</string>
     <string name="compaction_mode_auto">স্বয়ংক্রিয়ভাবে সংকুচিত করুন</string>
     <string name="compaction_mode_ask">আগে জিজ্ঞাসা করুন</string>

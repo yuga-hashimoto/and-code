@@ -1690,6 +1690,13 @@
     <string name="remove_chat_quote">Quitar cita</string>
     <string name="picker_continue_caption">Al cambiar de agente, este chat sigue abierto y la conversación se traslada al nuevo agente.</string>
     <string name="chat_error_switch_agent">Cambiar de agente</string>
+    <string name="folder_actions">Acciones de carpeta</string>
+    <string name="folder_export_zip">Exportar carpeta como ZIP</string>
+    <string name="folder_import_zip">Importar ZIP aquí</string>
+    <string name="folder_exported">Carpeta exportada</string>
+    <string name="folder_exported_skipped">Carpeta exportada. Elementos omitidos (enlaces o archivos ilegibles): %1$d</string>
+    <string name="folder_imported">Importado en “%1$s”</string>
+    <string name="folder_archive_failed">No ha funcionado. Revisa el archivo y el espacio libre.</string>
     <string name="compaction_mode_row">Cuando el chat está casi lleno</string>
     <string name="compaction_mode_auto">Compactar automáticamente</string>
     <string name="compaction_mode_ask">Preguntar antes</string>

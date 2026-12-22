@@ -11,15 +11,22 @@ import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 data class WorkspaceExplorerUiState(
     val workspace: WorkspaceRef,
@@ -37,12 +44,28 @@ data class WorkspaceExplorerUiState(
     val error: String? = null,
     /** True when files are on this device, so they can be shared, saved to the phone or deleted. */
     val fileActions: Boolean = false,
+    /** The folder backup or restore running, or just finished. */
+    val archive: ArchiveStatus? = null,
 )
+
+sealed interface ArchiveStatus {
+    data object Exporting : ArchiveStatus
+
+    data object Importing : ArchiveStatus
+
+    /** [skipped] entries could not go into the ZIP. */
+    data class Exported(val skipped: Int) : ArchiveStatus
+
+    data class Imported(val folder: String) : ArchiveStatus
+
+    data object Failed : ArchiveStatus
+}
 
 class WorkspaceExplorerViewModel(
     private val backend: OpenCodeBackend,
     workspace: WorkspaceRef,
     fileActions: Boolean = false,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow(
@@ -89,6 +112,51 @@ class WorkspaceExplorerViewModel(
      */
     suspend fun localFile(node: OpenCodeFileNode): File? =
         runCatchingCancellable { backend.localFile(mutableState.value.currentPath, node.path) }.getOrNull()
+
+    /** Writes [directory] as a ZIP to the stream [open] returns. */
+    fun exportZip(
+        directory: String,
+        open: () -> OutputStream?,
+    ) = runArchive(ArchiveStatus.Exporting, directory) { folder, checkActive ->
+        val output = open() ?: throw IOException("Cannot write there")
+        ArchiveStatus.Exported(FolderArchive.export(folder, output, checkActive))
+    }
+
+    /** Unpacks the ZIP [open] returns into a new folder inside [directory]. */
+    fun importZip(
+        directory: String,
+        name: String,
+        open: () -> InputStream?,
+    ) = runArchive(ArchiveStatus.Importing, directory) { folder, checkActive ->
+        val input = open() ?: throw IOException("Cannot read that file")
+        ArchiveStatus.Imported(input.use { FolderArchive.import(it, folder, name, checkActive) }.name)
+    }
+
+    fun dismissArchiveStatus() {
+        mutableState.update { it.copy(archive = null) }
+    }
+
+    private fun runArchive(
+        running: ArchiveStatus,
+        directory: String,
+        block: (File, () -> Unit) -> ArchiveStatus,
+    ) {
+        val current = mutableState.value.archive
+        if (current == ArchiveStatus.Exporting || current == ArchiveStatus.Importing) return
+        mutableState.update { it.copy(archive = running) }
+        viewModelScope.launch {
+            val result =
+                runCatchingCancellable {
+                    val folder = backend.localDirectory(directory) ?: throw IOException("Folder not found")
+                    withContext(ioDispatcher) { block(folder) { ensureActive() } }
+                }.getOrDefault(ArchiveStatus.Failed)
+            mutableState.update { it.copy(archive = result) }
+            if (result is ArchiveStatus.Imported && mutableState.value.currentPath == directory) {
+                loadDirectory(directory)
+                refreshChanges()
+            }
+        }
+    }
 
     fun delete(node: OpenCodeFileNode) {
         val path = mutableState.value.currentPath
