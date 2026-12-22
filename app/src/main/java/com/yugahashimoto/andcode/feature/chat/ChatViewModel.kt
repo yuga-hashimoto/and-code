@@ -4357,7 +4357,9 @@ class ChatViewModel(
             is OpenCodeEvent.SessionIdle -> handleIdleEvent(event)
             is OpenCodeEvent.SessionError -> handleSessionError(event)
             is OpenCodeEvent.SessionUpdated -> handleSessionUpdated(event)
-            is OpenCodeEvent.SessionCreated -> rememberSessionParent(event.session.id, event.session.parentId)
+            // A new sub-chat is listed under its chat in the drawer (#604), which reads the catalog.
+            is OpenCodeEvent.SessionCreated ->
+                if (rememberSessionParent(event.session.id, event.session.parentId)) onSessionCreated()
             is OpenCodeEvent.Unknown -> Unit
         }
     }
@@ -4371,14 +4373,15 @@ class ChatViewModel(
         }
     }
 
+    /** Returns true when [childId]'s parent was not known before. */
     private fun rememberSessionParent(
         childId: String,
         parentId: String?,
-    ) {
+    ): Boolean {
         val child = childId.trim()
         val parent = parentId?.trim().orEmpty()
-        if (child.isEmpty() || parent.isEmpty() || child == parent) return
-        sessionParents[child] = parent
+        if (child.isEmpty() || parent.isEmpty() || child == parent) return false
+        return sessionParents.put(child, parent) != parent
     }
 
     private fun isDescendantOf(

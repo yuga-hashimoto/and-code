@@ -373,6 +373,7 @@ internal data class DrawerChatMenuActions(
     val onDelete: () -> Unit,
 )
 
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DrawerChatRow(
@@ -387,6 +388,8 @@ internal fun DrawerChatRow(
     isSelected: Boolean = false,
     selectionMode: Boolean = false,
     indented: Boolean = false,
+    /** A sub-chat, stepped in further than the chat that spawned it. */
+    nested: Boolean = false,
     /** Null for a remote runtime; the list now spans every agent, so rows have to say which. */
     agent: LocalAgent? = null,
     /** The newest pull request this chat linked, once GitHub has reported its state. */
@@ -432,7 +435,7 @@ internal fun DrawerChatRow(
                         // TalkBack reads the title, agent and time as one row instead of three stops.
                         .semantics(mergeDescendants = true) {}
                         .padding(
-                            start = if (indented) 14.dp else 10.dp,
+                            start = (if (indented) 14.dp else 10.dp) + if (nested) 20.dp else 0.dp,
                             end = 12.dp,
                             top = 8.dp,
                             bottom = 8.dp,
@@ -621,6 +624,7 @@ private fun DrawerChatMenuItem(
     )
 }
 
+@Suppress("LongMethod")
 @Composable
 internal fun DrawerChatRows(
     sessions: List<DrawerRecentSession>,
@@ -652,6 +656,24 @@ internal fun DrawerChatRows(
                     onClick = { onOpenSession(session) },
                     onToggleSelection = { onToggleSelection(session.id) },
                 )
+                // Left out while selecting: the bulk actions act on top-level chats.
+                if (!selectionMode) {
+                    visibleSubchats(session, currentSessionId).forEach { subchat ->
+                        key(subchat.id) {
+                            DrawerChatRow(
+                                title = subchat.title,
+                                relativeTime = subchat.relativeTime,
+                                status = subchat.status,
+                                isActive = subchat.isActive,
+                                isCurrent = subchat.id == currentSessionId,
+                                hasUnread = subchat.hasUnread,
+                                indented = indented,
+                                nested = true,
+                                onClick = { onOpenSession(subchat) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
