@@ -2066,6 +2066,7 @@ class ChatViewModel(
                 .map { stripWorkspaceAttachmentRefs(it.previewText).first }
         _uiState.update {
             it.copy(
+                editDraft = null,
                 chatGeneration = it.chatGeneration + 1,
                 draftSystemPrompt = null,
                 sessionUsage = null,
@@ -3868,7 +3869,9 @@ class ChatViewModel(
         val state = _uiState.value
         val question = state.compactionQuestion ?: return
         state.sessionId?.let { saveDraft(it, question.text) }
-        _uiState.update { it.copy(compactionQuestion = null, attachments = emptyList(), imagePreviews = emptyList()) }
+        // Attachments stay in the composer, as they do on any chat switch. editDraft covers
+        // reopening the same chat, where the stored draft is not read again.
+        _uiState.update { it.copy(compactionQuestion = null, editDraft = question.text) }
     }
 
     /** Puts the held prompt back in the composer, unsent. Attachments never left it. */
@@ -5186,6 +5189,9 @@ class ChatViewModel(
      * just started and take its place. See [interruptRunningTurn].
      */
     private fun sendQueued(queuedPrompt: QueuedPrompt) {
+        // The queued prompt borrows the composer's attachment slots; whatever the user has waiting
+        // there, such as a send they just declined to decide on, is put back afterwards.
+        val composer = _uiState.value
         _uiState.update {
             it.copy(
                 attachments = queuedPrompt.attachments,
@@ -5201,6 +5207,7 @@ class ChatViewModel(
             compactFirst = queuedPrompt.compactFirst,
             alreadyDrawn = queuedPrompt.drawn,
         )
+        _uiState.update { it.copy(attachments = composer.attachments, imagePreviews = composer.imagePreviews) }
     }
 
     override fun onCleared() {

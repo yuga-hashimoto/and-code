@@ -289,6 +289,8 @@ class ChatViewModelStaleSessionTest {
             advanceUntilIdle()
 
             assertEquals(null, viewModel.uiState.value.compactionQuestion)
+            // The held words belong to the chat left behind, not the new one.
+            assertEquals(null, viewModel.uiState.value.editDraft)
             assertEquals(emptyList<String>(), backend.operations)
         }
 
