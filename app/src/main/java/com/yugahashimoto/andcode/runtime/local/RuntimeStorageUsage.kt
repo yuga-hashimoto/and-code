@@ -17,6 +17,10 @@ internal data class RuntimeStorageUsage(
     val logs: Long,
     /** proot's scratch folder and the agent installers' download folder. */
     val temp: Long,
+    /** The parts of [environment]: the Alpine system, the Debian one, and anything set aside. */
+    val alpine: Long = 0L,
+    val debian: Long = 0L,
+    val leftover: Long = 0L,
 ) {
     companion object {
         /**
@@ -32,8 +36,26 @@ internal data class RuntimeStorageUsage(
                 names.sumOf { name ->
                     File(runtimeDirectory, name).takeIf { it.exists() }?.recursiveFileBytes(checkActive = checkActive) {} ?: 0L
                 }
+            val alpine = size("environment/rootfs")
+            val debian = size("environment/antigravity-rootfs")
+            val halfExtracted =
+                File(runtimeDirectory, "environment")
+                    .list()
+                    .orEmpty()
+                    .filter { ".new-" in it }
+                    .map { "environment/$it" }
+            val leftover =
+                size(
+                    "environment.rollback",
+                    "environment.staging",
+                    "environment.failed",
+                    *halfExtracted.toTypedArray(),
+                )
             return RuntimeStorageUsage(
-                environment = size("environment", "environment.rollback", "environment.staging"),
+                environment = size("environment", "environment.rollback", "environment.staging", "environment.failed"),
+                alpine = alpine,
+                debian = debian,
+                leftover = leftover,
                 workspace = size("workspace"),
                 cache = size("cache"),
                 logs = size("logs"),

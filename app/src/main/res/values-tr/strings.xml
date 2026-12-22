@@ -1078,6 +1078,9 @@
     <string name="diagnostics_section_storage">Depolama</string>
     <string name="diagnostics_available">Mevcut</string>
     <string name="diagnostics_storage_environment">Linux ortamları</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Kurulum artıkları</string>
     <string name="diagnostics_storage_workspace">Çalışma alanı</string>
     <string name="diagnostics_storage_cache">İndirme önbelleği</string>
     <string name="diagnostics_storage_logs">Günlükler</string>

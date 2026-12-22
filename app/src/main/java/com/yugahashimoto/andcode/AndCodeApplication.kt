@@ -99,6 +99,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.LocalTerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
+import com.yugahashimoto.andcode.runtime.local.OrphanedRootfsPruner
 import com.yugahashimoto.andcode.runtime.local.ProotTmpPruner
 import com.yugahashimoto.andcode.runtime.local.StaleAttachmentPruner
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner
@@ -364,6 +365,8 @@ class AndCodeApplication : Application() {
             runCatching { StaleAttachmentPruner.prune(File(runtimeDirectory, "workspace")) }
             // Scratch entries proot leaves behind when one of its processes is killed (#800).
             runCatching { ProotTmpPruner.prune(File(runtimeDirectory, "proot-tmp")) }
+            // Half-built environments of an install that was killed, often gigabytes each (#845).
+            runCatching { OrphanedRootfsPruner.prune(runtimeDirectory) }
         }
         // Guest startup commands (issue #379): read from the workspace on every runtime start,
         // launched detached so they can neither block nor fail the start itself.

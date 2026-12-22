@@ -962,6 +962,9 @@
     <string name="diagnostics_section_storage">স্টোরেজ</string>
     <string name="diagnostics_available">উপলব্ধ</string>
     <string name="diagnostics_storage_environment">Linux পরিবেশ</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· সেটআপের অবশিষ্ট ফাইল</string>
     <string name="diagnostics_storage_workspace">ওয়ার্কস্পেস</string>
     <string name="diagnostics_storage_cache">ডাউনলোড ক্যাশে</string>
     <string name="diagnostics_storage_logs">লগ</string>

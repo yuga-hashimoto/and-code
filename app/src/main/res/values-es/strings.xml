@@ -1085,6 +1085,9 @@
     <string name="diagnostics_section_storage">Almacenamiento</string>
     <string name="diagnostics_available">Disponible</string>
     <string name="diagnostics_storage_environment">Entornos Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Restos de instalación</string>
     <string name="diagnostics_storage_workspace">Espacio de trabajo</string>
     <string name="diagnostics_storage_cache">Caché de descargas</string>
     <string name="diagnostics_storage_logs">Registros</string>

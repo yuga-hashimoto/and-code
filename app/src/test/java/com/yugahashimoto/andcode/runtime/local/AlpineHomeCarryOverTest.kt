@@ -40,6 +40,31 @@ class AlpineHomeCarryOverTest {
     }
 
     @Test
+    fun `download caches are left behind and the rest of the home is carried`() {
+        val oldRootfs = temporaryFolder.newFolder("old-caches")
+        val newRootfs = temporaryFolder.newFolder("new-caches")
+        val caches =
+            listOf(
+                "root/.gradle/caches/modules/a.jar",
+                "root/.gradle/wrapper/dists/gradle.zip",
+                "root/.npm/_cacache/index",
+                "root/.cache/pip/wheel",
+            )
+        val kept = listOf("root/.gradle/gradle.properties", "root/.npm/_logs/last.log", "root/.cache/uv/archive")
+        (caches + kept).forEach { path ->
+            oldRootfs.resolve(path).apply {
+                parentFile?.mkdirs()
+                writeText(path)
+            }
+        }
+
+        carryOverAlpineHome(oldRootfs, newRootfs)
+
+        assertEquals(emptyList<String>(), caches.filter { newRootfs.resolve(it).exists() })
+        assertEquals(emptyList<String>(), kept.filterNot { newRootfs.resolve(it).isFile })
+    }
+
+    @Test
     fun `a symlink outside the rootfs is carried as a link`() {
         val oldRootfs = temporaryFolder.newFolder("old-outside-link")
         val newRootfs = temporaryFolder.newFolder("new-outside-link").apply { resolve("root").mkdirs() }
