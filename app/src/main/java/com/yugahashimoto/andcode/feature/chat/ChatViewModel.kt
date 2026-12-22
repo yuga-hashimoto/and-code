@@ -1584,6 +1584,7 @@ class ChatViewModel(
     private var draftEffort = DraftEffort()
 
     private fun leaveChat() {
+        withdrawCompactionQuestion()
         rememberRunningChat()
         draftEffort.onLeave = _uiState.value.effort
         draftEffort = DraftEffort()
@@ -1923,6 +1924,7 @@ class ChatViewModel(
      * events arrive on the parent session stream.
      */
     fun openInlineSubagent(meta: SubagentMeta.ClaudeRun) {
+        withdrawCompactionQuestion()
         rememberRunningChat()
         val current = _uiState.value
         val parent =
@@ -3001,13 +3003,18 @@ class ChatViewModel(
             return
         }
         // Only a prompt the user is sending right now is worth a question; a queued one goes as is.
-        if (!fromQueue && compactFirst == null && state.sessionId != null && shouldAskToCompact()) {
+        if (mayAskToCompact(prompt, fromQueue) && shouldAskToCompact()) {
             val question = CompactionQuestion(normalized, overrideBehavior, state.chatGeneration)
             _uiState.update { it.copy(compactionQuestion = question) }
             return
         }
         startPrompt(currentBackend, prompt, userMessage)
     }
+
+    private fun mayAskToCompact(
+        prompt: QueuedPrompt,
+        fromQueue: Boolean,
+    ): Boolean = !fromQueue && prompt.compactFirst == null && prompt.sessionId != null
 
     private fun holdOfflinePrompt(
         prompt: QueuedPrompt,
@@ -3853,10 +3860,22 @@ class ChatViewModel(
         sendMessage(question.text, fromQueue = false, overrideBehavior = question.behavior, compactFirst = compact)
     }
 
+    /**
+     * Drops the question when the screen is about to show something else, keeping the held text as
+     * the draft of the chat it was typed in: the composer was already cleared by the send.
+     */
+    private fun withdrawCompactionQuestion() {
+        val state = _uiState.value
+        val question = state.compactionQuestion ?: return
+        state.sessionId?.let { saveDraft(it, question.text) }
+        _uiState.update { it.copy(compactionQuestion = null, attachments = emptyList(), imagePreviews = emptyList()) }
+    }
+
     /** Puts the held prompt back in the composer, unsent. Attachments never left it. */
     fun dismissCompactionQuestion() {
         val question = takeCompactionQuestion() ?: return
         _uiState.update { it.copy(editDraft = question.text) }
+        drainQueue()
     }
 
     private fun takeCompactionQuestion(): CompactionQuestion? {
@@ -5130,7 +5149,8 @@ class ChatViewModel(
         // Only the chat whose turn just ended drains, and only its own held prompts. Draining the
         // head of a queue shared across chats sent one chat's prompt into whichever chat happened
         // to be idle.
-        if (_uiState.value.isRunning) return
+        // Nor while a send waits on the user: a queued prompt would replace its attachments.
+        if (_uiState.value.isRunning || _uiState.value.compactionQuestion != null) return
         val activeSession = _uiState.value.sessionId
         activeSession?.let(::expireWaitingSteers)
         val queued = messageQueue.value
@@ -5178,6 +5198,7 @@ class ChatViewModel(
             fromQueue = true,
             queuedMessageId = queuedPrompt.messageId,
             queuedPreviewText = queuedPrompt.previewText,
+            compactFirst = queuedPrompt.compactFirst,
             alreadyDrawn = queuedPrompt.drawn,
         )
     }

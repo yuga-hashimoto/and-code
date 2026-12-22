@@ -96,6 +96,7 @@ import com.yugahashimoto.andcode.ui.theme.supportsDynamicColor
 import kotlin.math.roundToInt
 
 /** Compact settings landing screen backed only by real destinations and state. */
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 fun SettingsScreenV2(
     assistantConfigured: Boolean,

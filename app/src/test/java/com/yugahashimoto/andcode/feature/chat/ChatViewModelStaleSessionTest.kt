@@ -274,6 +274,25 @@ class ChatViewModelStaleSessionTest {
         }
 
     @Test
+    fun `leaving the chat withdraws the compaction question without sending`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.messagesBySession["s1"] = listOf(assistantMessage("s1", "a1", "Long chat", contextTokens = 5_000L))
+            backend.reportedUsage["s1"] = ContextWindowUsage(used = 95_000L, size = 100_000L)
+            val viewModel = ChatViewModel(backend, compactionPolicy = { CompactionPolicy(CompactionMode.ASK) })
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Long")
+            advanceUntilIdle()
+            viewModel.sendMessage("next prompt")
+            viewModel.newSession()
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.compactionQuestion)
+            assertEquals(emptyList<String>(), backend.operations)
+        }
+
+    @Test
     fun `stopping during pre-prompt compaction cancels the pending prompt and restores draft`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
