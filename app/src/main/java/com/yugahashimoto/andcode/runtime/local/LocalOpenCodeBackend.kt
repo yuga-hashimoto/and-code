@@ -175,6 +175,11 @@ class LocalOpenCodeBackend(
         return withContext(Dispatchers.IO) { hostFiles.localFile(directory, path) }
     }
 
+    override suspend fun localDirectory(directory: String): File? {
+        val hostFiles = files ?: return null
+        return withContext(Dispatchers.IO) { hostFiles.localDirectory(directory) }
+    }
+
     override suspend fun deleteFile(
         directory: String,
         path: String,

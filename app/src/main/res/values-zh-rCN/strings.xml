@@ -1651,4 +1651,11 @@
     <string name="remove_chat_quote">移除引用</string>
     <string name="picker_continue_caption">切换智能体后，当前对话会保持打开，并将上下文交给新的智能体。</string>
     <string name="chat_error_switch_agent">切换智能体</string>
+    <string name="folder_actions">文件夹操作</string>
+    <string name="folder_export_zip">将文件夹导出为 ZIP</string>
+    <string name="folder_import_zip">在此导入 ZIP</string>
+    <string name="folder_exported">文件夹已导出</string>
+    <string name="folder_exported_skipped">文件夹已导出。未包含的项目（链接或无法读取的文件）：%1$d</string>
+    <string name="folder_imported">已导入到“%1$s”</string>
+    <string name="folder_archive_failed">操作失败。请检查文件和可用空间。</string>
 </resources>

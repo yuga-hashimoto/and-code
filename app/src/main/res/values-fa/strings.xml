@@ -1693,4 +1693,11 @@
     <string name="remove_chat_quote">حذف نقل‌قول</string>
     <string name="picker_continue_caption">با تغییر عامل، این گفتگو باز می‌ماند و زمینه آن به عامل جدید منتقل می‌شود.</string>
     <string name="chat_error_switch_agent">تغییر عامل</string>
+    <string name="folder_actions">عملیات پوشه</string>
+    <string name="folder_export_zip">خروجی گرفتن از پوشه به صورت ZIP</string>
+    <string name="folder_import_zip">درون‌ریزی ZIP در اینجا</string>
+    <string name="folder_exported">از پوشه خروجی گرفته شد</string>
+    <string name="folder_exported_skipped">از پوشه خروجی گرفته شد. موارد کنار گذاشته‌شده (پیوندها یا فایل‌های ناخوانا): %1$d</string>
+    <string name="folder_imported">در «%1$s» درون‌ریزی شد</string>
+    <string name="folder_archive_failed">انجام نشد. فایل و فضای خالی را بررسی کنید.</string>
 </resources>

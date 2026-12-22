@@ -1746,4 +1746,11 @@
     <string name="remove_chat_quote">إزالة الاقتباس</string>
     <string name="picker_continue_caption">يُبقي تبديل الوكيل هذه المحادثة مفتوحة وينقل سياقها إلى الوكيل الجديد.</string>
     <string name="chat_error_switch_agent">تبديل الوكيل</string>
+    <string name="folder_actions">إجراءات المجلد</string>
+    <string name="folder_export_zip">تصدير المجلد كملف ZIP</string>
+    <string name="folder_import_zip">استيراد ZIP هنا</string>
+    <string name="folder_exported">تم تصدير المجلد</string>
+    <string name="folder_exported_skipped">تم تصدير المجلد. العناصر المستبعدة (روابط أو ملفات تتعذر قراءتها): %1$d</string>
+    <string name="folder_imported">تم الاستيراد إلى «%1$s»</string>
+    <string name="folder_archive_failed">تعذر ذلك. تحقق من الملف والمساحة الخالية.</string>
 </resources>

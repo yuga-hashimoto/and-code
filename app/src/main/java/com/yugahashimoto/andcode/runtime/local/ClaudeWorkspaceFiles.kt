@@ -120,6 +120,9 @@ class ClaudeWorkspaceFiles(
         return resolve(root, path)?.takeIf { it.isFile }
     }
 
+    /** [directory] as a folder on this device, or null when it is not one. */
+    fun localDirectory(directory: String): File? = canonical(resolveRoot(directory))?.takeIf { it.isDirectory }
+
     /**
      * Deletes the entry [path] under [directory], which must not be a folder.
      *

@@ -1,0 +1,87 @@
+package com.yugahashimoto.andcode.feature.workspace
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class FolderArchiveTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private fun zipOf(vararg entries: Pair<String, String>): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            entries.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    private fun import(
+        bytes: ByteArray,
+        parent: File,
+        name: String = "project.zip",
+    ) = FolderArchive.import(ByteArrayInputStream(bytes), parent, name, minFreeBytes = 0)
+
+    @Test
+    fun `an exported folder imports with the same files and links left out`() {
+        val project = temporaryFolder.newFolder("project")
+        File(project, "src").mkdirs()
+        File(project, "src/Main.kt").writeText("fun main() = Unit")
+        File(project, "empty").mkdirs()
+        val outside = temporaryFolder.newFile("secret.txt")
+        Files.createSymbolicLink(File(project, "link").toPath(), outside.toPath())
+
+        val bytes = ByteArrayOutputStream()
+        assertEquals(1, FolderArchive.export(project, bytes))
+        val restored = import(bytes.toByteArray(), temporaryFolder.newFolder("target"))
+
+        assertEquals("project", restored.name)
+        assertEquals("fun main() = Unit", File(restored, "src/Main.kt").readText())
+        assertTrue(File(restored, "empty").isDirectory)
+        assertFalse(File(restored, "link").exists())
+    }
+
+    @Test
+    fun `an import never writes over an existing folder`() {
+        val parent = temporaryFolder.newFolder("target")
+        File(parent, "project").mkdirs()
+        File(parent, "project/a.txt").writeText("mine")
+
+        val restored = import(zipOf("a.txt" to "theirs"), parent)
+
+        assertEquals("project-2", restored.name)
+        assertEquals("mine", File(parent, "project/a.txt").readText())
+    }
+
+    @Test
+    fun `an entry that climbs out is refused and nothing is left behind`() {
+        val parent = temporaryFolder.newFolder("target")
+
+        val result = runCatching { import(zipOf("ok.txt" to "1", "../escape.txt" to "2"), parent) }
+
+        assertTrue(result.isFailure)
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+        assertFalse(File(temporaryFolder.root, "escape.txt").exists())
+    }
+
+    @Test
+    fun `a file that is not a ZIP is refused`() {
+        val parent = temporaryFolder.newFolder("target")
+
+        assertTrue(runCatching { import("plain text".toByteArray(), parent) }.isFailure)
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+    }
+}

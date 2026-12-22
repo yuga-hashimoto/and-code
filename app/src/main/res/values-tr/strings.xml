@@ -1693,4 +1693,11 @@
     <string name="remove_chat_quote">Alıntıyı kaldır</string>
     <string name="picker_continue_caption">Ajanı değiştirmek bu sohbeti açık tutar ve konuşmayı yeni ajana taşır.</string>
     <string name="chat_error_switch_agent">Ajanı değiştir</string>
+    <string name="folder_actions">Klasör işlemleri</string>
+    <string name="folder_export_zip">Klasörü ZIP olarak dışa aktar</string>
+    <string name="folder_import_zip">Buraya ZIP içe aktar</string>
+    <string name="folder_exported">Klasör dışa aktarıldı</string>
+    <string name="folder_exported_skipped">Klasör dışa aktarıldı. Dışarıda bırakılan öğeler (bağlantılar veya okunamayan dosyalar): %1$d</string>
+    <string name="folder_imported">“%1$s” içine aktarıldı</string>
+    <string name="folder_archive_failed">İşlem başarısız. Dosyayı ve boş alanı kontrol edin.</string>
 </resources>
