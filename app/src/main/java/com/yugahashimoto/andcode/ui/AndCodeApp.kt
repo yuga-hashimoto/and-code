@@ -115,6 +115,7 @@ import com.yugahashimoto.andcode.feature.browser.browserStatusFile
 import com.yugahashimoto.andcode.feature.chat.ChatContinuation
 import com.yugahashimoto.andcode.feature.chat.ChatHomeScreen
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
+import com.yugahashimoto.andcode.feature.chat.ParentSessionRef
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
 import com.yugahashimoto.andcode.feature.chat.SessionToolsUiState
 import com.yugahashimoto.andcode.feature.chat.SubagentInfo
@@ -1709,12 +1710,19 @@ fun AndCodeApp(
                             LaunchedEffect(pendingSession, selectedRuntime?.id) {
                                 val pending = pendingSession ?: return@LaunchedEffect
                                 if (selectedRuntime == null) return@LaunchedEffect
-                                val knownDirectory =
-                                    app.catalogRepository.allSessions.value
-                                        .firstOrNull { it.session.id == pending.first }
-                                        ?.session
-                                        ?.directory
-                                chatViewModel.openSession(pending.first, pending.second, directory = knownDirectory)
+                                val sessions = app.catalogRepository.allSessions.value
+                                val known = sessions.firstOrNull { it.session.id == pending.first }?.session
+                                // A sub-chat keeps the way back to the chat that spawned it (#604).
+                                val parent =
+                                    known?.parentId?.let { parentId ->
+                                        sessions.firstOrNull { it.session.id == parentId }?.session
+                                    }
+                                chatViewModel.openSession(
+                                    pending.first,
+                                    pending.second,
+                                    parent = parent?.let { ParentSessionRef(it.id, it.title, it.directory) },
+                                    directory = known?.directory,
+                                )
                                 pendingSession = null
                             }
                             // A pull request is usually merged or closed on GitHub, not from here, so the
