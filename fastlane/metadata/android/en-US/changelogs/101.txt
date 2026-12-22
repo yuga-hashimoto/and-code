@@ -1,0 +1,6 @@
+- Files: export a folder as a ZIP and import a ZIP into a new folder.
+- Settings → Chat: choose whether a nearly full chat is compacted automatically, after asking, or never, and at what share of the context.
+- Running sub-chats now show in the drawer under the chat that started them.
+- Diagnostics breaks down Linux environment storage, leftovers from an interrupted install are cleaned up, and rebuilds no longer copy download caches.
+- Fixed MCP imports carrying over an old server's secrets, and editing a server turning it back on.
+- Fixed Antigravity undoing a rename or model change made while it was replying.
