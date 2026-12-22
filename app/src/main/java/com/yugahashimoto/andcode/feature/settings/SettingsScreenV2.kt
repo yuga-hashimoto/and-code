@@ -826,8 +826,7 @@ fun SettingsScreenV2(
                         value = sliderValue,
                         onValueChange = { sliderValue = it },
                         valueRange =
-                            CompactionPolicy.MIN_THRESHOLD_PERCENT.toFloat()..
-                                CompactionPolicy.MAX_THRESHOLD_PERCENT.toFloat(),
+                            CompactionPolicy.MIN_THRESHOLD_PERCENT.toFloat()..CompactionPolicy.MAX_THRESHOLD_PERCENT.toFloat(),
                         // One stop every 5%.
                         steps = 8,
                     )
