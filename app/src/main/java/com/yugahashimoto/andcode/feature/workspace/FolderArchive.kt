@@ -164,6 +164,11 @@ internal object FolderArchive {
     ) {
         val folder = requireNotNull(file.parentFile)
         makeDirectory(folder, target, minFreeBytes)
+        // The import goes into a folder it just made, so a file already there came from an earlier
+        // entry with the same path, such as `a\b.txt` after `a/b.txt`; writing would truncate it.
+        if (Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("Two entries name ${file.name}")
+        }
         file.outputStream().use { output ->
             copy(input, output, Long.MAX_VALUE) {
                 checkActive()

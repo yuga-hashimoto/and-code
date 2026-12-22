@@ -173,4 +173,14 @@ class FolderArchiveTest {
         assertTrue(result.isFailure)
         assertEquals(emptyList<String>(), parent.list()!!.toList())
     }
+
+    @Test
+    fun `two entries for the same file are refused instead of one overwriting the other`() {
+        val parent = temporaryFolder.newFolder("target")
+
+        val result = runCatching { import(zipOf("a/b.txt" to "first", "a\\b.txt" to "second"), parent) }
+
+        assertTrue(result.isFailure)
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+    }
 }
