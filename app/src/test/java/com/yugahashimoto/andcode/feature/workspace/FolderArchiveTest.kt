@@ -12,6 +12,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.random.Random
 
 class FolderArchiveTest {
     @get:Rule
@@ -57,11 +58,13 @@ class FolderArchiveTest {
     @Test
     fun `exporting into the folder itself finishes`() {
         val project = temporaryFolder.newFolder("self")
-        File(project, "a.txt").writeText("a")
+        // Data that does not compress, several times over, so the ZIP has reached the disk by the
+        // time the walk meets it, whatever order the files are listed in.
+        repeat(8) { File(project, "$it.bin").writeBytes(Random(it).nextBytes(256 * 1024)) }
 
         File(project, "self.zip").outputStream().use { FolderArchive.export(project, it) }
 
-        assertTrue(File(project, "self.zip").length() < 10_000)
+        assertTrue(File(project, "self.zip").length() < 8L * 1024 * 1024)
     }
 
     @Test
