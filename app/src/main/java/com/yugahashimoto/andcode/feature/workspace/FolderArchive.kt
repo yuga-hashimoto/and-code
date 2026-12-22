@@ -130,11 +130,13 @@ internal object FolderArchive {
             var entry = zip.nextEntry
             while (entry != null) {
                 checkActive()
-                val file = entryFile(target, entry.name, entry.isDirectory)
+                val normalized = entry.name.replace('\\', '/')
+                val isDirectory = entry.isDirectory || normalized.endsWith("/")
+                val file = entryFile(target, entry.name, normalized, isDirectory)
                 when {
                     file == null -> Unit
-                    entry.isDirectory -> makeDirectory(file, target, minFreeBytes)
-                    else -> writeFile(zip, file, checkActive, minFreeBytes)
+                    isDirectory -> makeDirectory(file, target, minFreeBytes)
+                    else -> writeFile(zip, file, target, checkActive, minFreeBytes)
                 }
                 entries++
                 entry = zip.nextEntry
@@ -156,11 +158,17 @@ internal object FolderArchive {
     private fun writeFile(
         input: InputStream,
         file: File,
+        target: File,
         checkActive: () -> Unit,
         minFreeBytes: Long,
     ) {
         val folder = requireNotNull(file.parentFile)
-        folder.mkdirs()
+        makeDirectory(folder, target, minFreeBytes)
+        // The import goes into a folder it just made, so a file already there came from an earlier
+        // entry with the same path, such as `a\b.txt` after `a/b.txt`; writing would truncate it.
+        if (Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("Two entries name ${file.name}")
+        }
         file.outputStream().use { output ->
             copy(input, output, Long.MAX_VALUE) {
                 checkActive()
@@ -173,10 +181,10 @@ internal object FolderArchive {
         parent: File,
         name: String,
     ): File {
+        val fileName = name.replace('\\', '/').substringAfterLast('/').replace('\u0000', ' ').trim()
+        val withoutZip = if (fileName.endsWith(".zip", ignoreCase = true)) fileName.dropLast(4) else fileName
         val base =
-            name
-                .substringAfterLast('/')
-                .removeSuffix(".zip")
+            withoutZip
                 .trim()
                 .trim('.')
                 .ifEmpty { "imported" }
@@ -189,22 +197,33 @@ internal object FolderArchive {
     }
 
     /**
-     * Where entry [name] goes inside [target], or null for an entry that names the archive's own
+     * Where entry [rawName] goes inside [target], or null for an entry that names the archive's own
      * root folder, such as `./`, which there is nothing to do for.
      */
     private fun entryFile(
         target: File,
-        name: String,
+        rawName: String,
+        normalized: String,
         isDirectory: Boolean,
     ): File? {
-        val parts = name.split('/').filter { it.isNotEmpty() && it != "." }
-        if (name.startsWith("/") || ".." in parts) throw IOException("Unsafe entry: $name")
-        if (parts.isEmpty()) {
-            if (isDirectory) return null
-            throw IOException("Unsafe entry: $name")
+        val parts = normalized.split('/').filter { it.isNotEmpty() && it != "." }
+        val unsafe =
+            '\u0000' in normalized ||
+                normalized.startsWith("/") ||
+                hasDrivePrefix(normalized) ||
+                ".." in parts ||
+                (parts.isEmpty() && !isDirectory)
+        if (unsafe) throw IOException("Unsafe entry: $rawName")
+        if (parts.isEmpty()) return null
+        val resolved = File(target, parts.joinToString("/"))
+        val targetRoot = target.toPath().toAbsolutePath().normalize()
+        if (!resolved.toPath().toAbsolutePath().normalize().startsWith(targetRoot)) {
+            throw IOException("Unsafe entry: $rawName")
         }
-        return File(target, parts.joinToString("/"))
+        return resolved
     }
+
+    private fun hasDrivePrefix(path: String): Boolean = path.length >= 2 && (path[0] in 'a'..'z' || path[0] in 'A'..'Z') && path[1] == ':'
 
     private fun entryName(
         root: Path,
