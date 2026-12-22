@@ -1,6 +1,8 @@
 #!/bin/sh
 # AndCode PermissionRequest hook for Claude Code.
 # Reads hook JSON on stdin, asks the Android app via the file bridge, prints a decision.
+# A PermissionRequest hook answers with hookSpecificOutput.decision {behavior, updatedInput, message};
+# PreToolUse's permissionDecision fields are not read for this event, so Allow did nothing (#854).
 
 set -eu
 
@@ -68,7 +70,7 @@ if [ -f "$ALWAYS" ] && command -v jq >/dev/null 2>&1; then
     end
   ' "$ALWAYS" 2>/dev/null | head -n1 || true)
   if [ "$MATCH" = "yes" ]; then
-    printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"AndCode always-allow rule\"}}"
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
     exit 0
   fi
 fi
@@ -140,21 +142,21 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
       if [ -n "$UPDATED" ] && [ "$UPDATED" != "null" ] && [ "$UPDATED" != "" ]; then
         if command -v jq >/dev/null 2>&1; then
           jq -n --argjson updated "$UPDATED" \
-            '{hookSpecificOutput:{hookEventName:"PermissionRequest",permissionDecision:"allow",updatedInput:$updated}}'
+            '{hookSpecificOutput:{hookEventName:"PermissionRequest",decision:{behavior:"allow",updatedInput:$updated}}}'
         else
-          printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","permissionDecision":"allow"}}'
+          printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
         fi
       else
-        printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","permissionDecision":"allow"}}'
+        printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
       fi
       exit 0
     fi
     REASON=${MESSAGE:-User rejected this action}
     if command -v jq >/dev/null 2>&1; then
       jq -n --arg reason "$REASON" \
-        '{hookSpecificOutput:{hookEventName:"PermissionRequest",permissionDecision:"deny",permissionDecisionReason:$reason}}'
+        '{hookSpecificOutput:{hookEventName:"PermissionRequest",decision:{behavior:"deny",message:$reason}}}'
     else
-      printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$REASON\"}}"
+      printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"deny\",\"message\":\"$REASON\"}}}"
     fi
     exit 0
   fi
@@ -163,5 +165,5 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
 done
 
 rm -f "$REQUEST_FILE" 2>/dev/null || true
-printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","permissionDecision":"deny","permissionDecisionReason":"User did not respond in time"}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"User did not respond in time"}}}'
 exit 0
