@@ -270,7 +270,7 @@ class ClaudePermissionBridgeTest {
         assertTrue(merged.contains(ClaudePermissionHooks.HOOK_GUEST_PATH))
     }
 
-    private fun request(
+    private fun sessionRequest(
         requestId: String,
         session: String,
     ) = ClaudePermissionBridge.Request(
@@ -285,8 +285,8 @@ class ClaudePermissionBridgeTest {
     @Test
     fun `a stopped chat's prompts and answers are removed and others stay`() {
         val bridge = ClaudePermissionBridge(folder.root)
-        bridge.writeGuestRequest(request("gone", "deleted-chat"))
-        bridge.writeGuestRequest(request("kept", "other-chat"))
+        bridge.writeGuestRequest(sessionRequest("gone", "deleted-chat"))
+        bridge.writeGuestRequest(sessionRequest("kept", "other-chat"))
         bridge.pollPending()
         assertTrue(bridge.respond("gone", PermissionResponse.REJECT, remember = false))
 
@@ -301,8 +301,8 @@ class ClaudePermissionBridgeTest {
     @Test
     fun `a prompt older than the hook could still be waiting is not shown again`() {
         val bridge = ClaudePermissionBridge(folder.root)
-        bridge.writeGuestRequest(request("old", "chat"))
-        bridge.writeGuestRequest(request("new", "chat"))
+        bridge.writeGuestRequest(sessionRequest("old", "chat"))
+        bridge.writeGuestRequest(sessionRequest("new", "chat"))
         File(folder.root, "pending/old.json").setLastModified(System.currentTimeMillis() - 3L * 60 * 60 * 1000)
 
         assertEquals(listOf("new"), bridge.pollPending().map { it.requestId })
