@@ -269,4 +269,43 @@ class ClaudePermissionBridgeTest {
         assertTrue(merged.contains("PermissionRequest"))
         assertTrue(merged.contains(ClaudePermissionHooks.HOOK_GUEST_PATH))
     }
+
+    private fun sessionRequest(
+        requestId: String,
+        session: String,
+    ) = ClaudePermissionBridge.Request(
+        requestId = requestId,
+        androidSessionId = session,
+        kind = ClaudePermissionBridge.Kind.PERMISSION,
+        toolName = "Bash",
+        toolInputJson = """{"command":"ls"}""",
+        permissionLabel = "Bash",
+    )
+
+    @Test
+    fun `a stopped chat's prompts and answers are removed and others stay`() {
+        val bridge = ClaudePermissionBridge(folder.root)
+        bridge.writeGuestRequest(sessionRequest("gone", "deleted-chat"))
+        bridge.writeGuestRequest(sessionRequest("kept", "other-chat"))
+        bridge.pollPending()
+        assertTrue(bridge.respond("gone", PermissionResponse.REJECT, remember = false))
+
+        bridge.discardSession("deleted-chat")
+
+        assertFalse(File(folder.root, "pending/gone.json").exists())
+        assertFalse(File(folder.root, "responses/gone.json").exists())
+        // A new bridge, as after an app restart, finds only the other chat's prompt.
+        assertEquals(listOf("kept"), ClaudePermissionBridge(folder.root).pollPending().map { it.requestId })
+    }
+
+    @Test
+    fun `a prompt older than the hook could still be waiting is not shown again`() {
+        val bridge = ClaudePermissionBridge(folder.root)
+        bridge.writeGuestRequest(sessionRequest("old", "chat"))
+        bridge.writeGuestRequest(sessionRequest("new", "chat"))
+        File(folder.root, "pending/old.json").setLastModified(System.currentTimeMillis() - 3L * 60 * 60 * 1000)
+
+        assertEquals(listOf("new"), bridge.pollPending().map { it.requestId })
+        assertFalse(File(folder.root, "pending/old.json").exists())
+    }
 }

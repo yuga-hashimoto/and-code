@@ -1,7 +1,11 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -108,8 +112,54 @@ class ClaudePermissionHookScriptTest {
         val exited = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         val output = if (exited) process.inputStream.bufferedReader().readText() else outputAfterStopping(process)
 
-        assertTrue("the hook did not allow at once; it printed: $output", exited && output.contains("AndCode always-allow rule"))
+        assertTrue("the hook did not answer at once; it printed: $output", exited)
+        assertEquals("allow", behavior(output))
     }
+
+    @Test
+    fun `an Allow answer is printed as a PermissionRequest decision`() {
+        val (_, output) = answer(bashCall("ls"), PermissionResponse.ONCE)
+
+        // PreToolUse's permissionDecision is not read for this event, so Allow did nothing (#854).
+        val hookOutput = Json.parseToJsonElement(output).jsonObject.getValue("hookSpecificOutput").jsonObject
+        assertEquals("PermissionRequest", hookOutput.getValue("hookEventName").jsonPrimitive.content)
+        assertEquals("allow", behavior(output))
+        assertEquals(false, "permissionDecision" in hookOutput)
+    }
+
+    @Test
+    fun `a rejection carries its reason as the decision message`() {
+        val (_, output) = answer(bashCall("ls"), PermissionResponse.REJECT)
+
+        assertEquals("deny", behavior(output))
+        assertEquals("User rejected this action", decision(output).getValue("message").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a question's answers go back inside the decision as its updated input`() {
+        val hookInput = """{"tool_name":"AskUserQuestion","tool_input":{"questions":$QUESTIONS}}"""
+        val (_, output) = answer(hookInput, temporaryFolder.newFolder(), ::pickB)
+
+        assertEquals("allow", behavior(output))
+        // Claude Code ignores an AskUserQuestion allow without updatedInput and asks again.
+        val updated = decision(output).getValue("updatedInput").jsonObject
+        assertEquals("B", updated.getValue("answers").jsonObject.getValue("Which?").jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement(QUESTIONS), updated.getValue("questions"))
+    }
+
+    private fun pickB(
+        bridge: ClaudePermissionBridge,
+        request: ClaudePermissionBridge.Request,
+    ) {
+        bridge.answerQuestion(request.requestId, QUESTIONS, mapOf("Which?" to "B"))
+    }
+
+    private fun decision(output: String): JsonObject =
+        Json.parseToJsonElement(output.trim()).jsonObject
+            .getValue("hookSpecificOutput").jsonObject
+            .getValue("decision").jsonObject
+
+    private fun behavior(output: String): String = decision(output).getValue("behavior").jsonPrimitive.content
 
     @Test
     fun `a remembered rule does not cover a command chained after it`() {
@@ -172,6 +222,25 @@ class ClaudePermissionHookScriptTest {
         hookInput: String,
         bridgeDir: File = temporaryFolder.newFolder(),
     ): String {
+        val (request, output) = answer(hookInput, PermissionResponse.REJECT, bridgeDir)
+        assertEquals("the hook did not deny; it printed: $output", "deny", behavior(output))
+        return request.permissionLabel
+    }
+
+    /** Feeds [hookInput] to the hook, answers the request it writes with [response], and returns what it printed. */
+    private fun answer(
+        hookInput: String,
+        response: PermissionResponse,
+        bridgeDir: File = temporaryFolder.newFolder(),
+    ): Pair<ClaudePermissionBridge.Request, String> =
+        answer(hookInput, bridgeDir) { bridge, request -> bridge.respond(request.requestId, response, remember = false) }
+
+    /** Feeds [hookInput] to the hook, lets [reply] answer the request it writes, and returns what it printed. */
+    private fun answer(
+        hookInput: String,
+        bridgeDir: File,
+        reply: (ClaudePermissionBridge, ClaudePermissionBridge.Request) -> Unit,
+    ): Pair<ClaudePermissionBridge.Request, String> {
         val bridge = ClaudePermissionBridge(bridgeDir)
         val process = startHook(bridgeDir)
         try {
@@ -187,12 +256,11 @@ class ClaudePermissionHookScriptTest {
                 request = bridge.pollPending().firstOrNull()
             }
             checkNotNull(request) { "the hook wrote no request; it printed: ${outputAfterStopping(process)}" }
-            bridge.respond(request.requestId, PermissionResponse.REJECT, remember = false)
+            reply(bridge, request)
             val exited = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             val output = if (exited) process.inputStream.bufferedReader().readText() else outputAfterStopping(process)
             assertTrue("the hook did not exit after the answer; it printed: $output", exited)
-            assertTrue("the hook did not deny; it printed: $output", output.contains("\"deny\""))
-            return request.permissionLabel
+            return request to output
         } finally {
             process.destroyForcibly()
         }
@@ -207,5 +275,6 @@ class ClaudePermissionHookScriptTest {
     private companion object {
         const val TIMEOUT_SECONDS = 20L
         const val POLL_MILLIS = 50L
+        const val QUESTIONS = """[{"question":"Which?","options":[{"label":"A"},{"label":"B"}]}]"""
     }
 }
