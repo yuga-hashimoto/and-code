@@ -97,4 +97,36 @@ class FolderArchiveTest {
         assertTrue(runCatching { import("plain text".toByteArray(), parent) }.isFailure)
         assertEquals(emptyList<String>(), parent.list()!!.toList())
     }
+
+    @Test
+    fun `an empty folder exports and imports again`() {
+        val project = temporaryFolder.newFolder("blank")
+
+        val bytes = ByteArrayOutputStream()
+        FolderArchive.export(project, bytes)
+        val restored = import(bytes.toByteArray(), temporaryFolder.newFolder("target"), "blank.zip")
+
+        assertTrue(restored.isDirectory)
+        assertEquals(emptyList<String>(), restored.list()!!.toList())
+    }
+
+    @Test
+    fun `an entry for the archive's own root is ignored`() {
+        val restored = import(zipOf("./" to "", "a.txt" to "1"), temporaryFolder.newFolder("target"))
+
+        assertEquals("1", File(restored, "a.txt").readText())
+    }
+
+    @Test
+    fun `folders alone cannot fill the reserve`() {
+        val parent = temporaryFolder.newFolder("target")
+
+        val result =
+            runCatching {
+                FolderArchive.import(ByteArrayInputStream(zipOf("a/" to "", "b/" to "")), parent, "dirs.zip", minFreeBytes = Long.MAX_VALUE)
+            }
+
+        assertTrue(result.isFailure)
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+    }
 }

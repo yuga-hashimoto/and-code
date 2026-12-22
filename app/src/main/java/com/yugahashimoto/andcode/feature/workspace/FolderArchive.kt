@@ -23,6 +23,7 @@ internal object FolderArchive {
     /** Space an import leaves free, so a huge or hostile archive cannot fill the phone. */
     private const val MIN_FREE_BYTES = 200L * 1024 * 1024
     private const val BUFFER_BYTES = 64 * 1024
+    private const val ROOT_ENTRY = "./"
 
     /**
      * Writes everything under [folder] to [output] and returns how many entries had to be left out:
@@ -36,6 +37,9 @@ internal object FolderArchive {
         val root = folder.toPath()
         var skipped = 0
         ZipOutputStream(output.buffered()).use { zip ->
+            // The folder itself, so an empty one still exports as an archive that imports again.
+            zip.putNextEntry(ZipEntry(ROOT_ENTRY))
+            zip.closeEntry()
             val visitor =
                 object : SimpleFileVisitor<Path>() {
                     override fun preVisitDirectory(
@@ -126,17 +130,27 @@ internal object FolderArchive {
             var entry = zip.nextEntry
             while (entry != null) {
                 checkActive()
-                val file = entryFile(target, entry.name)
-                if (entry.isDirectory) {
-                    file.mkdirs()
-                } else {
-                    writeFile(zip, file, checkActive, minFreeBytes)
+                val file = entryFile(target, entry.name, entry.isDirectory)
+                when {
+                    file == null -> Unit
+                    entry.isDirectory -> makeDirectory(file, target, minFreeBytes)
+                    else -> writeFile(zip, file, checkActive, minFreeBytes)
                 }
                 entries++
                 entry = zip.nextEntry
             }
         }
         return entries
+    }
+
+    /** A ZIP of nothing but folders still takes space, so folders are held to the same reserve. */
+    private fun makeDirectory(
+        file: File,
+        target: File,
+        minFreeBytes: Long,
+    ) {
+        if (target.usableSpace < minFreeBytes) throw IOException("Not enough space")
+        if (!file.mkdirs() && !file.isDirectory) throw IOException("Cannot create ${file.name}")
     }
 
     private fun writeFile(
@@ -174,12 +188,21 @@ internal object FolderArchive {
         return folder
     }
 
+    /**
+     * Where entry [name] goes inside [target], or null for an entry that names the archive's own
+     * root folder, such as `./`, which there is nothing to do for.
+     */
     private fun entryFile(
         target: File,
         name: String,
-    ): File {
+        isDirectory: Boolean,
+    ): File? {
         val parts = name.split('/').filter { it.isNotEmpty() && it != "." }
-        if (name.startsWith("/") || parts.isEmpty() || ".." in parts) throw IOException("Unsafe entry: $name")
+        if (name.startsWith("/") || ".." in parts) throw IOException("Unsafe entry: $name")
+        if (parts.isEmpty()) {
+            if (isDirectory) return null
+            throw IOException("Unsafe entry: $name")
+        }
         return File(target, parts.joinToString("/"))
     }
 

@@ -18,8 +18,7 @@ interface DeviceWorkspaceFileActions : OpenCodeBackend {
         path: String,
     ): File? = withContext(Dispatchers.IO) { deviceFiles.localFile(directory, path) }
 
-    override suspend fun localDirectory(directory: String): File? =
-        withContext(Dispatchers.IO) { deviceFiles.localDirectory(directory) }
+    override suspend fun localDirectory(directory: String): File? = withContext(Dispatchers.IO) { deviceFiles.localDirectory(directory) }
 
     override suspend fun deleteFile(
         directory: String,
