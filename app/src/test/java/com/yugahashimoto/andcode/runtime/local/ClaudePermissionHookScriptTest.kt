@@ -135,6 +135,25 @@ class ClaudePermissionHookScriptTest {
         assertEquals("User rejected this action", decision(output).getValue("message").jsonPrimitive.content)
     }
 
+    @Test
+    fun `a question's answers go back inside the decision as its updated input`() {
+        val hookInput = """{"tool_name":"AskUserQuestion","tool_input":{"questions":$QUESTIONS}}"""
+        val (_, output) = answer(hookInput, temporaryFolder.newFolder(), ::pickB)
+
+        assertEquals("allow", behavior(output))
+        // Claude Code ignores an AskUserQuestion allow without updatedInput and asks again.
+        val updated = decision(output).getValue("updatedInput").jsonObject
+        assertEquals("B", updated.getValue("answers").jsonObject.getValue("Which?").jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement(QUESTIONS), updated.getValue("questions"))
+    }
+
+    private fun pickB(
+        bridge: ClaudePermissionBridge,
+        request: ClaudePermissionBridge.Request,
+    ) {
+        bridge.answerQuestion(request.requestId, QUESTIONS, mapOf("Which?" to "B"))
+    }
+
     private fun decision(output: String): JsonObject =
         Json.parseToJsonElement(output.trim()).jsonObject
             .getValue("hookSpecificOutput").jsonObject
@@ -213,6 +232,14 @@ class ClaudePermissionHookScriptTest {
         hookInput: String,
         response: PermissionResponse,
         bridgeDir: File = temporaryFolder.newFolder(),
+    ): Pair<ClaudePermissionBridge.Request, String> =
+        answer(hookInput, bridgeDir) { bridge, request -> bridge.respond(request.requestId, response, remember = false) }
+
+    /** Feeds [hookInput] to the hook, lets [reply] answer the request it writes, and returns what it printed. */
+    private fun answer(
+        hookInput: String,
+        bridgeDir: File,
+        reply: (ClaudePermissionBridge, ClaudePermissionBridge.Request) -> Unit,
     ): Pair<ClaudePermissionBridge.Request, String> {
         val bridge = ClaudePermissionBridge(bridgeDir)
         val process = startHook(bridgeDir)
@@ -229,7 +256,7 @@ class ClaudePermissionHookScriptTest {
                 request = bridge.pollPending().firstOrNull()
             }
             checkNotNull(request) { "the hook wrote no request; it printed: ${outputAfterStopping(process)}" }
-            bridge.respond(request.requestId, response, remember = false)
+            reply(bridge, request)
             val exited = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             val output = if (exited) process.inputStream.bufferedReader().readText() else outputAfterStopping(process)
             assertTrue("the hook did not exit after the answer; it printed: $output", exited)
@@ -248,5 +275,6 @@ class ClaudePermissionHookScriptTest {
     private companion object {
         const val TIMEOUT_SECONDS = 20L
         const val POLL_MILLIS = 50L
+        const val QUESTIONS = """[{"question":"Which?","options":[{"label":"A"},{"label":"B"}]}]"""
     }
 }
