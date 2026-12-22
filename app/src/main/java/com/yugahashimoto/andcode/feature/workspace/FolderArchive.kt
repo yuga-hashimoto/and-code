@@ -58,15 +58,7 @@ internal object FolderArchive {
                         // Opened before the entry is started, so an unreadable file leaves no
                         // empty entry behind that a restore would take for its content.
                         val input =
-                            if (attributes.isRegularFile) {
-                                try {
-                                    Files.newInputStream(file)
-                                } catch (error: IOException) {
-                                    null
-                                }
-                            } else {
-                                null
-                            }
+                            if (attributes.isRegularFile) runCatching { Files.newInputStream(file) }.getOrNull() else null
                         if (input == null) {
                             skipped++
                         } else {
@@ -105,32 +97,50 @@ internal object FolderArchive {
         minFreeBytes: Long = MIN_FREE_BYTES,
     ): File {
         val target = newFolder(parent, name)
-        try {
-            var entries = 0
-            ZipInputStream(input.buffered()).use { zip ->
-                while (true) {
-                    checkActive()
-                    val entry = zip.nextEntry ?: break
-                    val file = entryFile(target, entry.name)
-                    if (entry.isDirectory) {
-                        file.mkdirs()
-                    } else {
-                        file.parentFile?.mkdirs()
-                        file.outputStream().use { out ->
-                            copy(zip, out) {
-                                checkActive()
-                                if (target.usableSpace < minFreeBytes) throw IOException("Not enough space")
-                            }
-                        }
-                    }
-                    entries++
+        return runCatching {
+            if (unpack(input, target, checkActive, minFreeBytes) == 0) throw IOException("Not a ZIP file, or an empty one")
+            target
+        }.onFailure { target.deleteRecursively() }.getOrThrow()
+    }
+
+    /** Writes the entries of [input] into [target] and returns how many there were. */
+    private fun unpack(
+        input: InputStream,
+        target: File,
+        checkActive: () -> Unit,
+        minFreeBytes: Long,
+    ): Int {
+        var entries = 0
+        ZipInputStream(input.buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                checkActive()
+                val file = entryFile(target, entry.name)
+                if (entry.isDirectory) {
+                    file.mkdirs()
+                } else {
+                    writeFile(zip, file, checkActive, minFreeBytes)
                 }
+                entries++
+                entry = zip.nextEntry
             }
-            if (entries == 0) throw IOException("Not a ZIP file, or an empty one")
-            return target
-        } catch (error: Throwable) {
-            target.deleteRecursively()
-            throw error
+        }
+        return entries
+    }
+
+    private fun writeFile(
+        input: InputStream,
+        file: File,
+        checkActive: () -> Unit,
+        minFreeBytes: Long,
+    ) {
+        val folder = requireNotNull(file.parentFile)
+        folder.mkdirs()
+        file.outputStream().use { output ->
+            copy(input, output) {
+                checkActive()
+                if (folder.usableSpace < minFreeBytes) throw IOException("Not enough space")
+            }
         }
     }
 

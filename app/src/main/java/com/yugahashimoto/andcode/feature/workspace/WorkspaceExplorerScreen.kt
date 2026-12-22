@@ -104,6 +104,7 @@ enum class DiffViewMode { UNIFIED, SPLIT }
 /** Whether the changed file can be opened in the viewer. Deleted files no longer exist on disk. */
 internal fun OpenCodeFileChange.isOpenable(): Boolean = displayPath.isNotBlank() && !status.equals("deleted", ignoreCase = true)
 
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkspaceExplorerScreen(
@@ -391,6 +392,7 @@ private fun TerminalTabPlaceholder() {
     }
 }
 
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun FilesTab(
     state: WorkspaceExplorerUiState,

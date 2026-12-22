@@ -39,6 +39,7 @@ class ExplorerArchiveActions(
 private val ZIP_TYPES = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
 
 /** The menu beside the current folder's path: export it as a ZIP, or import one into it. */
+@Suppress("LongMethod")
 @Composable
 internal fun FolderArchiveMenu(
     directory: String,
