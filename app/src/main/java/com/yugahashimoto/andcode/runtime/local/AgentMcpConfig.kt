@@ -106,7 +106,9 @@ class AgentMcpConfig(
         for ((agent, file) in targets) {
             mutate(file) { root ->
                 val section = root.optJSONObject(sectionKey(agent)) ?: JSONObject()
-                section.put(spec.name, entryFor(agent, spec))
+                val entry = entryFor(agent, spec)
+                if (agent == OPENCODE) section.optJSONObject(spec.name)?.let { keepUneditedSettings(it, entry) }
+                section.put(spec.name, entry)
                 root.put(sectionKey(agent), section)
             }
         }
@@ -267,6 +269,20 @@ class AgentMcpConfig(
             }
         if (headers.isNotEmpty()) entry.put("headers", JSONObject(headers))
         return entry
+    }
+
+    /**
+     * Saving over an OpenCode server is how an edit is applied, so the settings the form does not
+     * show must survive it: without this a disabled server came back enabled. `oauth` holds that
+     * server's client credentials, so it only stays while the URL does.
+     */
+    private fun keepUneditedSettings(
+        previous: JSONObject,
+        entry: JSONObject,
+    ) {
+        val sameUrl = entry.has("url") && previous.optString("url") == entry.optString("url")
+        val kept = if (sameUrl) listOf("enabled", "timeout", "oauth") else listOf("enabled", "timeout")
+        kept.forEach { key -> previous.opt(key)?.let { entry.put(key, it) } }
     }
 
     /** Adds the shape-neutral facts about [entry] to [json]. Env values and headers are never echoed: they can hold secrets. */

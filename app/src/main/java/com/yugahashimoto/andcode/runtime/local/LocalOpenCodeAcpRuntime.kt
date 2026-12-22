@@ -1509,7 +1509,7 @@ class LocalOpenCodeAcpRuntime(
                     JsonObject(emptyMap())
                 }
             // A config edited from the redacted view carries the placeholder; keep the real key.
-            val merged = deepMergeJsonObjects(existing, dropRedactedProviderApiKeys(patch))
+            val merged = mergeConfigPatch(existing, dropRedactedProviderApiKeys(patch))
             file.parentFile?.mkdirs()
             file.writeText(json.encodeToString(JsonObject.serializer(), merged) + "\n")
             stopIfIdle()
@@ -2311,6 +2311,23 @@ class LocalOpenCodeAcpRuntime(
                     JsonObject(provider + ("options" to transform(options)))
                 }
             return JsonObject(this + ("provider" to JsonObject(updated)))
+        }
+
+        /**
+         * [deepMergeJsonObjects], except that an MCP server [patch] defines in full (it names a
+         * `type`) replaces the saved one. Merged, the old server's headers or environment would
+         * go along to the new URL or command. An entry without a `type`, such as
+         * `{"enabled": false}`, only changes what it lists.
+         */
+        internal fun mergeConfigPatch(
+            base: JsonObject,
+            patch: JsonObject,
+        ): JsonObject {
+            val saved = base[KEY_MCP] as? JsonObject
+            val incoming = patch[KEY_MCP] as? JsonObject
+            if (saved == null || incoming == null) return deepMergeJsonObjects(base, patch)
+            val redefined = incoming.filterValues { it is JsonObject && KEY_TYPE in it }.keys
+            return deepMergeJsonObjects(JsonObject(base + (KEY_MCP to JsonObject(saved - redefined))), patch)
         }
 
         internal fun deepMergeJsonObjects(

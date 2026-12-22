@@ -189,4 +189,49 @@ class AgentMcpConfigTest {
         assertEquals(1, config.remove("docs", setOf("opencode")))
         assertEquals(null, config.entry("docs", "opencode"))
     }
+
+    @Test
+    fun `editing an entry keeps the settings the form does not show`() {
+        val (config, dirs) = config("rootfs")
+        val file =
+            File(dirs[0], "root/.config/opencode/opencode.json").apply {
+                parentFile.mkdirs()
+                writeText(
+                    """{"mcp":{"docs":{"type":"remote","url":"https://example.com/mcp","enabled":false,
+                        "timeout":60000,"oauth":{"clientId":"id"},"headers":{"A":"old"}}}}""",
+                )
+            }
+
+        config.add(McpServerSpec(name = "docs", url = "https://example.com/mcp", agents = setOf("opencode")))
+
+        val entry = JSONObject(file.readText()).getJSONObject("mcp").getJSONObject("docs")
+        assertFalse(entry.getBoolean("enabled"))
+        assertEquals(60000, entry.getInt("timeout"))
+        assertEquals("id", entry.getJSONObject("oauth").getString("clientId"))
+        // Headers are on the form, so clearing them there removes them.
+        assertFalse(entry.has("headers"))
+    }
+
+    @Test
+    fun `a new url or kind does not inherit the old server's credentials`() {
+        val (config, dirs) = config("rootfs")
+        val file =
+            File(dirs[0], "root/.config/opencode/opencode.json").apply {
+                parentFile.mkdirs()
+                writeText(
+                    """{"mcp":{"docs":{"type":"remote","url":"https://old.example/mcp","enabled":false,
+                        "oauth":{"clientSecret":"s"}}}}""",
+                )
+            }
+
+        fun entry() = JSONObject(file.readText()).getJSONObject("mcp").getJSONObject("docs")
+
+        config.add(McpServerSpec(name = "docs", url = "https://new.example/mcp", agents = setOf("opencode")))
+        assertFalse(entry().has("oauth"))
+        assertFalse(entry().getBoolean("enabled"))
+
+        config.add(McpServerSpec(name = "docs", command = listOf("srv"), agents = setOf("opencode")))
+        assertFalse(entry().has("url"))
+        assertFalse(entry().getBoolean("enabled"))
+    }
 }
