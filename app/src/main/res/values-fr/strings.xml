@@ -1687,4 +1687,14 @@
     <string name="remove_chat_quote">Retirer la citation</string>
     <string name="picker_continue_caption">Changer d’agent garde cette discussion ouverte et transmet son contexte au nouvel agent.</string>
     <string name="chat_error_switch_agent">Changer d’agent</string>
+    <string name="compaction_mode_row">Quand le chat est presque plein</string>
+    <string name="compaction_mode_auto">Compacter automatiquement</string>
+    <string name="compaction_mode_ask">Demander d’abord</string>
+    <string name="compaction_mode_off">Ne pas compacter</string>
+    <string name="compaction_threshold_row">Contexte utilisé avant compactage</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Compacter avant d’envoyer ?</string>
+    <string name="compaction_question_body">Le contexte de ce chat est presque plein. Le compactage résume l’historique pour libérer de la place.</string>
+    <string name="compaction_question_compact">Compacter et envoyer</string>
+    <string name="compaction_question_send">Envoyer tel quel</string>
 </resources>

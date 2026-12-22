@@ -412,6 +412,8 @@ private data class QueuedPrompt(
      * have no such list and keep their bubble, also after they move to this queue on reconnect.
      */
     val drawn: Boolean = true,
+    /** The user's answer to [CompactionQuestion], or null when they were not asked. */
+    val compactFirst: Boolean? = null,
     val preserveComposer: Boolean = false,
 ) {
     fun belongsTo(
@@ -771,6 +773,8 @@ data class ChatUiState(
      * same handoff [partialText] uses for dictation.
      */
     val editDraft: String? = null,
+    /** Set while a send waits for the user to decide about compacting first. */
+    val compactionQuestion: CompactionQuestion? = null,
     /** The diff dialog open on a tapped [ChatPart.Patch] card, or null when none is open. */
     val patchDiff: PatchDiffState? = null,
 ) {
@@ -915,6 +919,8 @@ class ChatViewModel(
     private val initialCodexFastMode: Boolean? = null,
     /** The user's saved send behavior ("interrupt" or "queue"), read when the ViewModel starts. */
     private val initialSendBehavior: String = "interrupt",
+    /** Read at each send, so a change in Settings applies to the next prompt. */
+    private val compactionPolicy: () -> CompactionPolicy = { CompactionPolicy() },
     /**
      * The active runtime's model catalogue, or null when it cannot be tied to this chat's runtime.
      * Read at the moment a transcript is restored because a model that a newer runtime no longer
@@ -2928,6 +2934,7 @@ class ChatViewModel(
         queuedPreviewText: String? = null,
         overrideBehavior: SendBehavior? = null,
         alreadyDrawn: Boolean = fromQueue,
+        compactFirst: Boolean? = null,
     ) {
         val state = _uiState.value
         if (state.isReadOnly) return
@@ -2982,6 +2989,7 @@ class ChatViewModel(
                 imagePreviews = state.imagePreviews,
                 sessionId = state.sessionId,
                 drawn = alreadyDrawn,
+                compactFirst = compactFirst,
             )
         if (!state.isConnected) {
             holdOfflinePrompt(prompt, pendingAttachments)
@@ -2990,6 +2998,12 @@ class ChatViewModel(
         val userMessage = optimisticBubble(displayText, pendingAttachments, state.imagePreviews)
         if (state.isRunning && behavior != SendBehavior.INTERRUPT) {
             submitDuringTurn(prompt, userMessage, normalized, target, behavior, fromQueue)
+            return
+        }
+        // Only a prompt the user is sending right now is worth a question; a queued one goes as is.
+        if (!fromQueue && compactFirst == null && state.sessionId != null && shouldAskToCompact()) {
+            val question = CompactionQuestion(normalized, overrideBehavior, state.chatGeneration)
+            _uiState.update { it.copy(compactionQuestion = question) }
             return
         }
         startPrompt(currentBackend, prompt, userMessage)
@@ -3164,7 +3178,7 @@ class ChatViewModel(
         val continuationEpochSnapshot = continuationEpoch
         val handoffContextSnapshot = takePendingHandoffContext()
         val request = promptRequest(state, prompt, handoffContextSnapshot)
-        val summarize = prompt.sessionId != null && shouldSummarizeBeforePrompt()
+        val summarize = prompt.sessionId != null && (prompt.compactFirst ?: shouldSummarizeBeforePrompt())
         val draft = draftEffort
         launchTurn {
             // Captured once the target session is known so onFailure below can tell whether the
@@ -3817,10 +3831,39 @@ class ChatViewModel(
     }
 
     private fun shouldSummarizeBeforePrompt(): Boolean {
+        val policy = compactionPolicy()
+        return policy.mode == CompactionMode.AUTOMATIC && isContextNearlyFull(policy)
+    }
+
+    private fun shouldAskToCompact(): Boolean {
+        val policy = compactionPolicy()
+        return policy.mode == CompactionMode.ASK && isContextNearlyFull(policy)
+    }
+
+    private fun isContextNearlyFull(policy: CompactionPolicy): Boolean {
         // The window the runtime reports is the one the session runs in, which need not be the
         // selected model's (#819).
         val limit = _uiState.value.contextWindowSize.takeIf { it > 0L } ?: contextLimit
-        return limit > 0L && _uiState.value.contextTokensUsed.toDouble() / limit.toDouble() >= 0.9
+        return policy.isNearlyFull(_uiState.value.contextTokensUsed, limit)
+    }
+
+    /** Sends the prompt [CompactionQuestion] held back, compacting first when [compact] is true. */
+    fun answerCompactionQuestion(compact: Boolean) {
+        val question = takeCompactionQuestion() ?: return
+        sendMessage(question.text, fromQueue = false, overrideBehavior = question.behavior, compactFirst = compact)
+    }
+
+    /** Puts the held prompt back in the composer, unsent. Attachments never left it. */
+    fun dismissCompactionQuestion() {
+        val question = takeCompactionQuestion() ?: return
+        _uiState.update { it.copy(editDraft = question.text) }
+    }
+
+    private fun takeCompactionQuestion(): CompactionQuestion? {
+        val state = _uiState.value
+        val question = state.compactionQuestion ?: return null
+        _uiState.update { it.copy(compactionQuestion = null) }
+        return question.takeIf { it.chatGeneration == state.chatGeneration }
     }
 
     /**

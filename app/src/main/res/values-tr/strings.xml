@@ -1693,4 +1693,14 @@
     <string name="remove_chat_quote">Alıntıyı kaldır</string>
     <string name="picker_continue_caption">Ajanı değiştirmek bu sohbeti açık tutar ve konuşmayı yeni ajana taşır.</string>
     <string name="chat_error_switch_agent">Ajanı değiştir</string>
+    <string name="compaction_mode_row">Sohbet dolmak üzereyken</string>
+    <string name="compaction_mode_auto">Otomatik sıkıştır</string>
+    <string name="compaction_mode_ask">Önce sor</string>
+    <string name="compaction_mode_off">Sıkıştırma</string>
+    <string name="compaction_threshold_row">Sıkıştırma için bağlam kullanımı</string>
+    <string name="compaction_threshold_value">%%%1$d</string>
+    <string name="compaction_question_title">Göndermeden önce sıkıştırılsın mı?</string>
+    <string name="compaction_question_body">Bu sohbetin bağlamı dolmak üzere. Sıkıştırma, yer açmak için geçmişi özetler.</string>
+    <string name="compaction_question_compact">Sıkıştır ve gönder</string>
+    <string name="compaction_question_send">Olduğu gibi gönder</string>
 </resources>

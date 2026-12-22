@@ -1696,4 +1696,14 @@
     <string name="remove_chat_quote">Remove quote</string>
     <string name="picker_continue_caption">Switching agents keeps this chat open and carries the conversation over to the new agent.</string>
     <string name="chat_error_switch_agent">Switch agent</string>
+    <string name="compaction_mode_row">Compact a nearly full chat</string>
+    <string name="compaction_mode_auto">Automatically</string>
+    <string name="compaction_mode_ask">Ask first</string>
+    <string name="compaction_mode_off">Never</string>
+    <string name="compaction_threshold_row">Context used before compacting</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">Compact before sending?</string>
+    <string name="compaction_question_body">This chat’s context is nearly full. Compacting summarizes the history to make room.</string>
+    <string name="compaction_question_compact">Compact and send</string>
+    <string name="compaction_question_send">Send as is</string>
 </resources>

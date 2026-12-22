@@ -1687,4 +1687,14 @@
     <string name="remove_chat_quote">Quitar cita</string>
     <string name="picker_continue_caption">Al cambiar de agente, este chat sigue abierto y la conversación se traslada al nuevo agente.</string>
     <string name="chat_error_switch_agent">Cambiar de agente</string>
+    <string name="compaction_mode_row">Cuando el chat está casi lleno</string>
+    <string name="compaction_mode_auto">Compactar automáticamente</string>
+    <string name="compaction_mode_ask">Preguntar antes</string>
+    <string name="compaction_mode_off">No compactar</string>
+    <string name="compaction_threshold_row">Uso de contexto para compactar</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">¿Compactar antes de enviar?</string>
+    <string name="compaction_question_body">El contexto de este chat está casi lleno. Al compactar se resume el historial para liberar espacio.</string>
+    <string name="compaction_question_compact">Compactar y enviar</string>
+    <string name="compaction_question_send">Enviar tal cual</string>
 </resources>

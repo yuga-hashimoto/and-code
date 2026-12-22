@@ -1746,4 +1746,14 @@
     <string name="remove_chat_quote">إزالة الاقتباس</string>
     <string name="picker_continue_caption">يُبقي تبديل الوكيل هذه المحادثة مفتوحة وينقل سياقها إلى الوكيل الجديد.</string>
     <string name="chat_error_switch_agent">تبديل الوكيل</string>
+    <string name="compaction_mode_row">عند اقتراب امتلاء المحادثة</string>
+    <string name="compaction_mode_auto">ضغط تلقائيًا</string>
+    <string name="compaction_mode_ask">السؤال أولًا</string>
+    <string name="compaction_mode_off">عدم الضغط</string>
+    <string name="compaction_threshold_row">نسبة السياق المستخدمة قبل الضغط</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">الضغط قبل الإرسال؟</string>
+    <string name="compaction_question_body">سياق هذه المحادثة شبه ممتلئ. يلخّص الضغط السجل لإفساح المجال.</string>
+    <string name="compaction_question_compact">اضغط وأرسل</string>
+    <string name="compaction_question_send">أرسل كما هي</string>
 </resources>

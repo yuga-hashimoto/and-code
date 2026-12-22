@@ -1693,4 +1693,14 @@
     <string name="remove_chat_quote">حذف نقل‌قول</string>
     <string name="picker_continue_caption">با تغییر عامل، این گفتگو باز می‌ماند و زمینه آن به عامل جدید منتقل می‌شود.</string>
     <string name="chat_error_switch_agent">تغییر عامل</string>
+    <string name="compaction_mode_row">وقتی گفتگو تقریباً پر است</string>
+    <string name="compaction_mode_auto">فشرده‌سازی خودکار</string>
+    <string name="compaction_mode_ask">اول بپرس</string>
+    <string name="compaction_mode_off">فشرده نشود</string>
+    <string name="compaction_threshold_row">میزان زمینه برای فشرده‌سازی</string>
+    <string name="compaction_threshold_value">%1$d%%</string>
+    <string name="compaction_question_title">پیش از ارسال فشرده شود؟</string>
+    <string name="compaction_question_body">زمینه این گفتگو تقریباً پر است. فشرده‌سازی تاریخچه را خلاصه می‌کند تا جا باز شود.</string>
+    <string name="compaction_question_compact">فشرده و ارسال</string>
+    <string name="compaction_question_send">همین‌طور ارسال</string>
 </resources>
