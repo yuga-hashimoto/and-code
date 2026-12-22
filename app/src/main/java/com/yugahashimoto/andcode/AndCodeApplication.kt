@@ -98,8 +98,8 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.LocalTerminalSessionFactory
-import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
 import com.yugahashimoto.andcode.runtime.local.OrphanedRootfsPruner
+import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
 import com.yugahashimoto.andcode.runtime.local.ProotTmpPruner
 import com.yugahashimoto.andcode.runtime.local.StaleAttachmentPruner
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner

@@ -36,26 +36,19 @@ internal data class RuntimeStorageUsage(
                 names.sumOf { name ->
                     File(runtimeDirectory, name).takeIf { it.exists() }?.recursiveFileBytes(checkActive = checkActive) {} ?: 0L
                 }
-            val alpine = size("environment/rootfs")
-            val debian = size("environment/antigravity-rootfs")
-            val halfExtracted =
+            // Each folder directly inside the active environment is walked once and summed, so the
+            // breakdown doesn't double the time a large install takes to measure.
+            val active =
                 File(runtimeDirectory, "environment")
                     .list()
                     .orEmpty()
-                    .filter { ".new-" in it }
-                    .map { "environment/$it" }
-            val leftover =
-                size(
-                    "environment.rollback",
-                    "environment.staging",
-                    "environment.failed",
-                    *halfExtracted.toTypedArray(),
-                )
+                    .associateWith { size("environment/$it") }
+            val setAside = size("environment.rollback", "environment.staging", "environment.failed")
             return RuntimeStorageUsage(
-                environment = size("environment", "environment.rollback", "environment.staging", "environment.failed"),
-                alpine = alpine,
-                debian = debian,
-                leftover = leftover,
+                environment = active.values.sum() + setAside,
+                alpine = active["rootfs"] ?: 0L,
+                debian = active["antigravity-rootfs"] ?: 0L,
+                leftover = setAside + active.filterKeys { ".new-" in it }.values.sum(),
                 workspace = size("workspace"),
                 cache = size("cache"),
                 logs = size("logs"),

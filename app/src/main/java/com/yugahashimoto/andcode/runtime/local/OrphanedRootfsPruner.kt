@@ -22,9 +22,11 @@ internal object OrphanedRootfsPruner {
     private fun leftovers(runtimeDirectory: File): List<File> {
         val active = File(runtimeDirectory, "environment")
         val staging = File(runtimeDirectory, "environment.staging")
-        // Set aside while restoring a rollback. Until an environment is back in place it may be the
-        // only complete one, so it stays.
-        val failed = File(runtimeDirectory, "environment.failed").takeIf { active.isDirectory }
+        // Set aside while restoring a rollback. It may be the only complete environment until the
+        // restore has finished, and while a rollback remains the restore still owns this folder.
+        val restoreFinished =
+            File(active, "metadata.json").isFile && !File(runtimeDirectory, "environment.rollback").exists()
+        val failed = File(runtimeDirectory, "environment.failed").takeIf { restoreFinished }
         val halfExtracted = active.listFiles().orEmpty().filter { ".new-" in it.name }
         return listOfNotNull(staging, failed).filter { it.exists() } + halfExtracted
     }

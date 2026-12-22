@@ -24,14 +24,14 @@ class OrphanedRootfsPrunerTest {
     fun `half-built environments go and the usable ones stay`() {
         val active = file("environment/rootfs/bin/a")
         val debian = file("environment/antigravity-rootfs/bin/b")
-        val rollback = file("environment.rollback/rootfs/c")
+        file("environment/metadata.json")
         file("environment.staging/rootfs/d")
         file("environment.failed/rootfs/e")
         file("environment/antigravity-rootfs.new-123/bin/f")
 
         assertEquals(3, OrphanedRootfsPruner.prune(temporaryFolder.root))
 
-        assertTrue(active.isFile && debian.isFile && rollback.isFile)
+        assertTrue(active.isFile && debian.isFile)
         assertFalse(File(temporaryFolder.root, "environment.staging").exists())
         assertFalse(File(temporaryFolder.root, "environment.failed").exists())
         assertFalse(File(temporaryFolder.root, "environment/antigravity-rootfs.new-123").exists())
@@ -44,6 +44,17 @@ class OrphanedRootfsPrunerTest {
         assertEquals(0, OrphanedRootfsPruner.prune(temporaryFolder.root))
 
         assertTrue(failed.isFile)
+    }
+
+    @Test
+    fun `a pending restore keeps its rollback and the set-aside environment`() {
+        file("environment/metadata.json")
+        val rollback = file("environment.rollback/rootfs/c")
+        val failed = file("environment.failed/rootfs/e")
+
+        assertEquals(0, OrphanedRootfsPruner.prune(temporaryFolder.root))
+
+        assertTrue(rollback.isFile && failed.isFile)
     }
 
     @Test
