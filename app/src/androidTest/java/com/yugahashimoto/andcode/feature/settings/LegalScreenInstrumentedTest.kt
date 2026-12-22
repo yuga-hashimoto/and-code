@@ -48,7 +48,7 @@ class LegalScreenInstrumentedTest {
         // The document's own "# Privacy Policy" heading has the same text as the top bar once it
         // has loaded, so the title can match one node or two depending on load timing.
         composeRule.onAllNodesWithText(string(R.string.legal_doc_privacy_policy)).onFirst().assertExists()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = DOCUMENT_LOAD_TIMEOUT_MS) {
             composeRule.onAllNodesWithText("AndCode", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -58,7 +58,7 @@ class LegalScreenInstrumentedTest {
         composeRule.setContent {
             LegalDocumentScreen(document = LegalDocument.OSS_LICENSES, onBack = {})
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = DOCUMENT_LOAD_TIMEOUT_MS) {
             composeRule.onAllNodesWithText("PRoot", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -68,8 +68,14 @@ class LegalScreenInstrumentedTest {
         composeRule.setContent {
             LegalDocumentScreen(document = LegalDocument.NOTICE_AGGREGATE, onBack = {})
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = DOCUMENT_LOAD_TIMEOUT_MS) {
             composeRule.onAllNodesWithText("Apache Software Foundation", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private companion object {
+        // The asset is read on the IO dispatcher and then parsed and laid out; on a cold CI emulator
+        // that has taken longer than 5 seconds for a 1 KB document, so the budget is wider.
+        const val DOCUMENT_LOAD_TIMEOUT_MS = 20_000L
     }
 }
