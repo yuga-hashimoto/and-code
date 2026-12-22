@@ -1079,6 +1079,9 @@
     <string name="diagnostics_section_storage">ストレージ</string>
     <string name="diagnostics_available">利用可能</string>
     <string name="diagnostics_storage_environment">Linux環境</string>
+    <string name="diagnostics_storage_alpine">・Alpine</string>
+    <string name="diagnostics_storage_debian">・Debian</string>
+    <string name="diagnostics_storage_leftover">・セットアップの残りファイル</string>
     <string name="diagnostics_storage_workspace">ワークスペース</string>
     <string name="diagnostics_storage_cache">ダウンロードキャッシュ</string>
     <string name="diagnostics_storage_logs">ログ</string>

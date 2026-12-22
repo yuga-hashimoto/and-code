@@ -36,6 +36,12 @@ internal object RuntimeCacheGuard {
     }
 
     /**
+     * Runs [block] only while no install is running, and returns null without running it
+     * otherwise. An install that starts meanwhile waits for [block] to finish.
+     */
+    fun <T> whenIdle(block: () -> T): T? = synchronized(lock) { if (installs > 0) null else block() }
+
+    /**
      * Empties `cache` under [runtimeDirectory], keeping the folder itself, and removes nothing
      * while an install is running. Links inside are removed, never followed.
      */

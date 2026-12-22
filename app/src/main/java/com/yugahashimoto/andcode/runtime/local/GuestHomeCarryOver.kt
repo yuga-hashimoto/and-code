@@ -25,6 +25,9 @@ import java.nio.file.attribute.BasicFileAttributes
  * paths, and the whole subtree of any directory named there, are left exactly as found. The
  * installer uses it for the guest settings file it writes itself.
  *
+ * Download and build caches (see [DISPOSABLE_HOME_CACHES]) are not copied: the tool that made them
+ * fetches them again, and copying them doubled their size on disk during every rebuild (#845).
+ *
  * [linksReplaceDirectories] lets an old symlink take the place of a real directory the staging
  * rootfs already has: that directory is deleted, without following links inside it, and the link is
  * recreated. A directory that holds a [keepFresh] path is left alone and reported instead.
@@ -44,6 +47,24 @@ internal fun carryOverGuestHome(
     walkGuestHome(sourceRootfs, sourceHome, destinationRootfs, keepFresh, linksReplaceDirectories, failures)
     return failures
 }
+
+/**
+ * Rootfs-relative folders under the guest home that only hold what can be downloaded or built again.
+ *
+ * Deliberately narrow. Caches that other folders hard-link into (uv, pnpm, bun) must be carried:
+ * proot emulates a hard link with a symbolic link into the folder that held the original file, so
+ * leaving such a cache behind would break what links to it. A link in place of one of these folders
+ * is carried as a link.
+ */
+private val DISPOSABLE_HOME_CACHES =
+    setOf(
+        "root/.gradle/caches",
+        "root/.gradle/daemon",
+        "root/.gradle/wrapper/dists",
+        "root/.npm/_cacache",
+        "root/.cache/pip",
+        "root/.cache/go-build",
+    )
 
 /**
  * Carries the Alpine guest home, which holds the Claude Code, Codex and OpenCode sign-ins, into a
@@ -126,7 +147,7 @@ private fun visitGuestDirectory(
 ): FileVisitResult {
     val relativePath = sourceRootfs.relativize(directory)
     val relative = relativeGuestPath(sourceRootfs, directory)
-    if (isKeepFresh(relative, keepFresh)) return FileVisitResult.SKIP_SUBTREE
+    if (isKeepFresh(relative, keepFresh) || relative in DISPOSABLE_HOME_CACHES) return FileVisitResult.SKIP_SUBTREE
     val carried =
         carryOrRecord(relative, failures) {
             carryDirectory(destinationRootfs.resolve(relativePath))

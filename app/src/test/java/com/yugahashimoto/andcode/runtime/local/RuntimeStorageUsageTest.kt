@@ -33,7 +33,26 @@ class RuntimeStorageUsageTest {
 
         val usage = RuntimeStorageUsage.measure(temporaryFolder.root)
 
-        assertEquals(RuntimeStorageUsage(environment = 350, workspace = 20, cache = 1_000, logs = 7, temp = 43), usage)
+        assertEquals(
+            RuntimeStorageUsage(environment = 350, workspace = 20, cache = 1_000, logs = 7, temp = 43, alpine = 300, leftover = 50),
+            usage,
+        )
+    }
+
+    @Test
+    fun `the environment total is broken down by system and leftovers`() {
+        write("environment/rootfs/bin/a", 100)
+        write("environment/antigravity-rootfs/bin/b", 200)
+        write("environment/antigravity-rootfs.new-1/bin/c", 30)
+        write("environment.staging/rootfs/d", 4)
+        write("environment.failed/rootfs/e", 5)
+
+        val usage = RuntimeStorageUsage.measure(temporaryFolder.root)
+
+        assertEquals(339L, usage.environment)
+        assertEquals(100L, usage.alpine)
+        assertEquals(200L, usage.debian)
+        assertEquals(39L, usage.leftover)
     }
 
     @Test

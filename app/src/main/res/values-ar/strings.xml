@@ -1112,6 +1112,9 @@
     <string name="diagnostics_section_storage">التخزين</string>
     <string name="diagnostics_available">متاح</string>
     <string name="diagnostics_storage_environment">بيئات Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· ملفات إعداد متبقية</string>
     <string name="diagnostics_storage_workspace">مساحة العمل</string>
     <string name="diagnostics_storage_cache">ذاكرة التنزيلات المؤقتة</string>
     <string name="diagnostics_storage_logs">السجلات</string>

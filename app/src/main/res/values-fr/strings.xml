@@ -1085,6 +1085,9 @@
     <string name="diagnostics_section_storage">Stockage</string>
     <string name="diagnostics_available">Disponible</string>
     <string name="diagnostics_storage_environment">Environnements Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Restes d’installation</string>
     <string name="diagnostics_storage_workspace">Espace de travail</string>
     <string name="diagnostics_storage_cache">Cache des téléchargements</string>
     <string name="diagnostics_storage_logs">Journaux</string>

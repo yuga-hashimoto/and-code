@@ -1094,6 +1094,9 @@
     <string name="diagnostics_section_storage">Хранилище</string>
     <string name="diagnostics_available">Доступно</string>
     <string name="diagnostics_storage_environment">Среды Linux</string>
+    <string name="diagnostics_storage_alpine">· Alpine</string>
+    <string name="diagnostics_storage_debian">· Debian</string>
+    <string name="diagnostics_storage_leftover">· Остатки установки</string>
     <string name="diagnostics_storage_workspace">Рабочая область</string>
     <string name="diagnostics_storage_cache">Кэш загрузок</string>
     <string name="diagnostics_storage_logs">Журналы</string>
