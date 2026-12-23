@@ -557,6 +557,9 @@
     <string name="github_screen_title">GitHub / Git操作</string>
     <string name="github_intro">リポジトリ、Git、プルリクエスト、Actionsワークフローを操作するためにGitHubを接続します。</string>
     <string name="github_client_id_missing">このビルドにはGitHubクライアントIDが含まれていないため、サインインを開始できません。GITHUB_CLIENT_IDを指定してビルドし直してください。</string>
+    <string name="github_token_intro">この画面からログインを始められない場合や、トークンを使いたい場合は、GitHubの個人用アクセストークンを貼り付けてください。作業するリポジトリへのアクセス権が必要です。</string>
+    <string name="github_token_label">個人用アクセストークン</string>
+    <string name="github_token_connect">トークンで接続</string>
     <string name="github_disconnect">GitHubの接続を解除</string>
     <string name="github_verification_code">認証コード: %1$s</string>
     <string name="github_waiting_for_authorization">認証を待機中…</string>

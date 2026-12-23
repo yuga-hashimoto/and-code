@@ -551,6 +551,9 @@
     <string name="github_screen_title">GitHub / Git Operations</string>
     <string name="github_intro">Connect GitHub for repository, Git, pull request, and Actions workflow operations.</string>
     <string name="github_client_id_missing">This build has no GitHub client ID, so it cannot start the sign-in. Rebuild with GITHUB_CLIENT_ID set.</string>
+    <string name="github_token_intro">If this screen can\'t start the sign-in, or you prefer a token, paste a GitHub personal access token. It needs access to the repositories you work on.</string>
+    <string name="github_token_label">Personal access token</string>
+    <string name="github_token_connect">Connect with token</string>
     <string name="github_disconnect">Disconnect GitHub</string>
     <string name="github_verification_code">Enter code: %1$s</string>
     <string name="github_waiting_for_authorization">Waiting for authorization…</string>

@@ -595,6 +595,9 @@
     <string name="github_screen_title">GitHub / عمليات Git</string>
     <string name="github_intro">اربط GitHub لعمليات المستودعات وGit وطلبات السحب وسير عمل Actions.</string>
     <string name="github_client_id_missing">لا تحتوي هذه النسخة على معرّف عميل GitHub، لذا لا يمكن بدء تسجيل الدخول. أعد البناء مع ضبط GITHUB_CLIENT_ID.</string>
+    <string name="github_token_intro">إذا تعذّر بدء تسجيل الدخول من هذه الشاشة، أو كنت تفضّل استخدام رمز، فالصق رمز وصول شخصيًا من GitHub. يجب أن يتيح الوصول إلى المستودعات التي تعمل عليها.</string>
+    <string name="github_token_label">رمز الوصول الشخصي</string>
+    <string name="github_token_connect">الاتصال باستخدام الرمز</string>
     <string name="github_disconnect">قطع الاتصال بـ GitHub</string>
     <string name="github_verification_code">أدخل الرمز: %1$s</string>
     <string name="github_waiting_for_authorization">في انتظار التفويض…</string>

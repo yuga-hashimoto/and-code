@@ -579,6 +579,9 @@
     <string name="github_screen_title">GitHub / Операции Git</string>
     <string name="github_intro">Подключите GitHub для работы с репозиториями, Git, пул-реквестами и рабочими процессами Actions.</string>
     <string name="github_client_id_missing">В этой сборке нет идентификатора клиента GitHub, поэтому вход невозможен. Пересоберите с заданным GITHUB_CLIENT_ID.</string>
+    <string name="github_token_intro">Если с этого экрана не удаётся начать вход или вы предпочитаете токен, вставьте персональный токен доступа GitHub. Ему нужен доступ к репозиториям, с которыми вы работаете.</string>
+    <string name="github_token_label">Персональный токен доступа</string>
+    <string name="github_token_connect">Подключиться с токеном</string>
     <string name="github_disconnect">Отключить GitHub</string>
     <string name="github_verification_code">Введите код: %1$s</string>
     <string name="github_waiting_for_authorization">Ожидание авторизации…</string>
