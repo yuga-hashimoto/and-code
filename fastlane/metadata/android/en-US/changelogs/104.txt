@@ -1,0 +1,1 @@
+- Settings → GitHub can now connect with a personal access token, so builds without GitHub sign-in, such as the F-Droid one, can use GitHub too.
