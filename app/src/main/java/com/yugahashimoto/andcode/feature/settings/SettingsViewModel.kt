@@ -391,22 +391,30 @@ class SettingsViewModel(
         visible: Boolean,
     ) = preferences.setModelsVisible(providerId, modelIds, visible)
 
+    /** The one GitHub sign-in that may run at a time, device flow or token, so neither overwrites the other. */
+    private var githubSignIn: Job? = null
+
     fun beginGitHubDeviceFlow() {
-        viewModelScope.launch {
-            runCatching {
-                val code = githubAuth.requestDeviceCode()
-                githubState.value = GitHubState(deviceCode = code, polling = true)
-                val accessToken = githubAuth.pollToken(code.deviceCode, code.intervalSeconds, code.expiresInSeconds)
-                checkNotNull(githubAuth.refreshAccount(accessToken)) { "GitHub account could not be verified" }
-                githubAuth.saveToken(accessToken)
-            }.onSuccess {
-                githubState.value = GitHubState()
-                settingsTick.update { it + 1 }
-                onLocalRuntimeRestartNeeded?.invoke()
-            }.onFailure { error ->
-                githubState.value = GitHubState(message = error.message ?: "GitHub authorization failed")
+        if (githubSignIn?.isActive == true) return
+        githubState.value = GitHubState(polling = true)
+        githubSignIn =
+            viewModelScope.launch {
+                runCatching {
+                    val code = githubAuth.requestDeviceCode()
+                    githubState.value = GitHubState(deviceCode = code, polling = true)
+                    val accessToken = githubAuth.pollToken(code.deviceCode, code.intervalSeconds, code.expiresInSeconds)
+                    checkNotNull(githubAuth.refreshAccount(accessToken)) { "GitHub account could not be verified" }
+                    githubAuth.saveToken(accessToken)
+                }.onSuccess {
+                    githubState.value = GitHubState()
+                    settingsTick.update { it + 1 }
+                    onLocalRuntimeRestartNeeded?.invoke()
+                }.onFailure { error ->
+                    // A sign-in cancelled by Disconnect is not a failure to report.
+                    if (error is CancellationException) throw error
+                    githubState.value = GitHubState(message = error.message ?: "GitHub authorization failed")
+                }
             }
-        }
     }
 
     /**
@@ -416,23 +424,27 @@ class SettingsViewModel(
      */
     fun connectGitHubWithToken(token: String) {
         val trimmed = token.trim()
-        if (trimmed.isEmpty() || githubState.value.polling) return
-        viewModelScope.launch {
-            githubState.value = GitHubState(polling = true)
-            runCatching {
-                checkNotNull(githubAuth.refreshAccount(trimmed)) { "GitHub did not accept this token" }
-                githubAuth.saveToken(trimmed)
-            }.onSuccess {
-                githubState.value = GitHubState()
-                settingsTick.update { it + 1 }
-                onLocalRuntimeRestartNeeded?.invoke()
-            }.onFailure { error ->
-                githubState.value = GitHubState(message = error.message ?: "GitHub did not accept this token")
+        if (trimmed.isEmpty() || githubSignIn?.isActive == true) return
+        githubState.value = GitHubState(polling = true)
+        githubSignIn =
+            viewModelScope.launch {
+                runCatching {
+                    checkNotNull(githubAuth.refreshAccount(trimmed)) { "GitHub did not accept this token" }
+                    githubAuth.saveToken(trimmed)
+                }.onSuccess {
+                    githubState.value = GitHubState()
+                    settingsTick.update { it + 1 }
+                    onLocalRuntimeRestartNeeded?.invoke()
+                }.onFailure { error ->
+                    // A sign-in cancelled by Disconnect is not a failure to report.
+                    if (error is CancellationException) throw error
+                    githubState.value = GitHubState(message = error.message ?: "GitHub did not accept this token")
+                }
             }
-        }
     }
 
     fun disconnectGitHub() {
+        githubSignIn?.cancel()
         githubAuth.disconnect()
         githubState.value = GitHubState()
         settingsTick.update { it + 1 }
