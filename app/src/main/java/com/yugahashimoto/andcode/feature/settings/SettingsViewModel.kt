@@ -409,6 +409,29 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * Connects with a personal access token instead of the device flow. A build without a GitHub
+     * client ID, such as the F-Droid one, can only sign in this way (#859). The token is checked
+     * against the account it belongs to before it is kept.
+     */
+    fun connectGitHubWithToken(token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty() || githubState.value.polling) return
+        viewModelScope.launch {
+            githubState.value = GitHubState(polling = true)
+            runCatching {
+                checkNotNull(githubAuth.refreshAccount(trimmed)) { "GitHub did not accept this token" }
+                githubAuth.saveToken(trimmed)
+            }.onSuccess {
+                githubState.value = GitHubState()
+                settingsTick.update { it + 1 }
+                onLocalRuntimeRestartNeeded?.invoke()
+            }.onFailure { error ->
+                githubState.value = GitHubState(message = error.message ?: "GitHub did not accept this token")
+            }
+        }
+    }
+
     fun disconnectGitHub() {
         githubAuth.disconnect()
         githubState.value = GitHubState()

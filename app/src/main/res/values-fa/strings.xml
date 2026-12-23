@@ -551,6 +551,9 @@
     <string name="github_screen_title">GitHub / عملیات Git</string>
     <string name="github_intro">برای مخزن، Git، pull request(درخواست ادغام) و workflow(جریان کاری)های Actions(اکشن‌ها) به GitHub وصل شوید.</string>
     <string name="github_client_id_missing">این نسخه شناسه کلاینت GitHub ندارد، برای همین نمی‌تواند ورود را شروع کند. با تنظیم GITHUB_CLIENT_ID دوباره بسازید.</string>
+    <string name="github_token_intro">اگر این صفحه نمی‌تواند ورود را شروع کند یا ترجیح می‌دهید از توکن استفاده کنید، یک توکن دسترسی شخصی GitHub را جای‌گذاری کنید. این توکن باید به مخزن‌هایی که روی آن‌ها کار می‌کنید دسترسی داشته باشد.</string>
+    <string name="github_token_label">توکن دسترسی شخصی</string>
+    <string name="github_token_connect">اتصال با توکن</string>
     <string name="github_disconnect">قطع اتصال GitHub</string>
     <string name="github_verification_code">کد را وارد کنید: %1$s</string>
     <string name="github_waiting_for_authorization">منتظر تمام شدن اجازه…</string>

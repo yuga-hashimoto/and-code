@@ -571,6 +571,9 @@
     <string name="github_screen_title">GitHub / Operações Git</string>
     <string name="github_intro">Conecte o GitHub para operações de repositório, Git, pull requests e workflows do Actions.</string>
     <string name="github_client_id_missing">Esta compilação não tem um ID de cliente do GitHub, então não é possível iniciar o login. Recompile definindo GITHUB_CLIENT_ID.</string>
+    <string name="github_token_intro">Se esta tela não conseguir iniciar o login, ou se você preferir um token, cole um token de acesso pessoal do GitHub. Ele precisa ter acesso aos repositórios em que você trabalha.</string>
+    <string name="github_token_label">Token de acesso pessoal</string>
+    <string name="github_token_connect">Conectar com token</string>
     <string name="github_disconnect">Desconectar GitHub</string>
     <string name="github_verification_code">Insira o código: %1$s</string>
     <string name="github_waiting_for_authorization">Aguardando autorização…</string>

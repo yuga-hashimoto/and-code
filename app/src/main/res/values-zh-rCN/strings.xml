@@ -555,6 +555,9 @@
     <string name="github_screen_title">GitHub / Git 操作</string>
     <string name="github_intro">连接 GitHub 以进行仓库、Git、拉取请求和 Actions 工作流操作。</string>
     <string name="github_client_id_missing">此版本未包含 GitHub 客户端 ID，因此无法开始登录。请设置 GITHUB_CLIENT_ID 后重新构建。</string>
+    <string name="github_token_intro">如果此页面无法开始登录，或者你更想用令牌，请粘贴一个 GitHub 个人访问令牌。它需要能访问你要处理的仓库。</string>
+    <string name="github_token_label">个人访问令牌</string>
+    <string name="github_token_connect">使用令牌连接</string>
     <string name="github_disconnect">断开 GitHub</string>
     <string name="github_verification_code">输入代码：%1$s</string>
     <string name="github_waiting_for_authorization">等待授权…</string>

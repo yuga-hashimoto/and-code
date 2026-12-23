@@ -571,6 +571,9 @@
     <string name="github_screen_title">GitHub / Opérations Git</string>
     <string name="github_intro">Connectez GitHub pour les opérations de dépôt, Git, pull requests et workflows Actions.</string>
     <string name="github_client_id_missing">Cette version ne contient pas d’ID client GitHub et ne peut donc pas lancer la connexion. Recompilez avec GITHUB_CLIENT_ID.</string>
+    <string name="github_token_intro">Si cet écran ne peut pas lancer la connexion, ou si vous préférez un jeton, collez un jeton d’accès personnel GitHub. Il doit avoir accès aux dépôts sur lesquels vous travaillez.</string>
+    <string name="github_token_label">Jeton d’accès personnel</string>
+    <string name="github_token_connect">Se connecter avec le jeton</string>
     <string name="github_disconnect">Déconnecter GitHub</string>
     <string name="github_verification_code">Saisissez le code : %1$s</string>
     <string name="github_waiting_for_authorization">En attente d\'autorisation…</string>

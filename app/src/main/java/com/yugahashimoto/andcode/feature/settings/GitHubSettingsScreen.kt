@@ -4,17 +4,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 
@@ -25,6 +36,7 @@ fun GitHubSettingsScreen(
     onDisconnect: () -> Unit,
     onOpenVerification: (String) -> Unit,
     onBack: () -> Unit,
+    onConnectWithToken: (String) -> Unit = {},
 ) {
     LaunchedEffect(state.githubVerificationUrl) {
         state.githubVerificationUrl?.let(onOpenVerification)
@@ -34,7 +46,7 @@ fun GitHubSettingsScreen(
         onBack = onBack,
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).padding(20.dp),
+            modifier = Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -61,11 +73,39 @@ fun GitHubSettingsScreen(
                         },
                     )
                 }
+                HorizontalDivider()
+                GitHubTokenField(enabled = !state.githubPolling, onConnect = onConnectWithToken)
             } else {
                 OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.github_disconnect))
                 }
             }
         }
+    }
+}
+
+/** The other way in: a personal access token, which also works in a build without a client ID (#859). */
+@Composable
+private fun GitHubTokenField(
+    enabled: Boolean,
+    onConnect: (String) -> Unit,
+) {
+    var token by rememberSaveable { mutableStateOf("") }
+    Text(stringResource(R.string.github_token_intro))
+    OutlinedTextField(
+        value = token,
+        onValueChange = { token = it },
+        label = { Text(stringResource(R.string.github_token_label)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedButton(
+        onClick = { onConnect(token) },
+        enabled = enabled && token.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.github_token_connect))
     }
 }

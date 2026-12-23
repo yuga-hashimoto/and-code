@@ -494,6 +494,9 @@
     <string name="github_screen_title">GitHub / Git অপারেশন</string>
     <string name="github_intro">রিপোজিটরি, Git, পুল রিকোয়েস্ট ও Actions ওয়ার্কফ্লো অপারেশনের জন্য GitHub সংযুক্ত করুন।</string>
     <string name="github_client_id_missing">এই বিল্ডে GitHub ক্লায়েন্ট আইডি নেই, তাই সাইন-ইন শুরু করা যাচ্ছে না। GITHUB_CLIENT_ID সেট করে আবার বিল্ড করুন।</string>
+    <string name="github_token_intro">এই স্ক্রিন থেকে সাইন-ইন শুরু করা না গেলে, বা আপনি টোকেন ব্যবহার করতে চাইলে, একটি GitHub পার্সোনাল অ্যাক্সেস টোকেন পেস্ট করুন। আপনি যে রিপোজিটরিতে কাজ করেন সেগুলোতে এর অ্যাক্সেস থাকতে হবে।</string>
+    <string name="github_token_label">পার্সোনাল অ্যাক্সেস টোকেন</string>
+    <string name="github_token_connect">টোকেন দিয়ে সংযোগ করুন</string>
     <string name="github_disconnect">GitHub এর সংযোগ বিচ্ছিন্ন করুন</string>
     <string name="github_verification_code">কোড দিন: %1$s</string>
     <string name="github_waiting_for_authorization">অনুমোদনের অপেক্ষায়…</string>

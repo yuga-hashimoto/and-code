@@ -551,6 +551,9 @@
     <string name="github_screen_title">GitHub / Git İşlemleri</string>
     <string name="github_intro">Depo, Git, çekme isteği ve Eylemler iş akışı işlemleri için GitHub\'ye bağlanın.</string>
     <string name="github_client_id_missing">Bu yapıda GitHub istemci kimliği bulunmadığından oturum açma işlemi başlatılamaz. GITHUB_CLIENT_ID ayarıyla yeniden oluşturun.</string>
+    <string name="github_token_intro">Bu ekran oturum açmayı başlatamıyorsa veya token kullanmayı tercih ediyorsanız bir GitHub kişisel erişim tokenı yapıştırın. Üzerinde çalıştığınız depolara erişimi olmalıdır.</string>
+    <string name="github_token_label">Kişisel erişim tokenı</string>
+    <string name="github_token_connect">Token ile bağlan</string>
     <string name="github_disconnect">GitHub bağlantısını kes</string>
     <string name="github_verification_code">Kodu girin: %1$s</string>
     <string name="github_waiting_for_authorization">Yetki bekleniyor…</string>
