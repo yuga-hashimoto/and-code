@@ -1,0 +1,1 @@
+- ZIP files made on Windows now import into their folders, and a ZIP with unsafe or duplicate paths is refused instead of partly written.
