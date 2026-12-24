@@ -25,6 +25,9 @@ RESPONSES_DIR = BRIDGE_ROOT / "responses"
 # Keep in step with AndroidControlBridge.REQUEST_EXPIRES_AFTER_MILLIS on the app side.
 RESPONSE_TIMEOUT_S = 90
 POLL_INTERVAL_S = 0.3
+# Most replies come within a second or two, so look often at first.
+FAST_POLL_INTERVAL_S = 0.05
+FAST_POLL_FOR_S = 5
 
 
 class BridgeError(RuntimeError):
@@ -47,7 +50,8 @@ def _call(op: str, args: dict) -> str:
         {"op": op, "args": args or {}, "createdAtMs": int(time.time() * 1000)},
     )
     response_file = RESPONSES_DIR / f"{request_id}.json"
-    deadline = time.monotonic() + RESPONSE_TIMEOUT_S
+    started = time.monotonic()
+    deadline = started + RESPONSE_TIMEOUT_S
     while time.monotonic() < deadline:
         if response_file.is_file():
             payload = json.loads(response_file.read_text(encoding="utf-8"))
@@ -58,7 +62,8 @@ def _call(op: str, args: dict) -> str:
             if payload.get("ok"):
                 return json.dumps(payload.get("data"), ensure_ascii=False, indent=2)
             raise BridgeError(payload.get("error") or "the app rejected the request")
-        time.sleep(POLL_INTERVAL_S)
+        fast = time.monotonic() - started < FAST_POLL_FOR_S
+        time.sleep(FAST_POLL_INTERVAL_S if fast else POLL_INTERVAL_S)
     raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
 
 
@@ -319,7 +324,8 @@ TOOL_TABLE = {
         "adbScreenshot",
         _tool(
             "android_adb_screenshot",
-            "Capture a PNG screenshot of the Android device over Wireless Debugging ADB into /workspace/.and-code/android-bridge/screenshots/. When background mode is on, this captures the agent's invisible display.",
+            "Capture a screenshot of the Android device into /workspace/.and-code/android-bridge/screenshots/ and return its path "
+            "(a full-resolution JPEG, or a PNG when it had to be taken over ADB). Needs the Wireless Debugging ADB connection. When background mode is on, this captures the agent's invisible display.",
             {},
             read_only=True,
         ),

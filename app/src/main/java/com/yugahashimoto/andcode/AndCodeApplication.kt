@@ -41,6 +41,7 @@ import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
+import com.yugahashimoto.andcode.feature.androidcontrol.MainScreenScreenshot
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayStatusProvider
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
@@ -847,6 +848,7 @@ class AndCodeApplication : Application() {
                                 adbShellRunner = androidAdbShell,
                                 apkPackageName = { apkGuestPath -> apkArchivePackageName(this, androidControlWorkspace, apkGuestPath) },
                                 agentDisplayStatus = agentDisplayStatusProvider(agentDisplaySession, preferences.state),
+                                mainScreenScreenshot = MainScreenScreenshot(androidControlWorkspace),
                             ),
                         context = this,
                         session = agentDisplaySession,

@@ -3,7 +3,6 @@ package com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import com.yugahashimoto.andcode.feature.androidcontrol.AndCodeAccessibilityService
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidUiTreeSerializer
@@ -33,8 +32,7 @@ class AppAgentDisplayTools(
             isLocked = { requireService().isScreenLocked() },
             topmostPackage = { displayId -> requireService().displayWindows.topmostPackage(displayId) },
             capture = { displayId -> requireService().captureDisplay(displayId, CAPTURE_TIMEOUT_MILLIS) },
-            hostFile = { guestPath -> File(workspaceDir, guestPath.removePrefix("/workspace/")) },
-            writePng = ::writePng,
+            hostFile = { guestPath -> workspaceFile(workspaceDir, guestPath) },
         )
 
     override fun launchApp(
@@ -143,26 +141,8 @@ class AppAgentDisplayTools(
         }
     }
 
-    /** Encodes [frame] to a temporary file next to [target], then renames it into place. */
-    private fun writePng(
-        frame: CapturedFrame,
-        target: File,
-    ) {
-        target.parentFile?.mkdirs()
-        val temporary = File(target.parentFile, "${target.name}.tmp")
-        val bitmap = Bitmap.createBitmap(frame.argb, frame.width, frame.height, Bitmap.Config.ARGB_8888)
-        try {
-            temporary.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it)) { "PNG encoding failed" } }
-            check(temporary.renameTo(target)) { "could not save the screenshot to $target" }
-        } finally {
-            bitmap.recycle()
-            temporary.delete()
-        }
-    }
-
     private companion object {
         const val CAPTURE_TIMEOUT_MILLIS = 5_000L
-        const val PNG_QUALITY = 100
         const val ADB_TIMEOUT_SECONDS = 20L
         val AM_FAILURE = Regex("Error|Exception")
         val COMPONENT_PATTERN = Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")

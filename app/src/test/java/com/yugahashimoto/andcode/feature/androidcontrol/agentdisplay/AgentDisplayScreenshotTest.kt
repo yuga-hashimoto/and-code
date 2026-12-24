@@ -18,7 +18,13 @@ class AgentDisplayScreenshotTest {
     private var locked = false
     private var topmost: String? = "com.example.hello"
 
-    private fun frame(vararg pixels: Int) = CapturedFrame(pixels.size, 1, pixels)
+    private fun frame(vararg pixels: Int) = FakeFrame(pixels.size, 1, pixels)
+
+    private fun isBlack(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+    ) = BlackFrame.isBlack(FakeFrame(width, height, pixels))
 
     private val screenshot =
         AgentDisplayScreenshot(
@@ -32,19 +38,21 @@ class AgentDisplayScreenshotTest {
                 outcomes.removeFirst()
             },
             hostFile = { File("/host" + it.removePrefix("/workspace")) },
-            writePng = { _, target -> calls += "write $target" },
+            save = { _, target -> calls += "write $target" },
             sleep = { calls += "sleep $it" },
         )
 
     @Test
     fun `a good frame is written to the host path of the guest path, without a note`() {
-        outcomes += CaptureOutcome.Frame(frame(0xFF112233.toInt()))
+        val frame = frame(0xFF112233.toInt())
+        outcomes += CaptureOutcome.Frame(frame)
 
         val shot = screenshot.capture(7, path)
 
-        assertEquals(path, shot.path)
+        assertEquals("/workspace/.and-code/android-bridge/screenshots/screen-2000.jpg", shot.path)
         assertNull(shot.note)
-        assertEquals(listOf("capture 7", "write /host/.and-code/android-bridge/screenshots/screen-2000.png"), calls)
+        assertTrue(frame.closed)
+        assertEquals(listOf("capture 7", "write /host/.and-code/android-bridge/screenshots/screen-2000.jpg"), calls)
     }
 
     @Test
@@ -85,33 +93,49 @@ class AgentDisplayScreenshotTest {
                 topmostPackage = { error(AgentDisplayMessages.APP_MOVED) },
                 capture = { error("must not capture") },
                 hostFile = { File(it) },
-                writePng = { _, _ -> error("must not write") },
+                save = { _, _ -> error("must not write") },
             )
 
         assertEquals(AgentDisplayMessages.APP_MOVED, assertThrows(IllegalStateException::class.java) { moved.capture(7, path) }.message)
     }
 
+    private val tooSoon = CaptureOutcome.Failure(AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT)
+
     @Test
-    fun `a too early request is retried once after a pause`() {
-        outcomes += CaptureOutcome.Failure(AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT)
-        outcomes += CaptureOutcome.Frame(frame(0xFF010203.toInt()))
+    fun `a too early request is retried after a short pause, until Android is ready`() {
+        outcomes += listOf(tooSoon, tooSoon, tooSoon, CaptureOutcome.Frame(frame(0xFF010203.toInt())))
 
         screenshot.capture(7, path)
 
         assertEquals(
-            listOf("capture 7", "sleep 1100", "capture 7", "write /host/.and-code/android-bridge/screenshots/screen-2000.png"),
+            listOf(
+                "capture 7",
+                "sleep 100",
+                "capture 7",
+                "sleep 100",
+                "capture 7",
+                "sleep 150",
+                "capture 7",
+                "write /host/.and-code/android-bridge/screenshots/screen-2000.jpg",
+            ),
             calls,
         )
     }
 
     @Test
-    fun `a second too early answer is an error, not a third try`() {
-        repeat(2) { outcomes += CaptureOutcome.Failure(AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) }
+    fun `an answer that stays too early is an error in the end`() {
+        repeat(CAPTURE_RETRY_PAUSES_MILLIS.size + 1) { outcomes += tooSoon }
 
         val error = assertThrows(IllegalStateException::class.java) { screenshot.capture(7, path) }
 
-        assertEquals(AgentDisplayMessages.captureFailed(AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT), error.message)
-        assertEquals(listOf("capture 7", "sleep 1100", "capture 7"), calls)
+        assertEquals(AgentDisplayMessages.captureFailed(tooSoon.code), error.message)
+        assertTrue(outcomes.isEmpty())
+    }
+
+    @Test
+    fun `the short pauses outlast Android 11's one second, and so does the last one alone`() {
+        assertTrue(CAPTURE_RETRY_PAUSES_MILLIS.dropLast(1).sum() > 1_000)
+        assertTrue(CAPTURE_RETRY_PAUSES_MILLIS.last() > 1_000)
     }
 
     @Test
@@ -141,24 +165,24 @@ class AgentDisplayScreenshotTest {
         val width = 1080
         val height = 2400
         val frame = IntArray(width * height) { 0xFF000000.toInt() }
-        assertTrue(BlackFrame.isBlack(frame, width, height))
+        assertTrue(isBlack(frame, width, height))
 
         frame[BlackFrame.samples(height)[7] * width + BlackFrame.samples(width)[5]] = 0xFF000001.toInt()
-        assertFalse(BlackFrame.isBlack(frame, width, height))
+        assertFalse(isBlack(frame, width, height))
     }
 
     @Test
     fun `the corners are sampled`() {
         val frame = IntArray(100 * 50) { 0xFF000000.toInt() }
         frame[100 * 50 - 1] = 0xFFFFFFFF.toInt()
-        assertFalse(BlackFrame.isBlack(frame, 100, 50))
+        assertFalse(isBlack(frame, 100, 50))
     }
 
     @Test
     fun `a lone pixel between grid points is not seen, the documented limit`() {
         val frame = IntArray(1000 * 1000) { 0xFF000000.toInt() }
         frame[(BlackFrame.samples(1000)[3] + 1) * 1000 + BlackFrame.samples(1000)[3] + 1] = 0xFFFFFFFF.toInt()
-        assertTrue(BlackFrame.isBlack(frame, 1000, 1000))
+        assertTrue(isBlack(frame, 1000, 1000))
     }
 
     @Test
@@ -170,10 +194,5 @@ class AgentDisplayScreenshotTest {
         assertTrue(samples.toList().zipWithNext().all { (a, b) -> b > a })
         assertArrayEquals(intArrayOf(0, 1, 2), BlackFrame.samples(3))
         assertArrayEquals(intArrayOf(0), BlackFrame.samples(1))
-    }
-
-    @Test
-    fun `pixels that do not match the size are rejected`() {
-        assertThrows(IllegalArgumentException::class.java) { BlackFrame.isBlack(IntArray(3), 2, 2) }
     }
 }

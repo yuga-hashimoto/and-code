@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.core.util
 
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -99,16 +100,20 @@ fun Flow<Boolean>.debounceFalseEdge(graceMillis: Long): Flow<Boolean> =
  * the flip. An [action] that never suspends always runs to completion; one that does is cancelled
  * at its next suspension point, so it should not suspend between taking something and handing it
  * on. Never returns normally while the flow stays open, so callers launch it in a scope they cancel.
+ *
+ * An element on [wake] ends the current wait early. One that arrives while [action] runs is kept by
+ * a buffered channel and leads to another run right after it.
  */
 suspend fun Flow<Boolean>.pollWhileActive(
     intervalMillis: Long,
+    wake: ReceiveChannel<Unit>? = null,
     action: suspend () -> Unit,
 ) {
     collectLatest { active ->
         if (!active) return@collectLatest
         while (true) {
             action()
-            delay(intervalMillis)
+            if (wake == null) delay(intervalMillis) else withTimeoutOrNull(intervalMillis) { wake.receive() }
         }
     }
 }
