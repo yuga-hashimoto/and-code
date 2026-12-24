@@ -1,0 +1,1 @@
+- 端末内のOpenCode 1.x: 設定 → Provider connectionsに、接続済みのものだけでなくすべてのプロバイダーが再び並ぶようになり、OpenRouterなどをそこから接続できます。

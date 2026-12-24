@@ -1,0 +1,1 @@
+- On-device OpenCode 1.x: Settings → Provider connections lists every provider again, not only the ones already connected, so OpenRouter and others can be connected there.
