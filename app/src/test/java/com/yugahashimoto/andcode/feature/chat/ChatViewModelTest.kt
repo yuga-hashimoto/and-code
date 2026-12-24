@@ -38,6 +38,7 @@ import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.local.AntigravityStreamJsonParser
 import com.yugahashimoto.andcode.runtime.local.AntigravitySubagentTranscript
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -761,6 +762,130 @@ class ChatViewModelTest {
             assertFalse(viewModel.uiState.value.messages.last().isStreaming)
             assertFalse(viewModel.uiState.value.isRunning)
         }
+
+    @Test
+    fun `the answer of a finished turn is handed over once to be read aloud`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val answers = mutableListOf<Pair<String, String>>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { sessionId, answer -> answers += sessionId to answer })
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-assistant", type = "text", text = "Hi from OpenCode"),
+                ),
+            )
+            advanceUntilIdle()
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            // OpenCode reports one finished turn as two idles; the second must not read it again.
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "Hi from OpenCode"), answers)
+        }
+
+    @Test
+    fun `a turn that starts while the last one reloads is not read before it finishes`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val answers = mutableListOf<String>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { _, answer -> answers += answer })
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-first", type = "text", text = "First answer"),
+                ),
+            )
+            advanceUntilIdle()
+            val reload = CompletableDeferred<Unit>()
+            backend.beforeHistory = { reload.await() }
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            viewModel.sendMessage("Next")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p2", sessionId = "s1", messageId = "m-second", type = "text", text = "Half of it"),
+                ),
+            )
+            advanceUntilIdle()
+            reload.complete(Unit)
+            advanceUntilIdle()
+            assertTrue("a reply still being written is not read", answers.isEmpty())
+
+            backend.beforeHistory = {}
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p2", sessionId = "s1", messageId = "m-second", type = "text", text = "Half of it, and the rest"),
+                ),
+            )
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("Half of it, and the rest"), answers)
+        }
+
+    @Test
+    fun `an idle for a chat that was not running hands over no answer`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-user", sessionId = "s1", role = "user", time = OpenCodeTime(1, 1, 1)),
+                        parts = listOf(OpenCodePart(id = "p-u", sessionId = "s1", messageId = "m-user", type = "text", text = "Hello")),
+                    ),
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-old", sessionId = "s1", role = "assistant", time = OpenCodeTime(2, 2, 2)),
+                        parts =
+                            listOf(
+                                OpenCodePart(id = "p-a", sessionId = "s1", messageId = "m-old", type = "text", text = "Earlier answer"),
+                            ),
+                    ),
+                )
+            val answers = mutableListOf<String>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { _, answer -> answers += answer })
+            advanceUntilIdle()
+            viewModel.openSession("s1", "Chat")
+            advanceUntilIdle()
+
+            // A reconnect can report an idle chat idle again; its old answer is not news.
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals("Earlier answer", viewModel.uiState.value.messages.last().text)
+            assertTrue(answers.isEmpty())
+        }
+
+    @Test
+    fun `the answer is the last reply with text after the latest prompt`() {
+        fun text(
+            id: String,
+            user: Boolean,
+            body: String,
+        ) = ChatMessage(id = id, isUser = user, parts = if (body.isEmpty()) emptyList() else listOf(ChatPart.Text("$id-text", body)))
+
+        val answer =
+            lastAnswer(
+                listOf(
+                    text("u1", true, "first"),
+                    text("a1", false, "old answer"),
+                    text("u2", true, "second"),
+                    text("a2", false, "Let me look."),
+                    text("a3", false, "Here is the fix."),
+                    text("a4", false, ""),
+                ),
+            )
+        assertEquals("a3", answer?.id)
+        assertNull(lastAnswer(listOf(text("a1", false, "old"), text("u2", true, "new"))))
+    }
 
     @Test
     fun `a subagent card that updates after the turn ended keeps the reply and the idle state`() =

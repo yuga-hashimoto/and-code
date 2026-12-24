@@ -446,6 +446,8 @@ fun AndCodeApp(
                         },
                         onRunStateChanged = { sessionId, running ->
                             if (running) {
+                                // A new turn makes the answer still being read out of date.
+                                app.answerReader.stop()
                                 app.activityRepository.markSessionRunning(sessionId, chatRuntimeId)
                             } else {
                                 // A chat the user is not currently looking at stays unread; the one
@@ -456,6 +458,7 @@ fun AndCodeApp(
                                 )
                             }
                         },
+                        onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
                         draftRepo = DraftRepository(context.applicationContext),
                         monitorConnectionQuality = true,
                         resolvedPermissionFlow = app.activityRepository.resolvedPermissions,
@@ -620,6 +623,8 @@ fun AndCodeApp(
             stopVoiceInput()
             return
         }
+        // An answer read out through the speaker would be heard by the microphone as dictation.
+        app.answerReader.stop()
         chatViewModel.startListening()
         voiceJob =
             voiceScope.launch {
@@ -1976,6 +1981,11 @@ fun AndCodeApp(
                                 workspaces = workspaceState.workspaces,
                                 onSelectWorkspace = chatViewModel::selectWorkspace,
                                 onMic = requestVoiceInput,
+                                readAnswersAloud = preferences.readAnswersAloud,
+                                onReadAnswersAloudChange = { enabled ->
+                                    app.preferences.setReadAnswersAloud(enabled)
+                                    if (!enabled) app.answerReader.stop()
+                                },
                                 onNewChat = {
                                     pendingSession = null
                                     chatViewModel.newSession()

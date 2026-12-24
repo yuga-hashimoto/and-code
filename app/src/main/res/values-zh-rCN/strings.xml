@@ -130,6 +130,7 @@
     <string name="home_assistant">主屏幕助手</string>
     <string name="set_default_assistant">设为默认数字助手</string>
     <string name="voice">语音</string>
+    <string name="chat_read_answers_aloud">朗读回答</string>
     <string name="mic_permission_required">语音输入需要麦克风权限（RECORD_AUDIO）</string>
     <string name="voice_response">朗读回复</string>
     <string name="continuous_conversation">连续对话</string>

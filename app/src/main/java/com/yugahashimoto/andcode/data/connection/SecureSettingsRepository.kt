@@ -656,6 +656,11 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_FLOATING_TODO_OVERLAY, false)
         set(value) = preferences.edit().putBoolean(KEY_FLOATING_TODO_OVERLAY, value).apply()
 
+    /** Reads each finished chat answer aloud; the speaker switch by the message box. Off by default (#873). */
+    var readAnswersAloud: Boolean
+        get() = preferences.getBoolean(KEY_READ_ANSWERS_ALOUD, false)
+        set(value) = preferences.edit().putBoolean(KEY_READ_ANSWERS_ALOUD, value).apply()
+
     companion object {
         /**
          * Reads the saved app language before the Application exists, so it opens the file itself.
@@ -772,5 +777,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_COMPACTION_THRESHOLD_PERCENT = "compaction_threshold_percent"
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
+        private const val KEY_READ_ANSWERS_ALOUD = "read_answers_aloud"
     }
 }

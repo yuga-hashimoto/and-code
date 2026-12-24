@@ -142,6 +142,7 @@
     <string name="home_assistant">Asistente de inicio</string>
     <string name="set_default_assistant">Establecer como asistente digital predeterminado</string>
     <string name="voice">Voz</string>
+    <string name="chat_read_answers_aloud">Leer las respuestas en voz alta</string>
     <string name="mic_permission_required">Se requiere el permiso de micrófono (RECORD_AUDIO) para la entrada de voz</string>
     <string name="voice_response">Leer respuestas en voz alta</string>
     <string name="continuous_conversation">Conversación continua</string>

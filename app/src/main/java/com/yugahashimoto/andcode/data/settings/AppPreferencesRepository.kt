@@ -81,6 +81,8 @@ data class AppPreferences(
     val claudeImportTerminalSessionsEnabled: Boolean = false,
     /** Opt-in: floats the running chat's task list over other apps; see the overlay feature. */
     val floatingTodoOverlayEnabled: Boolean = false,
+    /** Opt-in: reads each finished chat answer aloud (#873). */
+    val readAnswersAloud: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -146,6 +148,7 @@ class AppPreferencesRepository(
                 compactionThresholdPercent = settings.compactionThresholdPercent,
                 claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
                 floatingTodoOverlayEnabled = settings.floatingTodoOverlayEnabled,
+                readAnswersAloud = settings.readAnswersAloud,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -526,6 +529,11 @@ class AppPreferencesRepository(
     fun setFloatingTodoOverlayEnabled(enabled: Boolean) {
         settings.floatingTodoOverlayEnabled = enabled
         mutableState.update { it.copy(floatingTodoOverlayEnabled = enabled) }
+    }
+
+    fun setReadAnswersAloud(enabled: Boolean) {
+        settings.readAnswersAloud = enabled
+        mutableState.update { it.copy(readAnswersAloud = enabled) }
     }
 }
 

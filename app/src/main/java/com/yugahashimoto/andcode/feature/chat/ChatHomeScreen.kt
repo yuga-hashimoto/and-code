@@ -301,6 +301,10 @@ fun ChatHomeScreen(
     /** Re-runs the history load after it failed or timed out, instead of leaving the spinner (#652). */
     onRetryHistoryLoad: () -> Unit = {},
     onMic: () -> Unit,
+    /** The speaker switch by the message box: read each finished answer aloud (#873). */
+    readAnswersAloud: Boolean = false,
+    /** Absent where the app has no reader, and the switch is left out. */
+    onReadAnswersAloudChange: ((Boolean) -> Unit)? = null,
     onNewChat: () -> Unit,
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
@@ -952,6 +956,8 @@ fun ChatHomeScreen(
                     onCancelQueuedMessage = onCancelQueuedMessage,
                     onAbort = onAbort,
                     onMic = onMic,
+                    readAnswersAloud = readAnswersAloud,
+                    onReadAnswersAloudChange = onReadAnswersAloudChange,
                     isListening = state.isListening,
                     isSpeechProcessing = state.isSpeechProcessing,
                     modelLabel = selectedModel?.name ?: selectedModelId ?: stringResource(R.string.chat_model_short_default),
@@ -2040,6 +2046,8 @@ private fun ChatComposer(
     onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
     onMic: () -> Unit,
+    readAnswersAloud: Boolean,
+    onReadAnswersAloudChange: ((Boolean) -> Unit)?,
     isListening: Boolean,
     isSpeechProcessing: Boolean,
     modelLabel: String,
@@ -2424,6 +2432,9 @@ private fun ChatComposer(
                     }
                     if (isListening) {
                         VolumeMeter(amplitude = 0.5f, idle = true)
+                    }
+                    if (onReadAnswersAloudChange != null) {
+                        ReadAnswersAloudToggle(checked = readAnswersAloud, onCheckedChange = onReadAnswersAloudChange)
                     }
                     val micContainerColor =
                         if (voiceActive) {

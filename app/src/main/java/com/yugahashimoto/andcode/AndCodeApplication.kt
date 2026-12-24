@@ -47,6 +47,8 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDispla
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
+import com.yugahashimoto.andcode.feature.assistant.AnswerReader
+import com.yugahashimoto.andcode.feature.assistant.ttsSettings
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
 import com.yugahashimoto.andcode.feature.chat.ProcessExitReasons
 import com.yugahashimoto.andcode.feature.schedule.AppScheduleStore
@@ -141,6 +143,15 @@ class AndCodeApplication : Application() {
 
     lateinit var preferences: AppPreferencesRepository
         private set
+
+    /** Reads finished chat answers aloud while the chat's speaker switch is on (#873). */
+    internal val answerReader: AnswerReader by lazy {
+        AnswerReader(
+            context = this,
+            enabled = { preferences.state.value.readAnswersAloud },
+            ttsSettings = { settings.ttsSettings() },
+        )
+    }
 
     /**
      * The single source of truth for whether the device may suspend. Created at the very start of

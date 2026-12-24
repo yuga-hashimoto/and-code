@@ -136,6 +136,7 @@
     <string name="home_assistant">دستیار خانه</string>
     <string name="set_default_assistant">تنظیم به‌عنوان دستیار دیجیتال پیش‌فرض</string>
     <string name="voice">صدا</string>
+    <string name="chat_read_answers_aloud">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="mic_permission_required">برای ورودی صوتی، مجوز میکروفون (RECORD_AUDIO) لازم است</string>
     <string name="voice_response">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="continuous_conversation">گفتگوی پیوسته</string>
