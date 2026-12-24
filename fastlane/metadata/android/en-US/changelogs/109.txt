@@ -1,0 +1,2 @@
+- On-device OpenCode 2.x: connecting OpenRouter or another provider with an API key no longer fails with HTTP 404.
+- Wireless debugging: when it comes back on a new port, as after a reboot or a change of network, AndCode finds the new port and reconnects by itself.
