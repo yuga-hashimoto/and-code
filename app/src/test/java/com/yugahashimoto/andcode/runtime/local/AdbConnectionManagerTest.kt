@@ -518,6 +518,70 @@ class AdbConnectionManagerTest {
         runtimeWork = RuntimeWorkTracker(),
         interfaceAddresses = { setOf(PAIRING_HOST, "2001:db8:0:0:0:0:0:2") },
     )
+
+    @Test
+    fun `only the check of a saved port uses the app's own server`() =
+        runTest {
+            val runner = FakeShellRunner()
+            val manager = managerWith(runner, FakeAppServer())
+
+            // Nothing saved yet: this looks for a guest terminal's connection on the default server.
+            manager.checkConnection()
+            assertEquals(listOf(DEVICES_COMMAND), runner.commands.toList())
+
+            manager.connect(39681)
+            runner.commands.clear()
+            manager.checkConnection()
+            assertTrue(runner.commands.single().startsWith("own-server; adb connect localhost:39681"))
+        }
+
+    @Test
+    fun `a failed check drops the app's own server and a working one restores it`() =
+        runBlocking {
+            val runner = FakeShellRunner()
+            val server = FakeAppServer()
+            val manager = managerWith(runner, server)
+            manager.connect(39681)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                runner.deviceConnected = false
+                runner.connectOk = false
+                manager.startAutoReconnect(scope, intervalMs = 10)
+                withTimeout(5_000) { while ("failed" !in server.events) delay(5) }
+                assertFalse("ok" in server.events)
+
+                runner.deviceConnected = true
+                runner.connectOk = true
+                withTimeout(5_000) { while ("ok" !in server.events) delay(5) }
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    private fun managerWith(
+        runner: AdbShellRunner,
+        server: AppAdbServer,
+    ) = AdbConnectionManager(
+        runner,
+        InMemoryAdbConnectionStore(),
+        nsdManagerProvider = { null },
+        localAddressProvider = { null },
+        runtimeWork = RuntimeWorkTracker(),
+        appServerRunner = AdbShellRunner { command, timeout -> runner.runShell("own-server; $command", timeout) },
+        appServer = { server },
+    )
+
+    private class FakeAppServer : AppAdbServer {
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        override fun onLinkFailed() {
+            events += "failed"
+        }
+
+        override fun onLinkOk() {
+            events += "ok"
+        }
+    }
 }
 
 private const val DEVICES_COMMAND = "adb devices"

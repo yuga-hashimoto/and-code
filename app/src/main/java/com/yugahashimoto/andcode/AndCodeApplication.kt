@@ -83,6 +83,7 @@ import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.DefaultLocalRuntimeUpdateEngine
 import com.yugahashimoto.andcode.runtime.local.GitCloneRepository
 import com.yugahashimoto.andcode.runtime.local.GitCredentialHelper
+import com.yugahashimoto.andcode.runtime.local.GuestAdbServer
 import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeAcpRuntime
 import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeBackend
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
@@ -107,6 +108,7 @@ import com.yugahashimoto.andcode.runtime.local.SystemPromptStore
 import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
+import com.yugahashimoto.andcode.runtime.local.createGuestAdbServer
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
@@ -208,6 +210,12 @@ class AndCodeApplication : Application() {
 
     lateinit var commandRunner: LocalRuntimeCommandRunner
         private set
+
+    /** Null until created, which is after [adbConnectionManager], whose state it follows. */
+    @Volatile
+    private var guestAdbServer: GuestAdbServer? = null
+
+    private fun onGuestAdbServer(command: String): String = guestAdbServer?.useServer(command) ?: command
 
     lateinit var terminalSessions: TerminalSessionFactory
         private set
@@ -597,6 +605,11 @@ class AndCodeApplication : Application() {
                 localAddressProvider = { localIpv4Address(this) },
                 runtimeWork = runtimeWork,
                 messages = runtimeMessages,
+                appServerRunner =
+                    AdbShellRunner { command, timeoutSeconds ->
+                        commandRunner.runShell(command, timeoutSeconds, prepareCommand = ::onGuestAdbServer)
+                    },
+                appServer = { guestAdbServer },
             )
         // Keep the persisted wireless-debugging link alive for the whole process lifetime. The
         // loop is a cheap no-op until the user has connected once, and it self-heals the link
@@ -606,6 +619,13 @@ class AndCodeApplication : Application() {
         // debugging that state is re-established every 30 seconds and would hold the lock forever;
         // it instead blocks the idle auto-stop directly, in LocalRuntimeService.checkIdleStop.
         adbConnectionManager.startAutoReconnect(applicationScope)
+        guestAdbServer =
+            createGuestAdbServer(
+                applicationScope,
+                runtimeDirectory,
+                commandRunner,
+                adbConnectionManager.state,
+            )
         applicationScope.launch {
             localOpenCodeAcpRuntime.needsForeground
                 .dropWhile { !it }
@@ -790,23 +810,29 @@ class AndCodeApplication : Application() {
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
         // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
         val androidControlWorkspace = File(runtimeDirectory, "workspace")
+        // Same runner as the connection manager, so all adb shells share one lock (an overlapping
+        // shell could kill the adb server another is using), with the agents' workspace mounted
+        // because the tools take /workspace paths. They all name their device, so they can use the
+        // app's long-lived adb server while it is up.
+        val androidAdbShell =
+            AdbShellRunner { command, timeoutSeconds ->
+                commandRunner.runShell(
+                    command,
+                    timeoutSeconds,
+                    workspaceDirectory = androidControlWorkspace,
+                    prepareCommand = ::onGuestAdbServer,
+                )
+            }
         agentDisplaySession =
             createAgentDisplaySession(
                 this,
                 applicationScope,
                 preferences.state,
                 adbConnectionManager,
-                commandRunner,
+                androidAdbShell,
                 androidControlWorkspace,
             )
         val androidAdbState = { adbConnectionManager.state.value }
-        // Same runner as the connection manager, so all adb shells share one lock (an overlapping
-        // shell could kill the adb server another is using), with the agents' workspace mounted
-        // because the tools take /workspace paths.
-        val androidAdbShell =
-            AdbShellRunner { command, timeoutSeconds ->
-                commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = androidControlWorkspace)
-            }
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,

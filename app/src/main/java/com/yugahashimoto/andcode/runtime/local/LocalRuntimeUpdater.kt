@@ -96,7 +96,10 @@ class LocalRuntimeUpdater(
     suspend fun recoverInterruptedActivation(): LocalRuntimeMetadata? =
         operationMutex.withLock {
             withContext(Dispatchers.IO) {
-                accessCoordinator.write { recoverInterruptedActivationLocked() }
+                // Runs before every OpenCode launch and nearly always finds nothing to recover, which
+                // is no reason to stop background guest processes.
+                val interrupted = journalFile().exists() || rollbackJournalFile().exists()
+                accessCoordinator.write(notifyListeners = interrupted) { recoverInterruptedActivationLocked() }
             }
         }
 

@@ -317,7 +317,8 @@ class LocalRuntimeInstaller(
      * complete, usable runtime and callers that need OpenCode check [InstalledRuntime.openCode].
      */
     fun installedRuntime(): InstalledRuntime? =
-        accessCoordinator.write {
+        // Runs before every guest command, and only normalises files: it must not stop background guest processes.
+        accessCoordinator.write(notifyListeners = false) {
             val active = File(runtimeDirectory, "environment")
             normalizeRuntimeSymlinks(active)
             ensureEnvironmentGuestTmpDirectories(active, chmod)
@@ -366,7 +367,7 @@ class LocalRuntimeInstaller(
 
     /** Records [agent] as provisioned, so a later reinstall keeps it. */
     fun recordAgent(agent: LocalAgent) {
-        accessCoordinator.write {
+        accessCoordinator.write(notifyListeners = false) {
             val metadataFile = File(runtimeDirectory, METADATA_FILE)
             val metadata =
                 runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull()

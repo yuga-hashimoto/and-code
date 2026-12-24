@@ -92,6 +92,14 @@ class AdbConnectionManager(
             .mapNotNull { it.hostAddress }
             .toSet()
     },
+    /**
+     * Runs commands against the app's long-lived adb server while it is up. Only the check of a
+     * saved port does: `adb devices` must keep asking the default server, which is where a guest
+     * terminal's connections are.
+     */
+    private val appServerRunner: AdbShellRunner = shellRunner,
+    /** That server, once there is one, to tell it how the check went. */
+    private val appServer: () -> AppAdbServer? = { null },
 ) {
     private val mutableState =
         MutableStateFlow<AdbConnectionState>(
@@ -394,7 +402,8 @@ class AdbConnectionManager(
                 refreshExistingConnection()
                 return@withContext mutableState.value is AdbConnectionState.Connected
             }
-            val result = runtimeWork.withLease(ADB_LEASE_TAG) { shellRunner.runShell(checkConnectionCommand(port), timeoutSeconds = 10L) }
+            val command = checkConnectionCommand(port)
+            val result = runtimeWork.withLease(ADB_LEASE_TAG) { appServerRunner.runShell(command, timeoutSeconds = 10L) }
             val connected = result.exitCode == 0 && cleanAdbOutput(result.output) == "device"
             if (connected && before !is AdbConnectionState.Pairing) {
                 mutableState.compareAndSet(before, AdbConnectionState.Connected(port))
@@ -442,8 +451,14 @@ class AdbConnectionManager(
             return
         }
         val port = connectionStore.loadConnectedPort() ?: return
-        if (checkConnection()) return
-        reconnectQuietly(port)
+        if (checkConnection()) {
+            appServer()?.onLinkOk()
+            return
+        }
+        // The connection held by the app's server may be dead while adb still calls it connected,
+        // so the retry below goes through a fresh server.
+        withContext(Dispatchers.IO) { appServer()?.onLinkFailed() }
+        if (reconnectQuietly(port)) appServer()?.onLinkOk()
     }
 
     /** Reconnects without surfacing an [AdbConnectionState.Error], so background retries never flap the UI. */

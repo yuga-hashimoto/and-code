@@ -8,7 +8,6 @@ import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlExecutor
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionManager
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
-import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -21,14 +20,14 @@ import java.io.File
  *
  * The session is only active when the user turned the agent display on *and* Android device
  * control is on. [workspaceDir] is the host side of the guest's `/workspace`, the same directory
- * the Android control bridge uses; the shell runner mounts it per call, as the bridge's does.
+ * the Android control bridge uses, and [adbShellRunner] is the bridge's too, which mounts it.
  */
 internal fun createAgentDisplaySession(
     context: Context,
     scope: CoroutineScope,
     preferences: StateFlow<AppPreferences>,
     adbConnectionManager: AdbConnectionManager,
-    commandRunner: LocalRuntimeCommandRunner,
+    adbShellRunner: AdbShellRunner,
     workspaceDir: File,
 ): AgentDisplaySession {
     val session =
@@ -38,10 +37,7 @@ internal fun createAgentDisplaySession(
                     .map { it.androidAgentDisplayEnabled && it.androidDeviceControlEnabled }
                     .distinctUntilChanged(),
             adbState = adbConnectionManager.state,
-            shellRunner =
-                AdbShellRunner { command, timeoutSeconds ->
-                    commandRunner.runShell(command, timeoutSeconds, workspaceDirectory = workspaceDir)
-                },
+            shellRunner = adbShellRunner,
             helperApk = AssetHelperApkSource(workspaceDir) { context.assets.open(AssetHelperApkSource.ASSET_PATH) },
             displaySize = { defaultAgentDisplaySize(context) },
         )
