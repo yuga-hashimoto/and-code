@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import com.yugahashimoto.andcode.feature.androidcontrol.ScreenshotResult
 import java.io.File
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.util.UUID
 
 /** One captured frame. Whoever receives it closes it. */
 interface CapturedFrame : AutoCloseable {
@@ -117,15 +120,20 @@ internal fun workspaceFile(
     return file
 }
 
-/** Encodes [frame] to a temporary file next to [target], then renames it into place. */
+/**
+ * Encodes [frame] to a temporary file next to [target], then renames it into place. The guest can
+ * write to that directory and could put a link to any file of the app at the temporary name, so the
+ * file must be created and written through one open: opening it again by name would follow such a link.
+ */
 internal fun saveJpeg(
     frame: CapturedFrame,
     target: File,
 ) {
-    target.parentFile?.mkdirs()
-    val temporary = File(target.parentFile, "${target.name}.tmp")
+    val directory = checkNotNull(target.parentFile).apply { mkdirs() }
+    val temporary = File(directory, "${target.name}.${UUID.randomUUID()}.tmp")
     try {
-        check(temporary.outputStream().use(frame::writeJpeg)) { "JPEG encoding failed" }
+        val output = Files.newOutputStream(temporary.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        check(output.use(frame::writeJpeg)) { "JPEG encoding failed" }
         check(temporary.renameTo(target)) { "could not save the screenshot to $target" }
     } finally {
         temporary.delete()

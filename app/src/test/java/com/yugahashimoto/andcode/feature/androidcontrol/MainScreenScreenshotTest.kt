@@ -94,6 +94,35 @@ class MainScreenScreenshotTest {
     }
 
     @Test
+    fun `a link planted at the old temporary name does not redirect the write`() {
+        val victim = folder.newFile("victim").apply { writeText("keep") }
+        val shots = folder.newFolder("shots")
+        Files.createSymbolicLink(File(shots, "screen-1.jpg.tmp").toPath(), victim.toPath())
+
+        assertEquals("/workspace/shots/screen-1.jpg", screenshot().capture(path))
+
+        assertEquals("keep", victim.readText())
+        assertEquals("jpeg", File(shots, "screen-1.jpg").readText())
+    }
+
+    @Test
+    fun `a link swapped in while the picture is written does not redirect the write`() {
+        val victim = folder.newFile("victim").apply { writeText("keep") }
+        val shots = File(folder.root, "shots")
+        val swapping =
+            FakeFrame(1, 1, intArrayOf(-1), beforeWrite = {
+                val temporary = shots.listFiles().orEmpty().single()
+                temporary.delete()
+                Files.createSymbolicLink(temporary.toPath(), victim.toPath())
+            })
+        outcome = { CaptureOutcome.Frame(swapping) }
+
+        screenshot().capture(path)
+
+        assertEquals("keep", victim.readText())
+    }
+
+    @Test
     fun `without the adb connection nothing is captured`() {
         assertThrows(IllegalStateException::class.java) { executor(AdbConnectionState.Disconnected).adbScreenshot(path) }
 
