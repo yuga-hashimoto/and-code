@@ -309,6 +309,9 @@ class OpenCodeV2ApiClient(
         apiKey: String,
         metadata: Map<String, String>,
     ): Boolean {
+        // A server started for this one call registers OpenRouter and the other models.dev
+        // providers only once its plugins have loaded; asked sooner, it answers 404 (#867).
+        awaitPluginsLoaded()
         val method = integrationMethods[providerId]?.firstOrNull { it.type == "key" }
         val body =
             buildJsonObject {
