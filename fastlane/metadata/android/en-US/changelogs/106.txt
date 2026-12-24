@@ -1,0 +1,1 @@
+- Android device control: while wireless ADB is connected, the app keeps one adb server running, so screenshots and other ADB tools answer about twice as fast.
