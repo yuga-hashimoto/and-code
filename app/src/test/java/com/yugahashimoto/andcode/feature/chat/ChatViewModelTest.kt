@@ -763,6 +763,86 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `the answer of a finished turn is handed over once to be read aloud`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val answers = mutableListOf<Pair<String, String>>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { sessionId, answer -> answers += sessionId to answer })
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-assistant", type = "text", text = "Hi from OpenCode"),
+                ),
+            )
+            advanceUntilIdle()
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            // OpenCode reports one finished turn as two idles; the second must not read it again.
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("s1" to "Hi from OpenCode"), answers)
+        }
+
+    @Test
+    fun `an idle for a chat that was not running hands over no answer`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.historyMessages =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-user", sessionId = "s1", role = "user", time = OpenCodeTime(1, 1, 1)),
+                        parts = listOf(OpenCodePart(id = "p-u", sessionId = "s1", messageId = "m-user", type = "text", text = "Hello")),
+                    ),
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m-old", sessionId = "s1", role = "assistant", time = OpenCodeTime(2, 2, 2)),
+                        parts =
+                            listOf(
+                                OpenCodePart(id = "p-a", sessionId = "s1", messageId = "m-old", type = "text", text = "Earlier answer"),
+                            ),
+                    ),
+                )
+            val answers = mutableListOf<String>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { _, answer -> answers += answer })
+            advanceUntilIdle()
+            viewModel.openSession("s1", "Chat")
+            advanceUntilIdle()
+
+            // A reconnect can report an idle chat idle again; its old answer is not news.
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals("Earlier answer", viewModel.uiState.value.messages.last().text)
+            assertTrue(answers.isEmpty())
+        }
+
+    @Test
+    fun `the answer is the last reply with text after the latest prompt`() {
+        fun text(
+            id: String,
+            user: Boolean,
+            body: String,
+        ) = ChatMessage(id = id, isUser = user, parts = if (body.isEmpty()) emptyList() else listOf(ChatPart.Text("$id-text", body)))
+
+        val answer =
+            lastAnswer(
+                listOf(
+                    text("u1", true, "first"),
+                    text("a1", false, "old answer"),
+                    text("u2", true, "second"),
+                    text("a2", false, "Let me look."),
+                    text("a3", false, "Here is the fix."),
+                    text("a4", false, ""),
+                ),
+            )
+        assertEquals("a3", answer?.id)
+        assertNull(lastAnswer(listOf(text("a1", false, "old"), text("u2", true, "new"))))
+    }
+
+    @Test
     fun `a subagent card that updates after the turn ended keeps the reply and the idle state`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

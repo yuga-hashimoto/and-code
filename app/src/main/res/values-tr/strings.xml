@@ -136,6 +136,7 @@
     <string name="home_assistant">Ana ekran asistanı</string>
     <string name="set_default_assistant">Varsayılan dijital asistan olarak ayarla</string>
     <string name="voice">Ses</string>
+    <string name="chat_read_answers_aloud">Yanıtları sesli oku</string>
     <string name="mic_permission_required">Ses girişi için mikrofon izni (RECORD_AUDIO) gerekiyor</string>
     <string name="voice_response">Yanıtları yüksek sesle okuyun</string>
     <string name="continuous_conversation">Sürekli konuşma</string>

@@ -130,6 +130,7 @@
     <string name="home_assistant">ホームアシスト</string>
     <string name="set_default_assistant">既定のデジタルアシスタントに設定</string>
     <string name="voice">音声</string>
+    <string name="chat_read_answers_aloud">回答を読み上げる</string>
     <string name="mic_permission_required">音声入力にはマイクの権限（RECORD_AUDIO）が必要です</string>
     <string name="voice_response">応答を音声で読み上げる</string>
     <string name="continuous_conversation">連続会話</string>

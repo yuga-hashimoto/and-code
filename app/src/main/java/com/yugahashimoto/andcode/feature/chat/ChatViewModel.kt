@@ -164,6 +164,12 @@ data class ChatMessage(
         get() = parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text }
 }
 
+/** The last reply with text after the user's latest message, or null when there is none. */
+internal fun lastAnswer(messages: List<ChatMessage>): ChatMessage? =
+    messages
+        .takeLastWhile { !it.isUser }
+        .lastOrNull { it.text.isNotBlank() }
+
 /**
  * Rebuilds the timeline from the runtime's persisted transcript, keeping what only this client has.
  *
@@ -832,6 +838,11 @@ class ChatViewModel(
      * events arrive. Deriving it from events alone left every chat on the idle marker.
      */
     private val onRunStateChanged: (String, Boolean) -> Unit = { _, _ -> },
+    /**
+     * Receives the last answer of each turn that this chat watched run, once, so the app can read
+     * it aloud when the user asked for that (#873).
+     */
+    private val onTurnAnswered: (sessionId: String, answer: String) -> Unit = { _, _ -> },
     private val onSessionAborted: (String) -> Unit = {},
     private val draftRepo: DraftStore? = null,
     /**
@@ -1044,6 +1055,9 @@ class ChatViewModel(
 
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
+
+    /** The answer last handed to [onTurnAnswered] per session, so a repeated idle does not hand it over again. */
+    private val answeredIds = mutableMapOf<String, String>()
     private var contextLimit: Long = 0L
 
     /** Codex fast-mode user choice; null follows the selected model's own default. */
@@ -4659,9 +4673,13 @@ class ChatViewModel(
             refreshContextUsage(sessionId)
             return
         }
+        // Only a turn this chat watched has an answer to hand over; an idle for a chat that was not
+        // running (a reconnect, a reopened chat) must not bring back an old one.
+        val watchedTurn = _uiState.value.isRunning && _uiState.value.sessionId == sessionId
+        val handOver = { messages: List<ChatMessage> -> handOverAnswer(sessionId, messages) }.takeIf { watchedTurn }
         val retainedIds = settleStreamingMessages()
         refreshContextUsage(sessionId)
-        refreshMessages(sessionId, retainedIds)
+        refreshMessages(sessionId, retainedIds, onReloaded = handOver)
         // The title is generated while the turn runs, after the read right after sending, and some
         // runtimes never announce it (on-device OpenCode, #757); read it again now the turn is over.
         backend?.let { currentBackend -> viewModelScope.launch { refreshSentTitle(currentBackend, sessionId) } }
@@ -4688,10 +4706,22 @@ class ChatViewModel(
         return retainedIds
     }
 
+    private fun handOverAnswer(
+        sessionId: String,
+        messages: List<ChatMessage>,
+    ) {
+        val answer = lastAnswer(messages) ?: return
+        if (answeredIds[sessionId] == answer.id) return
+        answeredIds[sessionId] = answer.id
+        onTurnAnswered(sessionId, answer.text)
+    }
+
     private fun refreshMessages(
         sessionId: String,
         retainIds: Set<String> = emptySet(),
         afterRestart: Boolean = false,
+        /** Gets the chat's messages once the reload has settled, or the ones on screen if it failed. */
+        onReloaded: ((List<ChatMessage>) -> Unit)? = null,
     ) {
         val currentBackend = backend ?: return
         // Captured before the launch: the idle handler drains the queue right after calling this,
@@ -4726,6 +4756,8 @@ class ChatViewModel(
                     }
                 }
             }
+            val state = _uiState.value
+            if (onReloaded != null && state.sessionId == sessionId) onReloaded(state.messages)
         }
     }
 
