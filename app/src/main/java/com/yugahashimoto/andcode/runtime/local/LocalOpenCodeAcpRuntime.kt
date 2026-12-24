@@ -180,6 +180,11 @@ class LocalOpenCodeAcpRuntime(
      */
     @Volatile private var lastHttpCatalog: ProviderCatalog? = null
 
+    /** 1.x: every provider the server can connect, fetched once; see [v1ProviderDirectory]. */
+    @Volatile private var v1ProviderDirectory: ProviderCatalog? = null
+
+    @Volatile private var v1ProviderDirectoryFailedAtMillis: Long? = null
+
     @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
 
     @Volatile private var activeProcess: ActiveAcpProcess? = null
@@ -1361,13 +1366,41 @@ class LocalOpenCodeAcpRuntime(
         lastHttpCatalog = null
     }
 
+    /**
+     * Every provider a 1.x server can connect, connected or not (#867). `models --verbose` lists
+     * only providers that already have a key, so without this a phone with none connected showed
+     * OpenCode's own provider and nothing else to connect. The server's `/provider` lists them all.
+     * It changes only with the models.dev data, so it is fetched once, and a failed fetch is not
+     * retried for a while, since each one starts a server of its own.
+     */
+    private suspend fun v1ProviderDirectory(): ProviderCatalog? {
+        v1ProviderDirectory?.let { return it }
+        val failedAt = v1ProviderDirectoryFailedAtMillis
+        if (failedAt != null && nowMillis() - failedAt < V1_PROVIDER_DIRECTORY_RETRY_MILLIS) return null
+        val fetched =
+            try {
+                ephemeralHttp.withClient { api -> api.providers() }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+        if (fetched != null && fetched.all.isNotEmpty()) {
+            v1ProviderDirectory = fetched
+            v1ProviderDirectoryFailedAtMillis = null
+        } else {
+            v1ProviderDirectoryFailedAtMillis = nowMillis()
+        }
+        return fetched
+    }
+
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs
             val connectedFromAuth = readConnectedProviderIds(rootfs)
             val customDefs = customProviders?.definitions().orEmpty()
             val v2 = isOpenCodeV2()
-            val httpCatalog = if (v2) httpProviderCatalog() else null
+            val httpCatalog = if (v2) httpProviderCatalog() else rootfs?.let { v1ProviderDirectory() }
             // 2.x has no `models --verbose`; its HTTP catalog carries the same metadata.
             val fromCli = if (v2) emptyMap() else cliModels()
 
@@ -1408,7 +1441,9 @@ class LocalOpenCodeAcpRuntime(
             val connected =
                 buildSet {
                     addAll(connectedFromAuth)
-                    httpCatalog?.let { addAll(it.connected) }
+                    // The 1.x directory is kept across credential changes, so its own list of
+                    // connected providers can be stale; auth.json answers that on 1.x.
+                    if (v2) httpCatalog?.let { addAll(it.connected) }
                     if ("opencode" in mergedProviders) add("opencode")
                     customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
                 }.toList()
@@ -2163,6 +2198,9 @@ class LocalOpenCodeAcpRuntime(
         // sub-second window OpenCode needs after its health check.
         private const val PROVIDER_CATALOG_POLL_INTERVAL_MS = 500L
         private const val PROVIDER_CATALOG_READY_TIMEOUT_MS = 5_000L
+
+        /** How long a failed 1.x provider directory fetch waits before the next try. */
+        private const val V1_PROVIDER_DIRECTORY_RETRY_MILLIS = 5L * 60L * 1_000L
 
         /**
          * Output cap for the OpenCode CLI calls this runtime makes. `opencode models --verbose`
