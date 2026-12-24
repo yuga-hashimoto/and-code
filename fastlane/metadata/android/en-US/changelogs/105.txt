@@ -1,0 +1,1 @@
+- On-device OpenCode: long chats whose history takes a while to load now finish loading instead of stopping halfway, and a chat shows its saved messages when loading is slow or fails.
