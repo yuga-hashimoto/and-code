@@ -1294,7 +1294,7 @@
     <string name="android_device_control_title">এজেন্টকে এই Android ডিভাইস নিয়ন্ত্রণ করতে দিন</string>
     <string name="android_device_control_subtitle">বিল্ট-ইন and-code-android MCP সার্ভার চালু করে (ডিভাইসের তথ্য, ক্লিপবোর্ড, অ্যাপ চালু করা, Accessibility দিয়ে UI অটোমেশন, নোটিফিকেশন এবং ওয়্যারলেস ADB ডেভ টুল)। ডিফল্টে বন্ধ।</string>
     <string name="android_accessibility_service_label">AndCode এজেন্ট UI কন্ট্রোল</string>
-    <string name="android_accessibility_service_description">AndCode সেটিংসে Android ডিভাইস কন্ট্রোল চালু থাকলে স্ক্রিনের লেআউট পড়তে এবং ট্যাপ, সোয়াইপ বা টেক্সট ইনপুট দিতে and-code-android MCP সার্ভার যে ঐচ্ছিক পরিষেবা ব্যবহার করে।</string>
+    <string name="android_accessibility_service_description">AndCode সেটিংসে Android ডিভাইস কন্ট্রোল চালু থাকলে স্ক্রিনের লেআউট পড়তে, স্ক্রিনশট নিতে এবং ট্যাপ, সোয়াইপ বা টেক্সট ইনপুট দিতে and-code-android MCP সার্ভার যে ঐচ্ছিক পরিষেবা ব্যবহার করে।</string>
     <string name="android_notification_listener_label">AndCode এজেন্ট নোটিফিকেশন অ্যাক্সেস</string>
     <string name="guest_browser_webview_unavailable">এই ডিভাইসে WebView লোড না হওয়ায় গেস্ট ব্রাউজার চালু হচ্ছে না। Android System WebView আপডেট করলে বা আবার চালু করলে এটি ঠিক হতে পারে।</string>
     <string name="chat_preview_expand">গেস্ট ব্রাউজারে খুলুন</string>

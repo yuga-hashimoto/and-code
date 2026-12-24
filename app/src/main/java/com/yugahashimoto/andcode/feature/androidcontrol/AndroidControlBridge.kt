@@ -134,6 +134,7 @@ interface AndroidControlExecutor {
         filter: String?,
     ): String
 
+    /** Saves a picture and returns its guest path: [outputGuestPath], or the same with another image extension. */
     fun adbScreenshot(outputGuestPath: String): String
 
     /** [adbScreenshot] plus a note for the agent. Only the agent display can have one. */
@@ -155,6 +156,8 @@ class AppAndroidControlExecutor(
     /** Package name inside the APK at a `/workspace` path, or null when it cannot be read. */
     private val apkPackageName: (apkGuestPath: String) -> String? = { null },
     private val agentDisplayStatus: () -> AgentDisplayStatus = { AgentDisplayStatus.OFF },
+    /** A faster way to a picture of the screen, tried before adb. */
+    private val mainScreenScreenshot: MainScreenScreenshot? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) : AndroidControlExecutor {
@@ -368,8 +371,10 @@ class AppAndroidControlExecutor(
         return result.output
     }
 
+    /** Needs the adb connection even when adb is not used: that is what the user allowed screenshots with. */
     override fun adbScreenshot(outputGuestPath: String): String {
         val target = requireConnectedAdbTarget()
+        mainScreenScreenshot?.capture(outputGuestPath)?.let { return it }
         val result = runAdbCommand(target, adbScreenshotCommand(target, outputGuestPath), ADB_SCREENSHOT_TIMEOUT_SECONDS)
         check(result.exitCode == 0) { result.output.ifBlank { "adb screencap failed (exit ${result.exitCode})" } }
         return outputGuestPath
@@ -494,12 +499,17 @@ class AndroidControlBridge(
     private val isApkInstallEnabled: () -> Boolean = { false },
     private val pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
     private val staleAfterMillis: Long = STALE_AFTER_MILLIS,
+    private val requestSignal: PendingRequestSignal = FileObserverRequestSignal(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val bridgeDir: File = File(workspaceDir, BRIDGE_RELATIVE_PATH)
 
     suspend fun run(active: Flow<Boolean>) {
-        active.pollWhileActive(pollIntervalMillis) { runCatching { pollOnce() } }
+        active.pollWhileActive(pollIntervalMillis, requestSignal.arrivals) {
+            // Before the poll, so that a request can only arrive where one of the two sees it.
+            runCatching { requestSignal.watch(File(bridgeDir, "pending")) }
+            runCatching { pollOnce() }
+        }
     }
 
     fun pollOnce() {

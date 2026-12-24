@@ -56,7 +56,8 @@ interface AgentDisplayTools {
     ): Boolean
 
     /**
-     * Saves a picture of display [displayId] at [outputGuestPath] (a guest path). Fails, with a
+     * Saves a picture of display [displayId] at [outputGuestPath] (a guest path) or, in another
+     * format, next to it; the result says where. Fails, with a
      * message for the agent, when the display cannot be shown: never captures anything else.
      */
     fun screenshot(

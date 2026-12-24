@@ -1612,7 +1612,7 @@
     <string name="android_device_control_title">Разрешить агенту управлять этим Android-устройством (MCP)</string>
     <string name="android_device_control_subtitle">Включает встроенный MCP-сервер and-code-android (данные устройства, буфер обмена, запуск приложений, автоматизация интерфейса через Спецвозможности, уведомления и беспроводной ADB). По умолчанию выключено.</string>
     <string name="android_accessibility_service_label">Управление интерфейсом агента AndCode</string>
-    <string name="android_accessibility_service_description">Дополнительная служба, используемая MCP-сервером and-code-android для чтения структуры экрана и выполнения нажатий, свайпов или ввода текста при включённом управлении устройством в настройках AndCode.</string>
+    <string name="android_accessibility_service_description">Дополнительная служба, используемая MCP-сервером and-code-android для чтения структуры экрана, создания снимков экрана и выполнения нажатий, свайпов или ввода текста при включённом управлении устройством в настройках AndCode.</string>
     <string name="android_notification_listener_label">Доступ к уведомлениям агента AndCode</string>
     <string name="android_accessibility_settings_row">Настройки спецвозможностей Android (управление UI)</string>
     <string name="android_notification_access_settings_row">Настройки доступа к уведомлениям Android</string>

@@ -6,6 +6,12 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDispla
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +21,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AndroidControlBridgeTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -401,6 +408,40 @@ class AndroidControlBridgeTest {
         bridge.pollOnce()
         assertTrue(victim.exists())
     }
+
+    @Test
+    fun `a request that arrives between two polls is answered without waiting for the next one`() =
+        runTest {
+            val arrivals = Channel<Unit>(Channel.CONFLATED)
+            val watched = mutableListOf<File>()
+            val bridge =
+                AndroidControlBridge(
+                    workspaceDir = folder.root,
+                    isEnabled = { true },
+                    executor = FakeExecutor(),
+                    clock = { 2_000L },
+                    requestSignal =
+                        object : PendingRequestSignal {
+                            override val arrivals = arrivals
+
+                            override fun watch(dir: File) {
+                                watched += dir
+                            }
+                        },
+                )
+            val job = launch { bridge.run(MutableStateFlow(true)) }
+            runCurrent()
+            val pending = File(bridge.bridgeDir, "pending").apply { mkdirs() }
+            File(pending, "req-1.json").writeText("""{"op":"deviceInfo","createdAtMs":1000}""")
+
+            arrivals.trySend(Unit)
+            runCurrent()
+
+            assertEquals(0L, testScheduler.currentTime)
+            assertTrue(File(bridge.bridgeDir, "responses/req-1.json").isFile)
+            assertEquals(listOf(pending, pending), watched)
+            job.cancel()
+        }
 
     @Test
     fun `screenshot command pulls the image from a device-side file`() {

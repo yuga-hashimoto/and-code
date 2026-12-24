@@ -1595,7 +1595,7 @@
     <string name="android_device_control_title">Permitir que el agente controle este dispositivo Android (MCP)</string>
     <string name="android_device_control_subtitle">Activa el servidor MCP integrado and-code-android (información del dispositivo, portapapeles, abrir apps, automatización de interfaz por Accesibilidad, notificaciones y herramientas ADB inalámbricas). Desactivado por defecto.</string>
     <string name="android_accessibility_service_label">Control de interfaz del agente AndCode</string>
-    <string name="android_accessibility_service_description">Servicio opcional usado por el servidor MCP and-code-android para leer la pantalla y realizar toques, gestos o entrada de texto cuando el control del dispositivo está activado en los ajustes de AndCode.</string>
+    <string name="android_accessibility_service_description">Servicio opcional usado por el servidor MCP and-code-android para leer la pantalla, hacer capturas de pantalla y realizar toques, gestos o entrada de texto cuando el control del dispositivo está activado en los ajustes de AndCode.</string>
     <string name="android_notification_listener_label">Acceso a notificaciones del agente AndCode</string>
     <string name="android_accessibility_settings_row">Ajustes de Accesibilidad de Android (control de UI)</string>
     <string name="android_notification_access_settings_row">Ajustes de acceso a notificaciones de Android</string>

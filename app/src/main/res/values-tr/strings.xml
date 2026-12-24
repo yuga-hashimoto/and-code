@@ -1423,7 +1423,7 @@
     <string name="android_device_control_title">Ajanın bu Android cihazı kontrol etmesine izin ver</string>
     <string name="android_device_control_subtitle">Yerleşik and-code-android MCP sunucusunu etkinleştirir (cihaz bilgisi, pano, uygulama başlatma, Erişilebilirlik ile arayüz otomasyonu, bildirimler ve kablosuz ADB geliştirme araçları). Varsayılan olarak kapalıdır.</string>
     <string name="android_accessibility_service_label">AndCode Ajan Arayüzü Kontrolü</string>
-    <string name="android_accessibility_service_description">AndCode Ayarlar\'da Android cihaz kontrolü etkinleştirildiğinde ekran düzenini okumak ve dokunma, kaydırma veya metin girişi gerçekleştirmek için and-code-android MCP sunucusu tarafından kullanılan isteğe bağlı hizmet.</string>
+    <string name="android_accessibility_service_description">AndCode Ayarlar\'da Android cihaz kontrolü etkinleştirildiğinde ekran düzenini okumak, ekran görüntüsü almak ve dokunma, kaydırma veya metin girişi gerçekleştirmek için and-code-android MCP sunucusu tarafından kullanılan isteğe bağlı hizmet.</string>
     <string name="android_notification_listener_label">AndCode Ajan Bildirim Erişimi</string>
     <string name="guest_browser_webview_unavailable">Bu cihazdaki Web Görünümü yüklenemediğinden Konuk Tarayıcı başlatılamıyor. Android Sistem Web Görünümü\'nün güncellenmesi veya yeniden etkinleştirilmesi bu sorunu çözebilir.</string>
     <string name="chat_preview_expand">Konuk Tarayıcıda aç</string>

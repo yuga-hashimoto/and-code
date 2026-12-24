@@ -1423,7 +1423,7 @@
     <string name="android_device_control_title">اجازه کنترل این دستگاه اندروید به عامل</string>
     <string name="android_device_control_subtitle">سرور MCP(پروتکل زمینه مدل) داخلی and-code-android را روشن می‌کند (اطلاعات دستگاه، کلیپ‌بورد، اجرای برنامه، خودکارسازی رابط کاربری از طریق Accessibility(دسترسی‌پذیری)، اعلان‌ها و ابزارهای توسعه ADB(پل اشکال‌زدایی) بی‌سیم). پیش‌فرض خاموش.</string>
     <string name="android_accessibility_service_label">کنترل رابط کاربری عامل AndCode</string>
-    <string name="android_accessibility_service_description">سرویس اختیاری که سرور MCP(پروتکل زمینه مدل) and-code-android از آن برای خواندن چیدمان صفحه و زدن ضربه، کشیدن یا وارد کردن متن وقتی کنترل دستگاه اندروید در تنظیمات AndCode روشن است استفاده می‌کند.</string>
+    <string name="android_accessibility_service_description">سرویس اختیاری که سرور MCP(پروتکل زمینه مدل) and-code-android از آن برای خواندن چیدمان صفحه، گرفتن اسکرین‌شات و زدن ضربه، کشیدن یا وارد کردن متن وقتی کنترل دستگاه اندروید در تنظیمات AndCode روشن است استفاده می‌کند.</string>
     <string name="android_notification_listener_label">دسترسی اعلان عامل AndCode</string>
     <string name="guest_browser_webview_unavailable">مرورگر مهمان شروع نمی‌شود چون WebView(نمایشگر وب) روی این دستگاه بارگذاری نشد. به‌روزرسانی یا روشن کردن دوباره Android System WebView ممکن است این را درست کند.</string>
     <string name="chat_preview_expand">باز کردن در مرورگر مهمان</string>

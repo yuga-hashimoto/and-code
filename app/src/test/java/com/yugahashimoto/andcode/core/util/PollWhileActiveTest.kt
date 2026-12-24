@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.core.util
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -78,6 +79,34 @@ class PollWhileActiveTest {
                 runCurrent()
 
                 assertEquals(1, polls)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `a wake-up polls at once, and one during a poll is not lost`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            val wake = Channel<Unit>(Channel.CONFLATED)
+            var polls = 0
+            try {
+                scope.launch {
+                    MutableStateFlow(true).pollWhileActive(INTERVAL_MILLIS, wake) {
+                        polls++
+                        if (polls == 2) wake.trySend(Unit)
+                    }
+                }
+                runCurrent()
+                assertEquals(1, polls)
+
+                wake.trySend(Unit)
+                runCurrent()
+                assertEquals(3, polls)
+
+                advanceTimeBy(INTERVAL_MILLIS)
+                runCurrent()
+                assertEquals(4, polls)
             } finally {
                 scope.cancel()
             }
