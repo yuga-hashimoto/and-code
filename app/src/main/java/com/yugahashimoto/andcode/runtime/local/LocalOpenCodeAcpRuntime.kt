@@ -1394,13 +1394,32 @@ class LocalOpenCodeAcpRuntime(
         return fetched
     }
 
+    /** 2.x's own catalog, or on 1.x the directory of every provider it can connect. */
+    private suspend fun serverProviderCatalog(
+        v2: Boolean,
+        rootfs: File?,
+    ): ProviderCatalog? = if (v2) httpProviderCatalog() else rootfs?.let { v1ProviderDirectory() }
+
+    private fun connectedProviderIds(
+        fromAuth: Collection<String>,
+        fromServer: Collection<String>,
+        hasOpenCode: Boolean,
+        customDefs: List<CustomProviderDefinition>,
+    ): List<String> =
+        buildSet {
+            addAll(fromAuth)
+            addAll(fromServer)
+            if (hasOpenCode) add("opencode")
+            customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
+        }.toList()
+
     suspend fun listProviders(): ProviderCatalog =
         withContext(Dispatchers.IO) {
             val rootfs = installedRuntimeProvider()?.rootfs
             val connectedFromAuth = readConnectedProviderIds(rootfs)
             val customDefs = customProviders?.definitions().orEmpty()
             val v2 = isOpenCodeV2()
-            val httpCatalog = if (v2) httpProviderCatalog() else rootfs?.let { v1ProviderDirectory() }
+            val httpCatalog = serverProviderCatalog(v2, rootfs)
             // 2.x has no `models --verbose`; its HTTP catalog carries the same metadata.
             val fromCli = if (v2) emptyMap() else cliModels()
 
@@ -1439,14 +1458,14 @@ class LocalOpenCodeAcpRuntime(
                     )
                 }
             val connected =
-                buildSet {
-                    addAll(connectedFromAuth)
+                connectedProviderIds(
+                    fromAuth = connectedFromAuth,
                     // The 1.x directory is kept across credential changes, so its own list of
                     // connected providers can be stale; auth.json answers that on 1.x.
-                    if (v2) httpCatalog?.let { addAll(it.connected) }
-                    if ("opencode" in mergedProviders) add("opencode")
-                    customDefs.forEach { def -> if (providerCredentials?.hasCredential(def.id) == true) add(def.id) }
-                }.toList()
+                    fromServer = if (v2) httpCatalog?.connected.orEmpty() else emptyList(),
+                    hasOpenCode = "opencode" in mergedProviders,
+                    customDefs = customDefs,
+                )
 
             val defaults =
                 latestConfigOptions
