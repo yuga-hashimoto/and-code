@@ -9,6 +9,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class LocalRuntimeCommandRunnerTest {
     @get:Rule
@@ -62,7 +65,107 @@ class LocalRuntimeCommandRunnerTest {
         }
     }
 
-    private fun runtime(rootfs: File): LocalRuntimeInstaller.InstalledRuntime =
+    @Test
+    fun `a write can run a guest command while another one waits for the write`() {
+        val coordinator = LocalRuntimeAccessCoordinator()
+        val runner = LocalRuntimeCommandRunner(temporaryFolder.newFolder("runtime"), { null }, coordinator)
+        val writing = CountDownLatch(1)
+        val otherWaits = CountDownLatch(1)
+        val writer =
+            thread(isDaemon = true) {
+                coordinator.write {
+                    writing.countDown()
+                    otherWaits.await(5, TimeUnit.SECONDS)
+                    runner.runShell("opencode --version")
+                }
+            }
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        val other = thread(isDaemon = true) { runner.runShell("adb devices") }
+        // It now holds the runner's lock and waits for the read side.
+        waitUntil { other.state == Thread.State.WAITING }
+        otherWaits.countDown()
+
+        writer.join(5_000)
+        other.join(5_000)
+        assertFalse(writer.isAlive)
+        assertFalse(other.isAlive)
+    }
+
+    @Test
+    fun `preparing a command and idle work wait for the running command`() {
+        val rootfs = temporaryFolder.newFolder("rootfs")
+        val running = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val runner = LocalRuntimeCommandRunner(rootfs, { runtime(rootfs, fakeProot()) })
+        val first =
+            thread {
+                runner.runShell("true", prepareCommand = {
+                    running.countDown()
+                    finish.await(5, TimeUnit.SECONDS)
+                    it
+                })
+            }
+        assertTrue(running.await(5, TimeUnit.SECONDS))
+        val prepared = CountDownLatch(1)
+        val idle = CountDownLatch(1)
+        var output = ""
+        val second =
+            thread {
+                output =
+                    runner.runShell("echo original", prepareCommand = {
+                        prepared.countDown()
+                        "echo prepared"
+                    }).output
+            }
+        val third = thread { runner.whileIdle { idle.countDown() } }
+        waitUntil { second.state == Thread.State.BLOCKED && third.state == Thread.State.BLOCKED }
+        assertEquals(1, prepared.count)
+        assertEquals(1, idle.count)
+
+        finish.countDown()
+        listOf(first, second, third).forEach { it.join(5_000) }
+        assertEquals("prepared", output.trim())
+        assertEquals(0, idle.count)
+    }
+
+    @Test
+    fun `a write waits until a background process has been handed over`() {
+        val rootfs = temporaryFolder.newFolder("rootfs")
+        val coordinator = LocalRuntimeAccessCoordinator()
+        val runner = LocalRuntimeCommandRunner(rootfs, { runtime(rootfs, fakeProot()) }, coordinator)
+        val written = CountDownLatch(1)
+        var writer: Thread? = null
+
+        runner.startBackground("true") { process ->
+            writer = thread { coordinator.write { written.countDown() } }
+            waitUntil { writer?.state == Thread.State.WAITING }
+            assertEquals(1, written.count)
+            process.destroy()
+        }
+
+        assertTrue(written.await(5, TimeUnit.SECONDS))
+        writer?.join(5_000)
+    }
+
+    /** Stands in for PRoot: runs the guest command, its last argument, in the host's shell. */
+    private fun fakeProot(): File =
+        File(temporaryFolder.root, "proot").apply {
+            writeText("#!/bin/sh\nfor last; do :; done\nexec /bin/sh -c \"\$last\"\n")
+            setExecutable(true)
+        }
+
+    private fun waitUntil(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "condition not met in time" }
+            Thread.sleep(5)
+        }
+    }
+
+    private fun runtime(
+        rootfs: File,
+        proot: File = rootfs,
+    ): LocalRuntimeInstaller.InstalledRuntime =
         LocalRuntimeInstaller.InstalledRuntime(
             metadata = LocalRuntimeMetadata(version = "test", installedAt = 0),
             commandSuite =
@@ -70,7 +173,7 @@ class LocalRuntimeCommandRunnerTest {
                     home = rootfs,
                     tmp = rootfs,
                     nativeLibraryDirectory = rootfs,
-                    proot = rootfs,
+                    proot = proot,
                     loader = rootfs,
                     loader32 = rootfs,
                 ),

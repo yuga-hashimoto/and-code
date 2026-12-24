@@ -27,8 +27,12 @@ interface AppAdbServer {
 
 /** Starts the long-lived guest process. A seam so tests do not need proot. */
 fun interface GuestAdbProcessLauncher {
+    /** Calls [onStarted] with the process before a runtime write can begin, then returns. */
     @Throws(IOException::class)
-    fun launch(commandText: String): Process
+    fun launch(
+        commandText: String,
+        onStarted: (Process) -> Unit,
+    )
 }
 
 /**
@@ -85,6 +89,8 @@ class GuestAdbServer(
     private val writePending: () -> Boolean = { false },
     /** Must end the guest's processes too: signalling PRoot alone orphans them, see [killProcessTree]. */
     private val killTree: (Process) -> Unit = ::killProcessTree,
+    /** Runs its argument while no guest command is running, see [LocalRuntimeCommandRunner.whileIdle]. */
+    private val whileIdle: (() -> Unit) -> Unit = { it() },
 ) : RuntimeWriteListener, AppAdbServer {
     private val lock = Any()
     private val generation = AtomicInteger()
@@ -126,13 +132,13 @@ class GuestAdbServer(
         return ensureRunning()
     }
 
-    /** Wireless ADB left Connected: stop the server and stay stopped. */
+    /** Wireless ADB left Connected: stop the server, once running commands are done, and stay stopped. */
     fun onDisconnected(reason: String) {
         synchronized(lock) { wanted = false }
-        stop(reason)
+        whileIdle { stop(reason) }
     }
 
-    override fun onLinkFailed() = stop("the device did not answer")
+    override fun onLinkFailed() = whileIdle { stop("the device did not answer") }
 
     override fun onLinkOk() = resume()
 
@@ -230,27 +236,13 @@ class GuestAdbServer(
 
     /** Launches the process and waits for its socket. Returns null, with the process destroyed, on failure. */
     private fun start(gen: Int): Process? {
-        val launched =
-            try {
-                launcher.launch(GUEST_ADB_SERVER_COMMAND)
-            } catch (error: IOException) {
-                Log.w(TAG, "Could not start the guest adb server", error)
-                return null
-            }
-        val accepted =
-            synchronized(lock) {
-                if (stale(gen)) {
-                    false
-                } else {
-                    process = launched
-                    ready = false
-                    true
-                }
-            }
-        if (!accepted) {
-            destroy(launched)
-            return null
+        var started: Process? = null
+        try {
+            launcher.launch(GUEST_ADB_SERVER_COMMAND) { if (register(it, gen)) started = it else destroy(it) }
+        } catch (error: IOException) {
+            Log.w(TAG, "Could not start the guest adb server", error)
         }
+        val launched = started ?: return null
         drainToLog(launched)
         if (!awaitReady(launched, gen)) {
             Log.w(TAG, "The guest adb server did not open its socket in time")
@@ -268,6 +260,20 @@ class GuestAdbServer(
         if (current) Log.i(TAG, "Guest adb server started")
         return launched.takeIf { current }
     }
+
+    /** Makes [launched] the process that [stop] ends, unless a stop has already overtaken this start. */
+    private fun register(
+        launched: Process,
+        gen: Int,
+    ): Boolean =
+        synchronized(lock) {
+            val current = !stale(gen)
+            if (current) {
+                process = launched
+                ready = false
+            }
+            current
+        }
 
     private fun awaitReady(
         launched: Process,
@@ -370,10 +376,11 @@ fun createGuestAdbServer(
     val coordinator = commandRunner.accessCoordinator
     val server =
         GuestAdbServer(
-            launcher = { commandText -> commandRunner.startBackground(commandText) },
+            launcher = commandRunner::startBackground,
             logFile = File(File(runtimeDirectory, "logs"), "guest-adb-server.log"),
             socketOpen = { unixSocketOpen(File(runtimeDirectory, "environment/rootfs$GUEST_ADB_SOCKET_PATH")) },
             writePending = { coordinator.writePending },
+            whileIdle = commandRunner::whileIdle,
         )
     coordinator.addWriteListener(server)
     server.attach(scope, adbState)

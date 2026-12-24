@@ -63,6 +63,7 @@ class GuestAdbServerTest {
     private class Harness(
         folder: TemporaryFolder,
         ready: (Int) -> Boolean = { true },
+        whileIdle: (() -> Unit) -> Unit = { it() },
     ) {
         val processes = CopyOnWriteArrayList<FakeProcess>()
         val commands = CopyOnWriteArrayList<String>()
@@ -74,16 +75,17 @@ class GuestAdbServerTest {
         val server =
             GuestAdbServer(
                 launcher =
-                    GuestAdbProcessLauncher { command ->
+                    GuestAdbProcessLauncher { command, onStarted ->
                         commands += command
                         if (launchFails) throw IOException("no runtime")
-                        FakeProcess().also { processes += it }
+                        onStarted(FakeProcess().also { processes += it })
                     },
                 logFile = File(folder.root, "logs/guest-adb-server.log"),
                 socketOpen = { ready(polls.incrementAndGet()) },
                 sleep = { sleeps += it },
                 clock = { clock.get().toLong() },
                 killTree = { killed += it },
+                whileIdle = whileIdle,
             )
     }
 
@@ -316,7 +318,7 @@ class GuestAdbServerTest {
         val h = Harness(temporaryFolder)
         val server =
             GuestAdbServer(
-                launcher = GuestAdbProcessLauncher { FakeProcess().also { h.processes += it } },
+                launcher = GuestAdbProcessLauncher { _, onStarted -> onStarted(FakeProcess().also { h.processes += it }) },
                 logFile = File(temporaryFolder.root, "log"),
                 socketOpen = { true },
                 sleep = {},
@@ -384,6 +386,71 @@ class GuestAdbServerTest {
         h.server.stop("test")
 
         assertTrue(h.processes[0] !in h.killed)
+    }
+
+    @Test
+    fun `a failed link or a disconnect waits for the running command`() {
+        val commandLock = Any()
+        val h = Harness(temporaryFolder, whileIdle = { block -> synchronized(commandLock) { block() } })
+        listOf<() -> Unit>(h.server::onLinkFailed, { h.server.onDisconnected("test") }).forEach { stop ->
+            assertTrue(h.server.onConnected())
+            val process = h.processes.last()
+            val stopper =
+                synchronized(commandLock) {
+                    val thread = Thread { stop() }.apply { start() }
+                    waitUntil { thread.state == Thread.State.BLOCKED }
+                    assertFalse(process.destroyed)
+                    thread
+                }
+            stopper.join(5_000)
+            assertTrue(process.destroyed)
+        }
+    }
+
+    @Test
+    fun `a start overtaken by a stop ends its process before the launch returns`() {
+        val launching = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val process = FakeProcess()
+        var destroyedInLaunch = false
+        val server =
+            GuestAdbServer(
+                launcher =
+                    GuestAdbProcessLauncher { _, onStarted ->
+                        launching.countDown()
+                        goOn.await(5, TimeUnit.SECONDS)
+                        onStarted(process)
+                        destroyedInLaunch = process.destroyed
+                    },
+                logFile = File(temporaryFolder.root, "log"),
+                socketOpen = { true },
+                killTree = {},
+            )
+        val starter = Thread { server.ensureRunning() }.apply { start() }
+        assertTrue(launching.await(5, TimeUnit.SECONDS))
+        server.stop("test")
+        goOn.countDown()
+        starter.join(5_000)
+
+        assertTrue(destroyedInLaunch)
+        assertFalse(server.isRunning)
+    }
+
+    @Test
+    fun `a write lets a server that gave up try again`() {
+        val coordinator = LocalRuntimeAccessCoordinator()
+        val h = Harness(temporaryFolder)
+        coordinator.addWriteListener(h.server)
+        h.launchFails = true
+        assertFalse(h.server.onConnected())
+        waitUntil { h.commands.size == 3 }
+        Thread.sleep(100)
+
+        h.launchFails = false
+        coordinator.write {}
+
+        waitUntil { h.server.isRunning }
+        h.server.stop("test")
     }
 
     @Test

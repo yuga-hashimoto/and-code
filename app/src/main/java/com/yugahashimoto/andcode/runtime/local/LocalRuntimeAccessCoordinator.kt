@@ -27,6 +27,9 @@ class LocalRuntimeAccessCoordinator {
     /** True from just before a notifying [write] starts waiting until it has finished. */
     val writePending: Boolean get() = pendingWrites.get() > 0
 
+    /** True on the thread that is inside [write]. */
+    val isWriting: Boolean get() = lock.isWriteLockedByCurrentThread
+
     fun addWriteListener(listener: RuntimeWriteListener) {
         listeners.add(listener)
     }
