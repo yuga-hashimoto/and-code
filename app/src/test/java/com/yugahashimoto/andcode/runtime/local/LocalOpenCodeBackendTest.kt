@@ -1337,6 +1337,61 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `on OpenCode 1 listProviders adds the providers that are not connected yet, fetched once`() =
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                val runtimeDir = temporaryFolder.newFolder("v1-directory")
+                val installed = createFakeInstalledRuntime(runtimeDir)
+                val runtime =
+                    LocalOpenCodeAcpRuntime(
+                        runtimeDirectory = runtimeDir,
+                        installedRuntimeProvider = { installed },
+                        ephemeralHttp = mockBridge(server),
+                        processStarter = { error("listing models must not launch ACP") },
+                        // 1.x lists only providers that already have a key, here none but its own.
+                        commandRunner = { _, _, _ ->
+                            LocalRuntimeCommandResult(
+                                exitCode = 0,
+                                output =
+                                    buildString {
+                                        appendLine("opencode/big-pickle")
+                                        appendLine("{")
+                                        appendLine("  \"id\": \"big-pickle\",")
+                                        appendLine("  \"providerID\": \"opencode\",")
+                                        appendLine("  \"name\": \"Big Pickle\"")
+                                        appendLine("}")
+                                    },
+                            )
+                        },
+                    )
+                server.enqueue(
+                    MockResponse().setBody(
+                        """{"all":[""" +
+                            """{"id":"opencode","name":"OpenCode","models":{}},""" +
+                            """{"id":"openrouter","name":"OpenRouter","models":""" +
+                            """{"some/model":{"id":"some/model","providerID":"openrouter","name":"Some model"}}}],""" +
+                            """"default":{},"connected":["openrouter"]}""",
+                    ),
+                )
+
+                val catalog = runtime.listProviders()
+
+                assertEquals("/provider", server.takeRequest().path)
+                assertEquals(setOf("opencode", "openrouter"), catalog.all.map { it.id }.toSet())
+                assertEquals("OpenRouter", catalog.all.single { it.id == "openrouter" }.name)
+                // Connected comes from the stored keys on 1.x, not from the remembered directory.
+                assertFalse("openrouter" in catalog.connected)
+
+                assertEquals(setOf("opencode", "openrouter"), runtime.listProviders().all.map { it.id }.toSet())
+                assertEquals(1, server.requestCount)
+            } finally {
+                server.shutdown()
+            }
+        }
+
+    @Test
     fun `on OpenCode 2 listProviders reads the server's catalog, unconnected providers included`() =
         runBlocking {
             val server = MockWebServer()
