@@ -623,6 +623,8 @@ fun AndCodeApp(
             stopVoiceInput()
             return
         }
+        // An answer read out through the speaker would be heard by the microphone as dictation.
+        app.answerReader.stop()
         chatViewModel.startListening()
         voiceJob =
             voiceScope.launch {

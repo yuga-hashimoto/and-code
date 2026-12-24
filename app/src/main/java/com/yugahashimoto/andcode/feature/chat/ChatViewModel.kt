@@ -4712,6 +4712,9 @@ class ChatViewModel(
     ) {
         val answer = lastAnswer(messages) ?: return
         if (answeredIds[sessionId] == answer.id) return
+        // Read out while the user dictates, the answer would end up in the message box.
+        val state = _uiState.value
+        if (state.isListening || state.isSpeechProcessing) return
         answeredIds[sessionId] = answer.id
         onTurnAnswered(sessionId, answer.text)
     }
@@ -4756,8 +4759,10 @@ class ChatViewModel(
                     }
                 }
             }
+            // A turn that started while the reload was out is not the one that finished: its
+            // reply is still being written, and a later idle hands it over once it is complete.
             val state = _uiState.value
-            if (onReloaded != null && state.sessionId == sessionId) onReloaded(state.messages)
+            if (onReloaded != null && state.sessionId == sessionId && !state.isRunning) onReloaded(state.messages)
         }
     }
 

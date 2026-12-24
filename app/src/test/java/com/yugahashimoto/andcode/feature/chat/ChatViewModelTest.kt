@@ -38,6 +38,7 @@ import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.local.AntigravityStreamJsonParser
 import com.yugahashimoto.andcode.runtime.local.AntigravitySubagentTranscript
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -785,6 +786,50 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("s1" to "Hi from OpenCode"), answers)
+        }
+
+    @Test
+    fun `a turn that starts while the last one reloads is not read before it finishes`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val answers = mutableListOf<String>()
+            val viewModel = ChatViewModel(backend, onTurnAnswered = { _, answer -> answers += answer })
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p1", sessionId = "s1", messageId = "m-first", type = "text", text = "First answer"),
+                ),
+            )
+            advanceUntilIdle()
+            val reload = CompletableDeferred<Unit>()
+            backend.beforeHistory = { reload.await() }
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            viewModel.sendMessage("Next")
+            advanceUntilIdle()
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p2", sessionId = "s1", messageId = "m-second", type = "text", text = "Half of it"),
+                ),
+            )
+            advanceUntilIdle()
+            reload.complete(Unit)
+            advanceUntilIdle()
+            assertTrue("a reply still being written is not read", answers.isEmpty())
+
+            backend.beforeHistory = {}
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "p2", sessionId = "s1", messageId = "m-second", type = "text", text = "Half of it, and the rest"),
+                ),
+            )
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("Half of it, and the rest"), answers)
         }
 
     @Test
