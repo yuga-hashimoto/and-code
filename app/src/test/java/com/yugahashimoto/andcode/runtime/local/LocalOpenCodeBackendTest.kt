@@ -18,9 +18,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -684,6 +686,109 @@ class LocalOpenCodeBackendTest {
                 backend.storedMessages("ses_hist").flatMap { message -> message.parts.mapNotNull { it.text } }
             assertEquals(1, storedTexts.count { it == "hello" })
             assertEquals(1, storedTexts.count { it == "world" })
+        }
+
+    @Test
+    fun `a history load the chat gives up on still finishes without leaking into the live chat`() =
+        runBlocking {
+            val loadCount = AtomicInteger(0)
+            val replayStarted = CountDownLatch(1)
+            val releaseReplay = CountDownLatch(1)
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+
+                        "session/load" -> {
+                            loadCount.incrementAndGet()
+                            send(sessionUpdateText("ses_hist", "user_message_chunk", "hello"))
+                            replayStarted.countDown()
+                            assertTrue(releaseReplay.await(5, TimeUnit.SECONDS))
+                            send(sessionUpdateText("ses_hist", "agent_message_chunk", "world"))
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            val events = CopyOnWriteArrayList<OpenCodeEvent>()
+            val collector =
+                launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                    backend.events().collect { events += it }
+                }
+            try {
+                backend.createSession(title = "History", directory = "/workspace/app")
+                val gaveUp = async(Dispatchers.IO) { backend.listMessages("ses_hist") }
+                assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
+                gaveUp.cancelAndJoin()
+                releaseReplay.countDown()
+
+                withTimeout(5_000) {
+                    while (backend.storedMessages("ses_hist").size < 2) {
+                        delay(20)
+                    }
+                }
+                assertEquals(
+                    listOf("hello", "world"),
+                    backend.listMessages("ses_hist").flatMap { message -> message.parts.mapNotNull { it.text } },
+                )
+                assertEquals(1, loadCount.get())
+                assertTrue(events.none { it is OpenCodeEvent.MessagePartUpdated })
+            } finally {
+                releaseReplay.countDown()
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun `a failed history replay shows the chat's saved messages`() =
+        runBlocking {
+            val runtimeDir = temporaryFolder.newFolder()
+            val (firstBackend, firstRuntime) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, params, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_saved") }))
+                        "session/set_config_option" -> send(rpcResult(id, buildJsonObject {}))
+                        "session/prompt" -> {
+                            val sid = params?.get("sessionId")?.jsonPrimitive?.content.orEmpty()
+                            send(sessionUpdateText(sid, "agent_message_chunk", "reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+            firstBackend.createSession(title = "Saved", directory = "/workspace/app")
+            sendAndAwaitIdle(firstBackend, "ses_saved", PromptRequest(text = "keep me"))
+            val saved = firstBackend.storedMessages("ses_saved")
+            firstRuntime.stop()
+
+            val (reopened, _) =
+                createBackendWithRuntime(runtimeDir = runtimeDir) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        putJsonArray("sessions") {
+                                            add(sessionObj("ses_saved", "/workspace/app", "Saved"))
+                                        }
+                                    },
+                                ),
+                            )
+                        "session/load" -> send(rpcError(id, -32603, "session/load failed"))
+                    }
+                }
+
+            val messages = reopened.listMessages("ses_saved")
+            assertEquals(
+                listOf("keep me", "reply"),
+                messages.flatMap { message -> message.parts.mapNotNull { it.text } },
+            )
+            assertEquals(saved, reopened.storedMessages("ses_saved"))
         }
 
     @Test
