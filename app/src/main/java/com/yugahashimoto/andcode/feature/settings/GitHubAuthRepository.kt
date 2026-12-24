@@ -19,6 +19,30 @@ private const val DNS_RETRY_ATTEMPTS = 3
 private const val DNS_RETRY_DELAY_MS = 800L
 
 /**
+ * Returns [raw] trimmed if it is safe to place in an HTTP `Authorization: Bearer` header, or null
+ * otherwise.
+ *
+ * OkHttp rejects control characters and non-ASCII bytes in header values with an
+ * [IllegalArgumentException] whose message quotes the raw header value — which would leak a pasted
+ * personal access token into the error banner (#860).
+ */
+internal fun normalizeGitHubToken(raw: String?): String? =
+    raw?.trim()?.takeIf { token -> token.isNotEmpty() && token.all { it in '\u0021'..'\u007e' } }
+
+/** Builds an authenticated GitHub API request, or returns null if [accessToken] is missing or invalid. */
+internal fun buildGitHubBearerRequest(
+    url: String,
+    accessToken: String?,
+): Request? {
+    val normalized = normalizeGitHubToken(accessToken) ?: return null
+    return Request.Builder()
+        .url(url)
+        .header("Authorization", "Bearer $normalized")
+        .header("Accept", "application/vnd.github+json")
+        .build()
+}
+
+/**
  * Retries [block] when it fails with [UnknownHostException] - a transient DNS resolution blip.
  *
  * Confirmed on a real device: connecting GitHub failed with "Unable to resolve host github.com:
@@ -140,13 +164,7 @@ class GitHubAuthRepository(
 
     suspend fun refreshAccount(accessToken: String? = token): GitHubAccount? =
         withContext(Dispatchers.IO) {
-            accessToken ?: return@withContext null
-            val request =
-                Request.Builder()
-                    .url("https://api.github.com/user")
-                    .header("Authorization", "Bearer $accessToken")
-                    .header("Accept", "application/vnd.github+json")
-                    .build()
+            val request = buildGitHubBearerRequest("https://api.github.com/user", accessToken) ?: return@withContext null
             retryOnUnknownHost { client.newCall(request).execute() }.use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val account = json.decodeFromString<GitHubAccount>(response.body?.string().orEmpty())
@@ -157,13 +175,11 @@ class GitHubAuthRepository(
 
     suspend fun listRepos(): List<GitHubRepo> =
         withContext(Dispatchers.IO) {
-            val accessToken = token ?: return@withContext emptyList()
             val request =
-                Request.Builder()
-                    .url("https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member")
-                    .header("Authorization", "Bearer $accessToken")
-                    .header("Accept", "application/vnd.github+json")
-                    .build()
+                buildGitHubBearerRequest(
+                    "https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member",
+                    token,
+                ) ?: return@withContext emptyList()
             retryOnUnknownHost { client.newCall(request).execute() }.use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
                 json.decodeFromString<List<GitHubRepo>>(response.body?.string().orEmpty())
@@ -171,7 +187,7 @@ class GitHubAuthRepository(
         }
 
     fun saveToken(value: String) {
-        val normalized = value.trim().takeIf { it.isNotEmpty() }
+        val normalized = normalizeGitHubToken(value)
         if (normalized != settings.githubToken) invalidateStarVerification()
         settings.githubToken = normalized
     }
