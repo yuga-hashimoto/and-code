@@ -1074,6 +1074,21 @@ class OpenCodeV2ApiClientTest {
         }
 
     @Test
+    fun `a key sent to a server that just started waits for its plugins`() =
+        runBlocking {
+            // The local runtime starts a server for this one call, and its integrations, OpenRouter
+            // among them, only exist once the plugins have loaded (#867).
+            server.enqueue(json(EMPTY_LIST))
+            server.enqueue(json(PLUGIN_LIST))
+            server.enqueue(noContent())
+
+            assertTrue(client().setProviderApiKey("openrouter", "sk-or"))
+
+            repeat(2) { assertEquals("/api/plugin", server.takeRequest().path) }
+            assertEquals("/api/integration/openrouter/connect/key", server.takeRequest().path)
+        }
+
+    @Test
     fun `remove provider auth deletes every credential of that integration`() =
         runBlocking {
             server.enqueue(json(CREDENTIAL_LIST))
