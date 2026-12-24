@@ -47,6 +47,14 @@ interface ForgeClient {
     ): List<ForgeReference>
 }
 
+internal fun validateOptionalHeaderToken(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    require(trimmed.all { it in '\u0021'..'\u007e' }) {
+        "Token contains unsupported characters"
+    }
+    return trimmed
+}
+
 class GitHubForgeClient(private val token: String?) : ForgeClient {
     private val client: OkHttpClient = OkHttpClient()
     private val json: Json =
@@ -117,12 +125,12 @@ class GitHubForgeClient(private val token: String?) : ForgeClient {
             }
         }
 
-    private fun buildRequest(url: String): Request =
+    internal fun buildRequest(url: String): Request =
         Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
             .apply {
-                token?.takeIf { it.isNotBlank() }?.let {
+                validateOptionalHeaderToken(token)?.let {
                     header("Authorization", "Bearer $it")
                 }
             }
@@ -301,11 +309,11 @@ class GiteaForgeClient(private val baseUrl: String, private val token: String?) 
             }
         }
 
-    private fun buildRequest(url: String): Request =
+    internal fun buildRequest(url: String): Request =
         Request.Builder()
             .url(url)
             .apply {
-                token?.takeIf { it.isNotBlank() }?.let {
+                validateOptionalHeaderToken(token)?.let {
                     header("Authorization", "token $it")
                 }
             }

@@ -60,6 +60,28 @@ class CustomProviderModelFetcherTest {
     }
 
     @Test
+    fun `fetch rejects malformed api keys without leaking the key in error messages`() {
+        val malformedKeys =
+            listOf(
+                "sk-secret\nline2",
+                "Bearer sk-secret",
+                "sk-secret\u200B",
+                "sk-secret\u0000",
+                "sk-秘密キー",
+            )
+        for (badKey in malformedKeys) {
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { fetcher.fetch(server.url("/v1").toString(), badKey) }
+                }
+            val message = error.message.orEmpty()
+            assertTrue("Expected non-empty error message", message.isNotBlank())
+            assertTrue("Error message must not leak raw API key: $message", !message.contains("sk-secret") && !message.contains("秘密キー"))
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun `fetch fails on an http error`() {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}"""))
 
