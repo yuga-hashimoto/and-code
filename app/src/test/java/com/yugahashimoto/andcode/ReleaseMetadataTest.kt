@@ -10,7 +10,7 @@ class ReleaseMetadataTest {
         val releaseVersion = repositoryRoot().resolve(".release-version").readText().trim().removePrefix("v")
 
         assertEquals(releaseVersion, BuildConfig.VERSION_NAME)
-        assertEquals(105, BuildConfig.VERSION_CODE)
+        assertEquals(106, BuildConfig.VERSION_CODE)
     }
 
     private fun repositoryRoot(): File {
