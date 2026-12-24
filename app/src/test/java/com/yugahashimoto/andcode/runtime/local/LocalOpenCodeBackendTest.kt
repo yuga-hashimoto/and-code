@@ -14,6 +14,7 @@ import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.data.repository.transportResumePlan
 import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -739,6 +740,57 @@ class LocalOpenCodeBackendTest {
             } finally {
                 releaseReplay.countDown()
                 collector.cancel()
+            }
+        }
+
+    @Test
+    fun `a prompt waits for a running history replay and stopping the chat drops it`() =
+        runBlocking {
+            val replayStarted = CountDownLatch(1)
+            val releaseReplay = CountDownLatch(1)
+            val prompts = AtomicInteger(0)
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+
+                        "session/new" ->
+                            send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+
+                        "session/load" -> {
+                            send(sessionUpdateText("ses_hist", "user_message_chunk", "hello"))
+                            replayStarted.countDown()
+                            assertTrue(releaseReplay.await(5, TimeUnit.SECONDS))
+                            send(sessionUpdateText("ses_hist", "agent_message_chunk", "world"))
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+
+                        "session/prompt" -> {
+                            prompts.incrementAndGet()
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+            try {
+                backend.createSession(title = "History", directory = "/workspace/app")
+                val load = async(Dispatchers.IO) { backend.listMessages("ses_hist") }
+                assertTrue(replayStarted.await(5, TimeUnit.SECONDS))
+                val sent = async(Dispatchers.IO) { runCatching { backend.sendMessage("ses_hist", PromptRequest(text = "next")) } }
+                delay(200)
+                assertFalse(sent.isCompleted)
+
+                assertTrue(backend.abortSession("ses_hist"))
+                assertTrue(withTimeout(5_000) { sent.await() }.exceptionOrNull() is CancellationException)
+                releaseReplay.countDown()
+                assertEquals(
+                    listOf("hello", "world"),
+                    withTimeout(5_000) { load.await() }.flatMap { message -> message.parts.mapNotNull { it.text } },
+                )
+                delay(200)
+                assertEquals(0, prompts.get())
+            } finally {
+                releaseReplay.countDown()
             }
         }
 

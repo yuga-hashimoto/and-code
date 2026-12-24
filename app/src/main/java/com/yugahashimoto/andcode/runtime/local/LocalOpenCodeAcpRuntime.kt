@@ -43,6 +43,7 @@ import com.yugahashimoto.andcode.core.api.hasConnectedModels
 import com.yugahashimoto.andcode.runtime.ContextWindowUsage
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -51,13 +52,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -73,7 +74,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
@@ -157,6 +157,7 @@ class LocalOpenCodeAcpRuntime(
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
     private val historyReplays = ConcurrentHashMap<String, Deferred<List<OpenCodeMessage>>>()
+    private val promptsAwaitingHistory = ConcurrentHashMap<String, MutableSet<CompletableDeferred<Unit>>>()
     private val liveAssistantMessages = ConcurrentHashMap<String, LiveAssistantMessage>()
     private val todosBySession = ConcurrentHashMap<String, List<OpenCodeTodo>>()
 
@@ -681,9 +682,9 @@ class LocalOpenCodeAcpRuntime(
     }
 
     private suspend fun replayAndStoreHistory(sessionId: String): List<OpenCodeMessage> {
-        val replayed =
-            withTimeoutOrNull(HISTORY_REPLAY_TIMEOUT_MS) { loadSessionHistory(sessionId) }
-                ?: throw IOException("OpenCode took too long to load this chat's history")
+        // No timeout of its own: giving up here would not stop OpenCode's replay, and the rest of it
+        // would then arrive as a live reply. A replay ends when OpenCode answers or its process ends.
+        val replayed = loadSessionHistory(sessionId)
         val cached = messageStore.list(sessionId)
         if (replayed.isEmpty()) return withSessionModel(sessionId, cached)
         // A turn started while the replay ran owns the stored transcript now.
@@ -703,17 +704,32 @@ class LocalOpenCodeAcpRuntime(
     /**
      * Waits for a running history replay of [sessionId] before a prompt goes out, because updates
      * that arrive while a replay runs are taken for history and the prompt's reply would vanish.
+     * Stopping the chat meanwhile ([abortSession]) drops the prompt instead of sending it later.
      */
     private suspend fun awaitHistoryReplay(sessionId: String) {
         val replay = historyReplays[sessionId] ?: return
-        try {
-            replay.await()
-        } catch (_: CancellationException) {
-            // The replay was cancelled, not this prompt, unless this prompt was cancelled too.
-            coroutineContext.ensureActive()
-        } catch (_: Exception) {
-            // A failed replay leaves the chat unattached, and the prompt attaches it as usual.
-        }
+        val stop = CompletableDeferred<Unit>()
+        val waiting = promptsAwaitingHistory.computeIfAbsent(sessionId) { ConcurrentHashMap.newKeySet() }
+        waiting += stop
+        val stopped =
+            try {
+                select {
+                    // onJoin, not onAwait: a failed replay leaves the chat unattached, and the
+                    // prompt then attaches it as usual.
+                    replay.onJoin { false }
+                    stop.onJoin { true }
+                }
+            } finally {
+                waiting -= stop
+            }
+        if (stopped) throw CancellationException("The chat was stopped before this prompt was sent")
+    }
+
+    /** Stops every prompt of [sessionId] that is still waiting for its history; true when any was. */
+    private fun stopPromptsAwaitingHistory(sessionId: String): Boolean {
+        val waiting = promptsAwaitingHistory[sessionId]?.toList().orEmpty()
+        waiting.forEach { it.complete(Unit) }
+        return waiting.isNotEmpty()
     }
 
     /**
@@ -1054,7 +1070,8 @@ class LocalOpenCodeAcpRuntime(
 
     suspend fun abortSession(sessionId: String): Boolean =
         withContext(Dispatchers.IO) {
-            val client = activeProcess?.client ?: return@withContext false
+            val stoppedWaiting = stopPromptsAwaitingHistory(sessionId)
+            val client = activeProcess?.client ?: return@withContext stoppedWaiting
             val active = activeTurns[sessionId]
             val sent = runCatching { client.cancel(sessionId) }.isSuccess
             if (active != null) {
@@ -1064,7 +1081,7 @@ class LocalOpenCodeAcpRuntime(
                     active.job.join()
                 }
             }
-            sent || active != null
+            sent || active != null || stoppedWaiting
         }
 
     suspend fun renameSession(
@@ -2135,9 +2152,6 @@ class LocalOpenCodeAcpRuntime(
 
         /** How long a chat with saved messages waits for the replay before it shows them (#862). */
         internal const val CACHED_HISTORY_WAIT_MS = 10_000L
-
-        /** A replay that never answers would hold every later prompt of its chat. */
-        private const val HISTORY_REPLAY_TIMEOUT_MS = 180_000L
         private const val OPENCODE_CONFIG_PATH = "root/.config/opencode/opencode.json"
         private const val OPENCODE_AUTH_PATH = "root/.local/share/opencode/auth.json"
         private const val KEY_TYPE = "type"
