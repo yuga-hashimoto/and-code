@@ -185,6 +185,9 @@ class LocalOpenCodeAcpRuntime(
 
     @Volatile private var v1ProviderDirectoryFailedAtMillis: Long? = null
 
+    /** Overlapping refreshes share one fetch: each would start a server of its own. */
+    private val v1ProviderDirectoryLock = Mutex()
+
     @Volatile private var latestCommands: List<AcpAvailableCommand> = emptyList()
 
     @Volatile private var activeProcess: ActiveAcpProcess? = null
@@ -1375,6 +1378,10 @@ class LocalOpenCodeAcpRuntime(
      */
     private suspend fun v1ProviderDirectory(): ProviderCatalog? {
         v1ProviderDirectory?.let { return it }
+        return v1ProviderDirectoryLock.withLock { v1ProviderDirectory ?: fetchV1ProviderDirectory() }
+    }
+
+    private suspend fun fetchV1ProviderDirectory(): ProviderCatalog? {
         val failedAt = v1ProviderDirectoryFailedAtMillis
         if (failedAt != null && nowMillis() - failedAt < V1_PROVIDER_DIRECTORY_RETRY_MILLIS) return null
         val fetched =
