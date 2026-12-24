@@ -64,6 +64,7 @@ import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
 import com.yugahashimoto.andcode.runtime.RuntimeRegistry
 import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionManager
+import com.yugahashimoto.andcode.runtime.local.AdbPortFinder
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import com.yugahashimoto.andcode.runtime.local.AgentMcpConfig
 import com.yugahashimoto.andcode.runtime.local.AndroidClaudeMessages
@@ -619,7 +620,10 @@ class AndCodeApplication : Application() {
         // live `Connected` state is not leased here, since for anyone who has ever paired wireless
         // debugging that state is re-established every 30 seconds and would hold the lock forever;
         // it instead blocks the idle auto-stop directly, in LocalRuntimeService.checkIdleStop.
-        adbConnectionManager.startAutoReconnect(applicationScope)
+        // A context of its own gives the search an NsdManager the ADB settings screen does not use.
+        val adbPortFinder =
+            AdbPortFinder { createPackageContext(packageName, 0).getSystemService(Context.NSD_SERVICE) as? NsdManager }
+        adbConnectionManager.startAutoReconnect(applicationScope, findPort = adbPortFinder::find)
         guestAdbServer =
             createGuestAdbServer(
                 applicationScope,

@@ -120,6 +120,9 @@ class AdbConnectionManager(
     @Volatile
     private var autoReconnectJob: Job? = null
 
+    /** Keeps a connect or disconnect by the user from landing between an automatic reconnect's check and its save. */
+    private val savedPortLock = Any()
+
     fun startDiscovery() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             mutableState.value = AdbConnectionState.Error(messages.adbRequiresAndroid11)
@@ -138,7 +141,7 @@ class AdbConnectionManager(
                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
                     // The listener only asks for this type, so a missing serviceType is not a reason
                     // to drop the result; some backends leave it null on the callback.
-                    if (serviceInfo.serviceType?.contains(SERVICE_TYPE) == false) return
+                    if (serviceInfo.serviceType?.contains(ADB_CONNECT_SERVICE_TYPE) == false) return
                     if (serviceInfo.port > 0) {
                         publishDiscovered(serviceInfo.port, serviceInfo.serviceName)
                     } else {
@@ -190,7 +193,7 @@ class AdbConnectionManager(
             }
         discoveryListener = listener
         runCatching {
-            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            nsdManager.discoverServices(ADB_CONNECT_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         }.onFailure { error ->
             reportDiscoveryFailure(error.message?.takeIf(String::isNotBlank) ?: messages.adbDiscoveryFailed)
             discoveryListener = null
@@ -326,8 +329,10 @@ class AdbConnectionManager(
                     )
                 }
             if (isConnectedOutput(result)) {
-                connectionStore.saveConnectedPort(port)
-                mutableState.value = AdbConnectionState.Connected(port)
+                synchronized(savedPortLock) {
+                    connectionStore.saveConnectedPort(port)
+                    mutableState.value = AdbConnectionState.Connected(port)
+                }
                 Result.success(Unit)
             } else {
                 val message = cleanAdbOutput(result.output).ifBlank { messages.adbConnectFailed }
@@ -339,10 +344,12 @@ class AdbConnectionManager(
     // The guest adb server is shared. Even a targeted adb disconnect can drop another
     // client's transport. Detach AndCode and remember the user's choice across restarts.
     suspend fun disconnect(): Result<Unit> {
-        val port = (mutableState.value as? AdbConnectionState.Connected)?.port ?: connectionStore.loadConnectedPort()
-        if (port != null) {
-            connectionStore.markDisconnected(port)
-            mutableState.value = AdbConnectionState.ManuallyDisconnected(port)
+        synchronized(savedPortLock) {
+            val port = (mutableState.value as? AdbConnectionState.Connected)?.port ?: connectionStore.loadConnectedPort()
+            if (port != null) {
+                connectionStore.markDisconnected(port)
+                mutableState.value = AdbConnectionState.ManuallyDisconnected(port)
+            }
         }
         return Result.success(Unit)
     }
@@ -425,17 +432,25 @@ class AdbConnectionManager(
      * Periodically verifies the persisted ADB link and restores it when it drops. The loop is a
      * cheap no-op until a port has been saved, so devices that never set up wireless debugging pay
      * only a preferences read per tick.
+     *
+     * Android picks a new port when wireless debugging restarts, as after a reboot or a change of
+     * network, so once the saved port fails [findPort], given that port, is asked for the current one.
      */
     fun startAutoReconnect(
         scope: CoroutineScope,
         intervalMs: Long = DEFAULT_HEALTH_INTERVAL_MS,
+        findPort: suspend (failedPort: Int) -> Int? = { null },
     ) {
         stopAutoReconnect()
         autoReconnectJob =
             scope.launch {
+                var failures = 0
                 while (isActive) {
                     delay(intervalMs)
-                    ensureConnection()
+                    // Looking for the port keeps the Wi-Fi radio busy, so do it less often once the
+                    // first tries found nothing: wireless debugging is probably just off.
+                    val search = findPort.takeIf { failures < EAGER_SEARCHES || failures % SEARCH_EVERY == 0 }
+                    if (ensureConnection(search)) failures = 0 else failures++
                 }
             }
     }
@@ -445,27 +460,44 @@ class AdbConnectionManager(
         autoReconnectJob = null
     }
 
-    private suspend fun ensureConnection() {
+    /** Returns false when there is a saved port and no connection. */
+    private suspend fun ensureConnection(findPort: (suspend (Int) -> Int?)?): Boolean {
         if ((mutableState.value as? AdbConnectionState.Connected)?.observedSerial != null) {
             refreshExistingConnection()
-            return
+            return true
         }
-        val port = connectionStore.loadConnectedPort() ?: return
+        val port = connectionStore.loadConnectedPort() ?: return true
         if (checkConnection()) {
             appServer()?.onLinkOk()
-            return
+            return true
         }
         // The connection held by the app's server may be dead while adb still calls it connected,
         // so the retry below goes through a fresh server.
         withContext(Dispatchers.IO) { appServer()?.onLinkFailed() }
-        if (reconnectQuietly(port)) appServer()?.onLinkOk()
+        val reconnected = reconnectQuietly(port) || (findPort != null && followMovedPort(port, findPort))
+        if (reconnected) appServer()?.onLinkOk()
+        return reconnected
     }
 
-    /** Reconnects without surfacing an [AdbConnectionState.Error], so background retries never flap the UI. */
-    private suspend fun reconnectQuietly(port: Int): Boolean =
+    private suspend fun followMovedPort(
+        savedPort: Int,
+        findPort: suspend (Int) -> Int?,
+    ): Boolean {
+        val port = findPort(savedPort)?.takeIf { it != savedPort } ?: return false
+        return reconnectQuietly(port, savedPort)
+    }
+
+    /**
+     * Reconnects without surfacing an [AdbConnectionState.Error], so background retries never flap the
+     * UI. On success [port] takes the place of [savedPort], unless the user has changed that meanwhile.
+     */
+    private suspend fun reconnectQuietly(
+        port: Int,
+        savedPort: Int = port,
+    ): Boolean =
         withContext(Dispatchers.IO) {
             val before = mutableState.value
-            if (connectionStore.loadConnectedPort() != port || before is AdbConnectionState.Pairing) return@withContext false
+            if (connectionStore.loadConnectedPort() != savedPort || before is AdbConnectionState.Pairing) return@withContext false
             val result =
                 runtimeWork.withLease(ADB_LEASE_TAG) {
                     shellRunner.runShell(
@@ -473,10 +505,15 @@ class AdbConnectionManager(
                         timeoutSeconds = CONNECT_TIMEOUT_SECONDS,
                     )
                 }
-            // Never restore a port cleared while the command was in flight.
             isConnectedOutput(result) &&
-                connectionStore.loadConnectedPort() == port &&
-                mutableState.compareAndSet(before, AdbConnectionState.Connected(port))
+                synchronized(savedPortLock) {
+                    // Never restore a port cleared while the command was in flight.
+                    val adopted =
+                        connectionStore.loadConnectedPort() == savedPort &&
+                            mutableState.compareAndSet(before, AdbConnectionState.Connected(port))
+                    if (adopted && port != savedPort) connectionStore.saveConnectedPort(port)
+                    adopted
+                }
         }
 
     // A fresh guest shell may need to start its own server and reconnect first.
@@ -493,9 +530,12 @@ class AdbConnectionManager(
 
     companion object {
         private const val TAG = "AdbConnectionManager"
-        private const val SERVICE_TYPE = "_adb-tls-connect._tcp"
         private const val CONNECT_TIMEOUT_SECONDS = 30L
         private const val DEFAULT_HEALTH_INTERVAL_MS = 30_000L
+
+        /** Failed checks in a row that each look for a new port, then only every [SEARCH_EVERY]th does. */
+        private const val EAGER_SEARCHES = 4
+        private const val SEARCH_EVERY = 10
         private const val ADB_LEASE_TAG = "adb"
         private const val LOOPBACK_HOST = "localhost"
     }
