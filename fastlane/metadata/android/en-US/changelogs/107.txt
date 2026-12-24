@@ -1,0 +1,1 @@
+- Android device control: screenshots now take about 0.3 seconds. They are saved as JPEG, and the PNG over ADB remains the fallback.
