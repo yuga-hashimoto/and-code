@@ -1,0 +1,1 @@
+- Chat: a new speaker switch by the microphone reads each finished answer aloud with your voice settings, also while you use other apps. Sending a message or turning the switch off stops the reading. It is off unless you turn it on.
