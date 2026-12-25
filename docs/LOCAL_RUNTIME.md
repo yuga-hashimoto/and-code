@@ -258,7 +258,7 @@ OpenCodeがOAuthの `auto` 方式を返した場合、Androidはブラウザを�
 - **ランタイムの停止・再起動との関係**: OpenCodeランタイムの停止・再起動・クラッシュ後の再起動は、ランタイムディレクトリを含むPRootプロセスをまとめてkillする（`LocalRuntimeProcessLauncher`）ので、開いているターミナルのシェルも終了する。その場合は「セッションが終了しました」と再起動ボタンが出る。ランタイムの更新・削除とターミナルの調停は今のところない
 - **非対応**: `vim` や `htop` のような全画面プログラム（代替スクリーン、スクロール領域、マウス）、ウィンドウサイズ変更の追従、カーソル位置の問い合わせ応答（`ESC[6n`）。未知のエスケープシーケンスは無視され、文字としては表示されない
 - **既知の制限**: 全角文字（CJK）も1セルとして数えるため、日本語を入力中のreadlineの行編集（`\b` などで戻る位置の計算）や、日本語を含む行の上書きで表示がずれることがある。OSC/DCS文字列は `BEL`・`ESC`・`CAN`・`SUB` でしか終わらないので、バイナリを `cat` すると次の `ESC` まで出力が欠ける。異なるSGRスタイルは4,096種類までしか保持せず、それを超えた分は既定スタイルで描く。CSIの数値パラメータは9,999に丸める（信頼できない出力でオーバーフローさせないため）
-- **対応しない前提**: PRoot環境はJVMを実行できない（下記「Android上の制約」）。Gradleの実行を目的にしたものではなく、対話シェルを提供するだけである
+- **対応しない前提**: PRoot環境ではJDK 21が起動しない（JDK 17は動く。下記「Android上の制約」）。Gradleの実行を目的にしたものではなく、対話シェルを提供するだけである
 
 ## Android上の制約
 
@@ -288,8 +288,22 @@ JDKはバージョンによって挙動が異なる。
 arm64でAndroidアプリをビルドする場合の注意:
 
 - `android-build-setup --accept-licenses` を一度実行する。`$ANDROID_HOME/licenses/` へライセンスを配置し（Android SDK Licenseへの同意になるため、フラグ指定がなければ何もしない）、arm64ではSHA-256を検証した静的リンクのaarch64版 `aapt2`（Google公式はarm64 Linux版がなく動かない）を取得して `~/.gradle/gradle.properties` の `android.aapt2FromMavenOverride` に設定する。取得した `aapt2` はAGP 7.4.2・8.5.2で動作した報告があるが、AGP 9は未確認。
-- SDK約740MB・Gradleキャッシュ約3.7GBを消費する。クリーンビルドは5〜8分程度。
+- SDK約740MB・Gradleキャッシュ約3.7GBを消費する。クリーンビルドは5〜8分程度という報告があるが、プロジェクトの規模と端末で大きく変わる（下の表を参照）。
 - NDKのarm64 Linux版は存在しないため、C/C++を含むプロジェクトはPC/CIでビルドする。
+
+参考として、AndCode自体（`:app:assembleFdroidDebug`、82タスクすべてを実行）を端末上でビルドした時間を示す。
+
+| 端末 | SoC / RAM | Android | ビルド全体 | うちKotlinのコンパイル |
+|------|-----------|---------|------------|------------------------|
+| Pixel 9a | Tensor G4 / 8GB | 17 | 9分48秒 | 4分26秒 |
+| CMF Phone 1 | Dimensity 7300 / 8GB | 16 | 11分8秒 | 5分17秒 |
+| Galaxy F41 | Exynos 9611 / 6GB | 12 | 31分6秒 | 16分2秒 |
+
+- 2026-12-25に測定。値は、各端末で全タスクを実行したビルド1回分。ソースはv1.2.80に小さな変更を加えたもので、いずれも測定前に端末を再起動した。Kotlinの列は `:app:compileFdroidDebugKotlin` の時間で、KSPは含まない。
+- 依存ライブラリとその変換結果（Artifact Transform）は用意済みで、初回のダウンロード時間は含まない。ビルドキャッシュは使っていない（`--rerun-tasks --no-build-cache`）。
+- JDK 17、`-Pandcode.fdroidBuild=true --no-daemon --max-workers=1`、`-Xmx1800m`、Kotlinコンパイラはインプロセス（`-Pkotlin.compiler.execution.strategy=in-process`）。ビルド中に各端末で一度確認したGradleプロセスのRSSは約2.5GBだった。
+- Pixel 9aとCMF Phone 1では、アプリが用意する環境の代わりに、同じPRootで動かす最小構成のAlpineを使った。
+- Galaxy F41では、再起動前でスワップがほぼ埋まっていたとき、82タスク中37タスクの実行だけで47分4秒かかった。ビルド前に不要なアプリを閉じるか、端末を再起動するとよい。
 
 上記を満たせない場合は、PC等でビルドしたAPKを `android-app install` で端末へ入れ、`android-instrument` で実行する。
 
