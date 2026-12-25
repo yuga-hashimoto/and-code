@@ -47,7 +47,8 @@ internal interface AgentSignInFiles {
  *
  * Copies live in [directory], app storage outside the guest, so an agent running there cannot read
  * the tokens of the other accounts. Accounts are told apart by their label, so a sign-in made with
- * the agent's own Sign in button lands in its own slot, and one signed in again replaces its copy.
+ * the agent's own Sign in button lands in its own slot, and one signed in again replaces its copy;
+ * which copy is in place is recorded here too, see [slotFor].
  * The CLIs refresh their tokens as they run, so the current sign-in is saved back before anything
  * replaces it: an older copy could hold a refresh token that no longer works.
  */
@@ -58,8 +59,9 @@ internal class AgentAccountStore(
     @Synchronized
     fun accounts(): List<SavedAgentAccount> {
         val current = signIn.currentLabel()
+        val activeId = activeId()
         return slots()
-            .map { (id, label) -> SavedAgentAccount(id, label, active = label == current) }
+            .map { (id, label) -> SavedAgentAccount(id, label, active = id == activeId && label == current) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, SavedAgentAccount::label))
     }
 
@@ -67,16 +69,22 @@ internal class AgentAccountStore(
      * Saves the current sign-in over its own copy. A new account gets a copy only with [addNew], or
      * once accounts are being kept at all, so someone who never uses the feature keeps no second copy.
      *
-     * @return false when there is a sign-in that cannot be kept, because its account cannot be told.
+     * @return false when the sign-in cannot be kept apart from the others; see [slotFor].
      */
     @Synchronized
     fun saveCurrent(addNew: Boolean = slots().isNotEmpty()): Boolean {
-        val parts = signIn.snapshot() ?: return true
+        val parts = signIn.snapshot()
+        if (parts == null) {
+            // Signed out, with the Sign out button or by the CLI itself: no saved account is in place.
+            setActive(null)
+            return true
+        }
         val label = signIn.currentLabel() ?: return false
-        val existing = slots().entries.firstOrNull { it.value == label }?.key
-        if (existing == null && !addNew) return true
-        write(existing ?: UUID.randomUUID().toString(), label, parts)
-        return true
+        return when (val choice = slotFor(label)) {
+            SlotChoice.Conflict -> false
+            is SlotChoice.Existing -> keep(choice.id, label, parts)
+            SlotChoice.New -> !addNew || keep(UUID.randomUUID().toString(), label, parts)
+        }
     }
 
     /** Keeps the current sign-in and takes it out of the guest, so another account can sign in. */
@@ -84,6 +92,7 @@ internal class AgentAccountStore(
     fun setAsideCurrent(): Boolean {
         if (signIn.snapshot() == null || !saveCurrent(addNew = true)) return false
         signIn.clear()
+        setActive(null)
         return true
     }
 
@@ -91,17 +100,63 @@ internal class AgentAccountStore(
     @Synchronized
     fun switchTo(id: String): Boolean {
         val label = slots()[id] ?: return false
-        if (label == signIn.currentLabel()) return true
+        if (id == activeId() && label == signIn.currentLabel()) return true
         val parts = read(id)
         if (parts == null || !saveCurrent(addNew = true)) return false
         signIn.restore(parts)
+        setActive(id)
         return true
     }
 
     /** Forgets the saved copy. The account signed in now stays signed in. */
     @Synchronized
     fun remove(id: String) {
-        if (isSlotId(id)) File(directory, id).deleteRecursively()
+        if (!isSlotId(id)) return
+        if (activeId() == id) setActive(null)
+        File(directory, id).deleteRecursively()
+    }
+
+    private sealed interface SlotChoice {
+        data object New : SlotChoice
+
+        data class Existing(val id: String) : SlotChoice
+
+        data object Conflict : SlotChoice
+    }
+
+    /**
+     * Which copy the current sign-in belongs to. The name of the account comes from files in the
+     * guest, which an agent running there can change, so it never picks a copy on its own while
+     * another account is recorded as the one in place: that would let a made-up name overwrite the
+     * copy of a different account. Which copy is in place is kept here, outside the guest.
+     */
+    private fun slotFor(label: String): SlotChoice {
+        val slots = slots()
+        val activeId = activeId()?.takeIf { it in slots }
+        val sameName = slots.entries.firstOrNull { it.value == label && it.key != activeId }?.key
+        return when {
+            activeId != null && slots[activeId] == label -> SlotChoice.Existing(activeId)
+            activeId != null && sameName != null -> SlotChoice.Conflict
+            sameName != null -> SlotChoice.Existing(sameName)
+            else -> SlotChoice.New
+        }
+    }
+
+    private fun keep(
+        id: String,
+        label: String,
+        parts: Map<String, ByteArray>,
+    ): Boolean {
+        write(id, label, parts)
+        setActive(id)
+        return true
+    }
+
+    private fun activeId(): String? = File(directory, ACTIVE_FILE).takeIf(File::isFile)?.readText()?.trim()?.takeIf(::isSlotId)
+
+    private fun setActive(id: String?) {
+        val file = File(directory, ACTIVE_FILE)
+        if (id == null) file.delete() else writeAtomically(file, id.toByteArray())
     }
 
     private fun slots(): Map<String, String> =
@@ -135,6 +190,7 @@ internal class AgentAccountStore(
 
     private companion object {
         const val LABEL_FILE = "label"
+        const val ACTIVE_FILE = "active"
 
         fun isSlotId(name: String): Boolean = runCatching { UUID.fromString(name) }.isSuccess
 
@@ -314,3 +370,9 @@ private fun writeAtomically(
         file.writeBytes(bytes)
     }
 }
+
+/** A sign-in the user is in the middle of, which a swapped account would end up mixed into. */
+internal fun ClaudeAuthCoordinator.State.isInProgress(): Boolean =
+    this is ClaudeAuthCoordinator.State.Starting ||
+        this is ClaudeAuthCoordinator.State.AwaitingBrowser ||
+        this is ClaudeAuthCoordinator.State.Verifying

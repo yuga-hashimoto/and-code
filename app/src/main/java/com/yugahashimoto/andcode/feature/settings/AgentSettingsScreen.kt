@@ -276,7 +276,11 @@ fun ClaudeCodeAgentSettingsScreen(
             }
         }
         if (claude.installed && accounts != null && accountActions != null) {
-            AgentAccountsSection(state = accounts, signedIn = claude.signedInAccount != null, actions = accountActions)
+            AgentAccountsSection(
+                state = accounts,
+                signedIn = claude.signedInAccount != null || claude.auth is ClaudeAuthCoordinator.State.SignedIn,
+                actions = accountActions,
+            )
             Spacer(Modifier.height(Spacing.lg))
         }
         SettingsSection(title = stringResource(R.string.settings_agents_section)) {

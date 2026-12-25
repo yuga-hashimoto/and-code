@@ -117,6 +117,7 @@ import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbServer
+import com.yugahashimoto.andcode.runtime.local.isInProgress
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
@@ -152,8 +153,14 @@ class AndCodeApplication : Application() {
     val claudeAccounts: AgentAccounts by lazy {
         AgentAccounts(
             store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/claude-code"), ClaudeSignInFiles(sharedRootfs())),
-            isBusy = { activityRepository.hasRunningSessionOn(claudeCodeTarget.id) },
-            afterChange = { claudeCodeController.refresh() },
+            // A turn, scheduled ones included, or a sign-in in progress would end up under two accounts.
+            isBusy = { claudeCodeRuntime.hasTurnInFlight() || claudeCodeTarget.auth.state.value.isInProgress() },
+            afterChange = {
+                claudeCodeRuntime.restartForNewSignIn()
+                // The finished sign-in still names the account it was made with; the card reads it first.
+                claudeCodeTarget.auth.reset()
+                claudeCodeController.refresh()
+            },
             scope = applicationScope,
         )
     }
@@ -162,7 +169,7 @@ class AndCodeApplication : Application() {
     val codexAccounts: AgentAccounts by lazy {
         AgentAccounts(
             store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/codex"), CodexSignInFiles(sharedRootfs())),
-            isBusy = { activityRepository.hasRunningSessionOn(codexTarget.id) },
+            isBusy = { codexRuntime.hasTurnInFlight() },
             afterChange = {
                 codexRuntime.reloadSignIn()
                 codexController.refresh()

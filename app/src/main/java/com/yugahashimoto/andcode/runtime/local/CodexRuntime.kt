@@ -642,6 +642,9 @@ class CodexRuntime(
 
     fun activeTurnId(sessionId: String): String? = sessionsWithTurnInFlight[sessionId]
 
+    /** Whether any Codex turn is running, scheduled ones included, before its sign-in is swapped (#877). */
+    fun hasTurnInFlight(): Boolean = sessionsWithTurnInFlight.isNotEmpty()
+
     suspend fun steer(
         sessionId: String,
         turnId: String,

@@ -101,7 +101,7 @@ class RuntimeEventStream {
     ) = mutableEvents.emit(runtimeId to event)
 }
 
-@Suppress("LongParameterList", "LargeClass", "TooManyFunctions")
+@Suppress("LongParameterList", "LargeClass")
 class RuntimeActivityRepository(
     private val registry: RuntimeRegistry,
     scope: CoroutineScope,
@@ -616,12 +616,6 @@ class RuntimeActivityRepository(
             current.copy(completedSessionIds = current.completedSessionIds - sessionId)
         }
         persistUnread()
-    }
-
-    /** Whether a chat that runs on [targetId] is working now, as before switching that agent's account (#877). */
-    fun hasRunningSessionOn(targetId: String): Boolean {
-        val active = mutableState.value.activeSessionIds
-        return synchronized(activityLock) { active.any { sessionTargets[it] == targetId } }
     }
 
     /**

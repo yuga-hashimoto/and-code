@@ -430,7 +430,8 @@ fun NavGraphBuilder.settingsNavGraph(
         val claudeState = claude()
         val claudeAccounts by app.claudeAccounts.state.collectAsState()
         // A sign-in made with the Sign in button joins the saved accounts once it is there (#877).
-        androidx.compose.runtime.LaunchedEffect(claudeState.signedInAccount) { app.claudeAccounts.refresh() }
+        // The browser sign-in finishes in the auth state; the account name is read only on the next refresh.
+        androidx.compose.runtime.LaunchedEffect(claudeState.signedInAccount, claudeState.auth) { app.claudeAccounts.refresh() }
         ClaudeCodeAgentSettingsScreen(
             claude = claudeState,
             onInstall = claudeActions.onInstall,

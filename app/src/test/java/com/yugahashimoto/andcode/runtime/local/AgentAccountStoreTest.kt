@@ -88,6 +88,47 @@ class AgentAccountStoreTest {
     }
 
     @Test
+    fun `a name changed in the guest cannot overwrite another saved account`() {
+        val signIn = FakeSignIn("a@example.com:a1")
+        val store = store(signIn)
+        store.setAsideCurrent()
+        signIn.current = "b@example.com:b1"
+        store.saveCurrent()
+        val a = store.accounts().single { it.label == "a@example.com" }
+        val b = store.accounts().single { it.label == "b@example.com" }
+        store.switchTo(a.id)
+
+        // Something in the guest renames the account signed in now after another saved one.
+        signIn.current = "b@example.com:a1"
+        assertFalse(store.saveCurrent())
+        assertFalse(store.switchTo(b.id))
+
+        signIn.current = "a@example.com:a1"
+        assertTrue(store.switchTo(b.id))
+        assertEquals("b@example.com:b1", signIn.current)
+    }
+
+    @Test
+    fun `after signing out, signing in again to a saved account refreshes its copy`() {
+        val signIn = FakeSignIn("a@example.com:a1")
+        val store = store(signIn)
+        store.setAsideCurrent()
+        signIn.current = "b@example.com:b1"
+        store.saveCurrent()
+
+        signIn.current = null
+        store.saveCurrent()
+        signIn.current = "a@example.com:a2"
+        assertTrue(store.saveCurrent())
+
+        val b = store.accounts().single { it.label == "b@example.com" }
+        assertTrue(store.switchTo(b.id))
+        val a = store.accounts().single { it.label == "a@example.com" }
+        assertTrue(store.switchTo(a.id))
+        assertEquals("a@example.com:a2", signIn.current)
+    }
+
+    @Test
     fun `a sign-in that names no account is never replaced`() {
         val signIn = FakeSignIn("work@example.com:t1")
         val store = store(signIn)
