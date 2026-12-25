@@ -98,7 +98,15 @@ data class CodexSignInActions(
     val onLaunchBrowser: (String) -> Unit,
 )
 
+/** What the accounts list can ask of its agent (#877). */
+data class AgentAccountActions(
+    val onAdd: () -> Unit,
+    val onSwitch: (String) -> Unit,
+    val onRemove: (String) -> Unit,
+)
+
 /** Codex's own settings: install and sign-in, the latter through the same dialog OpenCode's providers use. */
+@Suppress("LongParameterList")
 @Composable
 fun CodexAgentSettingsScreen(
     codex: CodexUiState,
@@ -216,6 +224,7 @@ fun AntigravityAgentSettingsScreen(
 }
 
 /** Claude Code's own settings: the same install, sign-in and permission controls as Workspaces. */
+@Suppress("LongParameterList")
 @Composable
 fun ClaudeCodeAgentSettingsScreen(
     claude: ClaudeCodeUiState,

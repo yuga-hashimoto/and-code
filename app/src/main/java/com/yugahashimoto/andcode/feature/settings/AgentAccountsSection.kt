@@ -33,13 +33,6 @@ import com.yugahashimoto.andcode.runtime.local.AgentAccountsState
 import com.yugahashimoto.andcode.runtime.local.SavedAgentAccount
 import com.yugahashimoto.andcode.ui.theme.Spacing
 
-/** What the accounts list can ask of its agent (#877). */
-data class AgentAccountActions(
-    val onAdd: () -> Unit,
-    val onSwitch: (String) -> Unit,
-    val onRemove: (String) -> Unit,
-)
-
 /**
  * The saved accounts of Claude Code or Codex (#877): switch to one, forget one, or keep the account
  * signed in now and sign in with another. Switching is manual only.
