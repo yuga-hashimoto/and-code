@@ -12,7 +12,8 @@ import java.nio.file.attribute.BasicFileAttributes
 /**
  * Maps document ids to files under the workspace folder for [WorkspaceDocumentsProvider] (#893).
  *
- * A document id is the path relative to [root], with [ROOT_ID] for the folder itself. Only the
+ * A document id is [ROOT_ID] followed by the path relative to [root], so a folder that happens to
+ * be called like the root cannot be mistaken for it. Only the
  * workspace is offered: the rest of the Linux environment holds the agents' sign-in files. A link
  * inside the workspace may point anywhere in that environment, so every file is resolved to its real
  * path and refused when that path leaves the workspace.
@@ -26,7 +27,8 @@ internal class WorkspaceDocumentTree(
 
     /** The file behind [documentId], or [FileNotFoundException] when it is outside the workspace. */
     fun fileFor(documentId: String): File {
-        val relative = if (documentId == ROOT_ID) "" else documentId
+        if (!documentId.startsWith(ROOT_ID)) throw FileNotFoundException(documentId)
+        val relative = documentId.removePrefix(ROOT_ID)
         if (relative.startsWith("/") || relative.split('/').any { it == ".." }) throw FileNotFoundException(documentId)
         val file = if (relative.isEmpty()) realRoot else File(realRoot, relative)
         if (!isInside(file)) throw FileNotFoundException(documentId)
@@ -42,7 +44,7 @@ internal class WorkspaceDocumentTree(
         val path = file.absoluteFile.toPath().normalize().toString()
         return when {
             path == base -> ROOT_ID
-            path.startsWith("$base/") -> path.removePrefix("$base/")
+            path.startsWith("$base/") -> ROOT_ID + path.removePrefix("$base/")
             else -> throw FileNotFoundException(file.path)
         }
     }
@@ -114,6 +116,6 @@ internal class WorkspaceDocumentTree(
     }
 
     companion object {
-        const val ROOT_ID = "workspace"
+        const val ROOT_ID = "workspace:"
     }
 }

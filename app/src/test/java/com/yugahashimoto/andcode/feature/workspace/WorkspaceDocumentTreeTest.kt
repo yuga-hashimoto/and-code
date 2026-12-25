@@ -17,14 +17,14 @@ class WorkspaceDocumentTreeTest {
     @Test
     fun `ids are paths inside the workspace`() {
         val file = File(workspace, "app/README.md").apply { parentFile!!.mkdirs(); writeText("hi") }
-        assertEquals("app/README.md", tree.documentIdFor(file))
-        assertEquals(file.canonicalPath, tree.fileFor("app/README.md").canonicalPath)
+        assertEquals("workspace:app/README.md", tree.documentIdFor(file))
+        assertEquals(file.canonicalPath, tree.fileFor("workspace:app/README.md").canonicalPath)
         assertEquals(WorkspaceDocumentTree.ROOT_ID, tree.documentIdFor(workspace))
     }
 
     @Test(expected = FileNotFoundException::class)
     fun `an id cannot climb out of the workspace`() {
-        tree.fileFor("../root/.credentials.json")
+        tree.fileFor("workspace:../root/.credentials.json")
     }
 
     @Test
@@ -34,7 +34,7 @@ class WorkspaceDocumentTreeTest {
         File(workspace, "notes.txt").writeText("x")
 
         assertEquals(listOf("notes.txt"), tree.children(workspace).map { it.name })
-        assertTrue(runCatching { tree.fileFor("escape/.credentials.json") }.isFailure)
+        assertTrue(runCatching { tree.fileFor("workspace:escape/.credentials.json") }.isFailure)
     }
 
     @Test
@@ -60,8 +60,16 @@ class WorkspaceDocumentTreeTest {
     @Test
     fun `isChild follows the folder structure`() {
         File(workspace, "app/src").mkdirs()
-        assertTrue(tree.isChild(WorkspaceDocumentTree.ROOT_ID, "app/src"))
-        assertTrue(tree.isChild("app", "app/src"))
-        assertFalse(tree.isChild("app/src", "app"))
+        assertTrue(tree.isChild(WorkspaceDocumentTree.ROOT_ID, "workspace:app/src"))
+        assertTrue(tree.isChild("workspace:app", "workspace:app/src"))
+        assertFalse(tree.isChild("workspace:app/src", "workspace:app"))
+    }
+
+    @Test
+    fun `a folder named like the root keeps its own id`() {
+        val folder = File(workspace, "workspace").apply { mkdirs() }
+        val id = tree.documentIdFor(folder)
+        assertEquals("workspace:workspace", id)
+        assertEquals(folder.canonicalPath, tree.fileFor(id).canonicalPath)
     }
 }

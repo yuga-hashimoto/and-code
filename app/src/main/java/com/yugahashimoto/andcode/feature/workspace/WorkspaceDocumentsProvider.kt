@@ -4,6 +4,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
@@ -44,7 +45,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     override fun queryDocument(
         documentId: String,
         projection: Array<out String>?,
-    ): Cursor = MatrixCursor(projection ?: DOCUMENT_COLUMNS).also { addRow(it, tree.fileFor(documentId)) }
+    ): Cursor = MatrixCursor(projection ?: DOCUMENT_COLUMNS).also { addRow(it, existing(documentId)) }
 
     override fun queryChildDocuments(
         parentDocumentId: String,
@@ -52,7 +53,8 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         sortOrder: String?,
     ): Cursor {
         val cursor = MatrixCursor(projection ?: DOCUMENT_COLUMNS)
-        tree.children(tree.fileFor(parentDocumentId)).forEach { addRow(cursor, it) }
+        tree.children(existing(parentDocumentId)).forEach { addRow(cursor, it) }
+        cursor.setNotificationUri(requireNotNull(context).contentResolver, childrenUri(parentDocumentId))
         return cursor
     }
 
@@ -61,7 +63,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         mode: String,
         signal: CancellationSignal?,
     ): ParcelFileDescriptor {
-        val file = tree.fileFor(documentId)
+        val file = existing(documentId)
         if (file.isDirectory) throw FileNotFoundException(documentId)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
@@ -71,21 +73,25 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         mimeType: String,
         displayName: String,
     ): String {
-        val parent = tree.fileFor(parentDocumentId)
+        val parent = existing(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
         val file = tree.newChild(parent, displayName)
         val created = if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
         if (!created) throw FileNotFoundException(displayName)
+        notifyChildrenChanged(parent)
         return tree.documentIdFor(file)
     }
 
     override fun deleteDocument(documentId: String) {
         if (documentId == WorkspaceDocumentTree.ROOT_ID) throw FileNotFoundException(documentId)
+        val file = existing(documentId)
         try {
-            tree.delete(tree.fileFor(documentId))
+            tree.delete(file)
         } catch (e: java.io.IOException) {
             throw FileNotFoundException("$documentId: ${e.message}")
         }
+        revokeDocumentPermission(documentId)
+        file.parentFile?.let(::notifyChildrenChanged)
     }
 
     override fun renameDocument(
@@ -93,9 +99,12 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         displayName: String,
     ): String {
         if (documentId == WorkspaceDocumentTree.ROOT_ID) throw FileNotFoundException(documentId)
-        val file = tree.fileFor(documentId)
-        val target = tree.newChild(requireNotNull(file.parentFile), displayName)
+        val file = existing(documentId)
+        val parent = requireNotNull(file.parentFile)
+        val target = tree.newChild(parent, displayName)
         if (!file.renameTo(target)) throw FileNotFoundException(displayName)
+        revokeDocumentPermission(documentId)
+        notifyChildrenChanged(parent)
         return tree.documentIdFor(target)
     }
 
@@ -104,7 +113,22 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         documentId: String,
     ): Boolean = tree.isChild(parentDocumentId, documentId)
 
-    override fun getDocumentType(documentId: String): String = mimeTypeOf(tree.fileFor(documentId))
+    override fun getDocumentType(documentId: String): String = mimeTypeOf(existing(documentId))
+
+    /** The file behind [documentId]; one an agent deleted is reported missing rather than as empty. */
+    private fun existing(documentId: String): File {
+        val file = tree.fileFor(documentId)
+        if (!file.exists()) throw FileNotFoundException(documentId)
+        return file
+    }
+
+    private fun childrenUri(parentDocumentId: String) =
+        DocumentsContract.buildChildDocumentsUri(authority(requireNotNull(context)), parentDocumentId)
+
+    private fun notifyChildrenChanged(parent: File) {
+        val parentId = runCatching { tree.documentIdFor(parent) }.getOrNull() ?: return
+        requireNotNull(context).contentResolver.notifyChange(childrenUri(parentId), null)
+    }
 
     private fun addRow(
         cursor: MatrixCursor,
@@ -135,8 +159,11 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
     }
 
-    private companion object {
-        val ROOT_COLUMNS =
+    companion object {
+        /** The provider's authority, as the manifest declares it. */
+        fun authority(context: android.content.Context): String = "${context.packageName}.workspace.documents"
+
+        private val ROOT_COLUMNS =
             arrayOf(
                 Root.COLUMN_ROOT_ID,
                 Root.COLUMN_DOCUMENT_ID,
@@ -147,7 +174,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
                 Root.COLUMN_AVAILABLE_BYTES,
                 Root.COLUMN_MIME_TYPES,
             )
-        val DOCUMENT_COLUMNS =
+        private val DOCUMENT_COLUMNS =
             arrayOf(
                 Document.COLUMN_DOCUMENT_ID,
                 Document.COLUMN_DISPLAY_NAME,
