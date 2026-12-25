@@ -1711,4 +1711,16 @@
     <string name="compaction_question_body">Le contexte de ce chat est presque plein. Le compactage résume l’historique pour libérer de la place.</string>
     <string name="compaction_question_compact">Compacter et envoyer</string>
     <string name="compaction_question_send">Envoyer tel quel</string>
+    <string name="agent_accounts_section">Comptes</string>
+    <string name="agent_accounts_add">Ajouter un compte</string>
+    <string name="agent_accounts_add_subtitle">Enregistre ce compte et vous déconnecte ici pour vous permettre de vous connecter avec un autre</string>
+    <string name="agent_accounts_active">Actif</string>
+    <string name="agent_accounts_switch">Changer</string>
+    <string name="agent_accounts_remove_cd">Supprimer %1$s</string>
+    <string name="agent_accounts_remove_title">Supprimer ce compte enregistré ?</string>
+    <string name="agent_accounts_remove_body">%1$s est oublié sur ce téléphone. Le compte lui-même ne change pas.</string>
+    <string name="agent_accounts_remove_confirm">Supprimer</string>
+    <string name="agent_accounts_busy">Une discussion est en cours avec cet agent. Changez de compte une fois qu’elle est terminée.</string>
+    <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>
+    <string name="agent_accounts_failed">Impossible de changer de compte. Réessayez.</string>
 </resources>

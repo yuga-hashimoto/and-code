@@ -1675,4 +1675,16 @@
     <string name="compaction_question_body">此对话的上下文快满了。压缩会总结历史记录以腾出空间。</string>
     <string name="compaction_question_compact">压缩并发送</string>
     <string name="compaction_question_send">直接发送</string>
+    <string name="agent_accounts_section">账户</string>
+    <string name="agent_accounts_add">添加账户</string>
+    <string name="agent_accounts_add_subtitle">保存此账户并在此退出登录，以便登录另一个账户</string>
+    <string name="agent_accounts_active">使用中</string>
+    <string name="agent_accounts_switch">切换</string>
+    <string name="agent_accounts_remove_cd">删除 %1$s</string>
+    <string name="agent_accounts_remove_title">删除这个已保存的账户？</string>
+    <string name="agent_accounts_remove_body">%1$s 将从此手机中移除。账户本身不会改变。</string>
+    <string name="agent_accounts_remove_confirm">删除</string>
+    <string name="agent_accounts_busy">此代理正在运行对话。请在完成后再切换账户。</string>
+    <string name="agent_accounts_unknown">此登录未标明账户，无法与其他账户区分保存。</string>
+    <string name="agent_accounts_failed">无法更改账户。请重试。</string>
 </resources>

@@ -1732,4 +1732,16 @@
     <string name="compaction_question_body">Контекст этого чата почти заполнен. Сжатие резюмирует историю и освобождает место.</string>
     <string name="compaction_question_compact">Сжать и отправить</string>
     <string name="compaction_question_send">Отправить как есть</string>
+    <string name="agent_accounts_section">Аккаунты</string>
+    <string name="agent_accounts_add">Добавить аккаунт</string>
+    <string name="agent_accounts_add_subtitle">Сохраняет этот аккаунт и выходит из него здесь, чтобы можно было войти в другой</string>
+    <string name="agent_accounts_active">Активен</string>
+    <string name="agent_accounts_switch">Переключить</string>
+    <string name="agent_accounts_remove_cd">Удалить %1$s</string>
+    <string name="agent_accounts_remove_title">Удалить сохранённый аккаунт?</string>
+    <string name="agent_accounts_remove_body">%1$s будет забыт на этом телефоне. Сам аккаунт не изменится.</string>
+    <string name="agent_accounts_remove_confirm">Удалить</string>
+    <string name="agent_accounts_busy">В этом агенте идёт чат. Переключите аккаунт, когда он завершится.</string>
+    <string name="agent_accounts_unknown">Этот вход не указывает аккаунт, поэтому его нельзя сохранить отдельно.</string>
+    <string name="agent_accounts_failed">Не удалось сменить аккаунт. Попробуйте ещё раз.</string>
 </resources>

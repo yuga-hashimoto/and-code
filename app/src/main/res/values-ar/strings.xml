@@ -1770,4 +1770,16 @@
     <string name="compaction_question_body">سياق هذه المحادثة شبه ممتلئ. يلخّص الضغط السجل لإفساح المجال.</string>
     <string name="compaction_question_compact">اضغط وأرسل</string>
     <string name="compaction_question_send">أرسل كما هي</string>
+    <string name="agent_accounts_section">الحسابات</string>
+    <string name="agent_accounts_add">إضافة حساب</string>
+    <string name="agent_accounts_add_subtitle">يحفظ هذا الحساب ويسجّل الخروج هنا حتى تتمكن من تسجيل الدخول بحساب آخر</string>
+    <string name="agent_accounts_active">نشط</string>
+    <string name="agent_accounts_switch">تبديل</string>
+    <string name="agent_accounts_remove_cd">إزالة %1$s</string>
+    <string name="agent_accounts_remove_title">هل تريد إزالة هذا الحساب المحفوظ؟</string>
+    <string name="agent_accounts_remove_body">سيُنسى %1$s على هذا الهاتف. لن يتغير الحساب نفسه.</string>
+    <string name="agent_accounts_remove_confirm">إزالة</string>
+    <string name="agent_accounts_busy">تعمل محادثة على هذا الوكيل. بدّل الحساب عند انتهائها.</string>
+    <string name="agent_accounts_unknown">لا يحدد تسجيل الدخول هذا أي حساب، لذا لا يمكن حفظه بشكل منفصل.</string>
+    <string name="agent_accounts_failed">تعذّر تغيير الحساب. حاول مرة أخرى.</string>
 </resources>

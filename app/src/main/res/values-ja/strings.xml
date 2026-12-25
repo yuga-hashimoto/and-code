@@ -1695,4 +1695,16 @@
     <string name="compaction_question_body">このチャットのコンテキストは一杯に近づいています。圧縮すると履歴を要約して空きを作ります。</string>
     <string name="compaction_question_compact">圧縮して送信</string>
     <string name="compaction_question_send">そのまま送信</string>
+    <string name="agent_accounts_section">アカウント</string>
+    <string name="agent_accounts_add">アカウントを追加</string>
+    <string name="agent_accounts_add_subtitle">このアカウントを保存してからサインアウトし、別のアカウントでサインインできるようにします</string>
+    <string name="agent_accounts_active">使用中</string>
+    <string name="agent_accounts_switch">切り替え</string>
+    <string name="agent_accounts_remove_cd">%1$sを削除</string>
+    <string name="agent_accounts_remove_title">保存したアカウントを削除しますか？</string>
+    <string name="agent_accounts_remove_body">%1$sをこの端末から削除します。アカウント自体は変わりません。</string>
+    <string name="agent_accounts_remove_confirm">削除</string>
+    <string name="agent_accounts_busy">このエージェントでチャットが実行中です。終わってから切り替えてください。</string>
+    <string name="agent_accounts_unknown">このサインインはアカウント名が分からないため、ほかと区別して保存できません。</string>
+    <string name="agent_accounts_failed">アカウントを変更できませんでした。もう一度お試しください。</string>
 </resources>

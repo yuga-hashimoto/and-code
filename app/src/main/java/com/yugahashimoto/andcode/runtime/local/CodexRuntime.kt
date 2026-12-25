@@ -338,6 +338,15 @@ class CodexRuntime(
         mutableRateLimits.value = null
     }
 
+    /**
+     * Picks up a sign-in that was put in place on disk (#877). The app-server reads `auth.json` when
+     * it starts and keeps the account in memory, so it is stopped and the next call starts it again.
+     */
+    suspend fun reloadSignIn() {
+        stopServer()
+        mutableRateLimits.value = null
+    }
+
     /** A ChatGPT browser sign-in that has been started: [authUrl] is what to open, [loginId] what to poll. */
     data class ChatgptLogin(val loginId: String, val authUrl: String)
 

@@ -1717,4 +1717,16 @@
     <string name="compaction_question_body">زمینه این گفتگو تقریباً پر است. فشرده‌سازی تاریخچه را خلاصه می‌کند تا جا باز شود.</string>
     <string name="compaction_question_compact">فشرده و ارسال</string>
     <string name="compaction_question_send">همین‌طور ارسال</string>
+    <string name="agent_accounts_section">حساب‌ها</string>
+    <string name="agent_accounts_add">افزودن حساب</string>
+    <string name="agent_accounts_add_subtitle">این حساب را ذخیره می‌کند و اینجا از آن خارج می‌شود تا بتوانید با حساب دیگری وارد شوید</string>
+    <string name="agent_accounts_active">فعال</string>
+    <string name="agent_accounts_switch">تعویض</string>
+    <string name="agent_accounts_remove_cd">حذف %1$s</string>
+    <string name="agent_accounts_remove_title">این حساب ذخیره‌شده حذف شود؟</string>
+    <string name="agent_accounts_remove_body">%1$s از این گوشی فراموش می‌شود. خود حساب تغییری نمی‌کند.</string>
+    <string name="agent_accounts_remove_confirm">حذف</string>
+    <string name="agent_accounts_busy">یک گفتگو روی این عامل در حال اجراست. پس از پایان آن حساب را عوض کنید.</string>
+    <string name="agent_accounts_unknown">این ورود هیچ حسابی را مشخص نمی‌کند، پس نمی‌توان آن را جداگانه ذخیره کرد.</string>
+    <string name="agent_accounts_failed">تغییر حساب ممکن نشد. دوباره تلاش کنید.</string>
 </resources>

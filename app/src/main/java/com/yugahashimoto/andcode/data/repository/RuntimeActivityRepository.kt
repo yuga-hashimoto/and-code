@@ -625,6 +625,12 @@ class RuntimeActivityRepository(
      * chat sat on the grey idle dot even while it was plainly working. The chat reports its own
      * runs here so the drawer stays truthful whether or not events are flowing.
      */
+    /** Whether a chat that runs on [targetId] is working now, as before switching that agent's account (#877). */
+    fun hasRunningSessionOn(targetId: String): Boolean {
+        val active = mutableState.value.activeSessionIds
+        return synchronized(activityLock) { active.any { sessionTargets[it] == targetId } }
+    }
+
     fun markSessionRunning(
         sessionId: String,
         runtimeId: String? = registry.selected.value?.id,

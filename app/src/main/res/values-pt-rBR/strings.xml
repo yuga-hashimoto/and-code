@@ -1711,4 +1711,16 @@
     <string name="compaction_question_body">O contexto deste chat está quase cheio. Compactar resume o histórico para liberar espaço.</string>
     <string name="compaction_question_compact">Compactar e enviar</string>
     <string name="compaction_question_send">Enviar assim mesmo</string>
+    <string name="agent_accounts_section">Contas</string>
+    <string name="agent_accounts_add">Adicionar conta</string>
+    <string name="agent_accounts_add_subtitle">Salva esta conta e sai dela aqui para que você possa entrar com outra</string>
+    <string name="agent_accounts_active">Ativa</string>
+    <string name="agent_accounts_switch">Trocar</string>
+    <string name="agent_accounts_remove_cd">Remover %1$s</string>
+    <string name="agent_accounts_remove_title">Remover esta conta salva?</string>
+    <string name="agent_accounts_remove_body">%1$s será esquecida neste telefone. A conta em si não muda.</string>
+    <string name="agent_accounts_remove_confirm">Remover</string>
+    <string name="agent_accounts_busy">Há um chat em andamento neste agente. Troque de conta quando ele terminar.</string>
+    <string name="agent_accounts_unknown">Este login não indica nenhuma conta, então não pode ser salvo separadamente.</string>
+    <string name="agent_accounts_failed">Não foi possível trocar de conta. Tente novamente.</string>
 </resources>

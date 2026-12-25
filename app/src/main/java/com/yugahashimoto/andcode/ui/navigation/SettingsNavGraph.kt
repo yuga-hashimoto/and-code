@@ -426,8 +426,13 @@ fun NavGraphBuilder.settingsNavGraph(
         // Claude Code can lose its login behind the app's back (a refused token renewal clears it),
         // so the page asks again each time it opens instead of trusting the last answer.
         androidx.compose.runtime.LaunchedEffect(Unit) { claudeActions.onRefresh() }
+        val app = context.applicationContext as com.yugahashimoto.andcode.AndCodeApplication
+        val claudeState = claude()
+        val claudeAccounts by app.claudeAccounts.state.collectAsState()
+        // A sign-in made with the Sign in button joins the saved accounts once it is there (#877).
+        androidx.compose.runtime.LaunchedEffect(claudeState.signedInAccount) { app.claudeAccounts.refresh() }
         ClaudeCodeAgentSettingsScreen(
-            claude = claude(),
+            claude = claudeState,
             onInstall = claudeActions.onInstall,
             onUpdate = claudeActions.onUpdate,
             onSelectPermissionMode = claudeActions.onSelectPermissionMode,
@@ -444,6 +449,8 @@ fun NavGraphBuilder.settingsNavGraph(
             importTerminalSessionsEnabled = preferences().claudeImportTerminalSessionsEnabled,
             onToggleImportTerminalSessions = appPreferences::setClaudeImportTerminalSessionsEnabled,
             onRemove = claudeActions.onRemove,
+            accounts = claudeAccounts,
+            accountActions = app.claudeAccounts.actions(),
         )
     }
 
@@ -508,6 +515,8 @@ fun NavGraphBuilder.settingsNavGraph(
         val signInDialog by signInViewModel.dialog.collectAsState()
         // Re-read on open: an install can have finished, or the account been signed out, since the last look.
         androidx.compose.runtime.LaunchedEffect(Unit) { app.codexController.refresh() }
+        val codexAccounts by app.codexAccounts.state.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(codex.signedIn) { app.codexAccounts.refresh() }
         CodexAgentSettingsScreen(
             codex = codex,
             signInDialog = signInDialog,
@@ -526,6 +535,8 @@ fun NavGraphBuilder.settingsNavGraph(
             onOpenMcp = { navController.navigate(ROUTE_SETTINGS_MCP_CODEX) },
             onBack = { navController.popBackStack() },
             onRemove = app.codexController::uninstall,
+            accounts = codexAccounts,
+            accountActions = app.codexAccounts.actions(),
         )
     }
 
@@ -673,3 +684,10 @@ data class AntigravitySettingsActions(
     /** Removes Antigravity and its Linux environment from the device. */
     val onRemove: () -> Unit = {},
 )
+
+private fun com.yugahashimoto.andcode.runtime.local.AgentAccounts.actions() =
+    com.yugahashimoto.andcode.feature.settings.AgentAccountActions(
+        onAdd = this::addAnother,
+        onSwitch = this::switchTo,
+        onRemove = this::remove,
+    )

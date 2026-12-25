@@ -1624,4 +1624,16 @@
     <string name="compaction_question_body">এই চ্যাটের কনটেক্সট প্রায় পূর্ণ। সংকোচন জায়গা করতে ইতিহাসের সারাংশ তৈরি করে।</string>
     <string name="compaction_question_compact">সংকুচিত করে পাঠান</string>
     <string name="compaction_question_send">যেমন আছে পাঠান</string>
+    <string name="agent_accounts_section">অ্যাকাউন্ট</string>
+    <string name="agent_accounts_add">অ্যাকাউন্ট যোগ করুন</string>
+    <string name="agent_accounts_add_subtitle">এই অ্যাকাউন্টটি সংরক্ষণ করে এখানে সাইন আউট করে, যাতে আপনি অন্য অ্যাকাউন্টে সাইন ইন করতে পারেন</string>
+    <string name="agent_accounts_active">সক্রিয়</string>
+    <string name="agent_accounts_switch">পরিবর্তন</string>
+    <string name="agent_accounts_remove_cd">%1$s সরান</string>
+    <string name="agent_accounts_remove_title">এই সংরক্ষিত অ্যাকাউন্টটি সরাবেন?</string>
+    <string name="agent_accounts_remove_body">%1$s এই ফোন থেকে মুছে যাবে। অ্যাকাউন্টটি নিজে বদলাবে না।</string>
+    <string name="agent_accounts_remove_confirm">সরান</string>
+    <string name="agent_accounts_busy">এই এজেন্টে একটি চ্যাট চলছে। শেষ হলে অ্যাকাউন্ট পরিবর্তন করুন।</string>
+    <string name="agent_accounts_unknown">এই সাইন-ইন কোনো অ্যাকাউন্টের নাম দেয় না, তাই আলাদা করে সংরক্ষণ করা যায় না।</string>
+    <string name="agent_accounts_failed">অ্যাকাউন্ট পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।</string>
 </resources>

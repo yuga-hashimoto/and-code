@@ -68,6 +68,8 @@ import com.yugahashimoto.andcode.runtime.RuntimeState
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionManager
 import com.yugahashimoto.andcode.runtime.local.AdbPortFinder
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
+import com.yugahashimoto.andcode.runtime.local.AgentAccountStore
+import com.yugahashimoto.andcode.runtime.local.AgentAccounts
 import com.yugahashimoto.andcode.runtime.local.AgentMcpConfig
 import com.yugahashimoto.andcode.runtime.local.AndroidClaudeMessages
 import com.yugahashimoto.andcode.runtime.local.AndroidCodexMessages
@@ -78,10 +80,12 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityTarget
 import com.yugahashimoto.andcode.runtime.local.ClaudeCodeController
 import com.yugahashimoto.andcode.runtime.local.ClaudeCodeRuntime
 import com.yugahashimoto.andcode.runtime.local.ClaudeCodeTarget
+import com.yugahashimoto.andcode.runtime.local.ClaudeSignInFiles
 import com.yugahashimoto.andcode.runtime.local.ClaudeWorkspaceFiles
 import com.yugahashimoto.andcode.runtime.local.CodexController
 import com.yugahashimoto.andcode.runtime.local.CodexKeepAliveService
 import com.yugahashimoto.andcode.runtime.local.CodexRuntime
+import com.yugahashimoto.andcode.runtime.local.CodexSignInFiles
 import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
 import com.yugahashimoto.andcode.runtime.local.DefaultLocalRuntimeUpdateEngine
@@ -143,6 +147,32 @@ class AndCodeApplication : Application() {
 
     lateinit var preferences: AppPreferencesRepository
         private set
+
+    /** The saved Claude Code sign-ins, switched on its settings screen (#877). */
+    val claudeAccounts: AgentAccounts by lazy {
+        AgentAccounts(
+            store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/claude-code"), ClaudeSignInFiles(sharedRootfs())),
+            isBusy = { activityRepository.hasRunningSessionOn(claudeCodeTarget.id) },
+            afterChange = { claudeCodeController.refresh() },
+            scope = applicationScope,
+        )
+    }
+
+    /** The saved Codex sign-ins (#877). Its app-server keeps the account in memory, so it is restarted. */
+    val codexAccounts: AgentAccounts by lazy {
+        AgentAccounts(
+            store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/codex"), CodexSignInFiles(sharedRootfs())),
+            isBusy = { activityRepository.hasRunningSessionOn(codexTarget.id) },
+            afterChange = {
+                codexRuntime.reloadSignIn()
+                codexController.refresh()
+            },
+            scope = applicationScope,
+        )
+    }
+
+    /** The guest Linux environment every agent shares, where their sign-ins live. */
+    private fun sharedRootfs(): File = File(filesDir, "runtime/environment/rootfs")
 
     /** Reads finished chat answers aloud while the chat's speaker switch is on (#873). */
     internal val answerReader: AnswerReader by lazy {
