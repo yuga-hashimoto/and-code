@@ -107,6 +107,8 @@
     <string name="set_default_assistant">ডিফল্ট ডিজিটাল অ্যাসিস্ট্যান্ট হিসেবে সেট করুন</string>
     <string name="voice">ভয়েস</string>
     <string name="chat_read_answers_aloud">উত্তর জোরে পড়ে শোনান</string>
+    <string name="action_read_aloud">জোরে পড়ে শোনান</string>
+    <string name="action_stop_reading_aloud">পড়া থামান</string>
     <string name="mic_permission_required">ভয়েস ইনপুটের জন্য মাইক্রোফোন অনুমতি (RECORD_AUDIO) প্রয়োজন</string>
     <string name="voice_response">উত্তরগুলো জোরে পড়ুন</string>
     <string name="continuous_conversation">একটানা কথোপকথন</string>
