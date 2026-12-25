@@ -1717,4 +1717,16 @@
     <string name="compaction_question_body">Bu sohbetin bağlamı dolmak üzere. Sıkıştırma, yer açmak için geçmişi özetler.</string>
     <string name="compaction_question_compact">Sıkıştır ve gönder</string>
     <string name="compaction_question_send">Olduğu gibi gönder</string>
+    <string name="agent_accounts_section">Hesaplar</string>
+    <string name="agent_accounts_add">Hesap ekle</string>
+    <string name="agent_accounts_add_subtitle">Bu hesabı kaydeder ve burada oturumu kapatır, böylece başka bir hesapla giriş yapabilirsiniz</string>
+    <string name="agent_accounts_active">Etkin</string>
+    <string name="agent_accounts_switch">Geçiş yap</string>
+    <string name="agent_accounts_remove_cd">%1$s hesabını kaldır</string>
+    <string name="agent_accounts_remove_title">Kayıtlı bu hesap kaldırılsın mı?</string>
+    <string name="agent_accounts_remove_body">%1$s bu telefondan unutulur. Hesabın kendisi değişmez.</string>
+    <string name="agent_accounts_remove_confirm">Kaldır</string>
+    <string name="agent_accounts_busy">Bu ajanda bir sohbet çalışıyor. Bittiğinde hesap değiştirin.</string>
+    <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>
+    <string name="agent_accounts_failed">Hesap değiştirilemedi. Tekrar deneyin.</string>
 </resources>

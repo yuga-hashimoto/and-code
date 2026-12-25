@@ -338,6 +338,16 @@ class CodexRuntime(
         mutableRateLimits.value = null
     }
 
+    /**
+     * Stops the app-server before another sign-in is put in place on disk (#877). It reads
+     * `auth.json` when it starts, keeps the account in memory and writes renewed tokens back, so it
+     * is stopped first and the next call starts it again with the new sign-in.
+     */
+    suspend fun reloadSignIn() {
+        stopServer()
+        mutableRateLimits.value = null
+    }
+
     /** A ChatGPT browser sign-in that has been started: [authUrl] is what to open, [loginId] what to poll. */
     data class ChatgptLogin(val loginId: String, val authUrl: String)
 
@@ -632,6 +642,9 @@ class CodexRuntime(
     }
 
     fun activeTurnId(sessionId: String): String? = sessionsWithTurnInFlight[sessionId]
+
+    /** Whether any Codex turn is running, scheduled ones included, before its sign-in is swapped (#877). */
+    fun hasTurnInFlight(): Boolean = sessionsWithTurnInFlight.isNotEmpty()
 
     suspend fun steer(
         sessionId: String,

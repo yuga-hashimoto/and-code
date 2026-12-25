@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,7 @@ import com.yugahashimoto.andcode.feature.workspace.ClaudeCodeCard
 import com.yugahashimoto.andcode.feature.workspace.CodexCard
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import com.yugahashimoto.andcode.runtime.local.AgentAccountsState
 import com.yugahashimoto.andcode.runtime.local.AntigravityAuthCoordinator
 import com.yugahashimoto.andcode.runtime.local.AntigravityControllerState
 import com.yugahashimoto.andcode.runtime.local.AntigravityInstallStatus
@@ -96,7 +98,15 @@ data class CodexSignInActions(
     val onLaunchBrowser: (String) -> Unit,
 )
 
+/** What the accounts list can ask of its agent (#877). */
+data class AgentAccountActions(
+    val onAdd: () -> Unit,
+    val onSwitch: (String) -> Unit,
+    val onRemove: (String) -> Unit,
+)
+
 /** Codex's own settings: install and sign-in, the latter through the same dialog OpenCode's providers use. */
+@Suppress("LongParameterList")
 @Composable
 fun CodexAgentSettingsScreen(
     codex: CodexUiState,
@@ -108,6 +118,8 @@ fun CodexAgentSettingsScreen(
     onOpenMcp: () -> Unit,
     onBack: () -> Unit,
     onRemove: () -> Unit = {},
+    accounts: AgentAccountsState? = null,
+    accountActions: AgentAccountActions? = null,
 ) {
     AgentSettingsScaffold(title = stringResource(LocalAgent.CODEX.displayNameRes), onBack = onBack) {
         AgentCardSection {
@@ -133,6 +145,10 @@ fun CodexAgentSettingsScreen(
             if (codex.installed && codex.install !is CodexInstallStatus.Installing) {
                 RemoveAgentSection(LocalAgent.CODEX, codex.removal, onRemove)
             }
+        }
+        if (codex.installed && accounts != null && accountActions != null) {
+            AgentAccountsSection(state = accounts, signedIn = codex.signedIn, actions = accountActions)
+            Spacer(Modifier.height(Spacing.lg))
         }
         // The same agent-scoped section Claude Code and Antigravity have, so every agent's MCP
         // servers are configured from that agent's own screen.
@@ -208,6 +224,7 @@ fun AntigravityAgentSettingsScreen(
 }
 
 /** Claude Code's own settings: the same install, sign-in and permission controls as Workspaces. */
+@Suppress("LongParameterList")
 @Composable
 fun ClaudeCodeAgentSettingsScreen(
     claude: ClaudeCodeUiState,
@@ -225,6 +242,8 @@ fun ClaudeCodeAgentSettingsScreen(
     importTerminalSessionsEnabled: Boolean = false,
     onToggleImportTerminalSessions: (Boolean) -> Unit = {},
     onRemove: () -> Unit = {},
+    accounts: AgentAccountsState? = null,
+    accountActions: AgentAccountActions? = null,
 ) {
     AgentSettingsScaffold(title = stringResource(LocalAgent.CLAUDE_CODE.displayNameRes), onBack = onBack) {
         AgentCardSection {
@@ -255,6 +274,14 @@ fun ClaudeCodeAgentSettingsScreen(
             if (claude.installed && claude.install !is ClaudeInstallStatus.Installing) {
                 RemoveAgentSection(LocalAgent.CLAUDE_CODE, claude.removal, onRemove)
             }
+        }
+        if (claude.installed && accounts != null && accountActions != null) {
+            AgentAccountsSection(
+                state = accounts,
+                signedIn = claude.signedInAccount != null || claude.auth is ClaudeAuthCoordinator.State.SignedIn,
+                actions = accountActions,
+            )
+            Spacer(Modifier.height(Spacing.lg))
         }
         SettingsSection(title = stringResource(R.string.settings_agents_section)) {
             SettingsRow(

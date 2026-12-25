@@ -1720,4 +1720,16 @@
     <string name="compaction_question_body">This chat’s context is nearly full. Compacting summarizes the history to make room.</string>
     <string name="compaction_question_compact">Compact and send</string>
     <string name="compaction_question_send">Send as is</string>
+    <string name="agent_accounts_section">Accounts</string>
+    <string name="agent_accounts_add">Add account</string>
+    <string name="agent_accounts_add_subtitle">Keeps this account saved and signs out here, so you can sign in with another</string>
+    <string name="agent_accounts_active">Active</string>
+    <string name="agent_accounts_switch">Switch</string>
+    <string name="agent_accounts_remove_cd">Remove %1$s</string>
+    <string name="agent_accounts_remove_title">Remove this saved account?</string>
+    <string name="agent_accounts_remove_body">%1$s is forgotten on this phone. The account itself does not change.</string>
+    <string name="agent_accounts_remove_confirm">Remove</string>
+    <string name="agent_accounts_busy">A chat is running on this agent. Switch accounts when it has finished.</string>
+    <string name="agent_accounts_unknown">This sign-in names no account, so it cannot be kept apart from the others.</string>
+    <string name="agent_accounts_failed">Could not change the account. Try again.</string>
 </resources>

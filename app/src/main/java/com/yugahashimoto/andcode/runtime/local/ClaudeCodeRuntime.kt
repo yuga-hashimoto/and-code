@@ -433,6 +433,20 @@ class ClaudeCodeRuntime(
         messageStore.flush()
     }
 
+    /** Whether a Claude turn is running, so its sign-in is not swapped under it (#877). */
+    @Synchronized
+    fun hasTurnInFlight(): Boolean = sessions.values.any { it.process.isAlive && !it.parser.turnFinished }
+
+    /**
+     * Ends the idle Claude processes before another sign-in is put in place (#877). Each holds the
+     * old account's tokens and would write them back when it renews them; the next send resumes
+     * the same conversation under the new account.
+     */
+    @Synchronized
+    fun restartForNewSignIn() {
+        sessions.keys.toList().forEach(::stop)
+    }
+
     @Synchronized
     fun stopAll() {
         sessions.keys.toList().forEach(::stop)
