@@ -1746,4 +1746,5 @@
     <string name="agent_accounts_busy">В этом агенте идёт чат. Переключите аккаунт, когда он завершится.</string>
     <string name="agent_accounts_unknown">Этот вход не указывает аккаунт, поэтому его нельзя сохранить отдельно.</string>
     <string name="agent_accounts_failed">Не удалось сменить аккаунт. Попробуйте ещё раз.</string>
+    <string name="workspace_documents_summary">Рабочая папка</string>
 </resources>

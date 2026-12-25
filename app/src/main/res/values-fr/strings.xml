@@ -1725,4 +1725,5 @@
     <string name="agent_accounts_busy">Une discussion est en cours avec cet agent. Changez de compte une fois qu’elle est terminée.</string>
     <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>
     <string name="agent_accounts_failed">Impossible de changer de compte. Réessayez.</string>
+    <string name="workspace_documents_summary">Espace de travail</string>
 </resources>

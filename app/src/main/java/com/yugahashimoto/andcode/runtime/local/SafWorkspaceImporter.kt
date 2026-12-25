@@ -2,7 +2,10 @@ package com.yugahashimoto.andcode.runtime.local
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceDocumentTree
+import com.yugahashimoto.andcode.feature.workspace.WorkspaceDocumentsProvider
 import java.io.File
 
 /**
@@ -14,6 +17,13 @@ class SafWorkspaceImporter(
     private val runtimeDirectory: File = File(context.filesDir, "runtime"),
 ) {
     fun importTree(treeUri: Uri): File {
+        // A folder picked from AndCode's own workspace is already in place. Copying it would first
+        // delete the destination, which is the very folder being read.
+        if (treeUri.authority == WorkspaceDocumentsProvider.authority(context)) {
+            val folder = WorkspaceDocumentTree(File(runtimeDirectory, "workspace")).fileFor(DocumentsContract.getTreeDocumentId(treeUri))
+            check(folder.isDirectory) { "Unable to open selected folder" }
+            return folder
+        }
         val source =
             DocumentFile.fromTreeUri(context, treeUri)
                 ?: error("Unable to open selected folder")

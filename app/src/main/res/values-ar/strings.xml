@@ -1784,4 +1784,5 @@
     <string name="agent_accounts_busy">تعمل محادثة على هذا الوكيل. بدّل الحساب عند انتهائها.</string>
     <string name="agent_accounts_unknown">لا يحدد تسجيل الدخول هذا أي حساب، لذا لا يمكن حفظه بشكل منفصل.</string>
     <string name="agent_accounts_failed">تعذّر تغيير الحساب. حاول مرة أخرى.</string>
+    <string name="workspace_documents_summary">مساحة العمل</string>
 </resources>
