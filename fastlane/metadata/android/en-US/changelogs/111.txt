@@ -1,3 +1,3 @@
-- Claude Code and Codex: Settings → Agents now keeps several accounts. Add account keeps the one signed in and lets you sign in with another, and Switch moves between them. Switching waits while a chat on that agent runs.
-- Wireless debugging pairing: the dialog scrolls and uses a number keyboard, so the fields stay visible while typing.
-- A pasted token or API key with spaces, line breaks or other unsupported characters is refused with a clear message, and fine-grained GitHub tokens are hidden in logs.
+- Claude Code and Codex: Settings → Agents keeps several accounts. Add account keeps the one signed in so you can sign in with another, and Switch moves between them.
+- Wireless debugging pairing: the dialog scrolls and uses a number keyboard.
+- A pasted token or API key with spaces or line breaks is refused with a clear message, and fine-grained GitHub tokens are hidden in logs.
