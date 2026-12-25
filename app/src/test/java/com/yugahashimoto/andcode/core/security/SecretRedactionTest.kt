@@ -31,6 +31,14 @@ class SecretRedactionTest {
     }
 
     @Test
+    fun `redacts a fine-grained github personal access token`() {
+        val pat = "github_pat_11ABCDEFG0123456789_xyzXYZ0123456789abcdef"
+        val redacted = SecretRedaction.redact("auth failed for $pat on api.github.com")
+        assertFalse(redacted.contains(pat))
+        assertTrue(redacted.contains("github_pat_<redacted>"))
+    }
+
+    @Test
     fun `redacts a bearer authorization header`() {
         val redacted = SecretRedaction.redact("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig")
         assertFalse(redacted.contains("eyJhbGciOiJIUzI1NiJ9"))
