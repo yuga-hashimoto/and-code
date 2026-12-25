@@ -16,6 +16,11 @@ class ModelPickerOrderTest {
     }
 
     @Test
+    fun `Claude Code keeps catalog order`() {
+        assertEquals(listOf(first, second), catalog.inPickerOrder(LocalAgent.CLAUDE_CODE.targetId))
+    }
+
+    @Test
     fun `OpenCode and an unset runtime sort by name ignoring case`() {
         val alphabetical = listOf(second, first)
         assertEquals(alphabetical, catalog.inPickerOrder(LocalAgent.OPEN_CODE.targetId))
