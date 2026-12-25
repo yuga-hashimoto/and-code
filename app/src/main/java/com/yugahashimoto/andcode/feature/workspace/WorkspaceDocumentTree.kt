@@ -27,11 +27,10 @@ internal class WorkspaceDocumentTree(
 
     /** The file behind [documentId], or [FileNotFoundException] when it is outside the workspace. */
     fun fileFor(documentId: String): File {
-        if (!documentId.startsWith(ROOT_ID)) throw FileNotFoundException(documentId)
         val relative = documentId.removePrefix(ROOT_ID)
-        if (relative.startsWith("/") || relative.split('/').any { it == ".." }) throw FileNotFoundException(documentId)
+        val climbs = relative.startsWith("/") || relative.split('/').any { it == ".." }
         val file = if (relative.isEmpty()) realRoot else File(realRoot, relative)
-        if (!isInside(file)) throw FileNotFoundException(documentId)
+        if (!documentId.startsWith(ROOT_ID) || climbs || !isInside(file)) throw FileNotFoundException(documentId)
         return file
     }
 
