@@ -16,7 +16,11 @@ class WorkspaceDocumentTreeTest {
 
     @Test
     fun `ids are paths inside the workspace`() {
-        val file = File(workspace, "app/README.md").apply { parentFile!!.mkdirs(); writeText("hi") }
+        val file =
+            File(workspace, "app/README.md").apply {
+                parentFile!!.mkdirs()
+                writeText("hi")
+            }
         assertEquals("workspace:app/README.md", tree.documentIdFor(file))
         assertEquals(file.canonicalPath, tree.fileFor("workspace:app/README.md").canonicalPath)
         assertEquals(WorkspaceDocumentTree.ROOT_ID, tree.documentIdFor(workspace))
