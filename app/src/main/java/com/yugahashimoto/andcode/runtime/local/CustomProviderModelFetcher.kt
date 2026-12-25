@@ -38,13 +38,17 @@ class CustomProviderModelFetcher(
     ): List<String> =
         withContext(Dispatchers.IO) {
             val url = modelsUrl(baseUrl)
+            val normalizedKey =
+                apiKey?.trim()?.takeIf(String::isNotEmpty)?.also { key ->
+                    require(key.all { it in '\u0021'..'\u007e' }) { "API key contains unsupported characters" }
+                }
             val request =
                 Request.Builder()
                     .url(url)
                     .cacheControl(NO_STORE_NO_CACHE)
                     .header("Accept", "application/json")
                     .apply {
-                        apiKey?.trim()?.takeIf(String::isNotEmpty)?.let { header("Authorization", "Bearer $it") }
+                        normalizedKey?.let { header("Authorization", "Bearer $it") }
                     }
                     .get()
                     .build()

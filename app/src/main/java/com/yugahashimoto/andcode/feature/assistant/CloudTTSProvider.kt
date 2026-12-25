@@ -36,6 +36,15 @@ private const val MAX_AUDIO_BYTES = 25L * 1024L * 1024L
 private const val PLAYBACK_TIMEOUT_MS = 120_000L
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
+private fun requireHeaderSafeApiKey(raw: String): String {
+    val trimmed = raw.trim()
+    require(trimmed.isNotEmpty()) { "TTS API key must not be blank" }
+    require(trimmed.all { it in '\u0021'..'\u007e' }) {
+        "TTS API key contains unsupported characters"
+    }
+    return trimmed
+}
+
 internal fun interface TTSRequestFactory {
     fun create(text: String): Request
 }
@@ -50,6 +59,7 @@ internal class OpenAITTSRequestFactory(
             .build(),
 ) : TTSRequestFactory {
     override fun create(text: String): Request {
+        val apiKey = requireHeaderSafeApiKey(configuration.apiKey)
         val body =
             buildJsonObject {
                 put("model", configuration.model)
@@ -59,7 +69,7 @@ internal class OpenAITTSRequestFactory(
             }.toString().toRequestBody(JSON_MEDIA_TYPE)
         return Request.Builder()
             .url(endpoint)
-            .header("Authorization", "Bearer ${configuration.apiKey}")
+            .header("Authorization", "Bearer $apiKey")
             .header("Accept", "audio/mpeg")
             .post(body)
             .build()
@@ -78,6 +88,7 @@ internal class ElevenLabsTTSRequestFactory(
             .build()
 
     override fun create(text: String): Request {
+        val apiKey = requireHeaderSafeApiKey(configuration.apiKey)
         val body =
             buildJsonObject {
                 put("text", text)
@@ -85,7 +96,7 @@ internal class ElevenLabsTTSRequestFactory(
             }.toString().toRequestBody(JSON_MEDIA_TYPE)
         return Request.Builder()
             .url(endpoint)
-            .header("xi-api-key", configuration.apiKey)
+            .header("xi-api-key", apiKey)
             .header("Accept", "audio/mpeg")
             .post(body)
             .build()
