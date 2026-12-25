@@ -144,9 +144,25 @@ private class ReplyToolbar(
     private fun quote() {
         quoting = true
         try {
-            copy?.invoke()
+            safely(copy)
         } finally {
             quoting = false
+        }
+    }
+
+    /**
+     * Runs a selection action from the floating toolbar. The toolbar can outlive the text it was
+     * opened on: a streaming reply re-lays out, or the list scrolls it away, and Compose then throws
+     * "unattached coordinates" from Select all or Copy (#897). The action is dropped and the toolbar
+     * closed instead of taking the app down.
+     */
+    private fun safely(action: (() -> Unit)?) {
+        try {
+            action?.invoke()
+        } catch (e: IllegalArgumentException) {
+            hide()
+        } catch (e: IllegalStateException) {
+            hide()
         }
     }
 
@@ -178,8 +194,8 @@ private class ReplyToolbar(
                 item: MenuItem,
             ): Boolean {
                 when (item.itemId) {
-                    android.R.id.copy -> copy?.invoke()
-                    android.R.id.selectAll -> selectAll?.invoke()
+                    android.R.id.copy -> safely(copy)
+                    android.R.id.selectAll -> safely(selectAll)
                     R.string.add_to_chat -> quote()
                     R.string.message_actions -> {
                         hide()
