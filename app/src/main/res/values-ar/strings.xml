@@ -161,6 +161,8 @@
     <string name="set_default_assistant">تعيين كمساعد رقمي افتراضي</string>
     <string name="voice">الصوت</string>
     <string name="chat_read_answers_aloud">قراءة الإجابات بصوت عالٍ</string>
+    <string name="action_read_aloud">قراءة بصوت عالٍ</string>
+    <string name="action_stop_reading_aloud">إيقاف القراءة</string>
     <string name="mic_permission_required">يلزم إذن الميكروفون (RECORD_AUDIO) للإدخال الصوتي</string>
     <string name="voice_response">قراءة الردود بصوت عالٍ</string>
     <string name="continuous_conversation">محادثة مستمرة</string>

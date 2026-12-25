@@ -143,6 +143,8 @@
     <string name="set_default_assistant">Definir como assistente digital padrão</string>
     <string name="voice">Voz</string>
     <string name="chat_read_answers_aloud">Ler as respostas em voz alta</string>
+    <string name="action_read_aloud">Ler em voz alta</string>
+    <string name="action_stop_reading_aloud">Parar de ler</string>
     <string name="mic_permission_required">A permissão de microfone (RECORD_AUDIO) é necessária para a entrada de voz</string>
     <string name="voice_response">Ler respostas em voz alta</string>
     <string name="continuous_conversation">Conversa contínua</string>

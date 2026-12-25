@@ -202,6 +202,7 @@ private data class MessageActionTarget(
     val text: String,
     val canEdit: Boolean,
     val canDelete: Boolean,
+    val canReadAloud: Boolean = false,
 )
 
 private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
@@ -305,6 +306,11 @@ fun ChatHomeScreen(
     readAnswersAloud: Boolean = false,
     /** Absent where the app has no reader, and the switch is left out. */
     onReadAnswersAloudChange: ((Boolean) -> Unit)? = null,
+    /** True while a reply is being read aloud, so its menu offers to stop instead. */
+    readingAloud: Boolean = false,
+    /** Reads one reply aloud from its long-press menu (#873); absent where the app has no reader. */
+    onReadAloud: ((String) -> Unit)? = null,
+    onStopReadingAloud: () -> Unit = {},
     onNewChat: () -> Unit,
     onOpenLocalSetup: () -> Unit,
     onOpenRemoteSetup: () -> Unit,
@@ -722,7 +728,13 @@ fun ChatHomeScreen(
                                                 )
                                             }
                                             is TimelineEntry.Body ->
-                                                MessageActionTarget(entry.messageId, entry.part.text, canEdit = false, canDelete = false)
+                                                MessageActionTarget(
+                                                    entry.messageId,
+                                                    entry.part.text,
+                                                    canEdit = false,
+                                                    canDelete = false,
+                                                    canReadAloud = true,
+                                                )
                                             is TimelineEntry.Image -> null
                                             is TimelineEntry.Activity -> null
                                             is TimelineEntry.Subagent -> null
@@ -1177,6 +1189,17 @@ fun ChatHomeScreen(
                         showActionSheet = null
                     },
                 )
+                if (target.canReadAloud && onReadAloud != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(stringResource(if (readingAloud) R.string.action_stop_reading_aloud else R.string.action_read_aloud))
+                        },
+                        onClick = {
+                            if (readingAloud) onStopReadingAloud() else onReadAloud(target.text)
+                            showActionSheet = null
+                        },
+                    )
+                }
                 if (forkIdle && !forkCarried) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_fork_session)) },

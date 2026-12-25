@@ -137,6 +137,8 @@
     <string name="set_default_assistant">Varsayılan dijital asistan olarak ayarla</string>
     <string name="voice">Ses</string>
     <string name="chat_read_answers_aloud">Yanıtları sesli oku</string>
+    <string name="action_read_aloud">Sesli oku</string>
+    <string name="action_stop_reading_aloud">Okumayı durdur</string>
     <string name="mic_permission_required">Ses girişi için mikrofon izni (RECORD_AUDIO) gerekiyor</string>
     <string name="voice_response">Yanıtları yüksek sesle okuyun</string>
     <string name="continuous_conversation">Sürekli konuşma</string>

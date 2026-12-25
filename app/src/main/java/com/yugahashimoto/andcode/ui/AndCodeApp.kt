@@ -283,6 +283,7 @@ fun AndCodeApp(
     val selectedRuntime by app.runtimeRegistry.selected.collectAsState()
     val runtimeTargets by app.runtimeRegistry.targets.collectAsState()
     val preferences by app.preferences.state.collectAsState()
+    val readingAloud by app.answerReader.speaking.collectAsState()
     // The and-code-android MCP toggle flips from the settings screen or the built-in opt-in
     // dialog; either way the user just said yes to device control, so that is the moment to walk
     // them through the OS permissions Android only lets them grant themselves.
@@ -1986,6 +1987,9 @@ fun AndCodeApp(
                                     app.preferences.setReadAnswersAloud(enabled)
                                     if (!enabled) app.answerReader.stop()
                                 },
+                                readingAloud = readingAloud,
+                                onReadAloud = app.answerReader::readNow,
+                                onStopReadingAloud = app.answerReader::stop,
                                 onNewChat = {
                                     pendingSession = null
                                     chatViewModel.newSession()

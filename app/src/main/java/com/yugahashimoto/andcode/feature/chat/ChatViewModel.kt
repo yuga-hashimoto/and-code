@@ -4716,7 +4716,7 @@ class ChatViewModel(
         val state = _uiState.value
         if (state.isListening || state.isSpeechProcessing) return
         answeredIds[sessionId] = answer.id
-        onTurnAnswered(sessionId, answer.text)
+        onTurnAnswered(sessionId, spokenAnswer(answer))
     }
 
     private fun refreshMessages(

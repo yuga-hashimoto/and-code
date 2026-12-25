@@ -149,6 +149,8 @@
     <string name="set_default_assistant">Назначить цифровым ассистентом по умолчанию</string>
     <string name="voice">Голос</string>
     <string name="chat_read_answers_aloud">Читать ответы вслух</string>
+    <string name="action_read_aloud">Прочитать вслух</string>
+    <string name="action_stop_reading_aloud">Остановить чтение</string>
     <string name="mic_permission_required">Для голосового ввода требуется разрешение на микрофон (RECORD_AUDIO)</string>
     <string name="voice_response">Озвучивать ответы</string>
     <string name="continuous_conversation">Непрерывный разговор</string>

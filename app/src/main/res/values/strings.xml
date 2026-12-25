@@ -137,6 +137,8 @@
     <string name="set_default_assistant">Set as default digital assistant</string>
     <string name="voice">Voice</string>
     <string name="chat_read_answers_aloud">Read answers aloud</string>
+    <string name="action_read_aloud">Read aloud</string>
+    <string name="action_stop_reading_aloud">Stop reading</string>
     <string name="mic_permission_required">Microphone permission (RECORD_AUDIO) is required for voice input</string>
     <string name="voice_response">Read responses aloud</string>
     <string name="continuous_conversation">Continuous conversation</string>
