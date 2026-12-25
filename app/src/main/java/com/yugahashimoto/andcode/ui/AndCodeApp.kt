@@ -1988,7 +1988,11 @@ fun AndCodeApp(
                                     if (!enabled) app.answerReader.stop()
                                 },
                                 readingAloud = readingAloud,
-                                onReadAloud = app.answerReader::readNow,
+                                onReadAloud = { text ->
+                                    // Dictation would pick up the reading through the microphone.
+                                    if (voiceJob?.isActive == true) stopVoiceInput()
+                                    app.answerReader.readNow(text)
+                                },
                                 onStopReadingAloud = app.answerReader::stop,
                                 onNewChat = {
                                     pendingSession = null
