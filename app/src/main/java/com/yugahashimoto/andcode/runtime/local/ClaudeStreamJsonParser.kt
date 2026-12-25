@@ -299,6 +299,10 @@ class ClaudeStreamJsonParser(
                     texts ->
                 return applyTaskNotifications(texts.flatMap(::taskNotificationsIn))
             }
+            // The CLI also injects text for the model alone, such as a loaded skill's
+            // instructions, and marks it synthetic. It is not part of the conversation.
+            val isSynthetic = (root["isSynthetic"] as? JsonPrimitive)?.contentOrNull == "true"
+            if (isSynthetic && blocks.none { it.string("type") == "tool_result" }) return Parsed()
         }
         if (preserveUserRole && role == "user") {
             val (toolResults, userBlocks) = blocks.partition { it.string("type") == "tool_result" }
