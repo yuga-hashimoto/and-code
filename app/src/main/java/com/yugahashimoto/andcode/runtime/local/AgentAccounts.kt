@@ -220,12 +220,14 @@ enum class AgentAccountsProblem {
 /**
  * Runs [AgentAccountStore] off the main thread for an agent's settings screen (#877).
  *
- * [isBusy] tells whether a chat on the agent is running. [afterChange] lets the agent pick the new
- * sign-in up, such as restarting a server that holds the old one in memory.
+ * [isBusy] tells whether a chat on the agent is running. [beforeChange] stops what holds the
+ * current sign-in in memory, since it would write its renewed tokens back over the swapped files;
+ * [afterChange] lets the agent pick the new sign-in up.
  */
 class AgentAccounts internal constructor(
     private val store: AgentAccountStore,
     private val isBusy: () -> Boolean,
+    private val beforeChange: suspend () -> Unit,
     private val afterChange: suspend () -> Unit,
     private val scope: CoroutineScope,
 ) {
@@ -262,6 +264,7 @@ class AgentAccounts internal constructor(
                     return@withLock
                 }
                 mutableState.update { it.copy(working = true) }
+                if (changes) runCatching { beforeChange() }
                 val problem = runCatching(block).getOrElse { AgentAccountsProblem.FAILED }
                 if (changes && problem == null) runCatching { afterChange() }
                 val accounts = runCatching { store.accounts() }.getOrDefault(mutableState.value.accounts)

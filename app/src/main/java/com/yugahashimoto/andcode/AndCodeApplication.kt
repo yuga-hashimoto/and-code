@@ -155,8 +155,8 @@ class AndCodeApplication : Application() {
             store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/claude-code"), ClaudeSignInFiles(sharedRootfs())),
             // A turn, scheduled ones included, or a sign-in in progress would end up under two accounts.
             isBusy = { claudeCodeRuntime.hasTurnInFlight() || claudeCodeTarget.auth.state.value.isInProgress() },
+            beforeChange = { claudeCodeRuntime.restartForNewSignIn() },
             afterChange = {
-                claudeCodeRuntime.restartForNewSignIn()
                 // The finished sign-in still names the account it was made with; the card reads it first.
                 claudeCodeTarget.auth.reset()
                 claudeCodeController.refresh()
@@ -170,10 +170,8 @@ class AndCodeApplication : Application() {
         AgentAccounts(
             store = AgentAccountStore(File(noBackupFilesDir, "agent-accounts/codex"), CodexSignInFiles(sharedRootfs())),
             isBusy = { codexRuntime.hasTurnInFlight() },
-            afterChange = {
-                codexRuntime.reloadSignIn()
-                codexController.refresh()
-            },
+            beforeChange = { codexRuntime.reloadSignIn() },
+            afterChange = { codexController.refresh() },
             scope = applicationScope,
         )
     }

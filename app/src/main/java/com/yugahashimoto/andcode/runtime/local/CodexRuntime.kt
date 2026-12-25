@@ -339,8 +339,9 @@ class CodexRuntime(
     }
 
     /**
-     * Picks up a sign-in that was put in place on disk (#877). The app-server reads `auth.json` when
-     * it starts and keeps the account in memory, so it is stopped and the next call starts it again.
+     * Stops the app-server before another sign-in is put in place on disk (#877). It reads
+     * `auth.json` when it starts, keeps the account in memory and writes renewed tokens back, so it
+     * is stopped first and the next call starts it again with the new sign-in.
      */
     suspend fun reloadSignIn() {
         stopServer()
