@@ -1,0 +1,2 @@
+- Read answers aloud reads only the result, after the agent's last tool call, instead of the notes written along the way.
+- Long-press a reply to read it aloud, even with the speaker switch off, or to stop reading.
