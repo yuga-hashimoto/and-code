@@ -101,11 +101,14 @@ internal fun ChatProcessingIndicator(
     }
 
     var thinkingSeconds by remember(activity) { mutableStateOf(0L) }
-    LaunchedEffect(activity) {
-        val origin = SystemClock.elapsedRealtime()
-        while (activity == RunActivity.Thinking && isActive) {
-            delay(1_000L)
-            thinkingSeconds = (SystemClock.elapsedRealtime() - origin) / 1_000L
+    val activitySince = remember(activity) { SystemClock.elapsedRealtime() }
+    LaunchedEffect(lifecycle, activity) {
+        if (activity != RunActivity.Thinking) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                thinkingSeconds = (SystemClock.elapsedRealtime() - activitySince) / 1_000L
+                delay(1_000L)
+            }
         }
     }
     val label = activityLabel(activity, thinkingSeconds).removeSuffix("…").removeSuffix(DOTS)

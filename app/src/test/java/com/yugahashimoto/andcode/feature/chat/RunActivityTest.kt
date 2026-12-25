@@ -26,6 +26,15 @@ class RunActivityTest {
     }
 
     @Test
+    fun `text that grows before a finished tool still counts as writing`() {
+        val messages = reply(ChatPart.Text("t", "hi"), ChatPart.Tool("a", "Read", ToolStatus.COMPLETED))
+
+        assertEquals(RunActivity.Waiting, runActivity(messages, latestPartId = "a"))
+        assertEquals(RunActivity.Writing, runActivity(messages, latestPartId = "t"))
+        assertEquals(RunActivity.Waiting, runActivity(messages, latestPartId = "from-an-earlier-turn"))
+    }
+
+    @Test
     fun `a message sent into the turn does not restart it`() {
         val messages =
             reply(ChatPart.Text("t", "12345678")) + ChatMessage(isUser = true, steered = true, parts = listOf(ChatPart.Text("s", "also")))

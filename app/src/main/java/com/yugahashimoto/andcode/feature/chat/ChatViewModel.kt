@@ -765,6 +765,8 @@ data class ChatUiState(
      * last, which has no upper bound.
      */
     val retry: RunRetry? = null,
+    /** The part the last stream update changed. It need not be the last one in [messages]. */
+    val latestPartId: String? = null,
     val error: String? = null,
     /**
      * True once the automatic reconnect attempts for a transient [error] have all failed (#578).
@@ -1701,6 +1703,7 @@ class ChatViewModel(
                 isReadOnly = readOnly,
                 inlineSubagentCallId = null,
                 retry = if (switchingSession) null else it.retry,
+                latestPartId = null,
                 isLoadingHistory = true,
                 historyLoadFailed = false,
                 messages = transcriptPrefix + queuedBubbles,
@@ -4569,8 +4572,10 @@ class ChatViewModel(
         // Deltas can arrive before the part event that introduces them (see issue #26924):
         // they are accumulated under the same part id, and the late snapshot must not wipe
         // them out with its own (often empty) initial text.
+        // A subagent can report progress while the main agent writes; that is not the turn's latest step.
+        val isSubagentProgress = partId in messageParts && (chatPart as? ChatPart.Tool)?.subagent != null
         messageParts[partId] = mergePartSnapshot(messageParts[partId], chatPart)
-        updateStreamingMessage(messageId, messageParts.values.toList())
+        updateStreamingMessage(messageId, partId.takeUnless { isSubagentProgress }, messageParts.values.toList())
     }
 
     private fun mergePartSnapshot(
@@ -4617,7 +4622,7 @@ class ChatViewModel(
                 else -> return
             }
         messageParts[event.partId] = updatedPart
-        updateStreamingMessage(event.messageId, messageParts.values.toList())
+        updateStreamingMessage(event.messageId, event.partId, messageParts.values.toList())
     }
 
     private fun handleSessionError(event: OpenCodeEvent.SessionError) {
@@ -4827,6 +4832,7 @@ class ChatViewModel(
 
     private fun updateStreamingMessage(
         messageId: String,
+        latestPartId: String?,
         parts: List<ChatPart>,
     ) {
         _uiState.update { state ->
@@ -4850,6 +4856,7 @@ class ChatViewModel(
                     processingStartedAt = startedAt,
                     isThinking = false,
                     retry = null,
+                    latestPartId = latestPartId ?: state.latestPartId,
                 )
             }
 
@@ -4880,6 +4887,7 @@ class ChatViewModel(
                 processingStartedAt = startedAt,
                 isThinking = false,
                 retry = null,
+                latestPartId = latestPartId ?: state.latestPartId,
             )
         }
     }

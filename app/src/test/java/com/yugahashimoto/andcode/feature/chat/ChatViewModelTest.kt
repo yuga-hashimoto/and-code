@@ -731,6 +731,42 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `text resuming in the same part after a tool shows as writing`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+
+            fun activity() = viewModel.uiState.value.let { runActivity(it.messages, it.latestPartId) }
+            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", "m-assistant", "m-text", "text", "Looking"))
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(
+                        id = "t1",
+                        sessionId = "s1",
+                        messageId = "m-assistant",
+                        type = "tool",
+                        tool = "bash",
+                        callID = "t1",
+                        state = mapOf("status" to JsonPrimitive("running")),
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(RunActivity.UsingTool("bash"), activity())
+
+            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", "m-assistant", "m-text", "text", " done"))
+            advanceUntilIdle()
+            assertEquals(RunActivity.Writing, activity())
+
+            viewModel.openSession("s2")
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.latestPartId)
+        }
+
+    @Test
     fun `a tool call after a retry clears the retry notice`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

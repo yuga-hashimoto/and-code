@@ -18,9 +18,16 @@ private fun List<ChatMessage>.currentReplies(): List<ChatMessage> {
     return if (prompt < 0) emptyList() else drop(prompt + 1).filter { !it.isUser }
 }
 
-internal fun runActivity(messages: List<ChatMessage>): RunActivity {
+/**
+ * Antigravity keeps one text part for the whole turn, so text written after a tool call sits before
+ * it. [latestPartId] says which part really changed last.
+ */
+internal fun runActivity(
+    messages: List<ChatMessage>,
+    latestPartId: String? = null,
+): RunActivity {
     val parts = messages.currentReplies().flatMap { it.parts }
-    return when (parts.lastOrNull()) {
+    return when (parts.lastOrNull { it.id == latestPartId } ?: parts.lastOrNull()) {
         is ChatPart.Reasoning -> RunActivity.Thinking
         is ChatPart.Text -> RunActivity.Writing
         else ->
