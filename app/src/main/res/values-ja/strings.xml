@@ -1709,4 +1709,5 @@
     <string name="agent_accounts_busy">このエージェントでチャットが実行中です。終わってから切り替えてください。</string>
     <string name="agent_accounts_unknown">このサインインはアカウント名が分からないため、ほかと区別して保存できません。</string>
     <string name="agent_accounts_failed">アカウントを変更できませんでした。もう一度お試しください。</string>
+    <string name="workspace_documents_summary">ワークスペース</string>
 </resources>

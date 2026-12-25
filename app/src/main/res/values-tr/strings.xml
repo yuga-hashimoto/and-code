@@ -1731,4 +1731,5 @@
     <string name="agent_accounts_busy">Bu ajanda bir sohbet çalışıyor. Bittiğinde hesap değiştirin.</string>
     <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>
     <string name="agent_accounts_failed">Hesap değiştirilemedi. Tekrar deneyin.</string>
+    <string name="workspace_documents_summary">Çalışma alanı</string>
 </resources>

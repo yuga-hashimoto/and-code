@@ -266,6 +266,18 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
+        <!-- Shows the workspace folder in the system file picker and file managers (#893). -->
+        <provider
+            android:name=".feature.workspace.WorkspaceDocumentsProvider"
+            android:authorities="${applicationId}.workspace.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.provider.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

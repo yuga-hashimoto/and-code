@@ -1689,4 +1689,5 @@
     <string name="agent_accounts_busy">此代理正在运行对话。请在完成后再切换账户。</string>
     <string name="agent_accounts_unknown">此登录未标明账户，无法与其他账户区分保存。</string>
     <string name="agent_accounts_failed">无法更改账户。请重试。</string>
+    <string name="workspace_documents_summary">工作区</string>
 </resources>
