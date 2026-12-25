@@ -1734,4 +1734,9 @@
     <string name="agent_accounts_busy">A chat is running on this agent. Switch accounts when it has finished.</string>
     <string name="agent_accounts_unknown">This sign-in names no account, so it cannot be kept apart from the others.</string>
     <string name="agent_accounts_failed">Could not change the account. Try again.</string>
+    <string name="chat_activity_writing">Writing…</string>
+    <string name="chat_activity_tool">Running %1$s…</string>
+    <string name="chat_activity_thinking_more">Thinking more…</string>
+    <string name="chat_activity_thinking_deep">Deep in thought…</string>
+    <string name="chat_activity_tokens">~%1$s tokens</string>
 </resources>

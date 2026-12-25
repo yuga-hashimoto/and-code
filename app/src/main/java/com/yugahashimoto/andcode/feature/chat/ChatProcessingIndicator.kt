@@ -30,16 +30,22 @@ import kotlinx.coroutines.isActive
 private const val SHOW_QUIET_AFTER_MS = 30_000L
 private const val DOT_INTERVAL_MS = 400L
 private const val DOTS = "..."
+private const val THINKING_MORE_AFTER_S = 20L
+private const val DEEP_THOUGHT_AFTER_S = 60L
 
 // Inline children share the parent's progress clock and rebuild their synthetic prompt on each update.
 internal fun ChatUiState.hasIndependentRunClock(): Boolean = inlineSubagentCallId == null
 
 internal fun ChatUiState.processingStartTime(): Long? = processingStartedAt ?: processingStartTime(messages)
 
+/** The prompt that began the current turn. Messages sent into a running turn do not begin a new one. */
+internal fun turnPromptIndex(messages: List<ChatMessage>): Int =
+    messages.indexOfLast { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }
+
 internal fun processingStartTime(messages: List<ChatMessage>): Long? {
     // A remote run such as manual compaction need not add a prompt. Do not time it from
     // the last finished turn. A step can carry a completion stamp while its tool still runs.
-    val prompt = messages.indexOfLast { it.isUser && !it.steered && !it.queuedOffline && !isCarriedMessageId(it.id) }
+    val prompt = turnPromptIndex(messages)
     if (prompt < 0) return null
     val reply = messages.indexOfLast { !it.isUser }
     if (reply > prompt && messages[reply].completedAt != null) {
@@ -68,6 +74,8 @@ internal fun ChatProcessingIndicator(
     sessionId: String?,
     start: Long?,
     quietDurationMs: (String?) -> Long?,
+    activity: RunActivity = RunActivity.Waiting,
+    outputTokens: Int = 0,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val readQuietDuration by rememberUpdatedState(quietDurationMs)
@@ -92,7 +100,15 @@ internal fun ChatProcessingIndicator(
         }
     }
 
-    val label = stringResource(R.string.processing).removeSuffix("…").removeSuffix(DOTS)
+    var thinkingSeconds by remember(activity) { mutableStateOf(0L) }
+    LaunchedEffect(activity) {
+        val origin = SystemClock.elapsedRealtime()
+        while (activity == RunActivity.Thinking && isActive) {
+            delay(1_000L)
+            thinkingSeconds = (SystemClock.elapsedRealtime() - origin) / 1_000L
+        }
+    }
+    val label = activityLabel(activity, thinkingSeconds).removeSuffix("…").removeSuffix(DOTS)
     val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -108,6 +124,13 @@ internal fun ChatProcessingIndicator(
             style = style,
             color = color,
         )
+        if (outputTokens > 0) {
+            Text(
+                text = "· " + stringResource(R.string.chat_activity_tokens, formatUsageTokens(outputTokens.toLong())),
+                style = style,
+                color = color,
+            )
+        }
         quietSeconds?.let {
             Text(
                 text = "· " + stringResource(R.string.chat_processing_quiet_seconds, it),
@@ -117,3 +140,22 @@ internal fun ChatProcessingIndicator(
         }
     }
 }
+
+@Composable
+private fun activityLabel(
+    activity: RunActivity,
+    thinkingSeconds: Long,
+): String =
+    when (activity) {
+        RunActivity.Waiting -> stringResource(R.string.processing)
+        RunActivity.Writing -> stringResource(R.string.chat_activity_writing)
+        is RunActivity.UsingTool -> stringResource(R.string.chat_activity_tool, activity.name)
+        RunActivity.Thinking ->
+            stringResource(
+                when {
+                    thinkingSeconds >= DEEP_THOUGHT_AFTER_S -> R.string.chat_activity_thinking_deep
+                    thinkingSeconds >= THINKING_MORE_AFTER_S -> R.string.chat_activity_thinking_more
+                    else -> R.string.thinking
+                },
+            )
+    }

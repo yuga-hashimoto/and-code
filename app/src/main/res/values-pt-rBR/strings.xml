@@ -1725,4 +1725,9 @@
     <string name="agent_accounts_busy">Há um chat em andamento neste agente. Troque de conta quando ele terminar.</string>
     <string name="agent_accounts_unknown">Este login não indica nenhuma conta, então não pode ser salvo separadamente.</string>
     <string name="agent_accounts_failed">Não foi possível trocar de conta. Tente novamente.</string>
+    <string name="chat_activity_writing">Escrevendo…</string>
+    <string name="chat_activity_tool">Executando %1$s…</string>
+    <string name="chat_activity_thinking_more">Pensando mais…</string>
+    <string name="chat_activity_thinking_deep">Refletindo a fundo…</string>
+    <string name="chat_activity_tokens">~%1$s tokens</string>
 </resources>

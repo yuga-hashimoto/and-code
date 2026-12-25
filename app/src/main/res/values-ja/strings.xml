@@ -1709,4 +1709,9 @@
     <string name="agent_accounts_busy">このエージェントでチャットが実行中です。終わってから切り替えてください。</string>
     <string name="agent_accounts_unknown">このサインインはアカウント名が分からないため、ほかと区別して保存できません。</string>
     <string name="agent_accounts_failed">アカウントを変更できませんでした。もう一度お試しください。</string>
+    <string name="chat_activity_writing">入力中…</string>
+    <string name="chat_activity_tool">%1$sを実行中…</string>
+    <string name="chat_activity_thinking_more">さらに考えています…</string>
+    <string name="chat_activity_thinking_deep">じっくり考えています…</string>
+    <string name="chat_activity_tokens">約%1$sトークン</string>
 </resources>

@@ -57,6 +57,20 @@ class ClaudeStreamJsonParserTest {
     }
 
     @Test
+    fun `reports an API retry instead of staying silent`() {
+        val parsed =
+            parser().parse("""{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"error":"unknown"}""")
+
+        val status = parsed.events.single() as OpenCodeEvent.SessionStatusChanged
+        assertEquals("retry", status.status)
+        assertEquals(3, status.retry?.attempt)
+        assertNull(status.retry?.message)
+
+        val limited = parser().parse("""{"type":"system","subtype":"api_retry","attempt":1,"error":"rate_limit"}""")
+        assertEquals("rate limit", (limited.events.single() as OpenCodeEvent.SessionStatusChanged).retry?.message)
+    }
+
+    @Test
     fun `takes the todo list from a TodoWrite call`() {
         val parsed =
             parser().parse(

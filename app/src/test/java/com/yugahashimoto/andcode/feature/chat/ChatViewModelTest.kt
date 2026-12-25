@@ -22,6 +22,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionPrompt
 import com.yugahashimoto.andcode.core.api.QuestionRequest
+import com.yugahashimoto.andcode.core.api.RunRetry
 import com.yugahashimoto.andcode.data.security.InMemorySharedPreferences
 import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
@@ -727,6 +728,29 @@ class ChatViewModelTest {
             assertEquals("subagent-session-42", record.sessionId)
             assertEquals("perm-sub", record.permissionId)
             assertEquals(PermissionResponse.ONCE, record.third)
+        }
+
+    @Test
+    fun `a tool call after a retry clears the retry notice`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("Hello")
+            advanceUntilIdle()
+
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "retry", RunRetry(attempt = 2, message = null)))
+            advanceUntilIdle()
+            assertEquals(2, viewModel.uiState.value.retry?.attempt)
+
+            backend.events.emit(
+                OpenCodeEvent.MessagePartUpdated(
+                    OpenCodePart(id = "t1", sessionId = "s1", messageId = "m-assistant", type = "tool", tool = "bash", callID = "t1"),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.retry)
         }
 
     @Test
