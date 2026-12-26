@@ -204,7 +204,7 @@ fun TimelineEntryRow(
 ) {
     when (entry) {
         is TimelineEntry.UserMessage -> MessageBubble(entry.message, onImageClick)
-        is TimelineEntry.Body -> MarkdownText(entry.part.text, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
+        is TimelineEntry.Body -> MarkdownText(entry.section, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
         is TimelineEntry.Image -> ImagePartView(entry.part, onImageClick)
         is TimelineEntry.Error -> ErrorPartCard(entry.part, onOpenProviderSettings)
         is TimelineEntry.Activity ->
@@ -572,7 +572,7 @@ private fun MarkdownText(
         MaterialTheme.typography.bodyLarge.copy(
             color = MaterialTheme.colorScheme.onSurface,
         )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ReplyBlockSpacing)) {
         blocks.forEach { block ->
             when (block) {
                 is MarkdownBlock.Heading ->

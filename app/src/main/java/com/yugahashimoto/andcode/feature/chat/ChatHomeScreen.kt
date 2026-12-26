@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -394,7 +393,8 @@ fun ChatHomeScreen(
     var activityGroupId by remember { mutableStateOf<String?>(null) }
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
-    val timelineEntries = remember(state.messages) { groupConversationTimeline(state.messages) }
+    val replySections = remember { ReplySections() }
+    val timelineEntries = remember(state.messages) { replySections.cut(groupConversationTimeline(state.messages)) }
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
@@ -697,22 +697,22 @@ fun ChatHomeScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(start = 16.dp, top = 12.dp - ChatRowSpacing, end = 16.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(ReplyBlockSpacing),
                             ) {
                                 // "Edit & resend" is offered only on the conversation's very last user
                                 // message: editing an earlier one would also discard every turn after
                                 // it, which is a bigger, riskier action than this affordance is meant
                                 // for (see issue #269).
                                 val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
-                                items(timelineEntries, key = { it.id }) { entry ->
+                                rows(timelineEntries, key = { it.id }, continues = { it is TimelineEntry.Body && it.continued }) { entry ->
                                     val sessionId = state.sessionId?.takeUnless { state.isReadOnly }
                                     val body = (entry as? TimelineEntry.Body)?.part?.takeIf { it.asyncQuestions.isNotEmpty() }
                                     if (body != null && sessionId != null && onSendAsyncReply != null) {
                                         AsyncQuestionCard(sessionId, body, state.isConnected) { reply ->
                                             onSendAsyncReply(sessionId, reply)
                                         }
-                                        return@items
+                                        return@rows
                                     }
                                     val copyable =
                                         when (entry) {
@@ -769,7 +769,7 @@ fun ChatHomeScreen(
                                 }
                                 // A diagnosis or provider retry takes precedence over the running timers.
                                 if (state.isRunning && state.stall != null) {
-                                    item(key = "stall") {
+                                    row(key = "stall") {
                                         ChatStallCard(
                                             stall = state.stall,
                                             onRecheck = onRecheckStall,
@@ -779,9 +779,9 @@ fun ChatHomeScreen(
                                 } else if (state.isRunning && state.retry != null) {
                                     // The runtime is waiting out a provider failure. Saying so beats a
                                     // "Processing" label that reads the same as a model that is just slow.
-                                    item(key = "retry") { ChatRetryCard(retry = state.retry) }
+                                    row(key = "retry") { ChatRetryCard(retry = state.retry) }
                                 } else if (state.isRunning && timelineEntries.isNotEmpty()) {
-                                    item(key = "processing") {
+                                    row(key = "processing") {
                                         val timedRun = state.takeIf { it.hasIndependentRunClock() }
                                         ChatProcessingIndicator(
                                             sessionId = timedRun?.sessionId,
@@ -795,7 +795,7 @@ fun ChatHomeScreen(
                                         )
                                     }
                                 }
-                                items(state.permissions, key = { "permission-${it.id}" }) { permission ->
+                                rows(state.permissions, key = { "permission-${it.id}" }) { permission ->
                                     PermissionCard(permission) { id, response, always ->
                                         haptics.perform(
                                             if (response == PermissionResponse.REJECT) HapticEvent.REJECT else HapticEvent.CONFIRM,
@@ -803,7 +803,7 @@ fun ChatHomeScreen(
                                         onPermission(id, response, always)
                                     }
                                 }
-                                items(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
+                                rows(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
                                     QuestionCard(
                                         question = question,
                                         onAnswerSelected = onSelectQuestionAnswer,
@@ -816,10 +816,10 @@ fun ChatHomeScreen(
                                 // cleared this flag, so the warning would sit directly above a chip
                                 // cheerfully reporting that the same turn is thinking.
                                 if (state.isThinking && state.stall == null && state.retry == null) {
-                                    item { StatusChip(text = stringResource(R.string.thinking), active = true) }
+                                    row { StatusChip(text = stringResource(R.string.thinking), active = true) }
                                 }
                                 state.error?.let { error ->
-                                    item {
+                                    row {
                                         ChatErrorCard(
                                             error = error,
                                             kind = errorKind ?: ChatErrorKind.GENERIC,
