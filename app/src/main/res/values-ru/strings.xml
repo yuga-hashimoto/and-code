@@ -129,6 +129,13 @@
     <string name="workspace_delete_retry">Повторить</string>
     <string name="workspace_choose_folder">Выбрать существующую папку</string>
     <string name="cd_choose_folder">Выбрать существующую папку</string>
+    <string name="workspace_new_project">Новый проект</string>
+    <string name="workspace_new_project_title">Новый проект</string>
+    <string name="workspace_new_project_name">Название</string>
+    <string name="workspace_new_project_path">Будет создана папка %1$s</string>
+    <string name="workspace_new_project_exists">Папка %1$s уже есть в рабочей области</string>
+    <string name="workspace_new_project_failed">Не удалось создать папку</string>
+    <string name="workspace_new_project_create">Создать</string>
     <string name="workspace_folder_picker_up">На уровень вверх</string>
     <string name="workspace_folder_picker_empty">Здесь нет вложенных папок.</string>
     <string name="workspace_folder_picker_select">Использовать эту папку</string>

@@ -90,6 +90,13 @@
     <string name="workspace_delete_retry">আবার চেষ্টা করুন</string>
     <string name="workspace_choose_folder">বিদ্যমান ফোল্ডার বেছে নিন</string>
     <string name="cd_choose_folder">একটি বিদ্যমান ফোল্ডার বেছে নিন</string>
+    <string name="workspace_new_project">নতুন প্রজেক্ট</string>
+    <string name="workspace_new_project_title">নতুন প্রজেক্ট</string>
+    <string name="workspace_new_project_name">নাম</string>
+    <string name="workspace_new_project_path">%1$s তৈরি করবে</string>
+    <string name="workspace_new_project_exists">%1$s নামের ফোল্ডার ওয়ার্কস্পেসে আগে থেকেই আছে</string>
+    <string name="workspace_new_project_failed">ফোল্ডার তৈরি করা যায়নি</string>
+    <string name="workspace_new_project_create">তৈরি করুন</string>
     <string name="workspace_folder_picker_up">এক লেভেল উপরে</string>
     <string name="workspace_folder_picker_empty">এখানে কোনো সাবফোল্ডার নেই।</string>
     <string name="workspace_folder_picker_select">এই ফোল্ডারটি ব্যবহার করুন</string>

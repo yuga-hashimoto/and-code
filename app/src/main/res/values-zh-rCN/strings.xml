@@ -111,6 +111,13 @@
     <string name="workspace_delete_retry">重试</string>
     <string name="workspace_choose_folder">选择已有文件夹</string>
     <string name="cd_choose_folder">选择已有文件夹</string>
+    <string name="workspace_new_project">新建项目</string>
+    <string name="workspace_new_project_title">新建项目</string>
+    <string name="workspace_new_project_name">名称</string>
+    <string name="workspace_new_project_path">将创建 %1$s</string>
+    <string name="workspace_new_project_exists">工作区中已有名为 %1$s 的文件夹</string>
+    <string name="workspace_new_project_failed">无法创建文件夹</string>
+    <string name="workspace_new_project_create">创建</string>
     <string name="workspace_folder_picker_up">返回上一级</string>
     <string name="workspace_folder_picker_empty">此处没有子文件夹。</string>
     <string name="workspace_folder_picker_select">使用此文件夹</string>

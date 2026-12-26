@@ -117,6 +117,13 @@
     <string name="workspace_delete_retry">Tekrar deneyin</string>
     <string name="workspace_choose_folder">Mevcut klasörü seç</string>
     <string name="cd_choose_folder">Mevcut bir klasörü seçin</string>
+    <string name="workspace_new_project">Yeni proje</string>
+    <string name="workspace_new_project_title">Yeni proje</string>
+    <string name="workspace_new_project_name">Ad</string>
+    <string name="workspace_new_project_path">%1$s oluşturulur</string>
+    <string name="workspace_new_project_exists">Çalışma alanında %1$s adlı bir klasör zaten var</string>
+    <string name="workspace_new_project_failed">Klasör oluşturulamadı</string>
+    <string name="workspace_new_project_create">Oluştur</string>
     <string name="workspace_folder_picker_up">Bir seviye yukarı</string>
     <string name="workspace_folder_picker_empty">Burada alt klasör yok.</string>
     <string name="workspace_folder_picker_select">Bu klasörü kullan</string>

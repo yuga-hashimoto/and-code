@@ -123,6 +123,13 @@
     <string name="workspace_delete_retry">Réessayer</string>
     <string name="workspace_choose_folder">Choisir un dossier existant</string>
     <string name="cd_choose_folder">Choisir un dossier existant</string>
+    <string name="workspace_new_project">Nouveau projet</string>
+    <string name="workspace_new_project_title">Nouveau projet</string>
+    <string name="workspace_new_project_name">Nom</string>
+    <string name="workspace_new_project_path">Crée %1$s</string>
+    <string name="workspace_new_project_exists">Un dossier nommé %1$s existe déjà dans l’espace de travail</string>
+    <string name="workspace_new_project_failed">Impossible de créer le dossier</string>
+    <string name="workspace_new_project_create">Créer</string>
     <string name="workspace_folder_picker_up">Remonter d\'un niveau</string>
     <string name="workspace_folder_picker_empty">Aucun sous-dossier ici.</string>
     <string name="workspace_folder_picker_select">Utiliser ce dossier</string>

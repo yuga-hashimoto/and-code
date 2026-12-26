@@ -175,6 +175,23 @@ class WorkspaceFoldersTest {
         assertEquals(listOf("/root/.config/dotfiles", "/workspace/app"), visible.map { it.path })
     }
 
+    @Test
+    fun `a new project's folder name keeps letters and digits and dashes the rest`() {
+        assertEquals("My-App", WorkspaceFolders.projectFolderName("  My App  "))
+        assertEquals("api_server.v2", WorkspaceFolders.projectFolderName("api_server.v2"))
+        assertEquals("a-b", WorkspaceFolders.projectFolderName("a / \\ b"))
+        assertEquals("プロジェクト", WorkspaceFolders.projectFolderName("プロジェクト"))
+    }
+
+    @Test
+    fun `a new project's folder name is never a dot folder or empty`() {
+        assertEquals("env", WorkspaceFolders.projectFolderName(".env"))
+        assertNull(WorkspaceFolders.projectFolderName(".."))
+        assertNull(WorkspaceFolders.projectFolderName(" / "))
+        assertNull(WorkspaceFolders.projectFolderName(""))
+        assertEquals(100, WorkspaceFolders.projectFolderName("x".repeat(300))?.length)
+    }
+
     private companion object {
         const val APP = "/workspace/app"
     }

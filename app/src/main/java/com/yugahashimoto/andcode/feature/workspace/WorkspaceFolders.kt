@@ -16,6 +16,9 @@ object WorkspaceFolders {
 
     const val GUEST_ROOT = "/"
 
+    private const val MAX_PROJECT_FOLDER_NAME = 100
+    private val DASH_RUNS = Regex("-{2,}")
+
     fun displayName(path: String): String = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
 
     /** Leading slash, no trailing slash, no empty segments — `/` stays `/`. */
@@ -34,6 +37,17 @@ object WorkspaceFolders {
         path: String,
         name: String,
     ): String = normalize("${normalize(path)}/$name")
+
+    /**
+     * The folder a new project named [name] gets in the workspace (#917): letters, digits and
+     * `._-` kept, anything else turned into a dash, no leading or trailing dash or dot, so neither
+     * `.` nor `..` nor a hidden folder can come out of it. Null when nothing usable is left.
+     */
+    fun projectFolderName(name: String): String? {
+        val kept = name.trim().map { if (it.isLetterOrDigit() || it in "._-") it else '-' }.joinToString("")
+        val folder = kept.replace(DASH_RUNS, "-").trim('-', '.').take(MAX_PROJECT_FOLDER_NAME).trimEnd('-', '.')
+        return folder.ifEmpty { null }
+    }
 
     fun isInsideWorkspaceRoot(path: String): Boolean {
         val normalized = normalize(path)

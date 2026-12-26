@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +108,7 @@ fun WorkspacesScreen(
     onRemoveProject: (String) -> Unit = {},
     onDeleteProjectFiles: (String) -> Unit = {},
     onDismissDeleteFailure: (String) -> Unit = {},
+    onCreateProject: (String) -> NewProjectResult = { NewProjectResult.FAILED },
     onBack: () -> Unit = {},
 ) {
     val localRuntimeActive =
@@ -114,6 +117,7 @@ fun WorkspacesScreen(
             ?.let { it.type == RuntimeType.LOCAL } ?: true
 
     var editing by remember { mutableStateOf<ConnectionFormState?>(null) }
+    var newProjectOpen by remember { mutableStateOf(false) }
     var discoveryDialogOpen by remember { mutableStateOf(false) }
     var isDiscovering by remember { mutableStateOf(false) }
     var discoveredServers by remember { mutableStateOf<List<DiscoveredServer>>(emptyList()) }
@@ -349,6 +353,21 @@ fun WorkspacesScreen(
                 // exist on that machine.
                 if (localRuntimeActive) {
                     Spacer(Modifier.height(8.dp))
+                    // Most projects start empty, and the folder picker can't name a folder that
+                    // isn't there yet (#917).
+                    Button(
+                        onClick = { newProjectOpen = true },
+                        modifier = Modifier.fillMaxWidth().testTag("workspace-new-project"),
+                    ) {
+                        Icon(
+                            Icons.Default.CreateNewFolder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.workspace_new_project))
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -524,6 +543,10 @@ fun WorkspacesScreen(
                 }
             },
         )
+    }
+
+    if (newProjectOpen) {
+        NewProjectDialog(onCreate = onCreateProject, onDismiss = { newProjectOpen = false })
     }
 
     if (state.folderPicker.visible) {

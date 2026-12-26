@@ -117,6 +117,13 @@
     <string name="workspace_delete_retry">دوباره امتحان کن</string>
     <string name="workspace_choose_folder">انتخاب پوشه موجود</string>
     <string name="cd_choose_folder">یک پوشه موجود انتخاب کنید</string>
+    <string name="workspace_new_project">پروژهٔ جدید</string>
+    <string name="workspace_new_project_title">پروژهٔ جدید</string>
+    <string name="workspace_new_project_name">نام</string>
+    <string name="workspace_new_project_path">%1$s را می‌سازد</string>
+    <string name="workspace_new_project_exists">پوشه‌ای با نام %1$s از قبل در فضای کار هست</string>
+    <string name="workspace_new_project_failed">ساخت پوشه ممکن نشد</string>
+    <string name="workspace_new_project_create">ساختن</string>
     <string name="workspace_folder_picker_up">یک پله بالاتر</string>
     <string name="workspace_folder_picker_empty">هیچ زیرپوشه‌ای اینجا نیست.</string>
     <string name="workspace_folder_picker_select">استفاده از این پوشه</string>

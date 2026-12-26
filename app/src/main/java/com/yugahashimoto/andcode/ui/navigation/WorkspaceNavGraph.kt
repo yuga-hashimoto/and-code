@@ -90,6 +90,7 @@ fun NavGraphBuilder.workspaceNavGraph(
             onRemoveProject = workspaceViewModel::removeProject,
             onDeleteProjectFiles = workspaceViewModel::deleteProjectFiles,
             onDismissDeleteFailure = workspaceViewModel::dismissDeleteFailure,
+            onCreateProject = workspaceViewModel::createProject,
             onBack = { navController.popBackStack() },
         )
     }

@@ -117,6 +117,13 @@
     <string name="workspace_delete_retry">Try again</string>
     <string name="workspace_choose_folder">Choose existing folder</string>
     <string name="cd_choose_folder">Choose an existing folder</string>
+    <string name="workspace_new_project">New project</string>
+    <string name="workspace_new_project_title">New project</string>
+    <string name="workspace_new_project_name">Name</string>
+    <string name="workspace_new_project_path">Creates %1$s</string>
+    <string name="workspace_new_project_exists">A folder named %1$s is already in the workspace</string>
+    <string name="workspace_new_project_failed">Couldn’t create the folder</string>
+    <string name="workspace_new_project_create">Create</string>
     <string name="workspace_folder_picker_up">Up one level</string>
     <string name="workspace_folder_picker_empty">No subfolders here.</string>
     <string name="workspace_folder_picker_select">Use this folder</string>

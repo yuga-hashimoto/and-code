@@ -111,6 +111,13 @@
     <string name="workspace_delete_retry">再試行</string>
     <string name="workspace_choose_folder">既存のフォルダを選択</string>
     <string name="cd_choose_folder">既存のフォルダを選択</string>
+    <string name="workspace_new_project">新しいプロジェクト</string>
+    <string name="workspace_new_project_title">新しいプロジェクト</string>
+    <string name="workspace_new_project_name">名前</string>
+    <string name="workspace_new_project_path">%1$s を作成します</string>
+    <string name="workspace_new_project_exists">%1$s というフォルダはすでにワークスペースにあります</string>
+    <string name="workspace_new_project_failed">フォルダを作成できませんでした</string>
+    <string name="workspace_new_project_create">作成</string>
     <string name="workspace_folder_picker_up">一つ上の階層へ</string>
     <string name="workspace_folder_picker_empty">サブフォルダはありません。</string>
     <string name="workspace_folder_picker_select">このフォルダを使う</string>

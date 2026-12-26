@@ -123,6 +123,13 @@
     <string name="workspace_delete_retry">Reintentar</string>
     <string name="workspace_choose_folder">Elegir carpeta existente</string>
     <string name="cd_choose_folder">Elegir una carpeta existente</string>
+    <string name="workspace_new_project">Nuevo proyecto</string>
+    <string name="workspace_new_project_title">Nuevo proyecto</string>
+    <string name="workspace_new_project_name">Nombre</string>
+    <string name="workspace_new_project_path">Crea %1$s</string>
+    <string name="workspace_new_project_exists">Ya hay una carpeta llamada %1$s en el espacio de trabajo</string>
+    <string name="workspace_new_project_failed">No se pudo crear la carpeta</string>
+    <string name="workspace_new_project_create">Crear</string>
     <string name="workspace_folder_picker_up">Subir un nivel</string>
     <string name="workspace_folder_picker_empty">Aquí no hay subcarpetas.</string>
     <string name="workspace_folder_picker_select">Usar esta carpeta</string>

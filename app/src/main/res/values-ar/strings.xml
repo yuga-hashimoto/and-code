@@ -141,6 +141,13 @@
     <string name="workspace_delete_retry">إعادة المحاولة</string>
     <string name="workspace_choose_folder">اختيار مجلد موجود</string>
     <string name="cd_choose_folder">اختيار مجلد موجود</string>
+    <string name="workspace_new_project">مشروع جديد</string>
+    <string name="workspace_new_project_title">مشروع جديد</string>
+    <string name="workspace_new_project_name">الاسم</string>
+    <string name="workspace_new_project_path">سيُنشئ %1$s</string>
+    <string name="workspace_new_project_exists">يوجد مجلد باسم %1$s في مساحة العمل بالفعل</string>
+    <string name="workspace_new_project_failed">تعذّر إنشاء المجلد</string>
+    <string name="workspace_new_project_create">إنشاء</string>
     <string name="workspace_folder_picker_up">مستوى للأعلى</string>
     <string name="workspace_folder_picker_empty">لا توجد مجلدات فرعية هنا.</string>
     <string name="workspace_folder_picker_select">استخدام هذا المجلد</string>
