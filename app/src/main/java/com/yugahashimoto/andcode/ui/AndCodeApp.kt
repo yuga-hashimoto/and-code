@@ -218,19 +218,34 @@ private fun speechLocaleTag(context: android.content.Context): String {
     return locale?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en-US"
 }
 
-private fun relativeTimeLabel(
-    context: android.content.Context,
+internal data class RelativeTimeParts(
+    val minutes: Long,
+    val hours: Long,
+    val days: Long,
+)
+
+internal fun computeRelativeTimeParts(
     epochMillis: Long,
-): String {
-    val diffMillis = (System.currentTimeMillis() - epochMillis).coerceAtLeast(0L)
+    nowMillis: Long,
+): RelativeTimeParts {
+    val diffMillis = (nowMillis - epochMillis).coerceAtLeast(0L)
     val minutes = diffMillis / 60_000L
     val hours = minutes / 60L
     val days = hours / 24L
+    return RelativeTimeParts(minutes = minutes, hours = hours, days = days)
+}
+
+private fun relativeTimeLabel(
+    context: android.content.Context,
+    epochMillis: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+): String {
+    val parts = computeRelativeTimeParts(epochMillis = epochMillis, nowMillis = nowMillis)
     return when {
-        minutes < 1L -> context.getString(R.string.drawer_time_just_now)
-        hours < 1L -> context.getString(R.string.drawer_time_minutes_ago, minutes)
-        days < 1L -> context.getString(R.string.drawer_time_hours_ago, hours)
-        else -> context.getString(R.string.drawer_time_days_ago, days)
+        parts.minutes < 1L -> context.getString(R.string.drawer_time_just_now)
+        parts.hours < 1L -> context.getString(R.string.drawer_time_minutes_ago, parts.minutes)
+        parts.days < 1L -> context.getString(R.string.drawer_time_hours_ago, parts.hours)
+        else -> context.getString(R.string.drawer_time_days_ago, parts.days)
     }
 }
 
@@ -1212,6 +1227,7 @@ fun AndCodeApp(
     // Each chat's pull request state, keyed by session id, so drawer rows can badge the chats that
     // opened one without the user having to open them.
     val sessionPullRequests by app.pullRequestStatusRepository.sessionStatuses.collectAsState()
+    var drawerClockMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val recentSessions =
         remember(
             allSessions,
@@ -1221,6 +1237,7 @@ fun AndCodeApp(
             pendingRemovals,
             sessionPullRequests,
             workspaceState.workspaces,
+            drawerClockMillis,
         ) {
             drawerRecentSessions(
                 allSessions = allSessions,
@@ -1231,7 +1248,7 @@ fun AndCodeApp(
                 maxUnpinned = Int.MAX_VALUE,
                 pullRequestStatuses = sessionPullRequests,
                 projectWorkspaces = workspaceState.workspaces,
-                timeLabel = { relativeTimeLabel(context, it) },
+                timeLabel = { relativeTimeLabel(context, it, nowMillis = drawerClockMillis) },
             )
         }
 
@@ -1269,6 +1286,13 @@ fun AndCodeApp(
         }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(drawerState.isOpen) {
+        if (!drawerState.isOpen) return@LaunchedEffect
+        while (true) {
+            drawerClockMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
     val drawerScope = rememberCoroutineScope()
     val currentRoute = backStackEntry?.destination?.route
     // The chat on screen, or null on any other screen; the drawer tints this row.
