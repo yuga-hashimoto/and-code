@@ -35,17 +35,27 @@ internal class AgentFolders(
     fun entries(): List<Entry> {
         ENTRIES.forEach { entry ->
             val parent = entry.createIn?.let { File(rootfs, it) }
-            if (parent != null && parent.isDirectory) File(rootfs, entry.path).mkdirs()
+            if (parent != null && parent.isDirectory && !isRedirected(entry)) File(rootfs, entry.path).mkdirs()
         }
-        return ENTRIES.filter { File(rootfs, it.path).isDirectory }
+        return ENTRIES.filter { File(rootfs, it.path).isDirectory && !isRedirected(it) }
     }
 
     /** The tree behind a document id of one of the folders, or null when the id names none. */
     fun treeFor(documentId: String): Pair<Entry, WorkspaceDocumentTree>? {
         if (!documentId.startsWith(ROOT_ID) || documentId == ROOT_ID) return null
         val key = documentId.removePrefix(ROOT_ID).substringBefore('/')
-        val entry = ENTRIES.firstOrNull { it.key == key } ?: return null
+        val entry = ENTRIES.firstOrNull { it.key == key }?.takeUnless(::isRedirected) ?: return null
         return entry to WorkspaceDocumentTree(File(rootfs, entry.path), "$ROOT_ID$key/")
+    }
+
+    /**
+     * True when the folder, or a folder above it, is a link: a skills folder that points at `.` or at
+     * the agent's home would make that whole folder, sign-in tokens included, the tree's boundary.
+     */
+    private fun isRedirected(entry: Entry): Boolean {
+        val expected = File(rootfs.canonicalFile, entry.path).path
+        val real = runCatching { File(rootfs, entry.path).canonicalPath }.getOrNull() ?: return true
+        return real != expected
     }
 
     /** The id of [entry]'s own folder. */

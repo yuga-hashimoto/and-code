@@ -178,13 +178,13 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         rootId: String,
         summary: String,
     ) {
-        val flags = if (rootId == WorkspaceDocumentTree.ROOT_ID) Root.FLAG_SUPPORTS_CREATE else 0
         cursor.newRow().apply {
             add(Root.COLUMN_ROOT_ID, rootId)
             add(Root.COLUMN_DOCUMENT_ID, rootId)
             add(Root.COLUMN_TITLE, requireNotNull(context).getString(R.string.app_name))
             add(Root.COLUMN_SUMMARY, summary)
-            add(Root.COLUMN_FLAGS, flags or Root.FLAG_SUPPORTS_IS_CHILD)
+            // The agents' listing takes no files itself, but a save picker hides a root without this flag.
+            add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD)
             add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
             add(Root.COLUMN_AVAILABLE_BYTES, requireNotNull(context).filesDir.freeSpace)
             add(Root.COLUMN_MIME_TYPES, "*/*")

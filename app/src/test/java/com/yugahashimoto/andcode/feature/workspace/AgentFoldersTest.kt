@@ -56,4 +56,22 @@ class AgentFoldersTest {
         assertTrue(runCatching { tree.fileFor("agents:claude-skills/../.credentials.json") }.isFailure)
         assertTrue(runCatching { tree.fileFor("agents:claude-skills/escape/.credentials.json") }.isFailure)
     }
+
+    @Test
+    fun `a skills folder that links back to the agent's home is not offered`() {
+        File(claude, ".credentials.json").writeText("secret")
+        Files.createSymbolicLink(File(claude, "skills").toPath(), claude.toPath())
+
+        assertTrue(folders.entries().none { it.key == "claude-skills" })
+        assertNull(folders.treeFor("agents:claude-skills/.credentials.json"))
+    }
+
+    @Test
+    fun `a linked agent home is not offered either`() {
+        val elsewhere = Files.createTempDirectory("elsewhere").toFile()
+        File(elsewhere, "skills").mkdirs()
+        Files.createSymbolicLink(File(rootfs, "root/.codex").toPath(), elsewhere.toPath())
+
+        assertNull(folders.treeFor("agents:codex-skills/"))
+    }
 }
