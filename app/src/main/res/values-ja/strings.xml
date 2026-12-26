@@ -1732,7 +1732,7 @@
     <string name="voice_read_progress_aloud_description">メッセージ欄の横のスピーカーがオンのとき、最終的な回答だけでなく、エージェントが手順の合間に書く文章も読み上げます。</string>
     <string name="voice_turn_failed">返信に失敗しました: %1$s</string>
     <string name="root_exec_mode_title">Rootコマンド実行</string>
-    <string name="root_exec_mode_description">PRoot外で /system/bin/su を使って単発のrootコマンドをネイティブ実行します。rootは「毎回確認」モードでのみ利用できます（権限の自動承認は適用されません）。AndCode と com.termux の ReSukiSU プロファイルも「毎回確認」にしておいてください。</string>
+    <string name="root_exec_mode_description">PRoot外で /system/bin/su により単発のrootコマンドを実行します。モード：無効、毎回確認、このセッション中許可、常に許可。破壊的なrootコマンドはどのモードでもAndCodeで必ず確認を求めます。AndCodeとcom.termuxのReSukiSUプロファイルは「毎回確認」にしてください。</string>
     <string name="privileged_mode_disabled">無効</string>
     <string name="privileged_mode_ask">毎回確認</string>
     <string name="privileged_confirm_root_title">Rootコマンドの確認</string>
@@ -1746,5 +1746,9 @@
     <string name="privileged_confirm_allow_once">今回のみ許可</string>
     <string name="privileged_confirm_deny">拒否</string>
     <string name="termux_exec_mode_title">Termuxコマンド実行</string>
-    <string name="termux_exec_mode_description">RunCommand 経由でインストール済みの Termux アプリ（com.termux）に単発コマンドを委譲します。「毎回確認」モードのみ対応（権限の自動承認は適用されません）。Termux 側で ~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termux からは AndCode のプライベートな /workspace は見えないため共有ストレージ（/storage/emulated/0/）を使用してください。su/sudo/tsu を含むコマンドは Root モードと AndCode・com.termux の ReSukiSU プロファイルも「毎回確認」にする必要があります。</string>
+    <string name="termux_exec_mode_description">RunCommand経由でTermux（com.termux）にコマンドを委譲します。モード：無効、毎回確認、このセッション中許可、常に許可。Termux側で ~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termuxから /workspace は見えないため /storage/emulated/0/ を使用してください。破壊的なrootコマンドは常に確認を求めます。</string>
+    <string name="privileged_mode_session">このセッション中許可</string>
+    <string name="privileged_mode_always">常に許可</string>
+    <string name="privileged_confirm_allow_session">セッション中許可</string>
+    <string name="privileged_confirm_destructive_reason">破壊的なrootコマンドを検出しました（%1$s）— モードに関係なく毎回確認が必要です。</string>
 </resources>

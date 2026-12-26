@@ -1748,7 +1748,7 @@
     <string name="voice_read_progress_aloud_description">Com o botão do alto-falante ao lado da caixa de mensagem ligado, lê também o que o agente escreve entre as etapas, não só a resposta final.</string>
     <string name="voice_turn_failed">A resposta falhou: %1$s</string>
     <string name="root_exec_mode_title">Execução de comandos root</string>
-    <string name="root_exec_mode_description">Executa comandos root pontuais nativamente fora do PRoot via /system/bin/su. O root só fica disponível no modo \"Perguntar sempre\" (nunca ignorado pela aprovação automática de permissões). Mantenha os perfis do ReSukiSU para AndCode e com.termux em \"Perguntar sempre\".</string>
+    <string name="root_exec_mode_description">Executa comandos root pontuais fora do PRoot via /system/bin/su. Modos: Desativado, Perguntar sempre, Permitir nesta sessão ou Permitir sempre. Comandos root destrutivos SEMPRE pedem confirmação no AndCode. Mantenha os perfis do ReSukiSU para AndCode e com.termux em \"Perguntar sempre\".</string>
     <string name="privileged_mode_disabled">Desativado</string>
     <string name="privileged_mode_ask">Perguntar sempre</string>
     <string name="privileged_confirm_root_title">Confirmar comando root</string>
@@ -1762,5 +1762,9 @@
     <string name="privileged_confirm_allow_once">Permitir uma vez</string>
     <string name="privileged_confirm_deny">Negar</string>
     <string name="termux_exec_mode_title">Execução de comandos no Termux</string>
-    <string name="termux_exec_mode_description">Delega comandos pontuais ao app Termux instalado (com.termux) via RunCommand. Apenas o modo \"Perguntar sempre\" é suportado (nunca ignorado pela aprovação automática). Você deve ativar manualmente allow-external-apps=true no Termux (~/.termux/termux.properties). O Termux não consegue ver o /workspace privado do AndCode (use /storage/emulated/0/). Comandos root (su/sudo/tsu) também exigem modo root e perfis do ReSukiSU para AndCode e com.termux em \"Perguntar sempre\".</string>
+    <string name="termux_exec_mode_description">Delega comandos ao Termux (com.termux) via RunCommand. Modos: Desativado, Perguntar sempre, Permitir nesta sessão ou Permitir sempre. Ative manualmente allow-external-apps=true no Termux (~/.termux/termux.properties). O Termux não vê /workspace (use /storage/emulated/0/). Comandos root destrutivos SEMPRE pedem confirmação.</string>
+    <string name="privileged_mode_session">Permitir nesta sessão</string>
+    <string name="privileged_mode_always">Permitir sempre</string>
+    <string name="privileged_confirm_allow_session">Permitir na sessão</string>
+    <string name="privileged_confirm_destructive_reason">Comando root destrutivo detectado (%1$s) — confirmação explícita sempre obrigatória.</string>
 </resources>

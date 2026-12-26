@@ -1712,7 +1712,7 @@
     <string name="voice_read_progress_aloud_description">打开消息框旁的扬声器开关时，除了最终回答，也朗读代理在各步骤之间写的内容。</string>
     <string name="voice_turn_failed">回复失败：%1$s</string>
     <string name="root_exec_mode_title">Root 命令执行</string>
-    <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。仅支持“每次询问”模式（绝不受自动批准权限影响）。请将 AndCode 与 com.termux 的 ReSukiSU 配置均保持为“每次询问”。</string>
+    <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。模式：已禁用、每次询问、本次会话允许或始终允许。破坏性 root 命令无论处于何种模式都必须在 AndCode 中确认。请将 AndCode 与 com.termux 的 ReSukiSU 配置保持为“每次询问”。</string>
     <string name="privileged_mode_disabled">已禁用</string>
     <string name="privileged_mode_ask">每次询问</string>
     <string name="privileged_confirm_root_title">确认 Root 命令</string>
@@ -1726,5 +1726,9 @@
     <string name="privileged_confirm_allow_once">仅允许本次</string>
     <string name="privileged_confirm_deny">拒绝</string>
     <string name="termux_exec_mode_title">Termux 命令执行</string>
-    <string name="termux_exec_mode_description">通过 RunCommand 将一次性命令委托给已安装的 Termux 应用（com.termux）。仅支持“每次询问”模式（绝不受自动批准权限影响）。你必须在 Termux 的 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 AndCode 的私有 /workspace（请使用共享存储 /storage/emulated/0/）。包含 su/sudo/tsu 的命令还要求 Root 模式以及 AndCode 和 com.termux 的 ReSukiSU 配置均设为“每次询问”。</string>
+    <string name="termux_exec_mode_description">通过 RunCommand 将命令委托给 Termux（com.termux）。模式：已禁用、每次询问、本次会话允许或始终允许。需在 Termux 的 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 /workspace（请使用 /storage/emulated/0/）。破坏性 root 命令始终需要确认。</string>
+    <string name="privileged_mode_session">本次会话允许</string>
+    <string name="privileged_mode_always">始终允许</string>
+    <string name="privileged_confirm_allow_session">本次会话允许</string>
+    <string name="privileged_confirm_destructive_reason">检测到破坏性 root 命令（%1$s）— 无论当前模式如何均必须确认。</string>
 </resources>

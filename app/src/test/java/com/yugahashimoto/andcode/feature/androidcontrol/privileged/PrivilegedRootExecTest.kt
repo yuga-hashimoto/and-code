@@ -39,7 +39,7 @@ class PrivilegedRootExecTest {
         val descriptor = AgentSettingsCatalog.find("rootExecMode")
         assertFalse(descriptor.writable)
         assertNotNull(descriptor.protectedReason)
-        assertEquals(listOf("disabled", "ask"), descriptor.options)
+        assertEquals(listOf("disabled", "ask", "session", "always"), descriptor.options)
         assertEquals("disabled", descriptor.read(prefs))
     }
 
@@ -119,6 +119,128 @@ class PrivilegedRootExecTest {
         allowed.forEach { cmd ->
             assertNull("Expected allowed: $cmd", PrivilegedCommandPolicy.findCatastrophicPattern(cmd))
         }
+    }
+
+    @Test
+    fun `destructive root commands always require confirmation even in session or always mode`() {
+        val destructive =
+            listOf(
+                "rm -rf /tmp/foo",
+                "mv /tmp/a /tmp/b",
+                "cp /tmp/a /data/adb/b",
+                "chmod 777 /data/local/tmp/x",
+                "chown root:root /tmp/x",
+                "echo 1 > /tmp/file",
+                "echo 1 2>/tmp/err",
+                "tee /tmp/file",
+                "sed -i 's/a/b/' /tmp/f",
+                "mount -o remount,rw /system",
+                "pm uninstall com.example.app",
+                "setprop persist.foo bar",
+                "settings put global foo 1",
+                "kill -9 1234",
+                "iptables -F",
+                "dd if=/dev/zero of=/tmp/test.img bs=1024 count=1",
+                "echo aWQ= | base64 -d | sh",
+            )
+        destructive.forEach { cmd ->
+            assertNotNull("Expected destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootPattern(cmd))
+        }
+
+        val readOnly =
+            listOf(
+                "id",
+                "whoami",
+                "grep ^Uid /proc/self/status",
+                "ls -la /data/adb",
+                "tail -n 20 /data/data/com.yugahashimoto.andcode/files/audit/privileged-exec.jsonl",
+                "getenforce",
+                "getprop ro.build.version.release",
+                "ps -A",
+                "dumpsys battery",
+                "echo ok 2>/dev/null",
+                "echo ok 2>&1",
+            )
+        readOnly.forEach { cmd ->
+            assertNull("Expected non-destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootPattern(cmd))
+        }
+
+        val prompts = mutableListOf<PrivilegedExecPrompt>()
+        val audit = RecordingAuditLogger()
+        val controller =
+            PrivilegedExecController(
+                workspaceDir = folder.root,
+                rootExecMode = { PrivilegedExecMode.ALWAYS },
+                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = true, executable = true) },
+                rootCommandRunner = { _, _, _, _ ->
+                    PrivilegedExecResult(PrivilegedExecSource.SU, 0, "ok\n", "", false, false, 10L)
+                },
+                confirmer = { prompt ->
+                    prompts += prompt
+                    true
+                },
+                auditLogger = audit,
+            )
+
+        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
+        assertEquals(0, prompts.size)
+        assertEquals(PrivilegedAuditDecision.APPROVED_ALWAYS, audit.entries.last().decision)
+
+        assertTrue(controller.executeSu("rm -rf /tmp/foo") is PrivilegedExecOutcome.Success)
+        assertEquals(1, prompts.size)
+        assertNotNull(prompts.single().destructiveReason)
+        assertFalse(prompts.single().grantsSessionOnApprove)
+        assertEquals(PrivilegedAuditDecision.APPROVED, audit.entries.last().decision)
+    }
+
+    @Test
+    fun `root session mode prompts once for non-destructive commands and resets on mode change`() {
+        var mode = PrivilegedExecMode.SESSION
+        val prompts = mutableListOf<PrivilegedExecPrompt>()
+        val audit = RecordingAuditLogger()
+        val controller =
+            PrivilegedExecController(
+                workspaceDir = folder.root,
+                rootExecMode = { mode },
+                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = true, executable = true) },
+                rootCommandRunner = { _, _, _, _ ->
+                    PrivilegedExecResult(PrivilegedExecSource.SU, 0, "ok\n", "", false, false, 10L)
+                },
+                confirmer = { prompt ->
+                    prompts += prompt
+                    true
+                },
+                auditLogger = audit,
+            )
+
+        // Destructive call before session grant must NOT grant the session.
+        assertTrue(controller.executeSu("chmod 600 /tmp/x") is PrivilegedExecOutcome.Success)
+        assertEquals(1, prompts.size)
+        assertFalse(prompts.last().grantsSessionOnApprove)
+
+        // First non-destructive call prompts and grants the session.
+        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
+        assertEquals(2, prompts.size)
+        assertTrue(prompts.last().grantsSessionOnApprove)
+
+        // Second non-destructive call skips confirmation.
+        assertTrue(controller.executeSu("ls /data/adb") is PrivilegedExecOutcome.Success)
+        assertEquals(2, prompts.size)
+        assertEquals(PrivilegedAuditDecision.APPROVED_SESSION, audit.entries.last().decision)
+
+        // Destructive call still prompts even after session grant.
+        assertTrue(controller.executeSu("rm -rf /tmp/bar") is PrivilegedExecOutcome.Success)
+        assertEquals(3, prompts.size)
+        assertNotNull(prompts.last().destructiveReason)
+
+        // Switching mode away and back resets the session grant.
+        mode = PrivilegedExecMode.ASK
+        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
+        assertEquals(4, prompts.size)
+        mode = PrivilegedExecMode.SESSION
+        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
+        assertEquals(5, prompts.size)
+        assertTrue(prompts.last().grantsSessionOnApprove)
     }
 
     @Test

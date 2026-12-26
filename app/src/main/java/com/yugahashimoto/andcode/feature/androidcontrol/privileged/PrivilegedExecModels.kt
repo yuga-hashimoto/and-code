@@ -3,21 +3,31 @@ package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 import org.json.JSONObject
 
 /**
- * Execution policy for privileged host tools (`rootExecMode` and `termuxExecMode`).
+ * Execution policy for privileged host tools (`rootExecMode` and `termuxExecMode`):
+ * - [DISABLED]: completely blocked (default).
+ * - [ASK]: always prompt in AndCode before execution (never bypassed by `autoAcceptPermissions`).
+ * - [SESSION]: prompt once per app process session, then allow subsequent non-destructive calls
+ *   until the app restarts or the user changes the setting.
+ * - [ALWAYS]: allow non-destructive calls without AndCode's confirmation dialog.
  *
- * Intentionally has no `always` / `allow` variant: privileged execution is either completely
- * disabled or requires explicit per-call confirmation in AndCode regardless of
- * `autoAcceptPermissions`.
+ * Destructive root commands (including `su`/`sudo`/`tsu` inside Termux) ALWAYS require explicit
+ * per-call confirmation in AndCode even when [SESSION] or [ALWAYS] is selected.
  */
 enum class PrivilegedExecMode(val wire: String) {
     DISABLED("disabled"),
     ASK("ask"),
+    SESSION("session"),
+    ALWAYS("always"),
     ;
 
     companion object {
+        val allWireValues: List<String> = entries.map { it.wire }
+
         fun fromWire(value: String?): PrivilegedExecMode =
             when (value?.trim()?.lowercase()) {
                 ASK.wire -> ASK
+                SESSION.wire -> SESSION
+                ALWAYS.wire -> ALWAYS
                 else -> DISABLED
             }
     }

@@ -1754,7 +1754,7 @@
     <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
     <string name="voice_turn_failed">پاسخ ناموفق بود: %1$s</string>
     <string name="root_exec_mode_title">اجرای دستورات روت</string>
-    <string name="root_exec_mode_description">اجرای یک‌باره دستورات روت به صورت بومی خارج از PRoot با /system/bin/su. روت فقط در حالت «هر بار بپرس» فعال است (تأیید خودکار مجوزها آن را دور نمی‌زند). پروفایل‌های ReSukiSU برای AndCode و com.termux را روی «هر بار بپرس» نگه دارید.</string>
+    <string name="root_exec_mode_description">اجرای یک‌باره دستورات روت خارج از PRoot با /system/bin/su. حالت‌ها: غیرفعال، هر بار بپرس، اجازه برای این نشست یا همیشه اجازه بده. دستورات روت مخرب همیشه در AndCode نیاز به تأیید دارند. پروفایل‌های ReSukiSU برای AndCode و com.termux را روی «هر بار بپرس» نگه دارید.</string>
     <string name="privileged_mode_disabled">غیرفعال</string>
     <string name="privileged_mode_ask">هر بار بپرس</string>
     <string name="privileged_confirm_root_title">تأیید دستور روت</string>
@@ -1768,5 +1768,9 @@
     <string name="privileged_confirm_allow_once">اجازه یک‌باره</string>
     <string name="privileged_confirm_deny">رد کردن</string>
     <string name="termux_exec_mode_title">اجرای دستورات Termux</string>
-    <string name="termux_exec_mode_description">ارسال دستورات یک‌باره به برنامه نصب‌شده Termux (com.termux) از طریق RunCommand. فقط حالت «هر بار بپرس» پشتیبانی می‌شود (تأیید خودکار مجوزها آن را دور نمی‌زند). باید به صورت دستی allow-external-apps=true را در Termux (~/.termux/termux.properties) فعال کنید. Termux به /workspace خصوصی AndCode دسترسی ندارد (از حافظه مشترک /storage/emulated/0/ استفاده کنید). دستورات روت (su/sudo/tsu) همچنین به حالت روت و پروفایل‌های ReSukiSU برای AndCode و com.termux روی «هر بار بپرس» نیاز دارند.</string>
+    <string name="termux_exec_mode_description">ارسال دستورات به برنامه Termux (com.termux) از طریق RunCommand. حالت‌ها: غیرفعال، هر بار بپرس، اجازه برای این نشست یا همیشه اجازه بده. باید allow-external-apps=true را دستی در Termux (~/.termux/termux.properties) فعال کنید. Termux به /workspace دسترسی ندارد (از /storage/emulated/0/ استفاده کنید). دستورات روت مخرب همیشه تأیید می‌خواهند.</string>
+    <string name="privileged_mode_session">اجازه برای این نشست</string>
+    <string name="privileged_mode_always">همیشه اجازه بده</string>
+    <string name="privileged_confirm_allow_session">اجازه برای نشست</string>
+    <string name="privileged_confirm_destructive_reason">دستور روت مخرب شناسایی شد (%1$s) — تأیید صریح همیشه الزامی است.</string>
 </resources>

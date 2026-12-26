@@ -1807,7 +1807,7 @@
     <string name="voice_read_progress_aloud_description">عند تشغيل مفتاح السماعة بجانب مربع الرسالة، اقرأ أيضًا ما يكتبه الوكيل بين خطواته، وليس الإجابة النهائية فقط.</string>
     <string name="voice_turn_failed">فشل الرد: %1$s</string>
     <string name="root_exec_mode_title">تنفيذ أوامر الجذر (Root)</string>
-    <string name="root_exec_mode_description">تشغيل أوامر الجذر لمرة واحدة أصلياً خارج PRoot عبر /system/bin/su. يتوفر الجذر فقط في وضع \"اسأل في كل مرة\" (لا يتجاوزه القبول التلقائي للأذونات). أبقِ ملفات ReSukiSU لكل من AndCode وcom.termux على \"اسأل في كل مرة\".</string>
+    <string name="root_exec_mode_description">تشغيل أوامر الجذر لمرة واحدة أصلياً خارج PRoot عبر /system/bin/su. الأوضاع: معطّل، اسأل في كل مرة، السماح لهذه الجلسة، أو السماح دائماً. تتطلب أوامر الجذر المدمّرة التأكيد دائماً في AndCode بغض النظر عن الوضع. أبقِ ملفات ReSukiSU لـ AndCode وcom.termux على \"اسأل في كل مرة\".</string>
     <string name="privileged_mode_disabled">معطّل</string>
     <string name="privileged_mode_ask">اسأل في كل مرة</string>
     <string name="privileged_confirm_root_title">تأكيد أمر الجذر</string>
@@ -1821,5 +1821,9 @@
     <string name="privileged_confirm_allow_once">سماح مرة واحدة</string>
     <string name="privileged_confirm_deny">رفض</string>
     <string name="termux_exec_mode_title">تنفيذ أوامر Termux</string>
-    <string name="termux_exec_mode_description">تفويض أوامر لمرة واحدة إلى تطبيق Termux المثبّت (com.termux) عبر RunCommand. يتوفر فقط وضع \"اسأل في كل مرة\" (لا يتجاوزه القبول التلقائي). يجب تفعيل allow-external-apps=true يدوياً في Termux (~/.termux/termux.properties). لا يستطيع Termux رؤية مجلد /workspace الخاص بـ AndCode (استخدم التخزين المشترك /storage/emulated/0/). أوامر الجذر (su/sudo/tsu) تتطلب أيضاً وضع الجذر \"اسأل في كل مرة\" وملفات ReSukiSU لـ AndCode وcom.termux على \"اسأل في كل مرة\".</string>
+    <string name="termux_exec_mode_description">تفويض أوامر لمرة واحدة إلى تطبيق Termux (com.termux) عبر RunCommand. الأوضاع: معطّل، اسأل في كل مرة، السماح لهذه الجلسة، أو السماح دائماً. يجب تفعيل allow-external-apps=true يدوياً في Termux (~/.termux/termux.properties). لا يستطيع Termux رؤية /workspace الخاص بـ AndCode (استخدم /storage/emulated/0/). أوامر الجذر تتطلب تفعيل وضع الجذر وتأكيداً دائماً للأوامر المدمّرة.</string>
+    <string name="privileged_mode_session">السماح لهذه الجلسة</string>
+    <string name="privileged_mode_always">السماح دائماً</string>
+    <string name="privileged_confirm_allow_session">السماح للجلسة</string>
+    <string name="privileged_confirm_destructive_reason">تم اكتشاف أمر جذر مدمّر (%1$s) — يلزم التأكيد الصريح دائماً.</string>
 </resources>

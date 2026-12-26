@@ -722,7 +722,7 @@ private fun updateTermuxExecMode(
     requestPermission: (String) -> Unit,
 ) {
     appPreferences.setTermuxExecMode(mode)
-    if (mode == "ask") {
+    if (mode != "disabled") {
         val status = AndroidTermuxStatusProvider(context).inspect()
         if (status.installed && !status.runCommandPermissionGranted) {
             requestPermission(TermuxConstantsContract.PERMISSION_RUN_COMMAND)

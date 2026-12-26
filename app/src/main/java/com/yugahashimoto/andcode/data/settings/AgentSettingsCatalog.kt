@@ -388,10 +388,10 @@ object AgentSettingsCatalog {
                 key = "rootExecMode",
                 category = "security",
                 description =
-                    "Native root command execution outside PRoot (\"disabled\" or \"ask\"). " +
-                        "Never auto-accepted; always prompts in AndCode and relies on ReSukiSU.",
+                    "Native root command execution outside PRoot (\"disabled\", \"ask\", \"session\", or \"always\"). " +
+                        "Destructive root commands always prompt in AndCode regardless of mode.",
                 type = AgentSettingType.ENUM,
-                options = listOf("disabled", "ask"),
+                options = listOf("disabled", "ask", "session", "always"),
                 read = { it.rootExecMode },
                 protectedReason = PROTECTED_SECURITY,
             ),
@@ -399,10 +399,10 @@ object AgentSettingsCatalog {
                 key = "termuxExecMode",
                 category = "security",
                 description =
-                    "Delegate commands to the Termux app via RunCommand API (\"disabled\" or \"ask\"). " +
-                        "Never auto-accepted; requires manually enabling allow-external-apps in Termux.",
+                    "Delegate commands to the Termux app via RunCommand API (\"disabled\", \"ask\", \"session\", or \"always\"). " +
+                        "Requires manually enabling allow-external-apps in Termux.",
                 type = AgentSettingType.ENUM,
-                options = listOf("disabled", "ask"),
+                options = listOf("disabled", "ask", "session", "always"),
                 read = { it.termuxExecMode },
                 protectedReason = PROTECTED_SECURITY,
             ),

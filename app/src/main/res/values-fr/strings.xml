@@ -1748,7 +1748,7 @@
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
     <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
     <string name="root_exec_mode_title">Exécution de commandes root</string>
-    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles nativement hors de PRoot via /system/bin/su. Le mode root n\'est disponible qu\'en mode \"Demander à chaque fois\" (jamais contourné par l\'acceptation automatique). Gardez les profils ReSukiSU d\'AndCode et de com.termux sur \"Demander à chaque fois\".</string>
+    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles hors de PRoot via /system/bin/su. Modes : Désactivé, Demander à chaque fois, Autoriser pour cette session ou Toujours autoriser. Les commandes root destructrices demandent TOUJOURS confirmation dans AndCode. Gardez les profils ReSukiSU d\'AndCode et de com.termux sur \"Demander à chaque fois\".</string>
     <string name="privileged_mode_disabled">Désactivé</string>
     <string name="privileged_mode_ask">Demander à chaque fois</string>
     <string name="privileged_confirm_root_title">Confirmer la commande root</string>
@@ -1762,5 +1762,9 @@
     <string name="privileged_confirm_allow_once">Autoriser une fois</string>
     <string name="privileged_confirm_deny">Refuser</string>
     <string name="termux_exec_mode_title">Exécution de commandes Termux</string>
-    <string name="termux_exec_mode_description">Délègue des commandes ponctuelles à l\'application Termux installée (com.termux) via RunCommand. Seul le mode \"Demander à chaque fois\" est pris en charge (jamais contourné par l\'acceptation automatique). Vous devez activer manuellement allow-external-apps=true dans Termux (~/.termux/termux.properties). Termux ne peut pas voir le /workspace privé d\'AndCode (utilisez /storage/emulated/0/). Les commandes root (su/sudo/tsu) nécessitent aussi le mode root et les profils ReSukiSU d\'AndCode et com.termux sur \"Demander à chaque fois\".</string>
+    <string name="termux_exec_mode_description">Délègue des commandes à Termux (com.termux) via RunCommand. Modes : Désactivé, Demander à chaque fois, Autoriser pour cette session ou Toujours autoriser. Activez manuellement allow-external-apps=true dans Termux (~/.termux/termux.properties). Termux ne voit pas /workspace (utilisez /storage/emulated/0/). Les commandes root destructrices demandent TOUJOURS confirmation.</string>
+    <string name="privileged_mode_session">Autoriser pour cette session</string>
+    <string name="privileged_mode_always">Toujours autoriser</string>
+    <string name="privileged_confirm_allow_session">Autoriser pour la session</string>
+    <string name="privileged_confirm_destructive_reason">Commande root destructrice détectée (%1$s) — confirmation explicite toujours requise.</string>
 </resources>

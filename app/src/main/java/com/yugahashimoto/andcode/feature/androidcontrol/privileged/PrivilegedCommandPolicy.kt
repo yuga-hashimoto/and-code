@@ -87,6 +87,78 @@ object PrivilegedCommandPolicy {
             option = RegexOption.IGNORE_CASE,
         )
 
+    private val DESTRUCTIVE_ROOT_RULES: List<CatastrophicRule> =
+        listOf(
+            CatastrophicRule(
+                reason = "file deletion or truncation (rm/rmdir/unlink/shred/wipefs/truncate)",
+                regex = Regex("""(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:rm|rmdir|unlink|shred|wipefs|truncate)(?=$|[\s;|&)`'"])"""),
+            ),
+            CatastrophicRule(
+                reason = "file move, copy, or in-place write (mv/cp/tee/sed -i/perl -i)",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:mv|cp|tee)(?=$|[\s;|&)`'"])""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:sed|perl)\s+-[A-Za-z]*i\b""",
+                    ),
+            ),
+            CatastrophicRule(
+                reason = "output redirection to a file or device",
+                regex = Regex("""(?:^|[^>])>{1,2}\s*(?!&[0-9])(?!/dev/null(?=$|[\s;|&)`'"]))\S"""),
+            ),
+            CatastrophicRule(
+                reason = "filesystem, partition, or mount modification",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:mount|umount|losetup|fsck|e2fsck|""" +
+                                """resize2fs|tune2fs|fstrim|parted|fdisk|gdisk|sfdisk|sgdisk|dmsetup|blkdiscard)(?=$|[\s;|&)`'"])""",
+                    ),
+            ),
+            CatastrophicRule(
+                reason = "permission, ownership, or SELinux context modification",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:chmod|chown|chgrp|chattr|""" +
+                                """setenforce|chcon|restorecon)(?=$|[\s;|&)`'"])""",
+                    ),
+            ),
+            CatastrophicRule(
+                reason = "Android package, property, or system setting mutation",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:setprop|resetprop|magisk|ksud)(?=$|[\s;|&)`'"])""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?pm\s+""" +
+                                """(?:uninstall|clear|disable|disable-user|hide|suspend|grant|revoke)\b""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?cmd\s+package\s+(?:uninstall|clear|disable)\b""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?settings\s+(?:put|delete)\b""",
+                    ),
+            ),
+            CatastrophicRule(
+                reason = "low-level disk, kernel, firewall, or process control",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:dd|flash_image|fastboot|insmod|rmmod|modprobe|""" +
+                                """iptables|ip6tables|nft|kill|killall|pkill|stop|start)(?=$|[\s;|&)`'"])""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?sysctl\s+-w\b""" +
+                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?ip\s+(?:link|addr|route)\s+(?:add|del|flush|set)\b""",
+                    ),
+            ),
+            CatastrophicRule(
+                reason = "dynamic or encoded shell execution (eval/base64 -d/xxd -r)",
+                regex =
+                    Regex(
+                        pattern =
+                            """(?:^|[\s;|&(`'"])eval(?=$|[\s;|&)`'"])""" +
+                                """|(?:^|[\s;|&(`'"])base64\s+(?:-[A-Za-z]*d|--decode)\b""" +
+                                """|(?:^|[\s;|&(`'"])xxd\s+-[A-Za-z]*r\b""",
+                    ),
+            ),
+        )
+
     /**
      * Returns a human-readable refusal reason if [command] matches a hard-blocked catastrophic
      * pattern, or `null` if it passes static screening.
@@ -95,6 +167,16 @@ object PrivilegedCommandPolicy {
         if (command.isBlank()) return "command must not be blank"
         val normalized = command.replace('\r', '\n')
         return CATASTROPHIC_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.reason
+    }
+
+    /**
+     * Returns a human-readable reason when a root command is destructive/mutating and MUST always
+     * prompt the user for explicit per-call confirmation, even if `rootExecMode` is `session` or
+     * `always`. Returns `null` for non-destructive / read-only root commands.
+     */
+    fun findDestructiveRootPattern(command: String): String? {
+        val normalized = command.replace('\r', '\n')
+        return DESTRUCTIVE_ROOT_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.reason
     }
 
     /**

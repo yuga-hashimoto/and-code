@@ -549,15 +549,8 @@ fun SettingsScreenV2(
                     title = stringResource(R.string.root_exec_mode_title),
                     trailing = {
                         StatusPill(
-                            text =
-                                stringResource(
-                                    if (rootExecMode == "ask") {
-                                        R.string.privileged_mode_ask
-                                    } else {
-                                        R.string.privileged_mode_disabled
-                                    },
-                                ),
-                            active = rootExecMode == "ask",
+                            text = privilegedModeLabel(rootExecMode),
+                            active = rootExecMode != "disabled",
                         )
                     },
                     onClick = { showRootExecModeDialog = true },
@@ -568,15 +561,8 @@ fun SettingsScreenV2(
                     title = stringResource(R.string.termux_exec_mode_title),
                     trailing = {
                         StatusPill(
-                            text =
-                                stringResource(
-                                    if (termuxExecMode == "ask") {
-                                        R.string.privileged_mode_ask
-                                    } else {
-                                        R.string.privileged_mode_disabled
-                                    },
-                                ),
-                            active = termuxExecMode == "ask",
+                            text = privilegedModeLabel(termuxExecMode),
+                            active = termuxExecMode != "disabled",
                         )
                     },
                     onClick = { showTermuxExecModeDialog = true },
@@ -767,6 +753,8 @@ fun SettingsScreenV2(
                     listOf(
                         "disabled" to R.string.privileged_mode_disabled,
                         "ask" to R.string.privileged_mode_ask,
+                        "session" to R.string.privileged_mode_session,
+                        "always" to R.string.privileged_mode_always,
                     ).forEach { (mode, labelRes) ->
                         Row(
                             modifier =
@@ -816,6 +804,8 @@ fun SettingsScreenV2(
                     listOf(
                         "disabled" to R.string.privileged_mode_disabled,
                         "ask" to R.string.privileged_mode_ask,
+                        "session" to R.string.privileged_mode_session,
+                        "always" to R.string.privileged_mode_always,
                     ).forEach { (mode, labelRes) ->
                         Row(
                             modifier =
@@ -1276,6 +1266,17 @@ internal object SettingsRowDefaults {
     const val OUTLINE_ALPHA = 0.6f
     const val DISABLED_ALPHA = 0.5f
 }
+
+@Composable
+private fun privilegedModeLabel(mode: String): String =
+    stringResource(
+        when (mode) {
+            "ask" -> R.string.privileged_mode_ask
+            "session" -> R.string.privileged_mode_session
+            "always" -> R.string.privileged_mode_always
+            else -> R.string.privileged_mode_disabled
+        },
+    )
 
 @Composable
 internal fun StatusPill(

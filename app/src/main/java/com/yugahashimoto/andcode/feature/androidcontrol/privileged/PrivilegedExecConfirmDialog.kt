@@ -46,6 +46,13 @@ fun PrivilegedExecConfirmDialog(
             else -> R.string.privileged_confirm_termux_warning
         }
 
+    val confirmButtonRes =
+        if (prompt.grantsSessionOnApprove) {
+            R.string.privileged_confirm_allow_session
+        } else {
+            R.string.privileged_confirm_allow_once
+        }
+
     AlertDialog(
         onDismissRequest = onDeny,
         title = { Text(stringResource(titleRes)) },
@@ -56,6 +63,13 @@ fun PrivilegedExecConfirmDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                prompt.destructiveReason?.let { reason ->
+                    Text(
+                        text = stringResource(R.string.privileged_confirm_destructive_reason, reason),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -88,7 +102,7 @@ fun PrivilegedExecConfirmDialog(
         },
         confirmButton = {
             Button(onClick = onAllow) {
-                Text(stringResource(R.string.privileged_confirm_allow_once))
+                Text(stringResource(confirmButtonRes))
             }
         },
         dismissButton = {

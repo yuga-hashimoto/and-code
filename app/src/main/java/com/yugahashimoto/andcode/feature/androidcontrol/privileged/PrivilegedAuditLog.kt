@@ -6,6 +6,8 @@ import java.time.Instant
 
 enum class PrivilegedAuditDecision(val wire: String) {
     APPROVED("approved"),
+    APPROVED_SESSION("approved_session"),
+    APPROVED_ALWAYS("approved_always"),
     DENIED("denied"),
     REJECTED_DISABLED("rejected_disabled"),
     REJECTED_POLICY("rejected_policy"),

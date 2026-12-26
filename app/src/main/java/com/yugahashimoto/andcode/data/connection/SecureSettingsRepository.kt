@@ -597,34 +597,26 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_AGENT_DISPLAY, value).apply()
 
     /**
-     * Native root execution mode (`disabled` by default, or `ask`). User-only in Settings UI;
-     * agents cannot change this setting, and `ask` is never bypassed by [autoAcceptPermissions].
+     * Native root execution mode (`disabled` by default, `ask`, `session`, or `always`). User-only
+     * in Settings UI; agents cannot change this setting. Destructive root commands always require
+     * confirmation in AndCode regardless of mode.
      */
     var rootExecMode: String
-        get() =
-            when (preferences.getString(KEY_ROOT_EXEC_MODE, "disabled")) {
-                "ask" -> "ask"
-                else -> "disabled"
-            }
-        set(value) {
-            val normalized = if (value == "ask") "ask" else "disabled"
-            preferences.edit().putString(KEY_ROOT_EXEC_MODE, normalized).apply()
-        }
+        get() = normalizePrivilegedExecMode(preferences.getString(KEY_ROOT_EXEC_MODE, "disabled"))
+        set(value) = preferences.edit().putString(KEY_ROOT_EXEC_MODE, normalizePrivilegedExecMode(value)).apply()
 
     /**
-     * Optional Termux RunCommand execution mode (`disabled` by default, or `ask`). User-only in
-     * Settings UI; agents cannot change this setting, and `ask` is never bypassed by
-     * [autoAcceptPermissions].
+     * Optional Termux RunCommand execution mode (`disabled` by default, `ask`, `session`, or
+     * `always`). User-only in Settings UI; agents cannot change this setting.
      */
     var termuxExecMode: String
-        get() =
-            when (preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled")) {
-                "ask" -> "ask"
-                else -> "disabled"
-            }
-        set(value) {
-            val normalized = if (value == "ask") "ask" else "disabled"
-            preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalized).apply()
+        get() = normalizePrivilegedExecMode(preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled"))
+        set(value) = preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalizePrivilegedExecMode(value)).apply()
+
+    private fun normalizePrivilegedExecMode(raw: String?): String =
+        when (raw) {
+            "ask", "session", "always" -> raw
+            else -> "disabled"
         }
 
     /** IDs of opt-in built-in MCP servers the user has already been prompted about. */

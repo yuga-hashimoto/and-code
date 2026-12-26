@@ -1757,7 +1757,7 @@
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
     <string name="voice_turn_failed">The reply failed: %1$s</string>
     <string name="root_exec_mode_title">Root command execution</string>
-    <string name="root_exec_mode_description">Run one-shot root commands natively outside PRoot via /system/bin/su. Root is only available in \"Ask every time\" mode (never bypassed by Auto-accept permissions). Keep ReSukiSU profiles for both AndCode and com.termux set to \"Ask every time\".</string>
+    <string name="root_exec_mode_description">Run one-shot root commands natively outside PRoot via /system/bin/su. Modes: Disabled, Always ask, Allow for this session (resets on app restart), or Always allow. Destructive root commands ALWAYS require confirmation in AndCode regardless of mode. Keep ReSukiSU profiles for AndCode and com.termux set to \"Ask every time\".</string>
     <string name="privileged_mode_disabled">Disabled</string>
     <string name="privileged_mode_ask">Ask every time</string>
     <string name="privileged_confirm_root_title">Confirm root command</string>
@@ -1771,5 +1771,9 @@
     <string name="privileged_confirm_allow_once">Allow once</string>
     <string name="privileged_confirm_deny">Deny</string>
     <string name="termux_exec_mode_title">Termux command execution</string>
-    <string name="termux_exec_mode_description">Delegate one-shot commands to the installed Termux app (com.termux) via RunCommand. Only \"Ask every time\" is supported (never bypassed by Auto-accept permissions). You must manually enable allow-external-apps=true in Termux (~/.termux/termux.properties). Termux cannot access AndCode\'s private /workspace (use shared storage /storage/emulated/0/). Root commands (su/sudo/tsu) also require Root mode set to \"Ask every time\" and ReSukiSU profiles for AndCode and com.termux set to \"Ask every time\".</string>
+    <string name="termux_exec_mode_description">Delegate one-shot commands to the installed Termux app (com.termux) via RunCommand. Modes: Disabled, Always ask, Allow for this session, or Always allow. You must manually enable allow-external-apps=true in Termux (~/.termux/termux.properties). Termux cannot access AndCode\'s private /workspace (use /storage/emulated/0/). Root commands (su/sudo/tsu) also require Root mode enabled, and destructive root commands ALWAYS ask in AndCode.</string>
+    <string name="privileged_mode_session">Allow for this session</string>
+    <string name="privileged_mode_always">Always allow</string>
+    <string name="privileged_confirm_allow_session">Allow for session</string>
+    <string name="privileged_confirm_destructive_reason">Destructive root command detected (%1$s) — explicit confirmation is always required.</string>
 </resources>

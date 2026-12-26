@@ -1769,7 +1769,7 @@
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
     <string name="voice_turn_failed">Не удалось получить ответ: %1$s</string>
     <string name="root_exec_mode_title">Выполнение root-команд</string>
-    <string name="root_exec_mode_description">Разовое выполнение root-команд нативно вне PRoot через /system/bin/su. Root доступен только в режиме «Спрашивать каждый раз» (автоподтверждение разрешений не действует). Профили ReSukiSU для AndCode и com.termux должны оставаться в режиме «Спрашивать каждый раз».</string>
+    <string name="root_exec_mode_description">Разовое выполнение root-команд вне PRoot через /system/bin/su. Режимы: Отключено, Спрашивать каждый раз, Разрешить на эту сессию или Всегда разрешать. Разрушительные root-команды ВСЕГДА требуют подтверждения в AndCode. Профили ReSukiSU для AndCode и com.termux держите на «Спрашивать каждый раз».</string>
     <string name="privileged_mode_disabled">Отключено</string>
     <string name="privileged_mode_ask">Спрашивать каждый раз</string>
     <string name="privileged_confirm_root_title">Подтвердите root-команду</string>
@@ -1783,5 +1783,9 @@
     <string name="privileged_confirm_allow_once">Разрешить один раз</string>
     <string name="privileged_confirm_deny">Отклонить</string>
     <string name="termux_exec_mode_title">Выполнение команд в Termux</string>
-    <string name="termux_exec_mode_description">Передаёт разовые команды в установленное приложение Termux (com.termux) через RunCommand. Поддерживается только режим «Спрашивать каждый раз» (автоподтверждение разрешений не действует). Включите вручную allow-external-apps=true в Termux (~/.termux/termux.properties). Termux не видит приватный /workspace AndCode (используйте общее хранилище /storage/emulated/0/). Команды с su/sudo/tsu также требуют root-режим и профили ReSukiSU для AndCode и com.termux в режиме «Спрашивать каждый раз».</string>
+    <string name="termux_exec_mode_description">Передаёт команды в Termux (com.termux) через RunCommand. Режимы: Отключено, Спрашивать каждый раз, Разрешить на эту сессию или Всегда разрешать. Включите allow-external-apps=true вручную в ~/.termux/termux.properties. Termux не видит /workspace (используйте /storage/emulated/0/). Разрушительные root-команды ВСЕГДА требуют подтверждения.</string>
+    <string name="privileged_mode_session">Разрешить на эту сессию</string>
+    <string name="privileged_mode_always">Всегда разрешать</string>
+    <string name="privileged_confirm_allow_session">Разрешить на сессию</string>
+    <string name="privileged_confirm_destructive_reason">Обнаружена разрушительная root-команда (%1$s) — всегда требуется подтверждение.</string>
 </resources>

@@ -1661,7 +1661,7 @@
     <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
     <string name="voice_turn_failed">উত্তর ব্যর্থ হয়েছে: %1$s</string>
     <string name="root_exec_mode_title">রুট কমান্ড এক্সিকিউশন</string>
-    <string name="root_exec_mode_description">/system/bin/su ব্যবহার করে PRoot-এর বাইরে নেটিভভাবে এক-কালীন রুট কমান্ড চালান। রুট কেবল \"প্রতিবার জিজ্ঞাসা করুন\" মোডে পাওয়া যায় (স্বয়ংক্রিয় অনুমতি গ্রহণ এটি এড়াতে পারে না)। AndCode ও com.termux উভয়ের ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
+    <string name="root_exec_mode_description">/system/bin/su দিয়ে PRoot-এর বাইরে নেটিভ রুট কমান্ড চালান। মোড: নিষ্ক্রিয়, প্রতিবার জিজ্ঞাসা করুন, এই সেশনের জন্য অনুমতি দিন, বা সর্বদা অনুমতি দিন। ধ্বংসাত্মক রুট কমান্ডের জন্য AndCode-এ সর্বদা নিশ্চিতকরণ বাধ্যতামূলক। AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
     <string name="privileged_mode_disabled">নিষ্ক্রিয়</string>
     <string name="privileged_mode_ask">প্রতিবার জিজ্ঞাসা করুন</string>
     <string name="privileged_confirm_root_title">রুট কমান্ড নিশ্চিত করুন</string>
@@ -1675,5 +1675,9 @@
     <string name="privileged_confirm_allow_once">একবার অনুমতি দিন</string>
     <string name="privileged_confirm_deny">প্রত্যাখ্যান করুন</string>
     <string name="termux_exec_mode_title">Termux কমান্ড এক্সিকিউশন</string>
-    <string name="termux_exec_mode_description">RunCommand-এর মাধ্যমে ইনস্টল করা Termux অ্যাপে (com.termux) এক-কালীন কমান্ড পাঠান। কেবল \"প্রতিবার জিজ্ঞাসা করুন\" মোড সমর্থিত (স্বয়ংক্রিয় অনুমতি গ্রহণ এটি এড়াতে পারে না)। Termux-এ (~/.termux/termux.properties) আপনাকে ম্যানুয়ালি allow-external-apps=true চালু করতে হবে। Termux AndCode-এর প্রাইভেট /workspace দেখতে পায় না (শেয়ার্ড স্টোরেজ /storage/emulated/0/ ব্যবহার করুন)। রুট কমান্ডের (su/sudo/tsu) জন্য রুট মোড এবং AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ থাকতে হবে।</string>
+    <string name="termux_exec_mode_description">RunCommand দিয়ে ইনস্টল করা Termux অ্যাপে (com.termux) কমান্ড পাঠান। মোড: নিষ্ক্রিয়, প্রতিবার জিজ্ঞাসা করুন, এই সেশনের জন্য অনুমতি দিন, বা সর্বদা অনুমতি দিন। Termux-এ (~/.termux/termux.properties) allow-external-apps=true ম্যানুয়ালি চালু করুন। Termux /workspace দেখতে পায় না (/storage/emulated/0/ ব্যবহার করুন)। রুট কমান্ডের জন্য রুট মোড চালু থাকতে হবে এবং ধ্বংসাত্মক কমান্ড সর্বদা নিশ্চিতকরণ চাইবে।</string>
+    <string name="privileged_mode_session">এই সেশনের জন্য অনুমতি দিন</string>
+    <string name="privileged_mode_always">সর্বদা অনুমতি দিন</string>
+    <string name="privileged_confirm_allow_session">সেশনের জন্য অনুমতি দিন</string>
+    <string name="privileged_confirm_destructive_reason">ধ্বংসাত্মক রুট কমান্ড শনাক্ত হয়েছে (%1$s) — সর্বদা নিশ্চিতকরণ প্রয়োজন।</string>
 </resources>

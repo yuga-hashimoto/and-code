@@ -372,7 +372,7 @@ TOOL_TABLE = {
         _tool(
             "android_root_status",
             "Inspect native root readiness without executing su: reports whether /system/bin/su exists and is executable, "
-            "and the current user-only rootExecMode setting (disabled or ask).",
+            "and the current user-only rootExecMode setting (disabled, ask, session, or always).",
             {},
             read_only=True,
         ),
@@ -382,8 +382,9 @@ TOOL_TABLE = {
         _tool(
             "android_su_exec",
             "Execute a one-shot shell command as root natively in the AndCode host process via /system/bin/su -c "
-            "(outside PRoot, with cwd set to the app workspace and no stdin). Requires rootExecMode=ask in Settings "
-            "and explicit per-call user approval in AndCode (never auto-accepted) plus root manager (ReSukiSU) approval. "
+            "(outside PRoot, with cwd set to the app workspace and no stdin). Controlled by user-only rootExecMode "
+            "(disabled, ask, session, always) in Settings; destructive root commands ALWAYS require explicit per-call "
+            "user approval in AndCode regardless of mode, plus root manager (ReSukiSU) policy. "
             "Returns {source, exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
             "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, TIMEOUT).",
             {
@@ -403,7 +404,7 @@ TOOL_TABLE = {
             "android_termux_status",
             "Inspect Termux RunCommand availability: reports whether com.termux is installed, its version, "
             "whether RunCommandService resolves, whether com.termux.permission.RUN_COMMAND is granted, "
-            "and the current user-only termuxExecMode setting (disabled or ask).",
+            "and the current user-only termuxExecMode setting (disabled, ask, session, or always).",
             {},
             read_only=True,
         ),
@@ -413,9 +414,10 @@ TOOL_TABLE = {
         _tool(
             "android_termux_exec",
             "Delegate a one-shot shell command to the installed Termux app (com.termux) via its official RunCommand API "
-            "(bash -c <command>). Requires termuxExecMode=ask in AndCode Settings, manual allow-external-apps=true in "
-            "Termux ~/.termux/termux.properties, and per-call approval in AndCode (never auto-accepted). Commands containing "
-            "su/sudo/tsu also require rootExecMode=ask and ReSukiSU approval for com.termux. "
+            "(bash -c <command>). Controlled by user-only termuxExecMode (disabled, ask, session, always) in AndCode "
+            "Settings and requires manual allow-external-apps=true in Termux ~/.termux/termux.properties. Commands "
+            "containing su/sudo/tsu also require rootExecMode != disabled (and destructive root commands ALWAYS require "
+            "explicit AndCode confirmation) plus ReSukiSU approval for com.termux. "
             "IMPORTANT: The Termux process CANNOT see AndCode's private /workspace directory; place shared files in shared "
             "storage (/storage/emulated/0/... after running termux-setup-storage) and do not assume /workspace exists in Termux. "
             "After an AndCode-side timeout, the command inside Termux may continue running. "

@@ -1754,7 +1754,7 @@
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
     <string name="voice_turn_failed">Yanıt başarısız oldu: %1$s</string>
     <string name="root_exec_mode_title">Root komut yürütme</string>
-    <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutlarını yerel olarak çalıştırır. Root yalnızca \"Her seferinde sor\" modunda kullanılabilir (otomatik izin onayı tarafından atlanmaz). Hem AndCode hem de com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
+    <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutları çalıştırır. Modlar: Devre dışı, Her seferinde sor, Bu oturum için izin ver veya Her zaman izin ver. Yıkıcı root komutları moddan bağımsız olarak AndCode\'da HER ZAMAN onay ister. AndCode ve com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
     <string name="privileged_mode_disabled">Devre dışı</string>
     <string name="privileged_mode_ask">Her seferinde sor</string>
     <string name="privileged_confirm_root_title">Root komutunu onayla</string>
@@ -1768,5 +1768,9 @@
     <string name="privileged_confirm_allow_once">Bir kez izin ver</string>
     <string name="privileged_confirm_deny">Reddet</string>
     <string name="termux_exec_mode_title">Termux komut yürütme</string>
-    <string name="termux_exec_mode_description">RunCommand üzerinden yüklü Termux uygulamasına (com.termux) tek seferlik komutlar iletir. Yalnızca \"Her seferinde sor\" modu desteklenir (otomatik izin onayı tarafından atlanmaz). Termux içinde (~/.termux/termux.properties) allow-external-apps=true ayarını elle etkinleştirmelisiniz. Termux, AndCode\'un özel /workspace dizinini göremez (/storage/emulated/0/ kullanın). su/sudo/tsu içeren komutlar ayrıca Root modunun ve AndCode ile com.termux ReSukiSU profillerinin \"Her seferinde sor\" olmasını gerektirir.</string>
+    <string name="termux_exec_mode_description">RunCommand üzerinden Termux\'a (com.termux) komut iletir. Modlar: Devre dışı, Her seferinde sor, Bu oturum için izin ver veya Her zaman izin ver. Termux\'ta (~/.termux/termux.properties) allow-external-apps=true ayarını elle açın. Termux /workspace dizinini göremez (/storage/emulated/0/ kullanın). Yıkıcı root komutları HER ZAMAN onay ister.</string>
+    <string name="privileged_mode_session">Bu oturum için izin ver</string>
+    <string name="privileged_mode_always">Her zaman izin ver</string>
+    <string name="privileged_confirm_allow_session">Oturum için izin ver</string>
+    <string name="privileged_confirm_destructive_reason">Yıkıcı root komutu algılandı (%1$s) — her zaman açık onay gerekir.</string>
 </resources>

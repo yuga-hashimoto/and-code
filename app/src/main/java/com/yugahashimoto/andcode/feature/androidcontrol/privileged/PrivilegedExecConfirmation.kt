@@ -15,6 +15,8 @@ data class PrivilegedExecPrompt(
     val workingDirectory: String?,
     val timeoutSeconds: Int,
     val invokesRootInTermux: Boolean = false,
+    val destructiveReason: String? = null,
+    val grantsSessionOnApprove: Boolean = false,
 )
 
 /**
