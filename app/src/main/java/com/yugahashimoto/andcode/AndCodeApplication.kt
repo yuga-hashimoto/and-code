@@ -356,6 +356,9 @@ class AndCodeApplication : Application() {
     /** Per-call host confirmation queue for native root and Termux execution; never auto-accepted. */
     val privilegedExecConfirmationBus: PrivilegedExecConfirmationBus = PrivilegedExecConfirmationBus()
 
+    lateinit var privilegedAuditLogger: FilePrivilegedAuditLogger
+        private set
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.applyTo(newBase))
     }
@@ -924,33 +927,30 @@ class AndCodeApplication : Application() {
                 androidControlWorkspace,
             )
         val androidAdbState = { adbConnectionManager.state.value }
-        val privilegedAuditLogger = FilePrivilegedAuditLogger(File(filesDir, FilePrivilegedAuditLogger.DEFAULT_RELATIVE_PATH))
+        privilegedAuditLogger = FilePrivilegedAuditLogger(File(filesDir, FilePrivilegedAuditLogger.DEFAULT_RELATIVE_PATH))
         val termuxStatusProvider = AndroidTermuxStatusProvider(this)
         val privilegedExecController =
             PrivilegedExecController(
                 workspaceDir = androidControlWorkspace,
-                rootExecMode = { PrivilegedExecMode.fromWire(preferences.state.value.rootExecMode) },
+                rootExecMode = { PrivilegedExecMode.fromRootWire(preferences.state.value.rootExecMode) },
                 suBinaryInspector = FileSuBinaryInspector(),
                 rootCommandRunner = NativeRootCommandRunner(),
                 confirmer = privilegedExecConfirmationBus,
                 auditLogger = privilegedAuditLogger,
                 termux =
                     TermuxRuntimeConfig(
-                        mode = { PrivilegedExecMode.fromWire(preferences.state.value.termuxExecMode) },
+                        mode = { PrivilegedExecMode.fromTermuxWire(preferences.state.value.termuxExecMode) },
                         statusProvider = termuxStatusProvider,
                         commandRunner = AndroidTermuxCommandRunner(this, termuxStatusProvider),
                     ),
             )
-        // Reset in-memory session approval immediately whenever the user changes either mode in Settings.
+        // Reset in-memory non-root Termux session approval whenever Termux mode or Android device control changes.
         applicationScope.launch {
-            preferences.state.map { it.rootExecMode }.distinctUntilChanged().drop(1).collect {
-                privilegedExecController.resetRootSession()
-            }
-        }
-        applicationScope.launch {
-            preferences.state.map { it.termuxExecMode }.distinctUntilChanged().drop(1).collect {
-                privilegedExecController.resetTermuxSession()
-            }
+            preferences.state
+                .map { it.termuxExecMode to it.androidDeviceControlEnabled }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { privilegedExecController.resetTermuxSession() }
         }
         val androidControlBridge =
             AndroidControlBridge(

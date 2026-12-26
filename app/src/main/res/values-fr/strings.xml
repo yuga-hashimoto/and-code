@@ -1748,7 +1748,7 @@
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
     <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
     <string name="root_exec_mode_title">Exécution de commandes root</string>
-    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles hors de PRoot via /system/bin/su. Modes : Désactivé, Demander à chaque fois, Autoriser pour cette session ou Toujours autoriser. Les commandes root destructrices demandent TOUJOURS confirmation dans AndCode. Gardez les profils ReSukiSU d\'AndCode et de com.termux sur \"Demander à chaque fois\".</string>
+    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles hors de PRoot via /system/bin/su. Seul le mode \"Demander à chaque fois\" est pris en charge (jamais contourné par l\'acceptation automatique). La boîte de confirmation affichant la commande exacte est le vrai contrôle. Gardez les profils ReSukiSU d\'AndCode et com.termux sur \"Demander à chaque fois\".</string>
     <string name="privileged_mode_disabled">Désactivé</string>
     <string name="privileged_mode_ask">Demander à chaque fois</string>
     <string name="privileged_confirm_root_title">Confirmer la commande root</string>
@@ -1762,17 +1762,10 @@
     <string name="privileged_confirm_allow_once">Autoriser une fois</string>
     <string name="privileged_confirm_deny">Refuser</string>
     <string name="termux_exec_mode_title">Exécution de commandes Termux</string>
-    <string name="termux_exec_mode_description">Délègue des commandes à Termux (com.termux) via RunCommand. Modes : Désactivé, Demander à chaque fois, Autoriser pour cette session ou Toujours autoriser. Activez manuellement allow-external-apps=true dans Termux (~/.termux/termux.properties). Termux ne voit pas /workspace (utilisez /storage/emulated/0/). Les commandes root destructrices demandent TOUJOURS confirmation.</string>
+    <string name="termux_exec_mode_description">Délègue des commandes à Termux (com.termux) via RunCommand. Modes : Désactivé, Demander à chaque fois ou Autoriser pour cette session (commandes non-root uniquement). Activez manuellement allow-external-apps=true dans ~/.termux/termux.properties. Termux ne voit pas /workspace (utilisez /storage/emulated/0/). Les commandes root demandent toujours confirmation.</string>
     <string name="privileged_mode_session">Autoriser pour cette session</string>
-    <string name="privileged_mode_always">Toujours autoriser</string>
     <string name="privileged_confirm_allow_session">Autoriser pour la session</string>
-    <string name="privileged_confirm_destructive_reason">Commande root destructrice détectée (%1$s) — confirmation explicite toujours requise.</string>
-    <string name="privileged_destructive_file_deletion">suppression ou troncature de fichiers (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">déplacement, copie ou édition sur place (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">redirection de sortie vers un fichier ou périphérique</string>
-    <string name="privileged_destructive_filesystem_mount">modification de système de fichiers, partition ou montage</string>
-    <string name="privileged_destructive_permission_selinux">modification des permissions, propriétaires ou contexte SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">modification de paquets, propriétés ou réglages système Android</string>
-    <string name="privileged_destructive_low_level_control">contrôle bas niveau du disque, noyau, pare-feu ou processus</string>
-    <string name="privileged_destructive_dynamic_execution">exécution shell dynamique ou encodée (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">Effacer le journal des commandes privilégiées</string>
+    <string name="privileged_clear_audit_log_body">Supprime l\'historique enregistré des commandes root et Termux (jusqu\'à 200 entrées récentes) du journal privé d\'AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">Effacer le journal</string>
 </resources>

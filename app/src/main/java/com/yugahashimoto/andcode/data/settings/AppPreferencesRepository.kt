@@ -548,22 +548,20 @@ class AppPreferencesRepository(
     }
 
     fun setRootExecMode(mode: String) {
-        val normalized = normalizePrivilegedExecMode(mode)
+        val normalized = if (mode == "ask") "ask" else "disabled"
         settings.rootExecMode = normalized
         mutableState.update { it.copy(rootExecMode = normalized) }
     }
 
     fun setTermuxExecMode(mode: String) {
-        val normalized = normalizePrivilegedExecMode(mode)
+        val normalized =
+            when (mode) {
+                "ask", "session" -> mode
+                else -> "disabled"
+            }
         settings.termuxExecMode = normalized
         mutableState.update { it.copy(termuxExecMode = normalized) }
     }
-
-    private fun normalizePrivilegedExecMode(mode: String): String =
-        when (mode) {
-            "ask", "session", "always" -> mode
-            else -> "disabled"
-        }
 }
 
 internal data class ReconciledModelSelection(

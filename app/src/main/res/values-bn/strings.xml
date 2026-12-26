@@ -1661,7 +1661,7 @@
     <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
     <string name="voice_turn_failed">উত্তর ব্যর্থ হয়েছে: %1$s</string>
     <string name="root_exec_mode_title">রুট কমান্ড এক্সিকিউশন</string>
-    <string name="root_exec_mode_description">/system/bin/su দিয়ে PRoot-এর বাইরে নেটিভ রুট কমান্ড চালান। মোড: নিষ্ক্রিয়, প্রতিবার জিজ্ঞাসা করুন, এই সেশনের জন্য অনুমতি দিন, বা সর্বদা অনুমতি দিন। ধ্বংসাত্মক রুট কমান্ডের জন্য AndCode-এ সর্বদা নিশ্চিতকরণ বাধ্যতামূলক। AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
+    <string name="root_exec_mode_description">/system/bin/su দিয়ে PRoot-এর বাইরে এক-কালীন রুট কমান্ড চালান। কেবল \"প্রতিবার জিজ্ঞাসা করুন\" মোড সমর্থিত (স্বয়ংক্রিয় অনুমতি গ্রহণ প্রযোজ্য নয়)। সম্পূর্ণ কমান্ড দেখানো নিশ্চিতকরণ ডায়ালগই আসল সুরক্ষা। AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
     <string name="privileged_mode_disabled">নিষ্ক্রিয়</string>
     <string name="privileged_mode_ask">প্রতিবার জিজ্ঞাসা করুন</string>
     <string name="privileged_confirm_root_title">রুট কমান্ড নিশ্চিত করুন</string>
@@ -1675,17 +1675,10 @@
     <string name="privileged_confirm_allow_once">একবার অনুমতি দিন</string>
     <string name="privileged_confirm_deny">প্রত্যাখ্যান করুন</string>
     <string name="termux_exec_mode_title">Termux কমান্ড এক্সিকিউশন</string>
-    <string name="termux_exec_mode_description">RunCommand দিয়ে ইনস্টল করা Termux অ্যাপে (com.termux) কমান্ড পাঠান। মোড: নিষ্ক্রিয়, প্রতিবার জিজ্ঞাসা করুন, এই সেশনের জন্য অনুমতি দিন, বা সর্বদা অনুমতি দিন। Termux-এ (~/.termux/termux.properties) allow-external-apps=true ম্যানুয়ালি চালু করুন। Termux /workspace দেখতে পায় না (/storage/emulated/0/ ব্যবহার করুন)। রুট কমান্ডের জন্য রুট মোড চালু থাকতে হবে এবং ধ্বংসাত্মক কমান্ড সর্বদা নিশ্চিতকরণ চাইবে।</string>
+    <string name="termux_exec_mode_description">RunCommand দিয়ে Termux-এ (com.termux) কমান্ড পাঠান। মোড: নিষ্ক্রিয়, প্রতিবার জিজ্ঞাসা করুন, বা এই সেশনের জন্য অনুমতি দিন (শুধু নন-রুট কমান্ডের জন্য)। ~/.termux/termux.properties-এ ম্যানুয়ালি allow-external-apps=true চালু করুন। Termux /workspace দেখতে পায় না (/storage/emulated/0/ ব্যবহার করুন)। রুট কমান্ড সবসময় জিজ্ঞাসা করবে।</string>
     <string name="privileged_mode_session">এই সেশনের জন্য অনুমতি দিন</string>
-    <string name="privileged_mode_always">সর্বদা অনুমতি দিন</string>
     <string name="privileged_confirm_allow_session">সেশনের জন্য অনুমতি দিন</string>
-    <string name="privileged_confirm_destructive_reason">ধ্বংসাত্মক রুট কমান্ড শনাক্ত হয়েছে (%1$s) — সর্বদা নিশ্চিতকরণ প্রয়োজন।</string>
-    <string name="privileged_destructive_file_deletion">ফাইল মুছে ফেলা বা ছোট করা (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">ফাইল সরানো, কপি বা সরাসরি সম্পাদনা (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">ফাইল বা ডিভাইসে আউটপুট রিডাইরেকশন</string>
-    <string name="privileged_destructive_filesystem_mount">ফাইলসিস্টেম, পার্টিশন বা মাউন্ট পরিবর্তন</string>
-    <string name="privileged_destructive_permission_selinux">অনুমতি, মালিকানা বা SELinux কনটেক্সট পরিবর্তন</string>
-    <string name="privileged_destructive_android_system_mutation">অ্যান্ড্রয়েড প্যাকেজ, প্রোপার্টি বা সিস্টেম সেটিংস পরিবর্তন</string>
-    <string name="privileged_destructive_low_level_control">নিম্ন-স্তরের ডিস্ক, কার্নেল, ফায়ারওয়াল বা প্রসেস নিয়ন্ত্রণ</string>
-    <string name="privileged_destructive_dynamic_execution">ডায়নামিক বা এনকোড করা শেল এক্সিকিউশন (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">প্রিভিলেজড কমান্ড লগ মুছুন</string>
+    <string name="privileged_clear_audit_log_body">AndCode-এর প্রাইভেট অডিট লগ থেকে সংরক্ষিত রুট ও Termux কমান্ড ইতিহাস (সর্বোচ্চ ২০০টি এন্ট্রি) মুছে ফেলে।</string>
+    <string name="privileged_clear_audit_log_confirm">লগ মুছুন</string>
 </resources>

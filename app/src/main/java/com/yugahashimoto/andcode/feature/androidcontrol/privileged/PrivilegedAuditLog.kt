@@ -7,7 +7,6 @@ import java.time.Instant
 enum class PrivilegedAuditDecision(val wire: String) {
     APPROVED("approved"),
     APPROVED_SESSION("approved_session"),
-    APPROVED_ALWAYS("approved_always"),
     DENIED("denied"),
     REJECTED_DISABLED("rejected_disabled"),
     REJECTED_POLICY("rejected_policy"),
@@ -39,6 +38,8 @@ data class PrivilegedAuditEntry(
 
 interface PrivilegedAuditLogger {
     fun record(entry: PrivilegedAuditEntry)
+
+    fun clear() = Unit
 }
 
 object NoOpPrivilegedAuditLogger : PrivilegedAuditLogger {
@@ -46,12 +47,13 @@ object NoOpPrivilegedAuditLogger : PrivilegedAuditLogger {
 }
 
 /**
- * Append-only NDJSON audit log stored inside AndCode's private app directory
- * (e.g. `<filesDir>/audit/privileged-exec.jsonl`).
+ * Bounded NDJSON audit log stored inside AndCode's private app directory
+ * (e.g. `<filesDir>/audit/privileged-exec.jsonl`). Retains at most [maxEntries] recent entries
+ * so the file never grows unboundedly, and can be cleared by the user from Settings.
  */
 class FilePrivilegedAuditLogger(
     private val file: File,
-    private val maxBytes: Long = DEFAULT_MAX_LOG_BYTES,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) : PrivilegedAuditLogger {
     private val lock = Any()
 
@@ -59,18 +61,31 @@ class FilePrivilegedAuditLogger(
         synchronized(lock) {
             runCatching {
                 file.parentFile?.mkdirs()
-                if (file.isFile && file.length() > maxBytes) {
-                    val backup = File(file.parentFile, "${file.name}.prev")
-                    backup.delete()
-                    file.renameTo(backup)
+                val existing = if (file.isFile) file.readLines().filter(String::isNotBlank) else emptyList()
+                val limit = maxEntries.coerceAtLeast(1)
+                val updated = (existing + entry.toJsonLine()).takeLast(limit)
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(updated.joinToString("\n", postfix = "\n"))
+                if (!tmp.renameTo(file)) {
+                    file.writeText(updated.joinToString("\n", postfix = "\n"))
+                    tmp.delete()
                 }
-                file.appendText(entry.toJsonLine() + "\n")
+            }
+        }
+    }
+
+    override fun clear() {
+        synchronized(lock) {
+            runCatching {
+                file.delete()
+                File(file.parentFile, "${file.name}.prev").delete()
+                File(file.parentFile, "${file.name}.tmp").delete()
             }
         }
     }
 
     companion object {
         const val DEFAULT_RELATIVE_PATH = "audit/privileged-exec.jsonl"
-        private const val DEFAULT_MAX_LOG_BYTES = 2L * 1024L * 1024L
+        const val DEFAULT_MAX_ENTRIES = 200
     }
 }

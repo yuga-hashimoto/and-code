@@ -1748,7 +1748,7 @@
     <string name="voice_read_progress_aloud_description">Con el interruptor del altavoz junto al cuadro de mensaje activado, lee también lo que el agente escribe entre sus pasos, no solo la respuesta final.</string>
     <string name="voice_turn_failed">La respuesta falló: %1$s</string>
     <string name="root_exec_mode_title">Ejecución de comandos root</string>
-    <string name="root_exec_mode_description">Ejecuta comandos root puntuales fuera de PRoot mediante /system/bin/su. Modos: Desactivado, Preguntar siempre, Permitir en esta sesión o Permitir siempre. Los comandos root destructivos SIEMPRE piden confirmación en AndCode. Mantén los perfiles de ReSukiSU de AndCode y com.termux en \"Preguntar siempre\".</string>
+    <string name="root_exec_mode_description">Ejecuta comandos root puntuales fuera de PRoot mediante /system/bin/su. Solo se admite \"Preguntar siempre\" (nunca lo omite la aceptación automática). El diálogo por llamada que muestra el comando exacto es el control real. Mantén los perfiles de ReSukiSU de AndCode y com.termux en \"Preguntar siempre\".</string>
     <string name="privileged_mode_disabled">Desactivado</string>
     <string name="privileged_mode_ask">Preguntar siempre</string>
     <string name="privileged_confirm_root_title">Confirmar comando root</string>
@@ -1762,17 +1762,10 @@
     <string name="privileged_confirm_allow_once">Permitir una vez</string>
     <string name="privileged_confirm_deny">Denegar</string>
     <string name="termux_exec_mode_title">Ejecución de comandos en Termux</string>
-    <string name="termux_exec_mode_description">Delega comandos a la app Termux (com.termux) mediante RunCommand. Modos: Desactivado, Preguntar siempre, Permitir en esta sesión o Permitir siempre. Activa manualmente allow-external-apps=true en Termux (~/.termux/termux.properties). Termux no ve /workspace (usa /storage/emulated/0/). Los comandos root requieren el modo root activo y los destructivos SIEMPRE piden confirmación.</string>
+    <string name="termux_exec_mode_description">Delega comandos a Termux (com.termux) mediante RunCommand. Modos: Desactivado, Preguntar siempre o Permitir en esta sesión (solo comandos sin root). Activa manualmente allow-external-apps=true en ~/.termux/termux.properties. Termux no ve /workspace (usa /storage/emulated/0/). Los comandos root siempre preguntan.</string>
     <string name="privileged_mode_session">Permitir en esta sesión</string>
-    <string name="privileged_mode_always">Permitir siempre</string>
     <string name="privileged_confirm_allow_session">Permitir en la sesión</string>
-    <string name="privileged_confirm_destructive_reason">Comando root destructivo detectado (%1$s) — siempre requiere confirmación explícita.</string>
-    <string name="privileged_destructive_file_deletion">eliminación o truncado de archivos (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">movimiento, copia o edición directa de archivos (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">redirección de salida a un archivo o dispositivo</string>
-    <string name="privileged_destructive_filesystem_mount">modificación del sistema de archivos, particiones o montajes</string>
-    <string name="privileged_destructive_permission_selinux">modificación de permisos, propietario o contexto SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">modificación de paquetes, propiedades o ajustes del sistema Android</string>
-    <string name="privileged_destructive_low_level_control">control de bajo nivel de disco, kernel, cortafuegos o procesos</string>
-    <string name="privileged_destructive_dynamic_execution">ejecución dinámica o codificada en shell (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">Borrar registro de comandos privilegiados</string>
+    <string name="privileged_clear_audit_log_body">Elimina el historial guardado de comandos root y Termux (hasta 200 entradas recientes) del registro privado de AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">Borrar registro</string>
 </resources>

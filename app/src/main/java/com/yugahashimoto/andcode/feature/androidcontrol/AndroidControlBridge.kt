@@ -557,14 +557,14 @@ class AndroidControlBridge(
         val op = request.optString("op", "")
         val args = request.optJSONObject("args") ?: JSONObject()
         val response =
-            if (privilegedExec != null && privilegedExec.handles(op)) {
+            if (!isEnabled()) {
+                errorResponse(DISABLED_ERROR)
+            } else if (privilegedExec != null && privilegedExec.handles(op)) {
                 try {
                     privilegedExec.handle(op, args)
                 } catch (error: Exception) {
                     errorResponse(error.message ?: error::class.simpleName.orEmpty())
                 }
-            } else if (!isEnabled()) {
-                errorResponse(DISABLED_ERROR)
             } else {
                 try {
                     execute(request, now)

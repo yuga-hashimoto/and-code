@@ -1769,7 +1769,7 @@
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
     <string name="voice_turn_failed">Не удалось получить ответ: %1$s</string>
     <string name="root_exec_mode_title">Выполнение root-команд</string>
-    <string name="root_exec_mode_description">Разовое выполнение root-команд вне PRoot через /system/bin/su. Режимы: Отключено, Спрашивать каждый раз, Разрешить на эту сессию или Всегда разрешать. Разрушительные root-команды ВСЕГДА требуют подтверждения в AndCode. Профили ReSukiSU для AndCode и com.termux держите на «Спрашивать каждый раз».</string>
+    <string name="root_exec_mode_description">Разовое выполнение root-команд вне PRoot через /system/bin/su. Поддерживается только режим «Спрашивать каждый раз» (автоподтверждение не действует). Реальный контроль — диалог подтверждения с полной командой; фильтр шаблонов лишь базовая страховка. Профили ReSukiSU для AndCode и com.termux держите на «Спрашивать каждый раз».</string>
     <string name="privileged_mode_disabled">Отключено</string>
     <string name="privileged_mode_ask">Спрашивать каждый раз</string>
     <string name="privileged_confirm_root_title">Подтвердите root-команду</string>
@@ -1783,17 +1783,10 @@
     <string name="privileged_confirm_allow_once">Разрешить один раз</string>
     <string name="privileged_confirm_deny">Отклонить</string>
     <string name="termux_exec_mode_title">Выполнение команд в Termux</string>
-    <string name="termux_exec_mode_description">Передаёт команды в Termux (com.termux) через RunCommand. Режимы: Отключено, Спрашивать каждый раз, Разрешить на эту сессию или Всегда разрешать. Включите allow-external-apps=true вручную в ~/.termux/termux.properties. Termux не видит /workspace (используйте /storage/emulated/0/). Разрушительные root-команды ВСЕГДА требуют подтверждения.</string>
+    <string name="termux_exec_mode_description">Передаёт команды в Termux (com.termux) через RunCommand. Режимы: Отключено, Спрашивать каждый раз или Разрешить на эту сессию (только без root). Включите allow-external-apps=true вручную в ~/.termux/termux.properties. Termux не видит /workspace (используйте /storage/emulated/0/). Команды с root всегда запрашивают подтверждение.</string>
     <string name="privileged_mode_session">Разрешить на эту сессию</string>
-    <string name="privileged_mode_always">Всегда разрешать</string>
     <string name="privileged_confirm_allow_session">Разрешить на сессию</string>
-    <string name="privileged_confirm_destructive_reason">Обнаружена разрушительная root-команда (%1$s) — всегда требуется подтверждение.</string>
-    <string name="privileged_destructive_file_deletion">удаление или усечение файлов (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">перемещение, копирование или правка файлов на месте (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">перенаправление вывода в файл или устройство</string>
-    <string name="privileged_destructive_filesystem_mount">изменение файловой системы, разделов или монтирования</string>
-    <string name="privileged_destructive_permission_selinux">изменение прав доступа, владельца или контекста SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">изменение пакетов, свойств или системных настроек Android</string>
-    <string name="privileged_destructive_low_level_control">низкоуровневое управление диском, ядром, файрволом или процессами</string>
-    <string name="privileged_destructive_dynamic_execution">динамическое или закодированное выполнение в shell (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">Очистить журнал привилегированных команд</string>
+    <string name="privileged_clear_audit_log_body">Удаляет сохранённую историю root- и Termux-команд (до 200 последних записей) из приватного журнала аудита AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">Очистить журнал</string>
 </resources>

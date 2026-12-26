@@ -2,31 +2,19 @@ package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 
 import java.nio.charset.StandardCharsets
 
-enum class DestructiveRootCategory {
-    FILE_DELETION,
-    FILE_MODIFICATION,
-    OUTPUT_REDIRECTION,
-    FILESYSTEM_MOUNT,
-    PERMISSION_SELINUX,
-    ANDROID_SYSTEM_MUTATION,
-    LOW_LEVEL_CONTROL,
-    DYNAMIC_EXECUTION,
-}
-
 /**
- * Static safety checks, denial heuristics, and output truncation helpers shared by native root
- * execution and (in Stage 2) Termux delegation.
+ * Static safety speed-bumps, denial heuristics, and output truncation helpers shared by native root
+ * execution and Termux delegation.
+ *
+ * NOTE: Pattern matching over shell strings is only a lightweight speed bump (scripts, aliases, or
+ * encoded payloads can bypass any token filter). The per-call confirmation dialog showing the full
+ * command verbatim is the real security boundary.
  */
 object PrivilegedCommandPolicy {
     const val DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
 
     private data class CatastrophicRule(
         val reason: String,
-        val regex: Regex,
-    )
-
-    private data class DestructiveRootRule(
-        val category: DestructiveRootCategory,
         val regex: Regex,
     )
 
@@ -87,6 +75,9 @@ object PrivilegedCommandPolicy {
             ),
         )
 
+    private val EMPTY_QUOTES_PATTERN = Regex("""''|""|\$''""")
+    private val BACKSLASH_WORD_CHAR_PATTERN = Regex("""\\([A-Za-z0-9_./-])""")
+
     private val SU_DENIED_STDERR_PATTERN =
         Regex(
             pattern =
@@ -103,96 +94,26 @@ object PrivilegedCommandPolicy {
             option = RegexOption.IGNORE_CASE,
         )
 
-    private val DESTRUCTIVE_ROOT_RULES: List<DestructiveRootRule> =
-        listOf(
-            DestructiveRootRule(
-                category = DestructiveRootCategory.FILE_DELETION,
-                regex = Regex("""(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:rm|rmdir|unlink|shred|wipefs|truncate)(?=$|[\s;|&)`'"])"""),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.FILE_MODIFICATION,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:mv|cp|tee)(?=$|[\s;|&)`'"])""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:sed|perl)\s+-[A-Za-z]*i\b""",
-                    ),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.OUTPUT_REDIRECTION,
-                regex = Regex("""(?:^|[^>])>{1,2}\s*(?!&[0-9])(?!/dev/null(?=$|[\s;|&)`'"]))\S"""),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.FILESYSTEM_MOUNT,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:mount|umount|losetup|fsck|e2fsck|""" +
-                                """resize2fs|tune2fs|fstrim|parted|fdisk|gdisk|sfdisk|sgdisk|dmsetup|blkdiscard)(?=$|[\s;|&)`'"])""",
-                    ),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.PERMISSION_SELINUX,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:chmod|chown|chgrp|chattr|""" +
-                                """setenforce|chcon|restorecon)(?=$|[\s;|&)`'"])""",
-                    ),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.ANDROID_SYSTEM_MUTATION,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:setprop|resetprop|magisk|ksud)(?=$|[\s;|&)`'"])""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?pm\s+""" +
-                                """(?:uninstall|clear|disable|disable-user|hide|suspend|grant|revoke)\b""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?cmd\s+package\s+(?:uninstall|clear|disable)\b""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?settings\s+(?:put|delete)\b""",
-                    ),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.LOW_LEVEL_CONTROL,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:dd|flash_image|fastboot|insmod|rmmod|modprobe|""" +
-                                """iptables|ip6tables|nft|kill|killall|pkill|stop|start)(?=$|[\s;|&)`'"])""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?sysctl\s+-w\b""" +
-                                """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?ip\s+(?:link|addr|route)\s+(?:add|del|flush|set)\b""",
-                    ),
-            ),
-            DestructiveRootRule(
-                category = DestructiveRootCategory.DYNAMIC_EXECUTION,
-                regex =
-                    Regex(
-                        pattern =
-                            """(?:^|[\s;|&(`'"])eval(?=$|[\s;|&)`'"])""" +
-                                """|(?:^|[\s;|&(`'"])base64\s+(?:-[A-Za-z]*d|--decode)\b""" +
-                                """|(?:^|[\s;|&(`'"])xxd\s+-[A-Za-z]*r\b""",
-                    ),
-            ),
-        )
-
     /**
-     * Returns a human-readable refusal reason if [command] matches a hard-blocked catastrophic
-     * pattern, or `null` if it passes static screening.
+     * Collapses simple shell-quoting / backslash spelling tricks (e.g. `r''m`, `s""u`, `s\u`) so
+     * token heuristics are not trivially bypassed by literal quote splitting.
      */
-    fun findCatastrophicPattern(command: String): String? {
-        if (command.isBlank()) return "command must not be blank"
-        val normalized = command.replace('\r', '\n')
-        return CATASTROPHIC_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.reason
+    fun normalizeShellObfuscation(command: String): String {
+        val noEmptyQuotes = EMPTY_QUOTES_PATTERN.replace(command.replace('\r', '\n'), "")
+        return BACKSLASH_WORD_CHAR_PATTERN.replace(noEmptyQuotes, "$1")
     }
 
     /**
-     * Returns the matching [DestructiveRootCategory] when a root command is destructive/mutating
-     * and MUST always prompt the user for explicit per-call confirmation, even if `rootExecMode`
-     * is `session` or `always`. Returns `null` for non-destructive / read-only root commands.
+     * Returns a human-readable refusal reason if [command] matches a hard-blocked catastrophic
+     * speed-bump pattern, or `null` if it passes static screening.
      */
-    fun findDestructiveRootCategory(command: String): DestructiveRootCategory? {
-        val normalized = command.replace('\r', '\n')
-        return DESTRUCTIVE_ROOT_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.category
+    fun findCatastrophicPattern(command: String): String? {
+        if (command.isBlank()) return "command must not be blank"
+        val raw = command.replace('\r', '\n')
+        val normalized = normalizeShellObfuscation(raw)
+        return CATASTROPHIC_RULES.firstOrNull { rule ->
+            rule.regex.containsMatchIn(raw) || rule.regex.containsMatchIn(normalized)
+        }?.reason
     }
 
     /**

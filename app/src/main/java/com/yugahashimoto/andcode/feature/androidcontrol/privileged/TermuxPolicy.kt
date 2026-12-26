@@ -17,9 +17,12 @@ object TermuxPolicy {
         Regex("""allow-external-apps""", RegexOption.IGNORE_CASE)
 
     /**
-     * Returns `true` if [command] appears to invoke `su`, `sudo`, or `tsu` as a command token.
+     * Returns `true` if [command] appears to invoke `su`, `sudo`, or `tsu` as a command token
+     * (including simple quote/backslash obfuscation such as `s''u` or `s\u`).
      */
-    fun invokesRootInTermux(command: String): Boolean = ROOT_TOKEN_PATTERN.containsMatchIn(command)
+    fun invokesRootInTermux(command: String): Boolean =
+        ROOT_TOKEN_PATTERN.containsMatchIn(command) ||
+            ROOT_TOKEN_PATTERN.containsMatchIn(PrivilegedCommandPolicy.normalizeShellObfuscation(command))
 
     /**
      * Validates an optional `workingDirectory` for Termux execution.

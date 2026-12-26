@@ -1732,7 +1732,7 @@
     <string name="voice_read_progress_aloud_description">メッセージ欄の横のスピーカーがオンのとき、最終的な回答だけでなく、エージェントが手順の合間に書く文章も読み上げます。</string>
     <string name="voice_turn_failed">返信に失敗しました: %1$s</string>
     <string name="root_exec_mode_title">Rootコマンド実行</string>
-    <string name="root_exec_mode_description">PRoot外で /system/bin/su により単発のrootコマンドを実行します。モード：無効、毎回確認、このセッション中許可、常に許可。破壊的なrootコマンドはどのモードでもAndCodeで必ず確認を求めます。AndCodeとcom.termuxのReSukiSUプロファイルは「毎回確認」にしてください。</string>
+    <string name="root_exec_mode_description">PRoot外で /system/bin/su により単発のrootコマンドを実行します。「毎回確認」モードのみ対応（権限の自動承認は適用されません）。コマンド全文を表示する都度確認ダイアログが本来の制御であり、パターン検査は簡易的な抑止です。AndCodeとcom.termuxのReSukiSUプロファイルも「毎回確認」にしてください。</string>
     <string name="privileged_mode_disabled">無効</string>
     <string name="privileged_mode_ask">毎回確認</string>
     <string name="privileged_confirm_root_title">Rootコマンドの確認</string>
@@ -1746,17 +1746,10 @@
     <string name="privileged_confirm_allow_once">今回のみ許可</string>
     <string name="privileged_confirm_deny">拒否</string>
     <string name="termux_exec_mode_title">Termuxコマンド実行</string>
-    <string name="termux_exec_mode_description">RunCommand経由でTermux（com.termux）にコマンドを委譲します。モード：無効、毎回確認、このセッション中許可、常に許可。Termux側で ~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termuxから /workspace は見えないため /storage/emulated/0/ を使用してください。破壊的なrootコマンドは常に確認を求めます。</string>
+    <string name="termux_exec_mode_description">RunCommand経由でTermux（com.termux）にコマンドを委譲します。モード：無効、毎回確認、このセッション中許可（非rootコマンドのみ）。~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termuxから /workspace は見えないため /storage/emulated/0/ を使用してください。rootコマンドは毎回確認します。</string>
     <string name="privileged_mode_session">このセッション中許可</string>
-    <string name="privileged_mode_always">常に許可</string>
     <string name="privileged_confirm_allow_session">セッション中許可</string>
-    <string name="privileged_confirm_destructive_reason">破壊的なrootコマンドを検出しました（%1$s）— モードに関係なく毎回確認が必要です。</string>
-    <string name="privileged_destructive_file_deletion">ファイルの削除または切り詰め（rm/rmdir/unlink/shred/wipefs/truncate）</string>
-    <string name="privileged_destructive_file_modification">ファイルの移動・コピー・上書き編集（mv/cp/tee/sed -i/perl -i）</string>
-    <string name="privileged_destructive_output_redirection">ファイルまたはデバイスへの出力リダイレクト</string>
-    <string name="privileged_destructive_filesystem_mount">ファイルシステム・パーティション・マウントの変更</string>
-    <string name="privileged_destructive_permission_selinux">権限・所有者・SELinuxコンテキストの変更</string>
-    <string name="privileged_destructive_android_system_mutation">Androidパッケージ・プロパティ・システム設定の変更</string>
-    <string name="privileged_destructive_low_level_control">ディスク・カーネル・ファイアウォール・プロセスの低レベル操作</string>
-    <string name="privileged_destructive_dynamic_execution">動的またはエンコードされたシェル実行（eval/base64 -d/xxd -r）</string>
+    <string name="privileged_clear_audit_log_title">特権コマンドログを削除</string>
+    <string name="privileged_clear_audit_log_body">AndCodeのプライベート監査ログに保存されたrootおよびTermuxコマンド履歴（直近最大200件）を削除します。</string>
+    <string name="privileged_clear_audit_log_confirm">ログを削除</string>
 </resources>

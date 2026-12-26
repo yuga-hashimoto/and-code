@@ -597,25 +597,27 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putBoolean(KEY_ANDROID_AGENT_DISPLAY, value).apply()
 
     /**
-     * Native root execution mode (`disabled` by default, `ask`, `session`, or `always`). User-only
-     * in Settings UI; agents cannot change this setting. Destructive root commands always require
-     * confirmation in AndCode regardless of mode.
+     * Native root execution mode (`disabled` by default, or `ask`). User-only in Settings UI;
+     * agents cannot change this setting, and every root command always requires per-call
+     * confirmation in AndCode.
      */
     var rootExecMode: String
-        get() = normalizePrivilegedExecMode(preferences.getString(KEY_ROOT_EXEC_MODE, "disabled"))
-        set(value) = preferences.edit().putString(KEY_ROOT_EXEC_MODE, normalizePrivilegedExecMode(value)).apply()
+        get() = normalizeRootExecMode(preferences.getString(KEY_ROOT_EXEC_MODE, "disabled"))
+        set(value) = preferences.edit().putString(KEY_ROOT_EXEC_MODE, normalizeRootExecMode(value)).apply()
 
     /**
-     * Optional Termux RunCommand execution mode (`disabled` by default, `ask`, `session`, or
-     * `always`). User-only in Settings UI; agents cannot change this setting.
+     * Optional Termux RunCommand execution mode (`disabled` by default, `ask`, or `session` for
+     * non-root commands only). User-only in Settings UI; agents cannot change this setting.
      */
     var termuxExecMode: String
-        get() = normalizePrivilegedExecMode(preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled"))
-        set(value) = preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalizePrivilegedExecMode(value)).apply()
+        get() = normalizeTermuxExecMode(preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled"))
+        set(value) = preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalizeTermuxExecMode(value)).apply()
 
-    private fun normalizePrivilegedExecMode(raw: String?): String =
+    private fun normalizeRootExecMode(raw: String?): String = if (raw == "ask") "ask" else "disabled"
+
+    private fun normalizeTermuxExecMode(raw: String?): String =
         when (raw) {
-            "ask", "session", "always" -> raw
+            "ask", "session" -> raw
             else -> "disabled"
         }
 

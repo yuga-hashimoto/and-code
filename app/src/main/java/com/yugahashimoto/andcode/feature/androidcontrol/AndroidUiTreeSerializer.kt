@@ -41,6 +41,7 @@ object AndroidUiTreeSerializer {
 
     private val BLOCKED_PACKAGE_PREFIXES =
         listOf(
+            "com.yugahashimoto.andcode",
             "com.android.systemui.keyguard",
             "com.onepassword.",
             "com.agilebits.onepassword",

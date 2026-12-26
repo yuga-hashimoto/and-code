@@ -39,7 +39,7 @@ class PrivilegedRootExecTest {
         val descriptor = AgentSettingsCatalog.find("rootExecMode")
         assertFalse(descriptor.writable)
         assertNotNull(descriptor.protectedReason)
-        assertEquals(listOf("disabled", "ask", "session", "always"), descriptor.options)
+        assertEquals(listOf("disabled", "ask"), descriptor.options)
         assertEquals("disabled", descriptor.read(prefs))
     }
 
@@ -100,6 +100,11 @@ class PrivilegedRootExecTest {
                 "setenforce 0",
                 "setenforce permissive",
                 "echo 0 > /sys/fs/selinux/enforce",
+                "r''m -rf /",
+                "r\"\"m -rf /",
+                "r\\m -rf /",
+                "re''boot",
+                "set\\enforce 0",
             )
         blocked.forEach { cmd ->
             assertNotNull("Expected blocked: $cmd", PrivilegedCommandPolicy.findCatastrophicPattern(cmd))
@@ -122,131 +127,28 @@ class PrivilegedRootExecTest {
     }
 
     @Test
-    fun `destructive root commands always require confirmation even in session or always mode`() {
-        val destructive =
-            listOf(
-                "rm -rf /tmp/foo",
-                "mv /tmp/a /tmp/b",
-                "cp /tmp/a /data/adb/b",
-                "chmod 777 /data/local/tmp/x",
-                "chown root:root /tmp/x",
-                "echo 1 > /tmp/file",
-                "echo 1 2>/tmp/err",
-                "tee /tmp/file",
-                "sed -i 's/a/b/' /tmp/f",
-                "mount -o remount,rw /system",
-                "pm uninstall com.example.app",
-                "setprop persist.foo bar",
-                "settings put global foo 1",
-                "kill -9 1234",
-                "iptables -F",
-                "dd if=/dev/zero of=/tmp/test.img bs=1024 count=1",
-                "echo aWQ= | base64 -d | sh",
+    fun `audit logger caps entries to maxEntries and clear removes the file`() {
+        val auditFile = File(folder.root, "audit/privileged-exec.jsonl")
+        val logger = FilePrivilegedAuditLogger(auditFile, maxEntries = 3)
+        repeat(5) { idx ->
+            logger.record(
+                PrivilegedAuditEntry(
+                    timestampMs = 1_000L + idx,
+                    source = PrivilegedExecSource.SU,
+                    command = "cmd-$idx",
+                    workingDirectory = "/workspace",
+                    decision = PrivilegedAuditDecision.APPROVED,
+                    exitCode = 0,
+                    errorCode = null,
+                    durationMs = 10L,
+                ),
             )
-        destructive.forEach { cmd ->
-            assertNotNull("Expected destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootCategory(cmd))
         }
+        val kept = auditFile.readLines().map { JSONObject(it).getString("command") }
+        assertEquals(listOf("cmd-2", "cmd-3", "cmd-4"), kept)
 
-        val readOnly =
-            listOf(
-                "id",
-                "whoami",
-                "grep ^Uid /proc/self/status",
-                "ls -la /data/adb",
-                "tail -n 20 /data/data/com.yugahashimoto.andcode/files/audit/privileged-exec.jsonl",
-                "getenforce",
-                "getprop ro.build.version.release",
-                "ps -A",
-                "dumpsys battery",
-                "echo ok 2>/dev/null",
-                "echo ok 2>&1",
-            )
-        readOnly.forEach { cmd ->
-            assertNull("Expected non-destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootCategory(cmd))
-        }
-
-        val prompts = mutableListOf<PrivilegedExecPrompt>()
-        val audit = RecordingAuditLogger()
-        val controller =
-            PrivilegedExecController(
-                workspaceDir = folder.root,
-                rootExecMode = { PrivilegedExecMode.ALWAYS },
-                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = true, executable = true) },
-                rootCommandRunner = { _, _, _, _ ->
-                    PrivilegedExecResult(PrivilegedExecSource.SU, 0, "ok\n", "", false, false, 10L)
-                },
-                confirmer = { prompt ->
-                    prompts += prompt
-                    true
-                },
-                auditLogger = audit,
-            )
-
-        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(0, prompts.size)
-        assertEquals(PrivilegedAuditDecision.APPROVED_ALWAYS, audit.entries.last().decision)
-
-        assertTrue(controller.executeSu("rm -rf /tmp/foo") is PrivilegedExecOutcome.Success)
-        assertEquals(1, prompts.size)
-        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.single().destructiveCategory)
-        assertFalse(prompts.single().grantsSessionOnApprove)
-        assertEquals(PrivilegedAuditDecision.APPROVED, audit.entries.last().decision)
-    }
-
-    @Test
-    fun `root session mode prompts once for non-destructive commands and resets on mode change`() {
-        var mode = PrivilegedExecMode.SESSION
-        val prompts = mutableListOf<PrivilegedExecPrompt>()
-        val audit = RecordingAuditLogger()
-        val controller =
-            PrivilegedExecController(
-                workspaceDir = folder.root,
-                rootExecMode = { mode },
-                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = true, executable = true) },
-                rootCommandRunner = { _, _, _, _ ->
-                    PrivilegedExecResult(PrivilegedExecSource.SU, 0, "ok\n", "", false, false, 10L)
-                },
-                confirmer = { prompt ->
-                    prompts += prompt
-                    true
-                },
-                auditLogger = audit,
-            )
-
-        // Destructive call before session grant must NOT grant the session.
-        assertTrue(controller.executeSu("chmod 600 /tmp/x") is PrivilegedExecOutcome.Success)
-        assertEquals(1, prompts.size)
-        assertFalse(prompts.last().grantsSessionOnApprove)
-
-        // First non-destructive call prompts and grants the session.
-        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(2, prompts.size)
-        assertTrue(prompts.last().grantsSessionOnApprove)
-
-        // Second non-destructive call skips confirmation.
-        assertTrue(controller.executeSu("ls /data/adb") is PrivilegedExecOutcome.Success)
-        assertEquals(2, prompts.size)
-        assertEquals(PrivilegedAuditDecision.APPROVED_SESSION, audit.entries.last().decision)
-
-        // Destructive call still prompts even after session grant.
-        assertTrue(controller.executeSu("rm -rf /tmp/bar") is PrivilegedExecOutcome.Success)
-        assertEquals(3, prompts.size)
-        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.last().destructiveCategory)
-
-        // Explicit reset (as triggered on settings change) revokes session grant immediately.
-        controller.resetRootSession()
-        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(4, prompts.size)
-        assertTrue(prompts.last().grantsSessionOnApprove)
-
-        // Switching mode away and back resets the session grant.
-        mode = PrivilegedExecMode.ASK
-        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(5, prompts.size)
-        mode = PrivilegedExecMode.SESSION
-        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(6, prompts.size)
-        assertTrue(prompts.last().grantsSessionOnApprove)
+        logger.clear()
+        assertFalse(auditFile.exists())
     }
 
     @Test
@@ -546,7 +448,8 @@ class PrivilegedRootExecTest {
     }
 
     @Test
-    fun `bridge routes rootStatus and suExec independently of androidDeviceControlEnabled`() {
+    fun `bridge gates rootStatus and suExec behind androidDeviceControlEnabled`() {
+        var androidControlEnabled = false
         val controller =
             PrivilegedExecController(
                 workspaceDir = folder.root,
@@ -558,12 +461,23 @@ class PrivilegedRootExecTest {
         val bridge =
             AndroidControlBridge(
                 workspaceDir = folder.root,
-                isEnabled = { false },
+                isEnabled = { androidControlEnabled },
                 privilegedExec = controller,
                 executor = UnusedExecutor,
                 clock = { 2_000L },
             )
 
+        // With master switch OFF, privileged ops are rejected just like every other android_* op.
+        val blockedStatus = callBridge(bridge, "rootStatus")
+        assertFalse(blockedStatus.getBoolean("ok"))
+        assertEquals(AndroidControlBridge.DISABLED_ERROR, blockedStatus.getString("error"))
+
+        val blockedSu = callBridge(bridge, "suExec", JSONObject().put("command", "id"))
+        assertFalse(blockedSu.getBoolean("ok"))
+        assertEquals(AndroidControlBridge.DISABLED_ERROR, blockedSu.getString("error"))
+
+        // With master switch ON, privileged ops route to PrivilegedExecController.
+        androidControlEnabled = true
         val statusResp = callBridge(bridge, "rootStatus")
         assertTrue(statusResp.getBoolean("ok"))
         assertEquals("disabled", statusResp.getJSONObject("data").getString("rootExecMode"))
@@ -571,11 +485,6 @@ class PrivilegedRootExecTest {
         val suResp = callBridge(bridge, "suExec", JSONObject().put("command", "id"))
         assertFalse(suResp.getBoolean("ok"))
         assertEquals(PrivilegedErrorCodes.ROOT_DISABLED, suResp.getString("errorCode"))
-
-        // Existing android_* ops remain gated by androidDeviceControlEnabled.
-        val deviceResp = callBridge(bridge, "deviceInfo")
-        assertFalse(deviceResp.getBoolean("ok"))
-        assertEquals(AndroidControlBridge.DISABLED_ERROR, deviceResp.getString("error"))
     }
 
     private fun callBridge(

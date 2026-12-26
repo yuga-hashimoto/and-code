@@ -80,7 +80,9 @@ internal object TermuxResultDispatcher {
         executionId: String,
         raw: TermuxRawResult,
     ) {
-        val slot = slots.remove(executionId) ?: return
+        // Keep the slot in the map until await() consumes it, so a fast Termux response that
+        // arrives before the calling thread enters await() is never lost as a spurious TIMEOUT.
+        val slot = slots[executionId] ?: return
         slot.result.set(raw)
         slot.latch.countDown()
     }
@@ -90,15 +92,18 @@ internal object TermuxResultDispatcher {
         timeoutMs: Long,
     ): TermuxRawResult? {
         val slot = slots[executionId] ?: return null
-        val completed =
-            try {
-                slot.latch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                false
-            }
-        slots.remove(executionId)
-        return if (completed) slot.result.get() else null
+        return try {
+            val completed =
+                try {
+                    slot.latch.await(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+            if (completed) slot.result.get() else null
+        } finally {
+            slots.remove(executionId)
+        }
     }
 }
 

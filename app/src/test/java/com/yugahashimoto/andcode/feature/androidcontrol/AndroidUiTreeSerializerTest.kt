@@ -73,6 +73,7 @@ class AndroidUiTreeSerializerTest {
             AndroidUiTreeSerializer.serialize(blocked)
         }
         assertTrue(AndroidUiTreeSerializer.isPackageBlocked("com.onepassword.android"))
+        assertTrue(AndroidUiTreeSerializer.isPackageBlocked("com.yugahashimoto.andcode"))
         assertFalse(AndroidUiTreeSerializer.isPackageBlocked("com.example.app"))
     }
 }

@@ -35,7 +35,7 @@ class PrivilegedTermuxExecTest {
         val descriptor = AgentSettingsCatalog.find("termuxExecMode")
         assertFalse(descriptor.writable)
         assertNotNull(descriptor.protectedReason)
-        assertEquals(listOf("disabled", "ask", "session", "always"), descriptor.options)
+        assertEquals(listOf("disabled", "ask", "session"), descriptor.options)
         assertEquals("disabled", descriptor.read(prefs))
     }
 
@@ -58,6 +58,11 @@ class PrivilegedTermuxExecTest {
                 "exec su -c id",
                 "tsu",
                 "sudo -i",
+                "s''u -c id",
+                "s\"\"u -c id",
+                "s\\u -c id",
+                "su''do id",
+                "t''su",
             )
         rootCommands.forEach { cmd ->
             assertTrue("Expected root detected: $cmd", TermuxPolicy.invokesRootInTermux(cmd))
@@ -382,7 +387,7 @@ class PrivilegedTermuxExecTest {
         val bridge =
             AndroidControlBridge(
                 workspaceDir = folder.root,
-                isEnabled = { false },
+                isEnabled = { true },
                 privilegedExec = controller,
                 executor = UnusedExecutor,
                 clock = { 2_000L },
@@ -416,78 +421,73 @@ class PrivilegedTermuxExecTest {
     }
 
     @Test
-    fun `termux always and session modes skip prompt for normal commands but always prompt for destructive root`() {
+    fun `termux session mode applies only to non-root commands and never covers su`() {
         val prompts = mutableListOf<PrivilegedExecPrompt>()
         val audit = RecordingAuditLogger()
-        val alwaysController =
+        val controller =
             createController(
-                termuxMode = PrivilegedExecMode.ALWAYS,
-                rootMode = PrivilegedExecMode.ALWAYS,
+                termuxMode = PrivilegedExecMode.SESSION,
+                rootMode = PrivilegedExecMode.ASK,
                 confirmer = { prompt ->
                     prompts += prompt
                     true
                 },
                 termuxRunner = { _, _, _, _ ->
                     TermuxRunOutcome.Completed(
-                        PrivilegedExecResult(PrivilegedExecSource.TERMUX, 0, "ok\n", "", false, false, 15L),
+                        PrivilegedExecResult(PrivilegedExecSource.TERMUX, 0, "ok\n", "", false, false, 10L),
                     )
                 },
                 auditLogger = audit,
             )
 
-        // Normal non-root Termux command and read-only root-in-Termux command auto-approve in ALWAYS.
-        assertTrue(alwaysController.executeTermux("echo hi") is PrivilegedExecOutcome.Success)
-        assertTrue(alwaysController.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
-        assertEquals(0, prompts.size)
-        assertEquals(PrivilegedAuditDecision.APPROVED_ALWAYS, audit.entries.last().decision)
-
-        // Destructive root-in-Termux command MUST still prompt even when both modes are ALWAYS.
-        assertTrue(alwaysController.executeTermux("su -c 'rm -rf /tmp/foo'") is PrivilegedExecOutcome.Success)
+        // Root command in Termux before session grant prompts once and MUST NOT grant a session.
+        assertTrue(controller.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
         assertEquals(1, prompts.size)
-        assertTrue(prompts.single().invokesRootInTermux)
-        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.single().destructiveCategory)
+        assertTrue(prompts.last().invokesRootInTermux)
+        assertFalse(prompts.last().grantsSessionOnApprove)
 
-        // Mixed ASK + SESSION for root-in-Termux must NOT advertise grantsSessionOnApprove.
-        val mixedPrompts = mutableListOf<PrivilegedExecPrompt>()
-        val mixedController =
-            createController(
-                termuxMode = PrivilegedExecMode.ASK,
-                rootMode = PrivilegedExecMode.SESSION,
-                confirmer = { prompt ->
-                    mixedPrompts += prompt
-                    true
-                },
-                termuxRunner = { _, _, _, _ ->
-                    TermuxRunOutcome.Completed(
-                        PrivilegedExecResult(PrivilegedExecSource.TERMUX, 0, "ok\n", "", false, false, 10L),
-                    )
-                },
-            )
-        assertTrue(mixedController.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
-        assertEquals(1, mixedPrompts.size)
-        assertFalse(mixedPrompts.single().grantsSessionOnApprove)
+        // First non-root Termux command still prompts and grants the non-root session.
+        assertTrue(controller.executeTermux("echo one") is PrivilegedExecOutcome.Success)
+        assertEquals(2, prompts.size)
+        assertTrue(prompts.last().grantsSessionOnApprove)
 
-        // Session mode prompts once, then skips prompt for subsequent non-root calls.
-        val sessionPrompts = mutableListOf<PrivilegedExecPrompt>()
-        val sessionController =
-            createController(
-                termuxMode = PrivilegedExecMode.SESSION,
-                rootMode = PrivilegedExecMode.DISABLED,
-                confirmer = { prompt ->
-                    sessionPrompts += prompt
-                    true
-                },
-                termuxRunner = { _, _, _, _ ->
-                    TermuxRunOutcome.Completed(
-                        PrivilegedExecResult(PrivilegedExecSource.TERMUX, 0, "ok\n", "", false, false, 10L),
-                    )
-                },
+        // Second non-root Termux command skips prompt.
+        assertTrue(controller.executeTermux("echo two") is PrivilegedExecOutcome.Success)
+        assertEquals(2, prompts.size)
+        assertEquals(PrivilegedAuditDecision.APPROVED_SESSION, audit.entries.last().decision)
+
+        // Root command in Termux STILL prompts even while non-root session is active.
+        assertTrue(controller.executeTermux("su -c whoami") is PrivilegedExecOutcome.Success)
+        assertEquals(3, prompts.size)
+        assertFalse(prompts.last().grantsSessionOnApprove)
+
+        // Explicit reset clears the non-root session grant immediately.
+        controller.resetTermuxSession()
+        assertTrue(controller.executeTermux("echo three") is PrivilegedExecOutcome.Success)
+        assertEquals(4, prompts.size)
+        assertTrue(prompts.last().grantsSessionOnApprove)
+    }
+
+    @Test
+    fun `TermuxResultDispatcher preserves result delivered before await starts`() {
+        val executionId = "fast-delivery-test"
+        val delivered =
+            TermuxRawResult(
+                stdout = "fast\n",
+                stdoutOriginalLength = 5,
+                stderr = "",
+                stderrOriginalLength = 0,
+                exitCode = 0,
+                errCode = TermuxConstantsContract.ERRNO_SUCCESS,
+                errMsg = "",
             )
-        assertTrue(sessionController.executeTermux("echo one") is PrivilegedExecOutcome.Success)
-        assertEquals(1, sessionPrompts.size)
-        assertTrue(sessionPrompts.single().grantsSessionOnApprove)
-        assertTrue(sessionController.executeTermux("echo two") is PrivilegedExecOutcome.Success)
-        assertEquals(1, sessionPrompts.size)
+        TermuxResultDispatcher.register(executionId)
+        TermuxResultDispatcher.deliver(executionId, delivered)
+
+        val received = TermuxResultDispatcher.await(executionId, timeoutMs = 1_000L)
+        assertEquals(delivered, received)
+        // Slot is cleaned up after await consumes it.
+        assertNull(TermuxResultDispatcher.await(executionId, timeoutMs = 10L))
     }
 
     private fun createController(

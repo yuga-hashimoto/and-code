@@ -24,12 +24,7 @@ class PrivilegedExecController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val termux: TermuxRuntimeConfig = TermuxRuntimeConfig(),
 ) {
-    private val rootSessionApproved = AtomicBoolean(false)
     private val termuxSessionApproved = AtomicBoolean(false)
-
-    fun resetRootSession() {
-        rootSessionApproved.set(false)
-    }
 
     fun resetTermuxSession() {
         termuxSessionApproved.set(false)
@@ -119,14 +114,12 @@ class PrivilegedExecController(
 
         val validWorkDir = TermuxPolicy.validateWorkingDirectory(workingDirectory)!!
         val invokesRoot = TermuxPolicy.invokesRootInTermux(command)
-        val destructiveCategory = if (invokesRoot) PrivilegedCommandPolicy.findDestructiveRootCategory(command) else null
         val decision =
             authorizeTermuxCall(
                 command = command,
                 workingDirectory = validWorkDir,
                 timeoutSeconds = clampedTimeout,
                 invokesRoot = invokesRoot,
-                destructiveCategory = destructiveCategory,
             )
                 ?: return failAndAudit(
                     source = PrivilegedExecSource.TERMUX,
@@ -144,27 +137,14 @@ class PrivilegedExecController(
         workingDirectory: String,
         timeoutSeconds: Int,
         invokesRoot: Boolean,
-        destructiveCategory: DestructiveRootCategory?,
     ): PrivilegedAuditDecision? {
         val tMode = syncSessionFlag(termux.mode(), termuxSessionApproved)
-        val rMode = syncSessionFlag(rootExecMode(), rootSessionApproved)
-        val needTermuxConfirm = modeNeedsConfirm(tMode, termuxSessionApproved)
-        val needRootConfirm = invokesRoot && modeNeedsConfirm(rMode, rootSessionApproved)
-        val mandatoryDestructive = destructiveCategory != null
-
-        if (!mandatoryDestructive && !needTermuxConfirm && !needRootConfirm) {
-            val viaSession = tMode == PrivilegedExecMode.SESSION || (invokesRoot && rMode == PrivilegedExecMode.SESSION)
-            return if (viaSession) PrivilegedAuditDecision.APPROVED_SESSION else PrivilegedAuditDecision.APPROVED_ALWAYS
+        if (!invokesRoot && tMode == PrivilegedExecMode.SESSION && termuxSessionApproved.get()) {
+            return PrivilegedAuditDecision.APPROVED_SESSION
         }
-
-        val anyRequiresAlwaysAsk = tMode == PrivilegedExecMode.ASK || (invokesRoot && rMode == PrivilegedExecMode.ASK)
-        val grantsSession =
-            !mandatoryDestructive &&
-                !anyRequiresAlwaysAsk &&
-                (
-                    grantsNewSession(tMode, termuxSessionApproved) ||
-                        (invokesRoot && grantsNewSession(rMode, rootSessionApproved))
-                )
+        // Session approval applies strictly to non-root Termux commands; root invocations always
+        // prompt per call and never grant a session lease.
+        val grantsSession = !invokesRoot && tMode == PrivilegedExecMode.SESSION && !termuxSessionApproved.get()
         val approved =
             confirmer.confirm(
                 PrivilegedExecPrompt(
@@ -173,15 +153,11 @@ class PrivilegedExecController(
                     workingDirectory = workingDirectory,
                     timeoutSeconds = timeoutSeconds,
                     invokesRootInTermux = invokesRoot,
-                    destructiveCategory = destructiveCategory,
                     grantsSessionOnApprove = grantsSession,
                 ),
             )
         if (!approved) return null
-        if (!mandatoryDestructive) {
-            recordSessionGrant(tMode, termuxSessionApproved)
-            if (invokesRoot) recordSessionGrant(rMode, rootSessionApproved)
-        }
+        if (grantsSession) termuxSessionApproved.set(true)
         return PrivilegedAuditDecision.APPROVED
     }
 
@@ -221,7 +197,7 @@ class PrivilegedExecController(
                     errorCode = PrivilegedErrorCodes.POLICY_DENIED,
                     message = "Command rejected by safety policy: $blockedReason.",
                 )
-            TermuxPolicy.invokesRootInTermux(command) && rootExecMode() == PrivilegedExecMode.DISABLED ->
+            TermuxPolicy.invokesRootInTermux(command) && rootExecMode() != PrivilegedExecMode.ASK ->
                 failAndAudit(
                     source = PrivilegedExecSource.TERMUX,
                     command = command,
@@ -230,7 +206,7 @@ class PrivilegedExecController(
                     errorCode = PrivilegedErrorCodes.ROOT_DISABLED,
                     message =
                         "Termux command invokes root (su/sudo/tsu), which also requires \"Root command execution\" " +
-                            "to be enabled in AndCode Settings.",
+                            "to be set to \"Ask every time\" in AndCode Settings.",
                 )
             else -> null
         }
@@ -374,16 +350,14 @@ class PrivilegedExecController(
     ): PrivilegedExecOutcome {
         val clampedTimeout = timeoutSeconds.coerceIn(MIN_TIMEOUT_SECONDS, MAX_SU_TIMEOUT_SECONDS)
         val cwd = workspaceDir.path
-        val mode = rootExecMode()
-        if (mode != PrivilegedExecMode.SESSION) rootSessionApproved.set(false)
-        if (mode == PrivilegedExecMode.DISABLED) {
+        if (rootExecMode() != PrivilegedExecMode.ASK) {
             return failAndAudit(
                 source = PrivilegedExecSource.SU,
                 command = command,
                 workingDirectory = cwd,
                 decision = PrivilegedAuditDecision.REJECTED_DISABLED,
                 errorCode = PrivilegedErrorCodes.ROOT_DISABLED,
-                message = "Root mode is disabled. Enable \"Root command execution\" in AndCode Settings first.",
+                message = "Root mode is disabled. Enable \"Root command execution\" (Ask every time) in AndCode Settings first.",
             )
         }
 
@@ -399,53 +373,27 @@ class PrivilegedExecController(
             )
         }
 
-        val decision =
-            authorizeSuCall(command, cwd, clampedTimeout, mode)
-                ?: return failAndAudit(
-                    source = PrivilegedExecSource.SU,
-                    command = command,
-                    workingDirectory = cwd,
-                    decision = PrivilegedAuditDecision.DENIED,
-                    errorCode = PrivilegedErrorCodes.ROOT_DENIED,
-                    message = "User denied root command execution in AndCode.",
-                )
-
-        return runApprovedSu(command, clampedTimeout, decision)
-    }
-
-    private fun authorizeSuCall(
-        command: String,
-        cwd: String,
-        timeoutSeconds: Int,
-        mode: PrivilegedExecMode,
-    ): PrivilegedAuditDecision? {
-        val destructiveCategory = PrivilegedCommandPolicy.findDestructiveRootCategory(command)
-        val mandatoryDestructive = destructiveCategory != null
-        val canAutoApprove =
-            !mandatoryDestructive &&
-                (mode == PrivilegedExecMode.ALWAYS || (mode == PrivilegedExecMode.SESSION && rootSessionApproved.get()))
-        if (canAutoApprove) {
-            return if (mode == PrivilegedExecMode.SESSION) {
-                PrivilegedAuditDecision.APPROVED_SESSION
-            } else {
-                PrivilegedAuditDecision.APPROVED_ALWAYS
-            }
-        }
-        val grantsSession = !mandatoryDestructive && mode == PrivilegedExecMode.SESSION && !rootSessionApproved.get()
         val approved =
             confirmer.confirm(
                 PrivilegedExecPrompt(
                     source = PrivilegedExecSource.SU,
                     command = command,
                     workingDirectory = cwd,
-                    timeoutSeconds = timeoutSeconds,
-                    destructiveCategory = destructiveCategory,
-                    grantsSessionOnApprove = grantsSession,
+                    timeoutSeconds = clampedTimeout,
                 ),
             )
-        if (!approved) return null
-        if (grantsSession) rootSessionApproved.set(true)
-        return PrivilegedAuditDecision.APPROVED
+        if (!approved) {
+            return failAndAudit(
+                source = PrivilegedExecSource.SU,
+                command = command,
+                workingDirectory = cwd,
+                decision = PrivilegedAuditDecision.DENIED,
+                errorCode = PrivilegedErrorCodes.ROOT_DENIED,
+                message = "User denied root command execution in AndCode.",
+            )
+        }
+
+        return runApprovedSu(command, clampedTimeout, PrivilegedAuditDecision.APPROVED)
     }
 
     private fun runApprovedSu(
@@ -632,21 +580,4 @@ private fun syncSessionFlag(
 ): PrivilegedExecMode {
     if (mode != PrivilegedExecMode.SESSION) flag.set(false)
     return mode
-}
-
-private fun modeNeedsConfirm(
-    mode: PrivilegedExecMode,
-    sessionFlag: AtomicBoolean,
-): Boolean = mode == PrivilegedExecMode.ASK || (mode == PrivilegedExecMode.SESSION && !sessionFlag.get())
-
-private fun grantsNewSession(
-    mode: PrivilegedExecMode,
-    sessionFlag: AtomicBoolean,
-): Boolean = mode == PrivilegedExecMode.SESSION && !sessionFlag.get()
-
-private fun recordSessionGrant(
-    mode: PrivilegedExecMode,
-    sessionFlag: AtomicBoolean,
-) {
-    if (mode == PrivilegedExecMode.SESSION) sessionFlag.set(true)
 }

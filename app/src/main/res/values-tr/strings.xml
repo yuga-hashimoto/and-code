@@ -1754,7 +1754,7 @@
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
     <string name="voice_turn_failed">Yanıt başarısız oldu: %1$s</string>
     <string name="root_exec_mode_title">Root komut yürütme</string>
-    <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutları çalıştırır. Modlar: Devre dışı, Her seferinde sor, Bu oturum için izin ver veya Her zaman izin ver. Yıkıcı root komutları moddan bağımsız olarak AndCode\'da HER ZAMAN onay ister. AndCode ve com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
+    <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutları çalıştırır. Yalnızca \"Her seferinde sor\" desteklenir (otomatik izin onayı uygulanmaz). Asıl kontrol tam komutu gösteren onay penceresidir; desen filtresi yalnızca temel bir engeldir. AndCode ve com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
     <string name="privileged_mode_disabled">Devre dışı</string>
     <string name="privileged_mode_ask">Her seferinde sor</string>
     <string name="privileged_confirm_root_title">Root komutunu onayla</string>
@@ -1768,17 +1768,10 @@
     <string name="privileged_confirm_allow_once">Bir kez izin ver</string>
     <string name="privileged_confirm_deny">Reddet</string>
     <string name="termux_exec_mode_title">Termux komut yürütme</string>
-    <string name="termux_exec_mode_description">RunCommand üzerinden Termux\'a (com.termux) komut iletir. Modlar: Devre dışı, Her seferinde sor, Bu oturum için izin ver veya Her zaman izin ver. Termux\'ta (~/.termux/termux.properties) allow-external-apps=true ayarını elle açın. Termux /workspace dizinini göremez (/storage/emulated/0/ kullanın). Yıkıcı root komutları HER ZAMAN onay ister.</string>
+    <string name="termux_exec_mode_description">RunCommand üzerinden Termux\'a (com.termux) komut iletir. Modlar: Devre dışı, Her seferinde sor veya Bu oturum için izin ver (yalnızca root olmayan komutlar). ~/.termux/termux.properties dosyasında allow-external-apps=true ayarını elle açın. Termux /workspace dizinini göremez (/storage/emulated/0/ kullanın). Root komutları her zaman sorar.</string>
     <string name="privileged_mode_session">Bu oturum için izin ver</string>
-    <string name="privileged_mode_always">Her zaman izin ver</string>
     <string name="privileged_confirm_allow_session">Oturum için izin ver</string>
-    <string name="privileged_confirm_destructive_reason">Yıkıcı root komutu algılandı (%1$s) — her zaman açık onay gerekir.</string>
-    <string name="privileged_destructive_file_deletion">dosya silme veya kesme (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">dosya taşıma, kopyalama veya yerinde düzenleme (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">çıktıyı dosya veya cihaza yönlendirme</string>
-    <string name="privileged_destructive_filesystem_mount">dosya sistemi, bölüm veya bağlama değişikliği</string>
-    <string name="privileged_destructive_permission_selinux">izin, sahiplik veya SELinux bağlamı değişikliği</string>
-    <string name="privileged_destructive_android_system_mutation">Android paketi, özelliği veya sistem ayarı değişikliği</string>
-    <string name="privileged_destructive_low_level_control">düşük seviye disk, çekirdek, güvenlik duvarı veya süreç kontrolü</string>
-    <string name="privileged_destructive_dynamic_execution">dinamik veya kodlanmış kabuk yürütme (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">Ayrıcalıklı komut günlüğünü temizle</string>
+    <string name="privileged_clear_audit_log_body">AndCode\'un özel denetim günlüğünde saklanan root ve Termux komut geçmişini (en fazla son 200 kayıt) siler.</string>
+    <string name="privileged_clear_audit_log_confirm">Günlüğü temizle</string>
 </resources>

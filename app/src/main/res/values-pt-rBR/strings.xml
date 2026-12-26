@@ -1748,7 +1748,7 @@
     <string name="voice_read_progress_aloud_description">Com o botão do alto-falante ao lado da caixa de mensagem ligado, lê também o que o agente escreve entre as etapas, não só a resposta final.</string>
     <string name="voice_turn_failed">A resposta falhou: %1$s</string>
     <string name="root_exec_mode_title">Execução de comandos root</string>
-    <string name="root_exec_mode_description">Executa comandos root pontuais fora do PRoot via /system/bin/su. Modos: Desativado, Perguntar sempre, Permitir nesta sessão ou Permitir sempre. Comandos root destrutivos SEMPRE pedem confirmação no AndCode. Mantenha os perfis do ReSukiSU para AndCode e com.termux em \"Perguntar sempre\".</string>
+    <string name="root_exec_mode_description">Executa comandos root pontuais fora do PRoot via /system/bin/su. Apenas \"Perguntar sempre\" é suportado (nunca ignorado pela aprovação automática). O diálogo por chamada mostrando o comando exato é o controle real. Mantenha os perfis do ReSukiSU para AndCode e com.termux em \"Perguntar sempre\".</string>
     <string name="privileged_mode_disabled">Desativado</string>
     <string name="privileged_mode_ask">Perguntar sempre</string>
     <string name="privileged_confirm_root_title">Confirmar comando root</string>
@@ -1762,17 +1762,10 @@
     <string name="privileged_confirm_allow_once">Permitir uma vez</string>
     <string name="privileged_confirm_deny">Negar</string>
     <string name="termux_exec_mode_title">Execução de comandos no Termux</string>
-    <string name="termux_exec_mode_description">Delega comandos ao Termux (com.termux) via RunCommand. Modos: Desativado, Perguntar sempre, Permitir nesta sessão ou Permitir sempre. Ative manualmente allow-external-apps=true no Termux (~/.termux/termux.properties). O Termux não vê /workspace (use /storage/emulated/0/). Comandos root destrutivos SEMPRE pedem confirmação.</string>
+    <string name="termux_exec_mode_description">Delega comandos ao Termux (com.termux) via RunCommand. Modos: Desativado, Perguntar sempre ou Permitir nesta sessão (apenas comandos sem root). Ative manualmente allow-external-apps=true em ~/.termux/termux.properties. O Termux não vê /workspace (use /storage/emulated/0/). Comandos root sempre perguntam.</string>
     <string name="privileged_mode_session">Permitir nesta sessão</string>
-    <string name="privileged_mode_always">Permitir sempre</string>
     <string name="privileged_confirm_allow_session">Permitir na sessão</string>
-    <string name="privileged_confirm_destructive_reason">Comando root destrutivo detectado (%1$s) — confirmação explícita sempre obrigatória.</string>
-    <string name="privileged_destructive_file_deletion">exclusão ou truncamento de arquivos (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">movimentação, cópia ou edição direta (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">redirecionamento de saída para arquivo ou dispositivo</string>
-    <string name="privileged_destructive_filesystem_mount">modificação de sistema de arquivos, partição ou montagem</string>
-    <string name="privileged_destructive_permission_selinux">modificação de permissões, proprietário ou contexto SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">modificação de pacotes, propriedades ou configurações do sistema Android</string>
-    <string name="privileged_destructive_low_level_control">controle de baixo nível de disco, kernel, firewall ou processos</string>
-    <string name="privileged_destructive_dynamic_execution">execução dinâmica ou codificada no shell (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">Limpar registro de comandos privilegiados</string>
+    <string name="privileged_clear_audit_log_body">Remove o histórico salvo de comandos root e Termux (até 200 entradas recentes) do registro privado do AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">Limpar registro</string>
 </resources>

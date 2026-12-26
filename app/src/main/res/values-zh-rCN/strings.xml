@@ -1712,7 +1712,7 @@
     <string name="voice_read_progress_aloud_description">打开消息框旁的扬声器开关时，除了最终回答，也朗读代理在各步骤之间写的内容。</string>
     <string name="voice_turn_failed">回复失败：%1$s</string>
     <string name="root_exec_mode_title">Root 命令执行</string>
-    <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。模式：已禁用、每次询问、本次会话允许或始终允许。破坏性 root 命令无论处于何种模式都必须在 AndCode 中确认。请将 AndCode 与 com.termux 的 ReSukiSU 配置保持为“每次询问”。</string>
+    <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。仅支持“每次询问”模式（绝不受自动批准权限影响）。展示完整命令的逐次确认框才是真正的安全控制，模式检查仅作为基础减速带。请将 AndCode 与 com.termux 的 ReSukiSU 配置均保持为“每次询问”。</string>
     <string name="privileged_mode_disabled">已禁用</string>
     <string name="privileged_mode_ask">每次询问</string>
     <string name="privileged_confirm_root_title">确认 Root 命令</string>
@@ -1726,17 +1726,10 @@
     <string name="privileged_confirm_allow_once">仅允许本次</string>
     <string name="privileged_confirm_deny">拒绝</string>
     <string name="termux_exec_mode_title">Termux 命令执行</string>
-    <string name="termux_exec_mode_description">通过 RunCommand 将命令委托给 Termux（com.termux）。模式：已禁用、每次询问、本次会话允许或始终允许。需在 Termux 的 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 /workspace（请使用 /storage/emulated/0/）。破坏性 root 命令始终需要确认。</string>
+    <string name="termux_exec_mode_description">通过 RunCommand 将命令委托给 Termux（com.termux）。模式：已禁用、每次询问或本次会话允许（仅限非 root 命令）。需在 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 /workspace（请使用 /storage/emulated/0/）。root 命令始终逐次确认。</string>
     <string name="privileged_mode_session">本次会话允许</string>
-    <string name="privileged_mode_always">始终允许</string>
     <string name="privileged_confirm_allow_session">本次会话允许</string>
-    <string name="privileged_confirm_destructive_reason">检测到破坏性 root 命令（%1$s）— 无论当前模式如何均必须确认。</string>
-    <string name="privileged_destructive_file_deletion">删除或截断文件（rm/rmdir/unlink/shred/wipefs/truncate）</string>
-    <string name="privileged_destructive_file_modification">移动、复制或原地编辑文件（mv/cp/tee/sed -i/perl -i）</string>
-    <string name="privileged_destructive_output_redirection">输出重定向到文件或设备</string>
-    <string name="privileged_destructive_filesystem_mount">修改文件系统、分区或挂载</string>
-    <string name="privileged_destructive_permission_selinux">修改权限、所有者或 SELinux 上下文</string>
-    <string name="privileged_destructive_android_system_mutation">修改 Android 应用包、系统属性或系统设置</string>
-    <string name="privileged_destructive_low_level_control">底层磁盘、内核、防火墙或进程控制</string>
-    <string name="privileged_destructive_dynamic_execution">动态或编码的 shell 执行（eval/base64 -d/xxd -r）</string>
+    <string name="privileged_clear_audit_log_title">清除特权命令日志</string>
+    <string name="privileged_clear_audit_log_body">删除 AndCode 私有审计日志中保存的 root 和 Termux 命令历史（最多保留最近 200 条）。</string>
+    <string name="privileged_clear_audit_log_confirm">清除日志</string>
 </resources>

@@ -46,7 +46,6 @@ fun PrivilegedExecConfirmDialog(
             prompt.invokesRootInTermux -> R.string.privileged_confirm_termux_root_warning
             else -> R.string.privileged_confirm_termux_warning
         }
-
     val confirmButtonRes =
         if (prompt.grantsSessionOnApprove) {
             R.string.privileged_confirm_allow_session
@@ -82,17 +81,6 @@ private fun PrivilegedExecDialogBody(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        prompt.destructiveCategory?.let { category ->
-            Text(
-                text =
-                    stringResource(
-                        R.string.privileged_confirm_destructive_reason,
-                        stringResource(destructiveCategoryLabelRes(category)),
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -123,16 +111,3 @@ private fun PrivilegedExecDialogBody(
         )
     }
 }
-
-@StringRes
-private fun destructiveCategoryLabelRes(category: DestructiveRootCategory): Int =
-    when (category) {
-        DestructiveRootCategory.FILE_DELETION -> R.string.privileged_destructive_file_deletion
-        DestructiveRootCategory.FILE_MODIFICATION -> R.string.privileged_destructive_file_modification
-        DestructiveRootCategory.OUTPUT_REDIRECTION -> R.string.privileged_destructive_output_redirection
-        DestructiveRootCategory.FILESYSTEM_MOUNT -> R.string.privileged_destructive_filesystem_mount
-        DestructiveRootCategory.PERMISSION_SELINUX -> R.string.privileged_destructive_permission_selinux
-        DestructiveRootCategory.ANDROID_SYSTEM_MUTATION -> R.string.privileged_destructive_android_system_mutation
-        DestructiveRootCategory.LOW_LEVEL_CONTROL -> R.string.privileged_destructive_low_level_control
-        DestructiveRootCategory.DYNAMIC_EXECUTION -> R.string.privileged_destructive_dynamic_execution
-    }

@@ -1807,7 +1807,7 @@
     <string name="voice_read_progress_aloud_description">عند تشغيل مفتاح السماعة بجانب مربع الرسالة، اقرأ أيضًا ما يكتبه الوكيل بين خطواته، وليس الإجابة النهائية فقط.</string>
     <string name="voice_turn_failed">فشل الرد: %1$s</string>
     <string name="root_exec_mode_title">تنفيذ أوامر الجذر (Root)</string>
-    <string name="root_exec_mode_description">تشغيل أوامر الجذر لمرة واحدة أصلياً خارج PRoot عبر /system/bin/su. الأوضاع: معطّل، اسأل في كل مرة، السماح لهذه الجلسة، أو السماح دائماً. تتطلب أوامر الجذر المدمّرة التأكيد دائماً في AndCode بغض النظر عن الوضع. أبقِ ملفات ReSukiSU لـ AndCode وcom.termux على \"اسأل في كل مرة\".</string>
+    <string name="root_exec_mode_description">تشغيل أوامر الجذر لمرة واحدة خارج PRoot عبر /system/bin/su. يتوفر فقط وضع \"اسأل في كل مرة\" (لا يتجاوزه القبول التلقائي). مربع الحوار الذي يعرض الأمر الكامل هو الحماية الفعلية؛ فحوصات الأنماط مجرد تنبيه بسيط. أبقِ ملفات ReSukiSU لـ AndCode وcom.termux على \"اسأل في كل مرة\".</string>
     <string name="privileged_mode_disabled">معطّل</string>
     <string name="privileged_mode_ask">اسأل في كل مرة</string>
     <string name="privileged_confirm_root_title">تأكيد أمر الجذر</string>
@@ -1821,17 +1821,10 @@
     <string name="privileged_confirm_allow_once">سماح مرة واحدة</string>
     <string name="privileged_confirm_deny">رفض</string>
     <string name="termux_exec_mode_title">تنفيذ أوامر Termux</string>
-    <string name="termux_exec_mode_description">تفويض أوامر لمرة واحدة إلى تطبيق Termux (com.termux) عبر RunCommand. الأوضاع: معطّل، اسأل في كل مرة، السماح لهذه الجلسة، أو السماح دائماً. يجب تفعيل allow-external-apps=true يدوياً في Termux (~/.termux/termux.properties). لا يستطيع Termux رؤية /workspace الخاص بـ AndCode (استخدم /storage/emulated/0/). أوامر الجذر تتطلب تفعيل وضع الجذر وتأكيداً دائماً للأوامر المدمّرة.</string>
+    <string name="termux_exec_mode_description">تفويض أوامر إلى Termux (com.termux) عبر RunCommand. الأوضاع: معطّل، اسأل في كل مرة، أو السماح لهذه الجلسة (للأوامر بدون جذر فقط). فعّل allow-external-apps=true يدوياً في ~/.termux/termux.properties. لا يرى Termux مجلد /workspace (استخدم /storage/emulated/0/). أوامر الجذر تسأل دائماً.</string>
     <string name="privileged_mode_session">السماح لهذه الجلسة</string>
-    <string name="privileged_mode_always">السماح دائماً</string>
     <string name="privileged_confirm_allow_session">السماح للجلسة</string>
-    <string name="privileged_confirm_destructive_reason">تم اكتشاف أمر جذر مدمّر (%1$s) — يلزم التأكيد الصريح دائماً.</string>
-    <string name="privileged_destructive_file_deletion">حذف أو اقتطاع ملفات (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">نقل أو نسخ أو تعديل ملفات في مكانها (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">إعادة توجيه المخرجات إلى ملف أو جهاز</string>
-    <string name="privileged_destructive_filesystem_mount">تعديل نظام الملفات أو الأقسام أو نقاط التركيب</string>
-    <string name="privileged_destructive_permission_selinux">تعديل الأذونات أو الملكية أو سياق SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">تعديل حزم أندرويد أو خصائص أو إعدادات النظام</string>
-    <string name="privileged_destructive_low_level_control">تحكم منخفض المستوى بالقرص أو النواة أو الجدار الناري أو العمليات</string>
-    <string name="privileged_destructive_dynamic_execution">تنفيذ صدفة ديناميكي أو مشفّر (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">مسح سجل الأوامر المميّزة</string>
+    <string name="privileged_clear_audit_log_body">يحذف سجل أوامر الجذر وTermux المحفوظ (آخر 200 سجل) من سجل التدقيق الخاص بـ AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">مسح السجل</string>
 </resources>

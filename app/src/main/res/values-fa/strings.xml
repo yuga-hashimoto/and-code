@@ -1754,7 +1754,7 @@
     <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
     <string name="voice_turn_failed">پاسخ ناموفق بود: %1$s</string>
     <string name="root_exec_mode_title">اجرای دستورات روت</string>
-    <string name="root_exec_mode_description">اجرای یک‌باره دستورات روت خارج از PRoot با /system/bin/su. حالت‌ها: غیرفعال، هر بار بپرس، اجازه برای این نشست یا همیشه اجازه بده. دستورات روت مخرب همیشه در AndCode نیاز به تأیید دارند. پروفایل‌های ReSukiSU برای AndCode و com.termux را روی «هر بار بپرس» نگه دارید.</string>
+    <string name="root_exec_mode_description">اجرای یک‌باره دستورات روت خارج از PRoot با /system/bin/su. فقط حالت «هر بار بپرس» پشتیبانی می‌شود (تأیید خودکار مجوزها اعمال نمی‌شود). پنجره تأیید که دستور کامل را نشان می‌دهد کنترل واقعی است. پروفایل‌های ReSukiSU برای AndCode و com.termux را روی «هر بار بپرس» نگه دارید.</string>
     <string name="privileged_mode_disabled">غیرفعال</string>
     <string name="privileged_mode_ask">هر بار بپرس</string>
     <string name="privileged_confirm_root_title">تأیید دستور روت</string>
@@ -1768,17 +1768,10 @@
     <string name="privileged_confirm_allow_once">اجازه یک‌باره</string>
     <string name="privileged_confirm_deny">رد کردن</string>
     <string name="termux_exec_mode_title">اجرای دستورات Termux</string>
-    <string name="termux_exec_mode_description">ارسال دستورات به برنامه Termux (com.termux) از طریق RunCommand. حالت‌ها: غیرفعال، هر بار بپرس، اجازه برای این نشست یا همیشه اجازه بده. باید allow-external-apps=true را دستی در Termux (~/.termux/termux.properties) فعال کنید. Termux به /workspace دسترسی ندارد (از /storage/emulated/0/ استفاده کنید). دستورات روت مخرب همیشه تأیید می‌خواهند.</string>
+    <string name="termux_exec_mode_description">ارسال دستورات به Termux (com.termux) از طریق RunCommand. حالت‌ها: غیرفعال، هر بار بپرس یا اجازه برای این نشست (فقط دستورات غیرروت). allow-external-apps=true را دستی در ~/.termux/termux.properties فعال کنید. Termux به /workspace دسترسی ندارد (از /storage/emulated/0/ استفاده کنید). دستورات روت همیشه می‌پرسند.</string>
     <string name="privileged_mode_session">اجازه برای این نشست</string>
-    <string name="privileged_mode_always">همیشه اجازه بده</string>
     <string name="privileged_confirm_allow_session">اجازه برای نشست</string>
-    <string name="privileged_confirm_destructive_reason">دستور روت مخرب شناسایی شد (%1$s) — تأیید صریح همیشه الزامی است.</string>
-    <string name="privileged_destructive_file_deletion">حذف یا کوتاه کردن فایل‌ها (rm/rmdir/unlink/shred/wipefs/truncate)</string>
-    <string name="privileged_destructive_file_modification">جابه‌جایی، کپی یا ویرایش مستقیم فایل‌ها (mv/cp/tee/sed -i/perl -i)</string>
-    <string name="privileged_destructive_output_redirection">هدایت خروجی به فایل یا دستگاه</string>
-    <string name="privileged_destructive_filesystem_mount">تغییر فایل‌سیستم، پارتیشن یا مانت</string>
-    <string name="privileged_destructive_permission_selinux">تغییر مجوزها، مالکیت یا زمینه SELinux</string>
-    <string name="privileged_destructive_android_system_mutation">تغییر بسته‌ها، ویژگی‌ها یا تنظیمات سیستم اندروید</string>
-    <string name="privileged_destructive_low_level_control">کنترل سطح پایین دیسک، هسته، فایروال یا فرآیندها</string>
-    <string name="privileged_destructive_dynamic_execution">اجرای پویا یا کدگذاری‌شده شل (eval/base64 -d/xxd -r)</string>
+    <string name="privileged_clear_audit_log_title">پاک کردن گزارش دستورات ویژه</string>
+    <string name="privileged_clear_audit_log_body">تاریخچه ذخیره‌شده دستورات روت و Termux (تا ۲۰۰ مورد اخیر) را از گزارش خصوصی AndCode حذف می‌کند.</string>
+    <string name="privileged_clear_audit_log_confirm">پاک کردن گزارش</string>
 </resources>

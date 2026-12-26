@@ -388,10 +388,10 @@ object AgentSettingsCatalog {
                 key = "rootExecMode",
                 category = "security",
                 description =
-                    "Native root command execution outside PRoot (\"disabled\", \"ask\", \"session\", or \"always\"). " +
-                        "Destructive root commands always prompt in AndCode regardless of mode.",
+                    "Native root command execution outside PRoot (\"disabled\" or \"ask\"). " +
+                        "Requires androidDeviceControlEnabled and always prompts per call in AndCode.",
                 type = AgentSettingType.ENUM,
-                options = listOf("disabled", "ask", "session", "always"),
+                options = listOf("disabled", "ask"),
                 read = { it.rootExecMode },
                 protectedReason = PROTECTED_SECURITY,
             ),
@@ -399,10 +399,10 @@ object AgentSettingsCatalog {
                 key = "termuxExecMode",
                 category = "security",
                 description =
-                    "Delegate commands to the Termux app via RunCommand API (\"disabled\", \"ask\", \"session\", or \"always\"). " +
-                        "Requires manually enabling allow-external-apps in Termux.",
+                    "Delegate commands to the Termux app via RunCommand API (\"disabled\", \"ask\", or \"session\" " +
+                        "for non-root commands only). Requires androidDeviceControlEnabled and manual allow-external-apps in Termux.",
                 type = AgentSettingType.ENUM,
-                options = listOf("disabled", "ask", "session", "always"),
+                options = listOf("disabled", "ask", "session"),
                 read = { it.termuxExecMode },
                 protectedReason = PROTECTED_SECURITY,
             ),

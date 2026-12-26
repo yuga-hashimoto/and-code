@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
@@ -124,6 +125,7 @@ fun SettingsScreenV2(
     onRootExecModeChange: (String) -> Unit = {},
     termuxExecMode: String = "disabled",
     onTermuxExecModeChange: (String) -> Unit = {},
+    onClearPrivilegedAuditLog: () -> Unit = {},
     onOpenAndroidAccessibilitySettings: () -> Unit = {},
     onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
@@ -184,6 +186,7 @@ fun SettingsScreenV2(
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
     var showRootExecModeDialog by remember { mutableStateOf(false) }
     var showTermuxExecModeDialog by remember { mutableStateOf(false) }
+    var showClearAuditLogDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -542,31 +545,37 @@ fun SettingsScreenV2(
                         androidControlEnabled = androidDeviceControlEnabled,
                         adbConnected = androidControlStatus.adbConnected,
                     )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Security,
+                        title = stringResource(R.string.root_exec_mode_title),
+                        trailing = {
+                            StatusPill(
+                                text = privilegedModeLabel(rootExecMode),
+                                active = rootExecMode != "disabled",
+                            )
+                        },
+                        onClick = { showRootExecModeDialog = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Terminal,
+                        title = stringResource(R.string.termux_exec_mode_title),
+                        trailing = {
+                            StatusPill(
+                                text = privilegedModeLabel(termuxExecMode),
+                                active = termuxExecMode != "disabled",
+                            )
+                        },
+                        onClick = { showTermuxExecModeDialog = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.DeleteOutline,
+                        title = stringResource(R.string.privileged_clear_audit_log_title),
+                        onClick = { showClearAuditLogDialog = true },
+                    )
                 }
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Default.Security,
-                    title = stringResource(R.string.root_exec_mode_title),
-                    trailing = {
-                        StatusPill(
-                            text = privilegedModeLabel(rootExecMode),
-                            active = rootExecMode != "disabled",
-                        )
-                    },
-                    onClick = { showRootExecModeDialog = true },
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Default.Terminal,
-                    title = stringResource(R.string.termux_exec_mode_title),
-                    trailing = {
-                        StatusPill(
-                            text = privilegedModeLabel(termuxExecMode),
-                            active = termuxExecMode != "disabled",
-                        )
-                    },
-                    onClick = { showTermuxExecModeDialog = true },
-                )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Default.Router,
@@ -753,8 +762,6 @@ fun SettingsScreenV2(
                     listOf(
                         "disabled" to R.string.privileged_mode_disabled,
                         "ask" to R.string.privileged_mode_ask,
-                        "session" to R.string.privileged_mode_session,
-                        "always" to R.string.privileged_mode_always,
                     ).forEach { (mode, labelRes) ->
                         Row(
                             modifier =
@@ -805,7 +812,6 @@ fun SettingsScreenV2(
                         "disabled" to R.string.privileged_mode_disabled,
                         "ask" to R.string.privileged_mode_ask,
                         "session" to R.string.privileged_mode_session,
-                        "always" to R.string.privileged_mode_always,
                     ).forEach { (mode, labelRes) ->
                         Row(
                             modifier =
@@ -836,6 +842,29 @@ fun SettingsScreenV2(
             confirmButton = {
                 TextButton(onClick = { showTermuxExecModeDialog = false }) {
                     Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showClearAuditLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearAuditLogDialog = false },
+            title = { Text(stringResource(R.string.privileged_clear_audit_log_title)) },
+            text = { Text(stringResource(R.string.privileged_clear_audit_log_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearPrivilegedAuditLog()
+                        showClearAuditLogDialog = false
+                    },
+                ) {
+                    Text(stringResource(R.string.privileged_clear_audit_log_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAuditLogDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -1273,7 +1302,6 @@ private fun privilegedModeLabel(mode: String): String =
         when (mode) {
             "ask" -> R.string.privileged_mode_ask
             "session" -> R.string.privileged_mode_session
-            "always" -> R.string.privileged_mode_always
             else -> R.string.privileged_mode_disabled
         },
     )

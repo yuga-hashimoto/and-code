@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.data.settings.AppPreferences
@@ -120,6 +121,9 @@ fun NavGraphBuilder.settingsNavGraph(
                 updateTermuxExecMode(context, appPreferences, mode) { permission ->
                     runCatching { termuxPermissionLauncher.launch(permission) }
                 }
+            },
+            onClearPrivilegedAuditLog = {
+                (context.applicationContext as? AndCodeApplication)?.privilegedAuditLogger?.clear()
             },
             onOpenAndroidAccessibilitySettings = {
                 runCatching {
