@@ -396,6 +396,17 @@ object AgentSettingsCatalog {
                 protectedReason = PROTECTED_SECURITY,
             ),
             AgentSettingDescriptor(
+                key = "termuxExecMode",
+                category = "security",
+                description =
+                    "Delegate commands to the Termux app via RunCommand API (\"disabled\" or \"ask\"). " +
+                        "Never auto-accepted; requires manually enabling allow-external-apps in Termux.",
+                type = AgentSettingType.ENUM,
+                options = listOf("disabled", "ask"),
+                read = { it.termuxExecMode },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
                 key = "floatingTodoOverlayEnabled",
                 category = "security",
                 description =

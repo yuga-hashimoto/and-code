@@ -1725,4 +1725,6 @@
     <string name="privileged_confirm_timeout">超时：%1$d 秒</string>
     <string name="privileged_confirm_allow_once">仅允许本次</string>
     <string name="privileged_confirm_deny">拒绝</string>
+    <string name="termux_exec_mode_title">Termux 命令执行</string>
+    <string name="termux_exec_mode_description">通过 RunCommand 将一次性命令委托给已安装的 Termux 应用（com.termux）。仅支持“每次询问”模式（绝不受自动批准权限影响）。你必须在 Termux 的 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 AndCode 的私有 /workspace（请使用共享存储 /storage/emulated/0/）。包含 su/sudo/tsu 的命令还要求 Root 模式以及 AndCode 和 com.termux 的 ReSukiSU 配置均设为“每次询问”。</string>
 </resources>

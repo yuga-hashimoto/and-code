@@ -1767,4 +1767,6 @@
     <string name="privileged_confirm_timeout">مهلت زمانی: %1$d ثانیه</string>
     <string name="privileged_confirm_allow_once">اجازه یک‌باره</string>
     <string name="privileged_confirm_deny">رد کردن</string>
+    <string name="termux_exec_mode_title">اجرای دستورات Termux</string>
+    <string name="termux_exec_mode_description">ارسال دستورات یک‌باره به برنامه نصب‌شده Termux (com.termux) از طریق RunCommand. فقط حالت «هر بار بپرس» پشتیبانی می‌شود (تأیید خودکار مجوزها آن را دور نمی‌زند). باید به صورت دستی allow-external-apps=true را در Termux (~/.termux/termux.properties) فعال کنید. Termux به /workspace خصوصی AndCode دسترسی ندارد (از حافظه مشترک /storage/emulated/0/ استفاده کنید). دستورات روت (su/sudo/tsu) همچنین به حالت روت و پروفایل‌های ReSukiSU برای AndCode و com.termux روی «هر بار بپرس» نیاز دارند.</string>
 </resources>

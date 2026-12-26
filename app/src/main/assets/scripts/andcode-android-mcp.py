@@ -42,12 +42,13 @@ def _write_atomic(file: Path, payload: dict) -> None:
 
 
 def _response_timeout_s(op: str, args: dict) -> float:
-    if op == "suExec":
+    if op in ("suExec", "termuxExec"):
+        default_s = 60 if op == "termuxExec" else 30
         raw = args.get("timeoutSeconds") if isinstance(args, dict) else None
         try:
-            requested = int(raw) if raw is not None else 30
+            requested = int(raw) if raw is not None else default_s
         except (TypeError, ValueError):
-            requested = 30
+            requested = default_s
         requested = max(1, min(120, requested))
         # Up to 60 s for user confirmation + command runtime + bridge slack.
         return float(max(RESPONSE_TIMEOUT_S, requested + 75))
@@ -390,6 +391,49 @@ TOOL_TABLE = {
                 "timeoutSeconds": {
                     "type": "integer",
                     "description": "Execution timeout in seconds (default 30, max 120).",
+                },
+            },
+            ["command"],
+            destructive=True,
+        ),
+    ),
+    "android_termux_status": (
+        "termuxStatus",
+        _tool(
+            "android_termux_status",
+            "Inspect Termux RunCommand availability: reports whether com.termux is installed, its version, "
+            "whether RunCommandService resolves, whether com.termux.permission.RUN_COMMAND is granted, "
+            "and the current user-only termuxExecMode setting (disabled or ask).",
+            {},
+            read_only=True,
+        ),
+    ),
+    "android_termux_exec": (
+        "termuxExec",
+        _tool(
+            "android_termux_exec",
+            "Delegate a one-shot shell command to the installed Termux app (com.termux) via its official RunCommand API "
+            "(bash -c <command>). Requires termuxExecMode=ask in AndCode Settings, manual allow-external-apps=true in "
+            "Termux ~/.termux/termux.properties, and per-call approval in AndCode (never auto-accepted). Commands containing "
+            "su/sudo/tsu also require rootExecMode=ask and ReSukiSU approval for com.termux. "
+            "IMPORTANT: The Termux process CANNOT see AndCode's private /workspace directory; place shared files in shared "
+            "storage (/storage/emulated/0/... after running termux-setup-storage) and do not assume /workspace exists in Termux. "
+            "After an AndCode-side timeout, the command inside Termux may continue running. "
+            "Returns {source='termux', exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
+            "(TERMUX_DISABLED, TERMUX_DENIED, TERMUX_NOT_INSTALLED, TERMUX_EXTERNAL_DISABLED, TERMUX_PERMISSION_DENIED, "
+            "ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, TIMEOUT).",
+            {
+                "command": {"type": "string", "description": "Shell command to execute via Termux bash -c."},
+                "workingDirectory": {
+                    "type": "string",
+                    "description": (
+                        "Optional working directory inside Termux. Only /data/data/com.termux/files/home (default) "
+                        "and /storage/emulated/0/... are allowed; /workspace and all other paths are rejected."
+                    ),
+                },
+                "timeoutSeconds": {
+                    "type": "integer",
+                    "description": "AndCode-side wait timeout in seconds (default 60, max 120).",
                 },
             },
             ["command"],

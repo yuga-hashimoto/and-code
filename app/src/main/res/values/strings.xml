@@ -1770,4 +1770,6 @@
     <string name="privileged_confirm_timeout">Timeout: %1$d s</string>
     <string name="privileged_confirm_allow_once">Allow once</string>
     <string name="privileged_confirm_deny">Deny</string>
+    <string name="termux_exec_mode_title">Termux command execution</string>
+    <string name="termux_exec_mode_description">Delegate one-shot commands to the installed Termux app (com.termux) via RunCommand. Only \"Ask every time\" is supported (never bypassed by Auto-accept permissions). You must manually enable allow-external-apps=true in Termux (~/.termux/termux.properties). Termux cannot access AndCode\'s private /workspace (use shared storage /storage/emulated/0/). Root commands (su/sudo/tsu) also require Root mode set to \"Ask every time\" and ReSukiSU profiles for AndCode and com.termux set to \"Ask every time\".</string>
 </resources>

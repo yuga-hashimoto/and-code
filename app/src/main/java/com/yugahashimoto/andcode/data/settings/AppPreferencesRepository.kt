@@ -70,6 +70,7 @@ data class AppPreferences(
     val androidApkInstallEnabled: Boolean = false,
     val androidAgentDisplayEnabled: Boolean = false,
     val rootExecMode: String = "disabled",
+    val termuxExecMode: String = "disabled",
     val promptedMcpOptInIds: Set<String> = emptySet(),
     val localRuntimeIdleStopEnabled: Boolean = true,
     val autoArchiveStaleEnabled: Boolean = false,
@@ -141,6 +142,7 @@ class AppPreferencesRepository(
                 androidApkInstallEnabled = settings.androidApkInstallEnabled,
                 androidAgentDisplayEnabled = settings.androidAgentDisplayEnabled,
                 rootExecMode = settings.rootExecMode,
+                termuxExecMode = settings.termuxExecMode,
                 promptedMcpOptInIds = settings.promptedMcpOptInIds,
                 localRuntimeIdleStopEnabled = settings.localRuntimeIdleStopEnabled,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
@@ -549,6 +551,12 @@ class AppPreferencesRepository(
         val normalized = if (mode == "ask") "ask" else "disabled"
         settings.rootExecMode = normalized
         mutableState.update { it.copy(rootExecMode = normalized) }
+    }
+
+    fun setTermuxExecMode(mode: String) {
+        val normalized = if (mode == "ask") "ask" else "disabled"
+        settings.termuxExecMode = normalized
+        mutableState.update { it.copy(termuxExecMode = normalized) }
     }
 }
 

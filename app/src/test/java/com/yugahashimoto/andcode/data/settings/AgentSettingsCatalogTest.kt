@@ -49,6 +49,7 @@ class AgentSettingsCatalogTest {
             "androidDeviceControlEnabled",
             "androidApkInstallEnabled",
             "rootExecMode",
+            "termuxExecMode",
             "analyticsEnabled",
             "wakeWordEnabled",
         ).forEach {

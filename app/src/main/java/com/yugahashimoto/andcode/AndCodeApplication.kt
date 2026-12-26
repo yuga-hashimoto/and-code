@@ -47,12 +47,15 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDispla
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxCommandRunner
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxStatusProvider
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FilePrivilegedAuditLogger
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FileSuBinaryInspector
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.NativeRootCommandRunner
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecConfirmationBus
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecController
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecMode
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.TermuxRuntimeConfig
 import com.yugahashimoto.andcode.feature.assistant.AnswerReader
 import com.yugahashimoto.andcode.feature.assistant.ttsSettings
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
@@ -922,6 +925,7 @@ class AndCodeApplication : Application() {
             )
         val androidAdbState = { adbConnectionManager.state.value }
         val privilegedAuditLogger = FilePrivilegedAuditLogger(File(filesDir, FilePrivilegedAuditLogger.DEFAULT_RELATIVE_PATH))
+        val termuxStatusProvider = AndroidTermuxStatusProvider(this)
         val privilegedExecController =
             PrivilegedExecController(
                 workspaceDir = androidControlWorkspace,
@@ -930,6 +934,12 @@ class AndCodeApplication : Application() {
                 rootCommandRunner = NativeRootCommandRunner(),
                 confirmer = privilegedExecConfirmationBus,
                 auditLogger = privilegedAuditLogger,
+                termux =
+                    TermuxRuntimeConfig(
+                        mode = { PrivilegedExecMode.fromWire(preferences.state.value.termuxExecMode) },
+                        statusProvider = termuxStatusProvider,
+                        commandRunner = AndroidTermuxCommandRunner(this, termuxStatusProvider),
+                    ),
             )
         val androidControlBridge =
             AndroidControlBridge(

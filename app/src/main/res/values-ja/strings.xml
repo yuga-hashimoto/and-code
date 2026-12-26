@@ -1745,4 +1745,6 @@
     <string name="privileged_confirm_timeout">タイムアウト: %1$d 秒</string>
     <string name="privileged_confirm_allow_once">今回のみ許可</string>
     <string name="privileged_confirm_deny">拒否</string>
+    <string name="termux_exec_mode_title">Termuxコマンド実行</string>
+    <string name="termux_exec_mode_description">RunCommand 経由でインストール済みの Termux アプリ（com.termux）に単発コマンドを委譲します。「毎回確認」モードのみ対応（権限の自動承認は適用されません）。Termux 側で ~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termux からは AndCode のプライベートな /workspace は見えないため共有ストレージ（/storage/emulated/0/）を使用してください。su/sudo/tsu を含むコマンドは Root モードと AndCode・com.termux の ReSukiSU プロファイルも「毎回確認」にする必要があります。</string>
 </resources>

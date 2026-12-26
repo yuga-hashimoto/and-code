@@ -1767,4 +1767,6 @@
     <string name="privileged_confirm_timeout">Zaman aşımı: %1$d sn</string>
     <string name="privileged_confirm_allow_once">Bir kez izin ver</string>
     <string name="privileged_confirm_deny">Reddet</string>
+    <string name="termux_exec_mode_title">Termux komut yürütme</string>
+    <string name="termux_exec_mode_description">RunCommand üzerinden yüklü Termux uygulamasına (com.termux) tek seferlik komutlar iletir. Yalnızca \"Her seferinde sor\" modu desteklenir (otomatik izin onayı tarafından atlanmaz). Termux içinde (~/.termux/termux.properties) allow-external-apps=true ayarını elle etkinleştirmelisiniz. Termux, AndCode\'un özel /workspace dizinini göremez (/storage/emulated/0/ kullanın). su/sudo/tsu içeren komutlar ayrıca Root modunun ve AndCode ile com.termux ReSukiSU profillerinin \"Her seferinde sor\" olmasını gerektirir.</string>
 </resources>

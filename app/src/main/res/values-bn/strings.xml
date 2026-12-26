@@ -1674,4 +1674,6 @@
     <string name="privileged_confirm_timeout">সময়সীমা: %1$d সে.</string>
     <string name="privileged_confirm_allow_once">একবার অনুমতি দিন</string>
     <string name="privileged_confirm_deny">প্রত্যাখ্যান করুন</string>
+    <string name="termux_exec_mode_title">Termux কমান্ড এক্সিকিউশন</string>
+    <string name="termux_exec_mode_description">RunCommand-এর মাধ্যমে ইনস্টল করা Termux অ্যাপে (com.termux) এক-কালীন কমান্ড পাঠান। কেবল \"প্রতিবার জিজ্ঞাসা করুন\" মোড সমর্থিত (স্বয়ংক্রিয় অনুমতি গ্রহণ এটি এড়াতে পারে না)। Termux-এ (~/.termux/termux.properties) আপনাকে ম্যানুয়ালি allow-external-apps=true চালু করতে হবে। Termux AndCode-এর প্রাইভেট /workspace দেখতে পায় না (শেয়ার্ড স্টোরেজ /storage/emulated/0/ ব্যবহার করুন)। রুট কমান্ডের (su/sudo/tsu) জন্য রুট মোড এবং AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ থাকতে হবে।</string>
 </resources>

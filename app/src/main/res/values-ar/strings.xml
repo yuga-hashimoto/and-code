@@ -1820,4 +1820,6 @@
     <string name="privileged_confirm_timeout">المهلة: %1$d ث</string>
     <string name="privileged_confirm_allow_once">سماح مرة واحدة</string>
     <string name="privileged_confirm_deny">رفض</string>
+    <string name="termux_exec_mode_title">تنفيذ أوامر Termux</string>
+    <string name="termux_exec_mode_description">تفويض أوامر لمرة واحدة إلى تطبيق Termux المثبّت (com.termux) عبر RunCommand. يتوفر فقط وضع \"اسأل في كل مرة\" (لا يتجاوزه القبول التلقائي). يجب تفعيل allow-external-apps=true يدوياً في Termux (~/.termux/termux.properties). لا يستطيع Termux رؤية مجلد /workspace الخاص بـ AndCode (استخدم التخزين المشترك /storage/emulated/0/). أوامر الجذر (su/sudo/tsu) تتطلب أيضاً وضع الجذر \"اسأل في كل مرة\" وملفات ReSukiSU لـ AndCode وcom.termux على \"اسأل في كل مرة\".</string>
 </resources>

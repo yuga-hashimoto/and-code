@@ -122,6 +122,8 @@ fun SettingsScreenV2(
     onToggleAndroidApkInstall: (Boolean) -> Unit = {},
     rootExecMode: String = "disabled",
     onRootExecModeChange: (String) -> Unit = {},
+    termuxExecMode: String = "disabled",
+    onTermuxExecModeChange: (String) -> Unit = {},
     onOpenAndroidAccessibilitySettings: () -> Unit = {},
     onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
@@ -181,6 +183,7 @@ fun SettingsScreenV2(
     var showAutoArchiveStaleDaysDialog by remember { mutableStateOf(false) }
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
     var showRootExecModeDialog by remember { mutableStateOf(false) }
+    var showTermuxExecModeDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -561,6 +564,25 @@ fun SettingsScreenV2(
                 )
                 SettingsDivider()
                 SettingsRow(
+                    icon = Icons.Default.Terminal,
+                    title = stringResource(R.string.termux_exec_mode_title),
+                    trailing = {
+                        StatusPill(
+                            text =
+                                stringResource(
+                                    if (termuxExecMode == "ask") {
+                                        R.string.privileged_mode_ask
+                                    } else {
+                                        R.string.privileged_mode_disabled
+                                    },
+                                ),
+                            active = termuxExecMode == "ask",
+                        )
+                    },
+                    onClick = { showTermuxExecModeDialog = true },
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Default.Router,
                     title = stringResource(R.string.remote_connection_row),
                     onClick = onOpenRemoteConnection,
@@ -774,6 +796,55 @@ fun SettingsScreenV2(
             },
             confirmButton = {
                 TextButton(onClick = { showRootExecModeDialog = false }) {
+                    Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showTermuxExecModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showTermuxExecModeDialog = false },
+            title = { Text(stringResource(R.string.termux_exec_mode_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.termux_exec_mode_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(
+                        "disabled" to R.string.privileged_mode_disabled,
+                        "ask" to R.string.privileged_mode_ask,
+                    ).forEach { (mode, labelRes) ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onTermuxExecModeChange(mode)
+                                        showTermuxExecModeDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = termuxExecMode == mode,
+                                onClick = {
+                                    onTermuxExecModeChange(mode)
+                                    showTermuxExecModeDialog = false
+                                },
+                            )
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTermuxExecModeDialog = false }) {
                     Text(stringResource(R.string.close_description))
                 }
             },

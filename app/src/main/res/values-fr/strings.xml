@@ -1761,4 +1761,6 @@
     <string name="privileged_confirm_timeout">Délai maximal : %1$d s</string>
     <string name="privileged_confirm_allow_once">Autoriser une fois</string>
     <string name="privileged_confirm_deny">Refuser</string>
+    <string name="termux_exec_mode_title">Exécution de commandes Termux</string>
+    <string name="termux_exec_mode_description">Délègue des commandes ponctuelles à l\'application Termux installée (com.termux) via RunCommand. Seul le mode \"Demander à chaque fois\" est pris en charge (jamais contourné par l\'acceptation automatique). Vous devez activer manuellement allow-external-apps=true dans Termux (~/.termux/termux.properties). Termux ne peut pas voir le /workspace privé d\'AndCode (utilisez /storage/emulated/0/). Les commandes root (su/sudo/tsu) nécessitent aussi le mode root et les profils ReSukiSU d\'AndCode et com.termux sur \"Demander à chaque fois\".</string>
 </resources>

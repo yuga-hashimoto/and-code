@@ -1782,4 +1782,6 @@
     <string name="privileged_confirm_timeout">Таймаут: %1$d с</string>
     <string name="privileged_confirm_allow_once">Разрешить один раз</string>
     <string name="privileged_confirm_deny">Отклонить</string>
+    <string name="termux_exec_mode_title">Выполнение команд в Termux</string>
+    <string name="termux_exec_mode_description">Передаёт разовые команды в установленное приложение Termux (com.termux) через RunCommand. Поддерживается только режим «Спрашивать каждый раз» (автоподтверждение разрешений не действует). Включите вручную allow-external-apps=true в Termux (~/.termux/termux.properties). Termux не видит приватный /workspace AndCode (используйте общее хранилище /storage/emulated/0/). Команды с su/sudo/tsu также требуют root-режим и профили ReSukiSU для AndCode и com.termux в режиме «Спрашивать каждый раз».</string>
 </resources>
