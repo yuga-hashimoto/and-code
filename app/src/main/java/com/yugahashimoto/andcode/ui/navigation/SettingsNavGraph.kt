@@ -255,7 +255,11 @@ fun NavGraphBuilder.settingsNavGraph(
             ttsBargeInEnabled = settingsState.ttsBargeInEnabled,
             continuousConversation = settingsState.continuousConversation,
             readProgressAloud = appPreferences.readProgressAloud,
-            onReadProgressAloudChange = voiceApp.preferences::setReadProgressAloud,
+            onReadProgressAloudChange = { enabled ->
+                voiceApp.preferences.setReadProgressAloud(enabled)
+                // Pieces already queued would otherwise keep playing after the switch went off.
+                if (!enabled) voiceApp.answerReader.stop()
+            },
             wakeWordEnabled = settingsState.wakeWordEnabled,
             wakeWordPhrase = settingsState.wakeWordPhrase,
             wakeWordSensitivity = settingsState.wakeWordSensitivity,

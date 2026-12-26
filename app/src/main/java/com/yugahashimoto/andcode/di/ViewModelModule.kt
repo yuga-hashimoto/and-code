@@ -41,6 +41,7 @@ val viewModelModule =
                 // Kept in step with ui/AndCodeApp.kt: finished answers go to the reader (#873).
                 onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
                 onTurnProgress = { _, text -> app.answerReader.readProgress(text) },
+                wantsTurnProgress = app.answerReader::wantsProgress,
                 // Kept in step with ui/AndCodeApp.kt: a chat restored from history validates its model
                 // against the selected runtime's catalogue.
                 runtimeCatalogue = {

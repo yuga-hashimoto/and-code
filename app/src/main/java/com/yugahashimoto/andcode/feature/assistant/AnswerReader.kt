@@ -29,6 +29,7 @@ internal class AnswerReader(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var manager: TTSManager? = null
+    private var managerSettings: TtsSettings? = null
     private var reading: Job? = null
     private val pending = ArrayDeque<String>()
     private var lastQueued: String? = null
@@ -49,6 +50,9 @@ internal class AnswerReader(
         if (answer.trim() != lastQueued) enqueue(answer)
         lastQueued = null
     }
+
+    /** True while what the agent writes between its steps would be read. */
+    fun wantsProgress(): Boolean = enabled() && live()
 
     /** Reads what the agent wrote before its next step, if the switch is on and progress is read too. */
     @Synchronized
@@ -109,10 +113,15 @@ internal class AnswerReader(
         return next
     }
 
+    /** The speech engine, rebuilt only when the voice settings changed: building one is slow. */
     @Synchronized
     private fun tts(): TTSManager {
-        val configuration = TtsConfiguration.from(ttsSettings())
-        return manager?.also { it.configure(configuration) } ?: TTSManager(appContext, configuration).also { manager = it }
+        val settings = ttsSettings()
+        val current = manager
+        if (current != null && settings == managerSettings) return current
+        val configuration = TtsConfiguration.from(settings)
+        managerSettings = settings
+        return current?.also { it.configure(configuration) } ?: TTSManager(appContext, configuration).also { manager = it }
     }
 
     @Synchronized

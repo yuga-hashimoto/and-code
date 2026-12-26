@@ -845,6 +845,8 @@ class ChatViewModel(
     private val onTurnAnswered: (sessionId: String, answer: String) -> Unit = { _, _ -> },
     /** Called with each stretch of reply text the agent finishes before a later step of a turn (#873). */
     private val onTurnProgress: (sessionId: String, text: String) -> Unit = { _, _ -> },
+    /** Whether [onTurnProgress] is wanted now; while it is not, the reply text is not gathered for it. */
+    private val wantsTurnProgress: () -> Boolean = { false },
     private val onSessionAborted: (String) -> Unit = {},
     private val draftRepo: DraftStore? = null,
     /**
@@ -1199,7 +1201,6 @@ class ChatViewModel(
                         }
                         if (running && runningSession != sessionId) {
                             runningSession = sessionId
-                            progressSpoken[sessionId] = mutableSetOf()
                             onRunStateChanged(sessionId, true)
                         }
                     }
@@ -4727,14 +4728,15 @@ class ChatViewModel(
     }
 
     /**
-     * Hands over the newest stretch of text the running turn has finished. Each stretch goes once.
-     * A chat first seen mid-run takes the stretches it already has as heard, and an update that
-     * closes several at once (a reload) hands over only the last of them.
+     * Hands over the newest stretch of text the running turn has finished. Each stretch goes once,
+     * also across leaving and reopening the chat. A chat first seen mid-run takes the stretches it
+     * already has as heard, and an update that closes several at once (a reload) hands over only
+     * the last of them.
      */
     private fun handOverProgress() {
         val state = _uiState.value
         val sessionId = state.sessionId ?: return
-        if (!state.isRunning) return
+        if (!state.isRunning || !wantsTurnProgress()) return
         val finished = finishedStretches(state.messages)
         val spoken = progressSpoken.getOrPut(sessionId) { finished.mapTo(mutableSetOf()) { it.key } }
         val fresh = finished.filter { spoken.add(it.key) }
