@@ -1714,4 +1714,7 @@
     <string name="chat_activity_thinking_more">さらに考えています…</string>
     <string name="chat_activity_thinking_deep">じっくり考えています…</string>
     <string name="chat_activity_tokens">約%1$sトークン</string>
+    <string name="workspace_documents_summary">ワークスペース</string>
+    <string name="voice_read_progress_aloud">途中経過も読み上げる</string>
+    <string name="voice_read_progress_aloud_description">メッセージ欄の横のスピーカーがオンのとき、最終的な回答だけでなく、エージェントが手順の合間に書く文章も読み上げます。</string>
 </resources>

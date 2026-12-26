@@ -1,0 +1,2 @@
+- New option in Voice settings: read the agent's progress aloud while it works, piece by piece, then the final answer.
+- Claude Code and Antigravity turns now keep AndCode in the foreground, so Android is less likely to stop them mid-turn.

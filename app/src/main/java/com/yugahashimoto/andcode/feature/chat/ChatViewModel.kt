@@ -845,6 +845,10 @@ class ChatViewModel(
      * it aloud when the user asked for that (#873).
      */
     private val onTurnAnswered: (sessionId: String, answer: String) -> Unit = { _, _ -> },
+    /** Called with each stretch of reply text the agent finishes before a later step of a turn (#873). */
+    private val onTurnProgress: (sessionId: String, text: String) -> Unit = { _, _ -> },
+    /** Whether [onTurnProgress] is wanted now; while it is not, the reply text is not gathered for it. */
+    private val wantsTurnProgress: () -> Boolean = { false },
     private val onSessionAborted: (String) -> Unit = {},
     private val draftRepo: DraftStore? = null,
     /**
@@ -1060,6 +1064,9 @@ class ChatViewModel(
 
     /** The answer last handed to [onTurnAnswered] per session, so a repeated idle does not hand it over again. */
     private val answeredIds = mutableMapOf<String, String>()
+
+    /** The stretches of the running turn already handed to [onTurnProgress], per session. */
+    private val progressSpoken = mutableMapOf<String, MutableSet<String>>()
     private var contextLimit: Long = 0L
 
     /** Codex fast-mode user choice; null follows the selected model's own default. */
@@ -4721,7 +4728,26 @@ class ChatViewModel(
         val state = _uiState.value
         if (state.isListening || state.isSpeechProcessing) return
         answeredIds[sessionId] = answer.id
+        progressSpoken.remove(sessionId)
         onTurnAnswered(sessionId, spokenAnswer(answer))
+    }
+
+    /**
+     * Hands over the newest stretch of text the running turn has finished. Each stretch goes once,
+     * also across leaving and reopening the chat. A chat first seen mid-run takes the stretches it
+     * already has as heard, and an update that closes several at once (a reload) hands over only
+     * the last of them.
+     */
+    private fun handOverProgress() {
+        val state = _uiState.value
+        val sessionId = state.sessionId ?: return
+        if (!state.isRunning || !wantsTurnProgress()) return
+        val finished = finishedStretches(state.messages)
+        val spoken = progressSpoken.getOrPut(sessionId) { finished.mapTo(mutableSetOf()) { it.key } }
+        val fresh = finished.filter { spoken.add(it.key) }
+        // Read out while the user dictates, the text would end up in the message box.
+        if (state.isListening || state.isSpeechProcessing) return
+        fresh.lastOrNull()?.let { onTurnProgress(sessionId, it.text) }
     }
 
     private fun refreshMessages(
@@ -4890,6 +4916,7 @@ class ChatViewModel(
                 latestPartId = latestPartId ?: state.latestPartId,
             )
         }
+        handOverProgress()
     }
 
     private fun toUiMessage(message: OpenCodeMessage): ChatMessage? {

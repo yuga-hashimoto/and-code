@@ -1643,4 +1643,7 @@
     <string name="chat_activity_thinking_more">আরও ভাবছে…</string>
     <string name="chat_activity_thinking_deep">গভীর চিন্তায়…</string>
     <string name="chat_activity_tokens">~%1$s টোকেন</string>
+    <string name="workspace_documents_summary">ওয়ার্কস্পেস</string>
+    <string name="voice_read_progress_aloud">অগ্রগতি জোরে পড়ে শোনান</string>
+    <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
 </resources>

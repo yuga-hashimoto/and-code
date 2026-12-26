@@ -77,9 +77,16 @@ internal fun isModelPickerDismissAllowed(
     isListAtTop: Boolean,
 ): Boolean = targetValue != SheetValue.Hidden || isListAtTop
 
-/** Codex returns models in priority order. Other runtimes use case-insensitive name order. */
+/**
+ * Codex returns models in priority order. The Claude Code catalog lists the CLI's aliases (normally
+ * the newest model of each family) before full model ids; sorting by name buried them under older
+ * models. Other runtimes use case-insensitive name order.
+ */
 internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCodeModel> =
-    if (runtimeId == LocalAgent.CODEX.targetId) this else sortedBy { it.name.lowercase() }
+    when (runtimeId) {
+        LocalAgent.CODEX.targetId, LocalAgent.CLAUDE_CODE.targetId -> this
+        else -> sortedBy { it.name.lowercase() }
+    }
 
 /** A search query always expands matching provider groups even if the user collapsed them. */
 internal fun isProviderGroupCollapsed(

@@ -1736,4 +1736,7 @@
     <string name="chat_activity_thinking_more">در حال فکر بیشتر…</string>
     <string name="chat_activity_thinking_deep">غرق در فکر…</string>
     <string name="chat_activity_tokens">~%1$s توکن</string>
+    <string name="workspace_documents_summary">فضای کاری</string>
+    <string name="voice_read_progress_aloud">خواندن پیشرفت با صدای بلند</string>
+    <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
 </resources>

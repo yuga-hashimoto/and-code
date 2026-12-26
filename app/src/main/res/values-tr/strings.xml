@@ -1736,4 +1736,7 @@
     <string name="chat_activity_thinking_more">Biraz daha düşünüyor…</string>
     <string name="chat_activity_thinking_deep">Derin düşüncelerde…</string>
     <string name="chat_activity_tokens">~%1$s token</string>
+    <string name="workspace_documents_summary">Çalışma alanı</string>
+    <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
+    <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
 </resources>

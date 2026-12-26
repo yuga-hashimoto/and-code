@@ -1751,4 +1751,7 @@
     <string name="chat_activity_thinking_more">Думает ещё…</string>
     <string name="chat_activity_thinking_deep">Глубоко задумался…</string>
     <string name="chat_activity_tokens">~%1$s токенов</string>
+    <string name="workspace_documents_summary">Рабочая папка</string>
+    <string name="voice_read_progress_aloud">Читать ход работы вслух</string>
+    <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
 </resources>

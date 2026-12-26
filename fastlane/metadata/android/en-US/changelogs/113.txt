@@ -1,0 +1,4 @@
+- The workspace now appears in Android's file picker and file managers, so you can open, save and back up its files from other apps.
+- Claude Code's model list puts the newest models first.
+- Text Claude Code adds for the model when it loads a skill no longer shows in the chat.
+- Fixed a crash when tapping Select all on a reply that was still updating.

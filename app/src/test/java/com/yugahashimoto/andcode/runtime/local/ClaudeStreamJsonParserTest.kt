@@ -71,6 +71,27 @@ class ClaudeStreamJsonParserTest {
     }
 
     @Test
+    fun `drops the synthetic text the CLI injects for the model`() {
+        val parsed =
+            parser().parse(
+                """{"type":"user","isSynthetic":true,"message":{"content":[{"type":"text","text":"Base directory for this skill: /x"}]}}""",
+            )
+
+        assertTrue(parsed.messages.isEmpty())
+        assertTrue(parsed.events.isEmpty())
+    }
+
+    @Test
+    fun `keeps a tool result on a synthetic line`() {
+        val parsed =
+            parser().parse(
+                """{"type":"user","isSynthetic":true,"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}""",
+            )
+
+        assertEquals("t1", parsed.messages.single().parts.single().callID)
+    }
+
+    @Test
     fun `takes the todo list from a TodoWrite call`() {
         val parsed =
             parser().parse(
