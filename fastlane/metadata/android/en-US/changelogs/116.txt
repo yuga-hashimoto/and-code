@@ -1,0 +1,2 @@
+- The file picker and file managers now also show a "Skills and plugins" location with the Claude Code, Codex and OpenCode skills, plugins, commands and agents folders.
+- While an agent works, the chat shows what it is doing, and Claude Code's API retries appear instead of a silent wait.
