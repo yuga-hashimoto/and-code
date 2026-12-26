@@ -197,8 +197,10 @@ internal fun filterDrawerProjects(
     query: String,
 ): List<WorkspaceRef> {
     val needle = query.trim()
-    if (needle.isEmpty()) return workspaces
-    return workspaces.filter { it.name.contains(needle, ignoreCase = true) }
+    val matching = if (needle.isEmpty()) workspaces else workspaces.filter { it.name.contains(needle, ignoreCase = true) }
+    // By name, so the list reads the same every time instead of in the order the runtime found the
+    // folders in (#919).
+    return matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, WorkspaceRef::name).thenBy(WorkspaceRef::path))
 }
 
 private fun DrawerRecentSession.isSystemDirectorySession(): Boolean =

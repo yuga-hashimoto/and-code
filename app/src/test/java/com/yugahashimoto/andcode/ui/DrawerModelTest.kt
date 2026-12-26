@@ -384,6 +384,16 @@ class DrawerModelTest {
     }
 
     @Test
+    fun `projects are listed by name whatever order they came in`() {
+        val workspaces = listOf(workspace("workspace"), workspace("Telegram"), workspace("and-code"), workspace("oc-test"))
+
+        assertEquals(
+            listOf("and-code", "oc-test", "Telegram", "workspace"),
+            filterDrawerProjects(workspaces, "").map { it.name },
+        )
+    }
+
+    @Test
     fun `project filter returns an empty list when nothing matches`() {
         val workspaces = listOf(workspace("android-code"))
 

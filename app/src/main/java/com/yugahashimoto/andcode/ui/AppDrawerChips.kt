@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -164,29 +162,27 @@ internal fun DrawerProjectsSection(
 }
 
 /**
- * The projects as chips that wrap onto further lines, so every project shows at once instead of
- * hiding past the edge of a sideways scroll (#919).
+ * The projects top to bottom, one to a row, so every project shows at once and a long name has the
+ * drawer's width before it is cut (#919).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DrawerProjectChips(
     workspaces: List<WorkspaceRef>,
     selectedWorkspacePath: String?,
     onSelectProject: (WorkspaceRef) -> Unit,
 ) {
-    FlowRow(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         workspaces.forEach { workspace ->
             val selected = workspace.path == selectedWorkspacePath
             Surface(
                 onClick = { onSelectProject(workspace) },
-                modifier = Modifier.semantics { this.selected = selected },
+                modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
                 shape = RoundedCornerShape(100.dp),
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                 contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
