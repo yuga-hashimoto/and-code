@@ -348,14 +348,14 @@ class AndCodeApplication : Application() {
      * Holds the local runtime's keep-alive while an OpenCode, Claude Code or Antigravity turn runs
      * (#841). One combined flow, so one runtime going idle cannot stop it while another is mid-turn.
      */
-    private fun holdKeepAliveDuringTurns() {
+    private fun holdKeepAliveDuringTurns(openCode: LocalOpenCodeAcpRuntime) {
         applicationScope.launch {
             combine(
-                localOpenCodeAcpRuntime.needsForeground,
+                openCode.needsForeground,
                 claudeCodeRuntime.needsForeground,
                 antigravityRuntime.needsForeground,
-            ) { openCode, claude, antigravity ->
-                openCode || claude || antigravity
+            ) { openCodeBusy, claudeBusy, antigravityBusy ->
+                openCodeBusy || claudeBusy || antigravityBusy
             }.dropWhile { !it }
                 .collectLatest { needed ->
                     if (needed) {
@@ -702,7 +702,7 @@ class AndCodeApplication : Application() {
                 commandRunner,
                 adbConnectionManager.state,
             )
-        holdKeepAliveDuringTurns()
+        holdKeepAliveDuringTurns(localOpenCodeAcpRuntime)
         runtimeRegistry =
             RuntimeRegistry(
                 store = settings,
