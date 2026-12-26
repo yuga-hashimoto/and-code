@@ -1689,6 +1689,11 @@
     <string name="agent_accounts_busy">此代理正在运行对话。请在完成后再切换账户。</string>
     <string name="agent_accounts_unknown">此登录未标明账户，无法与其他账户区分保存。</string>
     <string name="agent_accounts_failed">无法更改账户。请重试。</string>
+    <string name="chat_activity_writing">正在撰写…</string>
+    <string name="chat_activity_tool">正在运行 %1$s…</string>
+    <string name="chat_activity_thinking_more">继续思考中…</string>
+    <string name="chat_activity_thinking_deep">深度思考中…</string>
+    <string name="chat_activity_tokens">约 %1$s 个词元</string>
     <string name="workspace_documents_summary">工作区</string>
     <string name="voice_read_progress_aloud">朗读进度</string>
     <string name="voice_read_progress_aloud_description">打开消息框旁的扬声器开关时，除了最终回答，也朗读代理在各步骤之间写的内容。</string>

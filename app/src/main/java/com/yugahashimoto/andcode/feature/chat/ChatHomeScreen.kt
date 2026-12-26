@@ -787,6 +787,11 @@ fun ChatHomeScreen(
                                             sessionId = timedRun?.sessionId,
                                             start = timedRun?.processingStartTime(),
                                             quietDurationMs = quietDurationMs,
+                                            activity =
+                                                remember(state.messages, state.latestPartId) {
+                                                    runActivity(state.messages, state.latestPartId)
+                                                },
+                                            outputTokens = remember(state.messages) { estimatedOutputTokens(state.messages) },
                                         )
                                     }
                                 }

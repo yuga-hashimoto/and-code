@@ -1731,6 +1731,11 @@
     <string name="agent_accounts_busy">یک گفتگو روی این عامل در حال اجراست. پس از پایان آن حساب را عوض کنید.</string>
     <string name="agent_accounts_unknown">این ورود هیچ حسابی را مشخص نمی‌کند، پس نمی‌توان آن را جداگانه ذخیره کرد.</string>
     <string name="agent_accounts_failed">تغییر حساب ممکن نشد. دوباره تلاش کنید.</string>
+    <string name="chat_activity_writing">در حال نوشتن…</string>
+    <string name="chat_activity_tool">در حال اجرای %1$s…</string>
+    <string name="chat_activity_thinking_more">در حال فکر بیشتر…</string>
+    <string name="chat_activity_thinking_deep">غرق در فکر…</string>
+    <string name="chat_activity_tokens">~%1$s توکن</string>
     <string name="workspace_documents_summary">فضای کاری</string>
     <string name="voice_read_progress_aloud">خواندن پیشرفت با صدای بلند</string>
     <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>

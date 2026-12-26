@@ -1731,6 +1731,11 @@
     <string name="agent_accounts_busy">Bu ajanda bir sohbet çalışıyor. Bittiğinde hesap değiştirin.</string>
     <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>
     <string name="agent_accounts_failed">Hesap değiştirilemedi. Tekrar deneyin.</string>
+    <string name="chat_activity_writing">Yazıyor…</string>
+    <string name="chat_activity_tool">%1$s çalışıyor…</string>
+    <string name="chat_activity_thinking_more">Biraz daha düşünüyor…</string>
+    <string name="chat_activity_thinking_deep">Derin düşüncelerde…</string>
+    <string name="chat_activity_tokens">~%1$s token</string>
     <string name="workspace_documents_summary">Çalışma alanı</string>
     <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>

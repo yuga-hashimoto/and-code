@@ -1725,6 +1725,11 @@
     <string name="agent_accounts_busy">Hay un chat en curso con este agente. Cambia de cuenta cuando termine.</string>
     <string name="agent_accounts_unknown">Este inicio de sesión no indica ninguna cuenta, así que no se puede guardar por separado.</string>
     <string name="agent_accounts_failed">No se pudo cambiar la cuenta. Inténtalo de nuevo.</string>
+    <string name="chat_activity_writing">Escribiendo…</string>
+    <string name="chat_activity_tool">Ejecutando %1$s…</string>
+    <string name="chat_activity_thinking_more">Pensando más…</string>
+    <string name="chat_activity_thinking_deep">Reflexionando a fondo…</string>
+    <string name="chat_activity_tokens">~%1$s tokens</string>
     <string name="workspace_documents_summary">Espacio de trabajo</string>
     <string name="voice_read_progress_aloud">Leer el progreso en voz alta</string>
     <string name="voice_read_progress_aloud_description">Con el interruptor del altavoz junto al cuadro de mensaje activado, lee también lo que el agente escribe entre sus pasos, no solo la respuesta final.</string>

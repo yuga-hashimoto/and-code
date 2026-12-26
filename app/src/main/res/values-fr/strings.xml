@@ -1725,6 +1725,11 @@
     <string name="agent_accounts_busy">Une discussion est en cours avec cet agent. Changez de compte une fois qu’elle est terminée.</string>
     <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>
     <string name="agent_accounts_failed">Impossible de changer de compte. Réessayez.</string>
+    <string name="chat_activity_writing">Rédaction…</string>
+    <string name="chat_activity_tool">Exécution de %1$s…</string>
+    <string name="chat_activity_thinking_more">Réflexion prolongée…</string>
+    <string name="chat_activity_thinking_deep">En pleine réflexion…</string>
+    <string name="chat_activity_tokens">~%1$s tokens</string>
     <string name="workspace_documents_summary">Espace de travail</string>
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
