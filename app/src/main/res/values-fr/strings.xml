@@ -1747,4 +1747,18 @@
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
     <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
+    <string name="root_exec_mode_title">Exécution de commandes root</string>
+    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles nativement hors de PRoot via /system/bin/su. Le mode root n\'est disponible qu\'en mode \"Demander à chaque fois\" (jamais contourné par l\'acceptation automatique). Gardez les profils ReSukiSU d\'AndCode et de com.termux sur \"Demander à chaque fois\".</string>
+    <string name="privileged_mode_disabled">Désactivé</string>
+    <string name="privileged_mode_ask">Demander à chaque fois</string>
+    <string name="privileged_confirm_root_title">Confirmer la commande root</string>
+    <string name="privileged_confirm_root_warning">Cette commande s\'exécutera nativement hors de PRoot via /system/bin/su. L\'acceptation automatique ne s\'applique pas ; ReSukiSU demandera également confirmation.</string>
+    <string name="privileged_confirm_termux_title">Confirmer la commande Termux</string>
+    <string name="privileged_confirm_termux_warning">Cette commande sera exécutée dans l\'application Termux via RunCommand. L\'acceptation automatique des autorisations ne s\'applique pas.</string>
+    <string name="privileged_confirm_termux_root_title">Confirmer la commande root Termux</string>
+    <string name="privileged_confirm_termux_root_warning">Cette commande Termux demande l\'accès root (su/sudo/tsu). L\'acceptation automatique ne s\'applique pas ; ReSukiSU demandera séparément pour com.termux.</string>
+    <string name="privileged_confirm_cwd">Répertoire de travail : %1$s</string>
+    <string name="privileged_confirm_timeout">Délai maximal : %1$d s</string>
+    <string name="privileged_confirm_allow_once">Autoriser une fois</string>
+    <string name="privileged_confirm_deny">Refuser</string>
 </resources>

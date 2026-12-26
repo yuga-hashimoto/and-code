@@ -1753,4 +1753,18 @@
     <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
     <string name="voice_turn_failed">Yanıt başarısız oldu: %1$s</string>
+    <string name="root_exec_mode_title">Root komut yürütme</string>
+    <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutlarını yerel olarak çalıştırır. Root yalnızca \"Her seferinde sor\" modunda kullanılabilir (otomatik izin onayı tarafından atlanmaz). Hem AndCode hem de com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
+    <string name="privileged_mode_disabled">Devre dışı</string>
+    <string name="privileged_mode_ask">Her seferinde sor</string>
+    <string name="privileged_confirm_root_title">Root komutunu onayla</string>
+    <string name="privileged_confirm_root_warning">Bu komut PRoot dışında /system/bin/su aracılığıyla yerel olarak çalışacak. Otomatik izin onayı uygulanmaz; ReSukiSU de root vermeden önce soracaktır.</string>
+    <string name="privileged_confirm_termux_title">Termux komutunu onayla</string>
+    <string name="privileged_confirm_termux_warning">Bu komut RunCommand aracılığıyla Termux uygulamasında çalıştırılacak. Otomatik izin onayı uygulanmaz.</string>
+    <string name="privileged_confirm_termux_root_title">Termux root komutunu onayla</string>
+    <string name="privileged_confirm_termux_root_warning">Bu Termux komutu root (su/sudo/tsu) istiyor. Otomatik izin onayı uygulanmaz; ReSukiSU com.termux için ayrıca onay isteyecektir.</string>
+    <string name="privileged_confirm_cwd">Çalışma dizini: %1$s</string>
+    <string name="privileged_confirm_timeout">Zaman aşımı: %1$d sn</string>
+    <string name="privileged_confirm_allow_once">Bir kez izin ver</string>
+    <string name="privileged_confirm_deny">Reddet</string>
 </resources>

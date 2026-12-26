@@ -385,6 +385,17 @@ object AgentSettingsCatalog {
                 protectedReason = PROTECTED_SECURITY,
             ),
             AgentSettingDescriptor(
+                key = "rootExecMode",
+                category = "security",
+                description =
+                    "Native root command execution outside PRoot (\"disabled\" or \"ask\"). " +
+                        "Never auto-accepted; always prompts in AndCode and relies on ReSukiSU.",
+                type = AgentSettingType.ENUM,
+                options = listOf("disabled", "ask"),
+                read = { it.rootExecMode },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
                 key = "floatingTodoOverlayEnabled",
                 category = "security",
                 description =

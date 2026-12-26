@@ -47,6 +47,8 @@ class AgentSettingsCatalogTest {
             "autoAcceptPermissions",
             "guestBrowserAgentControlEnabled",
             "androidDeviceControlEnabled",
+            "androidApkInstallEnabled",
+            "rootExecMode",
             "analyticsEnabled",
             "wakeWordEnabled",
         ).forEach {

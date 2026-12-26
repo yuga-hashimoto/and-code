@@ -69,6 +69,7 @@ data class AppPreferences(
     val androidDeviceControlEnabled: Boolean = false,
     val androidApkInstallEnabled: Boolean = false,
     val androidAgentDisplayEnabled: Boolean = false,
+    val rootExecMode: String = "disabled",
     val promptedMcpOptInIds: Set<String> = emptySet(),
     val localRuntimeIdleStopEnabled: Boolean = true,
     val autoArchiveStaleEnabled: Boolean = false,
@@ -139,6 +140,7 @@ class AppPreferencesRepository(
                 androidDeviceControlEnabled = settings.androidDeviceControlEnabled,
                 androidApkInstallEnabled = settings.androidApkInstallEnabled,
                 androidAgentDisplayEnabled = settings.androidAgentDisplayEnabled,
+                rootExecMode = settings.rootExecMode,
                 promptedMcpOptInIds = settings.promptedMcpOptInIds,
                 localRuntimeIdleStopEnabled = settings.localRuntimeIdleStopEnabled,
                 autoArchiveStaleEnabled = settings.autoArchiveStaleEnabled,
@@ -541,6 +543,12 @@ class AppPreferencesRepository(
     fun setReadProgressAloud(enabled: Boolean) {
         settings.readProgressAloud = enabled
         mutableState.update { it.copy(readProgressAloud = enabled) }
+    }
+
+    fun setRootExecMode(mode: String) {
+        val normalized = if (mode == "ask") "ask" else "disabled"
+        settings.rootExecMode = normalized
+        mutableState.update { it.copy(rootExecMode = normalized) }
     }
 }
 

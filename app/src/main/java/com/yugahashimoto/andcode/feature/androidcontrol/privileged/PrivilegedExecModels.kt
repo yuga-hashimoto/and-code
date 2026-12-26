@@ -1,0 +1,79 @@
+package com.yugahashimoto.andcode.feature.androidcontrol.privileged
+
+import org.json.JSONObject
+
+/**
+ * Execution policy for privileged host tools (`rootExecMode` and `termuxExecMode`).
+ *
+ * Intentionally has no `always` / `allow` variant: privileged execution is either completely
+ * disabled or requires explicit per-call confirmation in AndCode regardless of
+ * `autoAcceptPermissions`.
+ */
+enum class PrivilegedExecMode(val wire: String) {
+    DISABLED("disabled"),
+    ASK("ask"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): PrivilegedExecMode =
+            when (value?.trim()?.lowercase()) {
+                ASK.wire -> ASK
+                else -> DISABLED
+            }
+    }
+}
+
+enum class PrivilegedExecSource(val wire: String) {
+    SU("su"),
+    TERMUX("termux"),
+}
+
+data class PrivilegedExecResult(
+    val source: PrivilegedExecSource,
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+    val timedOut: Boolean,
+    val truncated: Boolean,
+    val durationMs: Long,
+) {
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("source", source.wire)
+            .put("exitCode", exitCode)
+            .put("stdout", stdout)
+            .put("stderr", stderr)
+            .put("timedOut", timedOut)
+            .put("truncated", truncated)
+            .put("durationMs", durationMs)
+}
+
+data class PrivilegedExecError(
+    val errorCode: String,
+    val message: String,
+    val partialResult: PrivilegedExecResult? = null,
+)
+
+sealed interface PrivilegedExecOutcome {
+    data class Success(
+        val result: PrivilegedExecResult,
+    ) : PrivilegedExecOutcome
+
+    data class Failure(
+        val error: PrivilegedExecError,
+    ) : PrivilegedExecOutcome
+}
+
+data class SuBinaryStatus(
+    val path: String,
+    val exists: Boolean,
+    val executable: Boolean,
+)
+
+object PrivilegedErrorCodes {
+    const val ROOT_DISABLED = "ROOT_DISABLED"
+    const val ROOT_DENIED = "ROOT_DENIED"
+    const val POLICY_DENIED = "POLICY_DENIED"
+    const val TIMEOUT = "TIMEOUT"
+    const val EXEC_FAILED = "EXEC_FAILED"
+}

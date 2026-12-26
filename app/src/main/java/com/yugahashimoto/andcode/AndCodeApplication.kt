@@ -47,6 +47,12 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDispla
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FilePrivilegedAuditLogger
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FileSuBinaryInspector
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.NativeRootCommandRunner
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecConfirmationBus
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecController
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecMode
 import com.yugahashimoto.andcode.feature.assistant.AnswerReader
 import com.yugahashimoto.andcode.feature.assistant.ttsSettings
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
@@ -343,6 +349,9 @@ class AndCodeApplication : Application() {
 
     lateinit var deviceStorageAccess: DeviceStorageAccess
         private set
+
+    /** Per-call host confirmation queue for native root and Termux execution; never auto-accepted. */
+    val privilegedExecConfirmationBus: PrivilegedExecConfirmationBus = PrivilegedExecConfirmationBus()
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.applyTo(newBase))
@@ -912,11 +921,22 @@ class AndCodeApplication : Application() {
                 androidControlWorkspace,
             )
         val androidAdbState = { adbConnectionManager.state.value }
+        val privilegedAuditLogger = FilePrivilegedAuditLogger(File(filesDir, FilePrivilegedAuditLogger.DEFAULT_RELATIVE_PATH))
+        val privilegedExecController =
+            PrivilegedExecController(
+                workspaceDir = androidControlWorkspace,
+                rootExecMode = { PrivilegedExecMode.fromWire(preferences.state.value.rootExecMode) },
+                suBinaryInspector = FileSuBinaryInspector(),
+                rootCommandRunner = NativeRootCommandRunner(),
+                confirmer = privilegedExecConfirmationBus,
+                auditLogger = privilegedAuditLogger,
+            )
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
                 isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
+                privilegedExec = privilegedExecController,
                 executor =
                     withAgentDisplay(
                         base =

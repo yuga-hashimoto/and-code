@@ -41,6 +41,19 @@ def _write_atomic(file: Path, payload: dict) -> None:
     os.replace(tmp, file)
 
 
+def _response_timeout_s(op: str, args: dict) -> float:
+    if op == "suExec":
+        raw = args.get("timeoutSeconds") if isinstance(args, dict) else None
+        try:
+            requested = int(raw) if raw is not None else 30
+        except (TypeError, ValueError):
+            requested = 30
+        requested = max(1, min(120, requested))
+        # Up to 60 s for user confirmation + command runtime + bridge slack.
+        return float(max(RESPONSE_TIMEOUT_S, requested + 75))
+    return float(RESPONSE_TIMEOUT_S)
+
+
 def _call(op: str, args: dict) -> str:
     """Writes a request for the AndCode app and waits for its reply."""
     PENDING_DIR.mkdir(parents=True, exist_ok=True)
@@ -50,8 +63,9 @@ def _call(op: str, args: dict) -> str:
         {"op": op, "args": args or {}, "createdAtMs": int(time.time() * 1000)},
     )
     response_file = RESPONSES_DIR / f"{request_id}.json"
+    timeout_s = _response_timeout_s(op, args)
     started = time.monotonic()
-    deadline = started + RESPONSE_TIMEOUT_S
+    deadline = started + timeout_s
     while time.monotonic() < deadline:
         if response_file.is_file():
             payload = json.loads(response_file.read_text(encoding="utf-8"))
@@ -61,10 +75,19 @@ def _call(op: str, args: dict) -> str:
                 pass
             if payload.get("ok"):
                 return json.dumps(payload.get("data"), ensure_ascii=False, indent=2)
+            error_code = payload.get("errorCode")
+            if error_code or payload.get("data") is not None:
+                structured = {
+                    "errorCode": error_code,
+                    "error": payload.get("error") or "the app rejected the request",
+                }
+                if payload.get("data") is not None:
+                    structured["result"] = payload.get("data")
+                raise BridgeError(json.dumps(structured, ensure_ascii=False, indent=2))
             raise BridgeError(payload.get("error") or "the app rejected the request")
         fast = time.monotonic() - started < FAST_POLL_FOR_S
         time.sleep(FAST_POLL_INTERVAL_S if fast else POLL_INTERVAL_S)
-    raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
+    raise BridgeError(f"no reply from the AndCode app within {int(timeout_s)} s")
 
 
 def _tool(
@@ -340,6 +363,36 @@ TOOL_TABLE = {
                 "apkPath": {"type": "string", "description": "Path to a .apk file under /workspace/."},
             },
             ["apkPath"],
+            destructive=True,
+        ),
+    ),
+    "android_root_status": (
+        "rootStatus",
+        _tool(
+            "android_root_status",
+            "Inspect native root readiness without executing su: reports whether /system/bin/su exists and is executable, "
+            "and the current user-only rootExecMode setting (disabled or ask).",
+            {},
+            read_only=True,
+        ),
+    ),
+    "android_su_exec": (
+        "suExec",
+        _tool(
+            "android_su_exec",
+            "Execute a one-shot shell command as root natively in the AndCode host process via /system/bin/su -c "
+            "(outside PRoot, with cwd set to the app workspace and no stdin). Requires rootExecMode=ask in Settings "
+            "and explicit per-call user approval in AndCode (never auto-accepted) plus root manager (ReSukiSU) approval. "
+            "Returns {source, exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
+            "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, TIMEOUT).",
+            {
+                "command": {"type": "string", "description": "Shell command to execute via /system/bin/su -c."},
+                "timeoutSeconds": {
+                    "type": "integer",
+                    "description": "Execution timeout in seconds (default 30, max 120).",
+                },
+            },
+            ["command"],
             destructive=True,
         ),
     ),

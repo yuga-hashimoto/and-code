@@ -1747,4 +1747,18 @@
     <string name="voice_read_progress_aloud">Leer el progreso en voz alta</string>
     <string name="voice_read_progress_aloud_description">Con el interruptor del altavoz junto al cuadro de mensaje activado, lee también lo que el agente escribe entre sus pasos, no solo la respuesta final.</string>
     <string name="voice_turn_failed">La respuesta falló: %1$s</string>
+    <string name="root_exec_mode_title">Ejecución de comandos root</string>
+    <string name="root_exec_mode_description">Ejecuta comandos root puntuales de forma nativa fuera de PRoot mediante /system/bin/su. Root solo está disponible en modo \"Preguntar siempre\" (nunca lo omite la aceptación automática de permisos). Mantén los perfiles de ReSukiSU para AndCode y com.termux en \"Preguntar siempre\".</string>
+    <string name="privileged_mode_disabled">Desactivado</string>
+    <string name="privileged_mode_ask">Preguntar siempre</string>
+    <string name="privileged_confirm_root_title">Confirmar comando root</string>
+    <string name="privileged_confirm_root_warning">Este comando se ejecutará de forma nativa fuera de PRoot mediante /system/bin/su. La aceptación automática no se aplica; ReSukiSU también pedirá confirmación.</string>
+    <string name="privileged_confirm_termux_title">Confirmar comando de Termux</string>
+    <string name="privileged_confirm_termux_warning">Este comando se ejecutará en la app Termux mediante RunCommand. La aceptación automática de permisos no se aplica.</string>
+    <string name="privileged_confirm_termux_root_title">Confirmar comando root en Termux</string>
+    <string name="privileged_confirm_termux_root_warning">Este comando de Termux solicita root (su/sudo/tsu). La aceptación automática no se aplica; ReSukiSU preguntará por separado para com.termux.</string>
+    <string name="privileged_confirm_cwd">Directorio de trabajo: %1$s</string>
+    <string name="privileged_confirm_timeout">Tiempo límite: %1$d s</string>
+    <string name="privileged_confirm_allow_once">Permitir una vez</string>
+    <string name="privileged_confirm_deny">Denegar</string>
 </resources>

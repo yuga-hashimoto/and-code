@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Terminal
@@ -119,6 +120,8 @@ fun SettingsScreenV2(
     onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
     androidApkInstallEnabled: Boolean = false,
     onToggleAndroidApkInstall: (Boolean) -> Unit = {},
+    rootExecMode: String = "disabled",
+    onRootExecModeChange: (String) -> Unit = {},
     onOpenAndroidAccessibilitySettings: () -> Unit = {},
     onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
@@ -177,6 +180,7 @@ fun SettingsScreenV2(
     var showCompactionThresholdDialog by remember { mutableStateOf(false) }
     var showAutoArchiveStaleDaysDialog by remember { mutableStateOf(false) }
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
+    var showRootExecModeDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -538,6 +542,25 @@ fun SettingsScreenV2(
                 }
                 SettingsDivider()
                 SettingsRow(
+                    icon = Icons.Default.Security,
+                    title = stringResource(R.string.root_exec_mode_title),
+                    trailing = {
+                        StatusPill(
+                            text =
+                                stringResource(
+                                    if (rootExecMode == "ask") {
+                                        R.string.privileged_mode_ask
+                                    } else {
+                                        R.string.privileged_mode_disabled
+                                    },
+                                ),
+                            active = rootExecMode == "ask",
+                        )
+                    },
+                    onClick = { showRootExecModeDialog = true },
+                )
+                SettingsDivider()
+                SettingsRow(
                     icon = Icons.Default.Router,
                     title = stringResource(R.string.remote_connection_row),
                     onClick = onOpenRemoteConnection,
@@ -702,6 +725,55 @@ fun SettingsScreenV2(
             },
             confirmButton = {
                 TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showRootExecModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showRootExecModeDialog = false },
+            title = { Text(stringResource(R.string.root_exec_mode_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.root_exec_mode_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(
+                        "disabled" to R.string.privileged_mode_disabled,
+                        "ask" to R.string.privileged_mode_ask,
+                    ).forEach { (mode, labelRes) ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onRootExecModeChange(mode)
+                                        showRootExecModeDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = rootExecMode == mode,
+                                onClick = {
+                                    onRootExecModeChange(mode)
+                                    showRootExecModeDialog = false
+                                },
+                            )
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRootExecModeDialog = false }) {
                     Text(stringResource(R.string.close_description))
                 }
             },

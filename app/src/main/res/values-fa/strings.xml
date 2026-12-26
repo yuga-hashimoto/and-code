@@ -1753,4 +1753,18 @@
     <string name="voice_read_progress_aloud">خواندن پیشرفت با صدای بلند</string>
     <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
     <string name="voice_turn_failed">پاسخ ناموفق بود: %1$s</string>
+    <string name="root_exec_mode_title">اجرای دستورات روت</string>
+    <string name="root_exec_mode_description">اجرای یک‌باره دستورات روت به صورت بومی خارج از PRoot با /system/bin/su. روت فقط در حالت «هر بار بپرس» فعال است (تأیید خودکار مجوزها آن را دور نمی‌زند). پروفایل‌های ReSukiSU برای AndCode و com.termux را روی «هر بار بپرس» نگه دارید.</string>
+    <string name="privileged_mode_disabled">غیرفعال</string>
+    <string name="privileged_mode_ask">هر بار بپرس</string>
+    <string name="privileged_confirm_root_title">تأیید دستور روت</string>
+    <string name="privileged_confirm_root_warning">این دستور به صورت بومی خارج از PRoot با /system/bin/su اجرا می‌شود. تأیید خودکار مجوزها اعمال نمی‌شود؛ ReSukiSU نیز پیش از اعطای روت می‌پرسد.</string>
+    <string name="privileged_confirm_termux_title">تأیید دستور Termux</string>
+    <string name="privileged_confirm_termux_warning">این دستور از طریق RunCommand در برنامه Termux اجرا می‌شود. تأیید خودکار مجوزها اعمال نمی‌شود.</string>
+    <string name="privileged_confirm_termux_root_title">تأیید دستور روت در Termux</string>
+    <string name="privileged_confirm_termux_root_warning">این دستور Termux دسترسی روت (su/sudo/tsu) می‌خواهد. تأیید خودکار مجوزها اعمال نمی‌شود؛ ReSukiSU جداگانه برای com.termux می‌پرسد.</string>
+    <string name="privileged_confirm_cwd">پوشه کاری: %1$s</string>
+    <string name="privileged_confirm_timeout">مهلت زمانی: %1$d ثانیه</string>
+    <string name="privileged_confirm_allow_once">اجازه یک‌باره</string>
+    <string name="privileged_confirm_deny">رد کردن</string>
 </resources>

@@ -1756,4 +1756,18 @@
     <string name="voice_read_progress_aloud">Read progress aloud</string>
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
     <string name="voice_turn_failed">The reply failed: %1$s</string>
+    <string name="root_exec_mode_title">Root command execution</string>
+    <string name="root_exec_mode_description">Run one-shot root commands natively outside PRoot via /system/bin/su. Root is only available in \"Ask every time\" mode (never bypassed by Auto-accept permissions). Keep ReSukiSU profiles for both AndCode and com.termux set to \"Ask every time\".</string>
+    <string name="privileged_mode_disabled">Disabled</string>
+    <string name="privileged_mode_ask">Ask every time</string>
+    <string name="privileged_confirm_root_title">Confirm root command</string>
+    <string name="privileged_confirm_root_warning">This command will run natively outside PRoot via /system/bin/su. Auto-accept permissions does not apply; ReSukiSU will also prompt before granting root.</string>
+    <string name="privileged_confirm_termux_title">Confirm Termux command</string>
+    <string name="privileged_confirm_termux_warning">This command will run in the Termux app via RunCommand. Auto-accept permissions does not apply.</string>
+    <string name="privileged_confirm_termux_root_title">Confirm Termux root command</string>
+    <string name="privileged_confirm_termux_root_warning">This Termux command requests root (su/sudo/tsu). Auto-accept permissions does not apply; ReSukiSU will prompt separately for com.termux.</string>
+    <string name="privileged_confirm_cwd">Working directory: %1$s</string>
+    <string name="privileged_confirm_timeout">Timeout: %1$d s</string>
+    <string name="privileged_confirm_allow_once">Allow once</string>
+    <string name="privileged_confirm_deny">Deny</string>
 </resources>
