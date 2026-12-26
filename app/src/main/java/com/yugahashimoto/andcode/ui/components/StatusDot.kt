@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -42,11 +41,7 @@ fun StatusDot(
         // The indicator used to be a 12dp ring with a 1.5dp stroke, which read as a static green
         // dot on a dense drawer row because the arc was too thin to show its rotation. A larger
         // ring with a thicker stroke makes the spinning arc unmistakable while a run is active.
-        CircularProgressIndicator(
-            modifier = modifier.size(size + 6.dp),
-            color = tc.statusRunning,
-            strokeWidth = 2.dp,
-        )
+        RunningSpinner(modifier = modifier, size = size + 6.dp, color = tc.statusRunning)
         return
     }
 
