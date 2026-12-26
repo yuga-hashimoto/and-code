@@ -88,6 +88,7 @@ import com.yugahashimoto.andcode.runtime.local.CodexRuntime
 import com.yugahashimoto.andcode.runtime.local.CodexSignInFiles
 import com.yugahashimoto.andcode.runtime.local.CodexTarget
 import com.yugahashimoto.andcode.runtime.local.CustomProviderStore
+import com.yugahashimoto.andcode.runtime.local.DebianPackageCachePruner
 import com.yugahashimoto.andcode.runtime.local.DefaultLocalRuntimeUpdateEngine
 import com.yugahashimoto.andcode.runtime.local.GitCloneRepository
 import com.yugahashimoto.andcode.runtime.local.GitCredentialHelper
@@ -448,6 +449,8 @@ class AndCodeApplication : Application() {
             runCatching { ProotTmpPruner.prune(File(runtimeDirectory, "proot-tmp")) }
             // Half-built environments of an install that was killed, often gigabytes each (#845).
             runCatching { OrphanedRootfsPruner.prune(runtimeDirectory) }
+            // Debian packages the environment no longer has, and what apt built from dropped lists (#800).
+            runCatching { DebianPackageCachePruner.prune(runtimeDirectory) }
         }
         // Guest startup commands (issue #379): read from the workspace on every runtime start,
         // launched detached so they can neither block nor fail the start itself.

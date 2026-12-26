@@ -192,7 +192,7 @@ class DebianRootfsInstaller(
                     // follows, its own run cleans instead: here its repository is not listed yet, so
                     // its cached .deb would be dropped and downloaded again.
                     (if ("gh" in packages) "" else APT_AUTOCLEAN) +
-                    "rm -rf /var/lib/apt/lists/*",
+                    APT_DROP_LISTS,
             )
         val installLog =
             File(runtimeDirectory, "logs/debian-tool-install.log").apply {
@@ -293,7 +293,7 @@ class DebianRootfsInstaller(
                     "apt-get update -qq && " +
                     "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh && " +
                     APT_AUTOCLEAN +
-                    "rm -rf /var/lib/apt/lists/*",
+                    APT_DROP_LISTS,
             )
         val installLog =
             File(runtimeDirectory, "logs/debian-gh-install.log").apply {
@@ -337,6 +337,9 @@ class DebianRootfsInstaller(
 
         /** Drops cached .deb versions no source offers any more; a failed clean never fails the install. */
         private const val APT_AUTOCLEAN = "{ apt-get autoclean -qq || true; } && "
+
+        /** Drops the package lists, and with them the two caches apt built from them, about 70 MB. */
+        private const val APT_DROP_LISTS = "rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin"
 
         val REQUIRED_RUNTIME_PACKAGES =
             listOf(
