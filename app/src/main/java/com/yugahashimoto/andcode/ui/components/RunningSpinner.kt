@@ -1,27 +1,31 @@
 package com.yugahashimoto.andcode.ui.components
 
+import android.view.View
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.currentCoroutineContext
@@ -59,6 +63,10 @@ internal suspend fun turnSpinner(onStep: (Int) -> Unit) {
  * A progress indicator from Material moves in every frame, so the whole window is drawn 60 times a second for as long as
  * one exists, even in the closed drawer. On a Galaxy F41 that kept more than one CPU core busy for the whole turn. This
  * ring moves [STEPS] times per round instead, and stands still while no part of it is inside the window.
+ *
+ * It is drawn once and then only turned. Reading the step while drawing would record the whole window again for every
+ * step, and turning it with `Modifier.graphicsLayer` counts as a change of the layout, after which Compose checks the
+ * whole page again when an accessibility service is on.
  */
 @Composable
 fun RunningSpinner(
@@ -68,25 +76,39 @@ fun RunningSpinner(
     strokeWidth: Dp = 2.dp,
 ) {
     var inWindow by remember { mutableStateOf(false) }
-    var step by remember { mutableIntStateOf(0) }
-    LaunchedEffect(inWindow) {
-        if (inWindow) turnSpinner { step = it }
+    val ring = rememberGraphicsLayer()
+    val view = LocalView.current
+    LaunchedEffect(inWindow, ring, view) {
+        if (!inWindow) return@LaunchedEffect
+        turnSpinner { step ->
+            ring.rotationZ = step * 360f / STEPS
+            view.showChangedLayers()
+        }
     }
-    Canvas(
+    Spacer(
         modifier
             .progressSemantics()
             .onGloballyPositioned { inWindow = !it.boundsInWindow().isEmpty }
-            .size(size),
-    ) {
-        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
-        drawArc(
-            color = color,
-            startAngle = step * 360f / STEPS,
-            sweepAngle = ARC_DEGREES,
-            useCenter = false,
-            topLeft = Offset(stroke.width / 2, stroke.width / 2),
-            size = Size(this.size.width - stroke.width, this.size.height - stroke.width),
-            style = stroke,
-        )
-    }
+            .size(size)
+            .drawWithCache {
+                val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                ring.record {
+                    drawArc(
+                        color = color,
+                        startAngle = 0f,
+                        sweepAngle = ARC_DEGREES,
+                        useCenter = false,
+                        topLeft = Offset(stroke.width / 2, stroke.width / 2),
+                        size = Size(this.size.width - stroke.width, this.size.height - stroke.width),
+                        style = stroke,
+                    )
+                }
+                onDrawBehind { drawLayer(ring) }
+            },
+    )
+}
+
+/** Asks for a frame that shows the new position of a layer and draws nothing again, as a View does when it is turned. */
+private fun View.showChangedLayers() {
+    parent?.onDescendantInvalidated(this, this)
 }
