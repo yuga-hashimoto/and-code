@@ -1,0 +1,4 @@
+- Workspaces has a New project button: give it a name and it creates and lists an empty folder in the workspace.
+- The drawer lists the projects one to a row, sorted by name.
+- The drawer's "x minutes ago" labels keep up while it stays open.
+- The Files app view of the workspace refuses ids that point back at the workspace itself, and keeps linked folders' rows in step.
