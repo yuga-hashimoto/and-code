@@ -82,6 +82,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 /** Voice settings with explicit wake-word capability status. */
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun VoiceSettingsScreen(
     ttsEnabled: Boolean,
