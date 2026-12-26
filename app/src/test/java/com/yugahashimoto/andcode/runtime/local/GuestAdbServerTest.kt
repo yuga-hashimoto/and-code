@@ -432,6 +432,36 @@ class GuestAdbServerTest {
     }
 
     @Test
+    fun `a stop waits for the direct commands of the phone tools`() {
+        val h = Harness(temporaryFolder)
+        lateinit var stopper: Thread
+        val client =
+            AdbServerClient(
+                connect = {
+                    stopper = Thread { h.server.onLinkFailed() }.apply { start() }
+                    waitUntil { stopper.state == Thread.State.WAITING }
+                    assertFalse(h.processes.last().destroyed)
+                    throw IOException("no device")
+                },
+                timedOutMessage = { "" },
+                clock = { 0L },
+            )
+        val runner = LocalRuntimeCommandRunner(temporaryFolder.root, { error("no guest shell here") })
+        val shell = GuestAdbShell(runner, temporaryFolder.root, client) { h.server }
+        val commands =
+            listOf(
+                { shell.runOnDevice("127.0.0.1:1", "input keyevent 4", 20) },
+                { shell.askOnDevice("127.0.0.1:1", "helper", "ping", 5) },
+            )
+        for (command in commands) {
+            assertTrue(h.server.onConnected())
+            assertNull(command())
+            stopper.join(5_000)
+            assertTrue(h.processes.last().destroyed)
+        }
+    }
+
+    @Test
     fun `a start overtaken by a stop ends its process before the launch returns`() {
         val launching = CountDownLatch(1)
         val goOn = CountDownLatch(1)
