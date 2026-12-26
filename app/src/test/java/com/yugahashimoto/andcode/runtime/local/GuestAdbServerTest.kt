@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -405,6 +406,29 @@ class GuestAdbServerTest {
             stopper.join(5_000)
             assertTrue(process.destroyed)
         }
+    }
+
+    @Test
+    fun `every stop waits for a command that talks to the server directly`() {
+        val h = Harness(temporaryFolder)
+        val stops = listOf<() -> Unit>(h.server::onLinkFailed, h.server::beforeWrite, { h.server.onDisconnected("test") })
+        for (stop in stops) {
+            assertTrue(h.server.onConnected())
+            val process = h.processes.last()
+            lateinit var stopper: Thread
+            val answer =
+                h.server.whileRunning {
+                    stopper = Thread { stop() }.apply { start() }
+                    waitUntil { stopper.state == Thread.State.WAITING }
+                    assertFalse(process.destroyed)
+                    "done"
+                }
+            stopper.join(5_000)
+            assertEquals("done", answer)
+            assertTrue(process.destroyed)
+        }
+
+        assertNull(h.server.whileRunning { "no server" })
     }
 
     @Test

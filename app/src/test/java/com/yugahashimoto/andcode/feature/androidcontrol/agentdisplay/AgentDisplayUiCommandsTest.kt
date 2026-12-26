@@ -18,7 +18,7 @@ class AgentDisplayUiCommandsTest {
     fun `startApp launches the component on the display through the device shell`() {
         assertEquals(
             "adb -s '127.0.0.1:37123' shell 'am start --display 7 -n '\\''com.example.hello/com.example.hello.MainActivity'\\'''",
-            AgentDisplayCommands.startApp(target, 7, "com.example.hello/com.example.hello.MainActivity"),
+            AgentDisplayCommands.adbShell(target, AgentDisplayCommands.startApp(7, "com.example.hello/com.example.hello.MainActivity")),
         )
     }
 
@@ -27,15 +27,15 @@ class AgentDisplayUiCommandsTest {
         assertEquals(
             "adb -s '127.0.0.1:37123' shell 'am start --display 3 -a android.intent.action.VIEW -d '\\''https://x.test/a b?q=1&r=" +
                 "'\\''\\'\\'''\\''x'\\''\\'\\'''\\'''\\'''",
-            AgentDisplayCommands.startUrl(target, 3, "https://x.test/a b?q=1&r='x'"),
+            AgentDisplayCommands.adbShell(target, AgentDisplayCommands.startUrl(3, "https://x.test/a b?q=1&r='x'")),
         )
     }
 
     @Test
     fun `keyEvent sends back to the display`() {
         assertEquals(
-            "adb -s '127.0.0.1:37123' shell input -d 7 keyevent 4",
-            AgentDisplayCommands.keyEvent(target, 7, AgentDisplayCommands.KEYCODE_BACK),
+            "adb -s '127.0.0.1:37123' shell 'input -d 7 keyevent 4'",
+            AgentDisplayCommands.adbShell(target, AgentDisplayCommands.keyEvent(7, AgentDisplayCommands.KEYCODE_BACK)),
         )
     }
 
@@ -64,11 +64,14 @@ class AgentDisplayUiCommandsTest {
             setExecutable(true)
         }
         val url = "https://x.test/a b?q=1&r='x' \$HOME `id`;echo pwned"
-        val output = run(sh, bin, AgentDisplayCommands.startUrl(target, 3, url))
-        assertEquals(
-            listOf("[start]", "[--display]", "[3]", "[-a]", "[android.intent.action.VIEW]", "[-d]", "[$url]"),
-            output.lines().filter { it.isNotEmpty() },
-        )
+        val onDevice = AgentDisplayCommands.startUrl(3, url)
+        // The guest command goes through both shells, the direct one only through the device's.
+        for (command in listOf(AgentDisplayCommands.adbShell(target, onDevice), onDevice)) {
+            assertEquals(
+                listOf("[start]", "[--display]", "[3]", "[-a]", "[android.intent.action.VIEW]", "[-d]", "[$url]"),
+                run(sh, bin, command).lines().filter { it.isNotEmpty() },
+            )
+        }
     }
 
     private fun run(

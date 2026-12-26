@@ -30,6 +30,17 @@ class AgentDisplaySessionTest {
         val answers = mutableMapOf<String, () -> LocalRuntimeCommandResult>()
         var rawCommands = emptyList<String>()
 
+        /** What the helper's socket answers when it is asked directly, and what it was asked. */
+        var direct: String? = null
+        val asked = mutableListOf<String>()
+
+        override fun askOnDevice(
+            target: String,
+            socketName: String,
+            line: String,
+            timeoutSeconds: Long,
+        ): String? = direct.also { asked += "$target $socketName $line" }
+
         /** What a command with no scripted answer returns, e.g. 127 while the guest runtime is not ready. */
         var unscripted = LocalRuntimeCommandResult(1, "")
 
@@ -404,6 +415,54 @@ class AgentDisplaySessionTest {
             assertTrue(commands.isNotEmpty())
             assertTrue(commands.all { it.startsWith("adb connect '$serial' >/dev/null 2>&1; ") })
             assertEquals(withAdbConnect(serial, AgentDisplayCommands.ping(serial, hash)), commands.first())
+        }
+
+    @Test
+    fun `pings skip the guest shell while the device can be reached directly`() =
+        runTest {
+            val f = Fixture(this)
+            f.freshDevice()
+            f.startIn(this)
+            f.shell.calls.clear()
+            f.shell.asked.clear()
+            f.shell.direct = "ok"
+
+            advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS * 2 + 1)
+
+            assertEquals(List(2) { "$target andcode-agent-display ping" }, f.shell.asked)
+            assertEquals(emptyList<String>(), f.shell.calls)
+            assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
+        }
+
+    @Test
+    fun `a helper that only answers directly is not adopted, because it may be of another version`() =
+        runTest {
+            val f = Fixture(this)
+            f.freshDevice()
+            f.shell.direct = "ok"
+            f.startIn(this)
+
+            assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
+            assertEquals(1, f.shell.count(AgentDisplayCommands.push(target)))
+            assertEquals(emptyList<String>(), f.shell.asked)
+        }
+
+    @Test
+    fun `a ping without a direct answer goes through the guest shell`() =
+        runTest {
+            val f = Fixture(this)
+            f.freshDevice()
+            f.startIn(this)
+            f.shell.calls.clear()
+            f.shell.answer(AgentDisplayCommands.ping(target, hash), 0, "ok")
+
+            for (answer in listOf(null, "error unknown command")) {
+                f.shell.direct = answer
+                advanceTimeBy(AgentDisplaySession.PING_INTERVAL_MILLIS + 1)
+            }
+
+            assertEquals(List(2) { AgentDisplayCommands.ping(target, hash) }, f.shell.calls)
+            assertEquals(AgentDisplayState.Ready(7), f.session.state.value)
         }
 
     @Test

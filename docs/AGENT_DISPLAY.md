@@ -17,7 +17,7 @@ The setting row says which requirement is missing, and shows the display's state
 
 - **The helper.** AndCode ships a small helper (the `:agentdisplay` module, built from source into the APK). Over Wireless Debugging it pushes the helper to `/data/local/tmp/andcode-agent-display.apk` and starts it as the `shell` user with `app_process`. The helper creates the virtual display.
   - The helper's files are readable only by `shell` (directory `700`, files `600`).
-  - Every start, ping and stop first checks the helper's SHA-256 against the copy inside AndCode.
+  - Everything that runs the helper's file (start, stop, and a ping sent through a guest shell) first checks its SHA-256 against the copy inside AndCode. The usual ping goes straight to the running helper's socket and runs nothing from that file.
 - **Keepalive.** AndCode pings the helper every 10 seconds. With no ping for 30 seconds (AndCode killed, Wireless Debugging dropped), the helper releases the display and exits by itself. Apps still open on the display are closed with it, rather than moved onto your screen.
 - **Tool routing.** While the display is running:
   - `android_launch_app` and `android_open_url` start the app on the agent display (`am start --display N`).
@@ -33,7 +33,7 @@ The setting row says which requirement is missing, and shows the display's state
 - **Permission dialogs** an app asks for may open on your screen. The snapshot then carries a note so the agent asks you to answer it.
 - **Secure apps.** Apps that block screenshots (`FLAG_SECURE`) come out black, and the screenshot result says so. Sensitive apps on AndCode's blocklist are refused on the agent display just as on your screen, and the tools do not work while the phone is locked.
 - **Text input** uses accessibility "set text", so apps that only accept keyboard (IME) input may not take typed text.
-- **Cost.** Each ping is a short adb command. The display stays up while the setting is on, even when no agent is working; turn the setting off when you do not need it.
+- **Cost.** While AndCode's own adb server is up, a ping is one message through it and starts no program; otherwise it is a short adb command. The display stays up while the setting is on, even when no agent is working; turn the setting off when you do not need it.
 
 ## Tested on
 
