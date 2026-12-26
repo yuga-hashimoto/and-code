@@ -83,6 +83,7 @@ data class AppPreferences(
     val floatingTodoOverlayEnabled: Boolean = false,
     /** Opt-in: reads each finished chat answer aloud (#873). */
     val readAnswersAloud: Boolean = false,
+    val readProgressAloud: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -149,6 +150,7 @@ class AppPreferencesRepository(
                 claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
                 floatingTodoOverlayEnabled = settings.floatingTodoOverlayEnabled,
                 readAnswersAloud = settings.readAnswersAloud,
+                readProgressAloud = settings.readProgressAloud,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -534,6 +536,11 @@ class AppPreferencesRepository(
     fun setReadAnswersAloud(enabled: Boolean) {
         settings.readAnswersAloud = enabled
         mutableState.update { it.copy(readAnswersAloud = enabled) }
+    }
+
+    fun setReadProgressAloud(enabled: Boolean) {
+        settings.readProgressAloud = enabled
+        mutableState.update { it.copy(readProgressAloud = enabled) }
     }
 }
 

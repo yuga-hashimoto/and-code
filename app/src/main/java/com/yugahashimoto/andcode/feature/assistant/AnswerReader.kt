@@ -12,46 +12,86 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Reads finished chat answers aloud while the speaker switch by the message box is on (#873).
+ * Reads chat answers aloud while the speaker switch by the message box is on (#873).
  *
- * One reader serves the whole app, so an answer keeps playing while the user is in another app,
- * and a new answer cuts the one before short instead of queueing behind it. The voice settings are
- * read again for each answer, so a change there applies to the next one.
+ * One reader serves the whole app, so an answer keeps playing while the user is in another app.
+ * Normally a new answer cuts the one before short. With [live] on, what the agent writes between
+ * its steps is read as it is finished too, and those pieces and the final answer queue up behind
+ * each other so none is cut off. The voice settings are read again for each piece, so a change
+ * there applies to the next one.
  */
 internal class AnswerReader(
     context: Context,
     private val enabled: () -> Boolean,
     private val ttsSettings: () -> TtsSettings,
+    private val live: () -> Boolean = { false },
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var manager: TTSManager? = null
     private var reading: Job? = null
+    private val pending = ArrayDeque<String>()
+    private var lastQueued: String? = null
     private val mutableSpeaking = MutableStateFlow(false)
 
     /** True while something is being read, so the message menu can offer to stop it. */
     val speaking: StateFlow<Boolean> = mutableSpeaking.asStateFlow()
 
     /** Reads a finished answer, if the speaker switch is on. */
+    @Synchronized
     fun read(answer: String) {
-        if (enabled()) readNow(answer)
+        if (!enabled()) return
+        if (!live()) {
+            readNow(answer)
+            return
+        }
+        // The answer's last stretch may already have been read as progress when a step followed it.
+        if (answer.trim() != lastQueued) enqueue(answer)
+        lastQueued = null
+    }
+
+    /** Reads what the agent wrote before its next step, if the switch is on and progress is read too. */
+    @Synchronized
+    fun readProgress(text: String) {
+        if (enabled() && live()) enqueue(text)
     }
 
     /** Reads [text] whatever the switch says: the user asked for this message from its menu. */
     @Synchronized
     fun readNow(text: String) {
+        stop()
+        enqueue(text)
+    }
+
+    @Synchronized
+    fun stop() {
+        pending.clear()
+        lastQueued = null
+        reading?.cancel()
+        reading = null
+        mutableSpeaking.value = false
+        manager?.stop()
+    }
+
+    private fun enqueue(text: String) {
         val spoken = text.trim()
         if (spoken.isEmpty()) return
-        val configuration = TtsConfiguration.from(ttsSettings())
-        val tts = manager?.also { it.configure(configuration) } ?: TTSManager(appContext, configuration).also { manager = it }
-        reading?.cancel()
+        pending.addLast(spoken)
+        lastQueued = spoken
+        if (reading?.isActive != true) startReading()
+    }
+
+    private fun startReading() {
         mutableSpeaking.value = true
         // Started only once it is recorded, so a read that ends at once still clears its own flag.
         lateinit var job: Job
         job =
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    tts.speak(spoken)
+                    while (true) {
+                        val next = nextFor(job) ?: break
+                        tts().speak(next)
+                    }
                 } finally {
                     finished(job)
                 }
@@ -60,12 +100,19 @@ internal class AnswerReader(
         job.start()
     }
 
+    /** The next piece for [job], or null once it has run out; running out ends it under the same lock. */
     @Synchronized
-    fun stop() {
-        reading?.cancel()
-        reading = null
-        mutableSpeaking.value = false
-        manager?.stop()
+    private fun nextFor(job: Job): String? {
+        if (reading !== job) return null
+        val next = pending.removeFirstOrNull()
+        if (next == null) finished(job)
+        return next
+    }
+
+    @Synchronized
+    private fun tts(): TTSManager {
+        val configuration = TtsConfiguration.from(ttsSettings())
+        return manager?.also { it.configure(configuration) } ?: TTSManager(appContext, configuration).also { manager = it }
     }
 
     @Synchronized

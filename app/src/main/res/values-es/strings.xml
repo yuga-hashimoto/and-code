@@ -1726,4 +1726,6 @@
     <string name="agent_accounts_unknown">Este inicio de sesión no indica ninguna cuenta, así que no se puede guardar por separado.</string>
     <string name="agent_accounts_failed">No se pudo cambiar la cuenta. Inténtalo de nuevo.</string>
     <string name="workspace_documents_summary">Espacio de trabajo</string>
+    <string name="voice_read_progress_aloud">Leer el progreso en voz alta</string>
+    <string name="voice_read_progress_aloud_description">Con el interruptor del altavoz junto al cuadro de mensaje activado, lee también lo que el agente escribe entre sus pasos, no solo la respuesta final.</string>
 </resources>

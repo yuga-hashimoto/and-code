@@ -1785,4 +1785,6 @@
     <string name="agent_accounts_unknown">لا يحدد تسجيل الدخول هذا أي حساب، لذا لا يمكن حفظه بشكل منفصل.</string>
     <string name="agent_accounts_failed">تعذّر تغيير الحساب. حاول مرة أخرى.</string>
     <string name="workspace_documents_summary">مساحة العمل</string>
+    <string name="voice_read_progress_aloud">قراءة التقدم بصوت عالٍ</string>
+    <string name="voice_read_progress_aloud_description">عند تشغيل مفتاح السماعة بجانب مربع الرسالة، اقرأ أيضًا ما يكتبه الوكيل بين خطواته، وليس الإجابة النهائية فقط.</string>
 </resources>

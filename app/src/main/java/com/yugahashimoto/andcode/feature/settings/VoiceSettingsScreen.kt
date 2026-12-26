@@ -99,6 +99,9 @@ fun VoiceSettingsScreen(
     ttsElevenLabsModel: String = "eleven_multilingual_v2",
     ttsBargeInEnabled: Boolean = true,
     continuousConversation: Boolean,
+    /** Reads the agent's text between its steps too, with the chat's speaker switch on (#873). */
+    readProgressAloud: Boolean = false,
+    onReadProgressAloudChange: ((Boolean) -> Unit)? = null,
     wakeWordEnabled: Boolean,
     wakeWordPhrase: String = WakeWordGrammar.DEFAULT_PHRASE,
     wakeWordSensitivity: Float = 0.7f,
@@ -251,6 +254,16 @@ fun VoiceSettingsScreen(
                         checked = continuousConversation,
                         onCheckedChange = onContinuousChange,
                     )
+                    if (onReadProgressAloudChange != null) {
+                        VoiceDivider()
+                        VoiceToggleRow(
+                            icon = Icons.Default.RecordVoiceOver,
+                            title = stringResource(R.string.voice_read_progress_aloud),
+                            description = stringResource(R.string.voice_read_progress_aloud_description),
+                            checked = readProgressAloud,
+                            onCheckedChange = onReadProgressAloudChange,
+                        )
+                    }
                 }
             }
 

@@ -1639,4 +1639,6 @@
     <string name="agent_accounts_unknown">এই সাইন-ইন কোনো অ্যাকাউন্টের নাম দেয় না, তাই আলাদা করে সংরক্ষণ করা যায় না।</string>
     <string name="agent_accounts_failed">অ্যাকাউন্ট পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="workspace_documents_summary">ওয়ার্কস্পেস</string>
+    <string name="voice_read_progress_aloud">অগ্রগতি জোরে পড়ে শোনান</string>
+    <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
 </resources>

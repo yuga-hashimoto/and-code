@@ -1732,4 +1732,6 @@
     <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>
     <string name="agent_accounts_failed">Hesap değiştirilemedi. Tekrar deneyin.</string>
     <string name="workspace_documents_summary">Çalışma alanı</string>
+    <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
+    <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
 </resources>

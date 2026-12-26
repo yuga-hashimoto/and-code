@@ -210,6 +210,8 @@ fun NavGraphBuilder.settingsNavGraph(
 
     composable(ROUTE_SETTINGS_VOICE) {
         val settingsState by settingsViewModel.state.collectAsState()
+        val voiceApp = context.applicationContext as com.yugahashimoto.andcode.AndCodeApplication
+        val appPreferences by voiceApp.preferences.state.collectAsState()
         val androidTtsEngines =
             remember {
                 com.yugahashimoto.andcode.feature.assistant.TTSManager.availableAndroidEngines(context)
@@ -252,6 +254,8 @@ fun NavGraphBuilder.settingsNavGraph(
             ttsElevenLabsModel = settingsState.ttsElevenLabsModel,
             ttsBargeInEnabled = settingsState.ttsBargeInEnabled,
             continuousConversation = settingsState.continuousConversation,
+            readProgressAloud = appPreferences.readProgressAloud,
+            onReadProgressAloudChange = voiceApp.preferences::setReadProgressAloud,
             wakeWordEnabled = settingsState.wakeWordEnabled,
             wakeWordPhrase = settingsState.wakeWordPhrase,
             wakeWordSensitivity = settingsState.wakeWordSensitivity,

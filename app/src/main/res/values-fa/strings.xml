@@ -1732,4 +1732,6 @@
     <string name="agent_accounts_unknown">این ورود هیچ حسابی را مشخص نمی‌کند، پس نمی‌توان آن را جداگانه ذخیره کرد.</string>
     <string name="agent_accounts_failed">تغییر حساب ممکن نشد. دوباره تلاش کنید.</string>
     <string name="workspace_documents_summary">فضای کاری</string>
+    <string name="voice_read_progress_aloud">خواندن پیشرفت با صدای بلند</string>
+    <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
 </resources>

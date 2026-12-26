@@ -1726,4 +1726,6 @@
     <string name="agent_accounts_unknown">Este login não indica nenhuma conta, então não pode ser salvo separadamente.</string>
     <string name="agent_accounts_failed">Não foi possível trocar de conta. Tente novamente.</string>
     <string name="workspace_documents_summary">Espaço de trabalho</string>
+    <string name="voice_read_progress_aloud">Ler o progresso em voz alta</string>
+    <string name="voice_read_progress_aloud_description">Com o botão do alto-falante ao lado da caixa de mensagem ligado, lê também o que o agente escreve entre as etapas, não só a resposta final.</string>
 </resources>

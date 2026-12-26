@@ -184,6 +184,7 @@ class AndCodeApplication : Application() {
         AnswerReader(
             context = this,
             enabled = { preferences.state.value.readAnswersAloud },
+            live = { preferences.state.value.readProgressAloud },
             ttsSettings = { settings.ttsSettings() },
         )
     }

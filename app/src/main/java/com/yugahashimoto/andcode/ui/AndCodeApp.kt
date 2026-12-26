@@ -460,6 +460,7 @@ fun AndCodeApp(
                             }
                         },
                         onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
+                        onTurnProgress = { _, text -> app.answerReader.readProgress(text) },
                         draftRepo = DraftRepository(context.applicationContext),
                         monitorConnectionQuality = true,
                         resolvedPermissionFlow = app.activityRepository.resolvedPermissions,
