@@ -1773,4 +1773,12 @@
     <string name="privileged_mode_always">همیشه اجازه بده</string>
     <string name="privileged_confirm_allow_session">اجازه برای نشست</string>
     <string name="privileged_confirm_destructive_reason">دستور روت مخرب شناسایی شد (%1$s) — تأیید صریح همیشه الزامی است.</string>
+    <string name="privileged_destructive_file_deletion">حذف یا کوتاه کردن فایل‌ها (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">جابه‌جایی، کپی یا ویرایش مستقیم فایل‌ها (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">هدایت خروجی به فایل یا دستگاه</string>
+    <string name="privileged_destructive_filesystem_mount">تغییر فایل‌سیستم، پارتیشن یا مانت</string>
+    <string name="privileged_destructive_permission_selinux">تغییر مجوزها، مالکیت یا زمینه SELinux</string>
+    <string name="privileged_destructive_android_system_mutation">تغییر بسته‌ها، ویژگی‌ها یا تنظیمات سیستم اندروید</string>
+    <string name="privileged_destructive_low_level_control">کنترل سطح پایین دیسک، هسته، فایروال یا فرآیندها</string>
+    <string name="privileged_destructive_dynamic_execution">اجرای پویا یا کدگذاری‌شده شل (eval/base64 -d/xxd -r)</string>
 </resources>

@@ -1731,4 +1731,12 @@
     <string name="privileged_mode_always">始终允许</string>
     <string name="privileged_confirm_allow_session">本次会话允许</string>
     <string name="privileged_confirm_destructive_reason">检测到破坏性 root 命令（%1$s）— 无论当前模式如何均必须确认。</string>
+    <string name="privileged_destructive_file_deletion">删除或截断文件（rm/rmdir/unlink/shred/wipefs/truncate）</string>
+    <string name="privileged_destructive_file_modification">移动、复制或原地编辑文件（mv/cp/tee/sed -i/perl -i）</string>
+    <string name="privileged_destructive_output_redirection">输出重定向到文件或设备</string>
+    <string name="privileged_destructive_filesystem_mount">修改文件系统、分区或挂载</string>
+    <string name="privileged_destructive_permission_selinux">修改权限、所有者或 SELinux 上下文</string>
+    <string name="privileged_destructive_android_system_mutation">修改 Android 应用包、系统属性或系统设置</string>
+    <string name="privileged_destructive_low_level_control">底层磁盘、内核、防火墙或进程控制</string>
+    <string name="privileged_destructive_dynamic_execution">动态或编码的 shell 执行（eval/base64 -d/xxd -r）</string>
 </resources>

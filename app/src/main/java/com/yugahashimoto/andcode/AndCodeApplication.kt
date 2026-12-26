@@ -941,6 +941,17 @@ class AndCodeApplication : Application() {
                         commandRunner = AndroidTermuxCommandRunner(this, termuxStatusProvider),
                     ),
             )
+        // Reset in-memory session approval immediately whenever the user changes either mode in Settings.
+        applicationScope.launch {
+            preferences.state.map { it.rootExecMode }.distinctUntilChanged().drop(1).collect {
+                privilegedExecController.resetRootSession()
+            }
+        }
+        applicationScope.launch {
+            preferences.state.map { it.termuxExecMode }.distinctUntilChanged().drop(1).collect {
+                privilegedExecController.resetTermuxSession()
+            }
+        }
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,

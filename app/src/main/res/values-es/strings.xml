@@ -1767,4 +1767,12 @@
     <string name="privileged_mode_always">Permitir siempre</string>
     <string name="privileged_confirm_allow_session">Permitir en la sesión</string>
     <string name="privileged_confirm_destructive_reason">Comando root destructivo detectado (%1$s) — siempre requiere confirmación explícita.</string>
+    <string name="privileged_destructive_file_deletion">eliminación o truncado de archivos (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">movimiento, copia o edición directa de archivos (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">redirección de salida a un archivo o dispositivo</string>
+    <string name="privileged_destructive_filesystem_mount">modificación del sistema de archivos, particiones o montajes</string>
+    <string name="privileged_destructive_permission_selinux">modificación de permisos, propietario o contexto SELinux</string>
+    <string name="privileged_destructive_android_system_mutation">modificación de paquetes, propiedades o ajustes del sistema Android</string>
+    <string name="privileged_destructive_low_level_control">control de bajo nivel de disco, kernel, cortafuegos o procesos</string>
+    <string name="privileged_destructive_dynamic_execution">ejecución dinámica o codificada en shell (eval/base64 -d/xxd -r)</string>
 </resources>

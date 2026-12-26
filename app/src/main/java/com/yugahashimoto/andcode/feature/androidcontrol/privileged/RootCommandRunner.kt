@@ -88,8 +88,8 @@ class NativeRootCommandRunner(
         runCatching { stderrThread.join(STREAM_JOIN_TIMEOUT_MS) }
 
         val durationMs = ((nanoClock() - startedNanos) / NANOS_PER_MILLI).coerceAtLeast(0L)
-        val stdout = PrivilegedCommandPolicy.truncateUtf8Bytes(stdoutBuffer.toByteArray(), stdoutBuffer.size())
-        val stderr = PrivilegedCommandPolicy.truncateUtf8Bytes(stderrBuffer.toByteArray(), stderrBuffer.size())
+        val stdout = PrivilegedCommandPolicy.decodeUtf8TrimmingIncompleteTail(stdoutBuffer.toByteArray())
+        val stderr = PrivilegedCommandPolicy.decodeUtf8TrimmingIncompleteTail(stderrBuffer.toByteArray())
         val exitCode = if (finished) process.exitValue() else -1
 
         return PrivilegedExecResult(

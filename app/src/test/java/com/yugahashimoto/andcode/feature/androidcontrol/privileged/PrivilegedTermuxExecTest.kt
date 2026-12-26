@@ -445,7 +445,27 @@ class PrivilegedTermuxExecTest {
         assertTrue(alwaysController.executeTermux("su -c 'rm -rf /tmp/foo'") is PrivilegedExecOutcome.Success)
         assertEquals(1, prompts.size)
         assertTrue(prompts.single().invokesRootInTermux)
-        assertNotNull(prompts.single().destructiveReason)
+        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.single().destructiveCategory)
+
+        // Mixed ASK + SESSION for root-in-Termux must NOT advertise grantsSessionOnApprove.
+        val mixedPrompts = mutableListOf<PrivilegedExecPrompt>()
+        val mixedController =
+            createController(
+                termuxMode = PrivilegedExecMode.ASK,
+                rootMode = PrivilegedExecMode.SESSION,
+                confirmer = { prompt ->
+                    mixedPrompts += prompt
+                    true
+                },
+                termuxRunner = { _, _, _, _ ->
+                    TermuxRunOutcome.Completed(
+                        PrivilegedExecResult(PrivilegedExecSource.TERMUX, 0, "ok\n", "", false, false, 10L),
+                    )
+                },
+            )
+        assertTrue(mixedController.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
+        assertEquals(1, mixedPrompts.size)
+        assertFalse(mixedPrompts.single().grantsSessionOnApprove)
 
         // Session mode prompts once, then skips prompt for subsequent non-root calls.
         val sessionPrompts = mutableListOf<PrivilegedExecPrompt>()

@@ -1773,4 +1773,12 @@
     <string name="privileged_mode_always">Her zaman izin ver</string>
     <string name="privileged_confirm_allow_session">Oturum için izin ver</string>
     <string name="privileged_confirm_destructive_reason">Yıkıcı root komutu algılandı (%1$s) — her zaman açık onay gerekir.</string>
+    <string name="privileged_destructive_file_deletion">dosya silme veya kesme (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">dosya taşıma, kopyalama veya yerinde düzenleme (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">çıktıyı dosya veya cihaza yönlendirme</string>
+    <string name="privileged_destructive_filesystem_mount">dosya sistemi, bölüm veya bağlama değişikliği</string>
+    <string name="privileged_destructive_permission_selinux">izin, sahiplik veya SELinux bağlamı değişikliği</string>
+    <string name="privileged_destructive_android_system_mutation">Android paketi, özelliği veya sistem ayarı değişikliği</string>
+    <string name="privileged_destructive_low_level_control">düşük seviye disk, çekirdek, güvenlik duvarı veya süreç kontrolü</string>
+    <string name="privileged_destructive_dynamic_execution">dinamik veya kodlanmış kabuk yürütme (eval/base64 -d/xxd -r)</string>
 </resources>

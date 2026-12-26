@@ -1751,4 +1751,12 @@
     <string name="privileged_mode_always">常に許可</string>
     <string name="privileged_confirm_allow_session">セッション中許可</string>
     <string name="privileged_confirm_destructive_reason">破壊的なrootコマンドを検出しました（%1$s）— モードに関係なく毎回確認が必要です。</string>
+    <string name="privileged_destructive_file_deletion">ファイルの削除または切り詰め（rm/rmdir/unlink/shred/wipefs/truncate）</string>
+    <string name="privileged_destructive_file_modification">ファイルの移動・コピー・上書き編集（mv/cp/tee/sed -i/perl -i）</string>
+    <string name="privileged_destructive_output_redirection">ファイルまたはデバイスへの出力リダイレクト</string>
+    <string name="privileged_destructive_filesystem_mount">ファイルシステム・パーティション・マウントの変更</string>
+    <string name="privileged_destructive_permission_selinux">権限・所有者・SELinuxコンテキストの変更</string>
+    <string name="privileged_destructive_android_system_mutation">Androidパッケージ・プロパティ・システム設定の変更</string>
+    <string name="privileged_destructive_low_level_control">ディスク・カーネル・ファイアウォール・プロセスの低レベル操作</string>
+    <string name="privileged_destructive_dynamic_execution">動的またはエンコードされたシェル実行（eval/base64 -d/xxd -r）</string>
 </resources>

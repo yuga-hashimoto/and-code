@@ -1788,4 +1788,12 @@
     <string name="privileged_mode_always">Всегда разрешать</string>
     <string name="privileged_confirm_allow_session">Разрешить на сессию</string>
     <string name="privileged_confirm_destructive_reason">Обнаружена разрушительная root-команда (%1$s) — всегда требуется подтверждение.</string>
+    <string name="privileged_destructive_file_deletion">удаление или усечение файлов (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">перемещение, копирование или правка файлов на месте (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">перенаправление вывода в файл или устройство</string>
+    <string name="privileged_destructive_filesystem_mount">изменение файловой системы, разделов или монтирования</string>
+    <string name="privileged_destructive_permission_selinux">изменение прав доступа, владельца или контекста SELinux</string>
+    <string name="privileged_destructive_android_system_mutation">изменение пакетов, свойств или системных настроек Android</string>
+    <string name="privileged_destructive_low_level_control">низкоуровневое управление диском, ядром, файрволом или процессами</string>
+    <string name="privileged_destructive_dynamic_execution">динамическое или закодированное выполнение в shell (eval/base64 -d/xxd -r)</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,50 +57,7 @@ fun PrivilegedExecConfirmDialog(
     AlertDialog(
         onDismissRequest = onDeny,
         title = { Text(stringResource(titleRes)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(warningRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                prompt.destructiveReason?.let { reason ->
-                    Text(
-                        text = stringResource(R.string.privileged_confirm_destructive_reason, reason),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = prompt.command,
-                        fontFamily = CodeFontFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier =
-                            Modifier
-                                .heightIn(max = 220.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(10.dp),
-                    )
-                }
-                prompt.workingDirectory?.let { cwd ->
-                    Text(
-                        text = stringResource(R.string.privileged_confirm_cwd, cwd),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.privileged_confirm_timeout, prompt.timeoutSeconds),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
+        text = { PrivilegedExecDialogBody(prompt = prompt, warningRes = warningRes) },
         confirmButton = {
             Button(onClick = onAllow) {
                 Text(stringResource(confirmButtonRes))
@@ -112,3 +70,69 @@ fun PrivilegedExecConfirmDialog(
         },
     )
 }
+
+@Composable
+private fun PrivilegedExecDialogBody(
+    prompt: PrivilegedExecPrompt,
+    @StringRes warningRes: Int,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(warningRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        prompt.destructiveCategory?.let { category ->
+            Text(
+                text =
+                    stringResource(
+                        R.string.privileged_confirm_destructive_reason,
+                        stringResource(destructiveCategoryLabelRes(category)),
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = prompt.command,
+                fontFamily = CodeFontFamily,
+                style = MaterialTheme.typography.bodySmall,
+                modifier =
+                    Modifier
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+            )
+        }
+        prompt.workingDirectory?.let { cwd ->
+            Text(
+                text = stringResource(R.string.privileged_confirm_cwd, cwd),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(R.string.privileged_confirm_timeout, prompt.timeoutSeconds),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@StringRes
+private fun destructiveCategoryLabelRes(category: DestructiveRootCategory): Int =
+    when (category) {
+        DestructiveRootCategory.FILE_DELETION -> R.string.privileged_destructive_file_deletion
+        DestructiveRootCategory.FILE_MODIFICATION -> R.string.privileged_destructive_file_modification
+        DestructiveRootCategory.OUTPUT_REDIRECTION -> R.string.privileged_destructive_output_redirection
+        DestructiveRootCategory.FILESYSTEM_MOUNT -> R.string.privileged_destructive_filesystem_mount
+        DestructiveRootCategory.PERMISSION_SELINUX -> R.string.privileged_destructive_permission_selinux
+        DestructiveRootCategory.ANDROID_SYSTEM_MUTATION -> R.string.privileged_destructive_android_system_mutation
+        DestructiveRootCategory.LOW_LEVEL_CONTROL -> R.string.privileged_destructive_low_level_control
+        DestructiveRootCategory.DYNAMIC_EXECUTION -> R.string.privileged_destructive_dynamic_execution
+    }

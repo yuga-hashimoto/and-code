@@ -2,6 +2,17 @@ package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 
 import java.nio.charset.StandardCharsets
 
+enum class DestructiveRootCategory {
+    FILE_DELETION,
+    FILE_MODIFICATION,
+    OUTPUT_REDIRECTION,
+    FILESYSTEM_MOUNT,
+    PERMISSION_SELINUX,
+    ANDROID_SYSTEM_MUTATION,
+    LOW_LEVEL_CONTROL,
+    DYNAMIC_EXECUTION,
+}
+
 /**
  * Static safety checks, denial heuristics, and output truncation helpers shared by native root
  * execution and (in Stage 2) Termux delegation.
@@ -11,6 +22,11 @@ object PrivilegedCommandPolicy {
 
     private data class CatastrophicRule(
         val reason: String,
+        val regex: Regex,
+    )
+
+    private data class DestructiveRootRule(
+        val category: DestructiveRootCategory,
         val regex: Regex,
     )
 
@@ -87,14 +103,14 @@ object PrivilegedCommandPolicy {
             option = RegexOption.IGNORE_CASE,
         )
 
-    private val DESTRUCTIVE_ROOT_RULES: List<CatastrophicRule> =
+    private val DESTRUCTIVE_ROOT_RULES: List<DestructiveRootRule> =
         listOf(
-            CatastrophicRule(
-                reason = "file deletion or truncation (rm/rmdir/unlink/shred/wipefs/truncate)",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.FILE_DELETION,
                 regex = Regex("""(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:rm|rmdir|unlink|shred|wipefs|truncate)(?=$|[\s;|&)`'"])"""),
             ),
-            CatastrophicRule(
-                reason = "file move, copy, or in-place write (mv/cp/tee/sed -i/perl -i)",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.FILE_MODIFICATION,
                 regex =
                     Regex(
                         pattern =
@@ -102,12 +118,12 @@ object PrivilegedCommandPolicy {
                                 """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?(?:sed|perl)\s+-[A-Za-z]*i\b""",
                     ),
             ),
-            CatastrophicRule(
-                reason = "output redirection to a file or device",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.OUTPUT_REDIRECTION,
                 regex = Regex("""(?:^|[^>])>{1,2}\s*(?!&[0-9])(?!/dev/null(?=$|[\s;|&)`'"]))\S"""),
             ),
-            CatastrophicRule(
-                reason = "filesystem, partition, or mount modification",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.FILESYSTEM_MOUNT,
                 regex =
                     Regex(
                         pattern =
@@ -115,8 +131,8 @@ object PrivilegedCommandPolicy {
                                 """resize2fs|tune2fs|fstrim|parted|fdisk|gdisk|sfdisk|sgdisk|dmsetup|blkdiscard)(?=$|[\s;|&)`'"])""",
                     ),
             ),
-            CatastrophicRule(
-                reason = "permission, ownership, or SELinux context modification",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.PERMISSION_SELINUX,
                 regex =
                     Regex(
                         pattern =
@@ -124,8 +140,8 @@ object PrivilegedCommandPolicy {
                                 """setenforce|chcon|restorecon)(?=$|[\s;|&)`'"])""",
                     ),
             ),
-            CatastrophicRule(
-                reason = "Android package, property, or system setting mutation",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.ANDROID_SYSTEM_MUTATION,
                 regex =
                     Regex(
                         pattern =
@@ -136,8 +152,8 @@ object PrivilegedCommandPolicy {
                                 """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?settings\s+(?:put|delete)\b""",
                     ),
             ),
-            CatastrophicRule(
-                reason = "low-level disk, kernel, firewall, or process control",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.LOW_LEVEL_CONTROL,
                 regex =
                     Regex(
                         pattern =
@@ -147,8 +163,8 @@ object PrivilegedCommandPolicy {
                                 """|(?:^|[\s;|&(`'"])(?:/[\w./-]*/)?ip\s+(?:link|addr|route)\s+(?:add|del|flush|set)\b""",
                     ),
             ),
-            CatastrophicRule(
-                reason = "dynamic or encoded shell execution (eval/base64 -d/xxd -r)",
+            DestructiveRootRule(
+                category = DestructiveRootCategory.DYNAMIC_EXECUTION,
                 regex =
                     Regex(
                         pattern =
@@ -170,13 +186,13 @@ object PrivilegedCommandPolicy {
     }
 
     /**
-     * Returns a human-readable reason when a root command is destructive/mutating and MUST always
-     * prompt the user for explicit per-call confirmation, even if `rootExecMode` is `session` or
-     * `always`. Returns `null` for non-destructive / read-only root commands.
+     * Returns the matching [DestructiveRootCategory] when a root command is destructive/mutating
+     * and MUST always prompt the user for explicit per-call confirmation, even if `rootExecMode`
+     * is `session` or `always`. Returns `null` for non-destructive / read-only root commands.
      */
-    fun findDestructiveRootPattern(command: String): String? {
+    fun findDestructiveRootCategory(command: String): DestructiveRootCategory? {
         val normalized = command.replace('\r', '\n')
-        return DESTRUCTIVE_ROOT_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.reason
+        return DESTRUCTIVE_ROOT_RULES.firstOrNull { it.regex.containsMatchIn(normalized) }?.category
     }
 
     /**
@@ -232,15 +248,49 @@ object PrivilegedCommandPolicy {
         maxBytes: Int,
     ): String {
         if (maxBytes <= 0 || bytes.isEmpty()) return ""
-        if (bytes.size <= maxBytes) return String(bytes, StandardCharsets.UTF_8)
-        var end = maxBytes
-        while (end > 0 && (bytes[end].toInt() and UTF8_CONT_MASK) == UTF8_CONT_VALUE) {
-            end--
-        }
-        return String(bytes, 0, end, StandardCharsets.UTF_8)
+        val end = minOf(bytes.size, maxBytes)
+        return decodeUtf8TrimmingIncompleteTail(bytes, end)
     }
 
+    /**
+     * Decodes `bytes[0 until length]` as UTF-8, dropping any incomplete multi-byte character cut
+     * off at the tail (e.g. when a streaming byte budget stops mid-character).
+     */
+    fun decodeUtf8TrimmingIncompleteTail(
+        bytes: ByteArray,
+        length: Int = bytes.size,
+    ): String {
+        val end = length.coerceIn(0, bytes.size)
+        if (end == 0) return ""
+        var leadIndex = end - 1
+        while (leadIndex > 0 && (bytes[leadIndex].toInt() and UTF8_CONT_MASK) == UTF8_CONT_VALUE) {
+            leadIndex--
+        }
+        val lead = bytes[leadIndex].toInt() and BYTE_MASK
+        val expectedLength = utf8SequenceLength(lead)
+        val actualLength = end - leadIndex
+        val safeEnd = if (expectedLength > actualLength) leadIndex else end
+        return String(bytes, 0, safeEnd, StandardCharsets.UTF_8)
+    }
+
+    private fun utf8SequenceLength(leadByte: Int): Int =
+        when {
+            leadByte < UTF8_TWO_BYTE_MIN -> 1
+            leadByte and UTF8_TWO_BYTE_MASK == UTF8_TWO_BYTE_PREFIX -> 2
+            leadByte and UTF8_THREE_BYTE_MASK == UTF8_THREE_BYTE_PREFIX -> 3
+            leadByte and UTF8_FOUR_BYTE_MASK == UTF8_FOUR_BYTE_PREFIX -> 4
+            else -> 1
+        }
+
     private const val EXIT_CODE_EACCES = 13
+    private const val BYTE_MASK = 0xFF
     private const val UTF8_CONT_MASK = 0xC0
     private const val UTF8_CONT_VALUE = 0x80
+    private const val UTF8_TWO_BYTE_MIN = 0x80
+    private const val UTF8_TWO_BYTE_MASK = 0xE0
+    private const val UTF8_TWO_BYTE_PREFIX = 0xC0
+    private const val UTF8_THREE_BYTE_MASK = 0xF0
+    private const val UTF8_THREE_BYTE_PREFIX = 0xE0
+    private const val UTF8_FOUR_BYTE_MASK = 0xF8
+    private const val UTF8_FOUR_BYTE_PREFIX = 0xF0
 }

@@ -1680,4 +1680,12 @@
     <string name="privileged_mode_always">সর্বদা অনুমতি দিন</string>
     <string name="privileged_confirm_allow_session">সেশনের জন্য অনুমতি দিন</string>
     <string name="privileged_confirm_destructive_reason">ধ্বংসাত্মক রুট কমান্ড শনাক্ত হয়েছে (%1$s) — সর্বদা নিশ্চিতকরণ প্রয়োজন।</string>
+    <string name="privileged_destructive_file_deletion">ফাইল মুছে ফেলা বা ছোট করা (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">ফাইল সরানো, কপি বা সরাসরি সম্পাদনা (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">ফাইল বা ডিভাইসে আউটপুট রিডাইরেকশন</string>
+    <string name="privileged_destructive_filesystem_mount">ফাইলসিস্টেম, পার্টিশন বা মাউন্ট পরিবর্তন</string>
+    <string name="privileged_destructive_permission_selinux">অনুমতি, মালিকানা বা SELinux কনটেক্সট পরিবর্তন</string>
+    <string name="privileged_destructive_android_system_mutation">অ্যান্ড্রয়েড প্যাকেজ, প্রোপার্টি বা সিস্টেম সেটিংস পরিবর্তন</string>
+    <string name="privileged_destructive_low_level_control">নিম্ন-স্তরের ডিস্ক, কার্নেল, ফায়ারওয়াল বা প্রসেস নিয়ন্ত্রণ</string>
+    <string name="privileged_destructive_dynamic_execution">ডায়নামিক বা এনকোড করা শেল এক্সিকিউশন (eval/base64 -d/xxd -r)</string>
 </resources>

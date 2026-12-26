@@ -144,7 +144,7 @@ class PrivilegedRootExecTest {
                 "echo aWQ= | base64 -d | sh",
             )
         destructive.forEach { cmd ->
-            assertNotNull("Expected destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootPattern(cmd))
+            assertNotNull("Expected destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootCategory(cmd))
         }
 
         val readOnly =
@@ -162,7 +162,7 @@ class PrivilegedRootExecTest {
                 "echo ok 2>&1",
             )
         readOnly.forEach { cmd ->
-            assertNull("Expected non-destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootPattern(cmd))
+            assertNull("Expected non-destructive: $cmd", PrivilegedCommandPolicy.findDestructiveRootCategory(cmd))
         }
 
         val prompts = mutableListOf<PrivilegedExecPrompt>()
@@ -188,7 +188,7 @@ class PrivilegedRootExecTest {
 
         assertTrue(controller.executeSu("rm -rf /tmp/foo") is PrivilegedExecOutcome.Success)
         assertEquals(1, prompts.size)
-        assertNotNull(prompts.single().destructiveReason)
+        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.single().destructiveCategory)
         assertFalse(prompts.single().grantsSessionOnApprove)
         assertEquals(PrivilegedAuditDecision.APPROVED, audit.entries.last().decision)
     }
@@ -231,16 +231,32 @@ class PrivilegedRootExecTest {
         // Destructive call still prompts even after session grant.
         assertTrue(controller.executeSu("rm -rf /tmp/bar") is PrivilegedExecOutcome.Success)
         assertEquals(3, prompts.size)
-        assertNotNull(prompts.last().destructiveReason)
+        assertEquals(DestructiveRootCategory.FILE_DELETION, prompts.last().destructiveCategory)
+
+        // Explicit reset (as triggered on settings change) revokes session grant immediately.
+        controller.resetRootSession()
+        assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
+        assertEquals(4, prompts.size)
+        assertTrue(prompts.last().grantsSessionOnApprove)
 
         // Switching mode away and back resets the session grant.
         mode = PrivilegedExecMode.ASK
         assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(4, prompts.size)
+        assertEquals(5, prompts.size)
         mode = PrivilegedExecMode.SESSION
         assertTrue(controller.executeSu("id") is PrivilegedExecOutcome.Success)
-        assertEquals(5, prompts.size)
+        assertEquals(6, prompts.size)
         assertTrue(prompts.last().grantsSessionOnApprove)
+    }
+
+    @Test
+    fun `decodeUtf8TrimmingIncompleteTail drops cut-off multi-byte tail without replacement char`() {
+        // "ok" + 3-byte UTF-8 char "漢" (E6 BC A2), cut off after 2 bytes of "漢".
+        val full = "ok漢".toByteArray(StandardCharsets.UTF_8)
+        val cut = full.copyOf(full.size - 1)
+        val decoded = PrivilegedCommandPolicy.decodeUtf8TrimmingIncompleteTail(cut)
+        assertEquals("ok", decoded)
+        assertFalse(decoded.contains('\uFFFD'))
     }
 
     @Test

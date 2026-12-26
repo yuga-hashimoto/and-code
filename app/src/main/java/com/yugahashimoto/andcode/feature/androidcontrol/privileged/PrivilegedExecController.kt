@@ -27,6 +27,14 @@ class PrivilegedExecController(
     private val rootSessionApproved = AtomicBoolean(false)
     private val termuxSessionApproved = AtomicBoolean(false)
 
+    fun resetRootSession() {
+        rootSessionApproved.set(false)
+    }
+
+    fun resetTermuxSession() {
+        termuxSessionApproved.set(false)
+    }
+
     fun handles(op: String): Boolean = op == OP_ROOT_STATUS || op == OP_SU_EXEC || op == OP_TERMUX_STATUS || op == OP_TERMUX_EXEC
 
     fun handle(
@@ -111,14 +119,14 @@ class PrivilegedExecController(
 
         val validWorkDir = TermuxPolicy.validateWorkingDirectory(workingDirectory)!!
         val invokesRoot = TermuxPolicy.invokesRootInTermux(command)
-        val destructiveReason = if (invokesRoot) PrivilegedCommandPolicy.findDestructiveRootPattern(command) else null
+        val destructiveCategory = if (invokesRoot) PrivilegedCommandPolicy.findDestructiveRootCategory(command) else null
         val decision =
             authorizeTermuxCall(
                 command = command,
                 workingDirectory = validWorkDir,
                 timeoutSeconds = clampedTimeout,
                 invokesRoot = invokesRoot,
-                destructiveReason = destructiveReason,
+                destructiveCategory = destructiveCategory,
             )
                 ?: return failAndAudit(
                     source = PrivilegedExecSource.TERMUX,
@@ -136,21 +144,23 @@ class PrivilegedExecController(
         workingDirectory: String,
         timeoutSeconds: Int,
         invokesRoot: Boolean,
-        destructiveReason: String?,
+        destructiveCategory: DestructiveRootCategory?,
     ): PrivilegedAuditDecision? {
         val tMode = syncSessionFlag(termux.mode(), termuxSessionApproved)
         val rMode = syncSessionFlag(rootExecMode(), rootSessionApproved)
         val needTermuxConfirm = modeNeedsConfirm(tMode, termuxSessionApproved)
         val needRootConfirm = invokesRoot && modeNeedsConfirm(rMode, rootSessionApproved)
-        val mandatoryDestructive = destructiveReason != null
+        val mandatoryDestructive = destructiveCategory != null
 
         if (!mandatoryDestructive && !needTermuxConfirm && !needRootConfirm) {
             val viaSession = tMode == PrivilegedExecMode.SESSION || (invokesRoot && rMode == PrivilegedExecMode.SESSION)
             return if (viaSession) PrivilegedAuditDecision.APPROVED_SESSION else PrivilegedAuditDecision.APPROVED_ALWAYS
         }
 
+        val anyRequiresAlwaysAsk = tMode == PrivilegedExecMode.ASK || (invokesRoot && rMode == PrivilegedExecMode.ASK)
         val grantsSession =
             !mandatoryDestructive &&
+                !anyRequiresAlwaysAsk &&
                 (
                     grantsNewSession(tMode, termuxSessionApproved) ||
                         (invokesRoot && grantsNewSession(rMode, rootSessionApproved))
@@ -163,7 +173,7 @@ class PrivilegedExecController(
                     workingDirectory = workingDirectory,
                     timeoutSeconds = timeoutSeconds,
                     invokesRootInTermux = invokesRoot,
-                    destructiveReason = destructiveReason,
+                    destructiveCategory = destructiveCategory,
                     grantsSessionOnApprove = grantsSession,
                 ),
             )
@@ -173,31 +183,6 @@ class PrivilegedExecController(
             if (invokesRoot) recordSessionGrant(rMode, rootSessionApproved)
         }
         return PrivilegedAuditDecision.APPROVED
-    }
-
-    private fun syncSessionFlag(
-        mode: PrivilegedExecMode,
-        flag: AtomicBoolean,
-    ): PrivilegedExecMode {
-        if (mode != PrivilegedExecMode.SESSION) flag.set(false)
-        return mode
-    }
-
-    private fun modeNeedsConfirm(
-        mode: PrivilegedExecMode,
-        sessionFlag: AtomicBoolean,
-    ): Boolean = mode == PrivilegedExecMode.ASK || (mode == PrivilegedExecMode.SESSION && !sessionFlag.get())
-
-    private fun grantsNewSession(
-        mode: PrivilegedExecMode,
-        sessionFlag: AtomicBoolean,
-    ): Boolean = mode == PrivilegedExecMode.SESSION && !sessionFlag.get()
-
-    private fun recordSessionGrant(
-        mode: PrivilegedExecMode,
-        sessionFlag: AtomicBoolean,
-    ) {
-        if (mode == PrivilegedExecMode.SESSION) sessionFlag.set(true)
     }
 
     private fun validateTermuxPreflight(
@@ -434,8 +419,8 @@ class PrivilegedExecController(
         timeoutSeconds: Int,
         mode: PrivilegedExecMode,
     ): PrivilegedAuditDecision? {
-        val destructiveReason = PrivilegedCommandPolicy.findDestructiveRootPattern(command)
-        val mandatoryDestructive = destructiveReason != null
+        val destructiveCategory = PrivilegedCommandPolicy.findDestructiveRootCategory(command)
+        val mandatoryDestructive = destructiveCategory != null
         val canAutoApprove =
             !mandatoryDestructive &&
                 (mode == PrivilegedExecMode.ALWAYS || (mode == PrivilegedExecMode.SESSION && rootSessionApproved.get()))
@@ -454,7 +439,7 @@ class PrivilegedExecController(
                     command = command,
                     workingDirectory = cwd,
                     timeoutSeconds = timeoutSeconds,
-                    destructiveReason = destructiveReason,
+                    destructiveCategory = destructiveCategory,
                     grantsSessionOnApprove = grantsSession,
                 ),
             )
@@ -639,4 +624,29 @@ class PrivilegedExecController(
         const val MAX_TERMUX_TIMEOUT_SECONDS = 120
         private const val MILLIS_PER_SECOND = 1_000L
     }
+}
+
+private fun syncSessionFlag(
+    mode: PrivilegedExecMode,
+    flag: AtomicBoolean,
+): PrivilegedExecMode {
+    if (mode != PrivilegedExecMode.SESSION) flag.set(false)
+    return mode
+}
+
+private fun modeNeedsConfirm(
+    mode: PrivilegedExecMode,
+    sessionFlag: AtomicBoolean,
+): Boolean = mode == PrivilegedExecMode.ASK || (mode == PrivilegedExecMode.SESSION && !sessionFlag.get())
+
+private fun grantsNewSession(
+    mode: PrivilegedExecMode,
+    sessionFlag: AtomicBoolean,
+): Boolean = mode == PrivilegedExecMode.SESSION && !sessionFlag.get()
+
+private fun recordSessionGrant(
+    mode: PrivilegedExecMode,
+    sessionFlag: AtomicBoolean,
+) {
+    if (mode == PrivilegedExecMode.SESSION) sessionFlag.set(true)
 }

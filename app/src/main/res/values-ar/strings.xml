@@ -1826,4 +1826,12 @@
     <string name="privileged_mode_always">السماح دائماً</string>
     <string name="privileged_confirm_allow_session">السماح للجلسة</string>
     <string name="privileged_confirm_destructive_reason">تم اكتشاف أمر جذر مدمّر (%1$s) — يلزم التأكيد الصريح دائماً.</string>
+    <string name="privileged_destructive_file_deletion">حذف أو اقتطاع ملفات (rm/rmdir/unlink/shred/wipefs/truncate)</string>
+    <string name="privileged_destructive_file_modification">نقل أو نسخ أو تعديل ملفات في مكانها (mv/cp/tee/sed -i/perl -i)</string>
+    <string name="privileged_destructive_output_redirection">إعادة توجيه المخرجات إلى ملف أو جهاز</string>
+    <string name="privileged_destructive_filesystem_mount">تعديل نظام الملفات أو الأقسام أو نقاط التركيب</string>
+    <string name="privileged_destructive_permission_selinux">تعديل الأذونات أو الملكية أو سياق SELinux</string>
+    <string name="privileged_destructive_android_system_mutation">تعديل حزم أندرويد أو خصائص أو إعدادات النظام</string>
+    <string name="privileged_destructive_low_level_control">تحكم منخفض المستوى بالقرص أو النواة أو الجدار الناري أو العمليات</string>
+    <string name="privileged_destructive_dynamic_execution">تنفيذ صدفة ديناميكي أو مشفّر (eval/base64 -d/xxd -r)</string>
 </resources>
