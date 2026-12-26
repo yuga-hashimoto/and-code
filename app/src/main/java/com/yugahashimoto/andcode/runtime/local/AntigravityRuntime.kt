@@ -109,6 +109,15 @@ class AntigravityRuntime(
     /** See [AntigravityAbortTracker] for why an intentional kill must not be reported as a crash. */
     private val abortTracker = AntigravityAbortTracker()
 
+    private val turnsInFlight = TurnsInFlight()
+
+    /**
+     * True while any chat has a turn running. The agent runs as a child of this process, so Android
+     * may kill it with the app once nothing keeps the app in the foreground (#841); the application
+     * holds the local runtime's keep-alive for as long as this is true.
+     */
+    val needsForeground: StateFlow<Boolean> = turnsInFlight.active
+
     @Volatile private var cachedVersion: String? = null
 
     @Volatile private var cachedModels: List<AntigravityModels.Entry>? = null
@@ -701,9 +710,12 @@ class AntigravityRuntime(
                 true
             } ?: lock.holdsLock(owner)
         if (!acquired) error("Antigravity is busy with this chat")
+        // The lock is held for exactly one turn, so the turn holds the foreground for as long too.
         try {
+            turnsInFlight.started(sessionId)
             return block()
         } finally {
+            turnsInFlight.ended(sessionId)
             lock.unlock(owner)
         }
     }

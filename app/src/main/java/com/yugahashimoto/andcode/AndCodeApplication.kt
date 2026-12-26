@@ -679,10 +679,14 @@ class AndCodeApplication : Application() {
                 adbConnectionManager.state,
             )
         applicationScope.launch {
-            // Claude Code turns need the same standing as OpenCode's (#841). One combined flow, so
-            // one runtime going idle cannot stop the keep-alive while the other is mid-turn.
-            combine(localOpenCodeAcpRuntime.needsForeground, claudeCodeRuntime.needsForeground) { openCode, claude ->
-                openCode || claude
+            // Claude Code and Antigravity turns need the same standing as OpenCode's (#841). One
+            // combined flow, so one runtime going idle cannot stop the keep-alive while another is mid-turn.
+            combine(
+                localOpenCodeAcpRuntime.needsForeground,
+                claudeCodeRuntime.needsForeground,
+                antigravityRuntime.needsForeground,
+            ) { openCode, claude, antigravity ->
+                openCode || claude || antigravity
             }.dropWhile { !it }
                 .collectLatest { needed ->
                     if (needed) {
