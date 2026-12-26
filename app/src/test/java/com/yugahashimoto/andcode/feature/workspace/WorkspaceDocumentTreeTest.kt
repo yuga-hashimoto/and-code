@@ -98,4 +98,14 @@ class WorkspaceDocumentTreeTest {
         assertEquals("workspace:real.txt", tree.documentIdFor(File(aliasedWorkspace, "real.txt")))
         assertEquals("workspace:shortcut.txt", tree.documentIdFor(File(aliasedWorkspace, "shortcut.txt")))
     }
+
+    @Test
+    fun `files below a linked folder inside the workspace keep the link in their ids`() {
+        val real = File(workspace, "real").apply { mkdirs() }
+        File(real, "note.txt").writeText("ok")
+        Files.createSymbolicLink(File(workspace, "link").toPath(), real.toPath())
+        val linked = tree.fileFor("workspace:link")
+
+        assertEquals("workspace:link/note.txt", tree.documentIdFor(File(linked, "note.txt")))
+    }
 }
