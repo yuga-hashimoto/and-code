@@ -4727,7 +4727,8 @@ class ChatViewModel(
         message: String,
     ) {
         val state = _uiState.value
-        if (sessionId == null || !state.isRunning || state.isListening || state.isSpeechProcessing) return
+        val dictating = state.isListening || state.isSpeechProcessing
+        if (sessionId == null || !state.isRunning || dictating) return
         progressSpoken.remove(sessionId)
         onTurnFailed(sessionId, spokenFailure(message))
     }
