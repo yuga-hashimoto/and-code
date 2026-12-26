@@ -64,17 +64,21 @@ internal class StretchCollector {
 }
 
 /**
- * The part of a turn's error worth reading out: its first line, cut at a sentence end where one
- * comes early enough, and never longer than [FAILURE_CHARS] (#873). Raw errors carry URLs and JSON
- * after the reason, which nobody wants read to them.
+ * The part of a turn's error worth reading out: its first line without URLs and request ids, cut at
+ * a sentence end where one comes early enough, and never longer than [FAILURE_CHARS] (#873). Raw
+ * errors carry those details after the reason, and nobody wants them read out.
  */
 internal fun spokenFailure(message: String): String {
-    val line = message.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    val firstLine = message.trim().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    val line = FAILURE_DETAILS.replace(firstLine, "").replace(Regex("""\s{2,}"""), " ").trim().trimEnd(',', ';', ' ')
     if (line.length <= FAILURE_CHARS) return line
     val cut = line.take(FAILURE_CHARS)
-    val sentenceEnd = cut.lastIndexOfAny(listOf(". ", "! ", "? ", ", url:"))
-    return if (sentenceEnd > FAILURE_CHARS / 2) cut.take(sentenceEnd + 1).trimEnd(',', ' ') else cut.trimEnd() + "…"
+    val sentenceEnd = cut.lastIndexOfAny(listOf(". ", "! ", "? "))
+    return if (sentenceEnd > FAILURE_CHARS / 2) cut.take(sentenceEnd + 1) else cut.trimEnd() + "…"
 }
 
-private const val FAILURE_CHARS = 160
+/** `, url: …`, bare links and `request id: …` with what follows them up to the next comma. */
+private val FAILURE_DETAILS =
+    Regex("""[,;]?\s*(?:url:\s*\S+|https?://\S+|request[ _-]?id[:=]?\s*[^,;\s]+)""", RegexOption.IGNORE_CASE)
 
+private const val FAILURE_CHARS = 160

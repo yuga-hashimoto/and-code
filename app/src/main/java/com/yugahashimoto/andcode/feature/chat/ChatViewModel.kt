@@ -3447,6 +3447,10 @@ class ChatViewModel(
         bubbleId?.let(::forgetUndelivered)
         if (_uiState.value.chatGeneration != draftGeneration) return
         if (sentSessionId == null || _uiState.value.sessionId == sentSessionId) {
+            // A prompt the runtime refused starts no turn, so no turn error will announce it.
+            if (classifyChatError(error) != ChatErrorKind.TRANSIENT_CONNECTION) {
+                handOverFailure(sentSessionId ?: _uiState.value.sessionId, error.safeMessage("OpenCode operation failed"))
+            }
             _uiState.update {
                 it.copy(
                     attachments = it.attachments.ifEmpty { pendingAttachments },
