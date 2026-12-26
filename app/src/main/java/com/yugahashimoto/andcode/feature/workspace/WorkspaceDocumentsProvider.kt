@@ -95,7 +95,12 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         val parent = existing(tree, parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
         val file = tree.newChild(parent, displayName)
-        val created = if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
+        val created =
+            try {
+                if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
+            } catch (e: java.io.IOException) {
+                throw FileNotFoundException("$displayName: ${e.message}")
+            }
         if (!created) throw FileNotFoundException(displayName)
         notifyChildrenChanged(tree, parent)
         return tree.documentIdFor(file)
@@ -105,6 +110,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         val (tree, _) = treeFor(documentId)
         if (documentId == tree.rootId) throw FileNotFoundException(documentId)
         val file = existing(tree, documentId)
+        if (tree.documentIdFor(file) == tree.rootId) throw FileNotFoundException(documentId)
         try {
             tree.delete(file)
         } catch (e: java.io.IOException) {
@@ -121,6 +127,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         val (tree, _) = treeFor(documentId)
         if (documentId == tree.rootId) throw FileNotFoundException(documentId)
         val file = existing(tree, documentId)
+        if (tree.documentIdFor(file) == tree.rootId) throw FileNotFoundException(documentId)
         val parent = requireNotNull(file.parentFile)
         val target = tree.newChild(parent, displayName)
         if (!file.renameTo(target)) throw FileNotFoundException(displayName)
