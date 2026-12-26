@@ -1,0 +1,2 @@
+- Setup no longer crashes in a loop on Android 8 and on phones with Linux kernels older than 4.8.
+- Debian packages left over from an earlier setup are cleaned up, freeing up to a few hundred MB.
