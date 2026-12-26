@@ -1790,6 +1790,11 @@
     <string name="chat_activity_thinking_deep">مستغرق في التفكير…</string>
     <string name="chat_activity_tokens">~%1$s رمز</string>
     <string name="workspace_documents_summary">مساحة العمل</string>
+    <string name="agent_folders_summary">المهارات والإضافات</string>
+    <string name="agent_folder_skills">مهارات %1$s</string>
+    <string name="agent_folder_plugins">إضافات %1$s</string>
+    <string name="agent_folder_commands">أوامر %1$s</string>
+    <string name="agent_folder_agents">وكلاء %1$s</string>
     <string name="voice_read_progress_aloud">قراءة التقدم بصوت عالٍ</string>
     <string name="voice_read_progress_aloud_description">عند تشغيل مفتاح السماعة بجانب مربع الرسالة، اقرأ أيضًا ما يكتبه الوكيل بين خطواته، وليس الإجابة النهائية فقط.</string>
 </resources>

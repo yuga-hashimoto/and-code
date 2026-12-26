@@ -1752,6 +1752,11 @@
     <string name="chat_activity_thinking_deep">Глубоко задумался…</string>
     <string name="chat_activity_tokens">~%1$s токенов</string>
     <string name="workspace_documents_summary">Рабочая папка</string>
+    <string name="agent_folders_summary">Навыки и плагины</string>
+    <string name="agent_folder_skills">Навыки %1$s</string>
+    <string name="agent_folder_plugins">Плагины %1$s</string>
+    <string name="agent_folder_commands">Команды %1$s</string>
+    <string name="agent_folder_agents">Агенты %1$s</string>
     <string name="voice_read_progress_aloud">Читать ход работы вслух</string>
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
 </resources>
