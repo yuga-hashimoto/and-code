@@ -189,19 +189,13 @@ class WorkspaceViewModel(
         registeredTick.update { it + 1 }
     }
 
-    /**
-     * Makes an empty folder for a new project in the workspace and lists it (#917). Refuses a
-     * folder that is already there instead of adopting it, so a typo can't pass off someone's
-     * existing work as a new project.
-     */
+    /** Makes an empty folder for a new project in the workspace and lists it (#917). */
     fun createProject(name: String): NewProjectResult {
-        val folder = WorkspaceFolders.projectFolderName(name) ?: return NewProjectResult.INVALID
-        val hostDir = File(workspaceHostDir, folder)
-        if (hostDir.exists()) return NewProjectResult.EXISTS
-        if (!hostDir.mkdirs()) return NewProjectResult.FAILED
-        addProject(WorkspaceFolders.childOf(WorkspaceFolders.WORKSPACE_ROOT, folder))
+        val created = WorkspaceFolders.createProjectFolder(workspaceHostDir, name)
+        val path = created.path ?: return created.result
+        addProject(path)
         refresh()
-        return NewProjectResult.CREATED
+        return created.result
     }
 
     fun removeProject(serverPath: String) {
