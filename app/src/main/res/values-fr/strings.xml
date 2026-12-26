@@ -1731,6 +1731,11 @@
     <string name="chat_activity_thinking_deep">En pleine réflexion…</string>
     <string name="chat_activity_tokens">~%1$s tokens</string>
     <string name="workspace_documents_summary">Espace de travail</string>
+    <string name="agent_folders_summary">Compétences et plugins</string>
+    <string name="agent_folder_skills">Compétences de %1$s</string>
+    <string name="agent_folder_plugins">Plugins de %1$s</string>
+    <string name="agent_folder_commands">Commandes de %1$s</string>
+    <string name="agent_folder_agents">Agents de %1$s</string>
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
 </resources>

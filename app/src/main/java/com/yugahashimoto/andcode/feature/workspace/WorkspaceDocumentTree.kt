@@ -10,45 +10,47 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
- * Maps document ids to files under the workspace folder for [WorkspaceDocumentsProvider] (#893).
+ * Maps document ids to files under one folder for [WorkspaceDocumentsProvider]: the workspace
+ * (#893), or one of the agents' skill and plugin folders (#905).
  *
- * A document id is [ROOT_ID] followed by the path relative to [root], so a folder that happens to
- * be called like the root cannot be mistaken for it. Only the
- * workspace is offered: the rest of the Linux environment holds the agents' sign-in files. A link
- * inside the workspace may point anywhere in that environment, so every file is resolved to its real
- * path and refused when that path leaves the workspace.
+ * A document id is [rootId] followed by the path relative to [root], so a folder that happens to
+ * be called like the root cannot be mistaken for it. Only these folders are offered: the rest of
+ * the Linux environment holds the agents' sign-in files. A link inside a folder may point anywhere
+ * in that environment, so every file is resolved to its real path and refused when that path leaves
+ * the folder.
  */
 internal class WorkspaceDocumentTree(
     private val root: File,
+    val rootId: String = ROOT_ID,
 ) {
     private val realRoot: File get() = root.canonicalFile
 
     val exists: Boolean get() = root.isDirectory
 
-    /** The file behind [documentId], or [FileNotFoundException] when it is outside the workspace. */
+    /** The file behind [documentId], or [FileNotFoundException] when it is outside the folder. */
     fun fileFor(documentId: String): File {
-        val relative = documentId.removePrefix(ROOT_ID)
+        val relative = documentId.removePrefix(rootId)
         val climbs = relative.startsWith("/") || relative.split('/').any { it == ".." }
         val file = if (relative.isEmpty()) realRoot else File(realRoot, relative)
-        if (!documentId.startsWith(ROOT_ID) || climbs || !isInside(file)) throw FileNotFoundException(documentId)
+        if (!documentId.startsWith(rootId) || climbs || !isInside(file)) throw FileNotFoundException(documentId)
         return file
     }
 
     /**
-     * The id of [file], which must be inside the workspace. The path is not resolved, so a link
+     * The id of [file], which must be inside the folder. The path is not resolved, so a link
      * keeps its own id and deleting it removes the link rather than what it points to.
      */
     fun documentIdFor(file: File): String {
         val base = realRoot.path
         val path = file.absoluteFile.toPath().normalize().toString()
         return when {
-            path == base -> ROOT_ID
-            path.startsWith("$base/") -> ROOT_ID + path.removePrefix("$base/")
+            path == base -> rootId
+            path.startsWith("$base/") -> rootId + path.removePrefix("$base/")
             else -> throw FileNotFoundException(file.path)
         }
     }
 
-    /** The children of [directory] whose real path stays in the workspace. */
+    /** The children of [directory] whose real path stays in the folder. */
     fun children(directory: File): List<File> = directory.listFiles().orEmpty().filter(::isInside).sortedBy { it.name.lowercase() }
 
     /** True when [child] is [parent] itself or lies below it. */

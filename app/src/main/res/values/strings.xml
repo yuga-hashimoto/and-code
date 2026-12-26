@@ -1740,6 +1740,11 @@
     <string name="chat_activity_thinking_deep">Deep in thought…</string>
     <string name="chat_activity_tokens">~%1$s tokens</string>
     <string name="workspace_documents_summary">Workspace</string>
+    <string name="agent_folders_summary">Skills and plugins</string>
+    <string name="agent_folder_skills">%1$s skills</string>
+    <string name="agent_folder_plugins">%1$s plugins</string>
+    <string name="agent_folder_commands">%1$s commands</string>
+    <string name="agent_folder_agents">%1$s agents</string>
     <string name="voice_read_progress_aloud">Read progress aloud</string>
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
 </resources>
