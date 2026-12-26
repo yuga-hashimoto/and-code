@@ -1,5 +1,5 @@
 - With the speaker on, a reply that fails is read out with the reason.
 - Long chats open at the end at once instead of scrolling through.
 - The drawer shows all projects at once, wrapping onto more lines.
-- Settings > Diagnostics can clear the build caches of the Linux environments.
+- Diagnostics & logs can clear the build caches of the Linux environments.
 - No more adb server starts every 30 s while wireless debugging is off.
