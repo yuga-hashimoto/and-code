@@ -83,7 +83,7 @@ class ClaudeCodeRuntime(
      */
     private val hasLiveSessions = MutableStateFlow(false)
 
-    private val turnsInFlight = ClaudeTurnsInFlight()
+    private val turnsInFlight = TurnsInFlight()
 
     /**
      * True while any chat has a turn running. The CLI is a child of this process, so Android may kill

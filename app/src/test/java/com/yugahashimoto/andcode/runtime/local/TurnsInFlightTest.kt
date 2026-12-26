@@ -4,15 +4,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ClaudeTurnsInFlightTest {
+class TurnsInFlightTest {
     @Test
     fun `inactive until a turn starts`() {
-        assertFalse(ClaudeTurnsInFlight().active.value)
+        assertFalse(TurnsInFlight().active.value)
     }
 
     @Test
     fun `stays active until every running chat has ended`() {
-        val turns = ClaudeTurnsInFlight()
+        val turns = TurnsInFlight()
         turns.started("a")
         turns.started("b")
         assertTrue(turns.active.value)
@@ -24,7 +24,7 @@ class ClaudeTurnsInFlightTest {
 
     @Test
     fun `ending a chat twice or one that never started is harmless`() {
-        val turns = ClaudeTurnsInFlight()
+        val turns = TurnsInFlight()
         turns.ended("never")
         assertFalse(turns.active.value)
         turns.started("a")

@@ -344,6 +344,30 @@ class AndCodeApplication : Application() {
         super.attachBaseContext(AppLanguage.applyTo(newBase))
     }
 
+    /**
+     * Holds the local runtime's keep-alive while an OpenCode, Claude Code or Antigravity turn runs
+     * (#841). One combined flow, so one runtime going idle cannot stop it while another is mid-turn.
+     */
+    private fun holdKeepAliveDuringTurns(openCode: LocalOpenCodeAcpRuntime) {
+        applicationScope.launch {
+            combine(
+                openCode.needsForeground,
+                claudeCodeRuntime.needsForeground,
+                antigravityRuntime.needsForeground,
+            ) { openCodeBusy, claudeBusy, antigravityBusy ->
+                openCodeBusy || claudeBusy || antigravityBusy
+            }.dropWhile { !it }
+                .collectLatest { needed ->
+                    if (needed) {
+                        localRuntimeController.startKeepAlive()
+                    } else {
+                        delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
+                        localRuntimeController.stopKeepAlive()
+                    }
+                }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // First, so a crash in the rest of this method is recorded too.
@@ -678,21 +702,7 @@ class AndCodeApplication : Application() {
                 commandRunner,
                 adbConnectionManager.state,
             )
-        applicationScope.launch {
-            // Claude Code turns need the same standing as OpenCode's (#841). One combined flow, so
-            // one runtime going idle cannot stop the keep-alive while the other is mid-turn.
-            combine(localOpenCodeAcpRuntime.needsForeground, claudeCodeRuntime.needsForeground) { openCode, claude ->
-                openCode || claude
-            }.dropWhile { !it }
-                .collectLatest { needed ->
-                    if (needed) {
-                        localRuntimeController.startKeepAlive()
-                    } else {
-                        delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
-                        localRuntimeController.stopKeepAlive()
-                    }
-                }
-        }
+        holdKeepAliveDuringTurns(localOpenCodeAcpRuntime)
         runtimeRegistry =
             RuntimeRegistry(
                 store = settings,

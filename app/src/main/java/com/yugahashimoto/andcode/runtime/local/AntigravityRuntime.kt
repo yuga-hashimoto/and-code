@@ -24,9 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -97,17 +95,15 @@ class AntigravityRuntime(
     private val pendingSubagentParts = ConcurrentHashMap<String, OpenCodePart>()
     private val subagentLock = Any()
 
-    /**
-     * One lock per session, so a waiting send for a chat does not serialize other chats.
-     *
-     * See [withSessionLock] for why a second send for the same session has to wait rather than kill
-     * the running turn.
-     */
-    private val sessionLocks = ConcurrentHashMap<String, Mutex>()
+    /** See [AntigravityTurns] for why a second send for the same session waits rather than kill the running turn. */
+    private val turns = AntigravityTurns()
     private val deletedSessions: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** See [AntigravityAbortTracker] for why an intentional kill must not be reported as a crash. */
     private val abortTracker = AntigravityAbortTracker()
+
+    /** See [AntigravityTurns.running]. */
+    val needsForeground: StateFlow<Boolean> = turns.running
 
     @Volatile private var cachedVersion: String? = null
 
@@ -337,7 +333,7 @@ class AntigravityRuntime(
                 // through - and terminating the in-flight one-shot process there discarded the turn
                 // the user was watching with no reply at all. Different sessions still run
                 // concurrently; only this session's next turn waits.
-                withSessionLock(sessionId) {
+                turns.run(sessionId) {
                     val record0 =
                         synchronized(records) {
                             if (deletedSessions.contains(sessionId)) error("Chat was deleted")
@@ -676,38 +672,6 @@ class AntigravityRuntime(
         )
     }
 
-    /**
-     * Serializes one session's sends without serializing different sessions.
-     *
-     * The launch gate only covers agy's startup window (see [AntigravityProcessGate]), so without
-     * this a second send for the same chat would start a second guest process for a turn that is
-     * still streaming. The wait is bounded; a turn that outlives it is reported as busy rather than
-     * hanging the send forever. Declared inline so the caller's `return@runCatching` paths still
-     * unwind through the unlock below.
-     */
-    private suspend fun <T> withSessionLock(
-        sessionId: String,
-        block: suspend () -> T,
-    ): T {
-        val created = Mutex()
-        val lock = sessionLocks.putIfAbsent(sessionId, created) ?: created
-        // The timeout can fire just after lock() succeeds, in which case withTimeoutOrNull still
-        // returns null; the owner token lets that case be told apart, so a lock taken at the last
-        // moment is used (and released) instead of being held by nobody forever.
-        val owner = Any()
-        val acquired =
-            withTimeoutOrNull(TimeUnit.MINUTES.toMillis(SESSION_LOCK_WAIT_MINUTES)) {
-                lock.lock(owner)
-                true
-            } ?: lock.holdsLock(owner)
-        if (!acquired) error("Antigravity is busy with this chat")
-        try {
-            return block()
-        } finally {
-            lock.unlock(owner)
-        }
-    }
-
     /** See [killProcessTree] for why a plain `destroy()`/`destroyForcibly()` is not enough. */
     private fun terminate(process: Process) {
         killProcessTree(process)
@@ -825,7 +789,6 @@ class AntigravityRuntime(
         const val USAGE_READ_TIMEOUT_MS = 30_000L
         const val TITLE_READ_TIMEOUT_MS = 45_000L
         const val PROCESS_STARTUP_GRACE_MS = 2_500L
-        const val SESSION_LOCK_WAIT_MINUTES = 30L
         const val WORKSPACE_COMMAND_TIMEOUT_SECONDS = 60L
         const val TITLE_PROMPT_LIMIT = 2_000
         const val TITLE_LENGTH = 40
