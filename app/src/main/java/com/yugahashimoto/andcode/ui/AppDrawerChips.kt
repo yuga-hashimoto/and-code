@@ -2,16 +2,16 @@ package com.yugahashimoto.andcode.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -163,19 +163,24 @@ internal fun DrawerProjectsSection(
     }
 }
 
+/**
+ * The projects as chips that wrap onto further lines, so every project shows at once instead of
+ * hiding past the edge of a sideways scroll (#919).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DrawerProjectChips(
     workspaces: List<WorkspaceRef>,
     selectedWorkspacePath: String?,
     onSelectProject: (WorkspaceRef) -> Unit,
 ) {
-    Row(
+    FlowRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         workspaces.forEach { workspace ->
             val selected = workspace.path == selectedWorkspacePath
@@ -206,7 +211,12 @@ internal fun DrawerProjectChips(
                         modifier = Modifier.size(16.dp),
                         tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(workspace.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text(
+                        workspace.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
