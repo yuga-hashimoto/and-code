@@ -1726,4 +1726,6 @@
     <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>
     <string name="agent_accounts_failed">Impossible de changer de compte. Réessayez.</string>
     <string name="workspace_documents_summary">Espace de travail</string>
+    <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
+    <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
 </resources>

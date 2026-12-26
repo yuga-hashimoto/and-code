@@ -1735,4 +1735,6 @@
     <string name="agent_accounts_unknown">This sign-in names no account, so it cannot be kept apart from the others.</string>
     <string name="agent_accounts_failed">Could not change the account. Try again.</string>
     <string name="workspace_documents_summary">Workspace</string>
+    <string name="voice_read_progress_aloud">Read progress aloud</string>
+    <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
 </resources>

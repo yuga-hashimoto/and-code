@@ -661,6 +661,11 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_READ_ANSWERS_ALOUD, false)
         set(value) = preferences.edit().putBoolean(KEY_READ_ANSWERS_ALOUD, value).apply()
 
+    /** With [readAnswersAloud] on, also reads what the agent writes between its steps. Off by default (#873). */
+    var readProgressAloud: Boolean
+        get() = preferences.getBoolean(KEY_READ_PROGRESS_ALOUD, false)
+        set(value) = preferences.edit().putBoolean(KEY_READ_PROGRESS_ALOUD, value).apply()
+
     companion object {
         /**
          * Reads the saved app language before the Application exists, so it opens the file itself.
@@ -778,5 +783,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
         private const val KEY_READ_ANSWERS_ALOUD = "read_answers_aloud"
+        private const val KEY_READ_PROGRESS_ALOUD = "read_progress_aloud"
     }
 }
