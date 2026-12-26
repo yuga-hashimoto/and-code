@@ -394,6 +394,17 @@ class DrawerModelTest {
     }
 
     @Test
+    fun `projects whose names match ignoring case are ordered by path`() {
+        val workspaces =
+            listOf(
+                WorkspaceRef(id = "b", name = "App", path = "/workspace/b/App"),
+                WorkspaceRef(id = "a", name = "app", path = "/workspace/a/app"),
+            )
+
+        assertEquals(listOf("/workspace/a/app", "/workspace/b/App"), filterDrawerProjects(workspaces, "").map { it.path })
+    }
+
+    @Test
     fun `project filter returns an empty list when nothing matches`() {
         val workspaces = listOf(workspace("android-code"))
 
