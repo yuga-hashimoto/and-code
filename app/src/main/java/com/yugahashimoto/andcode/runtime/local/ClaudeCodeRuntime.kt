@@ -83,6 +83,15 @@ class ClaudeCodeRuntime(
      */
     private val hasLiveSessions = MutableStateFlow(false)
 
+    private val turnsInFlight = ClaudeTurnsInFlight()
+
+    /**
+     * True while any chat has a turn running. The CLI is a child of this process, so Android may kill
+     * it with the app once nothing keeps the app in the foreground (exit code 137 mid-turn, #841); the
+     * application holds the local runtime's keep-alive for as long as this is true.
+     */
+    val needsForeground: StateFlow<Boolean> = turnsInFlight.active
+
     /** One live CLI process, plus what is needed to decide whether it can be reused. */
     private class SessionProcess(
         val process: Process,
@@ -409,6 +418,7 @@ class ClaudeCodeRuntime(
             val session =
                 ensureProcess(sessionId, directory.ifBlank { "/workspace" }, permissionMode, model, effort, systemPrompt)
             session.parser.beginTurn()
+            turnsInFlight.started(sessionId)
             recordUserMessage(sessionId, prompt, attachments, model)
             session.process.outputStream.apply {
                 write((json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)) + "\n").toByteArray())
@@ -416,6 +426,7 @@ class ClaudeCodeRuntime(
             }
             Unit
         }.onFailure { error ->
+            turnsInFlight.ended(sessionId)
             events.tryEmit(OpenCodeEvent.SessionError(sessionId, error.message))
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
         }
@@ -423,6 +434,7 @@ class ClaudeCodeRuntime(
     /** Stops the process backing [sessionId]; the next send resumes the same Claude conversation. */
     @Synchronized
     fun stop(sessionId: String) {
+        turnsInFlight.ended(sessionId)
         unregisterSession(sessionId)?.let { session ->
             session.readerJob.cancel()
             if (session.process.isAlive) session.process.destroyForcibly()
@@ -610,7 +622,11 @@ class ClaudeCodeRuntime(
                     }.exceptionOrNull()
                         .takeUnless { it is CancellationException }
                 messageStore.flush()
-                unregisterSession(sessionId, onlyProcess = process)
+                // Only the process still registered for the chat may end its turn: an old reader
+                // finishing after a relaunch must not clear the new process's turn.
+                synchronized(this@ClaudeCodeRuntime) {
+                    if (unregisterSession(sessionId, onlyProcess = process) != null) turnsInFlight.ended(sessionId)
+                }
                 // stop() cancels this job; the abort path owns the state transitions, and an idle
                 // emitted here would announce the killed run as completed.
                 if (!isActive) return@launch
@@ -788,9 +804,36 @@ class ClaudeCodeRuntime(
         // A background subagent's card is settled before the turn's own events go out: the chat
         // marks itself running on any part update, so the idle that ends the turn must come last.
         if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
+        trackTurn(sessionId, parser, parsed)
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) messageStore.flush()
+    }
+
+    /**
+     * Keeps [turnsInFlight] in step with what the CLI is doing, before the line's events go out: the
+     * idle a result line emits can make the chat send its next prompt at once, and clearing the turn
+     * after that would drop the new turn's hold.
+     *
+     * Output outside a turn this app started marks the chat busy too. The CLI starts turns of its
+     * own - to handle a background subagent's completion, or a prompt that arrived just as the
+     * previous turn ended - and those end at their own result line. A prompt written mid-turn is
+     * folded into the running turn (one result for both), which is why this is a set per chat and
+     * not a count of prompts. Only the process still registered for the chat may change it: a line
+     * still buffered in a replaced process's reader must not touch the new process's turn.
+     */
+    private fun trackTurn(
+        sessionId: String,
+        parser: ClaudeStreamJsonParser,
+        parsed: ClaudeStreamJsonParser.Parsed,
+    ) {
+        synchronized(this) {
+            if (sessions[sessionId]?.parser !== parser) return
+            when {
+                parsed.turnFinished -> turnsInFlight.ended(sessionId)
+                parsed.messages.isNotEmpty() -> turnsInFlight.started(sessionId)
+            }
+        }
     }
 
     /**
