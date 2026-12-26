@@ -226,6 +226,20 @@ class PrivilegedRootExecTest {
         val nonZero = normalNonZeroController.executeSu("ls /does-not-exist")
         assertTrue(nonZero is PrivilegedExecOutcome.Success)
         assertEquals(2, (nonZero as PrivilegedExecOutcome.Success).result.exitCode)
+
+        val ksuHiddenController =
+            PrivilegedExecController(
+                workspaceDir = folder.root,
+                rootExecMode = { PrivilegedExecMode.ASK },
+                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = false, executable = false) },
+                rootCommandRunner = { _, _, _, _ ->
+                    throw java.io.IOException("Cannot run program \"/system/bin/su\": error=2, No such file or directory")
+                },
+                confirmer = { true },
+            )
+        val ksuHidden = ksuHiddenController.executeSu("id")
+        assertTrue(ksuHidden is PrivilegedExecOutcome.Failure)
+        assertEquals(PrivilegedErrorCodes.ROOT_DENIED, (ksuHidden as PrivilegedExecOutcome.Failure).error.errorCode)
     }
 
     @Test

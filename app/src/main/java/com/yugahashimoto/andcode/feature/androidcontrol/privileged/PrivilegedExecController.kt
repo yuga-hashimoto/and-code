@@ -381,13 +381,19 @@ class PrivilegedExecController(
                 )
             } catch (error: Exception) {
                 val msg = error.message?.takeIf(String::isNotBlank) ?: error::class.simpleName.orEmpty()
+                val denied = PrivilegedCommandPolicy.isSuLaunchDenied(error)
                 return failAndAudit(
                     source = PrivilegedExecSource.SU,
                     command = command,
                     workingDirectory = cwd,
                     decision = PrivilegedAuditDecision.APPROVED,
-                    errorCode = PrivilegedErrorCodes.EXEC_FAILED,
-                    message = "Failed to launch /system/bin/su: $msg",
+                    errorCode = if (denied) PrivilegedErrorCodes.ROOT_DENIED else PrivilegedErrorCodes.EXEC_FAILED,
+                    message =
+                        if (denied) {
+                            "Root access was denied or /system/bin/su is hidden by the root manager (ReSukiSU): $msg"
+                        } else {
+                            "Failed to launch /system/bin/su: $msg"
+                        },
                 )
             }
 

@@ -79,6 +79,14 @@ object PrivilegedCommandPolicy {
             option = RegexOption.IGNORE_CASE,
         )
 
+    // KernelSU / ReSukiSU hides /system/bin/su from ungranted or denied UIDs, causing execve to
+    // fail with ENOENT (error=2) rather than EACCES (error=13).
+    private val SU_LAUNCH_DENIED_PATTERN =
+        Regex(
+            pattern = """error=2\b|no such file or directory|error=13\b|permission denied|eacces|enoent""",
+            option = RegexOption.IGNORE_CASE,
+        )
+
     /**
      * Returns a human-readable refusal reason if [command] matches a hard-blocked catastrophic
      * pattern, or `null` if it passes static screening.
@@ -102,6 +110,15 @@ object PrivilegedCommandPolicy {
         if (exitCode == EXIT_CODE_EACCES) return true
         if (stdout.isNotBlank()) return false
         return SU_DENIED_STDERR_PATTERN.containsMatchIn(stderr)
+    }
+
+    /**
+     * Returns `true` when launching `/system/bin/su` fails with `ENOENT` (`error=2`, KernelSU /
+     * ReSukiSU hiding `su` from denied UIDs) or `EACCES` (`error=13`).
+     */
+    fun isSuLaunchDenied(error: Throwable): Boolean {
+        val message = generateSequence(error) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+        return SU_LAUNCH_DENIED_PATTERN.containsMatchIn(message)
     }
 
     /**
