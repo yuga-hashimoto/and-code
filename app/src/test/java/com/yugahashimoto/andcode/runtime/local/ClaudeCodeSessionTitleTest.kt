@@ -2,13 +2,16 @@ package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.PromptRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 /**
  * The chat drawer's name for a Claude Code session.
@@ -22,6 +25,77 @@ class ClaudeCodeSessionTitleTest {
     @get:Rule val folder = TemporaryFolder()
 
     private fun target(): ClaudeCodeTarget = ClaudeCodeTarget(ClaudeCodeRuntime(folder.root, { null }))
+
+    @Test
+    fun `a new chat is named by a second Claude, which waits for the first answer`() {
+        val starts = folder.newFile()
+        val runtime = ClaudeCodeRuntime(folder.root, { runtimeWithFakeClaude(starts) })
+        val target = ClaudeCodeTarget(runtime)
+
+        runBlocking {
+            val chat = target.createSession(null, "/workspace")
+            target.sendMessage(chat.id, PromptRequest(text = "The login in @app.kt crashes"))
+            // Well under the ten seconds it waits for an answer at most.
+            withTimeout(5_000) { while (target.session(chat.id).title != "Login crash") delay(20) }
+        }
+        runtime.stopAll()
+
+        // Without the "@", which would make the CLI attach the file.
+        assertEquals(listOf("chat starts", "chat answers", "title for: The login in app.kt crashes"), starts.readLines())
+    }
+
+    @Test
+    fun `a chat that the user names first asks for no title`() {
+        val starts = folder.newFile()
+        val runtime = ClaudeCodeRuntime(folder.root, { runtimeWithFakeClaude(starts) })
+        val target = ClaudeCodeTarget(runtime)
+
+        runBlocking {
+            val chat = target.createSession(null, "/workspace")
+            target.sendMessage(chat.id, PromptRequest(text = "The app crashes when I log in"))
+            target.renameSession(chat.id, "My chat")
+            withTimeout(5_000) { while (runtime.storedMessages(chat.id).none { it.info.role == "assistant" }) delay(20) }
+            delay(500)
+            assertEquals("My chat", target.session(chat.id).title)
+        }
+        runtime.stopAll()
+
+        assertEquals(listOf("chat starts", "chat answers"), starts.readLines())
+    }
+
+    /** Stands in for PRoot, so for every Claude in it. One answers after half a second, the other gives a title once its input ends. */
+    private fun runtimeWithFakeClaude(starts: File): LocalRuntimeInstaller.InstalledRuntime {
+        val rootfs = folder.newFolder()
+        File(rootfs, "usr/bin/claude").apply { parentFile.mkdirs() }.createNewFile()
+        val fake = File(rootfs, "fake.sh")
+        fake.writeText(
+            """
+            #!/bin/sh
+            PATH=/usr/bin:/bin
+            case "$*" in
+            *--input-format*)
+                echo "chat starts" >> $starts
+                read -r message
+                echo '{"type":"system","subtype":"init","session_id":"11111111-1111-4111-8111-111111111111"}'
+                sleep 0.5
+                echo "chat answers" >> $starts
+                echo '{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Hi"}]}}'
+                exec cat > /dev/null ;;
+            *haiku*)
+                cat > /dev/null
+                echo "title for: $(echo "$*" | tail -n 2 | head -n 1)" >> $starts
+                echo "Login crash" ;;
+            esac
+            """.trimIndent(),
+        )
+        fake.setExecutable(true)
+        return LocalRuntimeInstaller.InstalledRuntime(
+            metadata = LocalRuntimeMetadata(version = "test", installedAt = 0),
+            commandSuite = EmbeddedCommandSuite.Paths(rootfs, rootfs, rootfs, proot = fake, loader = rootfs),
+            rootfs = rootfs,
+            openCode = null,
+        )
+    }
 
     @Test
     fun `first prompt names the session even when model and effort differ from defaults`() {
