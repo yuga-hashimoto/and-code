@@ -462,6 +462,7 @@ fun AndCodeApp(
                         onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
                         onTurnProgress = { _, text -> app.answerReader.readProgress(text) },
                         wantsTurnProgress = app.answerReader::wantsProgress,
+                        onTurnFailed = { _, error -> app.answerReader.read(context.getString(R.string.voice_turn_failed, error)) },
                         draftRepo = DraftRepository(context.applicationContext),
                         monitorConnectionQuality = true,
                         resolvedPermissionFlow = app.activityRepository.resolvedPermissions,

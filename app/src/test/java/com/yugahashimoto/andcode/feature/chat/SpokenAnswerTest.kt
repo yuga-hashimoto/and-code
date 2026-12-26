@@ -63,4 +63,17 @@ class SpokenAnswerTest {
             )
         assertEquals(emptyList<ProgressStretch>(), finishedStretches(messages))
     }
+
+    @Test
+    fun `a failure is read as its first line, cut before the URL`() {
+        assertEquals("Server is busy", spokenFailure("  Server is busy\n{\"error\":{\"code\":529}}"))
+        val raw =
+            "unexpected status 404 Not Found: No route for POST /v1/responses. The provider only offers chat completions, " +
+                "url: https://api.example.com/v1/responses, request id: 0123456789abcdef0123456789abcdef"
+        assertEquals(
+            "unexpected status 404 Not Found: No route for POST /v1/responses. The provider only offers chat completions",
+            spokenFailure(raw),
+        )
+        assertEquals(160, spokenFailure("x".repeat(400)).length - 1)
+    }
 }

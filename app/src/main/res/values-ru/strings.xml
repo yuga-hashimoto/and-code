@@ -1767,4 +1767,5 @@
     <string name="agent_folder_agents">Агенты %1$s</string>
     <string name="voice_read_progress_aloud">Читать ход работы вслух</string>
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
+    <string name="voice_turn_failed">Не удалось получить ответ: %1$s</string>
 </resources>

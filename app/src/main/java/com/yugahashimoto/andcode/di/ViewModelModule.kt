@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.di
 
 import com.yugahashimoto.andcode.AndCodeApplication
+import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.util.isActiveNetworkMetered
 import com.yugahashimoto.andcode.data.connection.SecureSettingsRepository
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
@@ -42,6 +43,7 @@ val viewModelModule =
                 onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
                 onTurnProgress = { _, text -> app.answerReader.readProgress(text) },
                 wantsTurnProgress = app.answerReader::wantsProgress,
+                onTurnFailed = { _, error -> app.answerReader.read(androidContext().getString(R.string.voice_turn_failed, error)) },
                 // Kept in step with ui/AndCodeApp.kt: a chat restored from history validates its model
                 // against the selected runtime's catalogue.
                 runtimeCatalogue = {

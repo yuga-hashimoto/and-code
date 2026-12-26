@@ -1659,4 +1659,5 @@
     <string name="agent_folder_agents">%1$s এজেন্ট</string>
     <string name="voice_read_progress_aloud">অগ্রগতি জোরে পড়ে শোনান</string>
     <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
+    <string name="voice_turn_failed">উত্তর ব্যর্থ হয়েছে: %1$s</string>
 </resources>

@@ -849,6 +849,8 @@ class ChatViewModel(
     private val onTurnProgress: (sessionId: String, text: String) -> Unit = { _, _ -> },
     /** Whether [onTurnProgress] is wanted now; while it is not, the reply text is not gathered for it. */
     private val wantsTurnProgress: () -> Boolean = { false },
+    /** Called with the error a watched turn ended on, so it can be read out (#873). Not for errors the chat recovers from. */
+    private val onTurnFailed: (sessionId: String, message: String) -> Unit = { _, _ -> },
     private val onSessionAborted: (String) -> Unit = {},
     private val draftRepo: DraftStore? = null,
     /**
@@ -4649,6 +4651,8 @@ class ChatViewModel(
         // Errors the chat recovers from on its own must not outlive the reconnect.
         val transient = isSafeToAutoResume(message)
         stickySessionError = if (transient) null else message
+        val restarted = event.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME
+        if (!transient && !restarted) handOverFailure(activeSession, message)
         _uiState.update {
             it.copy(
                 isRunning = false,
@@ -4656,7 +4660,6 @@ class ChatViewModel(
                 error = message,
             )
         }
-        val restarted = event.name == RuntimeActivityRepository.RUNTIME_RESTARTED_ERROR_NAME
         if (restarted && activeSession != null && event.sessionId == activeSession) {
             _uiState.value.pendingQuestions.forEach { onQuestionResolved(it.request.id) }
             _uiState.update { it.copy(pendingQuestions = emptyList(), permissions = emptyList()) }
@@ -4716,6 +4719,17 @@ class ChatViewModel(
             )
         }
         return retainedIds
+    }
+
+    /** Hands over the error a turn this chat watched ended on, unless the user is dictating. */
+    private fun handOverFailure(
+        sessionId: String?,
+        message: String,
+    ) {
+        val state = _uiState.value
+        if (sessionId == null || !state.isRunning || state.isListening || state.isSpeechProcessing) return
+        progressSpoken.remove(sessionId)
+        onTurnFailed(sessionId, spokenFailure(message))
     }
 
     private fun handOverAnswer(

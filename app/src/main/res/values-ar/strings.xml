@@ -1805,4 +1805,5 @@
     <string name="agent_folder_agents">وكلاء %1$s</string>
     <string name="voice_read_progress_aloud">قراءة التقدم بصوت عالٍ</string>
     <string name="voice_read_progress_aloud_description">عند تشغيل مفتاح السماعة بجانب مربع الرسالة، اقرأ أيضًا ما يكتبه الوكيل بين خطواته، وليس الإجابة النهائية فقط.</string>
+    <string name="voice_turn_failed">فشل الرد: %1$s</string>
 </resources>

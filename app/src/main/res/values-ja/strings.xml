@@ -1730,4 +1730,5 @@
     <string name="agent_folder_agents">%1$s のエージェント</string>
     <string name="voice_read_progress_aloud">途中経過も読み上げる</string>
     <string name="voice_read_progress_aloud_description">メッセージ欄の横のスピーカーがオンのとき、最終的な回答だけでなく、エージェントが手順の合間に書く文章も読み上げます。</string>
+    <string name="voice_turn_failed">返信に失敗しました: %1$s</string>
 </resources>

@@ -1752,4 +1752,5 @@
     <string name="agent_folder_agents">عامل‌های %1$s</string>
     <string name="voice_read_progress_aloud">خواندن پیشرفت با صدای بلند</string>
     <string name="voice_read_progress_aloud_description">وقتی کلید بلندگو کنار کادر پیام روشن است، علاوه بر پاسخ نهایی، آنچه عامل بین مراحلش می‌نویسد هم خوانده شود.</string>
+    <string name="voice_turn_failed">پاسخ ناموفق بود: %1$s</string>
 </resources>

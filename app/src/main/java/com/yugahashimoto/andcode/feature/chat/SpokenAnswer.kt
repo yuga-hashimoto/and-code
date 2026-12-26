@@ -62,3 +62,19 @@ internal class StretchCollector {
         text.clear()
     }
 }
+
+/**
+ * The part of a turn's error worth reading out: its first line, cut at a sentence end where one
+ * comes early enough, and never longer than [FAILURE_CHARS] (#873). Raw errors carry URLs and JSON
+ * after the reason, which nobody wants read to them.
+ */
+internal fun spokenFailure(message: String): String {
+    val line = message.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    if (line.length <= FAILURE_CHARS) return line
+    val cut = line.take(FAILURE_CHARS)
+    val sentenceEnd = cut.lastIndexOfAny(listOf(". ", "! ", "? ", ", url:"))
+    return if (sentenceEnd > FAILURE_CHARS / 2) cut.take(sentenceEnd + 1).trimEnd(',', ' ') else cut.trimEnd() + "…"
+}
+
+private const val FAILURE_CHARS = 160
+

@@ -1746,4 +1746,5 @@
     <string name="agent_folder_agents">Agents de %1$s</string>
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
+    <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
 </resources>

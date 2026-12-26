@@ -1755,4 +1755,5 @@
     <string name="agent_folder_agents">%1$s agents</string>
     <string name="voice_read_progress_aloud">Read progress aloud</string>
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
+    <string name="voice_turn_failed">The reply failed: %1$s</string>
 </resources>
