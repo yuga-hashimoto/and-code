@@ -218,6 +218,7 @@ TOOL_TABLE = {
             "android_ui_snapshot",
             "Capture a compact structured UI hierarchy snapshot of the active screen via Accessibility Service. "
             "Password fields are redacted and password managers/lock screens are blocked."
+            " Sent together with a tap or another action, this and android_adb_screenshot wait up to about two seconds for the screen to change."
             " When background mode is on, this acts on the agent's invisible display.",
             {
                 "maxNodes": {"type": "integer", "description": "Max UI elements to include (default 120, max 300)."},
