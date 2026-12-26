@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -129,6 +130,23 @@ class EmbeddedCommandSuiteTest {
             }
         }
         return nativeDir
+    }
+
+    @Test
+    fun seccompIsTurnedOffOnlyWhereProotTripsOverIt() {
+        assertTrue(EmbeddedCommandSuite.prootNeedsNoSeccomp(26, "5.10.0"))
+        assertTrue(EmbeddedCommandSuite.prootNeedsNoSeccomp(27, "4.19.0"))
+        assertTrue(EmbeddedCommandSuite.prootNeedsNoSeccomp(29, "4.4.78-perf+"))
+        assertTrue(EmbeddedCommandSuite.prootNeedsNoSeccomp(29, "3.18.120"))
+        assertFalse(EmbeddedCommandSuite.prootNeedsNoSeccomp(29, "4.9.186"))
+        assertFalse(EmbeddedCommandSuite.prootNeedsNoSeccomp(33, "5.15.104-android13"))
+        assertFalse(EmbeddedCommandSuite.prootNeedsNoSeccomp(33, null))
+    }
+
+    @Test
+    fun environmentTurnsSeccompOffOnlyWhenAsked() {
+        assertNull(samplePaths(loader32 = null).environment()["PROOT_NO_SECCOMP"])
+        assertEquals("1", samplePaths(loader32 = null).copy(withoutSeccomp = true).environment()["PROOT_NO_SECCOMP"])
     }
 
     private fun samplePaths(loader32: File?) =
