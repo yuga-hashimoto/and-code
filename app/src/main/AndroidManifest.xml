@@ -275,7 +275,7 @@
             android:readPermission="android.permission.MANAGE_DOCUMENTS"
             android:writePermission="android.permission.MANAGE_DOCUMENTS">
             <intent-filter>
-                <action android:name="android.provider.action.DOCUMENTS_PROVIDER" />
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
 
