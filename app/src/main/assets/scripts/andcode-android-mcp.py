@@ -11,6 +11,7 @@ Every call is routed through `/workspace/.and-code/android-bridge`. The AndCode 
 the user-only `androidDeviceControlEnabled` master toggle (default OFF) before executing anything.
 """
 
+import base64
 import json
 import os
 import sys
@@ -28,6 +29,10 @@ POLL_INTERVAL_S = 0.3
 # Most replies come within a second or two, so look often at first.
 FAST_POLL_INTERVAL_S = 0.05
 FAST_POLL_FOR_S = 5
+
+IMAGE_TYPES = {".jpg": "image/jpeg", ".png": "image/png"}
+# A larger picture is left at its path: agents reject tool results that are too big.
+MAX_INLINE_IMAGE_BYTES = 1_500_000
 
 
 class BridgeError(RuntimeError):
@@ -65,6 +70,21 @@ def _call(op: str, args: dict) -> str:
         fast = time.monotonic() - started < FAST_POLL_FOR_S
         time.sleep(FAST_POLL_INTERVAL_S if fast else POLL_INTERVAL_S)
     raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
+
+
+def _content(name: str, text: str) -> list:
+    """The reply's content blocks. A screenshot carries the picture too, which saves the agent opening the file."""
+    content = [{"type": "text", "text": text}]
+    if name == "android_adb_screenshot":
+        picture = Path(json.loads(text)["path"])
+        mime_type = IMAGE_TYPES.get(picture.suffix)
+        try:
+            if mime_type and picture.stat().st_size <= MAX_INLINE_IMAGE_BYTES:
+                data = base64.b64encode(picture.read_bytes()).decode("ascii")
+                content.append({"type": "image", "data": data, "mimeType": mime_type})
+        except OSError:
+            pass  # The agent still has the path.
+    return content
 
 
 def _tool(
@@ -324,8 +344,9 @@ TOOL_TABLE = {
         "adbScreenshot",
         _tool(
             "android_adb_screenshot",
-            "Capture a screenshot of the Android device into /workspace/.and-code/android-bridge/screenshots/ and return its path "
-            "(a full-resolution JPEG, or a PNG when it had to be taken over ADB). Needs the Wireless Debugging ADB connection. When background mode is on, this captures the agent's invisible display.",
+            "Capture a screenshot of the Android device and return the picture, plus the path it is saved at under "
+            "/workspace/.and-code/android-bridge/screenshots/ (a full-resolution JPEG, or a PNG when it had to be taken over ADB). "
+            "Open the file only if no picture is attached. Needs the Wireless Debugging ADB connection. When background mode is on, this captures the agent's invisible display.",
             {},
             read_only=True,
         ),
@@ -400,9 +421,7 @@ def main() -> None:
             else:
                 try:
                     text = handler(args)
-                    respond(
-                        {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}}
-                    )
+                    respond({"jsonrpc": "2.0", "id": mid, "result": {"content": _content(name, text)}})
                 except Exception as exc:  # noqa: BLE001 - report any failure to the agent
                     respond(
                         {

@@ -38,7 +38,7 @@ internal fun OpenCodeMessage.withBoundedToolOutput(maxChars: Int = MAX_STORED_TO
     return if (changed) copy(parts = bounded) else this
 }
 
-private fun OpenCodePart.withBoundedOutput(maxChars: Int): OpenCodePart {
+internal fun OpenCodePart.withBoundedOutput(maxChars: Int = MAX_STORED_TOOL_OUTPUT_CHARS): OpenCodePart {
     if (type != "tool") return this
     val currentState = state ?: return this
     val boundedState = boundStateMap(currentState, maxChars)
