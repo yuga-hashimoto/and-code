@@ -204,6 +204,25 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
 }
 
 /**
+ * Drops error rows that say what is already on screen (#946): an error the turn's own card shows again as
+ * [shownError], and a copy of the error just above it, which a reload of the transcript can add to the
+ * message that already carried it. Footers between them don't count as something in between.
+ */
+internal fun List<TimelineEntry>.withoutRepeatedErrors(shownError: String?): List<TimelineEntry> {
+    val result = ArrayList<TimelineEntry>(size)
+    forEach { entry ->
+        val previous = result.lastOrNull { it !is TimelineEntry.Footer }
+        val repeat = entry is TimelineEntry.Error && previous is TimelineEntry.Error && previous.part.message == entry.part.message
+        if (!repeat) result += entry
+    }
+    if (shownError.isNullOrBlank()) return result
+    val last = result.indexOfLast { it !is TimelineEntry.Footer }
+    val lastEntry = result.getOrNull(last)
+    if (lastEntry is TimelineEntry.Error && lastEntry.part.message == shownError) result.removeAt(last)
+    return result
+}
+
+/**
  * Suffixes any id the transcript repeats so `LazyColumn` keys stay unique.
  *
  * The first occurrence keeps its bare id; each later one gains `:<occurrence>`, matching the

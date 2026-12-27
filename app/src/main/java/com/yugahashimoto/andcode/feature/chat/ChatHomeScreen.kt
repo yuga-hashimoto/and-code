@@ -399,7 +399,10 @@ fun ChatHomeScreen(
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
     val replySections = remember { ReplySections() }
-    val timelineEntries = remember(state.messages) { replySections.cut(groupConversationTimeline(state.messages)) }
+    val timelineEntries =
+        remember(state.messages, state.error) {
+            replySections.cut(groupConversationTimeline(state.messages)).withoutRepeatedErrors(state.error)
+        }
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
