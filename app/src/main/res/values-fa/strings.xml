@@ -1766,4 +1766,5 @@
         <item quantity="other">%d زیرعامل</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d در حال اجرا</string>
+    <string name="app_update_available">نسخهٔ %1$s منتشر شده است</string>
 </resources>

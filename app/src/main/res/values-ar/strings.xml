@@ -1823,4 +1823,5 @@
         <item quantity="other">%d وكيل فرعي</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d قيد التشغيل</string>
+    <string name="app_update_available">الإصدار %1$s متاح</string>
 </resources>

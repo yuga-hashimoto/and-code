@@ -1766,4 +1766,5 @@
         <item quantity="other">%d alt ajan</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d çalışıyor</string>
+    <string name="app_update_available">%1$s sürümü yayımlandı</string>
 </resources>

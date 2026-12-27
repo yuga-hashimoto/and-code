@@ -1783,4 +1783,5 @@
         <item quantity="other">%d субагента</item>
     </plurals>
     <string name="subagent_group_running">%1$s · выполняется: %2$d</string>
+    <string name="app_update_available">Доступна версия %1$s</string>
 </resources>

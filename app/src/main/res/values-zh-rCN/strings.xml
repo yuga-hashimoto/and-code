@@ -1723,4 +1723,5 @@
         <item quantity="other">%d 个子代理</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d 个运行中</string>
+    <string name="app_update_available">新版本 %1$s 已发布</string>
 </resources>

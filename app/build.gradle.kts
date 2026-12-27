@@ -152,6 +152,8 @@ android {
         versionName = "1.2.92"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
+        // Only the GitHub build looks for a newer release; F-Droid and Play update the app themselves (#928).
+        buildConfigField("boolean", "CHECKS_FOR_APP_UPDATES", "false")
 
         // The on-device runtime (see ANDROID_ABIS in scripts/prepare_android_runtime_native_libs.py)
         // only exists for these two ABIs. Without the filter JNA and Vosk drag in libraries for
@@ -172,6 +174,7 @@ android {
         // release APKs). Includes Firebase Analytics/Crashlytics.
         create("github") {
             dimension = "distribution"
+            buildConfigField("boolean", "CHECKS_FOR_APP_UPDATES", "true")
         }
         // Built from source by F-Droid's own build server for the official F-Droid catalog.
         // Firebase is excluded entirely; see the isFdroidBuild guard above and the

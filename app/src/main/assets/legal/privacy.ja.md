@@ -106,6 +106,13 @@ OpenCodeも更新されます。リリースを定期的にポーリングする
 正確な接続先と確認内容は[リリースと更新の問い合わせ](docs/AUTHENTICATION_AND_DATA_FLOW.md#release-and-update-lookups)を、
 各サービスの規約は[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)を参照してください。
 
+**AndCode自体の更新（GitHub版のみ）:** GitHub Releasesで配布しているビルドは、**設定**を開いたときに、
+GitHubのAPI（`api.github.com`）へ`yuga-hashimoto/and-code`の最新リリースを1日1回まで問い合わせ、新しいバージョンが
+公開されていれば設定画面に表示します。このリクエストは認証なしで、`User-Agent: AndCode`以外に利用者や端末に関する
+情報は含みません。応答（リリースのタグとページ）は次の問い合わせまでアプリ専用のストレージに保存されます。
+表示をタップするとブラウザでそのリリースページを開くだけで、アプリがダウンロードやインストールを行うことはありません。
+F-Droid版とGoogle Play版はこの問い合わせを行いません。
+
 ## 12. お問い合わせ
 
 このプロジェクトはGitHub上の[yuga-hashimoto/and-code](https://github.com/yuga-hashimoto/and-code)で保守されています。プライバシーに関する質問や、このリポジトリのコードに関するデータ削除のご依頼は、こちらでIssueを立ててください。
