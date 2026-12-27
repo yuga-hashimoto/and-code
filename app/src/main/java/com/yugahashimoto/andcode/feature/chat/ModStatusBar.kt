@@ -28,7 +28,8 @@ internal fun ModStatusBar(
 ) {
     val base = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-        status.rows.forEach { row ->
+        // A few rows at most, so a tall mod never pushes the message box off the screen.
+        status.rows.take(MAX_ROWS).forEach { row ->
             Text(
                 text = annotated(row, base),
                 style = MaterialTheme.typography.labelSmall,
@@ -59,6 +60,8 @@ private fun annotated(
     }
 
 private const val DIM_ALPHA = 0.6f
+
+private const val MAX_ROWS = 3
 
 private val NAMED_COLORS =
     mapOf(

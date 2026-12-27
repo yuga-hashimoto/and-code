@@ -885,21 +885,22 @@ class ClaudeCodeRuntime(
         line: String,
         requestedModel: String?,
     ) {
-        if (modStatus.handle(sessionId, process, line)) return
-        val wasFinished = parser.turnFinished
-        handleLine(sessionId, parser, line, requestedModel)
-        if (!wasFinished && parser.turnFinished) modStatus.turnFinished(process)
+        // A line only counts while this process is still the chat's: a stopped one's reader can still finish a line.
+        val owned = { sessions[sessionId]?.process === process }
+        if (modStatus.handle(sessionId, process, line, lock = this, owns = owned)) return
+        if (handleLine(sessionId, parser, line, requestedModel)) modStatus.turnFinished(process)
     }
 
+    /** Reads one line of a chat's CLI; true when the line finished a turn. */
     private fun handleLine(
         sessionId: String,
         parser: ClaudeStreamJsonParser,
         line: String,
         requestedModel: String?,
-    ) {
-        if (line.isBlank()) return
+    ): Boolean {
+        if (line.isBlank()) return false
         // Until its first message Claude has nothing for the chat: no session to resume, and an error only once that is sent.
-        if (parser.awaitsFirstMessage) return
+        if (parser.awaitsFirstMessage) return false
         val parsed = parser.parse(line)
         parsed.claudeSessionId?.let { claudeSessionId ->
             synchronized(this) {
@@ -931,6 +932,7 @@ class ClaudeCodeRuntime(
         parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
         parsed.events.forEach(events::tryEmit)
         if (parsed.turnFinished) messageStore.flush()
+        return parsed.turnFinished
     }
 
     /**
