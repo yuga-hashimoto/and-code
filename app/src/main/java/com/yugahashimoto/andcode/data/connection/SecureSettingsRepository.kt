@@ -680,6 +680,14 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putBoolean(KEY_CLAUDE_MOD_STATUS_LINE, value).apply()
 
     /**
+     * Keeps the app-managed OpenCode on the version it has (#994): the settings page stops checking
+     * for newer releases. The floor of the version the app ships with still applies.
+     */
+    var openCodeHoldVersion: Boolean
+        get() = preferences.getBoolean(KEY_OPENCODE_HOLD_VERSION, false)
+        set(value) = preferences.edit().putBoolean(KEY_OPENCODE_HOLD_VERSION, value).apply()
+
+    /**
      * Shows the running chat's task list as a floating card over other apps. Opt-in (default OFF):
      * it needs the draw-over-other-apps system permission on top of this toggle, which is only
      * requested once the user turns this on.
@@ -817,6 +825,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_COMPACTION_THRESHOLD_PERCENT = "compaction_threshold_percent"
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
         private const val KEY_CLAUDE_MOD_STATUS_LINE = "claude_mod_status_line"
+        private const val KEY_OPENCODE_HOLD_VERSION = "opencode_hold_version"
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
         private const val KEY_READ_ANSWERS_ALOUD = "read_answers_aloud"
         private const val KEY_READ_PROGRESS_ALOUD = "read_progress_aloud"

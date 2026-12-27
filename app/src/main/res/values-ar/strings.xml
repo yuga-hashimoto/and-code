@@ -390,6 +390,11 @@
     <string name="runtime_usage_label">استخدام بيئة التشغيل</string>
     <string name="device_free_space_label">المساحة الحرة على الجهاز</string>
     <string name="opencode_update_title">تحديثات OpenCode</string>
+    <string name="opencode_bundled_version_metric">الإصدار المرفق مع التطبيق</string>
+    <string name="opencode_version_held_note">فحص التحديثات متوقف ما دام OpenCode باقيًا على %1$s.</string>
+    <string name="opencode_hold_version_title">البقاء على هذا الإصدار</string>
+    <string name="opencode_hold_version_body">يتوقف البحث عن إصدارات أحدث من OpenCode. وعند تحديث التطبيق نفسه يُرفع OpenCode مع ذلك إلى الإصدار المرفق معه.</string>
+    <string name="opencode_no_rollback_note">لا يوجد بعد إصدار سابق على هذا الجهاز. يُحتفظ بواحد بعد أول تحديث.</string>
     <string name="agent_version_label">الإصدار</string>
     <string name="agent_status_ready">جاهز</string>
     <string name="agent_status_sign_in_required">يلزم تسجيل الدخول</string>

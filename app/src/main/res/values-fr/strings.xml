@@ -366,6 +366,11 @@
     <string name="runtime_usage_label">Utilisation de l\'environnement d\'exécution</string>
     <string name="device_free_space_label">Espace libre de l\'appareil</string>
     <string name="opencode_update_title">Mises à jour OpenCode</string>
+    <string name="opencode_bundled_version_metric">Fournie avec l\'app</string>
+    <string name="opencode_version_held_note">La recherche de mises à jour est désactivée tant qu\'OpenCode reste en %1$s.</string>
+    <string name="opencode_hold_version_title">Rester sur cette version</string>
+    <string name="opencode_hold_version_body">Ne cherche plus de nouvelles versions d\'OpenCode. Quand l\'app elle-même se met à jour, OpenCode passe quand même à la version qu\'elle fournit.</string>
+    <string name="opencode_no_rollback_note">Pas encore de version précédente sur cet appareil. Une est gardée après la première mise à jour.</string>
     <string name="agent_version_label">Version</string>
     <string name="agent_status_ready">Prêt</string>
     <string name="agent_status_sign_in_required">Connexion requise</string>
