@@ -410,6 +410,8 @@ TOOL_TABLE = {
             "AndCode verified by biometric/device credential (never auto-accepted) plus root manager (ReSukiSU) approval. "
             "A static catastrophic-pattern check acts only as a basic speed bump; the per-call confirmation dialog "
             "showing the exact command is the real control. "
+            "After a timeout, AndCode stops waiting and signals only the app-owned su client process; the root child "
+            "command it started cannot be killed by the app and may continue running. "
             "Returns {source, exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
             "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, DEVICE_NOT_SECURE, TIMEOUT).",
             {

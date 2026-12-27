@@ -466,7 +466,9 @@ class PrivilegedExecController(
                 PrivilegedExecOutcome.Failure(
                     PrivilegedExecError(
                         errorCode = PrivilegedErrorCodes.TIMEOUT,
-                        message = "Root command timed out after ${timeoutSeconds}s and was terminated.",
+                        message =
+                            "Timed out after ${timeoutSeconds}s waiting for root command. " +
+                                "AndCode stopped waiting, but a root child process started by su may still be running.",
                         partialResult = result,
                     ),
                 )

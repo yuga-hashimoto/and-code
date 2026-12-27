@@ -35,15 +35,16 @@ object PrivilegedBiometricAuth {
     /**
      * On API 30+ (Android 11+), `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` lets the user confirm with
      * either strong biometrics or their lock-screen PIN/pattern/password. On API 26-29, AndroidX
-     * `BiometricPrompt` throws `IllegalArgumentException` for `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`,
-     * so we fall back to `DEVICE_CREDENTIAL` alone (which still requires the system lock screen and
-     * cannot be completed by injected Accessibility or `adb input` taps).
+     * `BiometricPrompt` supports neither `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` nor
+     * `DEVICE_CREDENTIAL` alone (both throw `IllegalArgumentException` from `PromptInfo.Builder.build()`),
+     * so we use `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` (still requires the user's biometric or
+     * lock-screen credential, so injected Accessibility / `adb input` taps cannot complete it).
      */
     fun allowedAuthenticators(sdkInt: Int = Build.VERSION.SDK_INT): Int =
         if (sdkInt >= Build.VERSION_CODES.R) {
             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         } else {
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         }
 
     fun authenticate(

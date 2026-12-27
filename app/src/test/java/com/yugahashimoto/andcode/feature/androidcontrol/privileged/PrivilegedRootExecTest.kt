@@ -527,18 +527,16 @@ class PrivilegedRootExecTest {
     }
 
     @Test
-    fun `biometric authenticators use BIOMETRIC_STRONG or DEVICE_CREDENTIAL on API 30+ and DEVICE_CREDENTIAL below`() {
-        val api30 = PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 30)
-        val api29 = PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 29)
-        assertEquals(
+    fun `biometric authenticators use BIOMETRIC_STRONG or DEVICE_CREDENTIAL on API 30+ and BIOMETRIC_WEAK or DEVICE_CREDENTIAL below`() {
+        val expectedStrongOrCredential =
             androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-            api30,
-        )
-        assertEquals(
-            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-            api29,
-        )
+                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val expectedWeakOrCredential =
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        assertEquals(expectedWeakOrCredential, PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 26))
+        assertEquals(expectedWeakOrCredential, PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 29))
+        assertEquals(expectedStrongOrCredential, PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 30))
     }
 
     private fun callBridge(
