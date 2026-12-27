@@ -98,17 +98,8 @@ internal class AntigravityMessageStore(
         if (!dirty) return
         runCatching {
             file.parentFile?.mkdirs()
-            // A failed load (corrupt JSON, or an OOM while decoding a long history) used to leave an
-            // empty map behind, so the next flush silently replaced the real history with only the
-            // messages written since. Keep the unreadable file instead of destroying it.
             if (!loaded) {
-                // The backup name is fixed: a second unreadable history replaces the first, which
-                // keeps one copy for manual recovery without piling up files on every failure.
-                file.takeIf(File::exists)?.let { unreadable ->
-                    val backup = File(unreadable.parentFile, "${unreadable.name}.unreadable")
-                    if (backup.exists()) backup.delete()
-                    check(unreadable.renameTo(backup)) { "Cannot preserve unreadable ${unreadable.name}" }
-                }
+                preserveUnreadableHistory(file)
                 loaded = true
             }
             val temporary = File(file.parentFile, ".${file.name}.tmp")
