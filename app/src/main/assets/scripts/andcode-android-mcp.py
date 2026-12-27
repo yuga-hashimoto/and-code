@@ -46,6 +46,20 @@ def _write_atomic(file: Path, payload: dict) -> None:
     os.replace(tmp, file)
 
 
+def _response_timeout_s(op: str, args: dict) -> float:
+    if op in ("suExec", "termuxExec"):
+        default_s = 60 if op == "termuxExec" else 30
+        raw = args.get("timeoutSeconds") if isinstance(args, dict) else None
+        try:
+            requested = int(raw) if raw is not None else default_s
+        except (TypeError, ValueError):
+            requested = default_s
+        requested = max(1, min(120, requested))
+        # Up to 60 s for user confirmation + command runtime + bridge slack.
+        return float(max(RESPONSE_TIMEOUT_S, requested + 75))
+    return float(RESPONSE_TIMEOUT_S)
+
+
 def _call(op: str, args: dict) -> str:
     """Writes a request for the AndCode app and waits for its reply."""
     PENDING_DIR.mkdir(parents=True, exist_ok=True)
@@ -55,8 +69,9 @@ def _call(op: str, args: dict) -> str:
         {"op": op, "args": args or {}, "createdAtMs": int(time.time() * 1000)},
     )
     response_file = RESPONSES_DIR / f"{request_id}.json"
+    timeout_s = _response_timeout_s(op, args)
     started = time.monotonic()
-    deadline = started + RESPONSE_TIMEOUT_S
+    deadline = started + timeout_s
     while time.monotonic() < deadline:
         if response_file.is_file():
             payload = json.loads(response_file.read_text(encoding="utf-8"))
@@ -66,10 +81,19 @@ def _call(op: str, args: dict) -> str:
                 pass
             if payload.get("ok"):
                 return json.dumps(payload.get("data"), ensure_ascii=False, indent=2)
+            error_code = payload.get("errorCode")
+            if error_code or payload.get("data") is not None:
+                structured = {
+                    "errorCode": error_code,
+                    "error": payload.get("error") or "the app rejected the request",
+                }
+                if payload.get("data") is not None:
+                    structured["result"] = payload.get("data")
+                raise BridgeError(json.dumps(structured, ensure_ascii=False, indent=2))
             raise BridgeError(payload.get("error") or "the app rejected the request")
         fast = time.monotonic() - started < FAST_POLL_FOR_S
         time.sleep(FAST_POLL_INTERVAL_S if fast else POLL_INTERVAL_S)
-    raise BridgeError(f"no reply from the AndCode app within {RESPONSE_TIMEOUT_S} s")
+    raise BridgeError(f"no reply from the AndCode app within {int(timeout_s)} s")
 
 
 def _content(name: str, text: str) -> list:
@@ -362,6 +386,89 @@ TOOL_TABLE = {
                 "apkPath": {"type": "string", "description": "Path to a .apk file under /workspace/."},
             },
             ["apkPath"],
+            destructive=True,
+        ),
+    ),
+    "android_root_status": (
+        "rootStatus",
+        _tool(
+            "android_root_status",
+            "Inspect native root readiness without executing su: reports whether /system/bin/su exists and is executable, "
+            "whether the device has a lock screen configured (deviceSecure), and the current user-only rootExecMode "
+            "setting (disabled or ask). Requires Android device control enabled.",
+            {},
+            read_only=True,
+        ),
+    ),
+    "android_su_exec": (
+        "suExec",
+        _tool(
+            "android_su_exec",
+            "Execute a one-shot shell command as root natively in the AndCode host process via /system/bin/su -c "
+            "(outside PRoot, with cwd set to the app workspace and no stdin). Requires Android device control enabled, "
+            "rootExecMode=ask in Settings, a configured device screen lock, and explicit per-call user approval in "
+            "AndCode verified by biometric/device credential (never auto-accepted) plus root manager (ReSukiSU) approval. "
+            "A static catastrophic-pattern check acts only as a basic speed bump; the per-call confirmation dialog "
+            "showing the exact command is the real control. "
+            "After a timeout, AndCode stops waiting and signals only the app-owned su client process; the root child "
+            "command it started cannot be killed by the app and may continue running. "
+            "Returns {source, exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
+            "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, DEVICE_NOT_SECURE, TIMEOUT).",
+            {
+                "command": {"type": "string", "description": "Shell command to execute via /system/bin/su -c."},
+                "timeoutSeconds": {
+                    "type": "integer",
+                    "description": "Execution timeout in seconds (default 30, max 120).",
+                },
+            },
+            ["command"],
+            destructive=True,
+        ),
+    ),
+    "android_termux_status": (
+        "termuxStatus",
+        _tool(
+            "android_termux_status",
+            "Inspect Termux RunCommand availability: reports whether com.termux is installed, its version, "
+            "whether RunCommandService resolves, whether com.termux.permission.RUN_COMMAND is granted, "
+            "whether the device has a lock screen configured (deviceSecure), and the current user-only termuxExecMode "
+            "setting (disabled or ask). Requires Android device control enabled.",
+            {},
+            read_only=True,
+        ),
+    ),
+    "android_termux_exec": (
+        "termuxExec",
+        _tool(
+            "android_termux_exec",
+            "Delegate a one-shot shell command to the installed Termux app (com.termux) via its official RunCommand API "
+            "(bash -c <command>). Requires Android device control enabled, termuxExecMode=ask in AndCode Settings, "
+            "a configured device screen lock, explicit per-call user approval in AndCode verified by biometric/device "
+            "credential (never auto-accepted), and manual allow-external-apps=true in Termux ~/.termux/termux.properties. "
+            "Commands invoking su/sudo/tsu also require rootExecMode=ask and ReSukiSU approval for com.termux. The per-call "
+            "confirmation dialog showing the exact command is the real security control (static pattern checks are only a "
+            "basic speed bump). "
+            "IMPORTANT: The Termux process CANNOT see AndCode's private /workspace directory; place shared files in shared "
+            "storage (/storage/emulated/0/... after running termux-setup-storage) and do not assume /workspace exists in Termux. "
+            "After an AndCode-side timeout, the command inside Termux may continue running. "
+            "Returns {source='termux', exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
+            "(TERMUX_DISABLED, TERMUX_DENIED, TERMUX_NOT_INSTALLED, TERMUX_EXTERNAL_DISABLED, TERMUX_PERMISSION_DENIED, "
+            "ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, DEVICE_NOT_SECURE, TIMEOUT).",
+            {
+                "command": {"type": "string", "description": "Shell command to execute via Termux bash -c."},
+                "workingDirectory": {
+                    "type": "string",
+                    "description": (
+                        "Optional working directory inside Termux. Only /data/data/com.termux/files/home (default) "
+                        "and /storage/emulated/0/... are allowed; /workspace and all other paths are rejected."
+                    ),
+                },
+                "timeoutSeconds": {
+                    "type": "integer",
+                    "description": "AndCode-side wait timeout in seconds (default 60, max 120).",
+                },
+            },
+            ["command"],
             destructive=True,
         ),
     ),

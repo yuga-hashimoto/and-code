@@ -97,6 +97,7 @@ import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsOverlay
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsViewModel
 import com.yugahashimoto.andcode.feature.activity.ActivityViewModel
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecConfirmDialog
 import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
 import com.yugahashimoto.andcode.feature.androidcontrol.shouldShowAndroidControlSetup
 import com.yugahashimoto.andcode.feature.archive.ArchiveScreen
@@ -2586,6 +2587,15 @@ fun AndCodeApp(
                     navController.navigate(ADB_SETTINGS_ROUTE) { launchSingleTop = true }
                 },
                 onDismiss = { showAndroidControlSetup = false },
+            )
+        }
+
+        val pendingPrivilegedPrompt by app.privilegedExecConfirmationBus.currentPrompt.collectAsState()
+        pendingPrivilegedPrompt?.let { prompt ->
+            PrivilegedExecConfirmDialog(
+                prompt = prompt,
+                onAllow = { app.privilegedExecConfirmationBus.respond(prompt.id, approved = true) },
+                onDeny = { app.privilegedExecConfirmationBus.respond(prompt.id, approved = false) },
             )
         }
     }

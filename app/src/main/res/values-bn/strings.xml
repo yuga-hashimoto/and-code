@@ -1701,4 +1701,25 @@
     </plurals>
     <string name="subagent_group_running">%1$s · %2$dটি চলছে</string>
     <string name="app_update_available">সংস্করণ %1$s এসেছে</string>
+    <string name="root_exec_mode_title">রুট কমান্ড এক্সিকিউশন</string>
+    <string name="root_exec_mode_description">/system/bin/su ব্যবহার করে PRoot-এর বাইরে নেটিভভাবে এককালীন root কমান্ড চালান। শুধুমাত্র \"প্রতিবার জিজ্ঞাসা করুন\" সমর্থিত (অটো-অ্যাকসেপ্ট অনুমতিতে বাইপাস হয় না) এবং প্রতিটি অনুমোদনে বায়োমেট্রিক বা স্ক্রিন লক যাচাই প্রয়োজন। সম্পূর্ণ কমান্ড দেখানো প্রতিটি কলের ডায়ালগই আসল নিয়ন্ত্রণ; সাধারণ প্যাটার্ন যাচাই কেবল প্রাথমিক বাধা। AndCode এবং com.termux-এর জন্য ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
+    <string name="privileged_mode_disabled">নিষ্ক্রিয়</string>
+    <string name="privileged_mode_ask">প্রতিবার জিজ্ঞাসা করুন</string>
+    <string name="privileged_confirm_root_title">রুট কমান্ড নিশ্চিত করুন</string>
+    <string name="privileged_confirm_root_warning">এই কমান্ডটি PRoot-এর বাইরে /system/bin/su দিয়ে নেটিভভাবে চলবে। স্বয়ংক্রিয় অনুমতি গ্রহণ প্রযোজ্য নয়; রুট দেওয়ার আগে ReSukiSU-ও জিজ্ঞাসা করবে।</string>
+    <string name="privileged_confirm_termux_title">Termux কমান্ড নিশ্চিত করুন</string>
+    <string name="privileged_confirm_termux_warning">এই কমান্ডটি RunCommand-এর মাধ্যমে Termux অ্যাপে চলবে। স্বয়ংক্রিয় অনুমতি গ্রহণ প্রযোজ্য নয়।</string>
+    <string name="privileged_confirm_termux_root_title">Termux রুট কমান্ড নিশ্চিত করুন</string>
+    <string name="privileged_confirm_termux_root_warning">এই Termux কমান্ডটি রুট (su/sudo/tsu) চায়। স্বয়ংক্রিয় অনুমতি গ্রহণ প্রযোজ্য নয়; ReSukiSU আলাদাভাবে com.termux-এর জন্য জিজ্ঞাসা করবে।</string>
+    <string name="privileged_confirm_cwd">কার্যকরী ডিরেক্টরি: %1$s</string>
+    <string name="privileged_confirm_timeout">সময়সীমা: %1$d সে.</string>
+    <string name="privileged_confirm_allow_once">একবার অনুমতি দিন</string>
+    <string name="privileged_confirm_deny">প্রত্যাখ্যান করুন</string>
+    <string name="termux_exec_mode_title">Termux কমান্ড এক্সিকিউশন</string>
+    <string name="termux_exec_mode_description">RunCommand-এর মাধ্যমে ইনস্টল করা Termux অ্যাপে (com.termux) এককালীন কমান্ড চালান। শুধুমাত্র \"প্রতিবার জিজ্ঞাসা করুন\" সমর্থিত এবং প্রতিটি অনুমোদনে বায়োমেট্রিক বা স্ক্রিন লক যাচাই প্রয়োজন। Termux-এ (~/.termux/termux.properties) ম্যানুয়ালি allow-external-apps=true চালু করুন। Termux /workspace দেখতে পায় না (/storage/emulated/0/ ব্যবহার করুন)।</string>
+    <string name="privileged_clear_audit_log_title">প্রিভিলেজড কমান্ড লগ মুছুন</string>
+    <string name="privileged_clear_audit_log_body">AndCode-এর প্রাইভেট অডিট লগ থেকে সংরক্ষিত রুট ও Termux কমান্ড ইতিহাস (সর্বোচ্চ ২০০টি এন্ট্রি) মুছে ফেলে।</string>
+    <string name="privileged_clear_audit_log_confirm">লগ মুছুন</string>
+    <string name="privileged_biometric_subtitle">এই কমান্ডটি চালাতে বায়োমেট্রিক বা ডিভাইসের স্ক্রিন লক দিয়ে যাচাই করুন।</string>
+    <string name="privileged_biometric_not_secure">বিশেষ সুবিধাপ্রাপ্ত কমান্ড চালানোর আগে Android সেটিংসে একটি স্ক্রিন লক (PIN, প্যাটার্ন, পাসওয়ার্ড বা বায়োমেট্রিক) সেট আপ করুন।</string>
 </resources>

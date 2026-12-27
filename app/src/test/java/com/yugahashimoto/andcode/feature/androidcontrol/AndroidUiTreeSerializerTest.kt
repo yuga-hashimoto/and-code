@@ -75,4 +75,23 @@ class AndroidUiTreeSerializerTest {
         assertTrue(AndroidUiTreeSerializer.isPackageBlocked("com.onepassword.android"))
         assertFalse(AndroidUiTreeSerializer.isPackageBlocked("com.example.app"))
     }
+
+    @Test
+    fun `andcode self package is only blocked when privileged modes are active`() {
+        val previous = AndroidUiTreeSerializer.isSelfPackageBlocked()
+        try {
+            AndroidUiTreeSerializer.setBlockSelfPackage(false)
+            assertFalse(AndroidUiTreeSerializer.isPackageBlocked("com.yugahashimoto.andcode"))
+            assertFalse(AndroidUiTreeSerializer.isPackageBlocked("com.yugahashimoto.andcode.debug"))
+
+            AndroidUiTreeSerializer.setBlockSelfPackage(true)
+            assertTrue(AndroidUiTreeSerializer.isPackageBlocked("com.yugahashimoto.andcode"))
+            assertTrue(AndroidUiTreeSerializer.isPackageBlocked("com.yugahashimoto.andcode.debug"))
+            assertThrows(IllegalArgumentException::class.java) {
+                AndroidUiTreeSerializer.serialize(node(packageName = "com.yugahashimoto.andcode", text = "Settings"))
+            }
+        } finally {
+            AndroidUiTreeSerializer.setBlockSelfPackage(previous)
+        }
+    }
 }

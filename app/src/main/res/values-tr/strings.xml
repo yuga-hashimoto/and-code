@@ -1794,4 +1794,25 @@
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d çalışıyor</string>
     <string name="app_update_available">%1$s sürümü yayımlandı</string>
+    <string name="root_exec_mode_title">Root komut yürütme</string>
+    <string name="root_exec_mode_description">/system/bin/su üzerinden PRoot dışında tek seferlik root komutları çalıştırır. Yalnızca \"Her zaman sor\" desteklenir (izinleri otomatik kabul et tarafından atlanmaz) ve her onay biyometrik veya ekran kilidi doğrulaması gerektirir. Asıl kontrol, tam komutu gösteren her çağrıdaki onay penceresidir; temel desen kontrolleri yalnızca hafif bir engeldir. AndCode ve com.termux için ReSukiSU profillerini \"Her zaman sor\" olarak tutun.</string>
+    <string name="privileged_mode_disabled">Devre dışı</string>
+    <string name="privileged_mode_ask">Her seferinde sor</string>
+    <string name="privileged_confirm_root_title">Root komutunu onayla</string>
+    <string name="privileged_confirm_root_warning">Bu komut PRoot dışında /system/bin/su aracılığıyla yerel olarak çalışacak. Otomatik izin onayı uygulanmaz; ReSukiSU de root vermeden önce soracaktır.</string>
+    <string name="privileged_confirm_termux_title">Termux komutunu onayla</string>
+    <string name="privileged_confirm_termux_warning">Bu komut RunCommand aracılığıyla Termux uygulamasında çalıştırılacak. Otomatik izin onayı uygulanmaz.</string>
+    <string name="privileged_confirm_termux_root_title">Termux root komutunu onayla</string>
+    <string name="privileged_confirm_termux_root_warning">Bu Termux komutu root (su/sudo/tsu) istiyor. Otomatik izin onayı uygulanmaz; ReSukiSU com.termux için ayrıca onay isteyecektir.</string>
+    <string name="privileged_confirm_cwd">Çalışma dizini: %1$s</string>
+    <string name="privileged_confirm_timeout">Zaman aşımı: %1$d sn</string>
+    <string name="privileged_confirm_allow_once">Bir kez izin ver</string>
+    <string name="privileged_confirm_deny">Reddet</string>
+    <string name="termux_exec_mode_title">Termux komut yürütme</string>
+    <string name="termux_exec_mode_description">Yüklü Termux uygulamasına (com.termux) RunCommand üzerinden tek seferlik komutlar iletir. Yalnızca \"Her zaman sor\" desteklenir ve her onay biyometrik veya ekran kilidi doğrulaması gerektirir. Termux içinde (~/.termux/termux.properties) allow-external-apps=true ayarını elle etkinleştirin. Termux /workspace dizinine erişemez (/storage/emulated/0/ kullanın).</string>
+    <string name="privileged_clear_audit_log_title">Ayrıcalıklı komut günlüğünü temizle</string>
+    <string name="privileged_clear_audit_log_body">AndCode\'un özel denetim günlüğünde saklanan root ve Termux komut geçmişini (en fazla son 200 kayıt) siler.</string>
+    <string name="privileged_clear_audit_log_confirm">Günlüğü temizle</string>
+    <string name="privileged_biometric_subtitle">Bu komutu çalıştırmak için biyometri veya cihaz ekran kilidiyle doğrulayın.</string>
+    <string name="privileged_biometric_not_secure">Ayrıcalıklı komutları çalıştırmadan önce Android ayarlarında bir ekran kilidi (PIN, desen, şifre veya biyometri) ayarlayın.</string>
 </resources>

@@ -1797,4 +1797,25 @@
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d running</string>
     <string name="app_update_available">Version %1$s is available</string>
+    <string name="root_exec_mode_title">Root command execution</string>
+    <string name="root_exec_mode_description">Run one-shot root commands natively outside PRoot via /system/bin/su. Only \"Ask every time\" is supported (never bypassed by Auto-accept permissions) and each approval requires biometric or lock-screen verification. The per-call dialog showing the exact command is the real control; basic pattern checks are only a speed bump. Keep ReSukiSU profiles for AndCode and com.termux set to \"Ask every time\".</string>
+    <string name="privileged_mode_disabled">Disabled</string>
+    <string name="privileged_mode_ask">Ask every time</string>
+    <string name="privileged_confirm_root_title">Confirm root command</string>
+    <string name="privileged_confirm_root_warning">This command will run natively outside PRoot via /system/bin/su. Auto-accept permissions does not apply; ReSukiSU will also prompt before granting root.</string>
+    <string name="privileged_confirm_termux_title">Confirm Termux command</string>
+    <string name="privileged_confirm_termux_warning">This command will run in the Termux app via RunCommand. Auto-accept permissions does not apply.</string>
+    <string name="privileged_confirm_termux_root_title">Confirm Termux root command</string>
+    <string name="privileged_confirm_termux_root_warning">This Termux command requests root (su/sudo/tsu). Auto-accept permissions does not apply; ReSukiSU will prompt separately for com.termux.</string>
+    <string name="privileged_confirm_cwd">Working directory: %1$s</string>
+    <string name="privileged_confirm_timeout">Timeout: %1$d s</string>
+    <string name="privileged_confirm_allow_once">Allow once</string>
+    <string name="privileged_confirm_deny">Deny</string>
+    <string name="termux_exec_mode_title">Termux command execution</string>
+    <string name="termux_exec_mode_description">Delegate one-shot commands to the installed Termux app (com.termux) via RunCommand. Only \"Ask every time\" is supported and each approval requires biometric or lock-screen verification. Manually enable allow-external-apps=true in Termux (~/.termux/termux.properties). Termux cannot access /workspace (use /storage/emulated/0/). Root commands (su/sudo/tsu) also require Root mode enabled and ReSukiSU approval.</string>
+    <string name="privileged_clear_audit_log_title">Clear privileged command log</string>
+    <string name="privileged_clear_audit_log_body">Deletes stored root and Termux command history (up to 200 recent entries) from AndCode\'s private audit log.</string>
+    <string name="privileged_clear_audit_log_confirm">Clear log</string>
+    <string name="privileged_biometric_subtitle">Verify with biometrics or your device screen lock to run this command.</string>
+    <string name="privileged_biometric_not_secure">Set up a screen lock (PIN, pattern, password, or biometric) in Android settings before running privileged commands.</string>
 </resources>

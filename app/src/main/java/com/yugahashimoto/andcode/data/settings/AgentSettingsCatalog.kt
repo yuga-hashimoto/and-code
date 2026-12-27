@@ -385,6 +385,29 @@ object AgentSettingsCatalog {
                 protectedReason = PROTECTED_SECURITY,
             ),
             AgentSettingDescriptor(
+                key = "rootExecMode",
+                category = "security",
+                description =
+                    "Native root command execution outside PRoot (\"disabled\" or \"ask\"). " +
+                        "Requires androidDeviceControlEnabled and always prompts per call in AndCode.",
+                type = AgentSettingType.ENUM,
+                options = listOf("disabled", "ask"),
+                read = { it.rootExecMode },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
+                key = "termuxExecMode",
+                category = "security",
+                description =
+                    "Delegate commands to the Termux app via RunCommand API (\"disabled\" or \"ask\"). " +
+                        "Requires androidDeviceControlEnabled, per-call biometric/lock-screen confirmation, " +
+                        "and manual allow-external-apps in Termux.",
+                type = AgentSettingType.ENUM,
+                options = listOf("disabled", "ask"),
+                read = { it.termuxExecMode },
+                protectedReason = PROTECTED_SECURITY,
+            ),
+            AgentSettingDescriptor(
                 key = "floatingTodoOverlayEnabled",
                 category = "security",
                 description =

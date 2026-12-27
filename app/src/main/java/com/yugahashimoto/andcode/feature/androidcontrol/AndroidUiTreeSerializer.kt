@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.androidcontrol
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Pure Kotlin representation of an Android UI node so UI hierarchy serialization,
@@ -39,6 +40,10 @@ object AndroidUiTreeSerializer {
     const val DEFAULT_MAX_DEPTH = 14
     const val REDACTED_TEXT = "[REDACTED]"
 
+    const val SELF_PACKAGE_PREFIX = "com.yugahashimoto.andcode"
+
+    private val blockSelfPackageFlag = AtomicBoolean(false)
+
     private val BLOCKED_PACKAGE_PREFIXES =
         listOf(
             "com.android.systemui.keyguard",
@@ -53,9 +58,24 @@ object AndroidUiTreeSerializer {
             "com.authy.authy",
         )
 
-    fun isPackageBlocked(packageName: String?): Boolean {
+    /**
+     * Enables or disables blocking AndCode's own package (`com.yugahashimoto.andcode*`).
+     * Kept off while both root and Termux modes are disabled so agents can still inspect
+     * debug builds of AndCode, and enabled whenever either privileged mode is active.
+     */
+    fun setBlockSelfPackage(blocked: Boolean) {
+        blockSelfPackageFlag.set(blocked)
+    }
+
+    fun isSelfPackageBlocked(): Boolean = blockSelfPackageFlag.get()
+
+    fun isPackageBlocked(
+        packageName: String?,
+        blockSelf: Boolean = blockSelfPackageFlag.get(),
+    ): Boolean {
         val pkg = packageName?.trim()?.lowercase().orEmpty()
         if (pkg.isEmpty()) return false
+        if (blockSelf && pkg.startsWith(SELF_PACKAGE_PREFIX)) return true
         return BLOCKED_PACKAGE_PREFIXES.any { prefix -> pkg.startsWith(prefix) }
     }
 

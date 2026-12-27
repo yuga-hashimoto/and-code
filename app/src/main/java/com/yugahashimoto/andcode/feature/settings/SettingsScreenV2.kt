@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -121,6 +123,11 @@ fun SettingsScreenV2(
     onToggleAndroidDeviceControl: (Boolean) -> Unit = {},
     androidApkInstallEnabled: Boolean = false,
     onToggleAndroidApkInstall: (Boolean) -> Unit = {},
+    rootExecMode: String = "disabled",
+    onRootExecModeChange: (String) -> Unit = {},
+    termuxExecMode: String = "disabled",
+    onTermuxExecModeChange: (String) -> Unit = {},
+    onClearPrivilegedAuditLog: () -> Unit = {},
     onOpenAndroidAccessibilitySettings: () -> Unit = {},
     onOpenAndroidNotificationAccessSettings: () -> Unit = {},
     onOpenRemoteConnection: () -> Unit,
@@ -182,6 +189,9 @@ fun SettingsScreenV2(
     var showCompactionThresholdDialog by remember { mutableStateOf(false) }
     var showAutoArchiveStaleDaysDialog by remember { mutableStateOf(false) }
     var showAutoArchiveMaxSessionsDialog by remember { mutableStateOf(false) }
+    var showRootExecModeDialog by remember { mutableStateOf(false) }
+    var showTermuxExecModeDialog by remember { mutableStateOf(false) }
+    var showClearAuditLogDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -540,6 +550,36 @@ fun SettingsScreenV2(
                         androidControlEnabled = androidDeviceControlEnabled,
                         adbConnected = androidControlStatus.adbConnected,
                     )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Security,
+                        title = stringResource(R.string.root_exec_mode_title),
+                        trailing = {
+                            StatusPill(
+                                text = privilegedModeLabel(rootExecMode),
+                                active = rootExecMode != "disabled",
+                            )
+                        },
+                        onClick = { showRootExecModeDialog = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.Terminal,
+                        title = stringResource(R.string.termux_exec_mode_title),
+                        trailing = {
+                            StatusPill(
+                                text = privilegedModeLabel(termuxExecMode),
+                                active = termuxExecMode != "disabled",
+                            )
+                        },
+                        onClick = { showTermuxExecModeDialog = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Default.DeleteOutline,
+                        title = stringResource(R.string.privileged_clear_audit_log_title),
+                        onClick = { showClearAuditLogDialog = true },
+                    )
                 }
                 SettingsDivider()
                 SettingsRow(
@@ -716,6 +756,127 @@ fun SettingsScreenV2(
             confirmButton = {
                 TextButton(onClick = { showLanguageDialog = false }) {
                     Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showRootExecModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showRootExecModeDialog = false },
+            title = { Text(stringResource(R.string.root_exec_mode_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.root_exec_mode_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(
+                        "disabled" to R.string.privileged_mode_disabled,
+                        "ask" to R.string.privileged_mode_ask,
+                    ).forEach { (mode, labelRes) ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onRootExecModeChange(mode)
+                                        showRootExecModeDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = rootExecMode == mode,
+                                onClick = {
+                                    onRootExecModeChange(mode)
+                                    showRootExecModeDialog = false
+                                },
+                            )
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRootExecModeDialog = false }) {
+                    Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showTermuxExecModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showTermuxExecModeDialog = false },
+            title = { Text(stringResource(R.string.termux_exec_mode_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.termux_exec_mode_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(
+                        "disabled" to R.string.privileged_mode_disabled,
+                        "ask" to R.string.privileged_mode_ask,
+                    ).forEach { (mode, labelRes) ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onTermuxExecModeChange(mode)
+                                        showTermuxExecModeDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = termuxExecMode == mode,
+                                onClick = {
+                                    onTermuxExecModeChange(mode)
+                                    showTermuxExecModeDialog = false
+                                },
+                            )
+                            Text(
+                                text = stringResource(labelRes),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTermuxExecModeDialog = false }) {
+                    Text(stringResource(R.string.close_description))
+                }
+            },
+        )
+    }
+
+    if (showClearAuditLogDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearAuditLogDialog = false },
+            title = { Text(stringResource(R.string.privileged_clear_audit_log_title)) },
+            text = { Text(stringResource(R.string.privileged_clear_audit_log_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearPrivilegedAuditLog()
+                        showClearAuditLogDialog = false
+                    },
+                ) {
+                    Text(stringResource(R.string.privileged_clear_audit_log_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAuditLogDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -1146,6 +1307,15 @@ internal object SettingsRowDefaults {
     const val OUTLINE_ALPHA = 0.6f
     const val DISABLED_ALPHA = 0.5f
 }
+
+@Composable
+private fun privilegedModeLabel(mode: String): String =
+    stringResource(
+        when (mode) {
+            "ask" -> R.string.privileged_mode_ask
+            else -> R.string.privileged_mode_disabled
+        },
+    )
 
 @Composable
 internal fun StatusPill(

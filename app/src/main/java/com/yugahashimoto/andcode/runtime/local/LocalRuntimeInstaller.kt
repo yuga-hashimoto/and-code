@@ -779,7 +779,9 @@ class LocalRuntimeInstaller(
         private const val SETTINGS_MCP_TIMEOUT_MILLIS = 120000
         private const val ANDROID_MCP_NAME = "and-code-android"
         private const val ANDROID_MCP_BIN = "/usr/local/bin/andcode-android-mcp.py"
-        private const val ANDROID_MCP_TIMEOUT_MILLIS = 120000
+
+        // Covers per-call confirmation (up to 60 s) plus max native root command timeout (120 s).
+        private const val ANDROID_MCP_TIMEOUT_MILLIS = 200000
 
         /** Required by OpenCode and AndCode's built-in Git, MCP, and Android-device features. */
         val REQUIRED_RUNTIME_PACKAGES =

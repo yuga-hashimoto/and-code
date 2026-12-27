@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.util.pollWhileActive
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplayStatus
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecController
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
 import kotlinx.coroutines.flow.Flow
@@ -497,6 +498,8 @@ class AndroidControlBridge(
     private val executor: AndroidControlExecutor,
     /** Separate user-only opt-in: `adb install` shows no confirmation on the device. */
     private val isApkInstallEnabled: () -> Boolean = { false },
+    /** Optional privileged execution handler (`android_su_exec`, `android_root_status`, etc.). */
+    private val privilegedExec: PrivilegedExecController? = null,
     private val pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
     private val staleAfterMillis: Long = STALE_AFTER_MILLIS,
     private val requestSignal: PendingRequestSignal = FileObserverRequestSignal(),
@@ -551,9 +554,17 @@ class AndroidControlBridge(
             writeResponse(responsesDir, requestId, errorResponse("Request expired before the AndCode app could handle it"), now)
             return
         }
+        val op = request.optString("op", "")
+        val args = request.optJSONObject("args") ?: JSONObject()
         val response =
             if (!isEnabled()) {
                 errorResponse(DISABLED_ERROR)
+            } else if (privilegedExec != null && privilegedExec.handles(op)) {
+                try {
+                    privilegedExec.handle(op, args)
+                } catch (error: Exception) {
+                    errorResponse(error.message ?: error::class.simpleName.orEmpty())
+                }
             } else {
                 try {
                     execute(request, now)
@@ -562,7 +573,7 @@ class AndroidControlBridge(
                 }
             }
         file.delete()
-        writeResponse(responsesDir, requestId, response, now)
+        writeResponse(responsesDir, requestId, response, clock())
     }
 
     private fun execute(

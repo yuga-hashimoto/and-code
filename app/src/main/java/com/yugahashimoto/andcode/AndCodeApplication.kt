@@ -40,6 +40,7 @@ import com.yugahashimoto.andcode.di.appModule
 import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
+import com.yugahashimoto.andcode.feature.androidcontrol.AndroidUiTreeSerializer
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
 import com.yugahashimoto.andcode.feature.androidcontrol.MainScreenScreenshot
 import com.yugahashimoto.andcode.feature.androidcontrol.SettledScreenExecutor
@@ -48,6 +49,16 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDispla
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidDeviceLockChecker
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxCommandRunner
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxStatusProvider
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FilePrivilegedAuditLogger
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FileSuBinaryInspector
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.NativeRootCommandRunner
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecConfirmationBus
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecController
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.PrivilegedExecMode
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.TermuxRuntimeConfig
 import com.yugahashimoto.andcode.feature.assistant.AnswerReader
 import com.yugahashimoto.andcode.feature.assistant.ttsSettings
 import com.yugahashimoto.andcode.feature.chat.InterruptedRunTracker
@@ -344,6 +355,12 @@ class AndCodeApplication : Application() {
         private set
 
     lateinit var deviceStorageAccess: DeviceStorageAccess
+        private set
+
+    /** Per-call host confirmation queue for native root and Termux execution; never auto-accepted. */
+    val privilegedExecConfirmationBus: PrivilegedExecConfirmationBus = PrivilegedExecConfirmationBus()
+
+    lateinit var privilegedAuditLogger: FilePrivilegedAuditLogger
         private set
 
     override fun attachBaseContext(newBase: Context) {
@@ -903,11 +920,38 @@ class AndCodeApplication : Application() {
                 androidControlWorkspace,
             )
         val androidAdbState = { adbConnectionManager.state.value }
+        privilegedAuditLogger = FilePrivilegedAuditLogger(File(filesDir, FilePrivilegedAuditLogger.DEFAULT_RELATIVE_PATH))
+        val termuxStatusProvider = AndroidTermuxStatusProvider(this)
+        val privilegedExecController =
+            PrivilegedExecController(
+                workspaceDir = androidControlWorkspace,
+                rootExecMode = { PrivilegedExecMode.fromWire(preferences.state.value.rootExecMode) },
+                suBinaryInspector = FileSuBinaryInspector(),
+                rootCommandRunner = NativeRootCommandRunner(),
+                confirmer = privilegedExecConfirmationBus,
+                auditLogger = privilegedAuditLogger,
+                termux =
+                    TermuxRuntimeConfig(
+                        mode = { PrivilegedExecMode.fromWire(preferences.state.value.termuxExecMode) },
+                        statusProvider = termuxStatusProvider,
+                        commandRunner = AndroidTermuxCommandRunner(this, termuxStatusProvider),
+                    ),
+                deviceLockChecker = AndroidDeviceLockChecker(this),
+            )
+        // Block Accessibility/UI access to AndCode itself whenever root or Termux mode is active
+        // (while leaving debug builds of AndCode inspectable when both privileged modes are off).
+        applicationScope.launch {
+            preferences.state
+                .map(::isPrivilegedControlActive)
+                .distinctUntilChanged()
+                .collect(AndroidUiTreeSerializer::setBlockSelfPackage)
+        }
         val androidControlBridge =
             AndroidControlBridge(
                 workspaceDir = androidControlWorkspace,
                 isEnabled = { preferences.state.value.androidDeviceControlEnabled },
                 isApkInstallEnabled = { preferences.state.value.androidApkInstallEnabled },
+                privilegedExec = privilegedExecController,
                 executor =
                     withAgentDisplay(
                         base =
@@ -1054,3 +1098,10 @@ class AndCodeApplication : Application() {
         private const val SESSIONS_WAKELOCK_TAG = "opencode:sessions"
     }
 }
+
+private fun isPrivilegedControlActive(prefs: com.yugahashimoto.andcode.data.settings.AppPreferences): Boolean =
+    prefs.androidDeviceControlEnabled &&
+        (
+            PrivilegedExecMode.fromWire(prefs.rootExecMode) != PrivilegedExecMode.DISABLED ||
+                PrivilegedExecMode.fromWire(prefs.termuxExecMode) != PrivilegedExecMode.DISABLED
+        )

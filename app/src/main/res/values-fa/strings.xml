@@ -1794,4 +1794,25 @@
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d در حال اجرا</string>
     <string name="app_update_available">نسخهٔ %1$s منتشر شده است</string>
+    <string name="root_exec_mode_title">اجرای دستورات روت</string>
+    <string name="root_exec_mode_description">اجرای دستورات یک‌باره root به‌صورت بومی خارج از PRoot از طریق /system/bin/su. فقط حالت \"هر بار پرسیده شود\" پشتیبانی می‌شود (توسط پذیرش خودکار مجوزها دور زده نمی‌شود) و هر تأیید به احراز هویت بیومتریک یا قفل صفحه نیاز دارد. پنجره تأیید هر اجرا که دستور کامل را نشان می‌دهد کنترل واقعی است؛ بررسی الگوها فقط یک مانع ساده است. پروفایل‌های ReSukiSU برای AndCode و com.termux را روی \"هر بار پرسیده شود\" نگه دارید.</string>
+    <string name="privileged_mode_disabled">غیرفعال</string>
+    <string name="privileged_mode_ask">هر بار بپرس</string>
+    <string name="privileged_confirm_root_title">تأیید دستور روت</string>
+    <string name="privileged_confirm_root_warning">این دستور به صورت بومی خارج از PRoot با /system/bin/su اجرا می‌شود. تأیید خودکار مجوزها اعمال نمی‌شود؛ ReSukiSU نیز پیش از اعطای روت می‌پرسد.</string>
+    <string name="privileged_confirm_termux_title">تأیید دستور Termux</string>
+    <string name="privileged_confirm_termux_warning">این دستور از طریق RunCommand در برنامه Termux اجرا می‌شود. تأیید خودکار مجوزها اعمال نمی‌شود.</string>
+    <string name="privileged_confirm_termux_root_title">تأیید دستور روت در Termux</string>
+    <string name="privileged_confirm_termux_root_warning">این دستور Termux دسترسی روت (su/sudo/tsu) می‌خواهد. تأیید خودکار مجوزها اعمال نمی‌شود؛ ReSukiSU جداگانه برای com.termux می‌پرسد.</string>
+    <string name="privileged_confirm_cwd">پوشه کاری: %1$s</string>
+    <string name="privileged_confirm_timeout">مهلت زمانی: %1$d ثانیه</string>
+    <string name="privileged_confirm_allow_once">اجازه یک‌باره</string>
+    <string name="privileged_confirm_deny">رد کردن</string>
+    <string name="termux_exec_mode_title">اجرای دستورات Termux</string>
+    <string name="termux_exec_mode_description">واگذاری دستورات یک‌باره به برنامه نصب‌شده Termux (com.termux) از طریق RunCommand. فقط حالت \"هر بار پرسیده شود\" پشتیبانی می‌شود و هر تأیید به احراز هویت بیومتریک یا قفل صفحه نیاز دارد. گزینه allow-external-apps=true را به‌صورت دستی در Termux (~/.termux/termux.properties) فعال کنید. Termux به /workspace دسترسی ندارد (از /storage/emulated/0/ استفاده کنید).</string>
+    <string name="privileged_clear_audit_log_title">پاک کردن گزارش دستورات ویژه</string>
+    <string name="privileged_clear_audit_log_body">تاریخچه ذخیره‌شده دستورات روت و Termux (تا ۲۰۰ مورد اخیر) را از گزارش خصوصی AndCode حذف می‌کند.</string>
+    <string name="privileged_clear_audit_log_confirm">پاک کردن گزارش</string>
+    <string name="privileged_biometric_subtitle">برای اجرای این دستور با بیومتریک یا قفل صفحه دستگاه احراز هویت کنید.</string>
+    <string name="privileged_biometric_not_secure">پیش از اجرای دستورات سطح بالا، یک قفل صفحه (پین، الگو، رمز عبور یا بیومتریک) در تنظیمات Android تنظیم کنید.</string>
 </resources>

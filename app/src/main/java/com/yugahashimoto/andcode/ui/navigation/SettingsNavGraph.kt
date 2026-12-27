@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.ui.navigation
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.yugahashimoto.andcode.AndCodeApplication
 import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
@@ -25,6 +28,8 @@ import com.yugahashimoto.andcode.data.settings.AppPreferences
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
 import com.yugahashimoto.andcode.data.update.AppUpdate
 import com.yugahashimoto.andcode.data.update.AppUpdateCheck
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxStatusProvider
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.TermuxConstantsContract
 import com.yugahashimoto.andcode.feature.assistant.TtsPreview
 import com.yugahashimoto.andcode.feature.settings.AgentInstructionsScreen
 import com.yugahashimoto.andcode.feature.settings.AgentSettingsScreen
@@ -82,6 +87,8 @@ fun NavGraphBuilder.settingsNavGraph(
         var showSupportSheet by remember { mutableStateOf(false) }
         var showOverlayRationale by remember { mutableStateOf(false) }
         val overlayPermissionGranted = rememberCanDrawOverlays()
+        val termuxPermissionLauncher =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
         val availableUpdate by rememberAvailableUpdate(context)
         val openOverlayPermissionSettings: () -> Unit = {
             runCatching {
@@ -118,6 +125,17 @@ fun NavGraphBuilder.settingsNavGraph(
             onToggleAndroidDeviceControl = appPreferences::setAndroidDeviceControlEnabled,
             androidApkInstallEnabled = preferences().androidApkInstallEnabled,
             onToggleAndroidApkInstall = appPreferences::setAndroidApkInstallEnabled,
+            rootExecMode = preferences().rootExecMode,
+            onRootExecModeChange = appPreferences::setRootExecMode,
+            termuxExecMode = preferences().termuxExecMode,
+            onTermuxExecModeChange = { mode ->
+                updateTermuxExecMode(context, appPreferences, mode) { permission ->
+                    runCatching { termuxPermissionLauncher.launch(permission) }
+                }
+            },
+            onClearPrivilegedAuditLog = {
+                (context.applicationContext as? AndCodeApplication)?.privilegedAuditLogger?.clear()
+            },
             onOpenAndroidAccessibilitySettings = {
                 runCatching {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -727,6 +745,21 @@ private fun com.yugahashimoto.andcode.runtime.local.AgentAccounts.actions() =
         onSwitch = this::switchTo,
         onRemove = this::remove,
     )
+
+private fun updateTermuxExecMode(
+    context: Context,
+    appPreferences: AppPreferencesRepository,
+    mode: String,
+    requestPermission: (String) -> Unit,
+) {
+    appPreferences.setTermuxExecMode(mode)
+    if (mode != "disabled") {
+        val status = AndroidTermuxStatusProvider(context).inspect()
+        if (status.installed && !status.runCommandPermissionGranted) {
+            requestPermission(TermuxConstantsContract.PERMISSION_RUN_COMMAND)
+        }
+    }
+}
 
 /** A newer release than this build, in the builds that look for one (#928), or null. */
 @Composable

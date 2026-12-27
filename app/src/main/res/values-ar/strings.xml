@@ -1859,4 +1859,25 @@
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d قيد التشغيل</string>
     <string name="app_update_available">الإصدار %1$s متاح</string>
+    <string name="root_exec_mode_title">تنفيذ أوامر الجذر (Root)</string>
+    <string name="root_exec_mode_description">تنفيذ أوامر root فردية أصليًا خارج PRoot عبر /system/bin/su. يُدعم وضع \"السؤال في كل مرة\" فقط (ولا يتجاوزه القبول التلقائي للأذونات) ويتطلب كل تأكيد التحقق بالبصمة أو قفل الشاشة. نافذة التأكيد التي تعرض الأمر الكامل هي الضابط الحقيقي، وفحص الأنماط الأساسي مجرد عائق بسيط. أبقِ ملفات ReSukiSU لتطبيقَي AndCode وcom.termux على \"السؤال في كل مرة\".</string>
+    <string name="privileged_mode_disabled">معطّل</string>
+    <string name="privileged_mode_ask">اسأل في كل مرة</string>
+    <string name="privileged_confirm_root_title">تأكيد أمر الجذر</string>
+    <string name="privileged_confirm_root_warning">سيُنفّذ هذا الأمر أصلياً خارج PRoot عبر /system/bin/su. لا ينطبق القبول التلقائي للأذونات؛ سيسأل ReSukiSU أيضاً قبل منح صلاحية الجذر.</string>
+    <string name="privileged_confirm_termux_title">تأكيد أمر Termux</string>
+    <string name="privileged_confirm_termux_warning">سيُنفّذ هذا الأمر في تطبيق Termux عبر RunCommand. لا ينطبق القبول التلقائي للأذونات.</string>
+    <string name="privileged_confirm_termux_root_title">تأكيد أمر جذر في Termux</string>
+    <string name="privileged_confirm_termux_root_warning">يطلب أمر Termux هذا صلاحية الجذر (su/sudo/tsu). لا ينطبق القبول التلقائي للأذونات؛ سيسأل ReSukiSU بشكل منفصل لتطبيق com.termux.</string>
+    <string name="privileged_confirm_cwd">دليل العمل: %1$s</string>
+    <string name="privileged_confirm_timeout">المهلة: %1$d ث</string>
+    <string name="privileged_confirm_allow_once">سماح مرة واحدة</string>
+    <string name="privileged_confirm_deny">رفض</string>
+    <string name="termux_exec_mode_title">تنفيذ أوامر Termux</string>
+    <string name="termux_exec_mode_description">تفويض الأوامر الفردية إلى تطبيق Termux المثبّت (com.termux) عبر RunCommand. يُدعم وضع \"السؤال في كل مرة\" فقط ويتطلب كل تأكيد التحقق بالبصمة أو قفل الشاشة. فعّل allow-external-apps=true يدويًا في Termux (~/.termux/termux.properties). لا يستطيع Termux الوصول إلى /workspace (استخدم /storage/emulated/0/).</string>
+    <string name="privileged_clear_audit_log_title">مسح سجل الأوامر المميّزة</string>
+    <string name="privileged_clear_audit_log_body">يحذف سجل أوامر الجذر وTermux المحفوظ (آخر 200 سجل) من سجل التدقيق الخاص بـ AndCode.</string>
+    <string name="privileged_clear_audit_log_confirm">مسح السجل</string>
+    <string name="privileged_biometric_subtitle">تحقق باستخدام القياسات الحيوية أو قفل شاشة الجهاز لتشغيل هذا الأمر.</string>
+    <string name="privileged_biometric_not_secure">قم بإعداد قفل الشاشة (رمز PIN أو نمط أو كلمة مرور أو بصمة) في إعدادات Android قبل تشغيل الأوامر المميزة.</string>
 </resources>
