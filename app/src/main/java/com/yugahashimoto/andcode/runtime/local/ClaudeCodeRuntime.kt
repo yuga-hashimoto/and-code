@@ -65,7 +65,8 @@ class ClaudeCodeRuntime(
         }
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "claude-messages.json"), json)
+    private val messageStore =
+        ClaudeMessageStore(File(runtimeDirectory, "claude-messages.json"), json).also { scope.launch { it.preload() } }
     internal var transcriptStore =
         ClaudeTranscriptStore(
             claudeHomeDir = File(runtimeDirectory, "$ACTIVE_ROOTFS/root/.claude"),

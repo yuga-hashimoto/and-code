@@ -146,7 +146,8 @@ class LocalOpenCodeAcpRuntime(
     private val httpDeleteLock = Mutex()
     private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
-    private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
+    private val messageStore =
+        ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json).also { scope.launch { it.preload() } }
     private val archivedSessionStore = ArchivedSessionIdsStore(File(runtimeDirectory, "opencode-archived-sessions.json"))
     private val sessionTitleStore = SessionTitlesStore(File(runtimeDirectory, "opencode-session-titles.json"))
 
