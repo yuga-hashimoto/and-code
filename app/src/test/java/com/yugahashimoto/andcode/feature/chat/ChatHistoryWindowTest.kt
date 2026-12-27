@@ -59,4 +59,26 @@ class ChatHistoryWindowTest {
         val messages = listOf(ChatMessage(id = "u", isUser = true)) + (1..300).map { ChatMessage(id = "r$it", isUser = false) }
         assertEquals(SHOW_ALL_HISTORY, openingFirstShown(messages))
     }
+
+    @Test
+    fun `the latest task list has the id the timeline gives it, even when an id is reused`() {
+        fun todos(text: String) = listOf(TodoItem(content = text, status = "pending", priority = "medium"))
+
+        fun write(
+            id: String,
+            text: String,
+        ) = ChatPart.Tool(id = id, name = "todowrite", status = ToolStatus.COMPLETED, todos = todos(text))
+
+        val messages =
+            listOf(
+                ChatMessage(id = "u0", isUser = true),
+                ChatMessage(id = "a0", isUser = false, parts = listOf(write("t", "first"))),
+                ChatMessage(id = "u1", isUser = true),
+                ChatMessage(id = "a1", isUser = false, parts = listOf(write("t", "again"))),
+            )
+        val grouped = groupConversationTimeline(messages).filterIsInstance<TimelineEntry.Todo>().last()
+
+        assertEquals(grouped, latestTodoEntry(messages))
+        assertEquals("todo:t:1", latestTodoEntry(messages)?.id)
+    }
 }
