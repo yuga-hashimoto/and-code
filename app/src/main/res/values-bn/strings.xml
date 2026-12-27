@@ -1570,6 +1570,10 @@
         <item quantity="one">%d সাব-চ্যাট</item>
         <item quantity="other">%d সাব-চ্যাট</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">%dটি সাব-চ্যাটের এখানে টোকেন গণনা নেই, তাই এর ব্যবহার দেখানো হচ্ছে না</item>
+        <item quantity="other">%dটি সাব-চ্যাটের এখানে টোকেন গণনা নেই, তাই এগুলোর ব্যবহার দেখানো হচ্ছে না</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%dটি চ্যাট পড়া যায়নি, তাই তার ব্যবহারের তথ্য নেই।</item>
         <item quantity="other">%dটি চ্যাট পড়া যায়নি, তাই তাদের ব্যবহারের তথ্য নেই।</item>

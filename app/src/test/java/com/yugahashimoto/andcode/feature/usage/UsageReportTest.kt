@@ -257,6 +257,32 @@ class UsageReportTest {
     }
 
     @Test
+    fun `sub-chats with no counts at all are named on their main chat's row`() {
+        val chats =
+            listOf(
+                chat("main", LocalAgent.OPEN_CODE, turn(0)),
+                subchat("counted", "main", turn(0)),
+                subchat("u1", "main"),
+                subchat("u2", "main"),
+                // Under a sub-chat that has no row of its own either.
+                subchat("u1a", "u1"),
+                // A loop of parent links reaches no row and is left out.
+                subchat("loop-a", "loop-b"),
+                subchat("loop-b", "loop-a"),
+            )
+
+        val report = UsageReport.build(chats, UsageRange.WEEK, now, zone)
+
+        val main = report.topChats.single()
+        assertEquals(listOf("counted"), main.subchats.map { it.ref.session.id })
+        assertEquals(3, main.uncountedSubchats)
+
+        // Under a sub-chat whose only use falls outside the range, so it has no row this week.
+        val older = UsageReport.build(chats + subchat("old", "main", turn(40)) + subchat("u-old", "old"), UsageRange.WEEK, now, zone)
+        assertEquals(4, older.topChats.single().uncountedSubchats)
+    }
+
+    @Test
     fun `a sub-chat whose main chat used nothing in the range stays a row of its own`() {
         val chats = listOf(chat("main", LocalAgent.CLAUDE_CODE, turn(40)), subchat("s1", "main", turn(0)))
 

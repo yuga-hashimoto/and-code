@@ -1525,6 +1525,11 @@
         <item quantity="many">%d sous-discussions</item>
         <item quantity="other">%d sous-discussions</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">%d sous-discussion n\'a pas de décompte de jetons ici, son usage n\'apparaît donc pas</item>
+        <item quantity="many">%d sous-discussions n\'ont pas de décompte de jetons ici, leur usage n\'apparaît donc pas</item>
+        <item quantity="other">%d sous-discussions n\'ont pas de décompte de jetons ici, leur usage n\'apparaît donc pas</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d chat n\'a pas pu être lu ; son utilisation manque.</item>
         <item quantity="many">%d chats n\'ont pas pu être lus ; leur utilisation manque.</item>

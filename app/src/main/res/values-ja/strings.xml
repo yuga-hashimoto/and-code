@@ -1526,6 +1526,9 @@
     <plurals name="usage_subchats">
         <item quantity="other">サブチャット %d 件</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="other">%d件のサブチャットはここでトークン数が取れないため、使用量に出ていません</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="other">%d 件のチャットを読み込めなかったため、その使用量は含まれていません。</item>
     </plurals>

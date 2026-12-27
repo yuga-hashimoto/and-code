@@ -1541,6 +1541,10 @@
         <item quantity="one">%d گفتگوی فرعی</item>
         <item quantity="other">%d گفتگوی فرعی</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">%d گفت‌وگوی فرعی اینجا شمارش توکن ندارد، برای همین مصرفش نشان داده نمی‌شود</item>
+        <item quantity="other">%d گفت‌وگوی فرعی اینجا شمارش توکن ندارند، برای همین مصرفشان نشان داده نمی‌شود</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d گفتگو خوانده نشد، برای همین مصرفش موجود نیست.</item>
         <item quantity="other">%d گفتگو خوانده نشد، برای همین مصرفشان موجود نیست.</item>

@@ -82,6 +82,11 @@ data class ChatUsageRow(
     val lastActive: Long,
     /** The sub-chats with use in the range, folded under this chat, most used first (#983). */
     val subchats: List<ChatUsageRow> = emptyList(),
+    /**
+     * The sub-chats under this chat that have no token counts at all, so their use is in no row
+     * (#997). The on-device OpenCode reports counts only for the turns the app sends itself.
+     */
+    val uncountedSubchats: Int = 0,
 ) {
     val key: String get() = "${ref.runtimeId}/${ref.session.id}"
 
@@ -171,7 +176,11 @@ data class UsageReport(
                 agents = byAgent.toShares(),
                 // Ranked by what a chat and its sub-chats used, so one busy family takes one place.
                 topChats =
-                    foldSubchats(rows)
+                    foldSubchats(
+                        rows,
+                        uncounted = chats.filter { it.isUncountedSubchat }.map { it.ref },
+                        known = chats.map { it.ref },
+                    )
                         .sortedByDescending { it.totals.tokens + it.subchatTotals.tokens }
                         .take(TOP_CHATS),
                 activeChats = rows.size,
@@ -208,7 +217,12 @@ data class UsageReport(
  * furthest ancestor that has a row of its own (#983). A sub-chat whose parent used nothing in the
  * range has no parent row, so it stays a row of its own and its use is never lost.
  */
-internal fun foldSubchats(rows: List<ChatUsageRow>): List<ChatUsageRow> {
+internal fun foldSubchats(
+    rows: List<ChatUsageRow>,
+    uncounted: List<RuntimeSessionRef> = emptyList(),
+    /** Every chat read, so a walk up from an uncounted sub-chat also passes chats with no use in the range. */
+    known: List<RuntimeSessionRef> = emptyList(),
+): List<ChatUsageRow> {
     val byKey = rows.associateBy { it.key }
 
     fun parentOf(row: ChatUsageRow): ChatUsageRow? = row.ref.session.parentId?.let { byKey["${row.ref.runtimeId}/$it"] }
@@ -228,7 +242,42 @@ internal fun foldSubchats(rows: List<ChatUsageRow>): List<ChatUsageRow> {
 
     val tops = rows.associate { it.key to topOf(it).key }
     val folded = rows.filter { tops[it.key] != it.key }.groupBy { tops.getValue(it.key) }
+    val uncountedByTop = uncountedSubchatsByTop(rows.map { it.ref } + uncounted + known, uncounted, tops)
     return rows
         .filter { tops[it.key] == it.key }
-        .map { row -> row.copy(subchats = folded[row.key].orEmpty().sortedByDescending { it.totals.tokens }) }
+        .map { row ->
+            row.copy(
+                subchats = folded[row.key].orEmpty().sortedByDescending { it.totals.tokens },
+                uncountedSubchats = uncountedByTop[row.key] ?: 0,
+            )
+        }
+}
+
+/** A sub-chat read without a single counted turn; it has no row, so its parent's row names it (#997). */
+private val ChatUsage.isUncountedSubchat: Boolean
+    get() = ref.session.parentId != null && turns.isEmpty() && !unreadable && !untracked
+
+/**
+ * How many [uncounted] sub-chats sit under each top row: each is counted at the row its nearest
+ * ancestor with a row folds into. Its ancestors may be uncounted sub-chats too, so the walk goes
+ * through them; one with no ancestor row, or in a loop of parent links, is left out.
+ */
+private fun uncountedSubchatsByTop(
+    chats: List<RuntimeSessionRef>,
+    uncounted: List<RuntimeSessionRef>,
+    tops: Map<String, String>,
+): Map<String, Int> {
+    fun keyOf(ref: RuntimeSessionRef) = "${ref.runtimeId}/${ref.session.id}"
+    val parents =
+        chats.associate { ref ->
+            keyOf(ref) to ref.session.parentId?.let { "${ref.runtimeId}/$it" }
+        }
+    return uncounted
+        .mapNotNull { ref ->
+            val seen = mutableSetOf(keyOf(ref))
+            var parent = parents[keyOf(ref)]
+            while (parent != null && parent !in tops && seen.add(parent)) parent = parents[parent]
+            parent?.let(tops::get)
+        }.groupingBy { it }
+        .eachCount()
 }
