@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -113,6 +114,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -125,11 +127,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -302,6 +306,8 @@ fun ChatHomeScreen(
     /** Re-runs the history load after it failed or timed out, instead of leaving the spinner (#652). */
     onRetryHistoryLoad: () -> Unit = {},
     onMic: () -> Unit,
+    /** A long press on the mic opens the voice settings: engine, voice and reading aloud (#873). */
+    onOpenVoiceSettings: () -> Unit = {},
     /** The speaker switch by the message box: read each finished answer aloud (#873). */
     readAnswersAloud: Boolean = false,
     /** Absent where the app has no reader, and the switch is left out. */
@@ -975,6 +981,7 @@ fun ChatHomeScreen(
                     onCancelQueuedMessage = onCancelQueuedMessage,
                     onAbort = onAbort,
                     onMic = onMic,
+                    onOpenVoiceSettings = onOpenVoiceSettings,
                     readAnswersAloud = readAnswersAloud,
                     onReadAnswersAloudChange = onReadAnswersAloudChange,
                     isListening = state.isListening,
@@ -2065,6 +2072,7 @@ private fun ChatRetryCard(retry: RunRetry) {
 }
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatComposer(
     hasContent: Boolean,
@@ -2076,6 +2084,8 @@ private fun ChatComposer(
     onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
     onMic: () -> Unit,
+    /** A long press on the mic opens the voice settings: engine, voice and reading aloud (#873). */
+    onOpenVoiceSettings: () -> Unit = {},
     readAnswersAloud: Boolean,
     onReadAnswersAloudChange: ((Boolean) -> Unit)?,
     isListening: Boolean,
@@ -2487,7 +2497,23 @@ private fun ChatComposer(
                         shape = RoundedCornerShape(19.dp),
                         color = micContainerColor,
                     ) {
-                        IconButton(onClick = onMic, modifier = Modifier.fillMaxSize()) {
+                        val haptics = LocalHapticFeedback.current
+                        val openVoiceSettingsLabel = stringResource(R.string.voice_settings_row)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .combinedClickable(
+                                        role = Role.Button,
+                                        onLongClickLabel = openVoiceSettingsLabel,
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onOpenVoiceSettings()
+                                        },
+                                        onClick = onMic,
+                                    ),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 if (voiceActive) Icons.Default.Stop else Icons.Default.Mic,
                                 contentDescription =
