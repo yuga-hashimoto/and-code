@@ -2473,6 +2473,8 @@ fun AndCodeApp(
                     }
                 }
             }
+            // After the drawer, so that a recreated activity also adds this handler after those of the content.
+            CloseDrawerOnBack(drawerState, onClose = { closeDrawer() })
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier =
