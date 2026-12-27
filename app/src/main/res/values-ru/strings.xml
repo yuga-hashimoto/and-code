@@ -1025,6 +1025,10 @@
     <string name="chat_error_zen_free_tier_title">Бесплатные модели OpenCode требуют входа в Zen</string>
     <string name="chat_error_zen_free_tier_body">OpenCode ограничивает бесплатные модели официальным рабочим столом и CLI, если вы не войдёте в OpenCode Zen. Подключите OpenCode в Настройки → Провайдеры или используйте другого провайдера.</string>
     <string name="chat_error_zen_free_tier_action">Открыть провайдеры</string>
+    <string name="chat_error_zen_free_quota_title">Бесплатные модели OpenCode достигли лимита</string>
+    <string name="chat_error_zen_free_quota_body">У бесплатных моделей OpenCode Zen есть лимит использования, и сейчас он исчерпан. Через какое-то время он восстановится. Чтобы продолжить сейчас, выберите модель подключённого провайдера или оформите подписку OpenCode Go.</string>
+    <string name="chat_error_pick_model">Выбрать другую модель</string>
+    <string name="chat_error_model_in_use">В этом чате используется %1$s</string>
     <string name="chat_error_region_locked_title">Эта модель недоступна в вашем регионе</string>
     <string name="chat_error_region_locked_body">Модель этого чата (или модель среды по умолчанию, если она не выбрана) недоступна там, где вы находитесь. Выберите другую модель в списке моделей или подключите провайдера в Настройки → Провайдеры.</string>
     <string name="chat_copy_code">Скопировать код</string>

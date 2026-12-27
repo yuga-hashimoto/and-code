@@ -909,6 +909,10 @@
     <string name="chat_error_zen_free_tier_title">OpenCode-এর ফ্রি মডেলের জন্য Zen লগইন প্রয়োজন</string>
     <string name="chat_error_zen_free_tier_body">OpenCode Zen-এ সাইন ইন না করলে OpenCode তার ফ্রি মডেল শুধু অফিশিয়াল ডেস্কটপ ও CLI-এ সীমিত রাখে। সেটিংস → প্রোভাইডারে OpenCode সংযুক্ত করুন, অথবা অন্য প্রোভাইডার ব্যবহার করুন।</string>
     <string name="chat_error_zen_free_tier_action">প্রোভাইডার খুলুন</string>
+    <string name="chat_error_zen_free_quota_title">OpenCode-এর ফ্রি মডেল সীমায় পৌঁছেছে</string>
+    <string name="chat_error_zen_free_quota_body">OpenCode Zen-এর ফ্রি মডেলের ব্যবহারের একটি সীমা আছে, এবং এখন তা শেষ। কিছুক্ষণ পরে আবার পাওয়া যাবে। এখনই চালিয়ে যেতে, সংযুক্ত কোনো প্রোভাইডারের মডেল বেছে নিন, অথবা OpenCode Go-তে সাবস্ক্রাইব করুন।</string>
+    <string name="chat_error_pick_model">অন্য মডেল বেছে নিন</string>
+    <string name="chat_error_model_in_use">এই চ্যাট %1$s ব্যবহার করছে</string>
     <string name="chat_error_region_locked_title">এই মডেল আপনার অঞ্চলে পাওয়া যায় না</string>
     <string name="chat_error_region_locked_body">এই চ্যাট যে মডেল ব্যবহার করছিল — বা কোনোটি বেছে না নিলে রানটাইমের ডিফল্ট মডেল — আপনার অঞ্চলে পাওয়া যায় না। মডেল পিকার থেকে অন্য মডেল বেছে নিন, অথবা সেটিংস → প্রোভাইডারে একটি প্রোভাইডার সংযুক্ত করুন।</string>
     <string name="chat_copy_code">কোড কপি করুন</string>

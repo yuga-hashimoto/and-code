@@ -1009,6 +1009,10 @@
     <string name="chat_error_zen_free_tier_title">OpenCode ücretsiz modellerin Zen oturum açması gerekir</string>
     <string name="chat_error_zen_free_tier_body">OpenCode, OpenCode Zen adresinde oturum açmadığınız sürece ücretsiz modellerini resmi masaüstü ve CLI ile sınırlar. Ayarlar → Sağlayıcılar bölümünden OpenCode\'e bağlanın veya başka bir sağlayıcı kullanın.</string>
     <string name="chat_error_zen_free_tier_action">Sağlayıcıları aç</string>
+    <string name="chat_error_zen_free_quota_title">OpenCode\'un ücretsiz modelleri sınıra ulaştı</string>
+    <string name="chat_error_zen_free_quota_body">OpenCode Zen\'in ücretsiz modellerinin bir kullanım hakkı var ve şu an tükendi. Bir süre sonra yenilenir. Hemen devam etmek için bağladığınız bir sağlayıcının modelini seçin veya OpenCode Go\'ya abone olun.</string>
+    <string name="chat_error_pick_model">Başka model seç</string>
+    <string name="chat_error_model_in_use">Bu sohbet %1$s kullanıyor</string>
     <string name="chat_error_region_locked_title">Bu model bölgenizde kullanılamıyor</string>
     <string name="chat_error_region_locked_body">Bu sohbetin kullandığı model veya hiçbiri seçilmediğinde çalışma zamanının varsayılan modeli, bulunduğunuz yerde sunulmaz. Model seçiciden başka bir model seçin veya Ayarlar → Sağlayıcılar bölümünden bir sağlayıcıya bağlanın.</string>
     <string name="chat_copy_code">Kodu kopyala</string>

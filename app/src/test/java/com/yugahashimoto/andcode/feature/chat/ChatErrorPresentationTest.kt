@@ -179,6 +179,24 @@ class ChatErrorPresentationTest {
     }
 
     @Test
+    fun `classifies the zen free allowance running out as its own kind, ahead of the 429 it carries`() {
+        // Zen's own answer and OpenCode's rewrite of it (#989).
+        assertEquals(
+            ChatErrorKind.ZEN_FREE_QUOTA,
+            classifyChatError(
+                "HTTP 429: {\"type\":\"error\",\"error\":{\"type\":\"FreeUsageLimitError\"," +
+                    "\"message\":\"Free usage limit reached.\"}}",
+            ),
+        )
+        assertEquals(ChatErrorKind.ZEN_FREE_QUOTA, classifyChatError("Free usage exceeded, subscribe to Go"))
+        assertTrue(ChatErrorKind.ZEN_FREE_QUOTA.picksAnotherModel())
+        assertEquals(
+            com.yugahashimoto.andcode.R.string.chat_error_zen_free_quota_title,
+            guidedErrorText(ChatErrorKind.ZEN_FREE_QUOTA)?.first,
+        )
+    }
+
+    @Test
     fun `does not treat unrelated provider errors as the zen free tier gate`() {
         assertEquals(
             ChatErrorKind.GENERIC,

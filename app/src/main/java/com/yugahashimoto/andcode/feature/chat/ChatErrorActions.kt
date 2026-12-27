@@ -1,0 +1,44 @@
+package com.yugahashimoto.andcode.feature.chat
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+
+/** The ways out of an error that another model fixes (#989): the model picker first, then the providers. */
+@Composable
+internal fun GuidedErrorActions(
+    onPickModel: () -> Unit,
+    onOpenProviderSettings: (() -> Unit)?,
+) {
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = onPickModel) {
+        Text(stringResource(R.string.chat_error_pick_model))
+    }
+    if (onOpenProviderSettings != null) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onOpenProviderSettings) {
+            Text(stringResource(R.string.chat_error_zen_free_tier_action))
+        }
+    }
+}
+
+/** "Provider · Model" for the chat's model, as the picker names them, or null when none is picked. */
+internal fun modelInUse(
+    providers: List<OpenCodeProvider>,
+    providerId: String?,
+    modelId: String?,
+): String? {
+    if (providerId == null || modelId == null) return null
+    val provider = providers.firstOrNull { it.id == providerId }
+    val providerName = provider?.name?.takeIf(String::isNotBlank) ?: providerId
+    val modelName = provider?.models?.get(modelId)?.name?.takeIf(String::isNotBlank) ?: modelId
+    return "$providerName · $modelName"
+}

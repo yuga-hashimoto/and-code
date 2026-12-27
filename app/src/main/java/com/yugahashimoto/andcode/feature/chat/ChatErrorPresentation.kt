@@ -12,6 +12,9 @@ internal enum class ChatErrorKind {
     NOT_FOUND,
     ZEN_FREE_TIER,
 
+    /** OpenCode Zen's free models used up their free allowance (#989): it resets, or another model goes on now. */
+    ZEN_FREE_QUOTA,
+
     /** The provider refuses the model where the device is (#521): another model has to be picked. */
     MODEL_REGION_LOCKED,
     GENERIC,
@@ -39,6 +42,14 @@ internal fun classifyChatError(message: String?): ChatErrorKind? {
         listOf(
             "free tier can only be used from within opencode",
             "free tier can only be used in opencode",
+        )
+    // Zen answers an exhausted free allowance with FreeUsageLimitError, which OpenCode passes on or
+    // rewrites as "Free usage exceeded, subscribe to Go" (#989). Matched before the HTTP 429 it comes with.
+    val zenFreeQuotaSignals =
+        listOf(
+            "freeusagelimiterror",
+            "free usage limit reached",
+            "free usage exceeded",
         )
     // OpenCode's free default model answers a restricted region with a 403 RegionError (#521).
     // Matched before the HTTP code, which alone would read as a plain auth failure.
@@ -82,6 +93,7 @@ internal fun classifyChatError(message: String?): ChatErrorKind? {
     return when {
         runtimeNotReadySignals.any(normalized::contains) -> ChatErrorKind.RUNTIME_NOT_READY
         zenFreeTierSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_TIER
+        zenFreeQuotaSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_QUOTA
         regionLockedSignals.any(normalized::contains) -> ChatErrorKind.MODEL_REGION_LOCKED
         httpCode != null -> classifyByStatusCode(httpCode)
         transientSignals.any(normalized::contains) -> ChatErrorKind.TRANSIENT_CONNECTION
@@ -166,7 +178,12 @@ internal fun guidedErrorText(kind: ChatErrorKind?): Pair<Int, Int>? =
     when (kind) {
         ChatErrorKind.ZEN_FREE_TIER ->
             R.string.chat_error_zen_free_tier_title to R.string.chat_error_zen_free_tier_body
+        ChatErrorKind.ZEN_FREE_QUOTA ->
+            R.string.chat_error_zen_free_quota_title to R.string.chat_error_zen_free_quota_body
         ChatErrorKind.MODEL_REGION_LOCKED ->
             R.string.chat_error_region_locked_title to R.string.chat_error_region_locked_body
         else -> null
     }
+
+/** Whether the way out of this error is another model, so its card offers the model picker first. */
+internal fun ChatErrorKind?.picksAnotherModel(): Boolean = this == ChatErrorKind.ZEN_FREE_QUOTA || this == ChatErrorKind.MODEL_REGION_LOCKED

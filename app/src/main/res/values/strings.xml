@@ -1011,6 +1011,10 @@
     <string name="chat_error_zen_free_tier_title">OpenCode free models need a Zen login</string>
     <string name="chat_error_zen_free_tier_body">OpenCode limits its free models to the official desktop and CLI unless you sign in to OpenCode Zen. Connect OpenCode in Settings → Providers, or use another provider.</string>
     <string name="chat_error_zen_free_tier_action">Open providers</string>
+    <string name="chat_error_zen_free_quota_title">OpenCode\'s free models reached their limit</string>
+    <string name="chat_error_zen_free_quota_body">The free models of OpenCode Zen have a usage allowance, and it is used up for now. It resets after a while. To go on now, pick a model from a provider you connected, or subscribe to OpenCode Go.</string>
+    <string name="chat_error_pick_model">Pick another model</string>
+    <string name="chat_error_model_in_use">This chat uses %1$s</string>
     <string name="chat_error_region_locked_title">This model isn\'t available in your region</string>
     <string name="chat_error_region_locked_body">The model this chat used, or the runtime\'s default when none is picked, isn\'t offered where you are. Pick another model in the model picker, or connect a provider in Settings → Providers.</string>
     <string name="chat_copy_code">Copy code</string>
