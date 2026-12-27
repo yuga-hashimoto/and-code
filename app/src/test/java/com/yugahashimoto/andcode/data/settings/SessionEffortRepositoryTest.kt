@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.data.settings
 
 import com.yugahashimoto.andcode.data.security.InMemorySharedPreferences
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -57,5 +59,25 @@ class SessionEffortRepositoryTest {
         assertNull(store.load("local", "s1"))
         assertNull(store.loadForModel("local", "s1", "p:1", "m:a"))
         assertNull(store.loadForModel("local", "s1", "p:1", "m:b"))
+    }
+
+    @Test
+    fun `a record saved before per-model keys keeps its model's effort after a switch`() {
+        val preferences = InMemorySharedPreferences()
+        val store = SessionEffortRepository(preferences)
+        val legacy = SessionEffort("p", "m:a", "high")
+        // The old format kept only the active key.
+        preferences.edit().putString("5:locals1", Json.encodeToString(legacy)).apply()
+        assertEquals(legacy, store.load("local", "s1"))
+
+        store.clearActive("local", "s1")
+
+        assertNull(store.load("local", "s1"))
+        assertEquals(legacy, store.loadForModel("local", "s1", "p", "m:a"))
+
+        // Replacing an old active record with another model's keeps it too.
+        preferences.edit().putString("5:locals2", Json.encodeToString(legacy)).apply()
+        store.save("local", "s2", SessionEffort("p", "m:b", "low"))
+        assertEquals(legacy, store.loadForModel("local", "s2", "p", "m:a"))
     }
 }

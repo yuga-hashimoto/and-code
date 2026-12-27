@@ -41,6 +41,7 @@ class SessionEffortRepository(
         val encoded = Json.encodeToString(effort)
         preferences
             .edit()
+            .keepActiveForItsModel(runtimeId, sessionId)
             .putString(key(runtimeId, sessionId), encoded)
             .putString(modelKey(runtimeId, sessionId, effort.providerId, effort.modelId), encoded)
             .apply()
@@ -51,7 +52,23 @@ class SessionEffortRepository(
         runtimeId: String,
         sessionId: String,
     ) {
-        preferences.edit().remove(key(runtimeId, sessionId)).apply()
+        preferences
+            .edit()
+            .keepActiveForItsModel(runtimeId, sessionId)
+            .remove(key(runtimeId, sessionId))
+            .apply()
+    }
+
+    /** A record saved before per-model keys existed lives only in the active key, so it gets its model's key too. */
+    private fun SharedPreferences.Editor.keepActiveForItsModel(
+        runtimeId: String,
+        sessionId: String,
+    ): SharedPreferences.Editor {
+        val raw = preferences.getString(key(runtimeId, sessionId), null)
+        val effort = decode(raw) ?: return this
+        val modelKey = modelKey(runtimeId, sessionId, effort.providerId, effort.modelId)
+        if (!preferences.contains(modelKey)) putString(modelKey, raw)
+        return this
     }
 
     fun clear(
