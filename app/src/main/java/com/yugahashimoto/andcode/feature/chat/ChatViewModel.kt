@@ -3881,8 +3881,10 @@ class ChatViewModel(
     private fun isContextNearlyFull(policy: CompactionPolicy): Boolean {
         // The window the runtime reports is the one the session runs in, which need not be the
         // selected model's (#819).
-        val limit = _uiState.value.contextWindowSize.takeIf { it > 0L } ?: contextLimit
-        return policy.isNearlyFull(_uiState.value.contextTokensUsed, limit)
+        val state = _uiState.value
+        val limit = state.contextWindowSize.takeIf { it > 0L } ?: contextLimit
+        val outputLimit = catalogueModel(state.selectedProviderId, state.selectedModelId)?.limit?.output ?: 0L
+        return policy.isNearlyFull(state.contextTokensUsed, limit, outputLimit)
     }
 
     /** Sends the prompt [CompactionQuestion] held back, compacting first when [compact] is true. */
