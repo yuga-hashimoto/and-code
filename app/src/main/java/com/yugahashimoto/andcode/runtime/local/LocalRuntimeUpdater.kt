@@ -143,7 +143,7 @@ class LocalRuntimeUpdater(
         val cacheArchive = File(runtimeDirectory, "cache/opencode-update-$normalizedVersion-$abi.tar.gz")
         val extractionDirectory = File(runtimeDirectory, "update-staging-$normalizedVersion")
         val candidate = candidateBinary(normalizedVersion)
-        extractionDirectory.deleteRecursively()
+        deleteTreeWithoutFollowingLinks(extractionDirectory)
         candidate.delete()
 
         try {
@@ -158,8 +158,7 @@ class LocalRuntimeUpdater(
             onProgress(0.75f, messages.extractingUpdate())
             extractArchive(cacheArchive, extractionDirectory)
             val extractedBinary =
-                extractionDirectory.walkTopDown()
-                    .firstOrNull { it.isFile && it.name == "opencode" }
+                RuntimeArchive.find(extractionDirectory, "opencode")
                     ?: error("OpenCode update archive did not contain the opencode binary")
             candidate.parentFile?.mkdirs()
             extractedBinary.copyTo(candidate, overwrite = true)
@@ -188,7 +187,7 @@ class LocalRuntimeUpdater(
             candidate.delete()
             throw error
         } finally {
-            extractionDirectory.deleteRecursively()
+            deleteTreeWithoutFollowingLinks(extractionDirectory)
             cacheArchive.delete()
         }
     }
