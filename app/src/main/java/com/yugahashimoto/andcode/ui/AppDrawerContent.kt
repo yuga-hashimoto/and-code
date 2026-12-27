@@ -118,7 +118,7 @@ fun AppDrawerContent(
         wasOpen = drawerOpen
     }
 
-    val chatCounts = remember(recentSessions) { chatCountsByProject(recentSessions) }
+    val chatCounts = remember(recentSessions, workspaces) { chatCountsByWorkspace(recentSessions, workspaces) }
     val haptics = rememberHaptics()
 
     fun menuActionsFor(session: DrawerRecentSession): DrawerChatMenuActions =
