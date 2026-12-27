@@ -50,7 +50,6 @@ class DebianRootfsInstaller(
             configure(destination)
             ensureGlibcLoader(destination)
             installPtyUtility(destination)
-            resetAlternatives(destination)
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             installPackages(
                 destination,
@@ -105,21 +104,6 @@ class DebianRootfsInstaller(
         }
         packageFile.inputStream().use { RuntimeArchive.extractDebianPackage(it, rootfs) }
         require(File(rootfs, "usr/bin/script").isFile) { "Debian PTY utility was not installed" }
-    }
-
-    /**
-     * Drops the `/etc/alternatives` entries the extractor materialized as plain copies.
-     *
-     * [RuntimeArchive] deliberately replaces symlinks with copies of their targets, which is fine
-     * for ordinary files but not for this directory: `update-alternatives` requires each entry to
-     * be a real symlink and aborts with "cannot stat file '/etc/alternatives/pager': Invalid
-     * argument" when it finds a regular file, failing `less`'s postinst and with it the whole apt
-     * run. Removing them lets dpkg install its own links inside the guest, where symlinks work.
-     */
-    private fun resetAlternatives(rootfs: File) {
-        File(rootfs, "etc/alternatives").listFiles()?.forEach { entry ->
-            if (entry.isFile && entry.name != "README") entry.delete()
-        }
     }
 
     /** Adds the optional toolchain to an already active Antigravity rootfs. */

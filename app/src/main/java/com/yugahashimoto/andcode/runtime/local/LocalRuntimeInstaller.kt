@@ -498,8 +498,7 @@ class LocalRuntimeInstaller(
         try {
             archive.inputStream().use { RuntimeArchive.extractTarGz(it, extractDir) }
             val sourceBinary =
-                extractDir.walkTopDown()
-                    .firstOrNull { it.isFile && it.name == "opencode" }
+                RuntimeArchive.find(extractDir, "opencode")
                     ?: error("OpenCode archive did not contain the opencode binary")
             val binary = File(rootfs, "usr/local/bin/opencode")
             binary.parentFile?.mkdirs()
@@ -509,7 +508,7 @@ class LocalRuntimeInstaller(
             }
             return binary
         } finally {
-            extractDir.deleteRecursively()
+            deleteTreeWithoutFollowingLinks(extractDir)
         }
     }
 

@@ -68,6 +68,23 @@ class AntigravityInstallerTest {
         }
 
     @Test
+    fun `cleaning up after an install does not follow a link in the archive`() =
+        runTest {
+            val own = folder.newFolder("own").apply { resolve("notes").writeText("mine") }
+            val archive = tarGzWithBinary(linkTo = own)
+            server.enqueue(MockResponse().setBody(Buffer().write(archive)))
+            val installer = AntigravityInstaller(folder.root, VerifiedRuntimeDownloader(OkHttpClient()))
+
+            installer.installInto(
+                folder.newFolder("rootfs"),
+                release = AntigravityRelease("1.1.17", asset(url = server.url("/a").toString(), bytes = archive)),
+            )
+
+            assertEquals("mine", own.resolve("notes").readText())
+            assertEquals(emptyList<String>(), folder.root.list().orEmpty().filter { "extract" in it })
+        }
+
+    @Test
     fun `an install failure leaves the previous binary in place`() =
         runTest {
             val first = tarGzWithBinary()
@@ -112,10 +129,15 @@ class AntigravityInstallerTest {
         )
     }
 
-    /** A minimal stand-in for Google's release archive: one executable file named `antigravity`. */
-    private fun tarGzWithBinary(): ByteArray {
+    /** A minimal stand-in for Google's release archive: one executable file named `antigravity`, and maybe a link. */
+    private fun tarGzWithBinary(linkTo: File? = null): ByteArray {
         val bytes = ByteArrayOutputStream()
         TarArchiveOutputStream(GzipCompressorOutputStream(bytes)).use { tar ->
+            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+            linkTo?.let {
+                tar.putArchiveEntry(TarArchiveEntry("elsewhere", TarArchiveEntry.LF_SYMLINK).apply { linkName = it.path })
+                tar.closeArchiveEntry()
+            }
             val payload = "#!/bin/sh\necho agy\n".toByteArray()
             tar.putArchiveEntry(
                 TarArchiveEntry("antigravity").apply {

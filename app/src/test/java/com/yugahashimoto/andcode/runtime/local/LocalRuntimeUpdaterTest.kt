@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 
 class LocalRuntimeUpdaterTest {
@@ -64,6 +65,24 @@ class LocalRuntimeUpdaterTest {
             assertTrue(error?.message.orEmpty().contains("version", ignoreCase = true))
             assertEquals("old-binary", activeBinary().readText())
             assertFalse(runtime.resolve("environment/rootfs/usr/local/bin/opencode.candidate.1.19.0").exists())
+        }
+
+    @Test
+    fun `cleaning up after an update does not follow a link in the archive`() =
+        runTest {
+            val own = temporaryFolder.newFolder("own").apply { resolve("notes").writeText("mine") }
+            val updater =
+                updater(
+                    extract = { folder ->
+                        Files.createSymbolicLink(folder.resolve("elsewhere").toPath(), own.toPath())
+                        folder.resolve("opencode").writeText("new-binary")
+                    },
+                )
+
+            updater.prepare(release())
+
+            assertEquals("mine", own.resolve("notes").readText())
+            assertFalse(runtime.resolve("update-staging-1.19.0").exists())
         }
 
     @Test
@@ -280,18 +299,19 @@ class LocalRuntimeUpdaterTest {
             destination.parentFile?.mkdirs()
             require(source.renameTo(destination)) { "move failed: $source -> $destination" }
         },
+        extract: (File) -> Unit = { folder ->
+            folder.resolve("nested/opencode").apply {
+                parentFile.mkdirs()
+                writeText("new-binary")
+            }
+        },
     ) = LocalRuntimeUpdater(
         runtimeDirectory = runtime,
         abi = "arm64-v8a",
         accessCoordinator = accessCoordinator,
         freeBytesProvider = { freeBytes },
         downloadAsset = download,
-        extractArchive = { _, destination ->
-            destination.resolve("nested/opencode").apply {
-                parentFile.mkdirs()
-                writeText("new-binary")
-            }
-        },
+        extractArchive = { _, destination -> extract(destination) },
         candidateVersionProvider = { file ->
             when (file.readText()) {
                 "new-binary" -> candidateVersion
