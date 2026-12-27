@@ -18,6 +18,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,6 +93,8 @@ fun RunningSpinner(
             .size(size)
             .drawWithCache {
                 val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                // The default is the centre too, but before Android 10 the first layer of an app can keep its corner instead.
+                ring.pivotOffset = this.size.center
                 ring.record {
                     drawArc(
                         color = color,

@@ -59,7 +59,7 @@ class RunningSpinnerInstrumentedTest {
         advanceFrames(10)
 
         val pictures =
-            List(4) {
+            List(12) {
                 composeRule.mainClock.advanceTimeBy(80)
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("ring").captureToImage().toPixelMap().buffer.toList()
