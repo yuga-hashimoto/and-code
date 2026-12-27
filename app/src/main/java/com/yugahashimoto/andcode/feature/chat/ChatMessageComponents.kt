@@ -750,19 +750,22 @@ private fun CodeBlockView(code: String) {
         Box {
             Column(modifier = Modifier.absolutePadding(top = 10.dp, right = 52.dp, bottom = 10.dp)) {
                 val scroll = rememberScrollState()
-                Box {
-                    Text(
-                        text = boundedCode.text,
-                        modifier =
-                            Modifier
-                                .horizontalScroll(scroll)
-                                .absolutePadding(left = 10.dp),
-                        fontFamily = CodeFontFamily,
-                        // Code is always laid out LTR, even in RTL app locales (issue #341).
-                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                    )
-                    // A line cut off at the edge looked like the whole line: a fade says that it goes on (#930).
-                    CodeScrollFades(scroll, MaterialTheme.colorScheme.surface, Modifier.matchParentSize())
+                // Code reads left to right in every locale, and so do its scrolling and the fades at its edges.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box {
+                        Text(
+                            text = boundedCode.text,
+                            modifier =
+                                Modifier
+                                    .horizontalScroll(scroll)
+                                    .absolutePadding(left = 10.dp),
+                            fontFamily = CodeFontFamily,
+                            // Code is always laid out LTR, even in RTL app locales (issue #341).
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        )
+                        // A line cut off at the edge looked like the whole line: a fade says that it goes on (#930).
+                        CodeScrollFades(scroll, MaterialTheme.colorScheme.surface, Modifier.matchParentSize())
+                    }
                 }
                 if (boundedCode.shortened) {
                     Box(modifier = Modifier.absolutePadding(left = 10.dp)) {
