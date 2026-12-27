@@ -81,6 +81,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
@@ -229,6 +230,8 @@ class LocalOpenCodeAcpRuntime(
         val turnId: String,
         val job: Job,
         val liveMessage: LiveAssistantMessage,
+        /** [PROMPT_WAITING] until its `session/prompt` is written, then [PROMPT_SENT]; [PROMPT_STOPPED] if stopped first. */
+        val promptState: AtomicInteger = AtomicInteger(PROMPT_WAITING),
     )
 
     fun events(): Flow<OpenCodeEvent> = events
@@ -874,7 +877,8 @@ class LocalOpenCodeAcpRuntime(
             // the new turn's live assistant message or emit a premature idle event.
             activeTurns.remove(sessionId)?.let { previous ->
                 // The agent has to end its side too, or it keeps the prompt open and rejects the next one (#946).
-                runCatching { client.cancel(sessionId) }
+                // A turn still waiting to send has nothing on the agent's side, and now never sends.
+                if (previous.promptState.getAndSet(PROMPT_STOPPED) == PROMPT_SENT) runCatching { client.cancel(sessionId) }
                 previous.job.cancel()
                 settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
             }
@@ -899,11 +903,12 @@ class LocalOpenCodeAcpRuntime(
             beginEvents.forEach { events.tryEmit(it) }
             events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_BUSY))
 
+            val promptState = AtomicInteger(PROMPT_WAITING)
             val job =
                 scope.launch(start = CoroutineStart.LAZY) {
-                    executePromptTurn(client, sessionId, blocks, turnId, liveMessage)
+                    executePromptTurn(client, sessionId, blocks, turnId, liveMessage, promptState)
                 }
-            activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage)
+            activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage, promptState = promptState)
             refreshForegroundNeed()
             job.start()
             Unit
@@ -963,9 +968,10 @@ class LocalOpenCodeAcpRuntime(
         blocks: List<JsonObject>,
         turnId: String,
         liveMessage: LiveAssistantMessage,
+        promptState: AtomicInteger,
     ) {
         try {
-            val response = promptWhenAgentIsFree(client, sessionId, blocks)
+            val response = promptWhenAgentIsFree(client, sessionId, blocks, promptState)
             val finishedAt = nowMillis()
             val tokens =
                 response.usage?.let { usage ->
@@ -1033,6 +1039,7 @@ class LocalOpenCodeAcpRuntime(
         client: AcpStdioClient,
         sessionId: String,
         blocks: List<JsonObject>,
+        promptState: AtomicInteger,
     ): AcpPromptResult {
         val lock = promptLocks.getOrPut(sessionId) { Mutex() }
         // Polled rather than awaited under a timeout, which can return after taking the lock and leak it.
@@ -1041,6 +1048,11 @@ class LocalOpenCodeAcpRuntime(
         while (!locked && System.nanoTime() < giveUpAt) {
             delay(PROMPT_LOCK_POLL_MS)
             locked = lock.tryLock()
+        }
+        // A stop that came while this waited wins: the agent must not start a prompt the user stopped.
+        if (!promptState.compareAndSet(PROMPT_WAITING, PROMPT_SENT)) {
+            if (locked) lock.unlock()
+            throw CancellationException("The turn was stopped before its prompt was sent")
         }
         val call = scope.async { client.promptBlocks(sessionId = sessionId, blocks = blocks) }
         if (locked) call.invokeOnCompletion { lock.unlock() }
@@ -1117,7 +1129,9 @@ class LocalOpenCodeAcpRuntime(
             val active = activeTurns[sessionId]
             val sent = runCatching { client.cancel(sessionId) }.isSuccess
             if (active != null) {
-                val settled = withTimeoutOrNull(ABORT_SETTLE_TIMEOUT_MS) { active.job.join() } != null
+                // A turn still waiting to send has nothing to settle on the agent's side.
+                val neverSent = active.promptState.compareAndSet(PROMPT_WAITING, PROMPT_STOPPED)
+                val settled = !neverSent && withTimeoutOrNull(ABORT_SETTLE_TIMEOUT_MS) { active.job.join() } != null
                 if (!settled && active.job.isActive) {
                     active.job.cancel()
                     active.job.join()
@@ -2246,6 +2260,9 @@ class LocalOpenCodeAcpRuntime(
         private const val ABORT_SETTLE_TIMEOUT_MS = 1_500L
         private const val PROMPT_SETTLE_TIMEOUT_MS = 10_000L
         private const val PROMPT_LOCK_POLL_MS = 50L
+        private const val PROMPT_WAITING = 0
+        private const val PROMPT_SENT = 1
+        private const val PROMPT_STOPPED = 2
 
         /** How long a chat with saved messages waits for the replay before it shows them (#862). */
         internal const val CACHED_HISTORY_WAIT_MS = 10_000L

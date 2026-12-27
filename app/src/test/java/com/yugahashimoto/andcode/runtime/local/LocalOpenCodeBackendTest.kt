@@ -63,7 +63,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.concurrent.thread
 
 @Suppress("LargeClass")
 class LocalOpenCodeBackendTest {
@@ -1934,7 +1933,11 @@ class LocalOpenCodeBackendTest {
             assertTrue(agent.firstStarted.await(5, TimeUnit.SECONDS))
             backend.sendMessage("ses_busy", PromptRequest(text = "second"))
 
-            awaitReply(backend, "ses_busy", "Second reply")
+            try {
+                awaitReply(backend, "ses_busy", "Second reply")
+            } finally {
+                agent.close()
+            }
             assertTrue(agent.cancelled.get())
             assertFalse(agent.rejected.get())
         }
@@ -1952,7 +1955,11 @@ class LocalOpenCodeBackendTest {
             assertTrue(backend.abortSession("ses_slow"))
             backend.sendMessage("ses_slow", PromptRequest(text = "second"))
 
-            awaitReply(backend, "ses_slow", "Second reply")
+            try {
+                awaitReply(backend, "ses_slow", "Second reply")
+            } finally {
+                agent.close()
+            }
             assertFalse(agent.rejected.get())
         }
 
@@ -1966,6 +1973,13 @@ class LocalOpenCodeBackendTest {
         val rejected = AtomicBoolean(false)
         private val openPrompt = AtomicReference<JsonPrimitive?>(null)
         private val prompts = AtomicInteger(0)
+
+        // A thread that stays alive: a piped stream treats the pipe as broken once the last thread that wrote to it ends.
+        private val late = Executors.newSingleThreadScheduledExecutor()
+
+        fun close() {
+            late.shutdownNow()
+        }
 
         fun handle(
             method: String,
@@ -1995,11 +2009,14 @@ class LocalOpenCodeBackendTest {
                     cancelled.set(true)
                     val promptId = openPrompt.get()
                     if (promptId != null) {
-                        thread {
-                            Thread.sleep(cancelAnswerDelayMillis)
-                            openPrompt.set(null)
-                            send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
-                        }
+                        late.schedule(
+                            {
+                                openPrompt.set(null)
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            },
+                            cancelAnswerDelayMillis,
+                            TimeUnit.MILLISECONDS,
+                        )
                     }
                 }
             }
