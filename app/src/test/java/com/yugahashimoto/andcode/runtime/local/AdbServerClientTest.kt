@@ -42,7 +42,7 @@ class AdbServerClientTest {
         assertEquals(LocalRuntimeCommandResult(0, "Starting: Intent\nWarning\n"), shell("am start -n 'a/b'"))
         assertEquals("001ehost:transport:${device}001eshell,v2,raw:am start -n 'a/b'", requests.toString("UTF-8"))
         // The server answers for itself at once. The device gets all the time there is.
-        assertEquals(listOf(2_000, 20_000), limits.take(2))
+        assertEquals(listOf(2_000, 20_000), limits.distinct())
         assertTrue(closed)
     }
 
@@ -130,6 +130,15 @@ class AdbServerClientTest {
     }
 
     @Test
+    fun `the pieces of one packet share the time that is left`() {
+        val packetOfHundred = byteArrayOf(1, 100, 0, 0, 0)
+        answers = Endless(OKAY + OKAY + packetOfHundred, millisPerByte = 8_000)
+
+        assertEquals(LocalRuntimeCommandResult(124, "timed out"), shell("yes"))
+        assertEquals(listOf(20_000, 12_000, 4_000), limits.takeLast(3))
+    }
+
+    @Test
     fun `a socket on the device answers one line`() {
         answer(OKAY, OKAY, "ok\n".toByteArray())
 
@@ -214,6 +223,13 @@ class AdbServerClientTest {
             now += millisPerByte
             return 'x'.code
         }
+
+        /** Like a socket, it gives what is there already instead of waiting for more. */
+        override fun read(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int = super.read(bytes, offset, minOf(length, 1))
     }
 
     private companion object {
