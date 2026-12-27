@@ -118,6 +118,7 @@ fun AppDrawerContent(
         wasOpen = drawerOpen
     }
 
+    val chatCounts = remember(recentSessions) { chatCountsByProject(recentSessions) }
     val haptics = rememberHaptics()
 
     fun menuActionsFor(session: DrawerRecentSession): DrawerChatMenuActions =
@@ -194,6 +195,7 @@ fun AppDrawerContent(
                     },
                     projectQuery = projectQuery,
                     onProjectQueryChange = { projectQuery = it },
+                    chatCounts = chatCounts,
                 )
 
                 // Only worth a switcher when there is something to switch between.

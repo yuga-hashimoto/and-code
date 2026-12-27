@@ -286,6 +286,15 @@ internal fun groupedByProject(sessions: List<DrawerRecentSession>): List<Pair<St
             key to (attention + rest)
         }
 
+/**
+ * How many chats each project holds, by the project's path (#947). A chat whose project the selected agent can't
+ * resolve to a path, such as another agent's, counts under the folder it ran in, so it still counts under that path.
+ */
+internal fun chatCountsByProject(sessions: List<DrawerRecentSession>): Map<String, Int> =
+    sessions
+        .groupingBy { chat -> chat.projectKey().takeIf { it.startsWith("/") } ?: projectKeyOf(chat.directory) }
+        .eachCount() - ""
+
 internal fun toggledSection(
     collapsed: Set<String>,
     section: String,

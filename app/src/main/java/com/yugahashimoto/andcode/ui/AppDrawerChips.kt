@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,6 +104,7 @@ internal fun DrawerProjectsSection(
     onToggleSearch: () -> Unit,
     projectQuery: String,
     onProjectQueryChange: (String) -> Unit,
+    chatCounts: Map<String, Int> = emptyMap(),
 ) {
     DrawerSectionHeader(
         text = stringResource(R.string.drawer_projects_title),
@@ -155,6 +158,7 @@ internal fun DrawerProjectsSection(
                     workspaces = filterDrawerProjects(workspaces, projectQuery),
                     selectedWorkspacePath = selectedWorkspacePath,
                     onSelectProject = onSelectProject,
+                    chatCounts = chatCounts,
                 )
             }
         }
@@ -170,6 +174,7 @@ internal fun DrawerProjectChips(
     workspaces: List<WorkspaceRef>,
     selectedWorkspacePath: String?,
     onSelectProject: (WorkspaceRef) -> Unit,
+    chatCounts: Map<String, Int> = emptyMap(),
 ) {
     Column(
         modifier =
@@ -212,7 +217,21 @@ internal fun DrawerProjectChips(
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    // How many chats the project holds, so a busy project stands out (#947).
+                    chatCounts[workspace.path]?.let { count ->
+                        val countDescription = pluralStringResource(R.plurals.usage_chats, count, count)
+                        Text(
+                            count.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier =
+                                Modifier.semantics {
+                                    contentDescription = countDescription
+                                },
+                        )
+                    }
                 }
             }
         }
