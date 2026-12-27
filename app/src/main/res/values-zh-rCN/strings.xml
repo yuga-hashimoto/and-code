@@ -1000,6 +1000,10 @@
     <string name="chat_error_zen_free_tier_action">打开提供方</string>
     <string name="chat_error_zen_free_quota_title">OpenCode 免费模型已达上限</string>
     <string name="chat_error_zen_free_quota_body">OpenCode Zen 的免费模型有使用额度，目前已用完，过一段时间会恢复。要立即继续，请选择已连接提供商的模型，或订阅 OpenCode Go。</string>
+    <string name="chat_error_interrupted_title">此回复已中断</string>
+    <string name="chat_error_interrupted_body">AndCode 在此回复完成前关闭了。已完成的内容保留在上方，工具不会自行重新运行。点按“继续”即可从这里接着进行。</string>
+    <string name="chat_error_interrupted_continue">继续</string>
+    <string name="chat_interrupted_continue_prompt">上一次回复完成前应用已关闭。请从停下的地方继续这项任务。重新运行之前，请先检查工具正在进行的操作的当前状态。</string>
     <string name="chat_error_pick_model">选择其他模型</string>
     <string name="chat_error_model_in_use">此聊天使用 %1$s</string>
     <string name="chat_error_region_locked_title">此模型在你所在的地区不可用</string>

@@ -203,10 +203,8 @@ fun TimelineEntryRow(
     onOpenActivity: (String) -> Unit = {},
     onOpenSubagent: (SubagentMeta) -> Unit = {},
     onImageClick: (ChatImageSource) -> Unit = {},
-    onOpenProviderSettings: (() -> Unit)? = null,
     onPreviewRequested: (String) -> Unit = {},
-    /** Opens the model picker, for a failed turn whose way out is another model (#989). */
-    onPickModel: (() -> Unit)? = null,
+    errorActions: ErrorCardActions = ErrorCardActions(),
     /** Whether a [TimelineEntry.SubagentGroup] shows its cards; closed until the user opens it (#942). */
     subagentGroupOpen: Boolean = false,
     onToggleSubagentGroup: () -> Unit = {},
@@ -215,7 +213,7 @@ fun TimelineEntryRow(
         is TimelineEntry.UserMessage -> MessageBubble(entry.message, onImageClick)
         is TimelineEntry.Body -> MarkdownText(entry.section, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
         is TimelineEntry.Image -> ImagePartView(entry.part, onImageClick)
-        is TimelineEntry.Error -> ErrorPartCard(entry.part, onOpenProviderSettings, onPickModel)
+        is TimelineEntry.Error -> ErrorPartCard(entry.part, errorActions)
         is TimelineEntry.Activity ->
             AssistantActivityRow(
                 parts = entry.parts,
@@ -242,9 +240,11 @@ fun TimelineEntryRow(
 @Composable
 private fun ErrorPartCard(
     part: ChatPart.Error,
-    onOpenProviderSettings: (() -> Unit)?,
-    onPickModel: (() -> Unit)?,
+    actions: ErrorCardActions,
 ) {
+    val onOpenProviderSettings = actions.onOpenProviderSettings
+    val onPickModel = actions.onPickModel
+    val onSendMessage = actions.onSendMessage
     val kind = classifyChatError(part.message)
     val guided = guidedErrorText(kind)
     Card(
@@ -281,7 +281,9 @@ private fun ErrorPartCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             )
-            if (guided != null && onPickModel != null && kind.picksAnotherModel()) {
+            if (kind == ChatErrorKind.INTERRUPTED) {
+                if (onSendMessage != null) InterruptedTurnActions(onSendMessage)
+            } else if (guided != null && onPickModel != null && kind.picksAnotherModel()) {
                 GuidedErrorActions(onPickModel, onOpenProviderSettings)
             } else if (guided != null && onOpenProviderSettings != null) {
                 Spacer(Modifier.height(12.dp))

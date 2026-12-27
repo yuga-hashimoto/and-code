@@ -807,8 +807,7 @@ fun ChatHomeScreen(
                                             onOpenSubagent = onOpenSubagent,
                                             onImageClick = { selectedImage = it },
                                             onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
-                                            onOpenProviderSettings = onOpenProviderSettings,
-                                            onPickModel = openModelPicker,
+                                            errorActions = ErrorCardActions(onOpenProviderSettings, openModelPicker, onSendMessage),
                                             subagentGroupOpen = entry.id in openSubagentGroups[chatKey].orEmpty(),
                                             onToggleSubagentGroup = {
                                                 val open = openSubagentGroups[chatKey].orEmpty()

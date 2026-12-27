@@ -1011,6 +1011,10 @@
     <string name="chat_error_zen_free_tier_action">Sağlayıcıları aç</string>
     <string name="chat_error_zen_free_quota_title">OpenCode\'un ücretsiz modelleri sınıra ulaştı</string>
     <string name="chat_error_zen_free_quota_body">OpenCode Zen\'in ücretsiz modellerinin bir kullanım hakkı var ve şu an tükendi. Bir süre sonra yenilenir. Hemen devam etmek için bağladığınız bir sağlayıcının modelini seçin veya OpenCode Go\'ya abone olun.</string>
+    <string name="chat_error_interrupted_title">Bu yanıt yarıda kaldı</string>
+    <string name="chat_error_interrupted_body">Bu yanıt bitmeden AndCode kapandı. Şimdiye kadar yapılanlar yukarıda duruyor ve hiçbir araç kendiliğinden yeniden çalışmaz. Buradan devam etmek için Devam et\'e dokunun.</string>
+    <string name="chat_error_interrupted_continue">Devam et</string>
+    <string name="chat_interrupted_continue_prompt">Son yanıtın bitmeden uygulama kapandı. Göreve kaldığın yerden devam et. Bir aracı yeniden çalıştırmadan önce yaptığı işin şu anki durumunu kontrol et.</string>
     <string name="chat_error_pick_model">Başka model seç</string>
     <string name="chat_error_model_in_use">Bu sohbet %1$s kullanıyor</string>
     <string name="chat_error_region_locked_title">Bu model bölgenizde kullanılamıyor</string>

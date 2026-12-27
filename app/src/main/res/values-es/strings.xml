@@ -1018,6 +1018,10 @@
     <string name="chat_error_zen_free_tier_action">Abrir proveedores</string>
     <string name="chat_error_zen_free_quota_title">Los modelos gratuitos de OpenCode llegaron a su límite</string>
     <string name="chat_error_zen_free_quota_body">Los modelos gratuitos de OpenCode Zen tienen un cupo de uso y ahora está agotado. Se renueva al cabo de un tiempo. Para seguir ahora, elige un modelo de un proveedor que hayas conectado o suscríbete a OpenCode Go.</string>
+    <string name="chat_error_interrupted_title">Esta respuesta se interrumpió</string>
+    <string name="chat_error_interrupted_body">AndCode se cerró antes de que terminara esta respuesta. Lo hecho hasta ahora está arriba y ninguna herramienta vuelve a ejecutarse sola. Toca Continuar para seguir desde aquí.</string>
+    <string name="chat_error_interrupted_continue">Continuar</string>
+    <string name="chat_interrupted_continue_prompt">La app se cerró antes de que terminara tu última respuesta. Continúa la tarea desde donde te quedaste. Comprueba el estado de lo que estaba haciendo una herramienta antes de volver a ejecutarla.</string>
     <string name="chat_error_pick_model">Elegir otro modelo</string>
     <string name="chat_error_model_in_use">Este chat usa %1$s</string>
     <string name="chat_error_region_locked_title">Este modelo no está disponible en tu región</string>

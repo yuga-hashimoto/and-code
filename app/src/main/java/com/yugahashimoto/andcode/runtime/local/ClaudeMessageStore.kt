@@ -120,6 +120,20 @@ class ClaudeMessageStore(
         dirty = true
     }
 
+    /**
+     * Saves a reply that is still streaming, unless the store already holds it as finished: a save
+     * that lands after the turn ended must not turn the finished reply back into a running one.
+     */
+    @Synchronized
+    fun upsertUnlessFinished(
+        sessionId: String,
+        message: OpenCodeMessage,
+    ) {
+        val stored = messages[sessionId]?.firstOrNull { it.info.id == message.info.id }
+        if (stored != null && (stored.info.time.completed != null || stored.info.error != null)) return
+        upsert(sessionId, message)
+    }
+
     /** Commit a recovered transcript only if no live notification has changed the snapshot. */
     @Synchronized
     internal fun restoreIfUnchanged(

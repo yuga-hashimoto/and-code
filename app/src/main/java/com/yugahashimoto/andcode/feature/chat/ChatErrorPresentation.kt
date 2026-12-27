@@ -17,6 +17,9 @@ internal enum class ChatErrorKind {
 
     /** The provider refuses the model where the device is (#521): another model has to be picked. */
     MODEL_REGION_LOCKED,
+
+    /** The app's process went away while the reply ran (#992): the reply so far is kept, and the user can go on. */
+    INTERRUPTED,
     GENERIC,
 }
 
@@ -91,6 +94,8 @@ internal fun classifyChatError(message: String?): ChatErrorKind? {
         )
     val httpCode = HTTP_CODE_REGEX.find(normalized)?.groupValues?.get(1)?.toIntOrNull()
     return when {
+        // The runtime's own wording for a reply it found left behind; see INTERRUPTED_TURN_MESSAGE.
+        normalized.contains("app closed while this reply was running") -> ChatErrorKind.INTERRUPTED
         runtimeNotReadySignals.any(normalized::contains) -> ChatErrorKind.RUNTIME_NOT_READY
         zenFreeTierSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_TIER
         zenFreeQuotaSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_QUOTA
@@ -182,6 +187,8 @@ internal fun guidedErrorText(kind: ChatErrorKind?): Pair<Int, Int>? =
             R.string.chat_error_zen_free_quota_title to R.string.chat_error_zen_free_quota_body
         ChatErrorKind.MODEL_REGION_LOCKED ->
             R.string.chat_error_region_locked_title to R.string.chat_error_region_locked_body
+        ChatErrorKind.INTERRUPTED ->
+            R.string.chat_error_interrupted_title to R.string.chat_error_interrupted_body
         else -> null
     }
 
