@@ -171,6 +171,7 @@ import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
 import com.yugahashimoto.andcode.feature.workspace.GitHubReference
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.runtime.ModStatusLine
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
@@ -366,6 +367,8 @@ fun ChatHomeScreen(
     onRefreshRateLimits: () -> Unit = {},
     workspaces: List<WorkspaceRef> = emptyList(),
     onSelectWorkspace: (String) -> Unit = {},
+    /** What the agent's mods draw above the message box, or null when nothing is drawn or the user left it off (#896). */
+    modStatus: ModStatusLine? = null,
 ) {
     // Saved state, not plain remember: the Activity is recreated on rotation and other
     // configuration changes, and a remembered field would come back empty. The TextFieldValue
@@ -971,6 +974,7 @@ fun ChatHomeScreen(
             if (!runtimeNotReady && state.isReadOnly) {
                 SubagentReadOnlyBar()
             } else if (!runtimeNotReady) {
+                modStatus?.let { ModStatusBar(it) }
                 quote?.let { text ->
                     QuotePreview(
                         text = text,

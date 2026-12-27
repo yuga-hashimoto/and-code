@@ -1659,6 +1659,8 @@
     <string name="interrupted_run_ok">Anladım</string>
     <string name="claude_import_terminal_sessions_title">Terminal oturumlarını içe aktar</string>
     <string name="claude_import_terminal_sessions_subtitle">Terminalde başlatılan Claude Code sohbetleri içe aktarmak için çekmecede bir eylem gösterin</string>
+    <string name="claude_mod_status_line_title">Mod durum satırı</string>
+    <string name="claude_mod_status_line_subtitle">Claude Code modlarınızın çizdiklerini mesaj kutusunun üstünde gösterin. Claude Code\'un iç mesajlarını kullanır; değişiklik yeni sohbetlerde geçerli olur</string>
     <string name="drawer_import_from_terminal">Terminalden içe aktar</string>
     <string name="drawer_import_terminal_sessions_none">İçe aktarılacak yeni terminal oturumu yok</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d %2$s içinde</string>

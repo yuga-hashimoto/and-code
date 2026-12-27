@@ -475,6 +475,8 @@ fun NavGraphBuilder.settingsNavGraph(
             onBack = { navController.popBackStack() },
             importTerminalSessionsEnabled = preferences().claudeImportTerminalSessionsEnabled,
             onToggleImportTerminalSessions = appPreferences::setClaudeImportTerminalSessionsEnabled,
+            modStatusLineEnabled = preferences().claudeModStatusLineEnabled,
+            onToggleModStatusLine = appPreferences::setClaudeModStatusLineEnabled,
             onRemove = claudeActions.onRemove,
             accounts = claudeAccounts,
             accountActions = app.claudeAccounts.actions(),

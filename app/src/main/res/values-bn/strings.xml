@@ -1498,6 +1498,8 @@
     <string name="interrupted_run_ok">বুঝেছি</string>
     <string name="claude_import_terminal_sessions_title">টার্মিনাল সেশন ইমপোর্ট করুন</string>
     <string name="claude_import_terminal_sessions_subtitle">টার্মিনালে শুরু করা Claude Code চ্যাট ইমপোর্ট করতে ড্রয়ারে একটি অ্যাকশন দেখান</string>
+    <string name="claude_mod_status_line_title">মড স্ট্যাটাস লাইন</string>
+    <string name="claude_mod_status_line_subtitle">বার্তা বক্সের উপরে আপনার Claude Code মডগুলো যা আঁকে তা দেখান। Claude Code-এর ভেতরের বার্তা ব্যবহার করে; পরিবর্তনটি নতুন চ্যাটে কার্যকর হয়</string>
     <string name="drawer_import_from_terminal">টার্মিনাল থেকে ইমপোর্ট করুন</string>
     <string name="drawer_import_terminal_sessions_none">ইমপোর্ট করার মতো নতুন টার্মিনাল সেশন নেই</string>
     <string name="drawer_import_terminal_sessions_project_count">%2$s-এ %1$d</string>

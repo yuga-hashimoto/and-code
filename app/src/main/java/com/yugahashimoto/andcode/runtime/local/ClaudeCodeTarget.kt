@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.runtime.ModStatusLine
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
 import com.yugahashimoto.andcode.runtime.RuntimeState
@@ -106,6 +107,9 @@ class ClaudeCodeTarget(
         get() = runtime.rateLimits
 
     override val supportsRateLimits: Boolean = true
+
+    override val modStatusLines: StateFlow<Map<String, ModStatusLine>>
+        get() = runtime.modStatusLines
 
     private val json =
         Json {

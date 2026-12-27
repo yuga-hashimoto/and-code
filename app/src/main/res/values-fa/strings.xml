@@ -1659,6 +1659,8 @@
     <string name="interrupted_run_ok">فهمیدم</string>
     <string name="claude_import_terminal_sessions_title">وارد کردن نشست‌های ترمینال</string>
     <string name="claude_import_terminal_sessions_subtitle">نمایش یک اکشن در کشو برای وارد کردن گفتگوهای Claude Code که در ترمینال شروع شده‌اند</string>
+    <string name="claude_mod_status_line_title">خط وضعیت ماد</string>
+    <string name="claude_mod_status_line_subtitle">آنچه مادهای Claude Code شما می‌کشند بالای کادر پیام نشان داده می‌شود. از پیام‌های داخلی Claude Code استفاده می‌کند؛ تغییر در گفتگوهای جدید اعمال می‌شود</string>
     <string name="drawer_import_from_terminal">وارد کردن از ترمینال</string>
     <string name="drawer_import_terminal_sessions_none">هیچ نشست ترمینال جدیدی برای وارد کردن نیست</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d در %2$s</string>

@@ -11,6 +11,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeTodo
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.util.pollWhileActive
+import com.yugahashimoto.andcode.runtime.ModStatusLine
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
 import kotlinx.coroutines.CancellationException
@@ -56,6 +57,8 @@ class ClaudeCodeRuntime(
      * reported no logged-in host inside the same sandbox where OpenCode was authenticated.
      */
     private val githubToken: () -> String? = { null },
+    /** Whether the user turned on the line that Claude Code mods draw above the message box (#896). */
+    private val modStatusEnabled: () -> Boolean = { false },
 ) {
     private val json =
         Json {
@@ -85,6 +88,11 @@ class ClaudeCodeRuntime(
     private val hasLiveSessions = MutableStateFlow(false)
 
     private val turnsInFlight = TurnsInFlight()
+
+    private val modStatus = ClaudeModStatusTracker(json)
+
+    /** What each chat's mods draw above the message box, by chat id; empty unless the user turned it on. */
+    val modStatusLines: StateFlow<Map<String, ModStatusLine>> = modStatus.lines
 
     /**
      * True while any chat has a turn running. The CLI is a child of this process, so Android may kill
@@ -359,6 +367,7 @@ class ClaudeCodeRuntime(
     ) {
         sessions[sessionId] = session
         hasLiveSessions.value = true
+        if (modStatusEnabled()) modStatus.start(session.process)
     }
 
     /**
@@ -375,6 +384,7 @@ class ClaudeCodeRuntime(
         if (onlyProcess != null && session.process !== onlyProcess) return null
         sessions.remove(sessionId)
         hasLiveSessions.value = sessions.isNotEmpty()
+        modStatus.clear(sessionId)
         return session
     }
 
@@ -440,10 +450,7 @@ class ClaudeCodeRuntime(
             session.parser.beginTurn()
             turnsInFlight.started(sessionId)
             recordUserMessage(sessionId, prompt, attachments, model)
-            session.process.outputStream.apply {
-                write((json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)) + "\n").toByteArray())
-                flush()
-            }
+            writeLine(session.process, json.encodeToString(JsonObject.serializer(), userMessage(prompt, attachments)))
             Unit
         }.onFailure { error ->
             turnsInFlight.ended(sessionId)
@@ -717,7 +724,7 @@ class ClaudeCodeRuntime(
                 val streamFailure =
                     runCatching {
                         process.inputStream.bufferedReader().forEachLine { line ->
-                            handleLine(sessionId, parser, line, requestedModel)
+                            readChatLine(sessionId, process, parser, line, requestedModel)
                         }
                     }.exceptionOrNull()
                         .takeUnless { it is CancellationException }
@@ -868,6 +875,20 @@ class ClaudeCodeRuntime(
                     ),
             ),
         )
+    }
+
+    /** One line of a chat's CLI: the mods' status line takes its own messages, and the chat reads the rest. */
+    private fun readChatLine(
+        sessionId: String,
+        process: Process,
+        parser: ClaudeStreamJsonParser,
+        line: String,
+        requestedModel: String?,
+    ) {
+        if (modStatus.handle(sessionId, process, line)) return
+        val wasFinished = parser.turnFinished
+        handleLine(sessionId, parser, line, requestedModel)
+        if (!wasFinished && parser.turnFinished) modStatus.turnFinished(process)
     }
 
     private fun handleLine(

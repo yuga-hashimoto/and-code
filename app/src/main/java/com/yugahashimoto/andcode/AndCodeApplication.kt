@@ -512,6 +512,7 @@ class AndCodeApplication : Application() {
                 accessCoordinator,
                 claudeMessages,
                 githubToken = { settings.githubToken },
+                modStatusEnabled = { settings.claudeModStatusLineEnabled },
             )
         // One store for every agent that can carry a preset, so a prompt the user wrote for Claude
         // Code is the same one OpenCode offers. Claude Code passes it per session on the command

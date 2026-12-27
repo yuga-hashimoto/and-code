@@ -1653,6 +1653,8 @@
     <string name="interrupted_run_ok">Compris</string>
     <string name="claude_import_terminal_sessions_title">Importer les sessions du terminal</string>
     <string name="claude_import_terminal_sessions_subtitle">Afficher une action dans le tiroir pour importer les discussions Claude Code lancées dans le terminal</string>
+    <string name="claude_mod_status_line_title">Ligne d\'état des mods</string>
+    <string name="claude_mod_status_line_subtitle">Afficher ce que dessinent vos mods Claude Code, au-dessus du champ de message. Utilise des messages internes à Claude Code ; le changement s\'applique aux nouvelles discussions</string>
     <string name="drawer_import_from_terminal">Importer depuis le terminal</string>
     <string name="drawer_import_terminal_sessions_none">Aucune nouvelle session de terminal à importer</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d dans %2$s</string>

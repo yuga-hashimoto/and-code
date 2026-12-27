@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Key
@@ -242,6 +243,8 @@ fun ClaudeCodeAgentSettingsScreen(
     onBack: () -> Unit,
     importTerminalSessionsEnabled: Boolean = false,
     onToggleImportTerminalSessions: (Boolean) -> Unit = {},
+    modStatusLineEnabled: Boolean = false,
+    onToggleModStatusLine: (Boolean) -> Unit = {},
     onRemove: () -> Unit = {},
     accounts: AgentAccountsState? = null,
     accountActions: AgentAccountActions? = null,
@@ -303,6 +306,14 @@ fun ClaudeCodeAgentSettingsScreen(
                 subtitle = stringResource(R.string.claude_import_terminal_sessions_subtitle),
                 checked = importTerminalSessionsEnabled,
                 onCheckedChange = onToggleImportTerminalSessions,
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                icon = Icons.Default.Extension,
+                title = stringResource(R.string.claude_mod_status_line_title),
+                subtitle = stringResource(R.string.claude_mod_status_line_subtitle),
+                checked = modStatusLineEnabled,
+                onCheckedChange = onToggleModStatusLine,
             )
         }
     }
