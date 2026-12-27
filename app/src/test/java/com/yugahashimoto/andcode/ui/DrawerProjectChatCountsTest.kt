@@ -17,6 +17,24 @@ class DrawerProjectChatCountsTest {
         assertEquals(mapOf("/workspace/app" to 2, "/workspace/api" to 1), chatCountsByProject(sessions))
     }
 
+    @Test
+    fun `a chat whose project id has no path here still counts under its folder`() {
+        val sessions =
+            listOf(
+                chat("a", "/workspace/app"),
+                DrawerRecentSession(
+                    id = "b",
+                    title = "b",
+                    relativeTime = "",
+                    directory = "/workspace/app",
+                    runtimeId = "opencode",
+                    projectId = "p-app",
+                ),
+            )
+
+        assertEquals(mapOf("/workspace/app" to 2), chatCountsByProject(sessions))
+    }
+
     private fun chat(
         id: String,
         directory: String?,
