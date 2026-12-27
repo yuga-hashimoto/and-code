@@ -230,7 +230,7 @@ class WorkspaceViewModel(
         }
         folderActions.update { it.copy(deleting = it.deleting + serverPath, failed = it.failed - serverPath) }
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) { deleteFolder(hostDir) }
+            val deleted = withContext(Dispatchers.IO) { WorkspaceFolders.deleteFolder(workspaceHostDir, hostDir) }
             if (deleted) {
                 removeProject(serverPath)
                 refresh()
@@ -247,14 +247,6 @@ class WorkspaceViewModel(
     /** Clears the failure shown on a row, so its dialog can be dismissed. */
     fun dismissDeleteFailure(serverPath: String) {
         folderActions.update { it.copy(failed = it.failed - serverPath) }
-    }
-
-    private fun deleteFolder(hostDir: File): Boolean {
-        if (!hostDir.exists()) return true
-        hostDir.deleteRecursively()
-        // What is left on disk is the answer, not the return value: the row is claiming the folder
-        // is gone, so it has to be gone.
-        return !hostDir.exists()
     }
 
     fun openFolderPicker() {

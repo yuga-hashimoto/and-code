@@ -33,7 +33,7 @@ class SafWorkspaceImporter(
                 ?: "imported-${System.currentTimeMillis()}"
         val destination =
             File(runtimeDirectory, "workspace/$name").apply {
-                if (exists()) deleteRecursively()
+                deleteTreeWithoutFollowingLinks(this)
                 mkdirs()
             }
         copyDocument(source, destination)

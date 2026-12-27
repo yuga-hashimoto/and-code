@@ -10,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.Files
 
 class WorkspaceFoldersTest {
     @get:Rule
@@ -86,6 +87,77 @@ class WorkspaceFoldersTest {
         assertNull(WorkspaceFolders.deletableHostDirectory(root, "/root/project"))
         assertNull(WorkspaceFolders.deletableHostDirectory(root, "/workspace/../../secrets"))
         assertNull(WorkspaceFolders.deletableHostDirectory(root, "/home/user/and-code"))
+    }
+
+    @Test
+    fun `deleting a project keeps everything it only links to`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val project = File(workspace, "app").apply { mkdirs() }
+        File(project, "src").mkdirs()
+        File(project, "src/main.kt").writeText("code")
+        val sibling = File(workspace, "other").apply { mkdirs() }
+        File(sibling, "keep.txt").writeText("sibling")
+        val outside = temporaryFolder.newFolder("outside")
+        File(outside, "keep.txt").writeText("outside")
+        val single = temporaryFolder.newFile("single.txt").apply { writeText("single") }
+        link(File(project, "sibling"), File("../other"))
+        link(File(project, "outside"), outside)
+        link(File(project, "single.txt"), single)
+        link(File(project, "dead"), File(workspace, "missing"))
+
+        assertTrue(WorkspaceFolders.deleteFolder(workspace, project))
+
+        assertFalse(project.exists())
+        assertEquals("sibling", File(sibling, "keep.txt").readText())
+        assertEquals("outside", File(outside, "keep.txt").readText())
+        assertEquals("single", single.readText())
+    }
+
+    @Test
+    fun `deleting a project that is a link removes only the link`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val target = temporaryFolder.newFolder("target")
+        File(target, "keep.txt").writeText("mine")
+        val project = File(workspace, "app")
+        link(project, target)
+
+        assertTrue(WorkspaceFolders.deleteFolder(workspace, project))
+
+        assertFalse(Files.isSymbolicLink(project.toPath()))
+        assertEquals("mine", File(target, "keep.txt").readText())
+    }
+
+    @Test
+    fun `deleting a project that is a dead link removes the link`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val project = File(workspace, "app")
+        link(project, File(workspace, "missing"))
+
+        assertTrue(WorkspaceFolders.deleteFolder(workspace, project))
+
+        assertFalse(Files.isSymbolicLink(project.toPath()))
+    }
+
+    @Test
+    fun `deleting a project behind a link is refused and changes nothing`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val outside = temporaryFolder.newFolder("outside")
+        File(outside, "sub").mkdirs()
+        File(outside, "sub/keep.txt").writeText("mine")
+        val alias = File(workspace, "link")
+        link(alias, outside)
+
+        assertFalse(WorkspaceFolders.deleteFolder(workspace, File(alias, "sub")))
+
+        assertTrue(Files.isSymbolicLink(alias.toPath()))
+        assertEquals("mine", File(outside, "sub/keep.txt").readText())
+    }
+
+    private fun link(
+        link: File,
+        target: File,
+    ) {
+        Files.createSymbolicLink(link.toPath(), target.toPath())
     }
 
     @Test

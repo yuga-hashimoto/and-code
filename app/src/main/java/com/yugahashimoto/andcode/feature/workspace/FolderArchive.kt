@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.workspace
 
+import com.yugahashimoto.andcode.runtime.local.deleteTreeWithoutFollowingLinks
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -115,7 +116,7 @@ internal object FolderArchive {
         return runCatching {
             if (unpack(input, target, checkActive, minFreeBytes) == 0) throw IOException("Not a ZIP file, or an empty one")
             target
-        }.onFailure { target.deleteRecursively() }.getOrThrow()
+        }.onFailure { deleteTreeWithoutFollowingLinks(target) }.getOrThrow()
     }
 
     /** Writes the entries of [input] into [target] and returns how many there were. */
