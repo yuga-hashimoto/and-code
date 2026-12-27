@@ -6,6 +6,8 @@ import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.RuntimeType
 import com.yugahashimoto.andcode.runtime.local.CodexModels
 import com.yugahashimoto.andcode.runtime.local.CodexTarget
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
+import com.yugahashimoto.andcode.runtime.local.RecordedTurnUsage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -143,7 +145,9 @@ class UsageRepository(
                     null
                 }
             } ?: return ChatUsage(ref, emptyList(), unreadable = true)
-        val turns = turnsOf(messages)
+        // A local OpenCode chat keeps what each turn used apart from its transcript, which a compaction cuts.
+        val recorded = (target as? LocalRuntimeTarget)?.recordedUsage(ref.session.id)
+        val turns = recorded?.let { withRecordedUsage(messages, it) } ?: turnsOf(messages)
         if (cached) {
             synchronized(cache) {
                 cache[key] = CachedChat(updated, turns)
@@ -189,6 +193,28 @@ class UsageRepository(
 
         /** Agents whose turns carry no token counts or cost yet, so their chats cannot be counted. */
         val UNTRACKED_AGENTS = setOf(LocalAgent.ANTIGRAVITY)
+
+        /**
+         * The chat's turns from its recorded usage, which outlasts a compaction and a history replay, and from
+         * the transcript for the replies with no record, such as those from before the record was kept.
+         */
+        internal fun withRecordedUsage(
+            messages: List<OpenCodeMessage>,
+            recorded: Map<String, RecordedTurnUsage>,
+        ): List<TurnUsage> =
+            turnsOf(messages.filterNot { it.info.id in recorded }) +
+                recorded.values.map { row ->
+                    TurnUsage(
+                        time = row.time,
+                        model = row.model.orEmpty(),
+                        input = row.tokens.input,
+                        output = row.tokens.output,
+                        reasoning = row.tokens.reasoning,
+                        cacheRead = row.tokens.cache?.read ?: 0L,
+                        cacheWrite = row.tokens.cache?.write ?: 0L,
+                        cost = null,
+                    )
+                }.filter { it.tokens > 0 }
 
         /** The assistant turns that reported tokens or a cost; the user's own messages use nothing. */
         internal fun turnsOf(messages: List<OpenCodeMessage>): List<TurnUsage> =

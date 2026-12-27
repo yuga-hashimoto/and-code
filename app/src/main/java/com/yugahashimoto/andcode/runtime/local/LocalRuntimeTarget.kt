@@ -170,6 +170,9 @@ class LocalRuntimeTarget(
 
     override suspend fun listMessages(sessionId: String): List<OpenCodeMessage> = backend.listMessages(sessionId)
 
+    internal suspend fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> =
+        withContext(Dispatchers.IO) { backend.recordedUsage(sessionId) }
+
     // Background scans (PR discovery, message search, usage) must not spawn an ACP process.
     override suspend fun listMessagesForScan(sessionId: String): List<OpenCodeMessage>? =
         withContext(Dispatchers.IO) {

@@ -148,6 +148,7 @@ class LocalOpenCodeAcpRuntime(
     private val httpDeleteLock = Mutex()
     private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
+    private val usageLedger = TurnUsageLedger(File(runtimeDirectory, "opencode-usage"))
     private val messageStore =
         ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json).also { scope.launch { it.preload() } }
     private val archivedSessionStore = ArchivedSessionIdsStore(File(runtimeDirectory, "opencode-archived-sessions.json"))
@@ -770,6 +771,22 @@ class LocalOpenCodeAcpRuntime(
      */
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = withSessionModel(sessionId, messageStore.list(sessionId))
 
+    /** What each finished turn of [sessionId] used, by reply message ID, including turns a compaction dropped. */
+    fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> = usageLedger.read(sessionId)
+
+    private fun recordUsage(
+        sessionId: String,
+        reply: OpenCodeMessage,
+        tokens: OpenCodeSessionTokens,
+    ) {
+        val model = (reply.info.effectiveModel ?: sessionModels[sessionId])?.takeIf { it.providerId.isNotBlank() }
+        usageLedger.record(
+            session = sessionId,
+            message = reply.info.id,
+            usage = RecordedTurnUsage(reply.info.time.created, model?.let { "${it.providerId}/${it.modelId}" }, tokens),
+        )
+    }
+
     private fun rememberSessionModel(
         sessionId: String,
         options: List<AcpConfigOption>,
@@ -973,15 +990,13 @@ class LocalOpenCodeAcpRuntime(
         try {
             val response = promptWhenAgentIsFree(client, sessionId, blocks, promptState)
             val finishedAt = nowMillis()
-            val tokens =
-                response.usage?.let { usage ->
-                    OpenCodeSessionTokens(input = usage.inputTokens, output = usage.outputTokens)
-                }
+            val tokens = response.usage?.toSessionTokens()
             val ownsTurn = activeTurns[sessionId]?.turnId == turnId
             if (liveAssistantMessages.remove(sessionId, liveMessage)) {
                 val finalized = liveMessage.toOpenCodeMessage(completedAt = finishedAt, tokens = tokens)
                 messageStore.upsert(sessionId, finalized)
                 messageStore.flush()
+                if (tokens != null) recordUsage(sessionId, finalized, tokens)
                 events.tryEmit(OpenCodeEvent.MessageUpdated(finalized.info))
             }
             if (ownsTurn) {
@@ -1217,6 +1232,7 @@ class LocalOpenCodeAcpRuntime(
         val removedArchived = archivedSessionStore.unarchive(sessionId)
         val hadStoredMessages = messageStore.list(sessionId).isNotEmpty()
         messageStore.remove(sessionId)
+        usageLedger.remove(sessionId)
         val removedTodos = todosBySession.remove(sessionId) != null
         contextUsageBySession.remove(sessionId)
         historyReplays.remove(sessionId)?.cancel()
