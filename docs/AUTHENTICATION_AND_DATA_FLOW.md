@@ -114,6 +114,12 @@ that implement each flow, not from how the feature is expected to behave.
   in streaming-JSON mode; prompts and the file/tool context they need go from that process directly
   to Anthropic (or your configured provider), and responses stream back to AndCode's chat UI over
   the same process's stdout. No AndCode-operated server sits in between.
+- **Start while you write:** the CLI needs a few seconds to start, so AndCode starts a chat's process
+  as soon as you write or dictate a message in it, not only when you send the message. The process
+  gets the message only when you send it. Until then it does what the CLI does at every start: it
+  can connect to Anthropic (or your configured provider), run your hooks for the start of a session
+  and start your MCP servers. Only one process waits like this at a time. If you send nothing,
+  AndCode ends it within about three minutes of your last input.
 - **Model list lookup:** so the model picker can offer the models your account can use,
   `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
   (`claude --print --input-format stream-json --output-format stream-json --verbose

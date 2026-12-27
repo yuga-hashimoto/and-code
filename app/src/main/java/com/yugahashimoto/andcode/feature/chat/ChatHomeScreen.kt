@@ -354,6 +354,8 @@ fun ChatHomeScreen(
     onLoadDraft: (String) -> String? = { null },
     /** Keeps the composer's unsent text for a session; blank text clears it. */
     onSaveDraft: (String, String) -> Unit = { _, _ -> },
+    /** The user writes or dictates a message. */
+    onComposerEdited: () -> Unit = {},
     /** Subscription quota snapshot for the selected runtime, or null when unknown/unsupported. */
     rateLimit: SubscriptionRateLimit? = null,
     supportsRateLimits: Boolean = false,
@@ -529,6 +531,7 @@ fun ChatHomeScreen(
         textBeforeDictation = capture.textBeforeDictation
         dictationCaptured = capture.captured
         if (dictating && state.partialText.isNotBlank()) {
+            onComposerEdited()
             val text = SpeechTranscriptAccumulator.joinSpeech(capture.textBeforeDictation, state.partialText)
             inputValue = TextFieldValue(text, TextRange(text.length))
         }
@@ -959,6 +962,7 @@ fun ChatHomeScreen(
                     hasContent = hasContent,
                     inputValue = inputValue,
                     onInputValueChange = {
+                        if (it.text != input && it.text.isNotBlank()) onComposerEdited()
                         inputValue = it
                         showSlashCommands = it.text.startsWith("/")
                     },

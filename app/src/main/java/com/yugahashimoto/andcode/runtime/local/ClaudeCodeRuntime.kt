@@ -103,7 +103,20 @@ class ClaudeCodeRuntime(
         val model: String?,
         val effort: String?,
         val systemPrompt: String?,
-    )
+        val githubToken: String?,
+    ) {
+        /** Set by [prepare]: ends the process when the message that it was started for does not come. */
+        var unusedTimer: Job? = null
+    }
+
+    /** The folder and id of a chat that does not exist yet, but for which [prepare] may have started a process. */
+    private var nextNewChat: Pair<String, String>? = null
+
+    /** The chat that [prepare] was last called for. Null once its process, or the start of it, was called off. */
+    private var preparedChat: String? = null
+
+    /** How long a process waits for its first message. */
+    internal var unusedProcessMillis = 180_000L
 
     /** Mutate only through [registerSession] and [unregisterSession], which keep [hasLiveSessions] in step. */
     private val sessions = linkedMapOf<String, SessionProcess>()
@@ -215,8 +228,14 @@ class ClaudeCodeRuntime(
             accessCoordinator = accessCoordinator,
             messages = messages,
             githubToken = githubToken,
-            onSignedIn = { refreshModelCatalog(force = true) },
-            onSignedOut = modelCatalog::clear,
+            onSignedIn = {
+                stopPrepared()
+                refreshModelCatalog(force = true)
+            },
+            onSignedOut = {
+                stopPrepared()
+                modelCatalog.clear()
+            },
         )
 
     fun events(): Flow<OpenCodeEvent> = events
@@ -432,6 +451,80 @@ class ClaudeCodeRuntime(
             events.tryEmit(OpenCodeEvent.SessionIdle(sessionId))
         }
 
+    /**
+     * Starts the process for a chat's next message while that message is still being written, because the CLI needs seconds
+     * to start. [sessionId] is null for a new chat, which gets its id from [takeNewChatId]. A process that has had a
+     * message stays as it is. Only one waits at a time, and it ends again when it gets no message within
+     * [unusedProcessMillis] of the last call. When the start fails, sending the message tries again and reports why.
+     */
+    fun prepare(
+        sessionId: String?,
+        directory: String,
+        permissionMode: ClaudePermissionMode,
+        model: String?,
+        effort: String?,
+        systemPrompt: String?,
+    ) {
+        val folder = directory.ifBlank { "/workspace" }
+        val id = beginPreparing(sessionId, folder) ?: return
+        runCatching {
+            // Both can wait for guest commands to end, and must not hold up the other chats meanwhile, as the start itself does.
+            val runtime = installedRuntimeProvider() ?: return
+            version()
+            synchronized(this) {
+                // Meanwhile the message may have been sent, or the start called off.
+                if (preparedChat != id || hasHadMessage(id)) return
+                val session = ensureProcess(id, folder, permissionMode, model, effort, systemPrompt, runtime)
+                session.unusedTimer?.cancel()
+                session.unusedTimer =
+                    scope.launch {
+                        delay(unusedProcessMillis)
+                        synchronized(this@ClaudeCodeRuntime) {
+                            // A later call may have cancelled this timer while it waited for the lock.
+                            if (isActive && sessions[id] === session && session.parser.awaitsFirstMessage) stop(id)
+                        }
+                    }
+            }
+        }
+    }
+
+    /** The id of the chat to start a process for, or null when it has one in use. Ends the process that waits for another chat. */
+    @Synchronized
+    private fun beginPreparing(
+        sessionId: String?,
+        directory: String,
+    ): String? {
+        val id =
+            sessionId
+                ?: nextNewChat?.takeIf { it.first == directory }?.second
+                ?: UUID.randomUUID().toString().also { nextNewChat = directory to it }
+        if (hasHadMessage(id)) return null
+        if (preparedChat != id) stopPrepared()
+        preparedChat = id
+        return id
+    }
+
+    /** The id for a chat that is created in [directory] now. If [prepare] started a process for it, that one gets its messages. */
+    @Synchronized
+    fun takeNewChatId(directory: String): String {
+        val prepared = nextNewChat?.takeIf { it.first == directory.ifBlank { "/workspace" } }
+        if (prepared != null) nextNewChat = null
+        // Claude Code's --session-id only accepts a UUID.
+        return prepared?.second ?: UUID.randomUUID().toString()
+    }
+
+    /** Whether [sessionId] has a running process that is more than a prepared one. */
+    @Synchronized
+    private fun hasHadMessage(sessionId: String): Boolean =
+        sessions[sessionId]?.let { it.process.isAlive && !it.parser.awaitsFirstMessage } == true
+
+    /** Calls off what [prepare] has started, because the settings or the sign-in have changed since. */
+    @Synchronized
+    fun stopPrepared() {
+        preparedChat = null
+        sessions.filterValues { it.parser.awaitsFirstMessage }.keys.forEach(::stop)
+    }
+
     /** Stops the process backing [sessionId]; the next send resumes the same Claude conversation. */
     @Synchronized
     fun stop(sessionId: String) {
@@ -457,11 +550,13 @@ class ClaudeCodeRuntime(
      */
     @Synchronized
     fun restartForNewSignIn() {
+        preparedChat = null
         sessions.keys.toList().forEach(::stop)
     }
 
     @Synchronized
     fun stopAll() {
+        preparedChat = null
         sessions.keys.toList().forEach(::stop)
         auth.cancel()
     }
@@ -537,6 +632,7 @@ class ClaudeCodeRuntime(
 
     @Synchronized
     fun deleteSessionData(sessionId: String) {
+        if (preparedChat == sessionId) preparedChat = null
         stop(sessionId)
         resumeIds.remove(sessionId)
         persistResumeIds()
@@ -552,8 +648,11 @@ class ClaudeCodeRuntime(
         model: String?,
         effort: String?,
         systemPrompt: String? = null,
+        installed: LocalRuntimeInstaller.InstalledRuntime? = null,
     ): SessionProcess {
-        val existing = sessions[sessionId]
+        val token = githubToken()
+        // GitHub may have been connected or disconnected while the process waited for its first message.
+        val existing = sessions[sessionId]?.takeUnless { it.parser.awaitsFirstMessage && it.githubToken != token }
         // Permission mode, working directory, model and system prompt are read once at startup, so
         // a change to any of them means the process has to be replaced rather than reused.
         if (existing != null &&
@@ -566,9 +665,9 @@ class ClaudeCodeRuntime(
         ) {
             return existing
         }
-        if (existing != null) stop(sessionId)
+        if (sessions[sessionId] != null) stop(sessionId)
 
-        val runtime = installedRuntimeProvider() ?: error(messages.runtimeMissing)
+        val runtime = installed ?: installedRuntimeProvider() ?: error(messages.runtimeMissing)
         require(ClaudeCodeInstaller.isInstalledIn(runtime.rootfs)) { "Claude Code is not installed" }
         ClaudeCodeInstaller.ensureDnsPreload(runtime.rootfs)
         ensureBridgeWatcher()
@@ -595,7 +694,7 @@ class ClaudeCodeRuntime(
                 .apply {
                     environment().clear()
                     environment().putAll(
-                        ClaudeSandboxLauncher.environment(runtime, File(runtimeDirectory, "proot-tmp").apply { mkdirs() }, githubToken()) +
+                        ClaudeSandboxLauncher.environment(runtime, File(runtimeDirectory, "proot-tmp").apply { mkdirs() }, token) +
                             mapOf("ANDCODE_ANDROID_SESSION_ID" to sessionId),
                     )
                 }
@@ -643,7 +742,7 @@ class ClaudeCodeRuntime(
                 }
             }
 
-        return SessionProcess(process, readerJob, parser, permissionMode, directory, model, effort, systemPrompt)
+        return SessionProcess(process, readerJob, parser, permissionMode, directory, model, effort, systemPrompt, token)
             .also { registerSession(sessionId, it) }
     }
 
@@ -778,6 +877,8 @@ class ClaudeCodeRuntime(
         requestedModel: String?,
     ) {
         if (line.isBlank()) return
+        // Until its first message Claude has nothing for the chat: no session to resume, and an error only once that is sent.
+        if (parser.awaitsFirstMessage) return
         val parsed = parser.parse(line)
         parsed.claudeSessionId?.let { claudeSessionId ->
             synchronized(this) {

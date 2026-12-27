@@ -389,6 +389,9 @@ internal const val STALL_RECHECK_INTERVAL_MS = 300_000L
 /** Floor between transcript scans for pull request links, so streaming does not drive them. */
 private const val PULL_REQUEST_SCAN_THROTTLE_MS = 300L
 
+/** While the user goes on writing, the agent is asked to stay ready this often. */
+private const val PREPARE_AGAIN_MILLIS = 60_000L
+
 /** Data URLs longer than this are not copied into persisted continuation history. */
 private const val MAX_CONTINUITY_URL_CHARS = 4096
 
@@ -1060,6 +1063,10 @@ class ChatViewModel(
      * creating their own session.
      */
     private var continuationEpoch: Long = 0L
+
+    /** What the agent last got ready for in [onComposerEdited], and when. */
+    private var preparedChat: List<Any?>? = null
+    private var preparedAt = 0L
 
     private var eventJob: Job? = null
     private var tts: TextToSpeech? = null
@@ -3099,6 +3106,8 @@ class ChatViewModel(
     ) {
         // A send, queue drain or card reply can beat the UI effect for a catalogue update.
         validateCatalogueSelection()
+        // If the user stops this turn, the agent has to get ready again for the next message.
+        preparedChat = null
         val live = _uiState.value
         val state = if (prompt.preserveComposer) live.copy(attachments = emptyList(), imagePreviews = emptyList()) else live
         val target = currentBackend as? RuntimeTarget
@@ -3279,8 +3288,15 @@ class ChatViewModel(
         prompt: QueuedPrompt,
         handoffContext: String?,
     ): PromptRequest =
-        PromptRequest(
+        requestSettings(state).copy(
             text = handoffContext?.let { appendHandoffContext(it, prompt.text) } ?: prompt.text,
+            attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
+        )
+
+    /** The chat's current choices as a request without a message. */
+    private fun requestSettings(state: ChatUiState): PromptRequest =
+        PromptRequest(
+            text = "",
             providerId = state.selectedProviderId,
             modelId = state.selectedModelId,
             agent = state.selectedAgentId,
@@ -3289,9 +3305,25 @@ class ChatViewModel(
                 state.selectedVariant?.takeUnless {
                     catalogueModel(state.selectedProviderId, state.selectedModelId)?.variants?.isEmpty() == true
                 },
-            attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
             serviceTier = serviceTierForPrompt(),
         )
+
+    /** The user is writing a message. An agent that needs seconds to start can use the time until it is sent. */
+    fun onComposerEdited() {
+        val state = _uiState.value
+        val currentBackend = backend ?: return
+        if (state.isReadOnly || state.isRunning || !state.isConnected) return
+        // A new chat's own system prompt reaches the agent only once that chat exists.
+        if (state.draftSystemPrompt != null) return
+        val request = requestSettings(state)
+        val chat = listOf(currentBackend.id, state.sessionId ?: state.chatGeneration, state.selectedWorkspacePath, request)
+        if (chat == preparedChat && now() - preparedAt < PREPARE_AGAIN_MILLIS) return
+        preparedChat = chat
+        preparedAt = now()
+        viewModelScope.launch {
+            runCatching { currentBackend.prepareMessage(state.sessionId, state.selectedWorkspacePath, request) }
+        }
+    }
 
     private fun applyRefreshedMessages(
         messages: List<ChatMessage>,
