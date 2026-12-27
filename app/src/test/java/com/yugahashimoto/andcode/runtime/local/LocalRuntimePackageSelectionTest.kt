@@ -9,7 +9,9 @@ class LocalRuntimePackageSelectionTest {
     fun `Alpine default excludes heavy development packages`() {
         assertTrue(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES.containsAll(listOf("git", "android-tools", "python3")))
         assertFalse(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES.any { it in listOf("openjdk17", "gradle", "nodejs", "gcc", "go") })
-        assertTrue(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.containsAll(listOf("openjdk17", "gradle", "nodejs", "gcc", "go")))
+        // Alpine's gradle package pulls in openjdk21, which cannot start here (#980).
+        assertFalse("gradle" in LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES)
+        assertTrue(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.containsAll(listOf("openjdk17", "nodejs", "gcc", "go")))
         assertTrue(
             LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES
                 .intersect(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.toSet())

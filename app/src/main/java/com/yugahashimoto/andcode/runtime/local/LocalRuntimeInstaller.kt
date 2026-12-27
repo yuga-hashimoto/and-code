@@ -221,6 +221,7 @@ class LocalRuntimeInstaller(
                             REQUIRED_RUNTIME_PACKAGES
                         },
                 )
+                if (includeFullDevelopmentTools) GradleInstaller(runtimeDirectory, downloader).installInto(rootfs)
                 if (LocalAgent.CLAUDE_CODE in requestedAgents) {
                     onClaude(0.93f, context.getString(R.string.install_step_installing_claude_code))
                     ClaudeCodeInstaller.installInto(rootfs, commandSuite, runtimeDirectory)
@@ -425,6 +426,15 @@ class LocalRuntimeInstaller(
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             InstallDetailsTracker.clear()
             try {
+                val gradle = GradleInstaller(runtimeDirectory, downloader)
+                // Downloaded before the write lock, which cannot be held across a suspending call.
+                val gradleArchive =
+                    if (installedMetadata()?.fullDevelopmentToolsInstalled == false) {
+                        onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
+                        gradle.download()
+                    } else {
+                        null
+                    }
                 accessCoordinator.write {
                     val active = File(runtimeDirectory, "environment")
                     val rootfs = File(active, "rootfs")
@@ -438,7 +448,9 @@ class LocalRuntimeInstaller(
 
                     val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
                     onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
-                    if (!metadata.fullDevelopmentToolsInstalled) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
+                    val archive =
+                        if (metadata.fullDevelopmentToolsInstalled) null else checkNotNull(gradleArchive) { "Gradle was not downloaded" }
+                    if (archive != null) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
                     if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
                         val antigravityRootfs = File(active, "antigravity-rootfs")
                         require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
@@ -446,6 +458,8 @@ class LocalRuntimeInstaller(
                         DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
                             .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
                     }
+                    // Last, because it removes the zip: if the Debian part fails, a retry does not download it again.
+                    archive?.let { gradle.unpackInto(rootfs, it) }
 
                     val updated =
                         metadata.copy(
@@ -704,26 +718,6 @@ class LocalRuntimeInstaller(
         }
     }
 
-    private fun builtInMcpEntry(
-        agent: String,
-        bin: String,
-        timeoutMillis: Int,
-    ): JSONObject =
-        when (agent) {
-            "claude" ->
-                JSONObject()
-                    .put("type", "stdio")
-                    .put("command", bin)
-                    .put("args", JSONArray())
-            "antigravity" -> JSONObject().put("command", bin)
-            else ->
-                JSONObject()
-                    .put("type", "local")
-                    .put("command", JSONArray(listOf(bin)))
-                    .put("enabled", true)
-                    .put("timeout", timeoutMillis)
-        }
-
     private fun mergeJsonConfig(
         file: File,
         mutate: (JSONObject) -> Unit,
@@ -809,8 +803,8 @@ class LocalRuntimeInstaller(
                 "nano",
                 "vim",
                 "github-cli",
+                // Gradle is not listed: GradleInstaller installs it, without Alpine's Java 21.
                 "openjdk17",
-                "gradle",
                 "py3-pip",
                 "nodejs",
                 "npm",
@@ -830,6 +824,26 @@ class LocalRuntimeInstaller(
             )
     }
 }
+
+private fun builtInMcpEntry(
+    agent: String,
+    bin: String,
+    timeoutMillis: Int,
+): JSONObject =
+    when (agent) {
+        "claude" ->
+            JSONObject()
+                .put("type", "stdio")
+                .put("command", bin)
+                .put("args", JSONArray())
+        "antigravity" -> JSONObject().put("command", bin)
+        else ->
+            JSONObject()
+                .put("type", "local")
+                .put("command", JSONArray(listOf(bin)))
+                .put("enabled", true)
+                .put("timeout", timeoutMillis)
+    }
 
 /**
  * Whether a rebuilt Debian (Antigravity) rootfs gets the full toolchain: only when asked for, or
