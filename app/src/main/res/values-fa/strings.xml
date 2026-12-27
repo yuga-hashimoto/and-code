@@ -1524,6 +1524,10 @@
         <item quantity="one">%d نوبت</item>
         <item quantity="other">%d نوبت</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d گفتگوی فرعی</item>
+        <item quantity="other">%d گفتگوی فرعی</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d گفتگو خوانده نشد، برای همین مصرفش موجود نیست.</item>
         <item quantity="other">%d گفتگو خوانده نشد، برای همین مصرفشان موجود نیست.</item>

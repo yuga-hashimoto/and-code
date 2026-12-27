@@ -1553,6 +1553,10 @@
         <item quantity="one">%dটি টার্ন</item>
         <item quantity="other">%dটি টার্ন</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d সাব-চ্যাট</item>
+        <item quantity="other">%d সাব-চ্যাট</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%dটি চ্যাট পড়া যায়নি, তাই তার ব্যবহারের তথ্য নেই।</item>
         <item quantity="other">%dটি চ্যাট পড়া যায়নি, তাই তাদের ব্যবহারের তথ্য নেই।</item>

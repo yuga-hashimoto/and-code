@@ -1485,6 +1485,9 @@
     <plurals name="usage_turns">
         <item quantity="other">%d 轮</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="other">%d 个子聊天</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="other">有 %d 个聊天无法读取，其用量未计入。</item>
     </plurals>

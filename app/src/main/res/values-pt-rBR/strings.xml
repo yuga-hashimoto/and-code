@@ -1507,6 +1507,11 @@
         <item quantity="many">%d turnos</item>
         <item quantity="other">%d turnos</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d subchat</item>
+        <item quantity="many">%d subchats</item>
+        <item quantity="other">%d subchats</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d chat não pôde ser lido; o uso dele não está incluído.</item>
         <item quantity="many">%d chats não puderam ser lidos; o uso deles não está incluído.</item>

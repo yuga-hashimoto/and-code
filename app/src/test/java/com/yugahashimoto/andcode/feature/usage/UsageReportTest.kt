@@ -225,4 +225,56 @@ class UsageReportTest {
 
         assertEquals(listOf(2L), turns.map { it.output })
     }
+
+    private fun subchat(
+        id: String,
+        parent: String,
+        vararg turns: TurnUsage,
+    ) = ChatUsage(
+        RuntimeSessionRef("rt", LocalAgent.CLAUDE_CODE, OpenCodeSession(id = id, title = id, parentId = parent)),
+        turns.toList(),
+    )
+
+    @Test
+    fun `sub-chats fold under their main chat, which keeps only its own use`() {
+        val chats =
+            listOf(
+                chat("main", LocalAgent.CLAUDE_CODE, turn(0)),
+                subchat("s1", "main", turn(0), turn(1)),
+                subchat("s2", "main", turn(0)),
+                subchat("s1a", "s1", turn(0)),
+                chat("other", LocalAgent.CLAUDE_CODE, turn(0), turn(0)),
+            )
+
+        val report = UsageReport.build(chats, UsageRange.WEEK, now, zone)
+
+        assertEquals(listOf("main", "other"), report.topChats.map { it.ref.session.id })
+        val main = report.topChats.first()
+        assertEquals(1, main.totals.turns)
+        assertEquals(listOf("s1", "s1a", "s2").sorted(), main.subchats.map { it.ref.session.id }.sorted())
+        assertEquals(4, main.subchatTotals.turns)
+        assertEquals(5, report.activeChats)
+    }
+
+    @Test
+    fun `a sub-chat whose main chat used nothing in the range stays a row of its own`() {
+        val chats = listOf(chat("main", LocalAgent.CLAUDE_CODE, turn(40)), subchat("s1", "main", turn(0)))
+
+        val report = UsageReport.build(chats, UsageRange.WEEK, now, zone)
+
+        assertEquals(listOf("s1"), report.topChats.map { it.ref.session.id })
+        assertTrue(report.topChats.single().subchats.isEmpty())
+    }
+
+    @Test
+    fun `parent links that loop leave each chat a row of its own`() {
+        val rows =
+            foldSubchats(
+                listOf(subchat("a", "b", turn(0)), subchat("b", "a", turn(0))).map { usage ->
+                    ChatUsageRow(usage.ref, UsageTotals() + usage.turns.single(), 0L)
+                },
+            )
+
+        assertEquals(listOf("a", "b"), rows.map { it.ref.session.id })
+    }
 }

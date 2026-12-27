@@ -1510,6 +1510,9 @@
     <plurals name="usage_turns">
         <item quantity="other">%d ターン</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="other">サブチャット %d 件</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="other">%d 件のチャットを読み込めなかったため、その使用量は含まれていません。</item>
     </plurals>
