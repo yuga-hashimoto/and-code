@@ -1,6 +1,6 @@
 package com.yugahashimoto.andcode.feature.chat
 
-/** How much text a section holds before the next blank line ends it: about half a phone screen. */
+/** How much text a section holds before the next blank line ends it: half a phone screen of English, a whole one of Japanese. */
 internal const val MIN_SECTION_CHARS = 1_000
 
 private const val FENCE = "```"

@@ -756,6 +756,7 @@ fun ChatHomeScreen(
                                             },
                                         clearSelection = selectionReset::reset,
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
+                                        continued = entry is TimelineEntry.Body && entry.continued,
                                     ) {
                                         TimelineEntryRow(
                                             entry,

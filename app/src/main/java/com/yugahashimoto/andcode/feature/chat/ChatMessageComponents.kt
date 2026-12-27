@@ -47,9 +47,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -57,8 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -931,18 +935,28 @@ private fun ChatImageThumbnail(
             value = loadChatImageBitmap(context, source)
         }
     val bitmap = bitmapState.value
+    // Scrolled back into view, the image is read again. It keeps its height until then, so that the chat does not jump.
+    var lastHeight by rememberSaveable(source.url) { mutableIntStateOf(0) }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = source.filename ?: stringResource(R.string.cd_image_preview),
-            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source.copy(preview = bitmap)) },
+            modifier =
+                modifier
+                    .onSizeChanged { lastHeight = it.height }
+                    .testTag("chat-image-thumbnail")
+                    .replyActions { onImageClick(source.copy(preview = bitmap)) },
             contentScale = ContentScale.Fit,
         )
     } else {
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source) },
+            modifier =
+                modifier
+                    .heightIn(min = with(LocalDensity.current) { lastHeight.toDp() })
+                    .testTag("chat-image-thumbnail")
+                    .replyActions { onImageClick(source) },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

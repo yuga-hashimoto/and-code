@@ -25,6 +25,22 @@ class ReplySectionsTest {
             |${"val next = first + 1\n\n".repeat(20)}
             |```
             |
+            |````text
+            |a
+            |
+            |b
+            |````
+            |
+            |  ```
+            |  $$
+            |
+            |  c
+            |  ```
+            |
+            |$$ x
+            |
+            |---
+            |
             |$$
             |x < y
             |
@@ -34,6 +50,9 @@ class ReplySectionsTest {
             || a | b |
             ||---|---|
             || 1 | 2 |
+            |```sh | x
+            |
+            |```
             |
             |> quoted
             |
@@ -64,6 +83,18 @@ class ReplySectionsTest {
 
         assertTrue(sections.size > 5)
         assertEquals(MarkdownLite.parse(reply), sections.flatMap(MarkdownLite::parse))
+    }
+
+    @Test
+    fun `no cut falls inside a block, wherever the text begins`() {
+        for (shift in 0..MIN_SECTION_CHARS step 5) {
+            val text = "a".repeat(shift) + "\n\n" + reply
+
+            val sections = replySections(text)
+
+            assertEquals(MarkdownLite.parse(text), sections.flatMap(MarkdownLite::parse))
+            assertTrue(sections.dropLast(1).all { it.length >= MIN_SECTION_CHARS })
+        }
     }
 
     @Test
