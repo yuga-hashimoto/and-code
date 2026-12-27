@@ -1,0 +1,3 @@
+- Faster cold start: the chat history loads in the background and the side menu is built just after the first screen.
+- Screenshots taken by the agent come back as a picture, saving it a step each time it looks at the screen.
+- Voice input works on Android 8 to 11 when AndCode is the default assistant, using another installed speech recognizer, and says what to change when there's none.
