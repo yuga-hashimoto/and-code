@@ -1731,7 +1731,7 @@
     <string name="subagent_group_running">%1$s · %2$d 个运行中</string>
     <string name="app_update_available">新版本 %1$s 已发布</string>
     <string name="root_exec_mode_title">Root 命令执行</string>
-    <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。仅支持“每次询问”模式（绝不受自动批准权限影响）。展示完整命令的逐次确认框才是真正的安全控制，模式检查仅作为基础减速带。请将 AndCode 与 com.termux 的 ReSukiSU 配置均保持为“每次询问”。</string>
+    <string name="root_exec_mode_description">通过 /system/bin/su 在 PRoot 之外原生执行单次 root 命令。仅支持“每次询问”（永不被自动接受权限绕过），且每次批准均需生物识别或锁屏验证。显示完整命令的逐次确认弹窗才是真正的安全控制，基础模式检查仅作简单提示。请将 AndCode 与 com.termux 的 ReSukiSU 配置保持为“每次询问”。</string>
     <string name="privileged_mode_disabled">已禁用</string>
     <string name="privileged_mode_ask">每次询问</string>
     <string name="privileged_confirm_root_title">确认 Root 命令</string>
@@ -1745,10 +1745,10 @@
     <string name="privileged_confirm_allow_once">仅允许本次</string>
     <string name="privileged_confirm_deny">拒绝</string>
     <string name="termux_exec_mode_title">Termux 命令执行</string>
-    <string name="termux_exec_mode_description">通过 RunCommand 将命令委托给 Termux（com.termux）。模式：已禁用、每次询问或本次会话允许（仅限非 root 命令）。需在 ~/.termux/termux.properties 中手动启用 allow-external-apps=true。Termux 无法访问 /workspace（请使用 /storage/emulated/0/）。root 命令始终逐次确认。</string>
-    <string name="privileged_mode_session">本次会话允许</string>
-    <string name="privileged_confirm_allow_session">本次会话允许</string>
+    <string name="termux_exec_mode_description">通过 RunCommand 将单次命令委托给已安装的 Termux 应用（com.termux）。仅支持“每次询问”，且每次批准均需生物识别或锁屏验证。请在 Termux（~/.termux/termux.properties）中手动启用 allow-external-apps=true。Termux 无法访问 /workspace（请使用 /storage/emulated/0/）。</string>
     <string name="privileged_clear_audit_log_title">清除特权命令日志</string>
     <string name="privileged_clear_audit_log_body">删除 AndCode 私有审计日志中保存的 root 和 Termux 命令历史（最多保留最近 200 条）。</string>
     <string name="privileged_clear_audit_log_confirm">清除日志</string>
+    <string name="privileged_biometric_subtitle">请使用生物识别或设备锁屏验证以运行此命令。</string>
+    <string name="privileged_biometric_not_secure">运行特权命令前，请先在 Android 设置中配置屏幕锁定（PIN、图案、密码或生物识别）。</string>
 </resources>

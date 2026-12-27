@@ -432,6 +432,7 @@ class PrivilegedRootExecTest {
         assertTrue(status.getBoolean("suExists"))
         assertTrue(status.getBoolean("suExecutable"))
         assertEquals("ask", status.getString("rootExecMode"))
+        assertTrue(status.getBoolean("deviceSecure"))
         assertEquals(0, runnerCalls.get())
 
         val exec = controller.executeSu("id")
@@ -485,6 +486,59 @@ class PrivilegedRootExecTest {
         val suResp = callBridge(bridge, "suExec", JSONObject().put("command", "id"))
         assertFalse(suResp.getBoolean("ok"))
         assertEquals(PrivilegedErrorCodes.ROOT_DISABLED, suResp.getString("errorCode"))
+    }
+
+    @Test
+    fun `root command is refused with DEVICE_NOT_SECURE when device has no screen lock`() {
+        val confirmerCalls = AtomicInteger(0)
+        val runnerCalls = AtomicInteger(0)
+        val controller =
+            PrivilegedExecController(
+                workspaceDir = folder.root,
+                rootExecMode = { PrivilegedExecMode.ASK },
+                suBinaryInspector = { SuBinaryStatus("/system/bin/su", exists = true, executable = true) },
+                rootCommandRunner = { _, _, _, _ ->
+                    runnerCalls.incrementAndGet()
+                    error("must not execute without screen lock")
+                },
+                confirmer = {
+                    confirmerCalls.incrementAndGet()
+                    true
+                },
+                deviceLockChecker = { false },
+            )
+
+        assertFalse(controller.rootStatus().getBoolean("deviceSecure"))
+        val outcome = controller.executeSu("id")
+        assertTrue(outcome is PrivilegedExecOutcome.Failure)
+        val failure = outcome as PrivilegedExecOutcome.Failure
+        assertEquals(PrivilegedErrorCodes.DEVICE_NOT_SECURE, failure.error.errorCode)
+        assertEquals(0, confirmerCalls.get())
+        assertEquals(0, runnerCalls.get())
+    }
+
+    @Test
+    fun `PrivilegedExecMode fromWire normalizes legacy session and always values to disabled`() {
+        assertEquals(PrivilegedExecMode.ASK, PrivilegedExecMode.fromWire("ask"))
+        assertEquals(PrivilegedExecMode.DISABLED, PrivilegedExecMode.fromWire("disabled"))
+        assertEquals(PrivilegedExecMode.DISABLED, PrivilegedExecMode.fromWire("session"))
+        assertEquals(PrivilegedExecMode.DISABLED, PrivilegedExecMode.fromWire("always"))
+        assertEquals(PrivilegedExecMode.DISABLED, PrivilegedExecMode.fromWire(null))
+    }
+
+    @Test
+    fun `biometric authenticators use BIOMETRIC_STRONG or DEVICE_CREDENTIAL on API 30+ and DEVICE_CREDENTIAL below`() {
+        val api30 = PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 30)
+        val api29 = PrivilegedBiometricAuth.allowedAuthenticators(sdkInt = 29)
+        assertEquals(
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            api30,
+        )
+        assertEquals(
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            api29,
+        )
     }
 
     private fun callBridge(

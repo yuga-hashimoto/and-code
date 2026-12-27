@@ -40,6 +40,7 @@ import com.yugahashimoto.andcode.di.appModule
 import com.yugahashimoto.andcode.di.viewModelModule
 import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
+import com.yugahashimoto.andcode.feature.androidcontrol.AndroidUiTreeSerializer
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
 import com.yugahashimoto.andcode.feature.androidcontrol.MainScreenScreenshot
 import com.yugahashimoto.andcode.feature.androidcontrol.SettledScreenExecutor
@@ -48,6 +49,7 @@ import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDispla
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.withAgentDisplay
 import com.yugahashimoto.andcode.feature.androidcontrol.apkArchivePackageName
+import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidDeviceLockChecker
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxCommandRunner
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.AndroidTermuxStatusProvider
 import com.yugahashimoto.andcode.feature.androidcontrol.privileged.FilePrivilegedAuditLogger
@@ -923,25 +925,26 @@ class AndCodeApplication : Application() {
         val privilegedExecController =
             PrivilegedExecController(
                 workspaceDir = androidControlWorkspace,
-                rootExecMode = { PrivilegedExecMode.fromRootWire(preferences.state.value.rootExecMode) },
+                rootExecMode = { PrivilegedExecMode.fromWire(preferences.state.value.rootExecMode) },
                 suBinaryInspector = FileSuBinaryInspector(),
                 rootCommandRunner = NativeRootCommandRunner(),
                 confirmer = privilegedExecConfirmationBus,
                 auditLogger = privilegedAuditLogger,
                 termux =
                     TermuxRuntimeConfig(
-                        mode = { PrivilegedExecMode.fromTermuxWire(preferences.state.value.termuxExecMode) },
+                        mode = { PrivilegedExecMode.fromWire(preferences.state.value.termuxExecMode) },
                         statusProvider = termuxStatusProvider,
                         commandRunner = AndroidTermuxCommandRunner(this, termuxStatusProvider),
                     ),
+                deviceLockChecker = AndroidDeviceLockChecker(this),
             )
-        // Reset in-memory non-root Termux session approval whenever Termux mode or Android device control changes.
+        // Block Accessibility/UI access to AndCode itself whenever root or Termux mode is active
+        // (while leaving debug builds of AndCode inspectable when both privileged modes are off).
         applicationScope.launch {
             preferences.state
-                .map { it.termuxExecMode to it.androidDeviceControlEnabled }
+                .map(::isPrivilegedControlActive)
                 .distinctUntilChanged()
-                .drop(1)
-                .collect { privilegedExecController.resetTermuxSession() }
+                .collect(AndroidUiTreeSerializer::setBlockSelfPackage)
         }
         val androidControlBridge =
             AndroidControlBridge(
@@ -1095,3 +1098,10 @@ class AndCodeApplication : Application() {
         private const val SESSIONS_WAKELOCK_TAG = "opencode:sessions"
     }
 }
+
+private fun isPrivilegedControlActive(prefs: com.yugahashimoto.andcode.data.settings.AppPreferences): Boolean =
+    prefs.androidDeviceControlEnabled &&
+        (
+            PrivilegedExecMode.fromWire(prefs.rootExecMode) != PrivilegedExecMode.DISABLED ||
+                PrivilegedExecMode.fromWire(prefs.termuxExecMode) != PrivilegedExecMode.DISABLED
+        )

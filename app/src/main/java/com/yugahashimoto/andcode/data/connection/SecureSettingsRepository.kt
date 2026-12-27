@@ -630,20 +630,16 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putString(KEY_ROOT_EXEC_MODE, normalizeRootExecMode(value)).apply()
 
     /**
-     * Optional Termux RunCommand execution mode (`disabled` by default, `ask`, or `session` for
-     * non-root commands only). User-only in Settings UI; agents cannot change this setting.
+     * Optional Termux RunCommand execution mode (`disabled` by default, or `ask`).
+     * User-only in Settings UI; agents cannot change this setting.
      */
     var termuxExecMode: String
-        get() = normalizeTermuxExecMode(preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled"))
-        set(value) = preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalizeTermuxExecMode(value)).apply()
+        get() = normalizePrivilegedExecMode(preferences.getString(KEY_TERMUX_EXEC_MODE, "disabled"))
+        set(value) = preferences.edit().putString(KEY_TERMUX_EXEC_MODE, normalizePrivilegedExecMode(value)).apply()
 
-    private fun normalizeRootExecMode(raw: String?): String = if (raw == "ask") "ask" else "disabled"
+    private fun normalizeRootExecMode(raw: String?): String = normalizePrivilegedExecMode(raw)
 
-    private fun normalizeTermuxExecMode(raw: String?): String =
-        when (raw) {
-            "ask", "session" -> raw
-            else -> "disabled"
-        }
+    private fun normalizePrivilegedExecMode(raw: String?): String = if (raw == "ask") "ask" else "disabled"
 
     /** IDs of opt-in built-in MCP servers the user has already been prompted about. */
     var promptedMcpOptInIds: Set<String>

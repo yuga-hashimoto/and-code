@@ -399,10 +399,11 @@ object AgentSettingsCatalog {
                 key = "termuxExecMode",
                 category = "security",
                 description =
-                    "Delegate commands to the Termux app via RunCommand API (\"disabled\", \"ask\", or \"session\" " +
-                        "for non-root commands only). Requires androidDeviceControlEnabled and manual allow-external-apps in Termux.",
+                    "Delegate commands to the Termux app via RunCommand API (\"disabled\" or \"ask\"). " +
+                        "Requires androidDeviceControlEnabled, per-call biometric/lock-screen confirmation, " +
+                        "and manual allow-external-apps in Termux.",
                 type = AgentSettingType.ENUM,
-                options = listOf("disabled", "ask", "session"),
+                options = listOf("disabled", "ask"),
                 read = { it.termuxExecMode },
                 protectedReason = PROTECTED_SECURITY,
             ),

@@ -1751,7 +1751,7 @@
     <string name="subagent_group_running">%1$s・%2$d 件実行中</string>
     <string name="app_update_available">バージョン %1$s が公開されています</string>
     <string name="root_exec_mode_title">Rootコマンド実行</string>
-    <string name="root_exec_mode_description">PRoot外で /system/bin/su により単発のrootコマンドを実行します。「毎回確認」モードのみ対応（権限の自動承認は適用されません）。コマンド全文を表示する都度確認ダイアログが本来の制御であり、パターン検査は簡易的な抑止です。AndCodeとcom.termuxのReSukiSUプロファイルも「毎回確認」にしてください。</string>
+    <string name="root_exec_mode_description">PRoot の外で /system/bin/su 経由の単発 root コマンドをネイティブ実行します。「毎回確認」のみ対応（権限の自動承認は常に無効）で、毎回生体認証または画面ロック認証が必要です。正確なコマンドを表示する毎回確認ダイアログが本来の防御であり、危険パターン検査は簡易ガードにすぎません。AndCode と com.termux の ReSukiSU プロファイルも「毎回確認」にしてください。</string>
     <string name="privileged_mode_disabled">無効</string>
     <string name="privileged_mode_ask">毎回確認</string>
     <string name="privileged_confirm_root_title">Rootコマンドの確認</string>
@@ -1765,10 +1765,10 @@
     <string name="privileged_confirm_allow_once">今回のみ許可</string>
     <string name="privileged_confirm_deny">拒否</string>
     <string name="termux_exec_mode_title">Termuxコマンド実行</string>
-    <string name="termux_exec_mode_description">RunCommand経由でTermux（com.termux）にコマンドを委譲します。モード：無効、毎回確認、このセッション中許可（非rootコマンドのみ）。~/.termux/termux.properties に allow-external-apps=true を手動設定してください。Termuxから /workspace は見えないため /storage/emulated/0/ を使用してください。rootコマンドは毎回確認します。</string>
-    <string name="privileged_mode_session">このセッション中許可</string>
-    <string name="privileged_confirm_allow_session">セッション中許可</string>
+    <string name="termux_exec_mode_description">インストール済みの Termux（com.termux）へ RunCommand 経由で単発コマンドを委譲します。「毎回確認」のみ対応で、毎回生体認証または画面ロック認証が必要です。Termux の ~/.termux/termux.properties で allow-external-apps=true を手動有効化してください。Termux から /workspace は見えません（/storage/emulated/0/ を使用）。</string>
     <string name="privileged_clear_audit_log_title">特権コマンドログを削除</string>
     <string name="privileged_clear_audit_log_body">AndCodeのプライベート監査ログに保存されたrootおよびTermuxコマンド履歴（直近最大200件）を削除します。</string>
     <string name="privileged_clear_audit_log_confirm">ログを削除</string>
+    <string name="privileged_biometric_subtitle">このコマンドを実行するには、生体認証または端末の画面ロックで本人確認してください。</string>
+    <string name="privileged_biometric_not_secure">特権コマンドを実行する前に、Android の設定で画面ロック（PIN・パターン・パスワードまたは生体認証）を設定してください。</string>
 </resources>

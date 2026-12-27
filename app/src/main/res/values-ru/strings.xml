@@ -1791,7 +1791,7 @@
     <string name="subagent_group_running">%1$s · выполняется: %2$d</string>
     <string name="app_update_available">Доступна версия %1$s</string>
     <string name="root_exec_mode_title">Выполнение root-команд</string>
-    <string name="root_exec_mode_description">Разовое выполнение root-команд вне PRoot через /system/bin/su. Поддерживается только режим «Спрашивать каждый раз» (автоподтверждение не действует). Реальный контроль — диалог подтверждения с полной командой; фильтр шаблонов лишь базовая страховка. Профили ReSukiSU для AndCode и com.termux держите на «Спрашивать каждый раз».</string>
+    <string name="root_exec_mode_description">Выполнение разовых root-команд нативно вне PRoot через /system/bin/su. Поддерживается только «Спрашивать каждый раз» (автопринятие разрешений не применяется), а каждое подтверждение требует биометрии или блокировки экрана. Реальный контроль — диалог с полным текстом команды; проверка шаблонов служит лишь базовым предохранителем. Оставьте профили ReSukiSU для AndCode и com.termux в режиме «Спрашивать каждый раз».</string>
     <string name="privileged_mode_disabled">Отключено</string>
     <string name="privileged_mode_ask">Спрашивать каждый раз</string>
     <string name="privileged_confirm_root_title">Подтвердите root-команду</string>
@@ -1805,10 +1805,10 @@
     <string name="privileged_confirm_allow_once">Разрешить один раз</string>
     <string name="privileged_confirm_deny">Отклонить</string>
     <string name="termux_exec_mode_title">Выполнение команд в Termux</string>
-    <string name="termux_exec_mode_description">Передаёт команды в Termux (com.termux) через RunCommand. Режимы: Отключено, Спрашивать каждый раз или Разрешить на эту сессию (только без root). Включите allow-external-apps=true вручную в ~/.termux/termux.properties. Termux не видит /workspace (используйте /storage/emulated/0/). Команды с root всегда запрашивают подтверждение.</string>
-    <string name="privileged_mode_session">Разрешить на эту сессию</string>
-    <string name="privileged_confirm_allow_session">Разрешить на сессию</string>
+    <string name="termux_exec_mode_description">Передача разовых команд установленному приложению Termux (com.termux) через RunCommand. Поддерживается только «Спрашивать каждый раз», а каждое подтверждение требует биометрии или блокировки экрана. Вручную включите allow-external-apps=true в Termux (~/.termux/termux.properties). Termux не видит /workspace (используйте /storage/emulated/0/).</string>
     <string name="privileged_clear_audit_log_title">Очистить журнал привилегированных команд</string>
     <string name="privileged_clear_audit_log_body">Удаляет сохранённую историю root- и Termux-команд (до 200 последних записей) из приватного журнала аудита AndCode.</string>
     <string name="privileged_clear_audit_log_confirm">Очистить журнал</string>
+    <string name="privileged_biometric_subtitle">Подтвердите выполнение команды с помощью биометрии или блокировки экрана.</string>
+    <string name="privileged_biometric_not_secure">Настройте блокировку экрана (PIN, графический ключ, пароль или биометрию) в настройках Android перед выполнением привилегированных команд.</string>
 </resources>

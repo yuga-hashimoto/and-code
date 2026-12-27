@@ -824,7 +824,6 @@ fun SettingsScreenV2(
                     listOf(
                         "disabled" to R.string.privileged_mode_disabled,
                         "ask" to R.string.privileged_mode_ask,
-                        "session" to R.string.privileged_mode_session,
                     ).forEach { (mode, labelRes) ->
                         Row(
                             modifier =
@@ -1314,7 +1313,6 @@ private fun privilegedModeLabel(mode: String): String =
     stringResource(
         when (mode) {
             "ask" -> R.string.privileged_mode_ask
-            "session" -> R.string.privileged_mode_session
             else -> R.string.privileged_mode_disabled
         },
     )

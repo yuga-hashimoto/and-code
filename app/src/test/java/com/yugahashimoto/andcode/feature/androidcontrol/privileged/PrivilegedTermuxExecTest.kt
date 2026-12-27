@@ -35,7 +35,7 @@ class PrivilegedTermuxExecTest {
         val descriptor = AgentSettingsCatalog.find("termuxExecMode")
         assertFalse(descriptor.writable)
         assertNotNull(descriptor.protectedReason)
-        assertEquals(listOf("disabled", "ask", "session"), descriptor.options)
+        assertEquals(listOf("disabled", "ask"), descriptor.options)
         assertEquals("disabled", descriptor.read(prefs))
     }
 
@@ -421,12 +421,12 @@ class PrivilegedTermuxExecTest {
     }
 
     @Test
-    fun `termux session mode applies only to non-root commands and never covers su`() {
+    fun `every termux command prompts per call and device without screen lock returns DEVICE_NOT_SECURE`() {
         val prompts = mutableListOf<PrivilegedExecPrompt>()
         val audit = RecordingAuditLogger()
         val controller =
             createController(
-                termuxMode = PrivilegedExecMode.SESSION,
+                termuxMode = PrivilegedExecMode.ASK,
                 rootMode = PrivilegedExecMode.ASK,
                 confirmer = { prompt ->
                     prompts += prompt
@@ -440,32 +440,30 @@ class PrivilegedTermuxExecTest {
                 auditLogger = audit,
             )
 
-        // Root command in Termux before session grant prompts once and MUST NOT grant a session.
-        assertTrue(controller.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
-        assertEquals(1, prompts.size)
-        assertTrue(prompts.last().invokesRootInTermux)
-        assertFalse(prompts.last().grantsSessionOnApprove)
-
-        // First non-root Termux command still prompts and grants the non-root session.
         assertTrue(controller.executeTermux("echo one") is PrivilegedExecOutcome.Success)
-        assertEquals(2, prompts.size)
-        assertTrue(prompts.last().grantsSessionOnApprove)
-
-        // Second non-root Termux command skips prompt.
         assertTrue(controller.executeTermux("echo two") is PrivilegedExecOutcome.Success)
-        assertEquals(2, prompts.size)
-        assertEquals(PrivilegedAuditDecision.APPROVED_SESSION, audit.entries.last().decision)
-
-        // Root command in Termux STILL prompts even while non-root session is active.
-        assertTrue(controller.executeTermux("su -c whoami") is PrivilegedExecOutcome.Success)
+        assertTrue(controller.executeTermux("su -c id") is PrivilegedExecOutcome.Success)
         assertEquals(3, prompts.size)
-        assertFalse(prompts.last().grantsSessionOnApprove)
+        assertFalse(prompts[0].invokesRootInTermux)
+        assertFalse(prompts[1].invokesRootInTermux)
+        assertTrue(prompts[2].invokesRootInTermux)
+        assertTrue(audit.entries.all { it.decision == PrivilegedAuditDecision.APPROVED })
 
-        // Explicit reset clears the non-root session grant immediately.
-        controller.resetTermuxSession()
-        assertTrue(controller.executeTermux("echo three") is PrivilegedExecOutcome.Success)
-        assertEquals(4, prompts.size)
-        assertTrue(prompts.last().grantsSessionOnApprove)
+        val insecureController =
+            createController(
+                termuxMode = PrivilegedExecMode.ASK,
+                rootMode = PrivilegedExecMode.ASK,
+                confirmer = { error("must not prompt without screen lock") },
+                termuxRunner = { _, _, _, _ -> error("must not run without screen lock") },
+                deviceSecure = false,
+            )
+        assertFalse(insecureController.termuxStatus().getBoolean("deviceSecure"))
+        val blocked = insecureController.executeTermux("echo blocked")
+        assertTrue(blocked is PrivilegedExecOutcome.Failure)
+        assertEquals(
+            PrivilegedErrorCodes.DEVICE_NOT_SECURE,
+            (blocked as PrivilegedExecOutcome.Failure).error.errorCode,
+        )
     }
 
     @Test
@@ -496,6 +494,7 @@ class PrivilegedTermuxExecTest {
         confirmer: PrivilegedExecConfirmer,
         termuxRunner: TermuxCommandRunner,
         auditLogger: PrivilegedAuditLogger = NoOpPrivilegedAuditLogger,
+        deviceSecure: Boolean = true,
     ): PrivilegedExecController =
         PrivilegedExecController(
             workspaceDir = folder.root,
@@ -519,6 +518,7 @@ class PrivilegedTermuxExecTest {
                     },
                     commandRunner = termuxRunner,
                 ),
+            deviceLockChecker = { deviceSecure },
         )
 
     private fun callBridge(

@@ -3,32 +3,22 @@ package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 import org.json.JSONObject
 
 /**
- * Execution policy for privileged host tools:
+ * Execution policy for privileged host tools (`rootExecMode` and `termuxExecMode`):
  * - [DISABLED]: completely blocked (default).
- * - [ASK]: always prompt in AndCode before execution (never bypassed by `autoAcceptPermissions`).
- * - [SESSION]: non-root Termux only — prompt once per app process session, then allow subsequent
- *   non-root Termux commands until the app restarts or the user changes the setting.
+ * - [ASK]: always prompt in AndCode with biometric/device-credential verification before execution
+ *   (never bypassed by `autoAcceptPermissions`).
  *
- * Root execution (`rootExecMode`) only supports [DISABLED] and [ASK]; every root command (native
- * `su` or `su`/`sudo`/`tsu` inside Termux) always requires per-call confirmation in AndCode.
+ * Any legacy stored values (such as `session` or `always`) normalize safely to [DISABLED].
  */
 enum class PrivilegedExecMode(val wire: String) {
     DISABLED("disabled"),
     ASK("ask"),
-    SESSION("session"),
     ;
 
     companion object {
-        fun fromRootWire(value: String?): PrivilegedExecMode =
+        fun fromWire(value: String?): PrivilegedExecMode =
             when (value?.trim()?.lowercase()) {
                 ASK.wire -> ASK
-                else -> DISABLED
-            }
-
-        fun fromTermuxWire(value: String?): PrivilegedExecMode =
-            when (value?.trim()?.lowercase()) {
-                ASK.wire -> ASK
-                SESSION.wire -> SESSION
                 else -> DISABLED
             }
     }
@@ -85,6 +75,7 @@ object PrivilegedErrorCodes {
     const val ROOT_DISABLED = "ROOT_DISABLED"
     const val ROOT_DENIED = "ROOT_DENIED"
     const val POLICY_DENIED = "POLICY_DENIED"
+    const val DEVICE_NOT_SECURE = "DEVICE_NOT_SECURE"
     const val TIMEOUT = "TIMEOUT"
     const val EXEC_FAILED = "EXEC_FAILED"
     const val TERMUX_DISABLED = "TERMUX_DISABLED"

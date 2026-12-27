@@ -1768,7 +1768,7 @@
     <string name="subagent_group_running">%1$s · %2$d en cours</string>
     <string name="app_update_available">La version %1$s est disponible</string>
     <string name="root_exec_mode_title">Exécution de commandes root</string>
-    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles hors de PRoot via /system/bin/su. Seul le mode \"Demander à chaque fois\" est pris en charge (jamais contourné par l\'acceptation automatique). La boîte de confirmation affichant la commande exacte est le vrai contrôle. Gardez les profils ReSukiSU d\'AndCode et com.termux sur \"Demander à chaque fois\".</string>
+    <string name="root_exec_mode_description">Exécute des commandes root ponctuelles nativement hors de PRoot via /system/bin/su. Seul le mode \"Toujours demander\" est pris en charge (jamais contourné par l\'acceptation automatique) et chaque approbation exige une vérification biométrique ou par verrouillage d\'écran. La boîte de dialogue affichant la commande exacte est le véritable contrôle ; les motifs de base ne sont qu\'un garde-fou léger. Gardez les profils ReSukiSU pour AndCode et com.termux sur \"Toujours demander\".</string>
     <string name="privileged_mode_disabled">Désactivé</string>
     <string name="privileged_mode_ask">Demander à chaque fois</string>
     <string name="privileged_confirm_root_title">Confirmer la commande root</string>
@@ -1782,10 +1782,10 @@
     <string name="privileged_confirm_allow_once">Autoriser une fois</string>
     <string name="privileged_confirm_deny">Refuser</string>
     <string name="termux_exec_mode_title">Exécution de commandes Termux</string>
-    <string name="termux_exec_mode_description">Délègue des commandes à Termux (com.termux) via RunCommand. Modes : Désactivé, Demander à chaque fois ou Autoriser pour cette session (commandes non-root uniquement). Activez manuellement allow-external-apps=true dans ~/.termux/termux.properties. Termux ne voit pas /workspace (utilisez /storage/emulated/0/). Les commandes root demandent toujours confirmation.</string>
-    <string name="privileged_mode_session">Autoriser pour cette session</string>
-    <string name="privileged_confirm_allow_session">Autoriser pour la session</string>
+    <string name="termux_exec_mode_description">Délègue des commandes ponctuelles à l\'application Termux installée (com.termux) via RunCommand. Seul le mode \"Toujours demander\" est pris en charge et chaque approbation exige une vérification biométrique ou par verrouillage d\'écran. Activez manuellement allow-external-apps=true dans Termux (~/.termux/termux.properties). Termux n\'accède pas à /workspace (utilisez /storage/emulated/0/).</string>
     <string name="privileged_clear_audit_log_title">Effacer le journal des commandes privilégiées</string>
     <string name="privileged_clear_audit_log_body">Supprime l\'historique enregistré des commandes root et Termux (jusqu\'à 200 entrées récentes) du journal privé d\'AndCode.</string>
     <string name="privileged_clear_audit_log_confirm">Effacer le journal</string>
+    <string name="privileged_biometric_subtitle">Vérifiez par biométrie ou verrouillage d\'écran pour exécuter cette commande.</string>
+    <string name="privileged_biometric_not_secure">Configurez un verrouillage d\'écran (code PIN, schéma, mot de passe ou biométrie) dans les paramètres Android avant d\'exécuter des commandes privilégiées.</string>
 </resources>

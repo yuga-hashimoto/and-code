@@ -394,7 +394,8 @@ TOOL_TABLE = {
         _tool(
             "android_root_status",
             "Inspect native root readiness without executing su: reports whether /system/bin/su exists and is executable, "
-            "and the current user-only rootExecMode setting (disabled or ask). Requires Android device control enabled.",
+            "whether the device has a lock screen configured (deviceSecure), and the current user-only rootExecMode "
+            "setting (disabled or ask). Requires Android device control enabled.",
             {},
             read_only=True,
         ),
@@ -405,11 +406,12 @@ TOOL_TABLE = {
             "android_su_exec",
             "Execute a one-shot shell command as root natively in the AndCode host process via /system/bin/su -c "
             "(outside PRoot, with cwd set to the app workspace and no stdin). Requires Android device control enabled, "
-            "rootExecMode=ask in Settings, and explicit per-call user approval in AndCode (never auto-accepted) plus "
-            "root manager (ReSukiSU) approval. A static catastrophic-pattern check acts only as a basic speed bump; "
-            "the per-call confirmation dialog showing the exact command is the real control. "
+            "rootExecMode=ask in Settings, a configured device screen lock, and explicit per-call user approval in "
+            "AndCode verified by biometric/device credential (never auto-accepted) plus root manager (ReSukiSU) approval. "
+            "A static catastrophic-pattern check acts only as a basic speed bump; the per-call confirmation dialog "
+            "showing the exact command is the real control. "
             "Returns {source, exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
-            "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, TIMEOUT).",
+            "(ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, DEVICE_NOT_SECURE, TIMEOUT).",
             {
                 "command": {"type": "string", "description": "Shell command to execute via /system/bin/su -c."},
                 "timeoutSeconds": {
@@ -427,7 +429,8 @@ TOOL_TABLE = {
             "android_termux_status",
             "Inspect Termux RunCommand availability: reports whether com.termux is installed, its version, "
             "whether RunCommandService resolves, whether com.termux.permission.RUN_COMMAND is granted, "
-            "and the current user-only termuxExecMode setting (disabled, ask, or session). Requires Android device control enabled.",
+            "whether the device has a lock screen configured (deviceSecure), and the current user-only termuxExecMode "
+            "setting (disabled or ask). Requires Android device control enabled.",
             {},
             read_only=True,
         ),
@@ -437,17 +440,18 @@ TOOL_TABLE = {
         _tool(
             "android_termux_exec",
             "Delegate a one-shot shell command to the installed Termux app (com.termux) via its official RunCommand API "
-            "(bash -c <command>). Requires Android device control enabled, termuxExecMode (ask or session for non-root "
-            "commands only) in AndCode Settings, and manual allow-external-apps=true in Termux ~/.termux/termux.properties. "
-            "Commands invoking su/sudo/tsu also require rootExecMode=ask, ALWAYS prompt per call in AndCode (never covered "
-            "by session mode), and require ReSukiSU approval for com.termux. The per-call confirmation dialog showing the "
-            "exact command is the real security control (static pattern checks are only a basic speed bump). "
+            "(bash -c <command>). Requires Android device control enabled, termuxExecMode=ask in AndCode Settings, "
+            "a configured device screen lock, explicit per-call user approval in AndCode verified by biometric/device "
+            "credential (never auto-accepted), and manual allow-external-apps=true in Termux ~/.termux/termux.properties. "
+            "Commands invoking su/sudo/tsu also require rootExecMode=ask and ReSukiSU approval for com.termux. The per-call "
+            "confirmation dialog showing the exact command is the real security control (static pattern checks are only a "
+            "basic speed bump). "
             "IMPORTANT: The Termux process CANNOT see AndCode's private /workspace directory; place shared files in shared "
             "storage (/storage/emulated/0/... after running termux-setup-storage) and do not assume /workspace exists in Termux. "
             "After an AndCode-side timeout, the command inside Termux may continue running. "
             "Returns {source='termux', exitCode, stdout, stderr, timedOut, truncated, durationMs} or coded errors "
             "(TERMUX_DISABLED, TERMUX_DENIED, TERMUX_NOT_INSTALLED, TERMUX_EXTERNAL_DISABLED, TERMUX_PERMISSION_DENIED, "
-            "ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, TIMEOUT).",
+            "ROOT_DISABLED, ROOT_DENIED, POLICY_DENIED, DEVICE_NOT_SECURE, TIMEOUT).",
             {
                 "command": {"type": "string", "description": "Shell command to execute via Termux bash -c."},
                 "workingDirectory": {

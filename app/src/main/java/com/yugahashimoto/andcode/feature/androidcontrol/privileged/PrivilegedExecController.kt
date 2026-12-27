@@ -2,7 +2,6 @@ package com.yugahashimoto.andcode.feature.androidcontrol.privileged
 
 import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 data class TermuxRuntimeConfig(
     val mode: () -> PrivilegedExecMode = { PrivilegedExecMode.DISABLED },
@@ -23,13 +22,8 @@ class PrivilegedExecController(
     private val auditLogger: PrivilegedAuditLogger = NoOpPrivilegedAuditLogger,
     private val clock: () -> Long = System::currentTimeMillis,
     private val termux: TermuxRuntimeConfig = TermuxRuntimeConfig(),
+    private val deviceLockChecker: DeviceLockChecker = DeviceLockChecker { true },
 ) {
-    private val termuxSessionApproved = AtomicBoolean(false)
-
-    fun resetTermuxSession() {
-        termuxSessionApproved.set(false)
-    }
-
     fun handles(op: String): Boolean = op == OP_ROOT_STATUS || op == OP_SU_EXEC || op == OP_TERMUX_STATUS || op == OP_TERMUX_EXEC
 
     fun handle(
@@ -51,6 +45,7 @@ class PrivilegedExecController(
             .put("suExists", status.exists)
             .put("suExecutable", status.executable)
             .put("rootExecMode", rootExecMode().wire)
+            .put("deviceSecure", deviceLockChecker.isDeviceSecure())
     }
 
     private fun rootStatusResponse(): JSONObject = JSONObject().put("ok", true).put("data", rootStatus())
@@ -74,6 +69,7 @@ class PrivilegedExecController(
             .put("runCommandPermissionGranted", status.runCommandPermissionGranted)
             .put("termuxExecMode", termux.mode().wire)
             .put("rootExecMode", rootExecMode().wire)
+            .put("deviceSecure", deviceLockChecker.isDeviceSecure())
             .put("setupNote", TermuxConstantsContract.SETUP_NOTE)
     }
 
@@ -114,51 +110,27 @@ class PrivilegedExecController(
 
         val validWorkDir = TermuxPolicy.validateWorkingDirectory(workingDirectory)!!
         val invokesRoot = TermuxPolicy.invokesRootInTermux(command)
-        val decision =
-            authorizeTermuxCall(
-                command = command,
-                workingDirectory = validWorkDir,
-                timeoutSeconds = clampedTimeout,
-                invokesRoot = invokesRoot,
-            )
-                ?: return failAndAudit(
-                    source = PrivilegedExecSource.TERMUX,
-                    command = command,
-                    workingDirectory = validWorkDir,
-                    decision = PrivilegedAuditDecision.DENIED,
-                    errorCode = PrivilegedErrorCodes.TERMUX_DENIED,
-                    message = "User denied Termux command execution in AndCode.",
-                )
-        return runApprovedTermux(command, validWorkDir, clampedTimeout, invokesRoot, decision)
-    }
-
-    private fun authorizeTermuxCall(
-        command: String,
-        workingDirectory: String,
-        timeoutSeconds: Int,
-        invokesRoot: Boolean,
-    ): PrivilegedAuditDecision? {
-        val tMode = syncSessionFlag(termux.mode(), termuxSessionApproved)
-        if (!invokesRoot && tMode == PrivilegedExecMode.SESSION && termuxSessionApproved.get()) {
-            return PrivilegedAuditDecision.APPROVED_SESSION
-        }
-        // Session approval applies strictly to non-root Termux commands; root invocations always
-        // prompt per call and never grant a session lease.
-        val grantsSession = !invokesRoot && tMode == PrivilegedExecMode.SESSION && !termuxSessionApproved.get()
         val approved =
             confirmer.confirm(
                 PrivilegedExecPrompt(
                     source = PrivilegedExecSource.TERMUX,
                     command = command,
-                    workingDirectory = workingDirectory,
-                    timeoutSeconds = timeoutSeconds,
+                    workingDirectory = validWorkDir,
+                    timeoutSeconds = clampedTimeout,
                     invokesRootInTermux = invokesRoot,
-                    grantsSessionOnApprove = grantsSession,
                 ),
             )
-        if (!approved) return null
-        if (grantsSession) termuxSessionApproved.set(true)
-        return PrivilegedAuditDecision.APPROVED
+        if (!approved) {
+            return failAndAudit(
+                source = PrivilegedExecSource.TERMUX,
+                command = command,
+                workingDirectory = validWorkDir,
+                decision = PrivilegedAuditDecision.DENIED,
+                errorCode = PrivilegedErrorCodes.TERMUX_DENIED,
+                message = "User denied Termux command execution in AndCode.",
+            )
+        }
+        return runApprovedTermux(command, validWorkDir, clampedTimeout, invokesRoot, PrivilegedAuditDecision.APPROVED)
     }
 
     private fun validateTermuxPreflight(
@@ -168,14 +140,23 @@ class PrivilegedExecController(
         val validWorkDir = TermuxPolicy.validateWorkingDirectory(workingDirectory)
         val blockedReason = PrivilegedCommandPolicy.findCatastrophicPattern(command)
         return when {
-            termux.mode() == PrivilegedExecMode.DISABLED ->
+            termux.mode() != PrivilegedExecMode.ASK ->
                 failAndAudit(
                     source = PrivilegedExecSource.TERMUX,
                     command = command,
                     workingDirectory = workingDirectory,
                     decision = PrivilegedAuditDecision.REJECTED_DISABLED,
                     errorCode = PrivilegedErrorCodes.TERMUX_DISABLED,
-                    message = "Termux mode is disabled. Enable \"Termux command execution\" in AndCode Settings first.",
+                    message = "Termux mode is disabled. Enable \"Termux command execution\" (Ask every time) in AndCode Settings first.",
+                )
+            !deviceLockChecker.isDeviceSecure() ->
+                failAndAudit(
+                    source = PrivilegedExecSource.TERMUX,
+                    command = command,
+                    workingDirectory = workingDirectory,
+                    decision = PrivilegedAuditDecision.REJECTED_POLICY,
+                    errorCode = PrivilegedErrorCodes.DEVICE_NOT_SECURE,
+                    message = DEVICE_NOT_SECURE_MESSAGE,
                 )
             validWorkDir == null ->
                 failAndAudit(
@@ -350,28 +331,8 @@ class PrivilegedExecController(
     ): PrivilegedExecOutcome {
         val clampedTimeout = timeoutSeconds.coerceIn(MIN_TIMEOUT_SECONDS, MAX_SU_TIMEOUT_SECONDS)
         val cwd = workspaceDir.path
-        if (rootExecMode() != PrivilegedExecMode.ASK) {
-            return failAndAudit(
-                source = PrivilegedExecSource.SU,
-                command = command,
-                workingDirectory = cwd,
-                decision = PrivilegedAuditDecision.REJECTED_DISABLED,
-                errorCode = PrivilegedErrorCodes.ROOT_DISABLED,
-                message = "Root mode is disabled. Enable \"Root command execution\" (Ask every time) in AndCode Settings first.",
-            )
-        }
-
-        val blockedReason = PrivilegedCommandPolicy.findCatastrophicPattern(command)
-        if (blockedReason != null) {
-            return failAndAudit(
-                source = PrivilegedExecSource.SU,
-                command = command,
-                workingDirectory = cwd,
-                decision = PrivilegedAuditDecision.REJECTED_POLICY,
-                errorCode = PrivilegedErrorCodes.POLICY_DENIED,
-                message = "Command rejected by safety policy: $blockedReason.",
-            )
-        }
+        val preflightFailure = validateSuPreflight(command, cwd)
+        if (preflightFailure != null) return preflightFailure
 
         val approved =
             confirmer.confirm(
@@ -394,6 +355,43 @@ class PrivilegedExecController(
         }
 
         return runApprovedSu(command, clampedTimeout, PrivilegedAuditDecision.APPROVED)
+    }
+
+    private fun validateSuPreflight(
+        command: String,
+        cwd: String,
+    ): PrivilegedExecOutcome.Failure? {
+        val blockedReason = PrivilegedCommandPolicy.findCatastrophicPattern(command)
+        return when {
+            rootExecMode() != PrivilegedExecMode.ASK ->
+                failAndAudit(
+                    source = PrivilegedExecSource.SU,
+                    command = command,
+                    workingDirectory = cwd,
+                    decision = PrivilegedAuditDecision.REJECTED_DISABLED,
+                    errorCode = PrivilegedErrorCodes.ROOT_DISABLED,
+                    message = "Root mode is disabled. Enable \"Root command execution\" (Ask every time) in AndCode Settings first.",
+                )
+            !deviceLockChecker.isDeviceSecure() ->
+                failAndAudit(
+                    source = PrivilegedExecSource.SU,
+                    command = command,
+                    workingDirectory = cwd,
+                    decision = PrivilegedAuditDecision.REJECTED_POLICY,
+                    errorCode = PrivilegedErrorCodes.DEVICE_NOT_SECURE,
+                    message = DEVICE_NOT_SECURE_MESSAGE,
+                )
+            blockedReason != null ->
+                failAndAudit(
+                    source = PrivilegedExecSource.SU,
+                    command = command,
+                    workingDirectory = cwd,
+                    decision = PrivilegedAuditDecision.REJECTED_POLICY,
+                    errorCode = PrivilegedErrorCodes.POLICY_DENIED,
+                    message = "Command rejected by safety policy: $blockedReason.",
+                )
+            else -> null
+        }
     }
 
     private fun runApprovedSu(
@@ -571,13 +569,7 @@ class PrivilegedExecController(
         const val DEFAULT_TERMUX_TIMEOUT_SECONDS = 60
         const val MAX_TERMUX_TIMEOUT_SECONDS = 120
         private const val MILLIS_PER_SECOND = 1_000L
+        private const val DEVICE_NOT_SECURE_MESSAGE =
+            "Privileged command execution requires a device screen lock (PIN, pattern, password, or strong biometric)."
     }
-}
-
-private fun syncSessionFlag(
-    mode: PrivilegedExecMode,
-    flag: AtomicBoolean,
-): PrivilegedExecMode {
-    if (mode != PrivilegedExecMode.SESSION) flag.set(false)
-    return mode
 }
