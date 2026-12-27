@@ -4587,8 +4587,28 @@ class ChatViewModel(
         // them out with its own (often empty) initial text.
         // A subagent can report progress while the main agent writes; that is not the turn's latest step.
         val isSubagentProgress = partId in messageParts && (chatPart as? ChatPart.Tool)?.subagent != null
-        messageParts[partId] = mergePartSnapshot(messageParts[partId], chatPart)
+        val previous = messageParts[partId]
+        val merged = mergePartSnapshot(previous, chatPart)
+        recordSnapshotGrowth(previous, merged)
+        messageParts[partId] = merged
         updateStreamingMessage(messageId, partId.takeUnless { isSubagentProgress }, messageParts.values.toList())
+    }
+
+    /**
+     * Feeds the speed readout from runtimes that stream whole snapshots instead of deltas, as ACP
+     * does for OpenCode (#945). Only text that extends what was there counts, so a runtime that
+     * sends deltas and then a matching snapshot is not counted twice.
+     */
+    private fun recordSnapshotGrowth(
+        previous: ChatPart?,
+        merged: ChatPart,
+    ) {
+        // The first snapshot of a part is skipped: on a chat opened mid-run it holds everything so far.
+        val before = (previous as? ChatPart.Text)?.text ?: (previous as? ChatPart.Reasoning)?.text ?: return
+        val after = (merged as? ChatPart.Text)?.text ?: (merged as? ChatPart.Reasoning)?.text ?: return
+        if (after.length > before.length && after.startsWith(before)) {
+            connectionMonitor.recordStreamText(after.substring(before.length))
+        }
     }
 
     private fun mergePartSnapshot(
