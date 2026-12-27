@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.core.acp.AcpAvailableCommand
 import com.yugahashimoto.andcode.core.acp.AcpConfigOption
 import com.yugahashimoto.andcode.core.acp.AcpEventTranslator
+import com.yugahashimoto.andcode.core.acp.AcpPromptResult
 import com.yugahashimoto.andcode.core.acp.AcpProtocolCodec
 import com.yugahashimoto.andcode.core.acp.AcpRpcException
 import com.yugahashimoto.andcode.core.acp.AcpSessionInfo
@@ -156,6 +157,9 @@ class LocalOpenCodeAcpRuntime(
     private val sessionModels = ConcurrentHashMap<String, OpenCodeModelReference>()
     private val attachedSessions = ConcurrentHashMap.newKeySet<String>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
+
+    /** Held from writing a session's `session/prompt` until the agent answers it; see [promptWhenAgentIsFree]. */
+    private val promptLocks = ConcurrentHashMap<String, Mutex>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
     private val historyReplays = ConcurrentHashMap<String, Deferred<List<OpenCodeMessage>>>()
     private val promptsAwaitingHistory = ConcurrentHashMap<String, MutableSet<CompletableDeferred<Unit>>>()
@@ -869,6 +873,8 @@ class LocalOpenCodeAcpRuntime(
             // Cancel any stale in-flight turn on the same session so it cannot finish or clobber
             // the new turn's live assistant message or emit a premature idle event.
             activeTurns.remove(sessionId)?.let { previous ->
+                // The agent has to end its side too, or it keeps the prompt open and rejects the next one (#946).
+                runCatching { client.cancel(sessionId) }
                 previous.job.cancel()
                 settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
             }
@@ -959,7 +965,7 @@ class LocalOpenCodeAcpRuntime(
         liveMessage: LiveAssistantMessage,
     ) {
         try {
-            val response = client.promptBlocks(sessionId = sessionId, blocks = blocks)
+            val response = promptWhenAgentIsFree(client, sessionId, blocks)
             val finishedAt = nowMillis()
             val tokens =
                 response.usage?.let { usage ->
@@ -1012,6 +1018,33 @@ class LocalOpenCodeAcpRuntime(
                 ?.let { activeTurns.remove(sessionId, it) }
             refreshForegroundNeed()
         }
+    }
+
+    /**
+     * Sends [blocks] once the agent has answered the session's previous `session/prompt` (#946).
+     *
+     * The agent takes one prompt per session at a time and rejects a second with "Session already
+     * has an active ACP prompt". A turn the app stops no longer waits for its answer, but the agent
+     * may still be winding it down after `session/cancel`. So the request runs on [scope] and the
+     * session's lock is released only when the agent has answered it, however the turn that sent it
+     * ended. An agent that never answers holds a new prompt back for [PROMPT_SETTLE_TIMEOUT_MS] at most.
+     */
+    private suspend fun promptWhenAgentIsFree(
+        client: AcpStdioClient,
+        sessionId: String,
+        blocks: List<JsonObject>,
+    ): AcpPromptResult {
+        val lock = promptLocks.getOrPut(sessionId) { Mutex() }
+        // Polled rather than awaited under a timeout, which can return after taking the lock and leak it.
+        val giveUpAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROMPT_SETTLE_TIMEOUT_MS)
+        var locked = lock.tryLock()
+        while (!locked && System.nanoTime() < giveUpAt) {
+            delay(PROMPT_LOCK_POLL_MS)
+            locked = lock.tryLock()
+        }
+        val call = scope.async { client.promptBlocks(sessionId = sessionId, blocks = blocks) }
+        if (locked) call.invokeOnCompletion { lock.unlock() }
+        return call.await()
     }
 
     private fun handlePromptTurnError(
@@ -2211,6 +2244,8 @@ class LocalOpenCodeAcpRuntime(
         const val WORKSPACE_ROOT = "/workspace"
         private const val MAX_SESSION_PAGES = 20
         private const val ABORT_SETTLE_TIMEOUT_MS = 1_500L
+        private const val PROMPT_SETTLE_TIMEOUT_MS = 10_000L
+        private const val PROMPT_LOCK_POLL_MS = 50L
 
         /** How long a chat with saved messages waits for the replay before it shows them (#862). */
         internal const val CACHED_HISTORY_WAIT_MS = 10_000L
