@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import com.yugahashimoto.andcode.R
 
@@ -51,6 +52,8 @@ internal fun MessageActions(
     clearSelection: () -> Unit,
     onOpen: (() -> Unit)?,
     onQuote: ((String) -> Unit)? = null,
+    /** Whether this row goes on with the reply of the row above, whose actions a screen reader has already offered. */
+    continued: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     if (onOpen == null) {
@@ -82,7 +85,7 @@ internal fun MessageActions(
     Box(Modifier.fillMaxWidth()) {
         // A parent long-click competes with SelectionContainer. Handle gaps behind
         // reply text, but keep actions directly on code blocks, images and user bubbles.
-        Box(Modifier.matchParentSize().then(actions))
+        Box(Modifier.matchParentSize().then(if (continued) Modifier.clearAndSetSemantics {} else Modifier).then(actions))
         CompositionLocalProvider(
             LocalTextToolbar provides toolbar,
             LocalClipboardManager provides toolbar,

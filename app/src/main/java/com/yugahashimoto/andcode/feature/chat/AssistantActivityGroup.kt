@@ -20,6 +20,10 @@ sealed interface TimelineEntry {
         override val id: String,
         val messageId: String,
         val part: ChatPart.Text,
+        /** The text of this row: all of [part], or one of its [replySections]. */
+        val section: String = part.text,
+        /** Whether this row goes on with the reply of the row above. */
+        val continued: Boolean = false,
     ) : TimelineEntry
 
     data class Image(
