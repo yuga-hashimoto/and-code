@@ -114,7 +114,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -127,7 +126,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -2497,7 +2495,7 @@ private fun ChatComposer(
                         shape = RoundedCornerShape(19.dp),
                         color = micContainerColor,
                     ) {
-                        val haptics = LocalHapticFeedback.current
+                        val haptics = rememberHaptics()
                         val openVoiceSettingsLabel = stringResource(R.string.voice_settings_row)
                         Box(
                             modifier =
@@ -2507,7 +2505,7 @@ private fun ChatComposer(
                                         role = Role.Button,
                                         onLongClickLabel = openVoiceSettingsLabel,
                                         onLongClick = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            haptics.perform(HapticEvent.LONG_PRESS)
                                             onOpenVoiceSettings()
                                         },
                                         onClick = onMic,
