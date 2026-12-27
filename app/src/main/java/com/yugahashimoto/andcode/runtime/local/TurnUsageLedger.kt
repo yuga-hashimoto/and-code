@@ -30,8 +30,7 @@ internal class TurnUsageLedger(private val directory: File) {
     @Synchronized
     fun record(
         session: String,
-        message: String,
-        usage: RecordedTurnUsage,
+        turns: Map<String, RecordedTurnUsage>,
     ) {
         // An unreadable ledger must neither end the turn nor be overwritten.
         runCatching {
@@ -39,7 +38,7 @@ internal class TurnUsageLedger(private val directory: File) {
             val recorded = read(file)
             directory.mkdirs()
             val temporary = File(directory, "${file.name}.tmp")
-            temporary.writeText(defaultCodexJson.encodeToString(RecordedTurns(recorded.turns + (message to usage))))
+            temporary.writeText(defaultCodexJson.encodeToString(RecordedTurns(recorded.turns + turns)))
             if (!temporary.renameTo(file)) temporary.delete()
         }
     }

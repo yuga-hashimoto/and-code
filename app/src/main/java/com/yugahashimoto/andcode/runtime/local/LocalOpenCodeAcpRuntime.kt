@@ -712,6 +712,8 @@ class LocalOpenCodeAcpRuntime(
                 existing = cached,
                 fallbackModel = sessionModels[sessionId],
             )
+        // The replayed replies carry no counts: what the stored ones used goes to the ledger first.
+        keepRecordedUsage(sessionId, cached)
         messageStore.remove(sessionId)
         merged.forEach { messageStore.upsert(sessionId, it) }
         messageStore.flush()
@@ -772,19 +774,40 @@ class LocalOpenCodeAcpRuntime(
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = withSessionModel(sessionId, messageStore.list(sessionId))
 
     /** What each finished turn of [sessionId] used, by reply message ID, including turns a compaction dropped. */
-    fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> = usageLedger.read(sessionId)
+    internal fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> = usageLedger.read(sessionId)
 
     private fun recordUsage(
         sessionId: String,
         reply: OpenCodeMessage,
         tokens: OpenCodeSessionTokens,
     ) {
+        usageLedger.record(sessionId, mapOf(reply.info.id to recordedTurn(sessionId, reply, tokens)))
+    }
+
+    /** Keeps the counts of [stored] replies the ledger lacks, such as those from before it was kept, before they are replaced. */
+    private fun keepRecordedUsage(
+        sessionId: String,
+        stored: List<OpenCodeMessage>,
+    ) {
+        val recorded = usageLedger.read(sessionId)
+        val missing =
+            stored
+                .filter { it.info.role == ROLE_ASSISTANT && it.info.id !in recorded }
+                .mapNotNull { reply ->
+                    reply.info.tokens
+                        ?.takeIf { it.input + it.output + it.reasoning + (it.cache?.read ?: 0L) + (it.cache?.write ?: 0L) > 0 }
+                        ?.let { reply.info.id to recordedTurn(sessionId, reply, it) }
+                }.toMap()
+        if (missing.isNotEmpty()) usageLedger.record(sessionId, missing)
+    }
+
+    private fun recordedTurn(
+        sessionId: String,
+        reply: OpenCodeMessage,
+        tokens: OpenCodeSessionTokens,
+    ): RecordedTurnUsage {
         val model = (reply.info.effectiveModel ?: sessionModels[sessionId])?.takeIf { it.providerId.isNotBlank() }
-        usageLedger.record(
-            session = sessionId,
-            message = reply.info.id,
-            usage = RecordedTurnUsage(reply.info.time.created, model?.let { "${it.providerId}/${it.modelId}" }, tokens),
-        )
+        return RecordedTurnUsage(reply.info.time.created, model?.let { "${it.providerId}/${it.modelId}" }, tokens)
     }
 
     private fun rememberSessionModel(

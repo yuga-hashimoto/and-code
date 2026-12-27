@@ -20,9 +20,9 @@ class TurnUsageLedgerTest {
     @Test
     fun `recorded turns outlast the transcript and go with the chat`() {
         val ledger = TurnUsageLedger(folder.root)
-        ledger.record("s", "m1", RecordedTurnUsage(1, "opencode/big", OpenCodeSessionTokens(input = 10)))
-        ledger.record("s", "m2", RecordedTurnUsage(2, null, OpenCodeSessionTokens(output = 5)))
-        ledger.record("s", "m2", RecordedTurnUsage(2, null, OpenCodeSessionTokens(output = 7)))
+        ledger.record("s", mapOf("m1" to RecordedTurnUsage(1, "opencode/big", OpenCodeSessionTokens(input = 10))))
+        ledger.record("s", mapOf("m2" to RecordedTurnUsage(2, null, OpenCodeSessionTokens(output = 5))))
+        ledger.record("s", mapOf("m2" to RecordedTurnUsage(2, null, OpenCodeSessionTokens(output = 7))))
 
         assertEquals(listOf(10L, 0L), TurnUsageLedger(folder.root).read("s").values.map { it.tokens.input })
         assertEquals(7L, ledger.read("s").getValue("m2").tokens.output)
@@ -35,7 +35,7 @@ class TurnUsageLedgerTest {
         val ledger = TurnUsageLedger(folder.root)
         val file = folder.root.resolve("s.json")
         file.writeText("invalid")
-        ledger.record("s", "m", RecordedTurnUsage(1, null, OpenCodeSessionTokens(input = 1)))
+        ledger.record("s", mapOf("m" to RecordedTurnUsage(1, null, OpenCodeSessionTokens(input = 1))))
 
         assertEquals("invalid", file.readText())
         assertTrue(ledger.read("s").isEmpty())

@@ -6,7 +6,10 @@ import org.junit.Test
 class RepeatedErrorTimelineTest {
     private val busy = "Internal error: Session already has an active ACP prompt: ses_1"
 
-    private fun error(id: String, message: String = busy) = TimelineEntry.Error("error:$id", ChatPart.Error(id, message))
+    private fun error(
+        id: String,
+        message: String = busy,
+    ) = TimelineEntry.Error("error:$id", ChatPart.Error(id, message))
 
     private val footer = TimelineEntry.Footer("footer:m1", completedAt = 2L, durationMs = 1L)
 
