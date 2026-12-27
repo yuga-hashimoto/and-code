@@ -1,0 +1,6 @@
+- OpenCode on the phone no longer fails with "already has an active prompt" when you send right after stopping.
+- The setup guide reopens on the step you left if the app is closed.
+- A long press on the mic opens the voice settings.
+- A code block whose line goes past the edge fades there, showing that it scrolls.
+- Compaction starts before a long chat leaves the model no room to answer.
+- The running spinner uses less power.
