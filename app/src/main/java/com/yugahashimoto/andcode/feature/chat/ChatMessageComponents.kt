@@ -205,6 +205,9 @@ fun TimelineEntryRow(
     onImageClick: (ChatImageSource) -> Unit = {},
     onOpenProviderSettings: (() -> Unit)? = null,
     onPreviewRequested: (String) -> Unit = {},
+    /** Whether a [TimelineEntry.SubagentGroup] shows its cards; closed until the user opens it (#942). */
+    subagentGroupOpen: Boolean = false,
+    onToggleSubagentGroup: () -> Unit = {},
 ) {
     when (entry) {
         is TimelineEntry.UserMessage -> MessageBubble(entry.message, onImageClick)
@@ -220,6 +223,13 @@ fun TimelineEntryRow(
             SubagentCard(
                 meta = entry.meta,
                 onOpen = { onOpenSubagent(entry.meta) },
+            )
+        is TimelineEntry.SubagentGroup ->
+            SubagentGroupRow(
+                group = entry,
+                open = subagentGroupOpen,
+                onToggle = onToggleSubagentGroup,
+                onOpenSubagent = onOpenSubagent,
             )
         is TimelineEntry.Todo -> TodoTimelineCard(entry.todos)
         is TimelineEntry.Footer -> MessageFooter(entry)

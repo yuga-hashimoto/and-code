@@ -46,6 +46,17 @@ sealed interface TimelineEntry {
         val meta: SubagentMeta.ClaudeRun,
     ) : TimelineEntry
 
+    /**
+     * The sub-agent runs of one turn, shown as one row when the turn has [SUBAGENT_GROUP_MIN] or more:
+     * fifty cards inline pushed the conversation off the screen (#942).
+     */
+    data class SubagentGroup(
+        override val id: String,
+        val runs: List<Subagent>,
+    ) : TimelineEntry {
+        val running: Int get() = runs.count { it.meta.state == SubagentState.STARTED }
+    }
+
     data class Todo(override val id: String, val todos: List<TodoItem>) : TimelineEntry
 
     /**
@@ -200,7 +211,38 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
     }
     flush()
     flushTurnFooter()
-    return entries.withUniqueIds()
+    return entries.withSubagentGroups().withUniqueIds()
+}
+
+/** A turn with this many sub-agent runs or more shows them as one [TimelineEntry.SubagentGroup] row. */
+internal const val SUBAGENT_GROUP_MIN = 4
+
+/**
+ * Puts each turn's sub-agent runs into one [TimelineEntry.SubagentGroup] where the first of them was,
+ * when the turn has at least [SUBAGENT_GROUP_MIN]. Everything else keeps its place.
+ */
+private fun List<TimelineEntry>.withSubagentGroups(): List<TimelineEntry> {
+    val result = ArrayList<TimelineEntry>(size)
+    var turnStart = 0
+    fun flushTurn(end: Int) {
+        val turn = subList(turnStart, end)
+        val runs = turn.filterIsInstance<TimelineEntry.Subagent>()
+        if (runs.size < SUBAGENT_GROUP_MIN) {
+            result += turn
+        } else {
+            val first = turn.indexOfFirst { it is TimelineEntry.Subagent }
+            turn.forEachIndexed { index, entry ->
+                when {
+                    index == first -> result += TimelineEntry.SubagentGroup("subagents:${runs.first().id}", runs)
+                    entry !is TimelineEntry.Subagent -> result += entry
+                }
+            }
+        }
+        turnStart = end
+    }
+    forEachIndexed { index, entry -> if (entry is TimelineEntry.UserMessage) flushTurn(index) }
+    flushTurn(size)
+    return result
 }
 
 /**
@@ -249,6 +291,7 @@ private fun TimelineEntry.repeated(occurrence: Int): TimelineEntry =
         is TimelineEntry.Error -> copy(id = "$id:$occurrence")
         is TimelineEntry.Activity -> copy(id = "$id:$occurrence")
         is TimelineEntry.Subagent -> copy(id = "$id:$occurrence")
+        is TimelineEntry.SubagentGroup -> copy(id = "$id:$occurrence")
         is TimelineEntry.Todo -> copy(id = "$id:$occurrence")
         is TimelineEntry.Footer -> copy(id = "$id:$occurrence")
     }

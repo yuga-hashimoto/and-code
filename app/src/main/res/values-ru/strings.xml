@@ -1776,4 +1776,11 @@
     <string name="voice_read_progress_aloud">Читать ход работы вслух</string>
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
     <string name="voice_turn_failed">Не удалось получить ответ: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d субагент</item>
+        <item quantity="few">%d субагента</item>
+        <item quantity="many">%d субагентов</item>
+        <item quantity="other">%d субагента</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · выполняется: %2$d</string>
 </resources>
