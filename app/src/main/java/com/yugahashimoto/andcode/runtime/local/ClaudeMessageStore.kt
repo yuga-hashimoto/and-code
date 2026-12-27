@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import android.util.Log
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -23,7 +24,8 @@ import java.io.File
  * whole file as a String on top of the decoded messages, several times the size of the history in
  * heap at once, which is enough to hit the app's heap limit on a long history (issue #350). The
  * write also goes to a temporary file first, so an allocation failure or a killed process
- * mid-write cannot truncate the history that was already on disk.
+ * mid-write cannot truncate the history that was already on disk. A history that cannot be read is
+ * set aside before the first write rather than overwritten.
  */
 @OptIn(ExperimentalSerializationApi::class)
 class ClaudeMessageStore(
@@ -32,25 +34,32 @@ class ClaudeMessageStore(
 ) {
     /** Read from [file] on first use, see [preload]. Use it only while holding this store's lock. */
     private val messages by lazy(::read)
+    private var loaded = false
     private var dirty = false
 
     private fun read(): MutableMap<String, MutableList<OpenCodeMessage>> {
         val history = linkedMapOf<String, MutableList<OpenCodeMessage>>()
         var shrunk = false
-        runCatching {
-            file.inputStream().buffered().use { json.decodeFromStream<Map<String, List<OpenCodeMessage>>>(it) }
-        }.getOrNull()?.forEach { (sessionId, sessionMessages) ->
-            // A history written before tool output was bounded can hold megabytes per tool call.
-            // Bounding it as it loads shrinks what stays in the heap.
-            history[sessionId] =
-                sessionMessages
-                    .map { message ->
-                        message.withBoundedToolOutput().also { if (it !== message) shrunk = true }
-                    }.toMutableList()
-        }
+        // No history yet is normal, not a read failure.
+        loaded =
+            !file.exists() ||
+            runCatching {
+                file.inputStream().buffered().use { json.decodeFromStream<Map<String, List<OpenCodeMessage>>>(it) }
+            }.mapCatching { decoded ->
+                decoded.forEach { (sessionId, sessionMessages) ->
+                    // A history written before tool output was bounded can hold megabytes per tool call.
+                    // Bounding it as it loads shrinks what stays in the heap.
+                    history[sessionId] =
+                        sessionMessages
+                            .map { message ->
+                                message.withBoundedToolOutput().also { if (it !== message) shrunk = true }
+                            }.toMutableList()
+                }
+            }.onFailure { Log.w(TAG, "Could not read the history in ${file.name}", it) }
+                .isSuccess
         // Shrink the file now rather than at the next turn boundary: someone who only reads their
         // history would otherwise decode the full oversized file on every launch.
-        if (shrunk) dirty = runCatching { write(history) }.isFailure
+        if (shrunk && loaded) dirty = runCatching { write(history) }.isFailure
         return history
     }
 
@@ -183,9 +192,13 @@ class ClaudeMessageStore(
     fun flush() {
         if (!dirty) return
         runCatching {
+            if (!loaded) {
+                preserveUnreadableHistory(file)
+                loaded = true
+            }
             write(messages)
             dirty = false
-        }
+        }.onFailure { Log.w(TAG, "Could not write the history in ${file.name}", it) }
     }
 
     private fun write(history: Map<String, List<OpenCodeMessage>>) {
@@ -198,6 +211,26 @@ class ClaudeMessageStore(
             temporary.delete()
             error("Could not replace ${file.name}")
         }
+    }
+
+    private companion object {
+        const val TAG = "ClaudeMessageStore"
+    }
+}
+
+/**
+ * Moves a history [file] that could not be read out of the way, so that the next write does not
+ * destroy it. A failed load (corrupt JSON, or an OOM while decoding a long history) leaves an empty
+ * map behind, which would otherwise silently replace the real history with only the messages written
+ * since. Throws if the file cannot be moved, and then nothing may be written over it.
+ */
+internal fun preserveUnreadableHistory(file: File) {
+    // The backup name is fixed: a second unreadable history replaces the first, which keeps one
+    // copy for manual recovery without piling up files on every failure.
+    file.takeIf(File::exists)?.let { unreadable ->
+        val backup = File(unreadable.parentFile, "${unreadable.name}.unreadable")
+        if (backup.exists()) backup.delete()
+        check(unreadable.renameTo(backup)) { "Cannot preserve unreadable ${unreadable.name}" }
     }
 }
 

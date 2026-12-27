@@ -248,6 +248,74 @@ class ClaudeMessageStoreTest {
         file.delete()
     }
 
+    /** Reading alone changes nothing; the first write sets the unreadable file aside. */
+    @Test
+    fun `a damaged history is preserved instead of being overwritten`() {
+        val directory = java.nio.file.Files.createTempDirectory("claude-message-store").toFile()
+        val file = File(directory, "messages.json").also { it.writeText("{not json") }
+        val json = Json { encodeDefaults = true }
+        val store = ClaudeMessageStore(file, json)
+
+        store.preload()
+        assertTrue(store.list("s1").isEmpty())
+        assertEquals("{not json", file.readText())
+        assertEquals(listOf("messages.json"), directory.list()?.toList())
+
+        store.upsert("s1", messageWithOutput("m1", "short"))
+        store.flush()
+
+        assertEquals("{not json", File(directory, "messages.json.unreadable").readText())
+        assertEquals(listOf("m1"), ClaudeMessageStore(file, json).list("s1").map { it.info.id })
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `later writes leave the preserved history alone`() {
+        val directory = java.nio.file.Files.createTempDirectory("claude-message-store").toFile()
+        val file = File(directory, "messages.json").also { it.writeText("{not json") }
+        val json = Json { encodeDefaults = true }
+        val store = ClaudeMessageStore(file, json)
+        store.upsert("s1", messageWithOutput("m1", "short"))
+        store.flush()
+
+        store.upsert("s1", messageWithOutput("m2", "short"))
+        store.flush()
+
+        assertEquals("{not json", File(directory, "messages.json.unreadable").readText())
+        assertEquals(listOf("m1", "m2"), ClaudeMessageStore(file, json).list("s1").map { it.info.id })
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `a damaged history that cannot be moved aside is not overwritten`() {
+        val directory = java.nio.file.Files.createTempDirectory("claude-message-store").toFile()
+        val file = File(directory, "messages.json").also { it.writeText("{not json") }
+        // A folder that is not empty has the backup's name, so the move fails.
+        assertTrue(File(directory, "messages.json.unreadable/taken").mkdirs())
+        val store = ClaudeMessageStore(file, Json { encodeDefaults = true })
+
+        store.upsert("s1", messageWithOutput("m1", "short"))
+        store.flush()
+
+        assertEquals("{not json", file.readText())
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `a missing history is not treated as unreadable`() {
+        val directory = java.nio.file.Files.createTempDirectory("claude-message-store").toFile()
+        val file = File(directory, "messages.json")
+        val json = Json { encodeDefaults = true }
+        val store = ClaudeMessageStore(file, json)
+
+        store.upsert("s1", messageWithOutput("m1", "short"))
+        store.flush()
+
+        assertEquals(listOf("messages.json"), directory.list()?.toList())
+        assertEquals(listOf("m1"), ClaudeMessageStore(file, json).list("s1").map { it.info.id })
+        directory.deleteRecursively()
+    }
+
     private fun messageWithOutput(
         id: String,
         output: String,
