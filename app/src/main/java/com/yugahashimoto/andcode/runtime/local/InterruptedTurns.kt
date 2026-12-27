@@ -17,8 +17,7 @@ internal const val LIVE_REPLY_CHECKPOINT_MS = 3_000L
  * A reply saved while it streamed that never got its end: no completion time and no error. Only a
  * process that went away mid-turn leaves one behind, since every turn that ends in the app closes it.
  */
-internal fun OpenCodeMessage.isLeftBehindReply(): Boolean =
-    info.role == "assistant" && info.time.completed == null && info.error == null
+internal fun OpenCodeMessage.isLeftBehindReply(): Boolean = info.role == "assistant" && info.time.completed == null && info.error == null
 
 /** [this] closed as interrupted at [at], keeping its text and tool cards as the record of the turn. */
 internal fun OpenCodeMessage.settledAsInterrupted(at: Long): OpenCodeMessage =
