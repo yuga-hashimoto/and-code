@@ -1129,6 +1129,15 @@ fun AndCodeApp(
     )
 
     val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
+    // A setup guide the app was killed in reopens where it was left (#957), once per launch: leaving
+    // the guide clears its progress, so returning to the screen it was opened from stays there.
+    var setupResumeChecked by rememberSaveable { mutableStateOf(false) }
+    val resumeSetupGuideOnce: () -> Unit = {
+        if (!setupResumeChecked) {
+            setupResumeChecked = true
+            if (app.settings.setupGuideProgress != null) navController.navigate(ROUTE_ANDROID_SETUP) { launchSingleTop = true }
+        }
+    }
     val completeOnboardingAndGoToChat: () -> Unit = {
         app.settings.onboardingCompleted = true
         app.settings.setupGuideProgress = null
@@ -1668,15 +1677,7 @@ fun AndCodeApp(
                         }
 
                         composable(ROUTE_ONBOARDING) {
-                            // A setup guide the app was killed in reopens where it was left (#957), once per
-                            // launch: the guide's back button clears the progress, so coming back here
-                            // after leaving it stays here.
-                            var setupResumeChecked by rememberSaveable { mutableStateOf(false) }
-                            LaunchedEffect(Unit) {
-                                if (setupResumeChecked) return@LaunchedEffect
-                                setupResumeChecked = true
-                                if (app.settings.setupGuideProgress != null) navController.navigate(ROUTE_ANDROID_SETUP)
-                            }
+                            LaunchedEffect(Unit) { resumeSetupGuideOnce() }
                             OnboardingChoiceScreen(
                                 onSelectAndroid = { navController.navigate(ROUTE_ANDROID_SETUP) },
                                 onSelectRemote = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
@@ -1770,6 +1771,9 @@ fun AndCodeApp(
                         }
 
                         composable(ROUTE_CHAT) {
+                            // Setup is marked finished once an agent is installed, so a guide killed on a later
+                            // step starts here.
+                            LaunchedEffect(Unit) { resumeSetupGuideOnce() }
                             // Keyed on the runtime too: a deep link that also switches the runtime must run
                             // against the view model of the new runtime, not the previous one's. While no
                             // runtime is selected yet (cold start) the chat backend does not exist and
