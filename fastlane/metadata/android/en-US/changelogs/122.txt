@@ -1,0 +1,4 @@
+- Long replies stream more smoothly: only the end of the reply is laid out again as text arrives.
+- Tool cards in a run's details start closed and stay the way you leave them when the tool finishes.
+- Removing the account in use from an agent's account list now says it stays signed in.
+- A command sent to the agent display keeps to its time limit.
