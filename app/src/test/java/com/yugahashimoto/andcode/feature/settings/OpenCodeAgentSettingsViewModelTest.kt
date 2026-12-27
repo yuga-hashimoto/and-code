@@ -170,6 +170,46 @@ class OpenCodeAgentSettingsViewModelTest {
             assertTrue(viewModel.state.value.lastOperation is LocalRuntimeOperationResult.Updated)
         }
 
+    @Test
+    fun `a held version looks for no update until it is let go`() =
+        runTest(dispatcher) {
+            var checks = 0
+            var held = true
+            val viewModel =
+                viewModel(
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.8")),
+                    updateCheckProvider = {
+                        checks++
+                        Result.success(available())
+                    },
+                    bundledVersionProvider = { "1.19.6" },
+                    versionHold = OpenCodeAgentSettingsViewModel.VersionHold(held = { held }, setHeld = { held = it }),
+                )
+            advanceUntilIdle()
+
+            assertEquals(0, checks)
+            assertTrue(viewModel.state.value.versionHeld)
+            assertEquals("1.19.6", viewModel.state.value.bundledVersion)
+            assertEquals(null, viewModel.state.value.updateCheck)
+
+            viewModel.setVersionHeld(false)
+            advanceUntilIdle()
+
+            assertFalse(held)
+            assertEquals(1, checks)
+            assertEquals(available(), viewModel.state.value.updateCheck)
+
+            viewModel.setVersionHeld(true)
+            assertTrue(held)
+            assertEquals(null, viewModel.state.value.updateCheck)
+
+            // A check still running when the hold is turned on offers nothing when it ends.
+            viewModel.setVersionHeld(false)
+            viewModel.setVersionHeld(true)
+            advanceUntilIdle()
+            assertEquals(null, viewModel.state.value.updateCheck)
+        }
+
     private fun viewModel(
         runtimeState: MutableStateFlow<LocalRuntimeStatus>,
         lastOperationState: MutableStateFlow<LocalRuntimeOperationResult?> = MutableStateFlow(null),
@@ -178,6 +218,8 @@ class OpenCodeAgentSettingsViewModelTest {
         freeBytesProvider: () -> Long = { 1_000_000L },
         updateAction: () -> Unit = {},
         rollbackAction: () -> Unit = {},
+        bundledVersionProvider: () -> String? = { null },
+        versionHold: OpenCodeAgentSettingsViewModel.VersionHold = OpenCodeAgentSettingsViewModel.VersionHold(),
     ) = OpenCodeAgentSettingsViewModel(
         runtimeState = runtimeState,
         lastOperationState = lastOperationState,
@@ -187,6 +229,8 @@ class OpenCodeAgentSettingsViewModelTest {
         updateAction = updateAction,
         rollbackAction = rollbackAction,
         getString = { resId -> "string/$resId" },
+        bundledVersionProvider = bundledVersionProvider,
+        versionHold = versionHold,
     )
 
     private fun upToDate(version: String = "1.18.3") = LocalRuntimeUpdateCheck.UpToDate(version, version)

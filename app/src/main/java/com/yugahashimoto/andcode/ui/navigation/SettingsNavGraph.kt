@@ -400,6 +400,12 @@ fun NavGraphBuilder.settingsNavGraph(
                             rollbackAction = app.localRuntimeController::rollback,
                             getString = { app.getString(it) },
                             subagentModels = openCodeSubagentModels(runtimeRegistry),
+                            bundledVersionProvider = { app.localRuntimeInstaller.bundledOpenCodeVersion() },
+                            versionHold =
+                                OpenCodeAgentSettingsViewModel.VersionHold(
+                                    held = { app.settings.openCodeHoldVersion },
+                                    setHeld = { app.settings.openCodeHoldVersion = it },
+                                ),
                         )
                     },
             )
@@ -413,6 +419,7 @@ fun NavGraphBuilder.settingsNavGraph(
             onRequestRollback = openCodeViewModel::requestRollback,
             onDismissRollback = openCodeViewModel::dismissRollback,
             onConfirmRollback = openCodeViewModel::confirmRollback,
+            onToggleVersionHold = openCodeViewModel::setVersionHeld,
             onOpenSetup = { navController.navigate(ROUTE_ANDROID_SETUP) },
             onOpenProviderSettings = { navController.navigate(ROUTE_SETTINGS_PROVIDERS) },
             onOpenModelVisibility = { navController.navigate(ROUTE_SETTINGS_MODEL_VISIBILITY) },

@@ -297,6 +297,11 @@
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
     <string name="opencode_update_title">OpenCode আপডেট</string>
+    <string name="opencode_bundled_version_metric">এই অ্যাপের সঙ্গে আসা সংস্করণ</string>
+    <string name="opencode_version_held_note">OpenCode %1$s-এ থাকা পর্যন্ত আপডেট খোঁজা বন্ধ থাকবে।</string>
+    <string name="opencode_hold_version_title">এই সংস্করণেই থাকুন</string>
+    <string name="opencode_hold_version_body">নতুন OpenCode রিলিজ আর খোঁজা হবে না। অ্যাপ নিজে আপডেট হলে OpenCode তবুও অ্যাপের সঙ্গে আসা সংস্করণ পর্যন্ত উঠবে।</string>
+    <string name="opencode_no_rollback_note">এই ডিভাইসে এখনো কোনো আগের সংস্করণ নেই। প্রথম আপডেটের পর একটি রাখা হয়।</string>
     <string name="agent_version_label">সংস্করণ</string>
     <string name="agent_status_ready">প্রস্তুত</string>
     <string name="agent_status_sign_in_required">সাইন-ইন প্রয়োজন</string>

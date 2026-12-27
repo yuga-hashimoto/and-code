@@ -28,6 +28,10 @@ data class OpenCodeAgentUiState(
     /** The models to pick from; null until the picker has loaded them. */
     val subagentModelChoices: List<SubagentModelChoice>? = null,
     val showSubagentModelPicker: Boolean = false,
+    /** The OpenCode version this build of the app ships with, the floor it installs and updates to. */
+    val bundledVersion: String? = null,
+    /** Whether the user keeps OpenCode on the version it has, so no newer release is looked for (#994). */
+    val versionHeld: Boolean = false,
 ) {
     /** True while an operation owns the runtime, so no other action may be dispatched. */
     val busy: Boolean
@@ -53,6 +57,7 @@ data class OpenCodeAgentUiState(
  * OpenCode runs on-demand over ACP stdio with no persistent local HTTP server or port, so this
  * screen focuses on installation status, release updates, rollback, providers, and MCP servers.
  */
+@Suppress("LongParameterList") // Each provider is one thing the screen reads, kept apart so tests can fake it.
 class OpenCodeAgentSettingsViewModel(
     runtimeState: StateFlow<LocalRuntimeStatus>,
     lastOperationState: StateFlow<LocalRuntimeOperationResult?>,
@@ -63,12 +68,21 @@ class OpenCodeAgentSettingsViewModel(
     private val rollbackAction: () -> Unit,
     private val getString: (Int) -> String,
     private val subagentModels: SubagentModelStore? = null,
+    private val bundledVersionProvider: () -> String? = { null },
+    private val versionHold: VersionHold = VersionHold(),
 ) : ViewModel() {
+    /** Where the "stay on this version" choice is kept. */
+    class VersionHold(
+        val held: () -> Boolean = { false },
+        val setHeld: (Boolean) -> Unit = {},
+    )
+
     private val mutableState =
         MutableStateFlow(
             OpenCodeAgentUiState(
                 status = runtimeState.value,
                 lastOperation = lastOperationState.value,
+                versionHeld = runCatching { versionHold.held() }.getOrDefault(false),
             ),
         )
     val state: StateFlow<OpenCodeAgentUiState> = mutableState.asStateFlow()
@@ -93,8 +107,13 @@ class OpenCodeAgentSettingsViewModel(
         viewModelScope.launch {
             val rollbackVersion = runCatching { rollbackVersionProvider() }.getOrNull()
             val freeBytes = runCatching { freeBytesProvider() }.getOrDefault(0L)
+            val bundledVersion = runCatching { bundledVersionProvider() }.getOrNull()
             mutableState.update {
-                it.copy(rollbackVersion = rollbackVersion, freeBytes = freeBytes.coerceAtLeast(0L))
+                it.copy(
+                    rollbackVersion = rollbackVersion,
+                    freeBytes = freeBytes.coerceAtLeast(0L),
+                    bundledVersion = bundledVersion,
+                )
             }
             val subagentModel = runCatching { subagentModels?.current() }.getOrNull()
             mutableState.update { it.copy(subagentModel = subagentModel) }
@@ -125,7 +144,19 @@ class OpenCodeAgentSettingsViewModel(
         }
     }
 
+    /** Keeps OpenCode on the version it has, or lets the page look for newer releases again. */
+    fun setVersionHeld(held: Boolean) {
+        runCatching { versionHold.setHeld(held) }
+            .onFailure { error -> mutableState.update { it.copy(error = error.messageOr(R.string.operation_failed_title)) } }
+            .onSuccess {
+                mutableState.update { it.copy(versionHeld = held, updateCheck = null, updateError = null) }
+                if (!held) checkForUpdate()
+            }
+    }
+
     fun checkForUpdate() {
+        // A held version looks for nothing newer, so no release can be offered.
+        if (mutableState.value.versionHeld) return
         if (mutableState.value.isCheckingUpdate) return
         mutableState.update { it.copy(isCheckingUpdate = true, updateError = null) }
         viewModelScope.launch {
@@ -133,7 +164,8 @@ class OpenCodeAgentSettingsViewModel(
                 .getOrElse { Result.failure(it) }
                 .onSuccess { check ->
                     mutableState.update {
-                        it.copy(updateCheck = check, isCheckingUpdate = false, updateError = null)
+                        // A hold turned on while this check ran wins: the page offers no release then.
+                        it.copy(updateCheck = check.takeUnless { _ -> it.versionHeld }, isCheckingUpdate = false, updateError = null)
                     }
                 }.onFailure { error ->
                     mutableState.update {
