@@ -59,6 +59,8 @@ class ClaudeCodeRuntime(
     private val githubToken: () -> String? = { null },
     /** Whether the user turned on the line that Claude Code mods draw above the message box (#896). */
     private val modStatusEnabled: () -> Boolean = { false },
+    /** Ends one process at once; tests replace it, because the call does nothing outside Android. */
+    private val processSignal: (Long) -> Unit = { pid -> android.os.Process.killProcess(pid.toInt()) },
 ) {
     private val json =
         Json {
@@ -100,6 +102,12 @@ class ClaudeCodeRuntime(
      * application holds the local runtime's keep-alive for as long as this is true.
      */
     val needsForeground: StateFlow<Boolean> = turnsInFlight.active
+
+    /** How a chat launches Claude Code: resume an existing session id, or create a new one. */
+    private data class SessionLaunch(
+        val claudeSessionId: String,
+        val resume: Boolean,
+    )
 
     /** One live CLI process, plus what is needed to decide whether it can be reused. */
     private class SessionProcess(
@@ -364,10 +372,15 @@ class ClaudeCodeRuntime(
     private fun registerSession(
         sessionId: String,
         session: SessionProcess,
+        claudeSessionId: String,
     ) {
         sessions[sessionId] = session
         hasLiveSessions.value = true
         if (modStatusEnabled()) modStatus.start(session.process)
+        if (claudeSessionId != sessionId && resumeIds[sessionId] != claudeSessionId) {
+            resumeIds[sessionId] = claudeSessionId
+            persistResumeIds()
+        }
     }
 
     /**
@@ -538,11 +551,18 @@ class ClaudeCodeRuntime(
         turnsInFlight.ended(sessionId)
         unregisterSession(sessionId)?.let { session ->
             session.readerJob.cancel()
-            if (session.process.isAlive) session.process.destroyForcibly()
+            if (session.process.isAlive) {
+                // On Android destroyForcibly() only sends SIGTERM, which PRoot ignores, leaving
+                // Claude and any running tool command alive.
+                // Keep the tree kill under the lock so no new process for this chat starts before the old one is gone.
+                runCatching { killProcessTree(session.process, processSignal) }
+                session.process.destroyForcibly()
+            }
         }
         // The hook waiting on a prompt died with the process, so nothing would read an answer to it
         // or remove it, and it came back on every start (#852).
         runCatching { permissionBridge.discardSession(sessionId) }
+        messageStore.settleRunningTools(sessionId, INTERRUPTED_TOOL_ERROR)
         messageStore.flush()
     }
 
@@ -592,6 +612,10 @@ class ClaudeCodeRuntime(
             persistResumeIds()
         }
     }
+
+    /** Claude session ids already owned by this runtime's chats (may differ from the chat id). */
+    @Synchronized
+    internal fun knownResumeIds(): Set<String> = resumeIds.values.toSet()
 
     /** Already-cached messages only, without reading any on-disk transcript (for background scans). */
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = messageStore.list(sessionId)
@@ -686,6 +710,7 @@ class ClaudeCodeRuntime(
                 permissionMode
             }
 
+        val launch = resolveSessionLaunch(sessionId, directory)
         val stderrLog = agentStderrLog(runtimeDirectory, "claude-stderr.log")
         val process =
             ProcessBuilder(
@@ -693,7 +718,7 @@ class ClaudeCodeRuntime(
                     runtime = runtime,
                     workspaceHostDir = File(runtimeDirectory, "workspace").apply { mkdirs() },
                     workingDirectory = directory,
-                    arguments = processArguments(sessionId, effectiveMode, model, effort, systemPrompt),
+                    arguments = processArguments(launch, effectiveMode, model, effort, systemPrompt),
                     pty = false,
                 ),
             ).directory(runtimeDirectory)
@@ -709,13 +734,12 @@ class ClaudeCodeRuntime(
 
         // The same test the launch arguments make: a chat that has run before is resumed, and its
         // first reported total includes what it spent before.
-        val resumed = resumeIds[sessionId] != null || messageStore.list(sessionId).isNotEmpty()
         val parser =
             ClaudeStreamJsonParser(
                 sessionId,
                 json,
                 messages,
-                costBaseline = if (resumed) synchronized(this) { costTotals[sessionId] } else 0.0,
+                costBaseline = if (launch.resume) synchronized(this) { costTotals[sessionId] } else 0.0,
                 model = model,
             )
         val requestedModel = model
@@ -724,7 +748,7 @@ class ClaudeCodeRuntime(
                 val streamFailure =
                     runCatching {
                         process.inputStream.bufferedReader().forEachLine { line ->
-                            readChatLine(sessionId, process, parser, line, requestedModel)
+                            if (isActive) readChatLine(sessionId, process, parser, line, requestedModel)
                         }
                     }.exceptionOrNull()
                         .takeUnless { it is CancellationException }
@@ -750,11 +774,43 @@ class ClaudeCodeRuntime(
             }
 
         return SessionProcess(process, readerJob, parser, permissionMode, directory, model, effort, systemPrompt, token)
-            .also { registerSession(sessionId, it) }
+            .also { registerSession(sessionId, it, launch.claudeSessionId) }
+    }
+
+    /**
+     * Chooses `--resume` vs `--session-id` for [sessionId]. A new chat stopped before any reply
+     * may never have saved a message to Claude's transcript, in which case `--resume` fails
+     * forever; if a file already exists with only metadata lines, use a fresh UUID because Claude
+     * rejects `--session-id` for an existing file.
+     */
+    private fun resolveSessionLaunch(
+        sessionId: String,
+        directory: String,
+    ): SessionLaunch {
+        val stored = messageStore.list(sessionId)
+        val recorded = resumeIds[sessionId]
+        val userOnly = stored.any { it.info.role == "user" } && stored.none { it.info.role == "assistant" }
+        if (userOnly) {
+            val candidate = recorded ?: sessionId
+            if (transcriptStore.parseTranscript(candidate, directory, includeActive = true).isNotEmpty()) {
+                return SessionLaunch(candidate, resume = true)
+            }
+            val freshId =
+                if (transcriptStore.hasTranscriptFile(sessionId, directory)) {
+                    UUID.randomUUID().toString()
+                } else {
+                    sessionId
+                }
+            return SessionLaunch(freshId, resume = false)
+        }
+        // A chat that already has messages has been started before, and under this very id. That covers
+        // chats begun before these ids were persisted, which would otherwise never be answerable again.
+        val resumeId = recorded ?: sessionId.takeIf { stored.isNotEmpty() }
+        return if (resumeId != null) SessionLaunch(resumeId, resume = true) else SessionLaunch(sessionId, resume = false)
     }
 
     private fun processArguments(
-        sessionId: String,
+        launch: SessionLaunch,
         permissionMode: ClaudePermissionMode,
         model: String?,
         effort: String?,
@@ -793,17 +849,13 @@ class ClaudeCodeRuntime(
                 add(it)
             }
             // `--session-id` *creates* the session in Claude Code's store, so it is only right the
-            // first time; after that the CLI rejects it as already in use. A chat that already has
-            // messages has been started before, and the app started it under this very id, so its
-            // id in the CLI's store is the same one. That covers chats begun before these ids were
-            // persisted, which would otherwise never be answerable again.
-            val resumeId = resumeIds[sessionId] ?: sessionId.takeIf { messageStore.list(it).isNotEmpty() }
-            if (resumeId != null) {
+            // first time; after that the CLI rejects it as already in use.
+            if (launch.resume) {
                 add("--resume")
-                add(resumeId)
+                add(launch.claudeSessionId)
             } else {
                 add("--session-id")
-                add(sessionId)
+                add(launch.claudeSessionId)
             }
         }
 
@@ -902,37 +954,35 @@ class ClaudeCodeRuntime(
         // Until its first message Claude has nothing for the chat: no session to resume, and an error only once that is sent.
         if (parser.awaitsFirstMessage) return false
         val parsed = parser.parse(line)
-        parsed.claudeSessionId?.let { claudeSessionId ->
-            synchronized(this) {
+        synchronized(this) {
+            // The reader of a stopped process can still finish a line. It must not change what the chat's next start reads.
+            if (sessions[sessionId]?.parser !== parser) return false
+            parsed.claudeSessionId?.let { claudeSessionId ->
                 if (resumeIds[sessionId] != claudeSessionId) {
                     resumeIds[sessionId] = claudeSessionId
                     persistResumeIds()
                 }
             }
-        }
-        if (requestedModel != null) parsed.resolvedModel?.let { rememberResolvedModel(requestedModel, it) }
-        parsed.costTotal?.let { total ->
-            synchronized(this) {
+            parsed.costTotal?.let { total ->
                 if (costTotals[sessionId] != total) {
                     costTotals[sessionId] = total
                     persistCostTotals()
                 }
             }
+            parsed.todos?.let { todos[sessionId] = it }
+            parsed.slashCommands?.let { announcedCommands = it }
+            parsed.skills?.let { announcedSkills = it }
         }
-        parsed.todos?.let { synchronized(this) { todos[sessionId] = it } }
-        parsed.slashCommands?.let { synchronized(this) { announcedCommands = it } }
-        parsed.skills?.let { synchronized(this) { announcedSkills = it } }
+        if (requestedModel != null) parsed.resolvedModel?.let { rememberResolvedModel(requestedModel, it) }
         parsed.rateLimit?.let { incoming ->
             mutableRateLimits.value = ClaudeRateLimits.merge(mutableRateLimits.value, incoming)
         }
         // A background subagent's card is settled before the turn's own events go out: the chat
         // marks itself running on any part update, so the idle that ends the turn must come last.
         if (parsed.turnFinished) settleFinishedBackgroundSubagents(sessionId, parser)
-        trackTurn(sessionId, parser, parsed)
-        parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
-        parsed.events.forEach(events::tryEmit)
-        if (parsed.turnFinished) messageStore.flush()
-        return parsed.turnFinished
+        val ended = trackTurn(sessionId, parser, parsed) && parsed.turnFinished
+        if (ended) messageStore.flush()
+        return ended
     }
 
     /**
@@ -944,22 +994,25 @@ class ClaudeCodeRuntime(
      * own - to handle a background subagent's completion, or a prompt that arrived just as the
      * previous turn ended - and those end at their own result line. A prompt written mid-turn is
      * folded into the running turn (one result for both), which is why this is a set per chat and
-     * not a count of prompts. Only the process still registered for the chat may change it: a line
-     * still buffered in a replaced process's reader must not touch the new process's turn.
+     * not a count of prompts. Only the process still registered for the chat may change it or emit
+     * its messages and events, all under one lock so [stop] cannot interleave between the check and
+     * delivery.
      */
     private fun trackTurn(
         sessionId: String,
         parser: ClaudeStreamJsonParser,
         parsed: ClaudeStreamJsonParser.Parsed,
-    ) {
+    ): Boolean =
         synchronized(this) {
-            if (sessions[sessionId]?.parser !== parser) return
+            if (sessions[sessionId]?.parser !== parser) return false
             when {
                 parsed.turnFinished -> turnsInFlight.ended(sessionId)
                 parsed.messages.isNotEmpty() -> turnsInFlight.started(sessionId)
             }
+            parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
+            parsed.events.forEach(events::tryEmit)
+            true
         }
-    }
 
     /**
      * Claude Code tells the model that a background subagent finished in a user message that it
@@ -974,13 +1027,19 @@ class ClaudeCodeRuntime(
         if (!parser.hasPendingAsyncSubagents) return
         val (directory, claudeSessionId) =
             synchronized(this) {
-                val directory = sessions[sessionId]?.directory ?: return
+                val directory = sessions[sessionId]?.takeIf { it.parser === parser }?.directory ?: return
                 directory to (resumeIds[sessionId] ?: sessionId)
             }
-        transcriptStore.readTaskNotifications(claudeSessionId, directory).forEach { entry ->
-            val parsed = parser.applyTranscriptTaskNotification(entry)
-            parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
-            parsed.events.forEach(events::tryEmit)
+        val entries = transcriptStore.readTaskNotifications(claudeSessionId, directory)
+        if (entries.isNotEmpty()) {
+            synchronized(this) {
+                if (sessions[sessionId]?.parser !== parser) return
+                entries.forEach { entry ->
+                    val parsed = parser.applyTranscriptTaskNotification(entry)
+                    parsed.messages.forEach { message -> messageStore.upsert(sessionId, message) }
+                    parsed.events.forEach(events::tryEmit)
+                }
+            }
         }
     }
 
@@ -1119,7 +1178,7 @@ class ClaudeCodeRuntime(
         val ended = output != null && process.waitFor(TITLE_EXIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
         if (!ended) {
             // The handle is only PRoot. Ending that alone would leave the `claude` in it running.
-            runCatching { killProcessTree(process) }
+            runCatching { killProcessTree(process, processSignal) }
             process.destroyForcibly()
         }
         return output.takeIf { ended && process.exitValue() == 0 }
@@ -1234,7 +1293,7 @@ class ClaudeCodeRuntime(
                     timedOut = true
                     // The JVM handle is only the PRoot root; killing it alone leaves the guest
                     // `claude` process alive and still contending with later fetches.
-                    runCatching { killProcessTree(process) }
+                    runCatching { killProcessTree(process, processSignal) }
                     process.destroyForcibly()
                 }
             }
@@ -1266,7 +1325,7 @@ class ClaudeCodeRuntime(
             watchdog.cancel()
             runCatching { process.outputStream.close() }
             if (process.isAlive && !process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) {
-                runCatching { killProcessTree(process) }
+                runCatching { killProcessTree(process, processSignal) }
                 process.destroyForcibly()
             }
         }

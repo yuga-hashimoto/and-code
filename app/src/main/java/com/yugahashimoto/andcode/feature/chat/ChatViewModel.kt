@@ -126,6 +126,16 @@ sealed interface ChatPart {
     data class Error(override val id: String, val message: String) : ChatPart
 }
 
+/** This part once its agent has ended: a tool that was still running will never finish, and neither will one inside it. */
+internal fun ChatPart.stopped(): ChatPart {
+    if (this !is ChatPart.Tool || (status != ToolStatus.RUNNING && status != ToolStatus.PENDING)) return this
+    val run = subagent as? SubagentMeta.ClaudeRun
+    return copy(
+        status = ToolStatus.ERROR,
+        subagent = run?.copy(state = SubagentState.FAILED, parts = run.parts.map(ChatPart::stopped)) ?: subagent,
+    )
+}
+
 /**
  * State of a diff fetched for a [ChatPart.Patch] card the user tapped open.
  *
@@ -4250,8 +4260,17 @@ class ChatViewModel(
             onSessionAborted(sessionId)
             runCatching { currentBackend.abortSession(sessionId) }
                 .onSuccess {
-                    _uiState.update {
-                        it.copy(isRunning = false, isThinking = false)
+                    // Claude Code ends together with everything it was running, and nothing reports that any more.
+                    val endsItsTools = (currentBackend as? RuntimeTarget)?.agent == LocalAgent.CLAUDE_CODE
+                    _uiState.update { state ->
+                        if (state.sessionId != sessionId) return@update state
+                        val messages =
+                            if (endsItsTools) {
+                                state.messages.map { it.copy(parts = it.parts.map(ChatPart::stopped), isStreaming = false) }
+                            } else {
+                                state.messages
+                            }
+                        state.copy(isRunning = false, isThinking = false, messages = messages)
                     }
                 }
                 .onFailure { error ->
