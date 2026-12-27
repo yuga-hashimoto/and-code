@@ -1,7 +1,6 @@
 package com.yugahashimoto.andcode.feature.usage
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -33,52 +31,33 @@ import com.yugahashimoto.andcode.feature.chat.formatUsageTokens
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.Spacing
 
-/** The top chats, each with its sub-chats folded under it; [open] holds the keys of the chats whose sub-chats are shown. */
+/**
+ * The top chats (#983): each main chat shows its own use, with its sub-chats folded under one row that
+ * says how many there are and what they used together, closed until it is tapped. [open] holds the keys
+ * of the chats whose sub-chats are shown. Every row is its own lazy item, so a family with hundreds of
+ * sub-chats only builds the ones on screen.
+ */
 internal fun LazyListScope.topChats(
     report: UsageReport,
     open: List<String>,
     onToggle: (String) -> Unit,
     onOpenChat: (ChatUsageRow) -> Unit,
 ) {
-    items(report.topChats, key = { it.key }) { row ->
-        ChatFamily(
-            row = row,
-            total = report.totals.tokens,
-            open = row.key in open,
-            onToggle = { onToggle(row.key) },
-            onOpenChat = onOpenChat,
-        )
-    }
-}
-
-internal fun List<String>.toggled(key: String): List<String> = if (key in this) this - key else this + key
-
-/**
- * A main chat with its sub-chats folded under one row (#983): the chat shows its own use, and the
- * row shows how many sub-chats there are and what they used together, closed until it is tapped.
- */
-@Composable
-private fun ChatFamily(
-    row: ChatUsageRow,
-    total: Long,
-    open: Boolean,
-    onToggle: () -> Unit,
-    onOpenChat: (ChatUsageRow) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        ChatRow(row, total, onClick = { onOpenChat(row) })
-        if (row.subchats.isNotEmpty()) {
-            SubchatsRow(row, open, onToggle)
-            if (open) {
-                row.subchats.forEach { subchat ->
-                    key(subchat.key) {
-                        ChatRow(subchat, total, onClick = { onOpenChat(subchat) }, modifier = Modifier.padding(start = Spacing.lg))
-                    }
-                }
+    val total = report.totals.tokens
+    report.topChats.forEach { row ->
+        item(key = row.key) { ChatRow(row, total, onClick = { onOpenChat(row) }) }
+        if (row.subchats.isEmpty()) return@forEach
+        val expanded = row.key in open
+        item(key = "${row.key}#subchats") { SubchatsRow(row, expanded, onToggle = { onToggle(row.key) }) }
+        if (expanded) {
+            items(row.subchats, key = { "${row.key}#${it.key}" }) { subchat ->
+                ChatRow(subchat, total, onClick = { onOpenChat(subchat) }, modifier = Modifier.padding(start = Spacing.lg))
             }
         }
     }
 }
+
+internal fun List<String>.toggled(key: String): List<String> = if (key in this) this - key else this + key
 
 @Composable
 private fun SubchatsRow(
