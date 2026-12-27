@@ -201,17 +201,23 @@ internal class ClaudeModStatusTracker(
         render(process)
     }
 
-    /** Reads one line of the CLI's output; true when it was one of these messages, which the chat then leaves alone. */
+    /**
+     * Reads one line of the CLI's output; true when it was one of these messages, which the chat then leaves alone.
+     * A drawn line is kept only while [owns] says the process is still the chat's, checked under [lock], which
+     * is also held when the chat's process ends and its line is cleared.
+     */
     fun handle(
         sessionId: String,
         process: Process,
         line: String,
+        lock: Any,
+        owns: () -> Boolean,
     ): Boolean =
         when (val read = ClaudeModUi.read(line, json)) {
             ClaudeModUi.Line.Other -> false
             ClaudeModUi.Line.Answered -> true
             is ClaudeModUi.Line.Rendered -> {
-                update(sessionId, read.status)
+                synchronized(lock) { if (owns()) update(sessionId, read.status) }
                 true
             }
             is ClaudeModUi.Line.Invalidated -> {
