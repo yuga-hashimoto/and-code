@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderAuthMethod
+import com.yugahashimoto.andcode.data.settings.SetupGuideProgress
 import com.yugahashimoto.andcode.feature.settings.CodexSignInActions
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialog
 import com.yugahashimoto.andcode.feature.settings.ProviderAuthDialogState
@@ -164,6 +166,8 @@ fun AndroidSetupScreen(
     onDisconnectGitHub: () -> Unit = {},
     onBack: () -> Unit,
     onFinish: () -> Unit,
+    savedProgress: SetupGuideProgress? = null,
+    onProgressChange: (SetupGuideProgress?) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedAgents by rememberSaveable(
@@ -177,7 +181,10 @@ fun AndroidSetupScreen(
         // selection while Claude Code was the subject of that work - never a decision about what a
         // new user should get. Leaving nothing ticked is worse: the step shows "select at least one
         // agent" in red the moment it opens.
-    ) { mutableStateOf(setOf(LocalAgent.OPEN_CODE)) }
+    ) {
+        val saved = savedProgress?.agentIds?.mapNotNull(LocalAgent::fromId)?.toSet().orEmpty()
+        mutableStateOf(saved.ifEmpty { setOf(LocalAgent.OPEN_CODE) })
+    }
 
     val openCodeSelected = LocalAgent.OPEN_CODE in selectedAgents
     val claudeSelected = LocalAgent.CLAUDE_CODE in selectedAgents
@@ -201,8 +208,21 @@ fun AndroidSetupScreen(
     var signInIndex by rememberSaveable { mutableIntStateOf(0) }
     val signInAgent = signInAgents.getOrNull(signInIndex.coerceAtMost(signInAgents.lastIndex.coerceAtLeast(0)))
 
-    var currentStep by rememberSaveable { mutableIntStateOf(1) }
-    var installFullDevelopmentTools by rememberSaveable { mutableStateOf(false) }
+    var currentStep by rememberSaveable { mutableIntStateOf(savedProgress?.resumeStep() ?: 1) }
+    var installFullDevelopmentTools by rememberSaveable { mutableStateOf(savedProgress?.fullDevelopmentTools ?: false) }
+    // Kept with the app's settings as well, so a force-stop or a swipe from recents reopens the guide here (#957).
+    LaunchedEffect(currentStep, selectedAgents, installFullDevelopmentTools) {
+        onProgressChange(SetupGuideProgress(currentStep, selectedAgents.map(LocalAgent::id).toSet(), installFullDevelopmentTools))
+    }
+    val stepBack = {
+        if (currentStep > 1) {
+            currentStep -= 1
+        } else {
+            onProgressChange(null)
+            onBack()
+        }
+    }
+    BackHandler(onBack = stepBack)
     var fullToolsInstallPending by rememberSaveable { mutableStateOf(false) }
     var fullToolsInstallObserved by rememberSaveable { mutableStateOf(false) }
     val packageInstallRunning =
@@ -330,11 +350,7 @@ fun AndroidSetupScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (currentStep > 1) currentStep -= 1 else onBack()
-                        },
-                    ) {
+                    IconButton(onClick = stepBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.nav_back),
