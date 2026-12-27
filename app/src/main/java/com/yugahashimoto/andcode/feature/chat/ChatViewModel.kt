@@ -1579,15 +1579,17 @@ class ChatViewModel(
             runCatching {
                 val messages = currentBackend.listMessages(sessionId)
                 // The runtime's own count wins: an estimate from message tokens can miss cached
-                // tokens or count the whole session's history (#819).
+                // tokens. Without either, nothing is known: the session's own totals add up every
+                // turn it ever had, not what is in the context now, so they made an empty-looking
+                // chat count as full and compact before every prompt (#819).
                 val reported = currentBackend.contextWindowUsage(sessionId)
                 val used =
                     reported?.used ?: messages.asReversed()
                         .firstNotNullOfOrNull { message ->
                             message.info.tokens?.contextUsed
-                                ?.takeIf { !message.info.role.equals("user", ignoreCase = true) }
+                                ?.takeIf { it > 0 && !message.info.role.equals("user", ignoreCase = true) }
                         }
-                        ?: currentBackend.session(sessionId).tokens?.contextUsed ?: 0L
+                        ?: 0L
                 Triple(used, reported?.size ?: 0L, summarizeSessionUsage(messages))
             }.onSuccess { (used, windowSize, usage) ->
                 _uiState.update {
