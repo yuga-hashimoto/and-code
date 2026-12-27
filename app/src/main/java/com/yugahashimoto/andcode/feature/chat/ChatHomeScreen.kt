@@ -192,6 +192,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -404,9 +405,18 @@ fun ChatHomeScreen(
     val replySections = remember { ReplySections() }
     // The sub-agent groups the user opened, per chat, so switching chats and back keeps them (#942).
     val openSubagentGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Set<String>>() }
+    // A long chat opens with its latest turns; older ones come in as its list reaches the top (#830).
+    // Pinned to a message, so the turns that arrive later never push the oldest shown one out.
+    var pinnedFirstShown by rememberSaveable(state.sessionId) { mutableStateOf<String?>(null) }
+    val openingStart = remember(state.sessionId, state.messages.isEmpty()) { openingFirstShown(state.messages) }
+    val firstShown = pinnedFirstShown ?: openingStart
+    LaunchedEffect(state.sessionId, state.messages.isEmpty()) {
+        if (pinnedFirstShown == null && state.messages.isNotEmpty()) pinnedFirstShown = firstShown
+    }
+    val shownMessages = remember(state.messages, firstShown) { state.messages.fromFirstShown(firstShown) }
     val timelineEntries =
-        remember(state.messages, state.error) {
-            replySections.cut(groupConversationTimeline(state.messages)).withoutRepeatedErrors(state.error)
+        remember(shownMessages, state.error) {
+            replySections.cut(groupConversationTimeline(shownMessages)).withoutRepeatedErrors(state.error)
         }
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberHaptics()
@@ -479,6 +489,14 @@ fun ChatHomeScreen(
         rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(),
         ) { uris -> coroutineScope.launch { attachImageUris(uris) } }
+
+    val latestMessages by rememberUpdatedState(state.messages)
+    LaunchedEffect(listState, firstShown) {
+        if (firstShown == SHOW_ALL_HISTORY || shownMessages.size == state.messages.size) return@LaunchedEffect
+        // Only a scroll of the user's reaches the top: the list starts there before it is taken to the end.
+        snapshotFlow { listState.firstVisibleItemIndex <= 1 && listState.isScrollInProgress }.first { it }
+        pinnedFirstShown = earlierFirstShown(latestMessages, firstShown)
+    }
 
     LaunchedEffect(listState) {
         snapshotFlow {
