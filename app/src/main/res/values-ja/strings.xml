@@ -602,6 +602,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">表示するモデル</string>
+    <string name="subagent_model_row">サブエージェントの既定のモデル</string>
+    <string name="subagent_model_same">チャットと同じ</string>
+    <string name="subagent_model_body">OpenCodeのサブエージェントはこのモデルで動きます。チャットでは選んだモデルのままです。</string>
+    <string name="subagent_model_save_failed">サブエージェントのモデルを保存できませんでした</string>
     <string name="model_visibility_title">表示するモデル</string>
     <string name="model_visibility_caption">チェックを外したモデルはモデル一覧から非表示になります。</string>
     <string name="model_visibility_toggle_all">%1$s のモデルをすべて表示または非表示にする</string>

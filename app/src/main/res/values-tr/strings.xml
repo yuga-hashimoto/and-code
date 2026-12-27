@@ -596,6 +596,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">Görünür modeller</string>
+    <string name="subagent_model_row">Alt ajanların varsayılan modeli</string>
+    <string name="subagent_model_same">Sohbetle aynı</string>
+    <string name="subagent_model_body">OpenCode\'un alt ajanları bu modelle çalışır. Sohbet, içinde seçtiğiniz modeli korur.</string>
+    <string name="subagent_model_save_failed">Alt ajanların modeli kaydedilemedi</string>
     <string name="model_visibility_title">Görünür modeller</string>
     <string name="model_visibility_caption">Model seçiciden gizlemek için modelleri işaretini kaldırın.</string>
     <string name="model_visibility_toggle_all">Tüm %1$s modellerini göster veya gizle</string>

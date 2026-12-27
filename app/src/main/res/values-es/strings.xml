@@ -862,6 +862,10 @@
     <string name="font_size_dialog_title">Tamaño de fuente</string>
     <string name="widget_quick_input_hint">Enviar un mensaje…</string>
     <string name="model_visibility_row">Modelos visibles</string>
+    <string name="subagent_model_row">Modelo predeterminado de los subagentes</string>
+    <string name="subagent_model_same">Igual que el chat</string>
+    <string name="subagent_model_body">Los subagentes de OpenCode usan este modelo. El chat conserva el modelo que elijas en él.</string>
+    <string name="subagent_model_save_failed">No se pudo guardar el modelo de los subagentes</string>
     <string name="model_visibility_title">Modelos visibles</string>
     <string name="model_visibility_caption">Desmarca los modelos para ocultarlos del selector de modelos.</string>
     <string name="model_visibility_toggle_all">Mostrar u ocultar todos los modelos de %1$s</string>

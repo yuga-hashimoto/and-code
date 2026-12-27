@@ -596,6 +596,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">مدل‌های قابل مشاهده</string>
+    <string name="subagent_model_row">مدل پیش‌فرض زیرعامل‌ها</string>
+    <string name="subagent_model_same">همان مدل گفتگو</string>
+    <string name="subagent_model_body">زیرعامل‌های OpenCode با این مدل کار می‌کنند. گفتگو همان مدلی را که در آن انتخاب کرده‌اید نگه می‌دارد.</string>
+    <string name="subagent_model_save_failed">ذخیرهٔ مدل زیرعامل‌ها ممکن نشد</string>
     <string name="model_visibility_title">مدل‌های قابل مشاهده</string>
     <string name="model_visibility_caption">برای پنهان کردن مدل‌ها از انتخاب‌گر، تیکشان را بردارید.</string>
     <string name="model_visibility_toggle_all">نمایش یا پنهان کردن همهٔ مدل‌های %1$s</string>

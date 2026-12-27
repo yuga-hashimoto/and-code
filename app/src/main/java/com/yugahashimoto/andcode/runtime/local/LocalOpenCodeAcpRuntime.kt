@@ -67,6 +67,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -2563,12 +2564,14 @@ class LocalOpenCodeAcpRuntime(
             val result = base.toMutableMap()
             for ((key, patchValue) in patch) {
                 val baseValue = result[key]
-                result[key] =
-                    if (baseValue is JsonObject && patchValue is JsonObject) {
-                        deepMergeJsonObjects(baseValue, patchValue)
-                    } else {
-                        patchValue
-                    }
+                when {
+                    // OpenCode's config has no null values: a null in the patch takes the key out.
+                    patchValue is JsonNull -> result.remove(key)
+                    // Into an empty object when nothing is saved there, so the patch's own nulls are taken out too.
+                    patchValue is JsonObject ->
+                        result[key] = deepMergeJsonObjects(baseValue as? JsonObject ?: JsonObject(emptyMap()), patchValue)
+                    else -> result[key] = patchValue
+                }
             }
             return JsonObject(result)
         }
