@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,9 +80,7 @@ fun NavGraphBuilder.settingsNavGraph(
         var showSupportSheet by remember { mutableStateOf(false) }
         var showOverlayRationale by remember { mutableStateOf(false) }
         val overlayPermissionGranted = rememberCanDrawOverlays()
-        val availableUpdate by produceState<AppUpdate?>(null) {
-            if (BuildConfig.CHECKS_FOR_APP_UPDATES) value = AppUpdateCheck(context, BuildConfig.VERSION_NAME).available()
-        }
+        val availableUpdate by rememberAvailableUpdate(context)
         val openOverlayPermissionSettings: () -> Unit = {
             runCatching {
                 context.startActivity(
@@ -709,3 +709,10 @@ private fun com.yugahashimoto.andcode.runtime.local.AgentAccounts.actions() =
         onSwitch = this::switchTo,
         onRemove = this::remove,
     )
+
+/** A newer release than this build, in the builds that look for one (#928), or null. */
+@Composable
+private fun rememberAvailableUpdate(context: Context): State<AppUpdate?> =
+    produceState<AppUpdate?>(null) {
+        if (BuildConfig.CHECKS_FOR_APP_UPDATES) value = AppUpdateCheck(context, BuildConfig.VERSION_NAME).available()
+    }
