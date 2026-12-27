@@ -224,6 +224,7 @@ internal const val SUBAGENT_GROUP_MIN = 4
 private fun List<TimelineEntry>.withSubagentGroups(): List<TimelineEntry> {
     val result = ArrayList<TimelineEntry>(size)
     var turnStart = 0
+
     fun flushTurn(end: Int) {
         val turn = subList(turnStart, end)
         val runs = turn.filterIsInstance<TimelineEntry.Subagent>()
