@@ -403,7 +403,7 @@ fun ChatHomeScreen(
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
     val replySections = remember { ReplySections() }
     // The sub-agent groups the user opened, per chat, so switching chats and back keeps them (#942).
-    val openSubagentGroups = remember { mutableStateMapOf<String, Set<String>>() }
+    val openSubagentGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Set<String>>() }
     val timelineEntries =
         remember(state.messages, state.error) {
             replySections.cut(groupConversationTimeline(state.messages)).withoutRepeatedErrors(state.error)

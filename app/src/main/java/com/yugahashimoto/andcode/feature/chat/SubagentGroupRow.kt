@@ -17,6 +17,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -75,3 +79,14 @@ internal fun SubagentGroupRow(
         }
     }
 }
+
+/** Keeps which groups are open, per chat, across a trip to another screen or a rotation. */
+internal val OpenGroupsSaver: Saver<SnapshotStateMap<String, Set<String>>, Any> =
+    listSaver(
+        save = { groups -> groups.flatMap { (chat, ids) -> ids.map { id -> "$chat\n$id" } } },
+        restore = { saved ->
+            mutableStateMapOf<String, Set<String>>().apply {
+                saved.groupBy({ it.substringBefore('\n') }, { it.substringAfter('\n') }).forEach { (chat, ids) -> put(chat, ids.toSet()) }
+            }
+        },
+    )

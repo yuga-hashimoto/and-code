@@ -52,9 +52,21 @@ class AppUpdateCheckTest {
         runBlocking {
             val store = InMemorySharedPreferences()
             assertNull(check(store) { error("offline") }.available())
+            now += TimeUnit.HOURS.toMillis(2)
             check(store).available()
             now += TimeUnit.DAYS.toMillis(2)
             assertEquals(AppUpdate("1.2.95", page), check(store) { error("offline") }.available())
+        }
+
+    @Test
+    fun `a failed lookup is not repeated on every visit`() =
+        runBlocking {
+            val store = InMemorySharedPreferences()
+            repeat(3) { check(store) { null }.available() }
+            assertEquals(1, lookups)
+            now += TimeUnit.HOURS.toMillis(2)
+            check(store).available()
+            assertEquals(2, lookups)
         }
 
     @Test
