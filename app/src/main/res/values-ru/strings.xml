@@ -1518,6 +1518,12 @@
         <item quantity="many">%d ходов</item>
         <item quantity="other">%d хода</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d подчат</item>
+        <item quantity="few">%d подчата</item>
+        <item quantity="many">%d подчатов</item>
+        <item quantity="other">%d подчата</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">Не удалось прочитать %d чат; его данные не учтены.</item>
         <item quantity="few">Не удалось прочитать %d чата; их данные не учтены.</item>

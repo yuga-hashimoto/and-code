@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,6 +149,8 @@ fun UsageScreen(
         },
     ) { padding ->
         val report = state.report
+        // The chats whose sub-chats the user opened, kept across a trip to a chat and back (#983).
+        var openFamilies by rememberSaveable { mutableStateOf(emptyList<String>()) }
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.screenEdge, vertical = Spacing.sm),
@@ -201,9 +203,7 @@ fun UsageScreen(
             }
             if (report.topChats.isNotEmpty()) {
                 item { TopChatsHeader() }
-                items(report.topChats, key = { "${it.ref.runtimeId}/${it.ref.session.id}" }) { row ->
-                    ChatRow(row, report.totals.tokens, onClick = { onOpenChat(row) })
-                }
+                topChats(report, openFamilies, onToggle = { key -> openFamilies = openFamilies.toggled(key) }, onOpenChat = onOpenChat)
             }
             item { UsageNotes(report) }
         }
@@ -615,16 +615,17 @@ private fun TopChatsHeader() {
 }
 
 @Composable
-private fun ChatRow(
+internal fun ChatRow(
     row: ChatUsageRow,
     total: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

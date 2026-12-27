@@ -1524,6 +1524,10 @@
         <item quantity="one">%d tur</item>
         <item quantity="other">%d tur</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d alt sohbet</item>
+        <item quantity="other">%d alt sohbet</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d sohbet okunamadığından kullanımı eksik.</item>
         <item quantity="other">%d sohbetler okunamadığından kullanımları eksik.</item>

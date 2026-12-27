@@ -1507,6 +1507,11 @@
         <item quantity="many">%d tours</item>
         <item quantity="other">%d tours</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="one">%d sous-discussion</item>
+        <item quantity="many">%d sous-discussions</item>
+        <item quantity="other">%d sous-discussions</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d chat n\'a pas pu être lu ; son utilisation manque.</item>
         <item quantity="many">%d chats n\'ont pas pu être lus ; leur utilisation manque.</item>

@@ -49,6 +49,17 @@ data class UsageTotals(
             cost = if (turn.cost == null) cost else (cost ?: 0.0) + turn.cost,
             turns = turns + 1,
         )
+
+    operator fun plus(other: UsageTotals) =
+        UsageTotals(
+            input = input + other.input,
+            output = output + other.output,
+            reasoning = reasoning + other.reasoning,
+            cacheRead = cacheRead + other.cacheRead,
+            cacheWrite = cacheWrite + other.cacheWrite,
+            cost = if (other.cost == null) cost else (cost ?: 0.0) + other.cost,
+            turns = turns + other.turns,
+        )
 }
 
 data class DayUsage(
@@ -66,9 +77,17 @@ data class UsageShare(
 
 data class ChatUsageRow(
     val ref: RuntimeSessionRef,
+    /** This chat's own use, never its sub-chats'. */
     val totals: UsageTotals,
     val lastActive: Long,
-)
+    /** The sub-chats with use in the range, folded under this chat, most used first (#983). */
+    val subchats: List<ChatUsageRow> = emptyList(),
+) {
+    val key: String get() = "${ref.runtimeId}/${ref.session.id}"
+
+    /** What the sub-chats used together, shown on their own row so it is never added into this chat's. */
+    val subchatTotals: UsageTotals get() = subchats.fold(UsageTotals()) { sum, row -> sum + row.totals }
+}
 
 data class UsageReport(
     val totals: UsageTotals,
@@ -150,7 +169,11 @@ data class UsageReport(
                 days = days,
                 models = byModel.toShares(),
                 agents = byAgent.toShares(),
-                topChats = rows.sortedByDescending { it.totals.tokens }.take(TOP_CHATS),
+                // Ranked by what a chat and its sub-chats used, so one busy family takes one place.
+                topChats =
+                    foldSubchats(rows)
+                        .sortedByDescending { it.totals.tokens + it.subchatTotals.tokens }
+                        .take(TOP_CHATS),
                 activeChats = rows.size,
                 includesCodex = chats.any { it.ref.agent == LocalAgent.CODEX },
                 unreadableChats = chats.count { it.unreadable },
@@ -178,4 +201,34 @@ data class UsageReport(
             map { (key, value) -> UsageShare(key, value.first, value.second.size) }
                 .sortedWith(compareByDescending<UsageShare> { it.totals.tokens }.thenBy { it.key })
     }
+}
+
+/**
+ * The rows a list of chats shows: each chat on its own, with every sub-chat folded under the
+ * furthest ancestor that has a row of its own (#983). A sub-chat whose parent used nothing in the
+ * range has no parent row, so it stays a row of its own and its use is never lost.
+ */
+internal fun foldSubchats(rows: List<ChatUsageRow>): List<ChatUsageRow> {
+    val byKey = rows.associateBy { it.key }
+
+    fun parentOf(row: ChatUsageRow): ChatUsageRow? = row.ref.session.parentId?.let { byKey["${row.ref.runtimeId}/$it"] }
+
+    fun topOf(row: ChatUsageRow): ChatUsageRow {
+        val seen = mutableSetOf(row.key)
+        var top = row
+        var parent = parentOf(top)
+        while (parent != null) {
+            // A loop in the parent links has no top: such a chat is a row of its own.
+            if (!seen.add(parent.key)) return row
+            top = parent
+            parent = parentOf(top)
+        }
+        return top
+    }
+
+    val tops = rows.associate { it.key to topOf(it).key }
+    val folded = rows.filter { tops[it.key] != it.key }.groupBy { tops.getValue(it.key) }
+    return rows
+        .filter { tops[it.key] == it.key }
+        .map { row -> row.copy(subchats = folded[row.key].orEmpty().sortedByDescending { it.totals.tokens }) }
 }

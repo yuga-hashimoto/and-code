@@ -1540,6 +1540,14 @@
         <item quantity="many">%d دورًا</item>
         <item quantity="other">%d دور</item>
     </plurals>
+    <plurals name="usage_subchats">
+        <item quantity="zero">%d محادثة فرعية</item>
+        <item quantity="one">محادثة فرعية واحدة</item>
+        <item quantity="two">محادثتان فرعيتان</item>
+        <item quantity="few">%d محادثات فرعية</item>
+        <item quantity="many">%d محادثة فرعية</item>
+        <item quantity="other">%d محادثة فرعية</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="zero">تعذّرت قراءة %d محادثة، لذا استخدامها غير مُدرج.</item>
         <item quantity="one">تعذّرت قراءة محادثة واحدة، لذا استخدامها غير مُدرج.</item>
