@@ -19,6 +19,7 @@ class DebianRootfsInstaller(
     private val commandSuite: EmbeddedCommandSuite.Paths? = null,
     private val chmod: (File, Int) -> Unit = ::chmodWithAndroidOs,
 ) {
+    /** Installs Debian in [destination], a folder of the staging environment, which the caller deletes when this fails. */
     suspend fun installInto(
         destination: File,
         installFullDevelopmentTools: Boolean = false,
@@ -41,30 +42,26 @@ class DebianRootfsInstaller(
                 onProgress(0.75f)
             }
             InstallDetailsTracker.clear()
-            val extracted = File(destination.parentFile, "${destination.name}.new-${System.nanoTime()}").apply { mkdirs() }
-            try {
-                archive.inputStream().use { RuntimeArchive.extractTarGz(it, extracted) }
-                configure(extracted)
-                ensureGlibcLoader(extracted)
-                installPtyUtility(extracted)
-                resetAlternatives(extracted)
-                val isActive: () -> Boolean = currentCoroutineContext().job::isActive
-                installPackages(
-                    extracted,
-                    if (installFullDevelopmentTools) {
-                        REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
-                    } else {
-                        REQUIRED_RUNTIME_PACKAGES
-                    },
-                    isActive = isActive,
-                )
-                destination.deleteRecursively()
-                require(extracted.renameTo(destination)) { "Unable to activate Debian Antigravity rootfs" }
-                onProgress(1f)
-                destination
-            } finally {
-                extracted.deleteRecursively()
-            }
+            // Under its final name from the start. The staging folder above it is then the only one that is renamed after the packages
+            // are installed, and PRoot still finds their hard links (see repairDebianHardLinks).
+            deleteTreeWithoutFollowingLinks(destination)
+            destination.mkdirs()
+            archive.inputStream().use { RuntimeArchive.extractTarGz(it, destination) }
+            configure(destination)
+            ensureGlibcLoader(destination)
+            installPtyUtility(destination)
+            val isActive: () -> Boolean = currentCoroutineContext().job::isActive
+            installPackages(
+                destination,
+                if (installFullDevelopmentTools) {
+                    REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
+                } else {
+                    REQUIRED_RUNTIME_PACKAGES
+                },
+                isActive = isActive,
+            )
+            onProgress(1f)
+            destination
         }
 
     private fun accessToken(): String {
@@ -107,21 +104,6 @@ class DebianRootfsInstaller(
         }
         packageFile.inputStream().use { RuntimeArchive.extractDebianPackage(it, rootfs) }
         require(File(rootfs, "usr/bin/script").isFile) { "Debian PTY utility was not installed" }
-    }
-
-    /**
-     * Drops the `/etc/alternatives` entries the extractor materialized as plain copies.
-     *
-     * [RuntimeArchive] deliberately replaces symlinks with copies of their targets, which is fine
-     * for ordinary files but not for this directory: `update-alternatives` requires each entry to
-     * be a real symlink and aborts with "cannot stat file '/etc/alternatives/pager': Invalid
-     * argument" when it finds a regular file, failing `less`'s postinst and with it the whole apt
-     * run. Removing them lets dpkg install its own links inside the guest, where symlinks work.
-     */
-    private fun resetAlternatives(rootfs: File) {
-        File(rootfs, "etc/alternatives").listFiles()?.forEach { entry ->
-            if (entry.isFile && entry.name != "README") entry.delete()
-        }
     }
 
     /** Adds the optional toolchain to an already active Antigravity rootfs. */

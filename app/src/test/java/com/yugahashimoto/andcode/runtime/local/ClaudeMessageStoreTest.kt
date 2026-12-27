@@ -125,6 +125,24 @@ class ClaudeMessageStoreTest {
         directory.deleteRecursively()
     }
 
+    /** The store is created on the main thread while the app starts, so that must not read a long history. */
+    @Test
+    fun `the history is read on first use and none of it is lost when that is a new message`() {
+        val directory = java.nio.file.Files.createTempDirectory("claude-message-store").toFile()
+        val file = File(directory, "messages.json")
+        val json = Json { encodeDefaults = true }
+        val store = ClaudeMessageStore(file, json)
+        val earlier = ClaudeMessageStore(file, json)
+        earlier.upsert("s1", messageWithOutput("m1", "short"))
+        earlier.flush()
+
+        store.upsert("s1", messageWithOutput("m2", "short"))
+        store.flush()
+
+        assertEquals(listOf("m1", "m2"), ClaudeMessageStore(file, json).list("s1").map { it.info.id })
+        directory.deleteRecursively()
+    }
+
     /** Loading a history with nothing to trim must not rewrite the file on every launch. */
     @Test
     fun `a history with nothing to trim is not rewritten on load`() {
@@ -137,7 +155,7 @@ class ClaudeMessageStoreTest {
         val before = file.readText()
         assertTrue(file.setLastModified(1_000_000_000_000L))
 
-        ClaudeMessageStore(file, json)
+        ClaudeMessageStore(file, json).preload()
 
         assertEquals(1_000_000_000_000L, file.lastModified())
         assertEquals(before, file.readText())

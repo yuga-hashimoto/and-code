@@ -23,6 +23,11 @@ data class OpenCodeAgentUiState(
     val showRollbackConfirmation: Boolean = false,
     val updateError: String? = null,
     val error: String? = null,
+    /** The model the sub-agents run on, or null for the chat's own model (#929). */
+    val subagentModel: String? = null,
+    /** The models to pick from; null until the picker has loaded them. */
+    val subagentModelChoices: List<SubagentModelChoice>? = null,
+    val showSubagentModelPicker: Boolean = false,
 ) {
     /** True while an operation owns the runtime, so no other action may be dispatched. */
     val busy: Boolean
@@ -57,6 +62,7 @@ class OpenCodeAgentSettingsViewModel(
     private val updateAction: () -> Unit,
     private val rollbackAction: () -> Unit,
     private val getString: (Int) -> String,
+    private val subagentModels: SubagentModelStore? = null,
 ) : ViewModel() {
     private val mutableState =
         MutableStateFlow(
@@ -90,8 +96,33 @@ class OpenCodeAgentSettingsViewModel(
             mutableState.update {
                 it.copy(rollbackVersion = rollbackVersion, freeBytes = freeBytes.coerceAtLeast(0L))
             }
+            val subagentModel = runCatching { subagentModels?.current() }.getOrNull()
+            mutableState.update { it.copy(subagentModel = subagentModel) }
         }
         checkForUpdate()
+    }
+
+    fun openSubagentModelPicker() {
+        val store = subagentModels ?: return
+        mutableState.update { it.copy(showSubagentModelPicker = true, subagentModelChoices = null) }
+        viewModelScope.launch {
+            val choices = runCatching { store.choices() }.getOrDefault(emptyList())
+            mutableState.update { it.copy(subagentModelChoices = choices) }
+        }
+    }
+
+    fun dismissSubagentModelPicker() {
+        mutableState.update { it.copy(showSubagentModelPicker = false) }
+    }
+
+    fun chooseSubagentModel(model: String?) {
+        val store = subagentModels ?: return
+        mutableState.update { it.copy(showSubagentModelPicker = false) }
+        viewModelScope.launch {
+            runCatching { store.set(model) }
+                .onSuccess { mutableState.update { it.copy(subagentModel = model, error = null) } }
+                .onFailure { error -> mutableState.update { it.copy(error = error.messageOr(R.string.subagent_model_save_failed)) } }
+        }
     }
 
     fun checkForUpdate() {

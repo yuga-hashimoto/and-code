@@ -14,7 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
@@ -241,6 +243,8 @@ fun ClaudeCodeAgentSettingsScreen(
     onBack: () -> Unit,
     importTerminalSessionsEnabled: Boolean = false,
     onToggleImportTerminalSessions: (Boolean) -> Unit = {},
+    modStatusLineEnabled: Boolean = false,
+    onToggleModStatusLine: (Boolean) -> Unit = {},
     onRemove: () -> Unit = {},
     accounts: AgentAccountsState? = null,
     accountActions: AgentAccountActions? = null,
@@ -303,6 +307,14 @@ fun ClaudeCodeAgentSettingsScreen(
                 checked = importTerminalSessionsEnabled,
                 onCheckedChange = onToggleImportTerminalSessions,
             )
+            SettingsDivider()
+            SettingsToggleRow(
+                icon = Icons.Default.Extension,
+                title = stringResource(R.string.claude_mod_status_line_title),
+                subtitle = stringResource(R.string.claude_mod_status_line_subtitle),
+                checked = modStatusLineEnabled,
+                onCheckedChange = onToggleModStatusLine,
+            )
         }
     }
 }
@@ -334,6 +346,7 @@ fun OpenCodeAgentSettingsScreen(
     systemPromptLabel: String,
     onOpenMcp: () -> Unit,
     onBack: () -> Unit,
+    subagentModel: SubagentModelActions? = null,
 ) {
     AgentSettingsScaffold(title = stringResource(LocalAgent.OPEN_CODE.displayNameRes), onBack = onBack) {
         AgentCardSection {
@@ -393,6 +406,17 @@ fun OpenCodeAgentSettingsScreen(
                 title = stringResource(R.string.model_visibility_row),
                 onClick = onOpenModelVisibility,
             )
+            if (subagentModel != null && state.installed) {
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Default.Hub,
+                    title = stringResource(R.string.subagent_model_row),
+                    value =
+                        subagentModelLabel(state.subagentModel, state.subagentModelChoices)
+                            ?: stringResource(R.string.subagent_model_same),
+                    onClick = subagentModel.onOpen,
+                )
+            }
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Default.Psychology,
@@ -422,6 +446,15 @@ fun OpenCodeAgentSettingsScreen(
             },
             confirmButton = { TextButton(onClick = onConfirmUpdate) { Text(stringResource(R.string.update_confirm_button)) } },
             dismissButton = { TextButton(onClick = onDismissUpdate) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    if (subagentModel != null && state.showSubagentModelPicker) {
+        SubagentModelDialog(
+            selected = state.subagentModel,
+            choices = state.subagentModelChoices,
+            onSelect = subagentModel.onSelect,
+            onDismiss = subagentModel.onDismiss,
         )
     }
 

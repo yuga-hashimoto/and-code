@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -404,6 +405,59 @@ class GuestAdbServerTest {
                 }
             stopper.join(5_000)
             assertTrue(process.destroyed)
+        }
+    }
+
+    @Test
+    fun `every stop waits for a command that talks to the server directly`() {
+        val h = Harness(temporaryFolder)
+        val stops = listOf<() -> Unit>(h.server::onLinkFailed, h.server::beforeWrite, { h.server.onDisconnected("test") })
+        for (stop in stops) {
+            assertTrue(h.server.onConnected())
+            val process = h.processes.last()
+            lateinit var stopper: Thread
+            val answer =
+                h.server.whileRunning {
+                    stopper = Thread { stop() }.apply { start() }
+                    waitUntil { stopper.state == Thread.State.WAITING }
+                    assertFalse(process.destroyed)
+                    "done"
+                }
+            stopper.join(5_000)
+            assertEquals("done", answer)
+            assertTrue(process.destroyed)
+        }
+
+        assertNull(h.server.whileRunning { "no server" })
+    }
+
+    @Test
+    fun `a stop waits for the direct commands of the phone tools`() {
+        val h = Harness(temporaryFolder)
+        lateinit var stopper: Thread
+        val client =
+            AdbServerClient(
+                connect = {
+                    stopper = Thread { h.server.onLinkFailed() }.apply { start() }
+                    waitUntil { stopper.state == Thread.State.WAITING }
+                    assertFalse(h.processes.last().destroyed)
+                    throw IOException("no device")
+                },
+                timedOutMessage = { "" },
+                clock = { 0L },
+            )
+        val runner = LocalRuntimeCommandRunner(temporaryFolder.root, { error("no guest shell here") })
+        val shell = GuestAdbShell(runner, temporaryFolder.root, client) { h.server }
+        val commands =
+            listOf(
+                { shell.runOnDevice("127.0.0.1:1", "input keyevent 4", 20) },
+                { shell.askOnDevice("127.0.0.1:1", "helper", "ping", 5) },
+            )
+        for (command in commands) {
+            assertTrue(h.server.onConnected())
+            assertNull(command())
+            stopper.join(5_000)
+            assertTrue(h.processes.last().destroyed)
         }
     }
 

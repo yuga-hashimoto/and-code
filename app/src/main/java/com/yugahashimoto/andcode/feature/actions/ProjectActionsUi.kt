@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.local.ProjectActionOutcome
+import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 
 /** The trust and confirm dialogs and the output sheet for project actions, drawn over the chat. */
@@ -197,7 +197,7 @@ private fun ProjectActionRunSheet(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (run.status == ProjectActionRunStatus.Running) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    RunningSpinner(size = 18.dp)
                 }
                 Text(
                     text = statusText(run.status),

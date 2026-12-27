@@ -161,4 +161,16 @@ class CodexUsageStoreTest {
         store.record("s", "a", sample(1200))
         assertEquals(1, store.read("s").size)
     }
+
+    @Test
+    fun `a later turn counts again after Codex restarts its total`() {
+        val store = CodexUsageStore(folder.root)
+        store.started("s", "a")
+        store.record("s", "a", sample(6000))
+        store.record("s", "a", sample(4800))
+        store.started("s", "b")
+        store.record("s", "b", sample(1200))
+        store.record("s", "b", sample(2400))
+        assertEquals(listOf(1, 2), store.read("s").map { it.tokens.input.toInt() / 400 })
+    }
 }

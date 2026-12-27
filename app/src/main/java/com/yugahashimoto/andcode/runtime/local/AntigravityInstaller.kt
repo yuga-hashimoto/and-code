@@ -48,7 +48,7 @@ class AntigravityInstaller(
             try {
                 archive.inputStream().use { RuntimeArchive.extractTarGz(it, extraction) }
                 val source =
-                    extraction.walkTopDown().firstOrNull { it.isFile && (it.name == AntigravityManifest.BINARY_NAME || it.name == "antigravity") }
+                    RuntimeArchive.find(extraction, AntigravityManifest.BINARY_NAME, "antigravity")
                         ?: error("Official Antigravity archive did not contain an agy binary")
                 val destination = File(rootfs, "usr/local/bin/agy")
                 destination.parentFile?.mkdirs()
@@ -73,7 +73,7 @@ class AntigravityInstaller(
                 archive.delete()
                 release.version
             } finally {
-                extraction.deleteRecursively()
+                deleteTreeWithoutFollowingLinks(extraction)
             }
         }
 

@@ -90,6 +90,13 @@
     <string name="workspace_delete_retry">আবার চেষ্টা করুন</string>
     <string name="workspace_choose_folder">বিদ্যমান ফোল্ডার বেছে নিন</string>
     <string name="cd_choose_folder">একটি বিদ্যমান ফোল্ডার বেছে নিন</string>
+    <string name="workspace_new_project">নতুন প্রজেক্ট</string>
+    <string name="workspace_new_project_title">নতুন প্রজেক্ট</string>
+    <string name="workspace_new_project_name">নাম</string>
+    <string name="workspace_new_project_path">%1$s তৈরি করবে</string>
+    <string name="workspace_new_project_exists">%1$s নামের ফোল্ডার ওয়ার্কস্পেসে আগে থেকেই আছে</string>
+    <string name="workspace_new_project_failed">ফোল্ডার তৈরি করা যায়নি</string>
+    <string name="workspace_new_project_create">তৈরি করুন</string>
     <string name="workspace_folder_picker_up">এক লেভেল উপরে</string>
     <string name="workspace_folder_picker_empty">এখানে কোনো সাবফোল্ডার নেই।</string>
     <string name="workspace_folder_picker_select">এই ফোল্ডারটি ব্যবহার করুন</string>
@@ -528,6 +535,10 @@
     <string name="picker_no_providers">এখনো কোনো প্রোভাইডার সংযুক্ত নেই</string>
     <string name="picker_connect_provider">একটি প্রোভাইডার সংযুক্ত করুন</string>
     <string name="model_visibility_row">দৃশ্যমান মডেল</string>
+    <string name="subagent_model_row">সাব-এজেন্টের ডিফল্ট মডেল</string>
+    <string name="subagent_model_same">মূল চ্যাটের মতোই</string>
+    <string name="subagent_model_body">OpenCode-এর সাব-এজেন্ট এই মডেলে চলে। চ্যাটে আপনার বেছে নেওয়া মডেলই থাকে।</string>
+    <string name="subagent_model_save_failed">সাব-এজেন্টের মডেল সংরক্ষণ করা যায়নি</string>
     <string name="model_visibility_title">দৃশ্যমান মডেল</string>
     <string name="model_visibility_caption">মডেল পিকার থেকে লুকাতে যে মডেল চান তার টিক তুলে দিন।</string>
     <string name="model_visibility_toggle_all">%1$s-এর সব মডেল দেখান বা লুকান</string>
@@ -1487,6 +1498,8 @@
     <string name="interrupted_run_ok">বুঝেছি</string>
     <string name="claude_import_terminal_sessions_title">টার্মিনাল সেশন ইমপোর্ট করুন</string>
     <string name="claude_import_terminal_sessions_subtitle">টার্মিনালে শুরু করা Claude Code চ্যাট ইমপোর্ট করতে ড্রয়ারে একটি অ্যাকশন দেখান</string>
+    <string name="claude_mod_status_line_title">মড স্ট্যাটাস লাইন</string>
+    <string name="claude_mod_status_line_subtitle">বার্তা বক্সের উপরে আপনার Claude Code মডগুলো যা আঁকে তা দেখান। Claude Code-এর ভেতরের বার্তা ব্যবহার করে; পরিবর্তনটি নতুন চ্যাটে কার্যকর হয়</string>
     <string name="drawer_import_from_terminal">টার্মিনাল থেকে ইমপোর্ট করুন</string>
     <string name="drawer_import_terminal_sessions_none">ইমপোর্ট করার মতো নতুন টার্মিনাল সেশন নেই</string>
     <string name="drawer_import_terminal_sessions_project_count">%2$s-এ %1$d</string>
@@ -1642,6 +1655,7 @@
     <string name="agent_accounts_remove_cd">%1$s সরান</string>
     <string name="agent_accounts_remove_title">এই সংরক্ষিত অ্যাকাউন্টটি সরাবেন?</string>
     <string name="agent_accounts_remove_body">%1$s এই ফোন থেকে মুছে যাবে। অ্যাকাউন্টটি নিজে বদলাবে না।</string>
+    <string name="agent_accounts_remove_body_active">%1$s এখানে সাইন ইন থাকবে। শুধু এর সংরক্ষিত কপিটি মুছে যাবে। সাইন আউট করতে উপরের সাইন আউট ব্যবহার করুন।</string>
     <string name="agent_accounts_remove_confirm">সরান</string>
     <string name="agent_accounts_busy">এই এজেন্টে একটি চ্যাট চলছে। শেষ হলে অ্যাকাউন্ট পরিবর্তন করুন।</string>
     <string name="agent_accounts_unknown">এই সাইন-ইন কোনো অ্যাকাউন্টের নাম দেয় না, তাই আলাদা করে সংরক্ষণ করা যায় না।</string>
@@ -1660,6 +1674,12 @@
     <string name="voice_read_progress_aloud">অগ্রগতি জোরে পড়ে শোনান</string>
     <string name="voice_read_progress_aloud_description">বার্তা বাক্সের পাশের স্পিকার সুইচ চালু থাকলে, শুধু চূড়ান্ত উত্তর নয়, এজেন্ট তার ধাপগুলোর মাঝে যা লেখে তাও পড়ুন।</string>
     <string name="voice_turn_failed">উত্তর ব্যর্থ হয়েছে: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%dটি সাব-এজেন্ট</item>
+        <item quantity="other">%dটি সাব-এজেন্ট</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$dটি চলছে</string>
+    <string name="app_update_available">সংস্করণ %1$s এসেছে</string>
     <string name="root_exec_mode_title">রুট কমান্ড এক্সিকিউশন</string>
     <string name="root_exec_mode_description">/system/bin/su দিয়ে PRoot-এর বাইরে এক-কালীন রুট কমান্ড চালান। কেবল \"প্রতিবার জিজ্ঞাসা করুন\" মোড সমর্থিত (স্বয়ংক্রিয় অনুমতি গ্রহণ প্রযোজ্য নয়)। সম্পূর্ণ কমান্ড দেখানো নিশ্চিতকরণ ডায়ালগই আসল সুরক্ষা। AndCode ও com.termux-এর ReSukiSU প্রোফাইল \"প্রতিবার জিজ্ঞাসা করুন\"-এ রাখুন।</string>
     <string name="privileged_mode_disabled">নিষ্ক্রিয়</string>

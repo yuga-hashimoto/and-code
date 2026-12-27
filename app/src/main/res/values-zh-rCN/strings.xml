@@ -111,6 +111,13 @@
     <string name="workspace_delete_retry">重试</string>
     <string name="workspace_choose_folder">选择已有文件夹</string>
     <string name="cd_choose_folder">选择已有文件夹</string>
+    <string name="workspace_new_project">新建项目</string>
+    <string name="workspace_new_project_title">新建项目</string>
+    <string name="workspace_new_project_name">名称</string>
+    <string name="workspace_new_project_path">将创建 %1$s</string>
+    <string name="workspace_new_project_exists">工作区中已有名为 %1$s 的文件夹</string>
+    <string name="workspace_new_project_failed">无法创建文件夹</string>
+    <string name="workspace_new_project_create">创建</string>
     <string name="workspace_folder_picker_up">返回上一级</string>
     <string name="workspace_folder_picker_empty">此处没有子文件夹。</string>
     <string name="workspace_folder_picker_select">使用此文件夹</string>
@@ -837,6 +844,10 @@
     <string name="font_size_dialog_title">字体大小</string>
     <string name="widget_quick_input_hint">发送消息…</string>
     <string name="model_visibility_row">显示的模型</string>
+    <string name="subagent_model_row">子代理的默认模型</string>
+    <string name="subagent_model_same">与聊天相同</string>
+    <string name="subagent_model_body">OpenCode 的子代理使用此模型运行。聊天仍使用你在其中选择的模型。</string>
+    <string name="subagent_model_save_failed">无法保存子代理的模型</string>
     <string name="model_visibility_title">显示的模型</string>
     <string name="model_visibility_caption">取消勾选的模型将不会出现在模型选择器中。</string>
     <string name="model_visibility_toggle_all">显示或隐藏 %1$s 的所有模型</string>
@@ -1608,6 +1619,8 @@
     <string name="interrupted_run_ok">知道了</string>
     <string name="claude_import_terminal_sessions_title">导入终端会话</string>
     <string name="claude_import_terminal_sessions_subtitle">在抽屉菜单中显示操作以导入在终端中启动的 Claude Code 聊天</string>
+    <string name="claude_mod_status_line_title">Mod 状态行</string>
+    <string name="claude_mod_status_line_subtitle">在消息框上方显示 Claude Code mod 绘制的内容。使用 Claude Code 的内部消息；更改对新聊天生效</string>
     <string name="drawer_import_from_terminal">从终端导入</string>
     <string name="drawer_import_terminal_sessions_none">没有可导入的新终端会话</string>
     <string name="drawer_import_terminal_sessions_project_count">%2$s 中 %1$d 个</string>
@@ -1693,6 +1706,7 @@
     <string name="agent_accounts_remove_cd">删除 %1$s</string>
     <string name="agent_accounts_remove_title">删除这个已保存的账户？</string>
     <string name="agent_accounts_remove_body">%1$s 将从此手机中移除。账户本身不会改变。</string>
+    <string name="agent_accounts_remove_body_active">%1$s 在这里仍保持登录，只会移除其保存的副本。要退出登录，请使用上方的“退出登录”。</string>
     <string name="agent_accounts_remove_confirm">删除</string>
     <string name="agent_accounts_busy">此代理正在运行对话。请在完成后再切换账户。</string>
     <string name="agent_accounts_unknown">此登录未标明账户，无法与其他账户区分保存。</string>
@@ -1711,6 +1725,11 @@
     <string name="voice_read_progress_aloud">朗读进度</string>
     <string name="voice_read_progress_aloud_description">打开消息框旁的扬声器开关时，除了最终回答，也朗读代理在各步骤之间写的内容。</string>
     <string name="voice_turn_failed">回复失败：%1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="other">%d 个子代理</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d 个运行中</string>
+    <string name="app_update_available">新版本 %1$s 已发布</string>
     <string name="root_exec_mode_title">Root 命令执行</string>
     <string name="root_exec_mode_description">在 PRoot 之外通过 /system/bin/su 原生执行一次性 root 命令。仅支持“每次询问”模式（绝不受自动批准权限影响）。展示完整命令的逐次确认框才是真正的安全控制，模式检查仅作为基础减速带。请将 AndCode 与 com.termux 的 ReSukiSU 配置均保持为“每次询问”。</string>
     <string name="privileged_mode_disabled">已禁用</string>

@@ -123,6 +123,13 @@
     <string name="workspace_delete_retry">Réessayer</string>
     <string name="workspace_choose_folder">Choisir un dossier existant</string>
     <string name="cd_choose_folder">Choisir un dossier existant</string>
+    <string name="workspace_new_project">Nouveau projet</string>
+    <string name="workspace_new_project_title">Nouveau projet</string>
+    <string name="workspace_new_project_name">Nom</string>
+    <string name="workspace_new_project_path">Crée %1$s</string>
+    <string name="workspace_new_project_exists">Un dossier nommé %1$s existe déjà dans l’espace de travail</string>
+    <string name="workspace_new_project_failed">Impossible de créer le dossier</string>
+    <string name="workspace_new_project_create">Créer</string>
     <string name="workspace_folder_picker_up">Remonter d\'un niveau</string>
     <string name="workspace_folder_picker_empty">Aucun sous-dossier ici.</string>
     <string name="workspace_folder_picker_select">Utiliser ce dossier</string>
@@ -855,6 +862,10 @@
     <string name="font_size_dialog_title">Taille de police</string>
     <string name="widget_quick_input_hint">Envoyer un message…</string>
     <string name="model_visibility_row">Modèles visibles</string>
+    <string name="subagent_model_row">Modèle par défaut des sous-agents</string>
+    <string name="subagent_model_same">Comme la conversation</string>
+    <string name="subagent_model_body">Les sous-agents d\'OpenCode utilisent ce modèle. La conversation garde le modèle que vous y choisissez.</string>
+    <string name="subagent_model_save_failed">Impossible d\'enregistrer le modèle des sous-agents</string>
     <string name="model_visibility_title">Modèles visibles</string>
     <string name="model_visibility_caption">Décochez les modèles pour les masquer dans le sélecteur de modèles.</string>
     <string name="model_visibility_toggle_all">Afficher ou masquer tous les modèles %1$s</string>
@@ -1642,6 +1653,8 @@
     <string name="interrupted_run_ok">Compris</string>
     <string name="claude_import_terminal_sessions_title">Importer les sessions du terminal</string>
     <string name="claude_import_terminal_sessions_subtitle">Afficher une action dans le tiroir pour importer les discussions Claude Code lancées dans le terminal</string>
+    <string name="claude_mod_status_line_title">Ligne d\'état des mods</string>
+    <string name="claude_mod_status_line_subtitle">Afficher ce que dessinent vos mods Claude Code, au-dessus du champ de message. Utilise des messages internes à Claude Code ; le changement s\'applique aux nouvelles discussions</string>
     <string name="drawer_import_from_terminal">Importer depuis le terminal</string>
     <string name="drawer_import_terminal_sessions_none">Aucune nouvelle session de terminal à importer</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d dans %2$s</string>
@@ -1729,6 +1742,7 @@
     <string name="agent_accounts_remove_cd">Supprimer %1$s</string>
     <string name="agent_accounts_remove_title">Supprimer ce compte enregistré ?</string>
     <string name="agent_accounts_remove_body">%1$s est oublié sur ce téléphone. Le compte lui-même ne change pas.</string>
+    <string name="agent_accounts_remove_body_active">%1$s reste connecté ici. Seule sa copie enregistrée est oubliée. Pour vous déconnecter, utilisez Se déconnecter plus haut.</string>
     <string name="agent_accounts_remove_confirm">Supprimer</string>
     <string name="agent_accounts_busy">Une discussion est en cours avec cet agent. Changez de compte une fois qu’elle est terminée.</string>
     <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>
@@ -1747,6 +1761,12 @@
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
     <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d sous-agent</item>
+        <item quantity="other">%d sous-agents</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d en cours</string>
+    <string name="app_update_available">La version %1$s est disponible</string>
     <string name="root_exec_mode_title">Exécution de commandes root</string>
     <string name="root_exec_mode_description">Exécute des commandes root ponctuelles hors de PRoot via /system/bin/su. Seul le mode \"Demander à chaque fois\" est pris en charge (jamais contourné par l\'acceptation automatique). La boîte de confirmation affichant la commande exacte est le vrai contrôle. Gardez les profils ReSukiSU d\'AndCode et com.termux sur \"Demander à chaque fois\".</string>
     <string name="privileged_mode_disabled">Désactivé</string>

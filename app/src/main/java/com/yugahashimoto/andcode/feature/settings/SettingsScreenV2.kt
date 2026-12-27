@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.data.update.AppUpdate
 import com.yugahashimoto.andcode.feature.androidcontrol.rememberAndroidControlStatus
 import com.yugahashimoto.andcode.feature.chat.CompactionMode
 import com.yugahashimoto.andcode.feature.chat.CompactionPolicy
@@ -135,6 +137,9 @@ fun SettingsScreenV2(
     onOpenMcp: () -> Unit = {},
     onOpenServerInfo: () -> Unit = {},
     onOpenLegal: () -> Unit = {},
+    /** A newer release on GitHub (#928); only the GitHub build looks for one. */
+    availableUpdate: AppUpdate? = null,
+    onOpenUpdate: (AppUpdate) -> Unit = {},
     currentTheme: String = "dark",
     onThemeChange: (String) -> Unit = {},
     currentLanguage: String = "system",
@@ -591,6 +596,14 @@ fun SettingsScreenV2(
             }
 
             SettingsSection(title = stringResource(R.string.section_app_settings)) {
+                availableUpdate?.let { update ->
+                    SettingsRow(
+                        icon = Icons.Default.SystemUpdate,
+                        title = stringResource(R.string.app_update_available, update.version),
+                        onClick = { onOpenUpdate(update) },
+                    )
+                    SettingsDivider()
+                }
                 SettingsToggleRow(
                     icon = Icons.Default.Notifications,
                     title = stringResource(R.string.notifications_row),

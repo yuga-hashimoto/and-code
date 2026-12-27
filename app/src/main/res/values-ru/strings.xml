@@ -129,6 +129,13 @@
     <string name="workspace_delete_retry">Повторить</string>
     <string name="workspace_choose_folder">Выбрать существующую папку</string>
     <string name="cd_choose_folder">Выбрать существующую папку</string>
+    <string name="workspace_new_project">Новый проект</string>
+    <string name="workspace_new_project_title">Новый проект</string>
+    <string name="workspace_new_project_name">Название</string>
+    <string name="workspace_new_project_path">Будет создана папка %1$s</string>
+    <string name="workspace_new_project_exists">Папка %1$s уже есть в рабочей области</string>
+    <string name="workspace_new_project_failed">Не удалось создать папку</string>
+    <string name="workspace_new_project_create">Создать</string>
     <string name="workspace_folder_picker_up">На уровень вверх</string>
     <string name="workspace_folder_picker_empty">Здесь нет вложенных папок.</string>
     <string name="workspace_folder_picker_select">Использовать эту папку</string>
@@ -864,6 +871,10 @@
     <string name="font_size_dialog_title">Размер шрифта</string>
     <string name="widget_quick_input_hint">Написать сообщение…</string>
     <string name="model_visibility_row">Показываемые модели</string>
+    <string name="subagent_model_row">Модель субагентов по умолчанию</string>
+    <string name="subagent_model_same">Как в чате</string>
+    <string name="subagent_model_body">Субагенты OpenCode работают на этой модели. Чат сохраняет модель, выбранную в нём.</string>
+    <string name="subagent_model_save_failed">Не удалось сохранить модель субагентов</string>
     <string name="model_visibility_title">Показываемые модели</string>
     <string name="model_visibility_caption">Снимите отметку с моделей, чтобы скрыть их из списка выбора.</string>
     <string name="model_visibility_toggle_all">Показать или скрыть все модели %1$s</string>
@@ -1659,6 +1670,8 @@
     <string name="interrupted_run_ok">Понятно</string>
     <string name="claude_import_terminal_sessions_title">Импорт сессий из терминала</string>
     <string name="claude_import_terminal_sessions_subtitle">Показывать в боковом меню действие для импорта чатов Claude Code, начатых в терминале</string>
+    <string name="claude_mod_status_line_title">Строка состояния модов</string>
+    <string name="claude_mod_status_line_subtitle">Показывать то, что рисуют моды Claude Code, над полем сообщения. Использует внутренние сообщения Claude Code; изменение действует для новых чатов</string>
     <string name="drawer_import_from_terminal">Импортировать из терминала</string>
     <string name="drawer_import_terminal_sessions_none">Нет новых терминальных сессий для импорта</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d в %2$s</string>
@@ -1750,6 +1763,7 @@
     <string name="agent_accounts_remove_cd">Удалить %1$s</string>
     <string name="agent_accounts_remove_title">Удалить сохранённый аккаунт?</string>
     <string name="agent_accounts_remove_body">%1$s будет забыт на этом телефоне. Сам аккаунт не изменится.</string>
+    <string name="agent_accounts_remove_body_active">%1$s остаётся в системе здесь. Забывается только сохранённая копия. Чтобы выйти, нажмите «Выйти» выше.</string>
     <string name="agent_accounts_remove_confirm">Удалить</string>
     <string name="agent_accounts_busy">В этом агенте идёт чат. Переключите аккаунт, когда он завершится.</string>
     <string name="agent_accounts_unknown">Этот вход не указывает аккаунт, поэтому его нельзя сохранить отдельно.</string>
@@ -1768,6 +1782,14 @@
     <string name="voice_read_progress_aloud">Читать ход работы вслух</string>
     <string name="voice_read_progress_aloud_description">Когда включён значок динамика у поля сообщения, читать и то, что агент пишет между шагами, а не только итоговый ответ.</string>
     <string name="voice_turn_failed">Не удалось получить ответ: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d субагент</item>
+        <item quantity="few">%d субагента</item>
+        <item quantity="many">%d субагентов</item>
+        <item quantity="other">%d субагента</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · выполняется: %2$d</string>
+    <string name="app_update_available">Доступна версия %1$s</string>
     <string name="root_exec_mode_title">Выполнение root-команд</string>
     <string name="root_exec_mode_description">Разовое выполнение root-команд вне PRoot через /system/bin/su. Поддерживается только режим «Спрашивать каждый раз» (автоподтверждение не действует). Реальный контроль — диалог подтверждения с полной командой; фильтр шаблонов лишь базовая страховка. Профили ReSukiSU для AndCode и com.termux держите на «Спрашивать каждый раз».</string>
     <string name="privileged_mode_disabled">Отключено</string>

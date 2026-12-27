@@ -171,6 +171,40 @@ class ChatViewModelStaleSessionTest {
         }
 
     @Test
+    fun `a session's running totals are not taken for what is in the context`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val noCounts = assistantMessage("s1", "a1", "No counts", contextTokens = 0L)
+            backend.messagesBySession["s1"] = listOf(noCounts.copy(info = noCounts.info.copy(tokens = null)))
+            backend.sessionTotals["s1"] = OpenCodeSessionTokens(input = 2_000_000L)
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Long history")
+            advanceUntilIdle()
+
+            assertEquals(0L, viewModel.uiState.value.contextTokensUsed)
+        }
+
+    @Test
+    fun `a reply whose counts are all zero does not stand for the context`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            backend.messagesBySession["s1"] =
+                listOf(
+                    assistantMessage("s1", "a1", "Counted", contextTokens = 700L),
+                    assistantMessage("s1", "a2", "Zero counts", contextTokens = 0L),
+                )
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            viewModel.openSession("s1", "Zero")
+            advanceUntilIdle()
+
+            assertEquals(700L, viewModel.uiState.value.contextTokensUsed)
+        }
+
+    @Test
     fun `pre-prompt compaction runs without an explicit model when runtime reports context near limit`() =
         runTest(dispatcher) {
             val backend = FakeBackend()
@@ -370,6 +404,11 @@ class ChatViewModelStaleSessionTest {
         var summarizeGate: CompletableDeferred<Unit>? = null
 
         override suspend fun contextWindowUsage(sessionId: String): ContextWindowUsage? = reportedUsage[sessionId]
+
+        val sessionTotals = mutableMapOf<String, OpenCodeSessionTokens>()
+
+        override suspend fun session(sessionId: String): OpenCodeSession =
+            OpenCodeSession(id = sessionId, tokens = sessionTotals[sessionId])
 
         override suspend fun summarizeSession(
             sessionId: String,

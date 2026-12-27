@@ -117,6 +117,13 @@
     <string name="workspace_delete_retry">Try again</string>
     <string name="workspace_choose_folder">Choose existing folder</string>
     <string name="cd_choose_folder">Choose an existing folder</string>
+    <string name="workspace_new_project">New project</string>
+    <string name="workspace_new_project_title">New project</string>
+    <string name="workspace_new_project_name">Name</string>
+    <string name="workspace_new_project_path">Creates %1$s</string>
+    <string name="workspace_new_project_exists">A folder named %1$s is already in the workspace</string>
+    <string name="workspace_new_project_failed">Couldn’t create the folder</string>
+    <string name="workspace_new_project_create">Create</string>
     <string name="workspace_folder_picker_up">Up one level</string>
     <string name="workspace_folder_picker_empty">No subfolders here.</string>
     <string name="workspace_folder_picker_select">Use this folder</string>
@@ -589,6 +596,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">Visible models</string>
+    <string name="subagent_model_row">Default model for sub-agents</string>
+    <string name="subagent_model_same">Same as main chat</string>
+    <string name="subagent_model_body">OpenCode\'s own sub-agents run on this model. Your chat keeps the model you pick in it.</string>
+    <string name="subagent_model_save_failed">Could not save the sub-agents\' model</string>
     <string name="model_visibility_title">Visible models</string>
     <string name="model_visibility_caption">Uncheck models to hide them from the model picker.</string>
     <string name="model_visibility_toggle_all">Show or hide all %1$s models</string>
@@ -1651,6 +1662,8 @@
     <string name="interrupted_run_ok">Got it</string>
     <string name="claude_import_terminal_sessions_title">Import terminal sessions</string>
     <string name="claude_import_terminal_sessions_subtitle">Show an action in the drawer to import Claude Code chats started in the terminal</string>
+    <string name="claude_mod_status_line_title">Mod status line</string>
+    <string name="claude_mod_status_line_subtitle">Show what your Claude Code mods draw, above the message box. Uses messages internal to Claude Code; a new chat picks up the change</string>
     <string name="drawer_import_from_terminal">Import from terminal</string>
     <string name="drawer_import_terminal_sessions_none">No new terminal sessions to import</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d in %2$s</string>
@@ -1738,6 +1751,7 @@
     <string name="agent_accounts_remove_cd">Remove %1$s</string>
     <string name="agent_accounts_remove_title">Remove this saved account?</string>
     <string name="agent_accounts_remove_body">%1$s is forgotten on this phone. The account itself does not change.</string>
+    <string name="agent_accounts_remove_body_active">%1$s stays signed in here. Only its saved copy is forgotten. To sign out, use Sign out above.</string>
     <string name="agent_accounts_remove_confirm">Remove</string>
     <string name="agent_accounts_busy">A chat is running on this agent. Switch accounts when it has finished.</string>
     <string name="agent_accounts_unknown">This sign-in names no account, so it cannot be kept apart from the others.</string>
@@ -1756,6 +1770,12 @@
     <string name="voice_read_progress_aloud">Read progress aloud</string>
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
     <string name="voice_turn_failed">The reply failed: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d sub-agent</item>
+        <item quantity="other">%d sub-agents</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d running</string>
+    <string name="app_update_available">Version %1$s is available</string>
     <string name="root_exec_mode_title">Root command execution</string>
     <string name="root_exec_mode_description">Run one-shot root commands natively outside PRoot via /system/bin/su. Only \"Ask every time\" is supported (never bypassed by Auto-accept permissions). The per-call dialog showing the exact command is the real control; basic pattern checks are only a speed bump. Keep ReSukiSU profiles for AndCode and com.termux set to \"Ask every time\".</string>
     <string name="privileged_mode_disabled">Disabled</string>

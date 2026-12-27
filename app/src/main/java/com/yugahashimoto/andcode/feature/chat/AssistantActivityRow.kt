@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.ui.components.CopyButton
+import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.theme.AppShapes
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
@@ -103,13 +104,16 @@ fun AssistantActivityRow(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
+        // As tall as the status chip that a running step shows, so the row keeps its height when the
+        // run ends and the chip gives way to the counts (#950).
+        val chipHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() } + 6.dp
         Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 10.dp).heightIn(min = chipHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (running != null) {
-                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
+                RunningSpinner(color = accent)
             } else {
                 Icon(
                     if (summary.hasError) Icons.Default.ErrorOutline else Icons.Default.AutoAwesome,
@@ -174,6 +178,8 @@ fun AssistantActivitySheet(
     // Held here rather than in each card: a lazy row that scrolls away is disposed with its state,
     // and a streaming reasoning card would otherwise snap back to collapsed (#670).
     val expandedReasoning = remember { mutableStateMapOf<String, Boolean>() }
+    // Tool cards too: one the user opened stays open when its tool finishes (#950).
+    val expandedTools = remember { mutableStateMapOf<String, Boolean>() }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp),
@@ -210,7 +216,11 @@ fun AssistantActivitySheet(
                                     onOpenSubagent(meta)
                                 },
                             )
-                        } ?: ToolCard(part)
+                        } ?: run {
+                            val key = partKeys[index]
+                            val expanded = expandedTools[key] ?: false
+                            ToolCard(part, expanded = expanded, onToggle = { expandedTools[key] = !expanded })
+                        }
                     is ChatPart.Patch -> PatchCard(part, onClick = { onOpenDiff(part) })
                     is ChatPart.Text -> Unit
                     is ChatPart.Image -> Unit
@@ -365,14 +375,22 @@ fun ReasoningCard(
     }
 }
 
+/**
+ * One tool call in the activity sheet. [expanded] shows its input and output; it stays closed until
+ * the user opens it, running or not, because a card that opened itself while its tool ran snapped
+ * shut when the tool finished (#950).
+ */
 @Composable
-fun ToolCard(part: ChatPart.Tool) {
-    var expanded by remember { mutableStateOf(part.status == ToolStatus.RUNNING) }
+fun ToolCard(
+    part: ChatPart.Tool,
+    expanded: Boolean = false,
+    onToggle: () -> Unit = {},
+) {
     Card(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded },
+                .clickable(onClick = onToggle),
         shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {

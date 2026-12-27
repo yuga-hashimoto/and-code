@@ -61,6 +61,8 @@ class LocalOpenCodeBackend(
 
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = acpRuntime.storedMessages(sessionId)
 
+    internal fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> = acpRuntime.recordedUsage(sessionId)
+
     override suspend fun health(): OpenCodeHealth = acpRuntime.health()
 
     override suspend fun listSessions(directory: String?): List<OpenCodeSession> = acpRuntime.listSessions(directory)

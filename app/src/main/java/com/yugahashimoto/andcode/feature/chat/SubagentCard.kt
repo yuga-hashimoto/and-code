@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +38,7 @@ import com.yugahashimoto.andcode.runtime.local.CODEX_COLLAB_AGENT_TOOL
 import com.yugahashimoto.andcode.runtime.local.CODEX_SUBAGENT_ACTIVITY_TOOL
 import com.yugahashimoto.andcode.runtime.local.ClaudeStreamJsonParser
 import com.yugahashimoto.andcode.runtime.local.codexAgentBasename
+import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -440,7 +440,7 @@ fun SubagentCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (isRunning && meta is SubagentMeta.ClaudeRun) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = accent)
+                    RunningSpinner(color = accent)
                 } else {
                     Icon(
                         imageVector = if (isFailed) Icons.Default.ErrorOutline else Icons.Default.Hub,

@@ -23,6 +23,8 @@ internal data class CodexTurnUsage(
 private data class UsageHistory(
     val highWater: Long = 0,
     val turns: Map<String, CodexTurnUsage> = emptyMap(),
+    /** The turn whose call set [highWater]. */
+    val highWaterTurn: String? = null,
 )
 
 private data class UsageSample(val cumulative: Long, val count: Long, val tokens: OpenCodeSessionTokens)
@@ -111,11 +113,16 @@ internal class CodexUsageStore(private val directory: File) {
         val next = sample(usage) ?: return
         update(session) { history ->
             // Repeats and out-of-order snapshots must not count twice. Across gaps count
-            // only the reported last call, not the unobserved portion of the increase.
-            if (next.cumulative - history.highWater < next.count) return@update null
+            // only the reported last call, not the unobserved portion of the increase. A later
+            // turn whose total is lower than the mark means Codex started counting again, as it
+            // can after a compaction; holding to the old mark would count nothing from then on (#922).
+            // A ledger from before the mark's turn was kept falls back to its newest turn.
+            val markTurn = history.highWaterTurn ?: history.turns.keys.lastOrNull()
+            val restarted = next.cumulative < history.highWater && markTurn != null && markTurn != turn
+            if (!restarted && next.cumulative - history.highWater < next.count) return@update null
             val row = history.turns[turn] ?: start.second
             val updated = row.copy(tokens = row.tokens + next.tokens)
-            UsageHistory(next.cumulative, history.turns + (turn to updated))
+            UsageHistory(next.cumulative, history.turns + (turn to updated), turn)
         }
     }
 

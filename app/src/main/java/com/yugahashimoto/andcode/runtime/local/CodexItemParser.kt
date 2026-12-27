@@ -428,7 +428,7 @@ class CodexItemParser(
                             "input" to (item["arguments"] ?: JsonObject(emptyMap())),
                             "output" to (item["result"] ?: JsonPrimitive("")),
                         ),
-                )
+                ).withBoundedOutput()
             "imageGeneration" -> imageGenerationPart(id, sessionId, messageId, item)
             CODEX_SUBAGENT_ACTIVITY_TOOL -> subAgentActivityPart(id, sessionId, messageId, item)
             CODEX_COLLAB_AGENT_TOOL -> collabAgentToolCallPart(id, sessionId, messageId, item)

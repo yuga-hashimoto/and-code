@@ -8,6 +8,9 @@ import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Paths
 import java.security.MessageDigest
 
 object RuntimeArchive {
@@ -63,34 +66,41 @@ object RuntimeArchive {
         }
     }
 
+    /**
+     * The file with one of [names] in an archive that was unpacked in [folder]. Links that lead out of [folder] are passed over,
+     * and so are all links to folders, because they can go round in circles.
+     */
+    fun find(
+        folder: File,
+        vararg names: String,
+    ): File? {
+        val inside = folder.canonicalPath + File.separator
+        return folder.walkTopDown()
+            .onEnter { !Files.isSymbolicLink(it.toPath()) }
+            .firstOrNull { it.isFile && it.name in names && it.canonicalPath.startsWith(inside) }
+    }
+
     private fun extractTar(
         input: InputStream,
         destination: File,
     ) {
         destination.mkdirs()
         val canonicalRoot = destination.canonicalFile
-        val pendingSymlinks = mutableListOf<Pair<File, String>>()
+        val links = linkedMapOf<File, String>()
         TarArchiveInputStream(input).use { tar ->
             var entry = tar.nextEntry
             while (entry != null) {
-                val target = File(destination, entry.name).canonicalFile
-                require(target.path == canonicalRoot.path || target.path.startsWith(canonicalRoot.path + File.separator)) {
-                    "Archive entry escapes destination: ${entry.name}"
-                }
+                val target = placeOf(entry.name, canonicalRoot, canBeRoot = entry.isDirectory)
                 when {
                     entry.isDirectory -> target.mkdirs()
                     entry.isSymbolicLink -> {
                         target.parentFile?.mkdirs()
                         target.delete()
-                        // Android app-private filesystems can expose a symlink loop to PRoot
-                        // when the link is created before its target. Resolve links after all
-                        // archive entries have been materialized and use a regular copy; the
-                        // rootfs only needs the target contents, not inode identity.
-                        pendingSymlinks += target to entry.linkName
+                        links[target] = entry.linkName
                     }
                     entry.isLink -> {
                         val source = File(destination, entry.linkName).canonicalFile
-                        require(source.path == canonicalRoot.path || source.path.startsWith(canonicalRoot.path + File.separator)) {
+                        require(source.path.startsWith(canonicalRoot.path + File.separator)) {
                             "Archive hard link escapes destination: ${entry.linkName}"
                         }
                         target.parentFile?.mkdirs()
@@ -107,6 +117,8 @@ object RuntimeArchive {
                     }
                     entry.isFile -> {
                         target.parentFile?.mkdirs()
+                        // An earlier archive may have left a link here, and writing would go through it.
+                        target.delete()
                         target.outputStream().buffered().use { output -> tar.copyTo(output) }
                         val executable = entry.mode and 0b001_001_001 != 0
                         target.setReadable(true, false)
@@ -117,50 +129,34 @@ object RuntimeArchive {
                 entry = tar.nextEntry
             }
         }
-        // Deepest link first, so a link to a directory is copied only once the links *inside* that
-        // directory have themselves been materialized. Debian's merged-/usr layout is exactly this
-        // case: `/bin` links to `usr/bin`, and `usr/bin/sh` links to `dash`. Resolved in archive
-        // order, `/bin` was copied while `usr/bin/sh` was still an unresolved link, so the guest
-        // ended up with no `/bin/sh` at all and every `proot ... /bin/sh -c` failed with
-        // "'/bin/sh' not found" - which is what broke the Antigravity rootfs install on device.
-        pendingSymlinks.sortByDescending { (target, _) -> target.path.count { it == File.separatorChar } }
-        repeat(pendingSymlinks.size + 1) {
-            var resolved = 0
-            pendingSymlinks.toList().forEach { (target, linkName) ->
-                if (target.exists()) return@forEach
-                val source =
-                    (
-                        if (linkName.startsWith("/")) {
-                            File(destination, linkName.removePrefix("/"))
-                        } else {
-                            File(target.parentFile, linkName)
-                        }
-                    ).canonicalFile
-                if (!source.path.startsWith(canonicalRoot.path + File.separator) && source.path != canonicalRoot.path) return@forEach
-                when {
-                    source.isFile -> {
-                        target.parentFile?.mkdirs()
-                        source.copyTo(target, overwrite = true)
-                        target.setExecutable(source.canExecute(), false)
-                        resolved++
-                    }
-                    source.isDirectory -> {
-                        source.copyRecursively(target, overwrite = true)
-                        // `copyTo` - and so `copyRecursively` - copies bytes only. Without this the
-                        // whole of `/bin` arrived as rw-------, so even the binaries that *were*
-                        // copied could not be executed.
-                        source.walkTopDown().forEach { file ->
-                            val copy = File(target, file.relativeTo(source).path)
-                            if (file.isFile && copy.isFile) copy.setExecutable(file.canExecute(), false)
-                        }
-                        resolved++
-                    }
-                }
-            }
-            pendingSymlinks.removeAll { it.first.exists() }
-            if (resolved == 0) return@repeat
+        // Links are made last, so that nothing in the archive is written through one of them. Each keeps its text from the
+        // archive, also when it is absolute: it is meant for the guest, where the rootfs is "/", and Debian's
+        // update-alternatives takes a link that reads differently for one the user has changed.
+        links.forEach { (target, text) ->
+            // A link that was made just now can stand where this one's folder was.
+            require(target.parentFile?.canonicalFile == target.parentFile) { "Archive link is behind another link: ${target.name}" }
+            val link = target.toPath()
+            // A later entry of the same name has taken its place.
+            if (!Files.exists(link, LinkOption.NOFOLLOW_LINKS)) Files.createSymbolicLink(link, Paths.get(text))
         }
-        // Some base images intentionally point at host-provided paths (for example /etc/mtab).
-        // Those links are not needed inside the app sandbox and are left absent.
+    }
+
+    /**
+     * Where the archive entry [name] belongs below [root]. Links in the folders above it are followed, but not a link in its
+     * own place. That one is replaced: resolving it as well would replace the file it points to, by a link to itself if the
+     * entry is the same link again. Only a folder [canBeRoot].
+     */
+    private fun placeOf(
+        name: String,
+        root: File,
+        canBeRoot: Boolean,
+    ): File {
+        val named = File(root, name).normalize()
+        if (canBeRoot && named == root) return root
+        val folder = named.parentFile?.canonicalPath
+        require(folder != null && (folder == root.path || folder.startsWith(root.path + File.separator))) {
+            "Archive entry escapes destination: $name"
+        }
+        return File(folder, named.name)
     }
 }

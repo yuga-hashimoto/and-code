@@ -57,6 +57,19 @@ class ClaudeStreamJsonParserTest {
     }
 
     @Test
+    fun `a picture in a tool result stays out of the output the chat shows`() {
+        val parsed =
+            parser().parse(
+                """{"type":"user","message":{"id":"m2","content":[{"type":"tool_result","tool_use_id":"t1","content":[""" +
+                    """{"type":"text","text":"screen-1.jpg"},""" +
+                    """{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"/9j/4AAQ"}}]}]}}""",
+            )
+
+        val state = parsed.messages.single().parts.single().state
+        assertEquals("screen-1.jpg", state?.get("output")?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun `reports an API retry instead of staying silent`() {
         val parsed =
             parser().parse("""{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"error":"unknown"}""")

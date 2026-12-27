@@ -114,6 +114,12 @@ that implement each flow, not from how the feature is expected to behave.
   in streaming-JSON mode; prompts and the file/tool context they need go from that process directly
   to Anthropic (or your configured provider), and responses stream back to AndCode's chat UI over
   the same process's stdout. No AndCode-operated server sits in between.
+- **Start while you write:** the CLI needs a few seconds to start, so AndCode starts a chat's process
+  as soon as you write or dictate a message in it, not only when you send the message. The process
+  gets the message only when you send it. Until then it does what the CLI does at every start: it
+  can connect to Anthropic (or your configured provider), run your hooks for the start of a session
+  and start your MCP servers. Only one process waits like this at a time. If you send nothing,
+  AndCode ends it within about three minutes of your last input.
 - **Model list lookup:** so the model picker can offer the models your account can use,
   `ClaudeCodeRuntime` starts the CLI in the background, in `/workspace` inside the sandbox
   (`claude --print --input-format stream-json --output-format stream-json --verbose
@@ -151,6 +157,16 @@ that implement each flow, not from how the feature is expected to behave.
     `claude-models.json` in the app's private storage, with the time of the lookup and the sign-in
     file's modification time. The CLI's error output from the lookup is appended to
     `logs/claude-stderr.log` in the same storage.
+- **Chat title:** Claude Code gives AndCode no name for a chat started in the app. So after the first
+  message of a new chat, `ClaudeCodeRuntime` starts the CLI once more in the background, in
+  `/workspace` inside the sandbox (`claude --print --model haiku --tools "" --no-session-persistence
+  --strict-mcp-config --settings '{"disableAllHooks":true}'` and the request), and asks for a short
+  title. The request holds the first 500 characters of that message, without any `@`, so that the
+  CLI does not attach a file that the message names. The CLI sends it to Anthropic (or your
+  configured provider) as it does with the message itself, and its answer becomes the chat's name in
+  AndCode. A chat that already has a name is left out. As in the model list lookup, this start does
+  not run your hooks or start your MCP servers, no session is saved, and the CLI's error output is
+  appended to `logs/claude-stderr.log`. The CLI is ended if it gives no answer within 45 seconds.
 - **Logout:** `signOut()` runs `claude auth logout` inside the runtime, which is the official CLI's
   own sign-out — it removes the CLI's local credential, not something AndCode manages separately.
   AndCode also deletes its saved model list. If a list was saved and Claude Code is the selected

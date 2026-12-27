@@ -10,7 +10,9 @@ import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecuto
 import com.yugahashimoto.andcode.feature.androidcontrol.ScreenshotResult
 import com.yugahashimoto.andcode.feature.androidcontrol.withAdbConnect
 import com.yugahashimoto.andcode.runtime.local.AdbConnectionState
+import com.yugahashimoto.andcode.runtime.local.AdbServerClient
 import com.yugahashimoto.andcode.runtime.local.AdbShellRunner
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeCommandResult
 import org.json.JSONObject
 import java.io.File
 
@@ -47,14 +49,14 @@ class AppAgentDisplayTools(
                 ?.flattenToString()
                 ?: throw IllegalArgumentException("no launchable activity found for package: $packageName")
         require(COMPONENT_PATTERN.matches(component)) { "unexpected launcher activity name: $component" }
-        runAm(AgentDisplayCommands.startApp(connectedTarget(), displayId, component))
+        runAm(AgentDisplayCommands.startApp(displayId, component))
     }
 
     override fun openUrl(
         displayId: Int,
         url: String,
     ) {
-        runAm(AgentDisplayCommands.startUrl(connectedTarget(), displayId, url))
+        runAm(AgentDisplayCommands.startUrl(displayId, url))
     }
 
     override fun uiSnapshot(
@@ -101,7 +103,9 @@ class AppAgentDisplayTools(
         displayId: Int,
         keyCode: Int,
     ): Boolean {
-        val result = runShell(AgentDisplayCommands.keyEvent(connectedTarget(), displayId, keyCode))
+        val result = runOnDevice(AgentDisplayCommands.keyEvent(displayId, keyCode))
+        // "Not performed" would invite a second try, and the first one may have worked.
+        check(result.exitCode != AdbServerClient.CONNECTION_LOST) { result.output }
         return result.exitCode == 0
     }
 
@@ -131,11 +135,18 @@ class AppAgentDisplayTools(
         return "127.0.0.1:${state.port}"
     }
 
-    private fun runShell(command: String) = adbShellRunner.runShell(withAdbConnect(connectedTarget(), command), ADB_TIMEOUT_SECONDS)
+    private fun runOnDevice(deviceCommand: String): LocalRuntimeCommandResult {
+        val target = connectedTarget()
+        return adbShellRunner.runOnDevice(target, deviceCommand, ADB_TIMEOUT_SECONDS)
+            ?: adbShellRunner.runShell(
+                withAdbConnect(target, AgentDisplayCommands.adbShell(target, deviceCommand)),
+                ADB_TIMEOUT_SECONDS,
+            )
+    }
 
     /** `am start` exits 0 even when it fails, and says why on its output. */
-    private fun runAm(command: String) {
-        val result = runShell(command)
+    private fun runAm(deviceCommand: String) {
+        val result = runOnDevice(deviceCommand)
         check(result.exitCode == 0 && !AM_FAILURE.containsMatchIn(result.output)) {
             result.output.trim().ifBlank { "am start failed (exit ${result.exitCode})" }
         }

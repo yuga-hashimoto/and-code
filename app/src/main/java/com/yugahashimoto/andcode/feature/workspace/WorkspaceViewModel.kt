@@ -42,6 +42,9 @@ data class RuntimeSummary(
     val agent: LocalAgent?,
 )
 
+/** How [WorkspaceViewModel.createProject] went. */
+enum class NewProjectResult { CREATED, EXISTS, INVALID, FAILED }
+
 data class WorkspaceUiState(
     val targets: List<RuntimeSummary> = emptyList(),
     val connections: List<ConnectionProfile> = emptyList(),
@@ -184,6 +187,15 @@ class WorkspaceViewModel(
             settings.projectPaths = current
         }
         registeredTick.update { it + 1 }
+    }
+
+    /** Makes an empty folder for a new project in the workspace and lists it (#917). */
+    fun createProject(name: String): NewProjectResult {
+        val created = WorkspaceFolders.createProjectFolder(workspaceHostDir, name)
+        val path = created.path ?: return created.result
+        addProject(path)
+        refresh()
+        return created.result
     }
 
     fun removeProject(serverPath: String) {

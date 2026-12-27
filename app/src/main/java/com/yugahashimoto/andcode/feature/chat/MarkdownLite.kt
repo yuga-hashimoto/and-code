@@ -152,7 +152,7 @@ object MarkdownLite {
                     val headers = splitTableRow(trimmed)
                     i += 2
                     val rows = mutableListOf<List<String>>()
-                    while (i < lines.size && lines[i].contains("|") && lines[i].trim().isNotEmpty()) {
+                    while (i < lines.size && lines[i].contains("|") && !lines[i].trimStart().startsWith("```")) {
                         rows += splitTableRow(lines[i].trim())
                         i++
                     }

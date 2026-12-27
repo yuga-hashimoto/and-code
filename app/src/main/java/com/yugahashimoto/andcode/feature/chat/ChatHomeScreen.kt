@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -41,7 +42,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -100,6 +100,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -131,6 +132,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -169,6 +171,7 @@ import com.yugahashimoto.andcode.feature.workspace.GitHubAutoAttachChips
 import com.yugahashimoto.andcode.feature.workspace.GitHubReference
 import com.yugahashimoto.andcode.feature.workspace.WorkspaceFolders
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.runtime.ModStatusLine
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.runtime.SubscriptionRateLimit
@@ -177,6 +180,7 @@ import com.yugahashimoto.andcode.runtime.local.AntigravityPermissionMode
 import com.yugahashimoto.andcode.runtime.local.ClaudePermissionMode
 import com.yugahashimoto.andcode.runtime.local.SystemPromptPreset
 import com.yugahashimoto.andcode.ui.components.HapticEvent
+import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import com.yugahashimoto.andcode.ui.components.StatusChip
 import com.yugahashimoto.andcode.ui.components.StatusDot
@@ -189,6 +193,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -302,6 +307,8 @@ fun ChatHomeScreen(
     /** Re-runs the history load after it failed or timed out, instead of leaving the spinner (#652). */
     onRetryHistoryLoad: () -> Unit = {},
     onMic: () -> Unit,
+    /** A long press on the mic opens the voice settings: engine, voice and reading aloud (#873). */
+    onOpenVoiceSettings: () -> Unit = {},
     /** The speaker switch by the message box: read each finished answer aloud (#873). */
     readAnswersAloud: Boolean = false,
     /** Absent where the app has no reader, and the switch is left out. */
@@ -350,6 +357,8 @@ fun ChatHomeScreen(
     onLoadDraft: (String) -> String? = { null },
     /** Keeps the composer's unsent text for a session; blank text clears it. */
     onSaveDraft: (String, String) -> Unit = { _, _ -> },
+    /** The user writes or dictates a message. */
+    onComposerEdited: () -> Unit = {},
     /** Subscription quota snapshot for the selected runtime, or null when unknown/unsupported. */
     rateLimit: SubscriptionRateLimit? = null,
     supportsRateLimits: Boolean = false,
@@ -358,6 +367,8 @@ fun ChatHomeScreen(
     onRefreshRateLimits: () -> Unit = {},
     workspaces: List<WorkspaceRef> = emptyList(),
     onSelectWorkspace: (String) -> Unit = {},
+    /** What the agent's mods draw above the message box, or null when nothing is drawn or the user left it off (#896). */
+    modStatus: ModStatusLine? = null,
 ) {
     // Saved state, not plain remember: the Activity is recreated on rotation and other
     // configuration changes, and a remembered field would come back empty. The TextFieldValue
@@ -394,7 +405,24 @@ fun ChatHomeScreen(
     var activityGroupId by remember { mutableStateOf<String?>(null) }
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
-    val timelineEntries = remember(state.messages) { groupConversationTimeline(state.messages) }
+    val replySections = remember { ReplySections() }
+    // The sub-agent groups the user opened, per chat, so switching chats and back keeps them (#942).
+    val openSubagentGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Set<String>>() }
+    // A long chat opens with its latest turns; older ones come in as its list reaches the top (#830).
+    // Pinned to a message, so the turns that arrive later never push the oldest shown one out.
+    // The window is chosen once the history has loaded: queued bubbles and live replies can show first.
+    var pinnedFirstShown by rememberSaveable(state.sessionId) { mutableStateOf<String?>(null) }
+    val historyReady = !state.isLoadingHistory && state.messages.isNotEmpty()
+    val openingStart = remember(state.sessionId, historyReady) { openingFirstShown(state.messages) }
+    val firstShown = pinnedFirstShown ?: openingStart
+    LaunchedEffect(state.sessionId, historyReady) {
+        if (pinnedFirstShown == null && historyReady) pinnedFirstShown = firstShown
+    }
+    val shownMessages = remember(state.messages, firstShown) { state.messages.fromFirstShown(firstShown) }
+    val timelineEntries =
+        remember(shownMessages, state.error) {
+            replySections.cut(groupConversationTimeline(shownMessages)).withoutRepeatedErrors(state.error)
+        }
     val clipboardManager = LocalClipboardManager.current
     val haptics = rememberHaptics()
     val coroutineScope = rememberCoroutineScope()
@@ -467,6 +495,14 @@ fun ChatHomeScreen(
             ActivityResultContracts.PickMultipleVisualMedia(),
         ) { uris -> coroutineScope.launch { attachImageUris(uris) } }
 
+    val latestMessages by rememberUpdatedState(state.messages)
+    LaunchedEffect(listState, firstShown) {
+        if (firstShown == SHOW_ALL_HISTORY || shownMessages.size == state.messages.size) return@LaunchedEffect
+        // Only a scroll of the user's reaches the top: the list starts there before it is taken to the end.
+        snapshotFlow { listState.firstVisibleItemIndex <= 1 && listState.isScrollInProgress }.first { it }
+        pinnedFirstShown = earlierFirstShown(latestMessages, firstShown)
+    }
+
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -521,6 +557,7 @@ fun ChatHomeScreen(
         textBeforeDictation = capture.textBeforeDictation
         dictationCaptured = capture.captured
         if (dictating && state.partialText.isNotBlank()) {
+            onComposerEdited()
             val text = SpeechTranscriptAccumulator.joinSpeech(capture.textBeforeDictation, state.partialText)
             inputValue = TextFieldValue(text, TextRange(text.length))
         }
@@ -697,22 +734,22 @@ fun ChatHomeScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(start = 16.dp, top = 12.dp - ChatRowSpacing, end = 16.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(ReplyBlockSpacing),
                             ) {
                                 // "Edit & resend" is offered only on the conversation's very last user
                                 // message: editing an earlier one would also discard every turn after
                                 // it, which is a bigger, riskier action than this affordance is meant
                                 // for (see issue #269).
                                 val lastUserMessageId = state.messages.lastOrNull { it.isUser }?.id
-                                items(timelineEntries, key = { it.id }) { entry ->
+                                rows(timelineEntries, key = { it.id }, continues = { it is TimelineEntry.Body && it.continued }) { entry ->
                                     val sessionId = state.sessionId?.takeUnless { state.isReadOnly }
                                     val body = (entry as? TimelineEntry.Body)?.part?.takeIf { it.asyncQuestions.isNotEmpty() }
                                     if (body != null && sessionId != null && onSendAsyncReply != null) {
                                         AsyncQuestionCard(sessionId, body, state.isConnected) { reply ->
                                             onSendAsyncReply(sessionId, reply)
                                         }
-                                        return@items
+                                        return@rows
                                     }
                                     val copyable =
                                         when (entry) {
@@ -738,6 +775,7 @@ fun ChatHomeScreen(
                                             is TimelineEntry.Image -> null
                                             is TimelineEntry.Activity -> null
                                             is TimelineEntry.Subagent -> null
+                                            is TimelineEntry.SubagentGroup -> null
                                             is TimelineEntry.Todo -> null
                                             is TimelineEntry.Error -> null
                                             is TimelineEntry.Footer -> null
@@ -756,7 +794,9 @@ fun ChatHomeScreen(
                                             },
                                         clearSelection = selectionReset::reset,
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
+                                        continued = entry is TimelineEntry.Body && entry.continued,
                                     ) {
+                                        val chatKey = state.sessionId.orEmpty()
                                         TimelineEntryRow(
                                             entry,
                                             onOpenActivity = { activityGroupId = it },
@@ -764,12 +804,17 @@ fun ChatHomeScreen(
                                             onImageClick = { selectedImage = it },
                                             onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            subagentGroupOpen = entry.id in openSubagentGroups[chatKey].orEmpty(),
+                                            onToggleSubagentGroup = {
+                                                val open = openSubagentGroups[chatKey].orEmpty()
+                                                openSubagentGroups[chatKey] = if (entry.id in open) open - entry.id else open + entry.id
+                                            },
                                         )
                                     }
                                 }
                                 // A diagnosis or provider retry takes precedence over the running timers.
                                 if (state.isRunning && state.stall != null) {
-                                    item(key = "stall") {
+                                    row(key = "stall") {
                                         ChatStallCard(
                                             stall = state.stall,
                                             onRecheck = onRecheckStall,
@@ -779,9 +824,9 @@ fun ChatHomeScreen(
                                 } else if (state.isRunning && state.retry != null) {
                                     // The runtime is waiting out a provider failure. Saying so beats a
                                     // "Processing" label that reads the same as a model that is just slow.
-                                    item(key = "retry") { ChatRetryCard(retry = state.retry) }
+                                    row(key = "retry") { ChatRetryCard(retry = state.retry) }
                                 } else if (state.isRunning && timelineEntries.isNotEmpty()) {
-                                    item(key = "processing") {
+                                    row(key = "processing") {
                                         val timedRun = state.takeIf { it.hasIndependentRunClock() }
                                         ChatProcessingIndicator(
                                             sessionId = timedRun?.sessionId,
@@ -795,7 +840,7 @@ fun ChatHomeScreen(
                                         )
                                     }
                                 }
-                                items(state.permissions, key = { "permission-${it.id}" }) { permission ->
+                                rows(state.permissions, key = { "permission-${it.id}" }) { permission ->
                                     PermissionCard(permission) { id, response, always ->
                                         haptics.perform(
                                             if (response == PermissionResponse.REJECT) HapticEvent.REJECT else HapticEvent.CONFIRM,
@@ -803,7 +848,7 @@ fun ChatHomeScreen(
                                         onPermission(id, response, always)
                                     }
                                 }
-                                items(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
+                                rows(state.pendingQuestions, key = { "question-${it.request.id}" }) { question ->
                                     QuestionCard(
                                         question = question,
                                         onAnswerSelected = onSelectQuestionAnswer,
@@ -816,10 +861,10 @@ fun ChatHomeScreen(
                                 // cleared this flag, so the warning would sit directly above a chip
                                 // cheerfully reporting that the same turn is thinking.
                                 if (state.isThinking && state.stall == null && state.retry == null) {
-                                    item { StatusChip(text = stringResource(R.string.thinking), active = true) }
+                                    row { StatusChip(text = stringResource(R.string.thinking), active = true) }
                                 }
                                 state.error?.let { error ->
-                                    item {
+                                    row {
                                         ChatErrorCard(
                                             error = error,
                                             kind = errorKind ?: ChatErrorKind.GENERIC,
@@ -875,19 +920,20 @@ fun ChatHomeScreen(
 
             SubagentsTrack(subagents = subagents, onSubagentClick = onSubagentClick)
 
-            val latestTodoEntry = timelineEntries.filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+            // Read from the whole chat: its latest task list may sit in turns that are not shown yet.
+            val latestTodo = remember(state.messages) { latestTodoEntry(state.messages) }
             val activeTodos =
-                latestTodoEntry
+                latestTodo
                     // A file the agent deletes off its own disk, or a task list it never marks
                     // complete, never sends this app an update - so a manual dismissal, kept keyed
                     // to this specific update, is the only reliable way to close the bar.
                     ?.takeIf { it.id != state.dismissedTodoBarId }
                     ?.todos
                     ?.takeIf { list -> list.any { it.status != "completed" } }
-            if (activeTodos != null && latestTodoEntry != null) {
+            if (activeTodos != null && latestTodo != null) {
                 StickyTodoBar(
                     todos = activeTodos,
-                    onDismiss = { onDismissTodoBar(latestTodoEntry.id) },
+                    onDismiss = { onDismissTodoBar(latestTodo.id) },
                 )
             }
 
@@ -928,6 +974,7 @@ fun ChatHomeScreen(
             if (!runtimeNotReady && state.isReadOnly) {
                 SubagentReadOnlyBar()
             } else if (!runtimeNotReady) {
+                modStatus?.let { ModStatusBar(it) }
                 quote?.let { text ->
                     QuotePreview(
                         text = text,
@@ -950,6 +997,7 @@ fun ChatHomeScreen(
                     hasContent = hasContent,
                     inputValue = inputValue,
                     onInputValueChange = {
+                        if (it.text != input && it.text.isNotBlank()) onComposerEdited()
                         inputValue = it
                         showSlashCommands = it.text.startsWith("/")
                     },
@@ -973,6 +1021,7 @@ fun ChatHomeScreen(
                     onCancelQueuedMessage = onCancelQueuedMessage,
                     onAbort = onAbort,
                     onMic = onMic,
+                    onOpenVoiceSettings = onOpenVoiceSettings,
                     readAnswersAloud = readAnswersAloud,
                     onReadAnswersAloudChange = onReadAnswersAloudChange,
                     isListening = state.isListening,
@@ -1153,7 +1202,8 @@ fun ChatHomeScreen(
     }
 
     activityGroupId?.let { groupId ->
-        val parts = findActivityParts(state.messages, groupId)
+        // The card's id came from the shown turns, so it is looked up there (#830).
+        val parts = findActivityParts(shownMessages, groupId)
         if (parts.isNotEmpty()) {
             AssistantActivitySheet(
                 parts = parts,
@@ -1894,7 +1944,7 @@ private fun ChatErrorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    RunningSpinner(size = 16.dp)
                     Text(
                         text = stringResource(R.string.chat_reconnecting),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2063,6 +2113,7 @@ private fun ChatRetryCard(retry: RunRetry) {
 }
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatComposer(
     hasContent: Boolean,
@@ -2074,6 +2125,8 @@ private fun ChatComposer(
     onCancelQueuedMessage: (String) -> Unit = {},
     onAbort: () -> Unit,
     onMic: () -> Unit,
+    /** A long press on the mic opens the voice settings: engine, voice and reading aloud (#873). */
+    onOpenVoiceSettings: () -> Unit = {},
     readAnswersAloud: Boolean,
     onReadAnswersAloudChange: ((Boolean) -> Unit)?,
     isListening: Boolean,
@@ -2485,7 +2538,23 @@ private fun ChatComposer(
                         shape = RoundedCornerShape(19.dp),
                         color = micContainerColor,
                     ) {
-                        IconButton(onClick = onMic, modifier = Modifier.fillMaxSize()) {
+                        val haptics = rememberHaptics()
+                        val openVoiceSettingsLabel = stringResource(R.string.voice_settings_row)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .combinedClickable(
+                                        role = Role.Button,
+                                        onLongClickLabel = openVoiceSettingsLabel,
+                                        onLongClick = {
+                                            haptics.perform(HapticEvent.LONG_PRESS)
+                                            onOpenVoiceSettings()
+                                        },
+                                        onClick = onMic,
+                                    ),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 if (voiceActive) Icons.Default.Stop else Icons.Default.Mic,
                                 contentDescription =

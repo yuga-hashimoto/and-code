@@ -28,24 +28,38 @@ class ClaudeMessageStore(
     private val file: File,
     private val json: Json,
 ) {
-    private val messages = linkedMapOf<String, MutableList<OpenCodeMessage>>()
+    /** Read from [file] on first use, see [preload]. Use it only while holding this store's lock. */
+    private val messages by lazy(::read)
     private var dirty = false
 
-    init {
+    private fun read(): MutableMap<String, MutableList<OpenCodeMessage>> {
+        val history = linkedMapOf<String, MutableList<OpenCodeMessage>>()
+        var shrunk = false
         runCatching {
             file.inputStream().buffered().use { json.decodeFromStream<Map<String, List<OpenCodeMessage>>>(it) }
         }.getOrNull()?.forEach { (sessionId, sessionMessages) ->
             // A history written before tool output was bounded can hold megabytes per tool call.
             // Bounding it as it loads shrinks what stays in the heap.
-            messages[sessionId] =
+            history[sessionId] =
                 sessionMessages
                     .map { message ->
-                        message.withBoundedToolOutput().also { if (it !== message) dirty = true }
+                        message.withBoundedToolOutput().also { if (it !== message) shrunk = true }
                     }.toMutableList()
         }
         // Shrink the file now rather than at the next turn boundary: someone who only reads their
         // history would otherwise decode the full oversized file on every launch.
-        if (dirty) flush()
+        if (shrunk) dirty = runCatching { write(history) }.isFailure
+        return history
+    }
+
+    /**
+     * Reads the history now instead of on first use. The stores are created while the app starts, on
+     * the main thread, and reading a long history there delayed the first frame. Called in the
+     * background, this lets the start go on, and a caller that needs the history sooner waits for it.
+     */
+    @Synchronized
+    fun preload() {
+        messages.size
     }
 
     @Synchronized
@@ -179,16 +193,20 @@ class ClaudeMessageStore(
     fun flush() {
         if (!dirty) return
         runCatching {
-            file.parentFile?.mkdirs()
-            val temporary = File(file.parentFile, "${file.name}.tmp")
-            temporary.outputStream().buffered().use { output ->
-                json.encodeToStream(messages.mapValues { it.value.toList() }, output)
-            }
-            if (!temporary.renameTo(file)) {
-                temporary.delete()
-                error("Could not replace ${file.name}")
-            }
+            write(messages)
             dirty = false
+        }
+    }
+
+    private fun write(history: Map<String, List<OpenCodeMessage>>) {
+        file.parentFile?.mkdirs()
+        val temporary = File(file.parentFile, "${file.name}.tmp")
+        temporary.outputStream().buffered().use { output ->
+            json.encodeToStream(history.mapValues { it.value.toList() }, output)
+        }
+        if (!temporary.renameTo(file)) {
+            temporary.delete()
+            error("Could not replace ${file.name}")
         }
     }
 }

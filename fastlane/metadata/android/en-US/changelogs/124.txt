@@ -1,0 +1,9 @@
+- Long chats open faster: the latest turns first, older ones as you scroll up.
+- Pick a default model for OpenCode's sub-agents.
+- A turn's many sub-agent cards fold into one row.
+- The GitHub build tells you when a newer release is out.
+- Token usage of on-device OpenCode chats is kept per turn.
+- The context meter no longer counts a chat's running totals.
+- The drawer counts chats per project folder correctly.
+- Claude Code gets ready while you type.
+- Fixes for Antigravity's tools.

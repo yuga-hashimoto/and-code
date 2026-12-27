@@ -72,7 +72,8 @@ class CodexRuntime(
     private val json = defaultCodexJson
     private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "codex-messages.json"), json)
+    private val messageStore =
+        ClaudeMessageStore(File(runtimeDirectory, "codex-messages.json"), json).also { scope.launch { it.preload() } }
     internal val usage = CodexUsageStore(File(runtimeDirectory, "codex-usage"))
     private val itemParser = CodexItemParser(messageStore::list)
     private val serverLock = Mutex()

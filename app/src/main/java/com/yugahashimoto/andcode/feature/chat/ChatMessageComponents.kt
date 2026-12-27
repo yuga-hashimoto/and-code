@@ -47,9 +47,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -57,8 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -201,10 +205,13 @@ fun TimelineEntryRow(
     onImageClick: (ChatImageSource) -> Unit = {},
     onOpenProviderSettings: (() -> Unit)? = null,
     onPreviewRequested: (String) -> Unit = {},
+    /** Whether a [TimelineEntry.SubagentGroup] shows its cards; closed until the user opens it (#942). */
+    subagentGroupOpen: Boolean = false,
+    onToggleSubagentGroup: () -> Unit = {},
 ) {
     when (entry) {
         is TimelineEntry.UserMessage -> MessageBubble(entry.message, onImageClick)
-        is TimelineEntry.Body -> MarkdownText(entry.part.text, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
+        is TimelineEntry.Body -> MarkdownText(entry.section, onImageClick = onImageClick, onPreviewRequested = onPreviewRequested)
         is TimelineEntry.Image -> ImagePartView(entry.part, onImageClick)
         is TimelineEntry.Error -> ErrorPartCard(entry.part, onOpenProviderSettings)
         is TimelineEntry.Activity ->
@@ -216,6 +223,13 @@ fun TimelineEntryRow(
             SubagentCard(
                 meta = entry.meta,
                 onOpen = { onOpenSubagent(entry.meta) },
+            )
+        is TimelineEntry.SubagentGroup ->
+            SubagentGroupRow(
+                group = entry,
+                open = subagentGroupOpen,
+                onToggle = onToggleSubagentGroup,
+                onOpenSubagent = onOpenSubagent,
             )
         is TimelineEntry.Todo -> TodoTimelineCard(entry.todos)
         is TimelineEntry.Footer -> MessageFooter(entry)
@@ -572,7 +586,7 @@ private fun MarkdownText(
         MaterialTheme.typography.bodyLarge.copy(
             color = MaterialTheme.colorScheme.onSurface,
         )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ReplyBlockSpacing)) {
         blocks.forEach { block ->
             when (block) {
                 is MarkdownBlock.Heading ->
@@ -745,16 +759,24 @@ private fun CodeBlockView(code: String) {
     ) {
         Box {
             Column(modifier = Modifier.absolutePadding(top = 10.dp, right = 52.dp, bottom = 10.dp)) {
-                Text(
-                    text = boundedCode.text,
-                    modifier =
-                        Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .absolutePadding(left = 10.dp),
-                    fontFamily = CodeFontFamily,
-                    // Code is always laid out LTR, even in RTL app locales (issue #341).
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                )
+                val scroll = rememberScrollState()
+                // Code reads left to right in every locale, and so do its scrolling and the fades at its edges.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box {
+                        Text(
+                            text = boundedCode.text,
+                            modifier =
+                                Modifier
+                                    .horizontalScroll(scroll)
+                                    .absolutePadding(left = 10.dp),
+                            fontFamily = CodeFontFamily,
+                            // Code is always laid out LTR, even in RTL app locales (issue #341).
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        )
+                        // A line cut off at the edge looked like the whole line: a fade says that it goes on (#930).
+                        CodeScrollFades(scroll, MaterialTheme.colorScheme.surface, Modifier.matchParentSize())
+                    }
+                }
                 if (boundedCode.shortened) {
                     Box(modifier = Modifier.absolutePadding(left = 10.dp)) {
                         ChatDisplayShortenedNote()
@@ -931,18 +953,28 @@ private fun ChatImageThumbnail(
             value = loadChatImageBitmap(context, source)
         }
     val bitmap = bitmapState.value
+    // Scrolled back into view, the image is read again. It keeps its height until then, so that the chat does not jump.
+    var lastHeight by rememberSaveable(source.url) { mutableIntStateOf(0) }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = source.filename ?: stringResource(R.string.cd_image_preview),
-            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source.copy(preview = bitmap)) },
+            modifier =
+                modifier
+                    .onSizeChanged { lastHeight = it.height }
+                    .testTag("chat-image-thumbnail")
+                    .replyActions { onImageClick(source.copy(preview = bitmap)) },
             contentScale = ContentScale.Fit,
         )
     } else {
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = modifier.testTag("chat-image-thumbnail").replyActions { onImageClick(source) },
+            modifier =
+                modifier
+                    .heightIn(min = with(LocalDensity.current) { lastHeight.toDp() })
+                    .testTag("chat-image-thumbnail")
+                    .replyActions { onImageClick(source) },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

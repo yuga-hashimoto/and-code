@@ -10,6 +10,7 @@ import com.yugahashimoto.andcode.data.repository.UnreadSessionStore
 import com.yugahashimoto.andcode.data.repository.decodeSessionPullRequests
 import com.yugahashimoto.andcode.data.repository.encodeSessionPullRequests
 import com.yugahashimoto.andcode.data.security.EncryptedPreferences
+import com.yugahashimoto.andcode.data.settings.SetupGuideProgress
 import com.yugahashimoto.andcode.feature.actions.ProjectActionTrustStore
 import com.yugahashimoto.andcode.feature.chat.RunningSessionStore
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordGrammar
@@ -373,6 +374,29 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = preferences.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
 
+    /** Where the setup guide was left (#957), or null when it was finished, left or never opened. */
+    var setupGuideProgress: SetupGuideProgress?
+        get() {
+            val step = preferences.getInt(KEY_SETUP_GUIDE_STEP, 0).takeIf { it > 0 } ?: return null
+            return SetupGuideProgress(
+                step = step,
+                agentIds = preferences.getStringSet(KEY_SETUP_GUIDE_AGENTS, null).orEmpty().toSet(),
+                fullDevelopmentTools = preferences.getBoolean(KEY_SETUP_GUIDE_FULL_TOOLS, false),
+            )
+        }
+        set(value) {
+            val editor = preferences.edit()
+            if (value == null) {
+                editor.remove(KEY_SETUP_GUIDE_STEP).remove(KEY_SETUP_GUIDE_AGENTS).remove(KEY_SETUP_GUIDE_FULL_TOOLS)
+            } else {
+                editor
+                    .putInt(KEY_SETUP_GUIDE_STEP, value.step)
+                    .putStringSet(KEY_SETUP_GUIDE_AGENTS, value.agentIds)
+                    .putBoolean(KEY_SETUP_GUIDE_FULL_TOOLS, value.fullDevelopmentTools)
+            }
+            editor.apply()
+        }
+
     /** Chats that finished without being read, kept across restarts for the drawer markers. */
     override var unreadSessionIds: Set<String>
         get() =
@@ -673,6 +697,14 @@ class SecureSettingsRepository(context: Context) :
         set(value) = preferences.edit().putBoolean(KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS, value).apply()
 
     /**
+     * Shows the line that Claude Code mods draw above the message box (#896). Off by default: the
+     * messages it uses are internal to Claude Code.
+     */
+    var claudeModStatusLineEnabled: Boolean
+        get() = preferences.getBoolean(KEY_CLAUDE_MOD_STATUS_LINE, false)
+        set(value) = preferences.edit().putBoolean(KEY_CLAUDE_MOD_STATUS_LINE, value).apply()
+
+    /**
      * Shows the running chat's task list as a floating card over other apps. Opt-in (default OFF):
      * it needs the draw-over-other-apps system permission on top of this toggle, which is only
      * requested once the user turns this on.
@@ -762,6 +794,9 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_PROJECT_PATHS = "project_paths"
         private const val KEY_HIDDEN_WORKSPACE_PATHS = "hidden_workspace_paths"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_SETUP_GUIDE_STEP = "setup_guide_step"
+        private const val KEY_SETUP_GUIDE_AGENTS = "setup_guide_agents"
+        private const val KEY_SETUP_GUIDE_FULL_TOOLS = "setup_guide_full_tools"
         private const val KEY_UNREAD_SESSIONS = "unread_sessions"
         private const val KEY_RUNNING_SESSIONS = "running_sessions"
         private const val KEY_SESSION_PULL_REQUESTS = "session_pull_requests"
@@ -808,6 +843,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_COMPACTION_MODE = "compaction_mode"
         private const val KEY_COMPACTION_THRESHOLD_PERCENT = "compaction_threshold_percent"
         private const val KEY_CLAUDE_IMPORT_TERMINAL_SESSIONS = "claude_import_terminal_sessions"
+        private const val KEY_CLAUDE_MOD_STATUS_LINE = "claude_mod_status_line"
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
         private const val KEY_READ_ANSWERS_ALOUD = "read_answers_aloud"
         private const val KEY_READ_PROGRESS_ALOUD = "read_progress_aloud"

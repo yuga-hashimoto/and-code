@@ -26,6 +26,27 @@ fun interface AdbShellRunner {
         command: String,
         timeoutSeconds: Long,
     ): LocalRuntimeCommandResult
+
+    /**
+     * Runs [deviceCommand] in the shell of the device [target] without a guest shell, which takes a fraction of the time.
+     * Null means that it did not run, so the caller has to use [runShell]. Any result means that it may have run.
+     */
+    fun runOnDevice(
+        target: String,
+        deviceCommand: String,
+        timeoutSeconds: Long,
+    ): LocalRuntimeCommandResult? = null
+
+    /**
+     * Sends [line] to the abstract socket [socketName] on the device [target], without any shell, and returns the line it
+     * answers. Null when there is no answer for whatever reason, so [line] must be something that can be sent twice.
+     */
+    fun askOnDevice(
+        target: String,
+        socketName: String,
+        line: String,
+        timeoutSeconds: Long,
+    ): String? = null
 }
 
 sealed interface AdbConnectionState {

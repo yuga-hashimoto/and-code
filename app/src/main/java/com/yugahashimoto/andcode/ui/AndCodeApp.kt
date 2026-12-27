@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -57,6 +59,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -172,6 +176,7 @@ import com.yugahashimoto.andcode.ui.navigation.ROUTE_SEARCH
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_AGENT_CODEX
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_PROVIDERS
+import com.yugahashimoto.andcode.ui.navigation.ROUTE_SETTINGS_VOICE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_USAGE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_WORKSPACES
 import com.yugahashimoto.andcode.ui.navigation.SCHEDULE_DETAIL_ROUTE_PATTERN
@@ -202,11 +207,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /** How often the open chat asks GitHub whether its pull requests have moved on. */
 private const val PULL_REQUEST_REFRESH_INTERVAL_MS = 30_000L
 private const val VOICE_RESTART_DELAY_MS = 200L
+private const val DRAWER_BUILD_DELAY_MS = 1_000L
 
 private fun speechLocaleTag(context: android.content.Context): String {
     val locale =
@@ -219,19 +226,34 @@ private fun speechLocaleTag(context: android.content.Context): String {
     return locale?.toLanguageTag()?.takeIf { it.isNotBlank() } ?: "en-US"
 }
 
-private fun relativeTimeLabel(
-    context: android.content.Context,
+internal data class RelativeTimeParts(
+    val minutes: Long,
+    val hours: Long,
+    val days: Long,
+)
+
+internal fun computeRelativeTimeParts(
     epochMillis: Long,
-): String {
-    val diffMillis = (System.currentTimeMillis() - epochMillis).coerceAtLeast(0L)
+    nowMillis: Long,
+): RelativeTimeParts {
+    val diffMillis = (nowMillis - epochMillis).coerceAtLeast(0L)
     val minutes = diffMillis / 60_000L
     val hours = minutes / 60L
     val days = hours / 24L
+    return RelativeTimeParts(minutes = minutes, hours = hours, days = days)
+}
+
+private fun relativeTimeLabel(
+    context: android.content.Context,
+    epochMillis: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+): String {
+    val parts = computeRelativeTimeParts(epochMillis = epochMillis, nowMillis = nowMillis)
     return when {
-        minutes < 1L -> context.getString(R.string.drawer_time_just_now)
-        hours < 1L -> context.getString(R.string.drawer_time_minutes_ago, minutes)
-        days < 1L -> context.getString(R.string.drawer_time_hours_ago, hours)
-        else -> context.getString(R.string.drawer_time_days_ago, days)
+        parts.minutes < 1L -> context.getString(R.string.drawer_time_just_now)
+        parts.hours < 1L -> context.getString(R.string.drawer_time_minutes_ago, parts.minutes)
+        parts.days < 1L -> context.getString(R.string.drawer_time_hours_ago, parts.hours)
+        else -> context.getString(R.string.drawer_time_days_ago, parts.days)
     }
 }
 
@@ -1108,8 +1130,18 @@ fun AndCodeApp(
     )
 
     val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
+    // A setup guide the app was killed in reopens where it was left (#957), once per launch: leaving
+    // the guide clears its progress, so returning to the screen it was opened from stays there.
+    var setupResumeChecked by rememberSaveable { mutableStateOf(false) }
+    val resumeSetupGuideOnce: () -> Unit = {
+        if (!setupResumeChecked) {
+            setupResumeChecked = true
+            if (app.settings.setupGuideProgress != null) navController.navigate(ROUTE_ANDROID_SETUP) { launchSingleTop = true }
+        }
+    }
     val completeOnboardingAndGoToChat: () -> Unit = {
         app.settings.onboardingCompleted = true
+        app.settings.setupGuideProgress = null
         navController.navigate(ROUTE_CHAT) {
             popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
             launchSingleTop = true
@@ -1213,6 +1245,7 @@ fun AndCodeApp(
     // Each chat's pull request state, keyed by session id, so drawer rows can badge the chats that
     // opened one without the user having to open them.
     val sessionPullRequests by app.pullRequestStatusRepository.sessionStatuses.collectAsState()
+    var drawerClockMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val recentSessions =
         remember(
             allSessions,
@@ -1222,6 +1255,7 @@ fun AndCodeApp(
             pendingRemovals,
             sessionPullRequests,
             workspaceState.workspaces,
+            drawerClockMillis,
         ) {
             drawerRecentSessions(
                 allSessions = allSessions,
@@ -1232,7 +1266,7 @@ fun AndCodeApp(
                 maxUnpinned = Int.MAX_VALUE,
                 pullRequestStatuses = sessionPullRequests,
                 projectWorkspaces = workspaceState.workspaces,
-                timeLabel = { relativeTimeLabel(context, it) },
+                timeLabel = { relativeTimeLabel(context, it, nowMillis = drawerClockMillis) },
             )
         }
 
@@ -1270,6 +1304,22 @@ fun AndCodeApp(
         }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(drawerState.isOpen) {
+        if (!drawerState.isOpen) return@LaunchedEffect
+        while (true) {
+            drawerClockMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
+    // Building the closed drawer delays the first frame of the app, so it waits until the chat has been
+    // on screen for a moment, or until the drawer starts to move.
+    var buildDrawer by remember { mutableStateOf(drawerState.isOpen) }
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        val closedAt = drawerState.currentOffset
+        withTimeoutOrNull(DRAWER_BUILD_DELAY_MS) { snapshotFlow { drawerState.currentOffset }.first { it != closedAt } }
+        buildDrawer = true
+    }
     val drawerScope = rememberCoroutineScope()
     val currentRoute = backStackEntry?.destination?.route
     // The chat on screen, or null on any other screen; the drawer tints this row.
@@ -1324,6 +1374,7 @@ fun AndCodeApp(
 
     fun openDrawer() {
         keyboardController?.hide()
+        buildDrawer = true
         drawerScope.launch { drawerState.open() }
     }
 
@@ -1373,210 +1424,215 @@ fun AndCodeApp(
                     // Edge-to-edge: the window no longer shrinks for the keyboard, so the drawer pads for it
                     // itself; otherwise its search field sits behind the keyboard.
                     ModalDrawerSheet(modifier = Modifier.imePadding()) {
-                        AppDrawerContent(
-                            recentSessions = recentSessions,
-                            workspaces = workspaceState.workspaces,
-                            selectedWorkspacePath = chatState.selectedWorkspacePath,
-                            currentSessionId = currentChatSessionId,
-                            onNewChat = {
-                                closeDrawer()
-                                pendingSession = null
-                                chatViewModel.newSession()
-                                chatViewModel.selectWorkspace(null)
-                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
-                            },
-                            onSelectProject = { workspace ->
-                                closeDrawer()
-                                pendingSession = null
-                                chatViewModel.newSession()
-                                chatViewModel.selectWorkspace(workspace.path)
-                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
-                            },
-                            agents = drawerAgents,
-                            selectedRuntimeId = selectedRuntime?.id,
-                            onSelectAgent = { agent ->
-                                closeDrawer()
-                                if (agent.runtimeId != selectedRuntime?.id) {
-                                    app.selectRuntime(agent.runtimeId)
+                        if (buildDrawer) {
+                            AppDrawerContent(
+                                recentSessions = recentSessions,
+                                workspaces = workspaceState.workspaces,
+                                selectedWorkspacePath = chatState.selectedWorkspacePath,
+                                currentSessionId = currentChatSessionId,
+                                onNewChat = {
+                                    closeDrawer()
                                     pendingSession = null
-                                } else if (agent.runtimeId == LOCAL_RUNTIME_ID) {
-                                    app.selectRuntime(agent.runtimeId)
-                                }
-                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
-                            },
-                            onOpenSession = { id, title, runtimeId ->
-                                closeDrawer()
-                                // The list spans every agent, so the chat may belong to one that is not
-                                // selected; opening it has to move to its runtime first.
-                                openSessionInChat(id, title, runtimeId)
-                            },
-                            onNavigate = { route ->
-                                closeDrawer()
-                                navController.navigate(route) { launchSingleTop = true }
-                            },
-                            onDeleteSession = { sessionId -> removals.remove(sessionId, RemovalKind.DELETE) },
-                            onArchiveSession = { sessionId -> removals.remove(sessionId, RemovalKind.ARCHIVE) },
-                            onRenameSession = { sessionId, runtimeId, title ->
-                                voiceScope.launch {
-                                    val targets = app.runtimeRegistry.targets.value
-                                    val candidates =
-                                        if (runtimeId == null) {
-                                            targets
-                                        } else {
-                                            targets.filter { it.id == runtimeId }
-                                        }
-                                    val renamed =
-                                        candidates.any { target ->
-                                            try {
-                                                target.renameSession(sessionId, title)
-                                                true
-                                            } catch (cancellation: CancellationException) {
-                                                throw cancellation
-                                            } catch (exception: Exception) {
-                                                android.util.Log.w("AndCodeApp", "Failed to rename a chat", exception)
-                                                false
-                                            }
-                                        }
-                                    if (renamed) {
-                                        app.catalogRepository.refreshSessionsOnly()
-                                    } else {
-                                        snackbarHostState.showSnackbar(context.getString(R.string.drawer_rename_failed))
+                                    chatViewModel.newSession()
+                                    chatViewModel.selectWorkspace(null)
+                                    navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                                },
+                                onSelectProject = { workspace ->
+                                    closeDrawer()
+                                    pendingSession = null
+                                    chatViewModel.newSession()
+                                    chatViewModel.selectWorkspace(workspace.path)
+                                    navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                                },
+                                agents = drawerAgents,
+                                selectedRuntimeId = selectedRuntime?.id,
+                                onSelectAgent = { agent ->
+                                    closeDrawer()
+                                    if (agent.runtimeId != selectedRuntime?.id) {
+                                        app.selectRuntime(agent.runtimeId)
+                                        pendingSession = null
+                                    } else if (agent.runtimeId == LOCAL_RUNTIME_ID) {
+                                        app.selectRuntime(agent.runtimeId)
                                     }
-                                }
-                            },
-                            onBatchDelete = { sessionIds ->
-                                voiceScope.launch {
-                                    val targets = app.runtimeRegistry.targets.value
-                                    val owners =
-                                        app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
-                                    // Owners only, one chat at a time per runtime (#811): a batch used to
-                                    // start a fallback OpenCode server per chat at once and fail silently.
-                                    val deleted =
-                                        deleteOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
-                                            target.deleteSession(id).also { if (it) effortStore.clear(target.id, id) }
-                                        }
-                                    deleted.forEach { id ->
-                                        targets.forEach { target -> continuityStore.clear(target.id, id) }
-                                        app.messageSearch.forget(id)
-                                    }
-                                    app.catalogRepository.refreshSessionsOnly()
-                                    // Only chats that are really gone lose their pin and restore time.
-                                    app.preferences.setSessionsPinned(deleted, false)
-                                    app.preferences.forgetRestoredSessions(deleted)
-                                    if (deleted.size < sessionIds.size) {
-                                        snackbarHostState.showSnackbar(context.getString(R.string.drawer_delete_some_failed))
-                                    }
-                                }
-                            },
-                            onBatchArchive = { sessionIds ->
-                                voiceScope.launch {
-                                    val targets = app.runtimeRegistry.targets.value
-                                    val owners =
-                                        app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
-                                    val archived =
-                                        runOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
-                                            target.archiveSession(id)
-                                            true
-                                        }
-                                    archived.forEach(app.messageSearch::forget)
-                                    app.catalogRepository.refreshSessionsOnly()
-                                    app.preferences.setSessionsPinned(archived, false)
-                                    app.preferences.forgetRestoredSessions(archived)
-                                }
-                            },
-                            collapsedSections = collapsedSections,
-                            onToggleSection = { section ->
-                                collapsedSections = toggledSection(collapsedSections, section)
-                            },
-                            onSetPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
-                            onSearchMessages = { query ->
-                                closeDrawer()
-                                pendingSearchQuery = query
-                                navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
-                            },
-                            inboxWaiting = inboxState.content.needsYou,
-                            inboxRunning = inboxState.content.running.size,
-                            showImportFromTerminal = preferences.claudeImportTerminalSessionsEnabled,
-                            importingFromTerminal = importingFromTerminal,
-                            onImportFromTerminal = {
-                                if (!importingFromTerminal) {
-                                    importingFromTerminal = true
+                                    navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                                },
+                                onOpenSession = { id, title, runtimeId ->
+                                    closeDrawer()
+                                    // The list spans every agent, so the chat may belong to one that is not
+                                    // selected; opening it has to move to its runtime first.
+                                    openSessionInChat(id, title, runtimeId)
+                                },
+                                onNavigate = { route ->
+                                    closeDrawer()
+                                    navController.navigate(route) { launchSingleTop = true }
+                                },
+                                onDeleteSession = { sessionId -> removals.remove(sessionId, RemovalKind.DELETE) },
+                                onArchiveSession = { sessionId -> removals.remove(sessionId, RemovalKind.ARCHIVE) },
+                                onRenameSession = { sessionId, runtimeId, title ->
                                     voiceScope.launch {
-                                        val imported =
-                                            try {
-                                                // Reading transcripts and writing the session list are disk work.
-                                                withContext(Dispatchers.IO) {
-                                                    app.claudeCodeTarget.importTerminalSessions()
-                                                }.also { sessions ->
-                                                    if (sessions.isNotEmpty()) {
-                                                        app.catalogRepository.refreshSessionsOnly()
-                                                    }
-                                                }
-                                            } catch (cancellation: CancellationException) {
-                                                throw cancellation
-                                            } catch (error: Exception) {
-                                                // A transcript folder the scan can't read must not take the app down.
-                                                Log.w("AndCodeApp", "Importing terminal sessions failed", error)
-                                                snackbarHostState.showSnackbar(
-                                                    context.getString(
-                                                        R.string.operation_failed_generic,
-                                                        context.getString(R.string.drawer_import_from_terminal),
-                                                    ),
-                                                )
-                                                emptyList()
-                                            } finally {
-                                                importingFromTerminal = false
+                                        val targets = app.runtimeRegistry.targets.value
+                                        val candidates =
+                                            if (runtimeId == null) {
+                                                targets
+                                            } else {
+                                                targets.filter { it.id == runtimeId }
                                             }
-                                        if (imported.isNotEmpty()) {
-                                            val projectCounts = summarizeImportedProjects(imported)
-                                            val breakdown =
-                                                projectCounts.joinToString(", ") { entry ->
-                                                    context.getString(
-                                                        R.string.drawer_import_terminal_sessions_project_count,
-                                                        entry.count,
-                                                        entry.displayName,
-                                                    )
+                                        val renamed =
+                                            candidates.any { target ->
+                                                try {
+                                                    target.renameSession(sessionId, title)
+                                                    true
+                                                } catch (cancellation: CancellationException) {
+                                                    throw cancellation
+                                                } catch (exception: Exception) {
+                                                    android.util.Log.w("AndCodeApp", "Failed to rename a chat", exception)
+                                                    false
                                                 }
-                                            val message =
-                                                context.resources.getQuantityString(
-                                                    R.plurals.drawer_imported_terminal_sessions,
-                                                    imported.size,
-                                                    imported.size,
-                                                    breakdown,
-                                                )
-                                            val activeDir = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
-                                            val switchTargetDir = singleOtherImportedProject(projectCounts, activeDir)
-                                            val result =
-                                                snackbarHostState.showSnackbar(
-                                                    message = message,
-                                                    actionLabel =
-                                                        switchTargetDir?.let {
-                                                            context.getString(R.string.drawer_import_terminal_sessions_switch)
-                                                        },
-                                                    duration =
-                                                        if (switchTargetDir != null) {
-                                                            SnackbarDuration.Long
-                                                        } else {
-                                                            SnackbarDuration.Short
-                                                        },
-                                                )
-                                            if (result == SnackbarResult.ActionPerformed && switchTargetDir != null) {
-                                                closeDrawer()
-                                                pendingSession = null
-                                                chatViewModel.newSession()
-                                                chatViewModel.selectWorkspace(switchTargetDir)
-                                                navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
                                             }
+                                        if (renamed) {
+                                            app.catalogRepository.refreshSessionsOnly()
                                         } else {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(R.string.drawer_import_terminal_sessions_none),
-                                            )
+                                            snackbarHostState.showSnackbar(context.getString(R.string.drawer_rename_failed))
                                         }
                                     }
-                                }
-                            },
-                            drawerOpen = drawerState.isOpen,
-                        )
+                                },
+                                onBatchDelete = { sessionIds ->
+                                    voiceScope.launch {
+                                        val targets = app.runtimeRegistry.targets.value
+                                        val owners =
+                                            app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                                        // Owners only, one chat at a time per runtime (#811): a batch used to
+                                        // start a fallback OpenCode server per chat at once and fail silently.
+                                        val deleted =
+                                            deleteOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
+                                                target.deleteSession(id).also { if (it) effortStore.clear(target.id, id) }
+                                            }
+                                        deleted.forEach { id ->
+                                            targets.forEach { target -> continuityStore.clear(target.id, id) }
+                                            app.messageSearch.forget(id)
+                                        }
+                                        app.catalogRepository.refreshSessionsOnly()
+                                        // Only chats that are really gone lose their pin and restore time.
+                                        app.preferences.setSessionsPinned(deleted, false)
+                                        app.preferences.forgetRestoredSessions(deleted)
+                                        if (deleted.size < sessionIds.size) {
+                                            snackbarHostState.showSnackbar(context.getString(R.string.drawer_delete_some_failed))
+                                        }
+                                    }
+                                },
+                                onBatchArchive = { sessionIds ->
+                                    voiceScope.launch {
+                                        val targets = app.runtimeRegistry.targets.value
+                                        val owners =
+                                            app.catalogRepository.allSessions.value.associate { it.session.id to it.runtimeId }
+                                        val archived =
+                                            runOnOwners(sessionIds, owners, targets, { it.id }) { target, id ->
+                                                target.archiveSession(id)
+                                                true
+                                            }
+                                        archived.forEach(app.messageSearch::forget)
+                                        app.catalogRepository.refreshSessionsOnly()
+                                        app.preferences.setSessionsPinned(archived, false)
+                                        app.preferences.forgetRestoredSessions(archived)
+                                    }
+                                },
+                                collapsedSections = collapsedSections,
+                                onToggleSection = { section ->
+                                    collapsedSections = toggledSection(collapsedSections, section)
+                                },
+                                onSetPinned = { ids, pin -> app.preferences.setSessionsPinned(ids, pin) },
+                                onSearchMessages = { query ->
+                                    closeDrawer()
+                                    pendingSearchQuery = query
+                                    navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
+                                },
+                                inboxWaiting = inboxState.content.needsYou,
+                                inboxRunning = inboxState.content.running.size,
+                                showImportFromTerminal = preferences.claudeImportTerminalSessionsEnabled,
+                                importingFromTerminal = importingFromTerminal,
+                                onImportFromTerminal = {
+                                    if (!importingFromTerminal) {
+                                        importingFromTerminal = true
+                                        voiceScope.launch {
+                                            val imported =
+                                                try {
+                                                    // Reading transcripts and writing the session list are disk work.
+                                                    withContext(Dispatchers.IO) {
+                                                        app.claudeCodeTarget.importTerminalSessions()
+                                                    }.also { sessions ->
+                                                        if (sessions.isNotEmpty()) {
+                                                            app.catalogRepository.refreshSessionsOnly()
+                                                        }
+                                                    }
+                                                } catch (cancellation: CancellationException) {
+                                                    throw cancellation
+                                                } catch (error: Exception) {
+                                                    // A transcript folder the scan can't read must not take the app down.
+                                                    Log.w("AndCodeApp", "Importing terminal sessions failed", error)
+                                                    snackbarHostState.showSnackbar(
+                                                        context.getString(
+                                                            R.string.operation_failed_generic,
+                                                            context.getString(R.string.drawer_import_from_terminal),
+                                                        ),
+                                                    )
+                                                    emptyList()
+                                                } finally {
+                                                    importingFromTerminal = false
+                                                }
+                                            if (imported.isNotEmpty()) {
+                                                val projectCounts = summarizeImportedProjects(imported)
+                                                val breakdown =
+                                                    projectCounts.joinToString(", ") { entry ->
+                                                        context.getString(
+                                                            R.string.drawer_import_terminal_sessions_project_count,
+                                                            entry.count,
+                                                            entry.displayName,
+                                                        )
+                                                    }
+                                                val message =
+                                                    context.resources.getQuantityString(
+                                                        R.plurals.drawer_imported_terminal_sessions,
+                                                        imported.size,
+                                                        imported.size,
+                                                        breakdown,
+                                                    )
+                                                val activeDir = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                                                val switchTargetDir = singleOtherImportedProject(projectCounts, activeDir)
+                                                val result =
+                                                    snackbarHostState.showSnackbar(
+                                                        message = message,
+                                                        actionLabel =
+                                                            switchTargetDir?.let {
+                                                                context.getString(R.string.drawer_import_terminal_sessions_switch)
+                                                            },
+                                                        duration =
+                                                            if (switchTargetDir != null) {
+                                                                SnackbarDuration.Long
+                                                            } else {
+                                                                SnackbarDuration.Short
+                                                            },
+                                                    )
+                                                if (result == SnackbarResult.ActionPerformed && switchTargetDir != null) {
+                                                    closeDrawer()
+                                                    pendingSession = null
+                                                    chatViewModel.newSession()
+                                                    chatViewModel.selectWorkspace(switchTargetDir)
+                                                    navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
+                                                }
+                                            } else {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.drawer_import_terminal_sessions_none),
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                drawerOpen = drawerState.isOpen,
+                            )
+                        } else {
+                            // As wide as the content, because the drawer's closed position depends on it.
+                            Spacer(Modifier.width(DrawerContentWidth))
+                        }
                     }
                 },
             ) {
@@ -1622,6 +1678,7 @@ fun AndCodeApp(
                         }
 
                         composable(ROUTE_ONBOARDING) {
+                            LaunchedEffect(Unit) { resumeSetupGuideOnce() }
                             OnboardingChoiceScreen(
                                 onSelectAndroid = { navController.navigate(ROUTE_ANDROID_SETUP) },
                                 onSelectRemote = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
@@ -1709,10 +1766,15 @@ fun AndCodeApp(
                                 onDisconnectGitHub = settingsViewModel::disconnectGitHub,
                                 onBack = { navController.popBackStack() },
                                 onFinish = completeOnboardingAndGoToChat,
+                                savedProgress = remember { app.settings.setupGuideProgress },
+                                onProgressChange = { progress -> app.settings.setupGuideProgress = progress },
                             )
                         }
 
                         composable(ROUTE_CHAT) {
+                            // Setup is marked finished once an agent is installed, so a guide killed on a later
+                            // step starts here.
+                            LaunchedEffect(Unit) { resumeSetupGuideOnce() }
                             // Keyed on the runtime too: a deep link that also switches the runtime must run
                             // against the view model of the new runtime, not the previous one's. While no
                             // runtime is selected yet (cold start) the chat backend does not exist and
@@ -1751,6 +1813,9 @@ fun AndCodeApp(
                                         ?: kotlinx.coroutines.flow.MutableStateFlow(null)
                                 }
                             val activeRateLimit by activeRateLimitFlow.collectAsState()
+                            val modStatusLines by remember(selectedRuntime?.id) {
+                                selectedRuntime?.modStatusLines ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+                            }.collectAsState()
                             var rateLimitsRefreshing by remember(selectedRuntime?.id) { mutableStateOf(false) }
                             LaunchedEffect(selectedRuntime?.id) {
                                 val target = selectedRuntime ?: return@LaunchedEffect
@@ -1985,7 +2050,12 @@ fun AndCodeApp(
                                 },
                                 workspaces = workspaceState.workspaces,
                                 onSelectWorkspace = chatViewModel::selectWorkspace,
+                                modStatus =
+                                    chatState.sessionId
+                                        ?.takeIf { preferences.claudeModStatusLineEnabled }
+                                        ?.let(modStatusLines::get),
                                 onMic = requestVoiceInput,
+                                onOpenVoiceSettings = { navController.navigate(ROUTE_SETTINGS_VOICE) { launchSingleTop = true } },
                                 readAnswersAloud = preferences.readAnswersAloud,
                                 onReadAnswersAloudChange = { enabled ->
                                     app.preferences.setReadAnswersAloud(enabled)
@@ -2119,6 +2189,7 @@ fun AndCodeApp(
                                 onDismissPatchDiff = chatViewModel::dismissPatchDiff,
                                 onLoadDraft = { sessionId -> chatViewModel.loadDraft(sessionId)?.text },
                                 onSaveDraft = { sessionId, text -> chatViewModel.saveDraft(sessionId, text) },
+                                onComposerEdited = chatViewModel::onComposerEdited,
                             )
                             ProjectActionsOverlay(state = projectActionsState, viewModel = projectActionsViewModel)
                             LaunchedEffect(projectActionsState.terminalRequest) {

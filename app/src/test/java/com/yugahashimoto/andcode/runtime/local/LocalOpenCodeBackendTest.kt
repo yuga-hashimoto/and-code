@@ -1923,6 +1923,117 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `a prompt sent while the agent is still on the last one waits for its answer`() =
+        runBlocking {
+            val agent = OnePromptAtATimeAgent("ses_busy", cancelAnswerDelayMillis = 300)
+            val backend = createBackend(handler = agent::handle)
+
+            backend.createSession(title = "Busy", directory = "/workspace/app")
+            backend.sendMessage("ses_busy", PromptRequest(text = "first"))
+            assertTrue(agent.firstStarted.await(5, TimeUnit.SECONDS))
+            backend.sendMessage("ses_busy", PromptRequest(text = "second"))
+
+            try {
+                awaitReply(backend, "ses_busy", "Second reply")
+            } finally {
+                agent.close()
+            }
+            assertTrue(agent.cancelled.get())
+            assertFalse(agent.rejected.get())
+        }
+
+    @Test
+    fun `a prompt after a stop that outlasts the abort wait still waits for the agent`() =
+        runBlocking {
+            // Longer than the 1.5 s that abortSession waits before it gives up on the turn.
+            val agent = OnePromptAtATimeAgent("ses_slow", cancelAnswerDelayMillis = 2_500)
+            val backend = createBackend(handler = agent::handle)
+
+            backend.createSession(title = "Slow stop", directory = "/workspace/app")
+            backend.sendMessage("ses_slow", PromptRequest(text = "first"))
+            assertTrue(agent.firstStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(backend.abortSession("ses_slow"))
+            backend.sendMessage("ses_slow", PromptRequest(text = "second"))
+
+            try {
+                awaitReply(backend, "ses_slow", "Second reply")
+            } finally {
+                agent.close()
+            }
+            assertFalse(agent.rejected.get())
+        }
+
+    /** Like `opencode acp`: one open prompt per session, a second one is refused, and a cancel is answered late. */
+    private inner class OnePromptAtATimeAgent(
+        private val sessionId: String,
+        private val cancelAnswerDelayMillis: Long,
+    ) {
+        val firstStarted = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val rejected = AtomicBoolean(false)
+        private val openPrompt = AtomicReference<JsonPrimitive?>(null)
+        private val prompts = AtomicInteger(0)
+
+        // A thread that stays alive: a piped stream treats the pipe as broken once the last thread that wrote to it ends.
+        private val late = Executors.newSingleThreadScheduledExecutor()
+
+        fun close() {
+            late.shutdownNow()
+        }
+
+        fun handle(
+            method: String,
+            id: JsonPrimitive?,
+            @Suppress("UNUSED_PARAMETER", "UnusedParameter") params: JsonObject?,
+            send: (JsonObject) -> Unit,
+        ) {
+            when (method) {
+                "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", sessionId) }))
+                "session/prompt" ->
+                    when {
+                        openPrompt.get() != null -> {
+                            rejected.set(true)
+                            send(rpcError(id, -32603, "Internal error: Session already has an active ACP prompt: $sessionId"))
+                        }
+                        prompts.incrementAndGet() == 1 -> {
+                            openPrompt.set(id)
+                            firstStarted.countDown()
+                        }
+                        else -> {
+                            send(sessionUpdateText(sessionId, "agent_message_chunk", "Second reply"))
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                "session/cancel" -> {
+                    cancelled.set(true)
+                    val promptId = openPrompt.get()
+                    if (promptId != null) {
+                        late.schedule(
+                            {
+                                openPrompt.set(null)
+                                send(rpcResult(promptId, buildJsonObject { put("stopReason", "cancelled") }))
+                            },
+                            cancelAnswerDelayMillis,
+                            TimeUnit.MILLISECONDS,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitReply(
+        backend: LocalOpenCodeBackend,
+        sessionId: String,
+        text: String,
+    ) {
+        withTimeout(10_000) {
+            while (backend.storedMessages(sessionId).none { message -> message.parts.any { it.text == text } }) delay(20)
+        }
+    }
+
+    @Test
     fun `stop reports interruption instead of idle and clears needsForeground for running turn`() =
         runBlocking {
             val promptStarted = CountDownLatch(1)

@@ -20,6 +20,10 @@ sealed interface TimelineEntry {
         override val id: String,
         val messageId: String,
         val part: ChatPart.Text,
+        /** The text of this row: all of [part], or one of its [replySections]. */
+        val section: String = part.text,
+        /** Whether this row goes on with the reply of the row above. */
+        val continued: Boolean = false,
     ) : TimelineEntry
 
     data class Image(
@@ -41,6 +45,17 @@ sealed interface TimelineEntry {
         val part: ChatPart.Tool,
         val meta: SubagentMeta.ClaudeRun,
     ) : TimelineEntry
+
+    /**
+     * The sub-agent runs of one turn, shown as one row when the turn has [SUBAGENT_GROUP_MIN] or more:
+     * fifty cards inline pushed the conversation off the screen (#942).
+     */
+    data class SubagentGroup(
+        override val id: String,
+        val runs: List<Subagent>,
+    ) : TimelineEntry {
+        val running: Int get() = runs.count { it.meta.state == SubagentState.STARTED }
+    }
 
     data class Todo(override val id: String, val todos: List<TodoItem>) : TimelineEntry
 
@@ -196,7 +211,58 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
     }
     flush()
     flushTurnFooter()
-    return entries.withUniqueIds()
+    return entries.withSubagentGroups().withUniqueIds()
+}
+
+/** A turn with this many sub-agent runs or more shows them as one [TimelineEntry.SubagentGroup] row. */
+internal const val SUBAGENT_GROUP_MIN = 4
+
+/**
+ * Puts each turn's sub-agent runs into one [TimelineEntry.SubagentGroup] where the first of them was,
+ * when the turn has at least [SUBAGENT_GROUP_MIN]. Everything else keeps its place.
+ */
+private fun List<TimelineEntry>.withSubagentGroups(): List<TimelineEntry> {
+    val result = ArrayList<TimelineEntry>(size)
+    var turnStart = 0
+
+    fun flushTurn(end: Int) {
+        val turn = subList(turnStart, end)
+        val runs = turn.filterIsInstance<TimelineEntry.Subagent>()
+        if (runs.size < SUBAGENT_GROUP_MIN) {
+            result += turn
+        } else {
+            val first = turn.indexOfFirst { it is TimelineEntry.Subagent }
+            turn.forEachIndexed { index, entry ->
+                when {
+                    index == first -> result += TimelineEntry.SubagentGroup("subagents:${runs.first().id}", runs)
+                    entry !is TimelineEntry.Subagent -> result += entry
+                }
+            }
+        }
+        turnStart = end
+    }
+    forEachIndexed { index, entry -> if (entry is TimelineEntry.UserMessage) flushTurn(index) }
+    flushTurn(size)
+    return result
+}
+
+/**
+ * Drops error rows that say what is already on screen (#946): an error the turn's own card shows again as
+ * [shownError], and a copy of the error just above it, which a reload of the transcript can add to the
+ * message that already carried it. Footers between them don't count as something in between.
+ */
+internal fun List<TimelineEntry>.withoutRepeatedErrors(shownError: String?): List<TimelineEntry> {
+    val result = ArrayList<TimelineEntry>(size)
+    forEach { entry ->
+        val previous = result.lastOrNull { it !is TimelineEntry.Footer }
+        val repeat = entry is TimelineEntry.Error && previous is TimelineEntry.Error && previous.part.message == entry.part.message
+        if (!repeat) result += entry
+    }
+    if (shownError.isNullOrBlank()) return result
+    val last = result.indexOfLast { it !is TimelineEntry.Footer }
+    val lastEntry = result.getOrNull(last)
+    if (lastEntry is TimelineEntry.Error && lastEntry.part.message == shownError) result.removeAt(last)
+    return result
 }
 
 /**
@@ -226,6 +292,7 @@ private fun TimelineEntry.repeated(occurrence: Int): TimelineEntry =
         is TimelineEntry.Error -> copy(id = "$id:$occurrence")
         is TimelineEntry.Activity -> copy(id = "$id:$occurrence")
         is TimelineEntry.Subagent -> copy(id = "$id:$occurrence")
+        is TimelineEntry.SubagentGroup -> copy(id = "$id:$occurrence")
         is TimelineEntry.Todo -> copy(id = "$id:$occurrence")
         is TimelineEntry.Footer -> copy(id = "$id:$occurrence")
     }
@@ -247,9 +314,25 @@ fun findActivityParts(
         ?.parts
         .orEmpty()
 
-/** The most recent `todowrite` entry in the transcript, which both todo surfaces key off. */
-fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? =
-    groupConversationTimeline(messages).filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+/**
+ * The most recent `todowrite` entry in the transcript, which both todo surfaces key off. It has the id
+ * [groupConversationTimeline] gives it, found with one pass over the parts rather than by grouping the
+ * whole chat, so the sticky bar can read it from a long chat that shows only its latest turns (#830).
+ */
+fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? {
+    val writes =
+        messages
+            .asSequence()
+            .filterNot { it.isUser }
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<ChatPart.Tool>()
+            .filter { it.name == "todowrite" && it.todos.isNotEmpty() }
+            .toList()
+    val last = writes.lastOrNull() ?: return null
+    val occurrence = writes.count { it.id == last.id } - 1
+    val id = if (occurrence == 0) "todo:${last.id}" else "todo:${last.id}:$occurrence"
+    return TimelineEntry.Todo(id, last.todos)
+}
 
 fun summarizeActivity(parts: List<ChatPart>): ActivitySummary {
     val counts = mutableMapOf<ToolCategory, Int>()

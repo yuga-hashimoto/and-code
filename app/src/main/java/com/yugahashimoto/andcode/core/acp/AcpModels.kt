@@ -204,6 +204,9 @@ data class AcpPromptUsage(
     val inputTokens: Long = 0L,
     val outputTokens: Long = 0L,
     val totalTokens: Long = 0L,
+    val thoughtTokens: Long = 0L,
+    val cachedReadTokens: Long = 0L,
+    val cachedWriteTokens: Long = 0L,
 )
 
 @Serializable

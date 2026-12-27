@@ -124,35 +124,48 @@ class ClaudeModelsTest {
         assertTrue(emptyResult is ClaudeModels.InitializeLineResult.Failed)
     }
 
-    @Test
-    fun `the model list lookup starts no MCP server`() {
-        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
+    private val backgroundStarts = listOf(ClaudeModels.INITIALIZE_CLI_ARGS, ClaudeModels.titleCliArgs("Name this chat"))
 
-        assertTrue("--strict-mcp-config" in arguments)
-        // Strict mode still starts whatever an explicit `--mcp-config` names, so none may be given.
-        assertTrue(arguments.none { it.startsWith("--mcp-config") })
+    @Test
+    fun `a start in the background starts no MCP server and leaves no session`() {
+        for (arguments in backgroundStarts) {
+            assertTrue("--strict-mcp-config" in arguments)
+            // Strict mode still starts whatever an explicit `--mcp-config` names, so none may be given.
+            assertTrue(arguments.none { it.startsWith("--mcp-config") })
+            assertTrue("--no-session-persistence" in arguments)
+        }
     }
 
     @Test
-    fun `the model list lookup runs no hooks`() {
-        val arguments = ClaudeModels.INITIALIZE_CLI_ARGS
-
-        // `--settings` outranks user, project and local settings, so none of them can undo this.
-        val flag = arguments.indexOf("--settings")
-        assertTrue("--settings is missing", flag >= 0)
-        val settings = json.parseToJsonElement(arguments[flag + 1]).jsonObject
-        // The whole object: anything else added here would override the user's own settings.
-        assertEquals(JsonObject(mapOf("disableAllHooks" to JsonPrimitive(true))), settings)
+    fun `a start in the background runs no hooks`() {
+        for (arguments in backgroundStarts) {
+            // `--settings` outranks user, project and local settings, so none of them can undo this.
+            val flag = arguments.indexOf("--settings")
+            assertTrue("--settings is missing", flag >= 0)
+            val settings = json.parseToJsonElement(arguments[flag + 1]).jsonObject
+            // The whole object: anything else added here would override the user's own settings.
+            assertEquals(JsonObject(mapOf("disableAllHooks" to JsonPrimitive(true))), settings)
+        }
     }
 
     @Test
-    fun `the model list lookup still reads the settings that configure the provider`() {
+    fun `the question for a title is not taken for the name of a tool`() {
+        val arguments = ClaudeModels.titleCliArgs("Name this chat")
+
+        // The CLI's `--tools <tools...>` takes every value up to the next option.
+        val tools = arguments.drop(arguments.indexOf("--tools") + 1).takeWhile { !it.startsWith("--") }
+        assertEquals(listOf(""), tools)
+        assertEquals("Name this chat", arguments.last())
+    }
+
+    @Test
+    fun `a start in the background still reads the settings that configure the provider`() {
         // The first three skip settings files, where a provider's `env` and `apiKeyHelper` live, or
         // limit how the CLI signs in, so the lookup could list another account's models, or none.
         // `--safe-mode` has neither problem, but only CLIs from 2.1.169 on have it.
         val excluded = listOf("--setting-sources", "--bare", "--restricted", "--safe-mode")
 
-        assertEquals(emptyList<String>(), ClaudeModels.INITIALIZE_CLI_ARGS.filter { it.substringBefore('=') in excluded })
+        assertEquals(emptyList<String>(), backgroundStarts.flatten().filter { it.substringBefore('=') in excluded })
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.yugahashimoto.andcode.core.api.QuestionRequest
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.runtime.ModStatusLine
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.RuntimeCapabilities
 import com.yugahashimoto.andcode.runtime.RuntimeState
@@ -32,12 +33,14 @@ import com.yugahashimoto.andcode.runtime.isSystemWorkspacePath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -46,7 +49,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
-import java.util.UUID
 
 /** Persisted alongside the session so a reopened chat keeps the permissions the user chose. */
 @Serializable
@@ -106,6 +108,9 @@ class ClaudeCodeTarget(
 
     override val supportsRateLimits: Boolean = true
 
+    override val modStatusLines: StateFlow<Map<String, ModStatusLine>>
+        get() = runtime.modStatusLines
+
     private val json =
         Json {
             ignoreUnknownKeys = true
@@ -117,8 +122,45 @@ class ClaudeCodeTarget(
         const val ANTHROPIC_PROVIDER_ID = "anthropic"
         const val DEFAULT_TITLE = "Claude Code"
         const val TITLE_LENGTH = 40
+        const val TITLE_WAIT_MILLIS = 10_000L
+        const val TITLE_WAIT_STEP_MILLIS = 100L
         const val MCP_TIMEOUT_SECONDS = 120L
         const val WORKSPACE_ROOT = "/workspace"
+
+        /** A chat that has had no message yet. */
+        fun newRecord(
+            id: String,
+            title: String?,
+            directory: String,
+            permissionMode: ClaudePermissionMode,
+            promptId: String?,
+        ): ClaudeSessionRecord {
+            val now = System.currentTimeMillis()
+            return ClaudeSessionRecord(
+                session =
+                    OpenCodeSession(
+                        id = id,
+                        directory = directory,
+                        title = title?.takeIf(String::isNotBlank) ?: DEFAULT_TITLE,
+                        time = OpenCodeTime(now, now),
+                    ),
+                permissionMode = permissionMode.cliValue,
+                promptId = promptId,
+            )
+        }
+
+        /** The model and effort that [request] asks for, or else those that the chat used last. */
+        fun modelFor(
+            request: PromptRequest,
+            record: ClaudeSessionRecord,
+        ): ForwardedModel =
+            request.forwardedModel(
+                ClaudeModels.PROVIDER_ID,
+                record.model,
+                record.effort,
+                // Schedules written by an agent name the provider freely; "anthropic" means these models.
+                providerAliases = setOf(ANTHROPIC_PROVIDER_ID),
+            )
     }
 
     private val recordsLock = Any()
@@ -406,26 +448,41 @@ class ClaudeCodeTarget(
         title: String?,
         directory: String?,
     ): OpenCodeSession {
-        val now = System.currentTimeMillis()
-        // Claude Code's --session-id only accepts a UUID, and reusing the app's session id keeps the
-        // two session stores aligned.
-        val session =
-            OpenCodeSession(
-                id = UUID.randomUUID().toString(),
-                directory = directory ?: "/workspace",
-                title = title?.takeIf(String::isNotBlank) ?: DEFAULT_TITLE,
-                time = OpenCodeTime(now, now),
-            )
+        val folder = directory ?: WORKSPACE_ROOT
+        // Claude Code uses the app's session id as well, which keeps the two session stores aligned.
+        val id = withContext(Dispatchers.IO) { runtime.takeNewChatId(folder) }
+        val record = newRecord(id, title, folder, mutableDefaultPermissionMode.value, systemPrompts.selectedId.value)
         synchronized(recordsLock) {
-            records[session.id] =
-                ClaudeSessionRecord(
-                    session = session,
-                    permissionMode = mutableDefaultPermissionMode.value.cliValue,
-                    promptId = systemPrompts.selectedId.value,
-                )
+            records[id] = record
             persistLocked()
         }
-        return session
+        return record.session
+    }
+
+    override suspend fun prepareMessage(
+        sessionId: String?,
+        directory: String?,
+        request: PromptRequest,
+    ) {
+        val record =
+            if (sessionId == null) {
+                newRecord("", null, directory ?: WORKSPACE_ROOT, mutableDefaultPermissionMode.value, systemPrompts.selectedId.value)
+            } else {
+                synchronized(recordsLock) { records[sessionId] } ?: return
+            }
+        val choice = modelFor(request, record)
+        withContext(Dispatchers.IO) {
+            // A chat from the terminal takes its history from Claude's files, but not while a process has the chat open.
+            if (sessionId != null) runtime.listMessages(sessionId, record.session.directory)
+            runtime.prepare(
+                sessionId = sessionId,
+                directory = record.session.directory ?: WORKSPACE_ROOT,
+                permissionMode = ClaudePermissionMode.fromCliValue(record.permissionMode),
+                model = choice.modelId,
+                effort = choice.variant,
+                systemPrompt = systemPrompts.byId(record.promptId)?.prompt,
+            )
+        }
     }
 
     /**
@@ -501,31 +558,9 @@ class ClaudeCodeTarget(
             // The prompt stands in immediately so the drawer is never left saying "Claude Code";
             // the summarised name replaces it once Claude answers.
             standInTitle?.let { renameSession(sessionId, it) }
-            titleScope.launch {
-                val summary = withContext(Dispatchers.IO) { runtime.summarizeTitle(request.text) }
-                if (summary != null) {
-                    val shouldApply =
-                        synchronized(recordsLock) {
-                            val current = records[sessionId]
-                            current != null &&
-                                (
-                                    current.session.title == DEFAULT_TITLE ||
-                                        current.session.title == standInTitle ||
-                                        current.session.title.isBlank()
-                                )
-                        }
-                    if (shouldApply) renameSession(sessionId, summary)
-                }
-            }
+            titleScope.launch { nameFromFirstMessage(sessionId, request.text, standInTitle) }
         }
-        // Schedules written by an agent name the provider freely; "anthropic" means these models.
-        val forwarded =
-            request.forwardedModel(
-                ClaudeModels.PROVIDER_ID,
-                initialRecord.model,
-                initialRecord.effort,
-                providerAliases = setOf(ANTHROPIC_PROVIDER_ID),
-            )
+        val forwarded = modelFor(request, initialRecord)
         val model = forwarded.modelId ?: initialRecord.model
         val effort = forwarded.variant
         // Remembered for the next turn, and so reopening a chat whose messages name no model keeps
@@ -819,6 +854,7 @@ class ClaudeCodeTarget(
         withContext(Dispatchers.IO) {
             runtime.runInWorkspace(defaultDirectory(), script, MCP_TIMEOUT_SECONDS)
                 ?: error("Claude Code could not add the MCP server")
+            runtime.stopPrepared()
         }
         return mcpServers().firstOrNull { it.name == name } ?: McpServer(name = name)
     }
@@ -832,14 +868,15 @@ class ClaudeCodeTarget(
      */
     suspend fun removeMcpServer(name: String): Boolean =
         withContext(Dispatchers.IO) {
-            runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.removeScript(name), MCP_TIMEOUT_SECONDS) != null
+            (runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.removeScript(name), MCP_TIMEOUT_SECONDS) != null)
+                .also { runtime.stopPrepared() }
         }
 
     override suspend fun removeMcpAuth(name: String): com.yugahashimoto.andcode.core.api.McpAuthRemoval =
         withContext(Dispatchers.IO) {
             com.yugahashimoto.andcode.core.api.McpAuthRemoval(
                 runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.logoutScript(name), MCP_TIMEOUT_SECONDS) != null,
-            )
+            ).also { runtime.stopPrepared() }
         }
 
     /** Where workspace-scoped questions are asked when the caller names no session. */
@@ -875,6 +912,33 @@ class ClaudeCodeTarget(
                     path = path,
                 )
             }
+    }
+
+    /**
+     * Gives a new chat a title that Claude writes for its first [message], in place of the start of that message.
+     *
+     * That takes a second start of Claude, which would slow down the chat's own one. So it waits until the first
+     * part of the answer is complete, at most [TITLE_WAIT_MILLIS].
+     */
+    private suspend fun nameFromFirstMessage(
+        sessionId: String,
+        message: String,
+        standInTitle: String?,
+    ) {
+        if (message.isBlank()) return
+
+        fun isUnnamed(): Boolean =
+            synchronized(recordsLock) {
+                records[sessionId]?.session?.title?.let { it == DEFAULT_TITLE || it == standInTitle || it.isBlank() } == true
+            }
+
+        withTimeoutOrNull(TITLE_WAIT_MILLIS) {
+            while (runtime.storedMessages(sessionId).none { it.info.role == "assistant" }) delay(TITLE_WAIT_STEP_MILLIS)
+        }
+        if (!isUnnamed()) return
+        val title = runtime.summarizeTitle(message) ?: return
+        // The user may have named or deleted the chat in the meantime.
+        if (isUnnamed()) renameSession(sessionId, title)
     }
 
     private fun titleFromPrompt(prompt: String): String? {

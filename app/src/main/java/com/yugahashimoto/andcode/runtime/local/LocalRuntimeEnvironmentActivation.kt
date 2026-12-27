@@ -9,6 +9,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
@@ -33,6 +34,7 @@ internal fun activateRuntimeEnvironment(
     requireSameParent(active, staging, rollback)
     deleteRecursivelyRequired(rollback)
     normalizeRuntimeSymlinks(staging)
+    repairDebianHardLinks(staging)
 
     var previousMoved = false
     var stagingActivated = false
@@ -125,17 +127,59 @@ internal fun normalizeRuntimeSymlinks(environment: File) {
             current.resolveSibling("environment.rollback"),
             current.resolveSibling("environment.failed"),
         )
-    // A guest rootfs carries directories the app's own uid cannot open - PRoot's bind-mount points
-    // come out of the tarball with no permissions at all. Walking with a visitor lets those be
-    // skipped; Files.walk would abort the whole traversal with an UncheckedIOException instead.
+    forEachSymlink(current) { link -> relativizeSymlink(link, current, possibleRoots) }
+    marker.writeText("normalized\n")
+}
+
+/** What a hard link points to that PRoot made while the Debian environment still had its temporary name. */
+private val RENAMED_DEBIAN_TARGET = Regex("/antigravity-rootfs\\.new-[^/]+/((?:.+/)?\\.l2s\\.[^/]+)$")
+
+/**
+ * Gives the hard links in a Debian environment that an earlier version installed their targets back, once.
+ *
+ * PRoot finds the target of such a link again after one folder above it was renamed, but not after two. The packages were
+ * installed in `environment.staging/antigravity-rootfs.new-<n>`, and both names changed before the first use. So
+ * `/usr/bin/perl` led nowhere, and packages that run a Perl script while they are installed failed. Where
+ * [normalizeRuntimeSymlinks] had made the path relative, it led to the same missing folder.
+ *
+ * The new path is absolute, as PRoot writes it. It takes a relative one for an ordinary symlink.
+ */
+internal fun repairDebianHardLinks(environment: File) {
+    val rootfs = File(environment, "antigravity-rootfs")
+    val marker = File(environment, ".debian-hard-links-repaired")
+    if (marker.isFile || !rootfs.isDirectory) return
+    // As PRoot spells the folder, for example /data/data/<package> where the app says /data/user/0/<package>.
+    val root = rootfs.toPath().toRealPath()
+    forEachSymlink(root) { link ->
+        // A link that cannot be replaced stays as it was, which must not keep the environment from opening.
+        runCatching {
+            val path = RENAMED_DEBIAN_TARGET.find(Files.readSymbolicLink(link).toString()) ?: return@runCatching
+            val target = root.resolve(path.groupValues[1])
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) replaceSymlink(link, target)
+        }
+    }
+    marker.writeText("repaired\n")
+}
+
+/**
+ * Calls [action] for every symlink below [root].
+ *
+ * A guest rootfs carries directories the app's own uid cannot open - PRoot's bind-mount points
+ * come out of the tarball with no permissions at all. Walking with a visitor lets those be
+ * skipped; Files.walk would abort the whole traversal with an UncheckedIOException instead.
+ */
+private fun forEachSymlink(
+    root: Path,
+    action: (Path) -> Unit,
+) {
     Files.walkFileTree(
-        current,
+        root,
         object : SimpleFileVisitor<Path>() {
             override fun visitFile(
                 file: Path,
                 attributes: BasicFileAttributes,
             ): FileVisitResult {
-                if (attributes.isSymbolicLink) relativizeSymlink(file, current, possibleRoots)
+                if (attributes.isSymbolicLink) action(file)
                 return FileVisitResult.CONTINUE
             }
 
@@ -145,7 +189,6 @@ internal fun normalizeRuntimeSymlinks(environment: File) {
             ): FileVisitResult = FileVisitResult.CONTINUE
         },
     )
-    marker.writeText("normalized\n")
 }
 
 /** Rewrites [link] to point inside [current] when it still targets an older environment root. */
@@ -162,12 +205,15 @@ private fun relativizeSymlink(
     replaceSymlink(link, link.parent.relativize(targetInCurrent))
 }
 
+/** In one step: if the app were killed between deleting [link] and creating it again, it would be lost for good. */
 private fun replaceSymlink(
     link: Path,
     target: Path,
 ) {
-    Files.delete(link)
-    Files.createSymbolicLink(link, target)
+    val replacement = link.resolveSibling("${link.fileName}.andcode-new")
+    Files.deleteIfExists(replacement)
+    Files.createSymbolicLink(replacement, target)
+    Files.move(replacement, link, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
 }
 
 internal fun recoverInterruptedRuntimeEnvironment(

@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.runtime.local
 import com.yugahashimoto.andcode.core.acp.AcpAvailableCommand
 import com.yugahashimoto.andcode.core.acp.AcpConfigOption
 import com.yugahashimoto.andcode.core.acp.AcpEventTranslator
+import com.yugahashimoto.andcode.core.acp.AcpPromptResult
 import com.yugahashimoto.andcode.core.acp.AcpProtocolCodec
 import com.yugahashimoto.andcode.core.acp.AcpRpcException
 import com.yugahashimoto.andcode.core.acp.AcpSessionInfo
@@ -66,6 +67,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -80,6 +82,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
@@ -146,7 +149,9 @@ class LocalOpenCodeAcpRuntime(
     private val httpDeleteLock = Mutex()
     private val processStateLock = Any()
     private val translator = AcpEventTranslator(idGenerator = idGenerator)
-    private val messageStore = ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json)
+    private val usageLedger = TurnUsageLedger(File(runtimeDirectory, "opencode-usage"))
+    private val messageStore =
+        ClaudeMessageStore(File(runtimeDirectory, "opencode-acp-messages.json"), json).also { scope.launch { it.preload() } }
     private val archivedSessionStore = ArchivedSessionIdsStore(File(runtimeDirectory, "opencode-archived-sessions.json"))
     private val sessionTitleStore = SessionTitlesStore(File(runtimeDirectory, "opencode-session-titles.json"))
 
@@ -155,6 +160,9 @@ class LocalOpenCodeAcpRuntime(
     private val sessionModels = ConcurrentHashMap<String, OpenCodeModelReference>()
     private val attachedSessions = ConcurrentHashMap.newKeySet<String>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
+
+    /** Held from writing a session's `session/prompt` until the agent answers it; see [promptWhenAgentIsFree]. */
+    private val promptLocks = ConcurrentHashMap<String, Mutex>()
     private val replayCollectors = ConcurrentHashMap<String, ReplayCollector>()
     private val historyReplays = ConcurrentHashMap<String, Deferred<List<OpenCodeMessage>>>()
     private val promptsAwaitingHistory = ConcurrentHashMap<String, MutableSet<CompletableDeferred<Unit>>>()
@@ -224,6 +232,8 @@ class LocalOpenCodeAcpRuntime(
         val turnId: String,
         val job: Job,
         val liveMessage: LiveAssistantMessage,
+        /** [PROMPT_WAITING] until its `session/prompt` is written, then [PROMPT_SENT]; [PROMPT_STOPPED] if stopped first. */
+        val promptState: AtomicInteger = AtomicInteger(PROMPT_WAITING),
     )
 
     fun events(): Flow<OpenCodeEvent> = events
@@ -703,6 +713,8 @@ class LocalOpenCodeAcpRuntime(
                 existing = cached,
                 fallbackModel = sessionModels[sessionId],
             )
+        // The replayed replies carry no counts: what the stored ones used goes to the ledger first.
+        keepRecordedUsage(sessionId, cached)
         messageStore.remove(sessionId)
         merged.forEach { messageStore.upsert(sessionId, it) }
         messageStore.flush()
@@ -761,6 +773,43 @@ class LocalOpenCodeAcpRuntime(
      * written back to the store.
      */
     fun storedMessages(sessionId: String): List<OpenCodeMessage> = withSessionModel(sessionId, messageStore.list(sessionId))
+
+    /** What each finished turn of [sessionId] used, by reply message ID, including turns a compaction dropped. */
+    internal fun recordedUsage(sessionId: String): Map<String, RecordedTurnUsage> = usageLedger.read(sessionId)
+
+    private fun recordUsage(
+        sessionId: String,
+        reply: OpenCodeMessage,
+        tokens: OpenCodeSessionTokens,
+    ) {
+        usageLedger.record(sessionId, mapOf(reply.info.id to recordedTurn(sessionId, reply, tokens)))
+    }
+
+    /** Keeps the counts of [stored] replies the ledger lacks, such as those from before it was kept, before they are replaced. */
+    private fun keepRecordedUsage(
+        sessionId: String,
+        stored: List<OpenCodeMessage>,
+    ) {
+        val recorded = usageLedger.read(sessionId)
+        val missing =
+            stored
+                .filter { it.info.role == ROLE_ASSISTANT && it.info.id !in recorded }
+                .mapNotNull { reply ->
+                    reply.info.tokens
+                        ?.takeIf { it.input + it.output + it.reasoning + (it.cache?.read ?: 0L) + (it.cache?.write ?: 0L) > 0 }
+                        ?.let { reply.info.id to recordedTurn(sessionId, reply, it) }
+                }.toMap()
+        if (missing.isNotEmpty()) usageLedger.record(sessionId, missing)
+    }
+
+    private fun recordedTurn(
+        sessionId: String,
+        reply: OpenCodeMessage,
+        tokens: OpenCodeSessionTokens,
+    ): RecordedTurnUsage {
+        val model = (reply.info.effectiveModel ?: sessionModels[sessionId])?.takeIf { it.providerId.isNotBlank() }
+        return RecordedTurnUsage(reply.info.time.created, model?.let { "${it.providerId}/${it.modelId}" }, tokens)
+    }
 
     private fun rememberSessionModel(
         sessionId: String,
@@ -868,6 +917,9 @@ class LocalOpenCodeAcpRuntime(
             // Cancel any stale in-flight turn on the same session so it cannot finish or clobber
             // the new turn's live assistant message or emit a premature idle event.
             activeTurns.remove(sessionId)?.let { previous ->
+                // The agent has to end its side too, or it keeps the prompt open and rejects the next one (#946).
+                // A turn still waiting to send has nothing on the agent's side, and now never sends.
+                if (previous.promptState.getAndSet(PROMPT_STOPPED) == PROMPT_SENT) runCatching { client.cancel(sessionId) }
                 previous.job.cancel()
                 settleInterruptedTurn(sessionId, previous.liveMessage, clearTranslator = true)
             }
@@ -892,11 +944,12 @@ class LocalOpenCodeAcpRuntime(
             beginEvents.forEach { events.tryEmit(it) }
             events.tryEmit(OpenCodeEvent.SessionStatusChanged(sessionId = sessionId, status = STATUS_BUSY))
 
+            val promptState = AtomicInteger(PROMPT_WAITING)
             val job =
                 scope.launch(start = CoroutineStart.LAZY) {
-                    executePromptTurn(client, sessionId, blocks, turnId, liveMessage)
+                    executePromptTurn(client, sessionId, blocks, turnId, liveMessage, promptState)
                 }
-            activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage)
+            activeTurns[sessionId] = ActiveTurn(turnId = turnId, job = job, liveMessage = liveMessage, promptState = promptState)
             refreshForegroundNeed()
             job.start()
             Unit
@@ -956,19 +1009,18 @@ class LocalOpenCodeAcpRuntime(
         blocks: List<JsonObject>,
         turnId: String,
         liveMessage: LiveAssistantMessage,
+        promptState: AtomicInteger,
     ) {
         try {
-            val response = client.promptBlocks(sessionId = sessionId, blocks = blocks)
+            val response = promptWhenAgentIsFree(client, sessionId, blocks, promptState)
             val finishedAt = nowMillis()
-            val tokens =
-                response.usage?.let { usage ->
-                    OpenCodeSessionTokens(input = usage.inputTokens, output = usage.outputTokens)
-                }
+            val tokens = response.usage?.toSessionTokens()
             val ownsTurn = activeTurns[sessionId]?.turnId == turnId
             if (liveAssistantMessages.remove(sessionId, liveMessage)) {
                 val finalized = liveMessage.toOpenCodeMessage(completedAt = finishedAt, tokens = tokens)
                 messageStore.upsert(sessionId, finalized)
                 messageStore.flush()
+                if (tokens != null) recordUsage(sessionId, finalized, tokens)
                 events.tryEmit(OpenCodeEvent.MessageUpdated(finalized.info))
             }
             if (ownsTurn) {
@@ -1011,6 +1063,39 @@ class LocalOpenCodeAcpRuntime(
                 ?.let { activeTurns.remove(sessionId, it) }
             refreshForegroundNeed()
         }
+    }
+
+    /**
+     * Sends [blocks] once the agent has answered the session's previous `session/prompt` (#946).
+     *
+     * The agent takes one prompt per session at a time and rejects a second with "Session already
+     * has an active ACP prompt". A turn the app stops no longer waits for its answer, but the agent
+     * may still be winding it down after `session/cancel`. So the request runs on [scope] and the
+     * session's lock is released only when the agent has answered it, however the turn that sent it
+     * ended. An agent that never answers holds a new prompt back for [PROMPT_SETTLE_TIMEOUT_MS] at most.
+     */
+    private suspend fun promptWhenAgentIsFree(
+        client: AcpStdioClient,
+        sessionId: String,
+        blocks: List<JsonObject>,
+        promptState: AtomicInteger,
+    ): AcpPromptResult {
+        val lock = promptLocks.getOrPut(sessionId) { Mutex() }
+        // Polled rather than awaited under a timeout, which can return after taking the lock and leak it.
+        val giveUpAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PROMPT_SETTLE_TIMEOUT_MS)
+        var locked = lock.tryLock()
+        while (!locked && System.nanoTime() < giveUpAt) {
+            delay(PROMPT_LOCK_POLL_MS)
+            locked = lock.tryLock()
+        }
+        // A stop that came while this waited wins: the agent must not start a prompt the user stopped.
+        if (!promptState.compareAndSet(PROMPT_WAITING, PROMPT_SENT)) {
+            if (locked) lock.unlock()
+            throw CancellationException("The turn was stopped before its prompt was sent")
+        }
+        val call = scope.async { client.promptBlocks(sessionId = sessionId, blocks = blocks) }
+        if (locked) call.invokeOnCompletion { lock.unlock() }
+        return call.await()
     }
 
     private fun handlePromptTurnError(
@@ -1083,7 +1168,9 @@ class LocalOpenCodeAcpRuntime(
             val active = activeTurns[sessionId]
             val sent = runCatching { client.cancel(sessionId) }.isSuccess
             if (active != null) {
-                val settled = withTimeoutOrNull(ABORT_SETTLE_TIMEOUT_MS) { active.job.join() } != null
+                // A turn still waiting to send has nothing to settle on the agent's side.
+                val neverSent = active.promptState.compareAndSet(PROMPT_WAITING, PROMPT_STOPPED)
+                val settled = !neverSent && withTimeoutOrNull(ABORT_SETTLE_TIMEOUT_MS) { active.job.join() } != null
                 if (!settled && active.job.isActive) {
                     active.job.cancel()
                     active.job.join()
@@ -1169,6 +1256,7 @@ class LocalOpenCodeAcpRuntime(
         val removedArchived = archivedSessionStore.unarchive(sessionId)
         val hadStoredMessages = messageStore.list(sessionId).isNotEmpty()
         messageStore.remove(sessionId)
+        usageLedger.remove(sessionId)
         val removedTodos = todosBySession.remove(sessionId) != null
         contextUsageBySession.remove(sessionId)
         historyReplays.remove(sessionId)?.cancel()
@@ -2210,6 +2298,11 @@ class LocalOpenCodeAcpRuntime(
         const val WORKSPACE_ROOT = "/workspace"
         private const val MAX_SESSION_PAGES = 20
         private const val ABORT_SETTLE_TIMEOUT_MS = 1_500L
+        private const val PROMPT_SETTLE_TIMEOUT_MS = 10_000L
+        private const val PROMPT_LOCK_POLL_MS = 50L
+        private const val PROMPT_WAITING = 0
+        private const val PROMPT_SENT = 1
+        private const val PROMPT_STOPPED = 2
 
         /** How long a chat with saved messages waits for the replay before it shows them (#862). */
         internal const val CACHED_HISTORY_WAIT_MS = 10_000L
@@ -2471,12 +2564,14 @@ class LocalOpenCodeAcpRuntime(
             val result = base.toMutableMap()
             for ((key, patchValue) in patch) {
                 val baseValue = result[key]
-                result[key] =
-                    if (baseValue is JsonObject && patchValue is JsonObject) {
-                        deepMergeJsonObjects(baseValue, patchValue)
-                    } else {
-                        patchValue
-                    }
+                when {
+                    // OpenCode's config has no null values: a null in the patch takes the key out.
+                    patchValue is JsonNull -> result.remove(key)
+                    // Into an empty object when nothing is saved there, so the patch's own nulls are taken out too.
+                    patchValue is JsonObject ->
+                        result[key] = deepMergeJsonObjects(baseValue as? JsonObject ?: JsonObject(emptyMap()), patchValue)
+                    else -> result[key] = patchValue
+                }
             }
             return JsonObject(result)
         }

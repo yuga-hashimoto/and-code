@@ -75,11 +75,17 @@ class ClaudeStreamJsonParser(
 
     private var currentMessageId: String? = null
 
+    /** Whether the process has had no message yet. It may have been started while that is still being written. */
     @Volatile
-    var turnFinished: Boolean = false
+    var awaitsFirstMessage: Boolean = true
+        private set
+
+    @Volatile
+    var turnFinished: Boolean = true
         private set
 
     fun beginTurn() {
+        awaitsFirstMessage = false
         turnFinished = false
         turnMessageIds.clear()
     }
@@ -1255,16 +1261,21 @@ class ClaudeStreamJsonParser(
         private fun JsonObject.stringList(key: String): List<String>? =
             (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
-        /** Tool result payloads are either a string or a list of content blocks. */
+        /**
+         * Tool result payloads are either a string or a list of content blocks. A picture among them is
+         * left out: it has no text, and the chat would show its data as pages of base64.
+         */
         private fun JsonObject.contentText(): String =
             when (val content = this["content"]) {
                 null -> ""
                 is JsonPrimitive -> content.contentOrNull.orEmpty()
                 is JsonArray ->
-                    content.jsonArray.joinToString("\n") { element ->
-                        (element as? JsonObject)?.let { it["text"] as? JsonPrimitive }?.contentOrNull
-                            ?: element.toString()
-                    }
+                    content.jsonArray
+                        .filterNot { (it as? JsonObject)?.string("type") == "image" }
+                        .joinToString("\n") { element ->
+                            (element as? JsonObject)?.let { it["text"] as? JsonPrimitive }?.contentOrNull
+                                ?: element.toString()
+                        }
                 else -> content.toString()
             }
     }

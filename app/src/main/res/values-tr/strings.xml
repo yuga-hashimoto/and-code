@@ -117,6 +117,13 @@
     <string name="workspace_delete_retry">Tekrar deneyin</string>
     <string name="workspace_choose_folder">Mevcut klasörü seç</string>
     <string name="cd_choose_folder">Mevcut bir klasörü seçin</string>
+    <string name="workspace_new_project">Yeni proje</string>
+    <string name="workspace_new_project_title">Yeni proje</string>
+    <string name="workspace_new_project_name">Ad</string>
+    <string name="workspace_new_project_path">%1$s oluşturulur</string>
+    <string name="workspace_new_project_exists">Çalışma alanında %1$s adlı bir klasör zaten var</string>
+    <string name="workspace_new_project_failed">Klasör oluşturulamadı</string>
+    <string name="workspace_new_project_create">Oluştur</string>
     <string name="workspace_folder_picker_up">Bir seviye yukarı</string>
     <string name="workspace_folder_picker_empty">Burada alt klasör yok.</string>
     <string name="workspace_folder_picker_select">Bu klasörü kullan</string>
@@ -589,6 +596,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">Görünür modeller</string>
+    <string name="subagent_model_row">Alt ajanların varsayılan modeli</string>
+    <string name="subagent_model_same">Sohbetle aynı</string>
+    <string name="subagent_model_body">OpenCode\'un alt ajanları bu modelle çalışır. Sohbet, içinde seçtiğiniz modeli korur.</string>
+    <string name="subagent_model_save_failed">Alt ajanların modeli kaydedilemedi</string>
     <string name="model_visibility_title">Görünür modeller</string>
     <string name="model_visibility_caption">Model seçiciden gizlemek için modelleri işaretini kaldırın.</string>
     <string name="model_visibility_toggle_all">Tüm %1$s modellerini göster veya gizle</string>
@@ -1648,6 +1659,8 @@
     <string name="interrupted_run_ok">Anladım</string>
     <string name="claude_import_terminal_sessions_title">Terminal oturumlarını içe aktar</string>
     <string name="claude_import_terminal_sessions_subtitle">Terminalde başlatılan Claude Code sohbetleri içe aktarmak için çekmecede bir eylem gösterin</string>
+    <string name="claude_mod_status_line_title">Mod durum satırı</string>
+    <string name="claude_mod_status_line_subtitle">Claude Code modlarınızın çizdiklerini mesaj kutusunun üstünde gösterin. Claude Code\'un iç mesajlarını kullanır; değişiklik yeni sohbetlerde geçerli olur</string>
     <string name="drawer_import_from_terminal">Terminalden içe aktar</string>
     <string name="drawer_import_terminal_sessions_none">İçe aktarılacak yeni terminal oturumu yok</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d %2$s içinde</string>
@@ -1735,6 +1748,7 @@
     <string name="agent_accounts_remove_cd">%1$s hesabını kaldır</string>
     <string name="agent_accounts_remove_title">Kayıtlı bu hesap kaldırılsın mı?</string>
     <string name="agent_accounts_remove_body">%1$s bu telefondan unutulur. Hesabın kendisi değişmez.</string>
+    <string name="agent_accounts_remove_body_active">%1$s burada oturumu açık kalır. Yalnızca kayıtlı kopyası unutulur. Oturumu kapatmak için yukarıdaki Oturum kapat düğmesini kullanın.</string>
     <string name="agent_accounts_remove_confirm">Kaldır</string>
     <string name="agent_accounts_busy">Bu ajanda bir sohbet çalışıyor. Bittiğinde hesap değiştirin.</string>
     <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>
@@ -1753,6 +1767,12 @@
     <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
     <string name="voice_turn_failed">Yanıt başarısız oldu: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d alt ajan</item>
+        <item quantity="other">%d alt ajan</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d çalışıyor</string>
+    <string name="app_update_available">%1$s sürümü yayımlandı</string>
     <string name="root_exec_mode_title">Root komut yürütme</string>
     <string name="root_exec_mode_description">PRoot dışında /system/bin/su ile tek seferlik root komutları çalıştırır. Yalnızca \"Her seferinde sor\" desteklenir (otomatik izin onayı uygulanmaz). Asıl kontrol tam komutu gösteren onay penceresidir; desen filtresi yalnızca temel bir engeldir. AndCode ve com.termux için ReSukiSU profillerini \"Her seferinde sor\" olarak tutun.</string>
     <string name="privileged_mode_disabled">Devre dışı</string>

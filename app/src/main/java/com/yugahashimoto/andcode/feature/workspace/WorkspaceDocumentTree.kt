@@ -30,7 +30,7 @@ internal class WorkspaceDocumentTree(
     /** The file behind [documentId], or [FileNotFoundException] when it is outside the folder. */
     fun fileFor(documentId: String): File {
         val relative = documentId.removePrefix(rootId)
-        val climbs = relative.startsWith("/") || relative.split('/').any { it == ".." }
+        val climbs = relative.startsWith("/") || relative.split('/').any { it == ".." || it == "." }
         val file = if (relative.isEmpty()) realRoot else File(realRoot, relative)
         if (!documentId.startsWith(rootId) || climbs || !isInside(file)) throw FileNotFoundException(documentId)
         return file
@@ -38,11 +38,23 @@ internal class WorkspaceDocumentTree(
 
     /**
      * The id of [file], which must be inside the folder. The path is not resolved, so a link
-     * keeps its own id and deleting it removes the link rather than what it points to.
+     * keeps its own id and deleting it removes the link rather than what it points to. Only when
+     * the path reaches the folder through a link above it is that part resolved, so the ids below a
+     * link inside the folder stay the ones its listing gave out.
      */
     fun documentIdFor(file: File): String {
         val base = realRoot.path
-        val path = file.absoluteFile.toPath().normalize().toString()
+        val normalized = file.absoluteFile.toPath().normalize().toFile()
+        val path =
+            if (normalized.path == base || normalized.path.startsWith("$base/")) {
+                normalized.path
+            } else {
+                runCatching {
+                    normalized.parentFile?.canonicalFile?.let { parent ->
+                        File(parent, normalized.name).path
+                    } ?: normalized.path
+                }.getOrElse { throw FileNotFoundException(file.path) }
+            }
         return when {
             path == base -> rootId
             path.startsWith("$base/") -> rootId + path.removePrefix("$base/")

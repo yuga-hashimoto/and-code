@@ -42,6 +42,7 @@ import com.yugahashimoto.andcode.feature.actions.ProjectActionsFileReader
 import com.yugahashimoto.andcode.feature.androidcontrol.AndroidControlBridge
 import com.yugahashimoto.andcode.feature.androidcontrol.AppAndroidControlExecutor
 import com.yugahashimoto.andcode.feature.androidcontrol.MainScreenScreenshot
+import com.yugahashimoto.andcode.feature.androidcontrol.SettledScreenExecutor
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.AgentDisplaySession
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.agentDisplayStatusProvider
 import com.yugahashimoto.andcode.feature.androidcontrol.agentdisplay.createAgentDisplaySession
@@ -130,6 +131,7 @@ import com.yugahashimoto.andcode.runtime.local.TerminalSessionFactory
 import com.yugahashimoto.andcode.runtime.local.VerifiedRuntimeDownloader
 import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbServer
+import com.yugahashimoto.andcode.runtime.local.createGuestAdbShell
 import com.yugahashimoto.andcode.runtime.local.isInProgress
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
@@ -525,6 +527,7 @@ class AndCodeApplication : Application() {
                 accessCoordinator,
                 claudeMessages,
                 githubToken = { settings.githubToken },
+                modStatusEnabled = { settings.claudeModStatusLineEnabled },
             )
         // One store for every agent that can carry a preset, so a prompt the user wrote for Claude
         // Code is the same one OpenCode offers. Claude Code passes it per session on the command
@@ -904,19 +907,7 @@ class AndCodeApplication : Application() {
         applicationScope.launch { agentSettingsBridge.run(scheduleBridgeActive) }
         // Opt-in Android device control MCP bridge (default OFF, user-only toggle in Settings).
         val androidControlWorkspace = File(runtimeDirectory, "workspace")
-        // Same runner as the connection manager, so all adb shells share one lock (an overlapping
-        // shell could kill the adb server another is using), with the agents' workspace mounted
-        // because the tools take /workspace paths. They all name their device, so they can use the
-        // app's long-lived adb server while it is up.
-        val androidAdbShell =
-            AdbShellRunner { command, timeoutSeconds ->
-                commandRunner.runShell(
-                    command,
-                    timeoutSeconds,
-                    workspaceDirectory = androidControlWorkspace,
-                    prepareCommand = ::onGuestAdbServer,
-                )
-            }
+        val androidAdbShell = createGuestAdbShell(commandRunner, runtimeDirectory, runtimeMessages) { guestAdbServer }
         agentDisplaySession =
             createAgentDisplaySession(
                 this,
@@ -975,7 +966,7 @@ class AndCodeApplication : Application() {
                         adbStateProvider = androidAdbState,
                         adbShellRunner = androidAdbShell,
                         workspaceDir = androidControlWorkspace,
-                    ),
+                    ).let { SettledScreenExecutor(it, packageName) },
             )
         applicationScope.launch { androidControlBridge.run(scheduleBridgeActive) }
         observeForegroundForRuntimeRestart()

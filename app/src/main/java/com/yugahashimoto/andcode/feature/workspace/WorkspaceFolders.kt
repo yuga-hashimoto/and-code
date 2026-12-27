@@ -16,6 +16,12 @@ object WorkspaceFolders {
 
     const val GUEST_ROOT = "/"
 
+    /** Below the usual 255-byte file name limit, with room for a "(1)"-style suffix. */
+    private const val MAX_PROJECT_FOLDER_BYTES = 200
+    private const val UTF8_ONE_BYTE_LIMIT = 0x80
+    private const val UTF8_TWO_BYTE_LIMIT = 0x800
+    private val DASH_RUNS = Regex("-{2,}")
+
     fun displayName(path: String): String = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
 
     /** Leading slash, no trailing slash, no empty segments — `/` stays `/`. */
@@ -34,6 +40,64 @@ object WorkspaceFolders {
         path: String,
         name: String,
     ): String = normalize("${normalize(path)}/$name")
+
+    /**
+     * The folder a new project named [name] gets in the workspace (#917): letters, digits and
+     * `._-` kept, anything else turned into a dash, no leading or trailing dash or dot, so neither
+     * `.` nor `..` nor a hidden folder can come out of it. Null when nothing usable is left.
+     */
+    fun projectFolderName(name: String): String? {
+        val kept = name.trim().map { if (it.isLetterOrDigit() || it in "._-") it else '-' }.joinToString("")
+        val folder = takeUtf8Bytes(kept.replace(DASH_RUNS, "-").trim('-', '.'), MAX_PROJECT_FOLDER_BYTES).trimEnd('-', '.')
+        return folder.ifEmpty { null }
+    }
+
+    /**
+     * Makes the folder for a new project named [name] under [workspaceHostDir], the host side of
+     * [WORKSPACE_ROOT]. A folder that is already there is refused rather than adopted, so a typo
+     * can't pass off existing work as a new project.
+     */
+    fun createProjectFolder(
+        workspaceHostDir: File,
+        name: String,
+    ): NewProjectFolder {
+        val folder = projectFolderName(name) ?: return NewProjectFolder(NewProjectResult.INVALID)
+        val hostDir = File(workspaceHostDir, folder)
+        return when {
+            hostDir.exists() -> NewProjectFolder(NewProjectResult.EXISTS)
+            !hostDir.mkdirs() -> NewProjectFolder(NewProjectResult.FAILED)
+            else -> NewProjectFolder(NewProjectResult.CREATED, childOf(WORKSPACE_ROOT, folder))
+        }
+    }
+
+    /**
+     * The longest start of [text] that fits in [maxBytes] of UTF-8, never cutting a character:
+     * file systems count a name's bytes, so 100 Japanese letters (300 bytes) would not fit where
+     * 100 Latin ones do. Surrogates never reach here, since [projectFolderName] turns them into dashes.
+     */
+    private fun takeUtf8Bytes(
+        text: String,
+        maxBytes: Int,
+    ): String {
+        var bytes = 0
+        val end =
+            text.indexOfFirst { char ->
+                bytes +=
+                    when {
+                        char.code < UTF8_ONE_BYTE_LIMIT -> 1
+                        char.code < UTF8_TWO_BYTE_LIMIT -> 2
+                        else -> 3
+                    }
+                bytes > maxBytes
+            }
+        return if (end < 0) text else text.substring(0, end)
+    }
+
+    /** What [createProjectFolder] did, and the project's path in the runtime when it made one. */
+    data class NewProjectFolder(
+        val result: NewProjectResult,
+        val path: String? = null,
+    )
 
     fun isInsideWorkspaceRoot(path: String): Boolean {
         val normalized = normalize(path)

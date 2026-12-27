@@ -76,4 +76,36 @@ class WorkspaceDocumentTreeTest {
         assertEquals("workspace:workspace", id)
         assertEquals(folder.canonicalPath, tree.fileFor(id).canonicalPath)
     }
+
+    @Test
+    fun `dot segments cannot alias the workspace root or bypass validation`() {
+        File(workspace, "app").mkdirs()
+        for (badId in listOf("workspace:.", "workspace:./", "workspace:app/.", "workspace:app/./file")) {
+            assertTrue("Expected $badId to be rejected", runCatching { tree.fileFor(badId) }.isFailure)
+        }
+    }
+
+    @Test
+    fun `documentIdFor resolves symlinked root ancestors while preserving child symlink ids`() {
+        val aliasParent = File(environment, "alias-env")
+        Files.createSymbolicLink(aliasParent.toPath(), environment.toPath())
+        val aliasedWorkspace = File(aliasParent, "workspace")
+        val target = File(workspace, "real.txt").apply { writeText("ok") }
+        val childLink = File(workspace, "shortcut.txt")
+        Files.createSymbolicLink(childLink.toPath(), target.toPath())
+
+        assertEquals(WorkspaceDocumentTree.ROOT_ID, tree.documentIdFor(aliasedWorkspace))
+        assertEquals("workspace:real.txt", tree.documentIdFor(File(aliasedWorkspace, "real.txt")))
+        assertEquals("workspace:shortcut.txt", tree.documentIdFor(File(aliasedWorkspace, "shortcut.txt")))
+    }
+
+    @Test
+    fun `files below a linked folder inside the workspace keep the link in their ids`() {
+        val real = File(workspace, "real").apply { mkdirs() }
+        File(real, "note.txt").writeText("ok")
+        Files.createSymbolicLink(File(workspace, "link").toPath(), real.toPath())
+        val linked = tree.fileFor("workspace:link")
+
+        assertEquals("workspace:link/note.txt", tree.documentIdFor(File(linked, "note.txt")))
+    }
 }

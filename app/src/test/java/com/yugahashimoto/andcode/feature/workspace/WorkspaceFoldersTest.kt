@@ -175,6 +175,73 @@ class WorkspaceFoldersTest {
         assertEquals(listOf("/root/.config/dotfiles", "/workspace/app"), visible.map { it.path })
     }
 
+    @Test
+    fun `a new project's folder name keeps letters and digits and dashes the rest`() {
+        assertEquals("My-App", WorkspaceFolders.projectFolderName("  My App  "))
+        assertEquals("api_server.v2", WorkspaceFolders.projectFolderName("api_server.v2"))
+        assertEquals("a-b", WorkspaceFolders.projectFolderName("a / \\ b"))
+        assertEquals("プロジェクト", WorkspaceFolders.projectFolderName("プロジェクト"))
+    }
+
+    @Test
+    fun `a new project's folder name is never a dot folder or empty`() {
+        assertEquals("env", WorkspaceFolders.projectFolderName(".env"))
+        assertNull(WorkspaceFolders.projectFolderName(".."))
+        assertNull(WorkspaceFolders.projectFolderName(" / "))
+        assertNull(WorkspaceFolders.projectFolderName(""))
+        assertEquals(200, WorkspaceFolders.projectFolderName("x".repeat(300))?.length)
+    }
+
+    @Test
+    fun `a long new project's folder name fits the file name limit in bytes`() {
+        val folder = requireNotNull(WorkspaceFolders.projectFolderName("あ".repeat(100)))
+
+        assertEquals("あ".repeat(66), folder)
+        assertTrue(folder.toByteArray(Charsets.UTF_8).size <= 200)
+    }
+
+    @Test
+    fun `a new project gets its own folder in the workspace`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+
+        val created = WorkspaceFolders.createProjectFolder(workspace, "My App")
+
+        assertEquals(NewProjectResult.CREATED, created.result)
+        assertEquals("/workspace/My-App", created.path)
+        assertTrue(File(workspace, "My-App").isDirectory)
+    }
+
+    @Test
+    fun `a new project never adopts a folder that is already there`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        File(workspace, "app").mkdirs()
+        File(workspace, "app/keep.txt").writeText("mine")
+
+        val created = WorkspaceFolders.createProjectFolder(workspace, "app")
+
+        assertEquals(NewProjectResult.EXISTS, created.result)
+        assertNull(created.path)
+        assertEquals("mine", File(workspace, "app/keep.txt").readText())
+    }
+
+    @Test
+    fun `a new project reports a folder it could not make`() {
+        val notADirectory = temporaryFolder.newFile("workspace")
+
+        val created = WorkspaceFolders.createProjectFolder(notADirectory, "app")
+
+        assertEquals(NewProjectResult.FAILED, created.result)
+        assertNull(created.path)
+    }
+
+    @Test
+    fun `a name with nothing usable makes no folder`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+
+        assertEquals(NewProjectResult.INVALID, WorkspaceFolders.createProjectFolder(workspace, " / ").result)
+        assertTrue(workspace.listFiles().orEmpty().isEmpty())
+    }
+
     private companion object {
         const val APP = "/workspace/app"
     }

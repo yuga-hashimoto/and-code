@@ -1,7 +1,5 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +13,9 @@ import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** What [AdbConnectionManager] needs from the app's own adb server. */
 interface AppAdbServer {
@@ -61,8 +62,9 @@ internal const val GUEST_ADB_SERVER_COMMAND = "$GUEST_ADB_SOCKET_ENV exec adb se
  * and on Android every app can reach `127.0.0.1:5037`. A server that stays up there would let any
  * installed app run commands as `shell` for as long as wireless debugging is connected. The socket
  * is a file in this app's private storage, which other apps cannot open. It also keeps this server
- * apart from the one a user or an agent runs in the guest terminal on the default port. Commands
- * reach it through [useServer].
+ * apart from the one a user or an agent runs in the guest terminal on the default port. Guest
+ * commands reach it through [useServer], and [AdbServerClient] talks to it directly inside
+ * [whileRunning].
  *
  * It holds no [com.yugahashimoto.andcode.core.runtime.RuntimeWorkTracker] lease, so an idle server
  * does not keep the device awake, and it never holds the runtime's read side beyond launching the
@@ -95,6 +97,9 @@ class GuestAdbServer(
     private val lock = Any()
     private val generation = AtomicInteger()
 
+    /** Held for reading by [whileRunning], and for writing by a stop that has to wait for it. */
+    private val directUse = ReentrantReadWriteLock()
+
     @Volatile
     private var process: Process? = null
 
@@ -122,6 +127,11 @@ class GuestAdbServer(
      */
     fun useServer(command: String): String = if (isRunning) "export $GUEST_ADB_SOCKET_ENV; $command" else command
 
+    /** What [block] returns while this server is up, null when it is down. The server is not stopped until it returns. */
+    internal fun <T> whileRunning(block: () -> T?): T? = directUse.read { if (isRunning) block() else null }
+
+    private fun stopWhenUnused(reason: String) = directUse.write { stop(reason) }
+
     /** Wireless ADB connected: allow the server again after a give-up, and start it. */
     fun onConnected(): Boolean {
         synchronized(lock) {
@@ -135,10 +145,10 @@ class GuestAdbServer(
     /** Wireless ADB left Connected: stop the server, once running commands are done, and stay stopped. */
     fun onDisconnected(reason: String) {
         synchronized(lock) { wanted = false }
-        whileIdle { stop(reason) }
+        whileIdle { stopWhenUnused(reason) }
     }
 
-    override fun onLinkFailed() = whileIdle { stop("the device did not answer") }
+    override fun onLinkFailed() = whileIdle { stopWhenUnused("the device did not answer") }
 
     override fun onLinkOk() = resume()
 
@@ -182,7 +192,7 @@ class GuestAdbServer(
         destroy(victim)
     }
 
-    override fun beforeWrite() = stop("runtime write")
+    override fun beforeWrite() = stopWhenUnused("runtime write")
 
     override fun afterWrite() {
         // The write may have repaired what made the server fail.
@@ -360,11 +370,14 @@ class GuestAdbServer(
 /** Whether something accepts connections on the Unix socket at host path [socket]. No adb involved. */
 private fun unixSocketOpen(socket: File): Boolean =
     try {
-        LocalSocket().use { it.connect(LocalSocketAddress(socket.path, LocalSocketAddress.Namespace.FILESYSTEM)) }
+        connectToAdbServer(socket).close()
         true
     } catch (_: IOException) {
         false
     }
+
+/** Host path of the server's socket. */
+internal fun guestAdbSocket(runtimeDirectory: File) = File(runtimeDirectory, "environment/rootfs$GUEST_ADB_SOCKET_PATH")
 
 /** Builds the app's [GuestAdbServer], wires it to the runtime and starts following [adbState]. */
 fun createGuestAdbServer(
@@ -378,7 +391,7 @@ fun createGuestAdbServer(
         GuestAdbServer(
             launcher = commandRunner::startBackground,
             logFile = File(File(runtimeDirectory, "logs"), "guest-adb-server.log"),
-            socketOpen = { unixSocketOpen(File(runtimeDirectory, "environment/rootfs$GUEST_ADB_SOCKET_PATH")) },
+            socketOpen = { unixSocketOpen(guestAdbSocket(runtimeDirectory)) },
             writePending = { coordinator.writePending },
             whileIdle = commandRunner::whileIdle,
         )

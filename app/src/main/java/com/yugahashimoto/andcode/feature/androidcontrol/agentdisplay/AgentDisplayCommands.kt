@@ -17,6 +17,11 @@ internal object AgentDisplayCommands {
     const val DEVICE_STATE_FILE = "$DEVICE_DIRECTORY/state.json"
     const val DEVICE_LOG_FILE = "$DEVICE_DIRECTORY/helper.log"
 
+    /** The helper's abstract socket, which answers `shell` only, and what [ping] sends to it and gets back. */
+    const val HELPER_SOCKET = "andcode-agent-display"
+    const val PING = "ping"
+    const val PING_ANSWER = "ok"
+
     /** Where the helper APK sits inside the guest after [HelperApkSource] staged it. */
     const val GUEST_STAGED_APK = "/workspace/.and-code/agent-display/helper.apk"
 
@@ -89,33 +94,32 @@ internal object AgentDisplayCommands {
      * Launches [component] (`package/class`) on the agent display. Activity Manager only starts an
      * activity on a display the caller does not own when it runs as `shell`, which is why this goes
      * through adb rather than the app's own `startActivity`.
+     *
+     * This and the two below are what the device's own shell runs. [adbShell] makes the guest command.
      */
     fun startApp(
-        target: String,
         displayId: Int,
         component: String,
-    ): String = adbShell(target, "am start --display $displayId -n ${shellQuote(component)}")
+    ): String = "am start --display $displayId -n ${shellQuote(component)}"
 
     /** Opens [url] with `ACTION_VIEW` on the agent display. */
     fun startUrl(
-        target: String,
         displayId: Int,
         url: String,
-    ): String = adbShell(target, "am start --display $displayId -a android.intent.action.VIEW -d ${shellQuote(url)}")
+    ): String = "am start --display $displayId -a android.intent.action.VIEW -d ${shellQuote(url)}"
 
     /** Sends one key (only [KEYCODE_BACK] is used) to the agent display only. */
     fun keyEvent(
-        target: String,
         displayId: Int,
         keyCode: Int,
-    ): String = "adb -s '$target' shell input -d $displayId keyevent $keyCode"
+    ): String = "input -d $displayId keyevent $keyCode"
 
     /**
      * `adb shell` joins its arguments and hands them to a second shell on the device, so a value
      * is parsed twice: once by the guest shell and once by the device's. Quoting the whole device
      * command as one argument, with [shellQuote] inside it for each value, survives both.
      */
-    private fun adbShell(
+    fun adbShell(
         target: String,
         deviceCommand: String,
     ): String = "adb -s '$target' shell ${shellQuote(deviceCommand)}"

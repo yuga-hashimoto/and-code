@@ -6,10 +6,13 @@ import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.feature.chat.ChatPart
 import com.yugahashimoto.andcode.feature.chat.MAX_TOOL_OUTPUT_CHARS
 import com.yugahashimoto.andcode.feature.chat.toChatPart
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -186,6 +189,21 @@ class ToolOutputBoundTest {
         val boundedChild = children.single() as kotlinx.serialization.json.JsonObject
         val childOutput = ((boundedChild["state"] as kotlinx.serialization.json.JsonObject)["output"] as JsonPrimitive).content
         assertEquals(50, childOutput.length)
+    }
+
+    /** The store shortens its own copy, but the parser keeps the parts of a turn until the turn ends. */
+    @Test
+    fun `a Codex tool call keeps a short result but not a picture`() {
+        fun output(data: String): JsonElement? {
+            val params =
+                """{"turnId":"turn1","item":{"type":"mcpToolCall","id":"i1","tool":"android_adb_screenshot","status":"completed",""" +
+                    """"arguments":{},"result":{"content":[{"type":"image","data":"$data","mimeType":"image/jpeg"}]}}}"""
+            val parsed = CodexItemParser().handleNotification("s1", "item/completed", Json.parseToJsonElement(params).jsonObject)
+            return parsed.messages.single().parts.single().state?.get("output")
+        }
+
+        assertTrue(output("/9j/4AAQ") is JsonObject)
+        assertNull(output("A".repeat(MAX_STORED_TOOL_OUTPUT_CHARS)))
     }
 
     private fun message(vararg parts: OpenCodePart) =
