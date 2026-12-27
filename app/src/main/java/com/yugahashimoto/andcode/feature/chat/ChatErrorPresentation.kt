@@ -194,3 +194,12 @@ internal fun guidedErrorText(kind: ChatErrorKind?): Pair<Int, Int>? =
 
 /** Whether the way out of this error is another model, so its card offers the model picker first. */
 internal fun ChatErrorKind?.picksAnotherModel(): Boolean = this == ChatErrorKind.ZEN_FREE_QUOTA || this == ChatErrorKind.MODEL_REGION_LOCKED
+
+/** What a failed turn's card can offer; each is left out where it is null. */
+data class ErrorCardActions(
+    val onOpenProviderSettings: (() -> Unit)? = null,
+    /** Opens the model picker, for a failed turn whose way out is another model (#989). */
+    val onPickModel: (() -> Unit)? = null,
+    /** Sends a prompt, for an interrupted turn the user goes on with (#992). */
+    val onSendMessage: ((String) -> Unit)? = null,
+)
