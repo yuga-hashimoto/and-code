@@ -1,0 +1,5 @@
+- A reply cut off when the app is closed stays in the chat, marked interrupted, with a Continue button.
+- Each model in a chat keeps its own thinking level.
+- When Zen's free models run out, the chat says so and offers another model.
+- OpenCode settings show the bundled version and can stay on the current one.
+- The drawer counts every sub-chat, and Usage names sub-chats without counts.
