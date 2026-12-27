@@ -135,12 +135,12 @@ internal fun normalizeRuntimeSymlinks(environment: File) {
 private val RENAMED_DEBIAN_TARGET = Regex("/antigravity-rootfs\\.new-[^/]+/((?:.+/)?\\.l2s\\.[^/]+)$")
 
 /**
- * Gives the hard links in a Debian environment that was installed up to 1.2.90 their targets back, once.
+ * Gives the hard links in a Debian environment that an earlier version installed their targets back, once.
  *
  * PRoot finds the target of such a link again after one folder above it was renamed, but not after two. The packages were
- * installed in `environment.staging/antigravity-rootfs.new-<n>`, and both names changed before the first use. So Perl was
- * missing, and packages that need it while they are installed failed. Where [normalizeRuntimeSymlinks] had made the path
- * relative, it led to the same missing folder.
+ * installed in `environment.staging/antigravity-rootfs.new-<n>`, and both names changed before the first use. So
+ * `/usr/bin/perl` led nowhere, and packages that run a Perl script while they are installed failed. Where
+ * [normalizeRuntimeSymlinks] had made the path relative, it led to the same missing folder.
  *
  * The new path is absolute, as PRoot writes it. It takes a relative one for an ordinary symlink.
  */
@@ -213,7 +213,7 @@ private fun replaceSymlink(
     val replacement = link.resolveSibling("${link.fileName}.andcode-new")
     Files.deleteIfExists(replacement)
     Files.createSymbolicLink(replacement, target)
-    Files.move(replacement, link, StandardCopyOption.ATOMIC_MOVE)
+    Files.move(replacement, link, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
 }
 
 internal fun recoverInterruptedRuntimeEnvironment(

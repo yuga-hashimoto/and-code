@@ -251,6 +251,8 @@ class LocalRuntimeEnvironmentActivationTest {
         // PRoot follows the one rename that is left, the one of the staging folder.
         val perl = Files.readSymbolicLink(active.resolve("antigravity-rootfs/usr/bin/perl").toPath()).toString()
         assertEquals("$staging/antigravity-rootfs/usr/bin/.l2s.perl0001", perl)
+        // So the first command after an installation does not wait for another search.
+        assertTrue(active.resolve(".debian-hard-links-repaired").isFile)
     }
 
     /** Perl as dpkg installs it under PRoot, in a folder that was called [temporaryName] then. */
