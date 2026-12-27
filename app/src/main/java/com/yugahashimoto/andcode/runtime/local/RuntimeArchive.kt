@@ -153,8 +153,10 @@ object RuntimeArchive {
     ): File {
         val named = File(root, name).normalize()
         if (canBeRoot && named == root) return root
-        val place = named.parentFile?.let { File(it.canonicalFile, named.name) }
-        require(place != null && place.path.startsWith(root.path + File.separator)) { "Archive entry escapes destination: $name" }
-        return place
+        val folder = named.parentFile?.canonicalPath
+        require(folder != null && (folder == root.path || folder.startsWith(root.path + File.separator))) {
+            "Archive entry escapes destination: $name"
+        }
+        return File(folder, named.name)
     }
 }
