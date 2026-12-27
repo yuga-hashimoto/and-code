@@ -287,13 +287,38 @@ internal fun groupedByProject(sessions: List<DrawerRecentSession>): List<Pair<St
         }
 
 /**
- * How many chats each project holds, by the project's path (#947). A chat whose project the selected agent can't
- * resolve to a path, such as another agent's, counts under the folder it ran in, so it still counts under that path.
+ * How many chats each project chip holds, by the chip's path (#947). A chat counts under the chip whose project it
+ * belongs to, else under the chip for the folder it ran in or the nearest folder above it, so a chat started in a
+ * subfolder or a `.worktree/<branch>` leaf still counts; the bare roots such as `/workspace` count only the chats
+ * started there (#966).
  */
-internal fun chatCountsByProject(sessions: List<DrawerRecentSession>): Map<String, Int> =
-    sessions
-        .groupingBy { chat -> chat.projectKey().takeIf { it.startsWith("/") } ?: projectKeyOf(chat.directory) }
-        .eachCount() - ""
+internal fun chatCountsByWorkspace(
+    sessions: List<DrawerRecentSession>,
+    workspaces: List<WorkspaceRef>,
+): Map<String, Int> {
+    val byPath = workspaces.mapNotNull { workspace -> countPath(workspace.path)?.let { it to workspace.path } }
+    val byProjectId =
+        workspaces
+            .mapNotNull { workspace -> workspace.projectId.normalizedProjectId()?.let { it to workspace.path } }
+            .toMap()
+
+    fun chipOf(chat: DrawerRecentSession): String? {
+        chat.projectId.normalizedProjectId()?.let { id -> byProjectId[id]?.let { return it } }
+        val folder = countPath(chat.projectPath) ?: countPath(chat.directory) ?: return null
+        return byPath
+            .filter { (path, _) -> folder == path || (path !in NON_PROJECT_PATHS && folder.startsWith("$path/")) }
+            .maxByOrNull { (path, _) -> path.length }
+            ?.second
+    }
+    return sessions.mapNotNull(::chipOf).groupingBy { it }.eachCount()
+}
+
+private fun countPath(path: String?): String? =
+    path?.trim()?.trimEnd('/')?.let { trimmed ->
+        val marker = "/.worktree/"
+        val index = trimmed.indexOf(marker)
+        if (index > 0) trimmed.substring(0, index) else trimmed
+    }?.takeIf { it.isNotEmpty() && !isSystemWorkspacePath(it) }
 
 internal fun toggledSection(
     collapsed: Set<String>,
