@@ -320,20 +320,18 @@ fun findActivityParts(
  * whole chat, so the sticky bar can read it from a long chat that shows only its latest turns (#830).
  */
 fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? {
-    val occurrences = mutableMapOf<String, Int>()
-    var latest: TimelineEntry.Todo? = null
-    messages.forEach { message ->
-        if (message.isUser) return@forEach
-        message.parts.forEach { part ->
-            if (part is ChatPart.Tool && part.name == "todowrite" && part.todos.isNotEmpty()) {
-                val occurrence = occurrences[part.id] ?: 0
-                occurrences[part.id] = occurrence + 1
-                val id = if (occurrence == 0) "todo:${part.id}" else "todo:${part.id}:$occurrence"
-                latest = TimelineEntry.Todo(id, part.todos)
-            }
-        }
-    }
-    return latest
+    val writes =
+        messages
+            .asSequence()
+            .filterNot { it.isUser }
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<ChatPart.Tool>()
+            .filter { it.name == "todowrite" && it.todos.isNotEmpty() }
+            .toList()
+    val last = writes.lastOrNull() ?: return null
+    val occurrence = writes.count { it.id == last.id } - 1
+    val id = if (occurrence == 0) "todo:${last.id}" else "todo:${last.id}:$occurrence"
+    return TimelineEntry.Todo(id, last.todos)
 }
 
 fun summarizeActivity(parts: List<ChatPart>): ActivitySummary {
