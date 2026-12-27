@@ -7,6 +7,9 @@ import com.yugahashimoto.andcode.core.api.OpenCodePart
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,6 +66,41 @@ class ClaudeMessageStoreTest {
         )
         assertEquals(settled, reloaded.list(sessionId))
 
+        file.delete()
+    }
+
+    /** A reopened chat shows what was saved, so a command inside a stopped subagent must not be saved as running. */
+    @Test
+    fun `settles the tools inside a running subagent in the saved history`() {
+        val file = File.createTempFile("claude-message-store", ".json").also(File::delete)
+        val json = Json { encodeDefaults = true }
+        val inside = ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY
+
+        fun tool(
+            id: String,
+            status: String,
+            parts: List<OpenCodePart> = emptyList(),
+        ) = OpenCodePart(
+            id = id,
+            type = "tool",
+            tool = "Bash",
+            state = mapOf("status" to JsonPrimitive(status), inside to json.encodeToJsonElement(parts)),
+        )
+
+        fun statuses(part: OpenCodePart): List<String> {
+            val state = part.state.orEmpty()
+            val parts = json.decodeFromJsonElement<List<OpenCodePart>>(state.getValue(inside))
+            return listOf("${part.id} ${state.getValue("status").jsonPrimitive.content}") + parts.flatMap(::statuses)
+        }
+        val innerAgent = tool("inner agent", "running", listOf(tool("command", "running")))
+        val agent = tool("agent", "running", listOf(tool("done", "completed"), innerAgent))
+        val store = ClaudeMessageStore(file, json)
+        store.upsert("session-1", OpenCodeMessage(OpenCodeMessageInfo("message-1", "session-1", "assistant"), listOf(agent)))
+
+        store.settleRunningTools("session-1", "stopped")
+
+        val reopened = ClaudeMessageStore(file, json).list("session-1").single().parts.single()
+        assertEquals(listOf("agent error", "done completed", "inner agent error", "command error"), statuses(reopened))
         file.delete()
     }
 

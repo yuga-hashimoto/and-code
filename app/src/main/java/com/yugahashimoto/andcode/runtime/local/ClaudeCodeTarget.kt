@@ -402,10 +402,11 @@ class ClaudeCodeTarget(
      */
     suspend fun importTerminalSessions(directory: String? = null): List<OpenCodeSession> {
         if (!terminalImportEnabled()) return emptyList()
-        val (knownIds, forgotten) =
+        val (recordIds, forgotten) =
             synchronized(recordsLock) {
                 records.keys.toSet() to forgottenIds.toSet()
             }
+        val knownIds = recordIds + runtime.knownResumeIds()
         val discovered =
             withContext(Dispatchers.IO) {
                 runtime.transcriptStore.discover(directory, knownIds, forgotten)

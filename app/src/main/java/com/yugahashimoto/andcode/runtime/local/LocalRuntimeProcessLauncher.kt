@@ -292,10 +292,15 @@ internal const val OPENCODE_BINARY = "/usr/local/bin/opencode"
 internal fun processId(process: Process): Long? {
     val methodValue =
         runCatching {
-            process.javaClass.methods
-                .firstOrNull { it.name == "pid" && it.parameterCount == 0 }
-                ?.invoke(process)
+            // Look up on java.lang.Process rather than the package-private ProcessImpl subclass,
+            // whose overridden pid() fails reflective invoke on JDK 17+.
+            Process::class.java.getMethod("pid").invoke(process)
         }.getOrNull()
+            ?: runCatching {
+                process.javaClass.methods
+                    .firstOrNull { it.name == "pid" && it.parameterCount == 0 }
+                    ?.invoke(process)
+            }.getOrNull()
     when (methodValue) {
         is Long -> return methodValue
         is Int -> return methodValue.toLong()

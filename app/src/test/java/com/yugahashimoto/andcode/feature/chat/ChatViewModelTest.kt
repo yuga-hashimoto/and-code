@@ -2116,6 +2116,52 @@ class ChatViewModelTest {
             assertFalse(viewModel.uiState.value.isRunning)
         }
 
+    @Test
+    fun `stopping Claude Code leaves no command on screen as running`() =
+        runTest(dispatcher) {
+            fun tool(
+                id: String,
+                status: String,
+            ) = OpenCodePart(id = id, type = "tool", tool = "Bash", state = mapOf("status" to JsonPrimitive(status)))
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(), agent = LocalAgent.CLAUDE_CODE)
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+
+            fun statuses() = viewModel.uiState.value.messages.flatMap { it.parts }.filterIsInstance<ChatPart.Tool>().map { it.status }
+            viewModel.sendMessage("Long task")
+            runCurrent()
+            // The poll during the turn replaces the streamed bubble, so nothing on screen counts as streaming any more.
+            backend.transcript =
+                listOf(
+                    OpenCodeMessage(
+                        info = OpenCodeMessageInfo(id = "m1", sessionId = "s1", role = "assistant", time = OpenCodeTime(created = 1)),
+                        parts = listOf(tool("t1", "completed"), tool("t2", "running")),
+                    ),
+                )
+            advanceTimeBy(RESPONSE_POLL_INTERVAL_MS + 1)
+            assertEquals(listOf(ToolStatus.COMPLETED, ToolStatus.RUNNING), statuses())
+
+            viewModel.abort()
+            runCurrent()
+
+            assertEquals(listOf(ToolStatus.COMPLETED, ToolStatus.ERROR), statuses())
+            assertFalse(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `a subagent that ends with its agent takes its running tools along`() {
+        val running = ChatPart.Tool(id = "c1", name = "Bash", status = ToolStatus.RUNNING)
+        val done = running.copy(id = "c2", status = ToolStatus.COMPLETED)
+        val run = SubagentMeta.ClaudeRun("t1", "Explore", null, null, state = SubagentState.STARTED, parts = listOf(done, running))
+
+        val card = ChatPart.Tool(id = "t1", name = "Task", status = ToolStatus.RUNNING, subagent = run).stopped() as ChatPart.Tool
+
+        val ended = card.subagent as SubagentMeta.ClaudeRun
+        assertEquals(ToolStatus.ERROR, card.status)
+        assertEquals(SubagentState.FAILED, ended.state)
+        assertEquals(listOf(ToolStatus.COMPLETED, ToolStatus.ERROR), ended.parts.map { (it as ChatPart.Tool).status })
+    }
+
     /**
      * Antigravity runs each turn as a one-shot process (see AntigravityRuntime.send); the default
      * "interrupt" send behavior would kill that process mid-turn, which surfaced to the user as

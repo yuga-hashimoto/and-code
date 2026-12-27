@@ -19,10 +19,18 @@ import java.io.File
  * `LocalRuntimeProcessLauncher`'s equivalent OpenCode/Claude cleanup; this reuses them rather than
  * re-walking `/proc` a second way.
  */
-internal fun killProcessTree(process: Process) {
+internal fun killProcessTree(
+    process: Process,
+    processSignal: (Long) -> Unit = { pid -> android.os.Process.killProcess(pid.toInt()) },
+) {
+    // The id of a process that has ended can belong to another one by now.
+    if (!process.isAlive) return
     val rootPid = processId(process) ?: return
     processTreePostOrder(rootPid) { pid -> readDirectChildPids(pid) }
-        .forEach { pid -> runCatching { android.os.Process.killProcess(pid.toInt()) } }
+        .forEach { pid ->
+            if (pid == rootPid && !process.isAlive) return@forEach
+            runCatching { processSignal(pid) }
+        }
 }
 
 /**

@@ -122,15 +122,22 @@ internal class ClaudeTranscriptStore(
     fun parseTranscript(
         sessionId: String,
         directory: String,
+        includeActive: Boolean = false,
     ): List<OpenCodeMessage> {
         if (!isSafeSessionId(sessionId)) return emptyList()
         val file = transcriptFile(directory, directorySessionId = sessionId)
         if (!file.isFile) return emptyList()
-        if (sessionId in activeSessionIds() || isRecentlyModified(file, clock())) return emptyList()
+        if (!includeActive && (sessionId in activeSessionIds() || isRecentlyModified(file, clock()))) return emptyList()
         return runCatching { parseTranscriptFile(sessionId, file) }
             .onFailure { error -> Log.w(TAG, "Could not parse Claude transcript for $sessionId", error) }
             .getOrDefault(emptyList())
     }
+
+    /** True when Claude Code has already created a transcript file for [sessionId] in [directory]. */
+    fun hasTranscriptFile(
+        sessionId: String,
+        directory: String,
+    ): Boolean = isSafeSessionId(sessionId) && transcriptFile(directory, directorySessionId = sessionId).isFile
 
     /**
      * The `<task-notification>` user entries of a running chat's transcript. Claude Code reports a
