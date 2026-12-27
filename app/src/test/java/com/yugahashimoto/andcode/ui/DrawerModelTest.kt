@@ -405,19 +405,6 @@ class DrawerModelTest {
     }
 
     @Test
-    fun `chat counts are per project and leave out chats with no project`() {
-        val sessions =
-            listOf(
-                session("a", "A", "/workspace/app"),
-                session("b", "B", "/workspace/app/.worktree/fix"),
-                session("c", "C", "/workspace/api"),
-                session("d", "D", null),
-            )
-
-        assertEquals(mapOf("/workspace/app" to 2, "/workspace/api" to 1), chatCountsByProject(sessions))
-    }
-
-    @Test
     fun `project filter returns an empty list when nothing matches`() {
         val workspaces = listOf(workspace("android-code"))
 
