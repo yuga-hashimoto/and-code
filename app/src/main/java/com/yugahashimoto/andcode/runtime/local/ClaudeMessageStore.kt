@@ -4,11 +4,13 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /**
@@ -81,19 +83,7 @@ class ClaudeMessageStore(
                 message.copy(
                     parts =
                         message.parts.map { part ->
-                            val status = part.state?.get("status")?.jsonPrimitive?.contentOrNull
-                            if (part.type == "tool" && status in setOf("running", "pending")) {
-                                part.copy(
-                                    state =
-                                        part.state.orEmpty() +
-                                            mapOf(
-                                                "status" to JsonPrimitive("error"),
-                                                "error" to JsonPrimitive(error),
-                                            ),
-                                )
-                            } else {
-                                part
-                            }
+                            if (part.type == "tool") part.copy(state = part.state?.settled(error)) else part
                         },
                 )
             }
@@ -209,4 +199,19 @@ class ClaudeMessageStore(
             error("Could not replace ${file.name}")
         }
     }
+}
+
+/** The state of a tool whose process is gone: if it was still running it has failed, and so has what was running inside it. */
+private fun Map<String, JsonElement>.settled(error: String): Map<String, JsonElement> {
+    val status = (this["status"] as? JsonPrimitive)?.contentOrNull
+    if (status != "running" && status != "pending") return this
+    val failed = this + mapOf("status" to JsonPrimitive("error"), "error" to JsonPrimitive(error))
+    val inside = this[ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY] as? JsonArray ?: return failed
+    val settledInside =
+        inside.map { element ->
+            val part = element as? JsonObject ?: return@map element
+            val state = part["state"] as? JsonObject ?: return@map element
+            JsonObject(part + ("state" to JsonObject(state.settled(error))))
+        }
+    return failed + (ClaudeStreamJsonParser.SUBAGENT_PARTS_STATE_KEY to JsonArray(settledInside))
 }
