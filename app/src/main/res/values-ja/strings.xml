@@ -1743,4 +1743,5 @@
         <item quantity="other">サブエージェント %d 件</item>
     </plurals>
     <string name="subagent_group_running">%1$s・%2$d 件実行中</string>
+    <string name="app_update_available">バージョン %1$s が公開されています</string>
 </resources>

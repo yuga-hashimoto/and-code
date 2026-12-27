@@ -1673,4 +1673,5 @@
         <item quantity="other">%dটি সাব-এজেন্ট</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$dটি চলছে</string>
+    <string name="app_update_available">সংস্করণ %1$s এসেছে</string>
 </resources>

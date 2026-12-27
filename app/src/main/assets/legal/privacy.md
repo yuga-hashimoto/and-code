@@ -280,6 +280,14 @@ periodic job that polls for releases. See
 the exact destinations and checks, and [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md) for each
 service's terms.
 
+**AndCode's own updates (GitHub build only):** when you open **Settings**, the build distributed on
+GitHub Releases asks GitHub's API (`api.github.com`) for the latest release of
+`yuga-hashimoto/and-code`, at most once a day, and shows a row there when a newer version is out.
+The request is unauthenticated, carries `User-Agent: AndCode` and nothing else about you or your
+device, and its answer (the release's tag and page) is kept in the app's private storage until the
+next lookup. Tapping the row opens that release page in your browser; nothing is downloaded or
+installed by the app. The F-Droid and Google Play builds make no such request.
+
 ## 12. Contact
 
 This project is maintained on GitHub at

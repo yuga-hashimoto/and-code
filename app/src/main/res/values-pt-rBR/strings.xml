@@ -1760,4 +1760,5 @@
         <item quantity="other">%d subagentes</item>
     </plurals>
     <string name="subagent_group_running">%1$s · %2$d em execução</string>
+    <string name="app_update_available">A versão %1$s está disponível</string>
 </resources>

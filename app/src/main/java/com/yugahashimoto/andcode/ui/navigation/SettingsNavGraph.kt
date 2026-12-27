@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -15,10 +16,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.yugahashimoto.andcode.BuildConfig
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.data.settings.AppPreferences
 import com.yugahashimoto.andcode.data.settings.AppPreferencesRepository
+import com.yugahashimoto.andcode.data.update.AppUpdate
+import com.yugahashimoto.andcode.data.update.AppUpdateCheck
 import com.yugahashimoto.andcode.feature.assistant.TtsPreview
 import com.yugahashimoto.andcode.feature.settings.AgentInstructionsScreen
 import com.yugahashimoto.andcode.feature.settings.AgentSettingsScreen
@@ -74,6 +78,9 @@ fun NavGraphBuilder.settingsNavGraph(
         var showSupportSheet by remember { mutableStateOf(false) }
         var showOverlayRationale by remember { mutableStateOf(false) }
         val overlayPermissionGranted = rememberCanDrawOverlays()
+        val availableUpdate by produceState<AppUpdate?>(null) {
+            if (BuildConfig.CHECKS_FOR_APP_UPDATES) value = AppUpdateCheck(context, BuildConfig.VERSION_NAME).available()
+        }
         val openOverlayPermissionSettings: () -> Unit = {
             runCatching {
                 context.startActivity(
@@ -98,6 +105,8 @@ fun NavGraphBuilder.settingsNavGraph(
             onOpenProviderSettings = { navController.navigate(ROUTE_SETTINGS_PROVIDERS) },
             onOpenAgentSettings = { navController.navigate(ROUTE_SETTINGS_AGENTS) },
             onOpenGitHubSettings = { navController.navigate(ROUTE_SETTINGS_GITHUB) },
+            availableUpdate = availableUpdate,
+            onOpenUpdate = { update -> UrlLauncher.openUrl(context, update.url) },
             onOpenAdb = { navController.navigate(ADB_SETTINGS_ROUTE) },
             onOpenLocalRuntime = { navController.navigate(LOCAL_RUNTIME_MANAGEMENT_ROUTE) },
             onOpenGuestBrowser = { navController.navigate(ROUTE_GUEST_BROWSER) },
