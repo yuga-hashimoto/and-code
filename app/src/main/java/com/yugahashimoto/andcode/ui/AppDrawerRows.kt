@@ -657,23 +657,7 @@ internal fun DrawerChatRows(
                     onToggleSelection = { onToggleSelection(session.id) },
                 )
                 // Left out while selecting: the bulk actions act on top-level chats.
-                if (!selectionMode) {
-                    visibleSubchats(session, currentSessionId).forEach { subchat ->
-                        key(subchat.id) {
-                            DrawerChatRow(
-                                title = subchat.title,
-                                relativeTime = subchat.relativeTime,
-                                status = subchat.status,
-                                isActive = subchat.isActive,
-                                isCurrent = subchat.id == currentSessionId,
-                                hasUnread = subchat.hasUnread,
-                                indented = indented,
-                                nested = true,
-                                onClick = { onOpenSession(subchat) },
-                            )
-                        }
-                    }
-                }
+                if (!selectionMode) DrawerSubchats(session, currentSessionId, indented, onOpenSession)
             }
         }
     }
