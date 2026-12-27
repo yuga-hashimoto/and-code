@@ -535,6 +535,10 @@
     <string name="picker_no_providers">এখনো কোনো প্রোভাইডার সংযুক্ত নেই</string>
     <string name="picker_connect_provider">একটি প্রোভাইডার সংযুক্ত করুন</string>
     <string name="model_visibility_row">দৃশ্যমান মডেল</string>
+    <string name="subagent_model_row">সাব-এজেন্টের ডিফল্ট মডেল</string>
+    <string name="subagent_model_same">মূল চ্যাটের মতোই</string>
+    <string name="subagent_model_body">OpenCode-এর সাব-এজেন্ট এই মডেলে চলে। চ্যাটে আপনার বেছে নেওয়া মডেলই থাকে।</string>
+    <string name="subagent_model_save_failed">সাব-এজেন্টের মডেল সংরক্ষণ করা যায়নি</string>
     <string name="model_visibility_title">দৃশ্যমান মডেল</string>
     <string name="model_visibility_caption">মডেল পিকার থেকে লুকাতে যে মডেল চান তার টিক তুলে দিন।</string>
     <string name="model_visibility_toggle_all">%1$s-এর সব মডেল দেখান বা লুকান</string>

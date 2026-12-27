@@ -41,8 +41,10 @@ import com.yugahashimoto.andcode.feature.settings.ProjectActionsSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.ProviderSettingsScreen
 import com.yugahashimoto.andcode.feature.settings.SettingsScreenV2
 import com.yugahashimoto.andcode.feature.settings.SettingsViewModel
+import com.yugahashimoto.andcode.feature.settings.SubagentModelActions
 import com.yugahashimoto.andcode.feature.settings.SystemPromptScreen
 import com.yugahashimoto.andcode.feature.settings.VoiceSettingsScreen
+import com.yugahashimoto.andcode.feature.settings.openCodeSubagentModels
 import com.yugahashimoto.andcode.feature.support.GitHubSupportSheetHost
 import com.yugahashimoto.andcode.feature.todooverlay.rememberCanDrawOverlays
 import com.yugahashimoto.andcode.feature.wakeword.VoskModelState
@@ -397,6 +399,7 @@ fun NavGraphBuilder.settingsNavGraph(
                             updateAction = app.localRuntimeController::update,
                             rollbackAction = app.localRuntimeController::rollback,
                             getString = { app.getString(it) },
+                            subagentModels = openCodeSubagentModels(runtimeRegistry),
                         )
                     },
             )
@@ -424,6 +427,12 @@ fun NavGraphBuilder.settingsNavGraph(
                 },
             onOpenMcp = { navController.navigate(ROUTE_SETTINGS_MCP) },
             onBack = { navController.popBackStack() },
+            subagentModel =
+                SubagentModelActions(
+                    onOpen = openCodeViewModel::openSubagentModelPicker,
+                    onSelect = openCodeViewModel::chooseSubagentModel,
+                    onDismiss = openCodeViewModel::dismissSubagentModelPicker,
+                ),
         )
     }
 

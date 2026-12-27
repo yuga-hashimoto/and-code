@@ -844,6 +844,10 @@
     <string name="font_size_dialog_title">字体大小</string>
     <string name="widget_quick_input_hint">发送消息…</string>
     <string name="model_visibility_row">显示的模型</string>
+    <string name="subagent_model_row">子代理的默认模型</string>
+    <string name="subagent_model_same">与聊天相同</string>
+    <string name="subagent_model_body">OpenCode 的子代理使用此模型运行。聊天仍使用你在其中选择的模型。</string>
+    <string name="subagent_model_save_failed">无法保存子代理的模型</string>
     <string name="model_visibility_title">显示的模型</string>
     <string name="model_visibility_caption">取消勾选的模型将不会出现在模型选择器中。</string>
     <string name="model_visibility_toggle_all">显示或隐藏 %1$s 的所有模型</string>

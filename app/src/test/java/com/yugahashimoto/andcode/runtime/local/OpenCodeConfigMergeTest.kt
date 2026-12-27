@@ -49,4 +49,15 @@ class OpenCodeConfigMergeTest {
 
         assertEquals(obj("""{"permission":{"bash":{"a":"deny","b":"ask"}}}"""), merged)
     }
+
+    @Test
+    fun `a null in the patch takes the key out`() {
+        val merged =
+            merge(
+                """{"agent":{"general":{"model":"a/b","prompt":"p"}},"theme":"x"}""",
+                """{"agent":{"general":{"model":null}}}""",
+            )
+
+        assertEquals(obj("""{"agent":{"general":{"prompt":"p"}},"theme":"x"}"""), merged)
+    }
 }

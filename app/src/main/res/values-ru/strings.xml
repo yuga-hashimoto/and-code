@@ -871,6 +871,10 @@
     <string name="font_size_dialog_title">Размер шрифта</string>
     <string name="widget_quick_input_hint">Написать сообщение…</string>
     <string name="model_visibility_row">Показываемые модели</string>
+    <string name="subagent_model_row">Модель субагентов по умолчанию</string>
+    <string name="subagent_model_same">Как в чате</string>
+    <string name="subagent_model_body">Субагенты OpenCode работают на этой модели. Чат сохраняет модель, выбранную в нём.</string>
+    <string name="subagent_model_save_failed">Не удалось сохранить модель субагентов</string>
     <string name="model_visibility_title">Показываемые модели</string>
     <string name="model_visibility_caption">Снимите отметку с моделей, чтобы скрыть их из списка выбора.</string>
     <string name="model_visibility_toggle_all">Показать или скрыть все модели %1$s</string>

@@ -596,6 +596,10 @@
 
     <!-- Model visibility settings -->
     <string name="model_visibility_row">Visible models</string>
+    <string name="subagent_model_row">Default model for sub-agents</string>
+    <string name="subagent_model_same">Same as main chat</string>
+    <string name="subagent_model_body">OpenCode\'s own sub-agents run on this model. Your chat keeps the model you pick in it.</string>
+    <string name="subagent_model_save_failed">Could not save the sub-agents\' model</string>
     <string name="model_visibility_title">Visible models</string>
     <string name="model_visibility_caption">Uncheck models to hide them from the model picker.</string>
     <string name="model_visibility_toggle_all">Show or hide all %1$s models</string>
