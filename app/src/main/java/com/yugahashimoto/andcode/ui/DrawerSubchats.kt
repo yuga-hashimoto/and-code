@@ -21,8 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,13 +36,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 
+/**
+ * The chats whose folded sub-chats the user opened. Kept above the lists, so a chat's choice survives
+ * its row leaving the list for a while: a search, selection mode, or its sub-chats finishing while the
+ * user is in another chat. The drawer provides one that survives rotation.
+ */
+internal val LocalOpenSubchatFamilies = staticCompositionLocalOf { mutableStateOf(emptyList<String>()) }
+
 /** A chat with more sub-chats than this shows them behind one row (#982). */
 internal const val DRAWER_SUBCHAT_FOLD_ABOVE = 2
 
 /**
  * The sub-chats drawn under a chat in the drawer. Up to [DRAWER_SUBCHAT_FOLD_ABOVE] are listed as
  * they are; more fold behind one row, "52 sub-agents · 1 running", closed until it is tapped. Whether
- * a chat's row is open is kept per chat across closing the drawer, switching chats and rotating.
+ * a chat's row is open is kept per chat in [LocalOpenSubchatFamilies].
  */
 @Composable
 internal fun DrawerSubchats(
@@ -54,14 +61,15 @@ internal fun DrawerSubchats(
     val subchats = visibleSubchats(session, currentSessionId)
     if (subchats.isEmpty()) return
     val folds = subchats.size > DRAWER_SUBCHAT_FOLD_ABOVE
-    var open by rememberSaveable(session.id) { mutableStateOf(false) }
+    var openFamilies by LocalOpenSubchatFamilies.current
+    val open = session.id in openFamilies
     if (folds) {
         DrawerSubchatGroupRow(
             count = subchats.size,
             running = subchats.count { it.isActive },
             open = open,
             indented = indented,
-            onToggle = { open = !open },
+            onToggle = { openFamilies = if (open) openFamilies - session.id else openFamilies + session.id },
         )
     }
     if (!folds || open) {

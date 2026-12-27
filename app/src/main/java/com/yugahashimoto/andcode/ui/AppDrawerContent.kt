@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -149,180 +150,184 @@ fun AppDrawerContent(
         selectedSessionIds = emptySet()
     }
 
-    Surface(
-        modifier =
-            modifier
-                .fillMaxHeight()
-                .width(DrawerContentWidth),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
-    ) {
-        val drawerScroll = rememberScrollState()
-        // Read through derivedStateOf so the keyboard's per-frame animation only recomposes the drawer
-        // when it turns visible or hidden, not on every frame.
-        val ime = WindowInsets.ime
-        val density = LocalDensity.current
-        val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-        var searchFieldTop by remember { mutableIntStateOf(0) }
-        // The search field sits below the projects and agents, so with the keyboard up it would be
-        // at the very bottom with its results hidden under the keyboard: scroll it to the top while
-        // typing, so the matching chats show underneath.
-        LaunchedEffect(imeVisible, searchQuery) {
-            if (imeVisible && searchQuery.isNotEmpty() && searchFieldTop > 0) drawerScroll.animateScrollTo(searchFieldTop)
-        }
-        Column(modifier = Modifier.fillMaxHeight()) {
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(drawerScroll)
-                        .padding(top = 6.dp),
-            ) {
-                DrawerHeader()
-
-                DrawerProjectsSection(
-                    workspaces = workspaces,
-                    selectedWorkspacePath = selectedWorkspacePath,
-                    collapsed = collapsedSections.contains("projects"),
-                    onToggle = { onToggleSection("projects") },
-                    onSelectProject = onSelectProject,
-                    onAddProject = { onNavigate("workspaces") },
-                    searchOpen = projectSearchOpen,
-                    onToggleSearch = {
-                        projectSearchOpen = !projectSearchOpen
-                        if (!projectSearchOpen) projectQuery = ""
-                    },
-                    projectQuery = projectQuery,
-                    onProjectQueryChange = { projectQuery = it },
-                    chatCounts = chatCounts,
-                )
-
-                // Only worth a switcher when there is something to switch between.
-                if (agents.size > 1) {
-                    DrawerAgentChips(
-                        agents = agents,
-                        selectedRuntimeId = selectedRuntimeId,
-                        onSelectAgent = onSelectAgent,
-                    )
-                }
-
-                NewChatRow(onClick = onNewChat)
-                InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
-                if (showImportFromTerminal) {
-                    ImportFromTerminalRow(
-                        importing = importingFromTerminal,
-                        onClick = onImportFromTerminal,
-                    )
-                }
-
-                if (recentSessions.isNotEmpty()) {
-                    Box(modifier = Modifier.onPlaced { searchFieldTop = it.positionInParent().y.toInt() }) {
-                        DrawerSearchField(
-                            query = searchQuery,
-                            onQueryChange = { newQuery ->
-                                searchQuery = newQuery
-                                if (selectionMode) {
-                                    selectedSessionIds =
-                                        retainVisibleSelection(selectedSessionIds, recentSessions, newQuery)
-                                }
-                            },
-                        )
-                    }
-                    if (selectionMode) {
-                        val singleSelected = selectedSessionIds.singleOrNull()?.let { id -> recentSessions.firstOrNull { it.id == id } }
-                        SelectionActionBar(
-                            selectedCount = selectedSessionIds.size,
-                            allSelectedPinned = selectionAllPinned,
-                            onCancel = { selectedSessionIds = emptySet() },
-                            onArchive = {
-                                // One chat archives straight away with Undo; a batch keeps the list action.
-                                val singleId = selectedSessionIds.singleOrNull()
-                                if (singleId != null) {
-                                    onArchiveSession(singleId)
-                                } else {
-                                    onBatchArchive(selectedSessionIds)
-                                }
-                                selectedSessionIds = emptySet()
-                            },
-                            onDelete = {
-                                // One chat goes straight away, with Undo on the snackbar; a batch is
-                                // worth a question first.
-                                val singleId = selectedSessionIds.singleOrNull()
-                                if (singleId != null) {
-                                    onDeleteSession(singleId)
-                                    selectedSessionIds = emptySet()
-                                } else {
-                                    showDeleteConfirm = true
-                                }
-                            },
-                            onTogglePin = { setPinnedState() },
-                            onRename =
-                                singleSelected?.let { session ->
-                                    {
-                                        renameTarget = session
-                                        selectedSessionIds = emptySet()
-                                    }
-                                },
-                        )
-                    }
-                    if (searchQuery.isNotBlank() && !selectionMode) {
-                        // Titles are matched below; the full message text is one tap away.
-                        DrawerSearchMessagesRow(query = searchQuery.trim(), onClick = { onSearchMessages(searchQuery.trim()) })
-                    }
-                    DrawerChatList(
-                        recentSessions = recentSessions,
-                        query = searchQuery,
-                        selectedSessionIds = selectedSessionIds,
-                        selectionMode = selectionMode,
-                        collapsedSections = collapsedSections,
-                        onToggleSection = onToggleSection,
-                        currentSessionId = currentSessionId,
-                        menuActions = { session -> menuActionsFor(session) },
-                        onOpenSession = { session -> onOpenSession(session.id, session.title, session.runtimeId) },
-                        onToggleSelection = { id -> toggleSelection(id) },
-                    )
-                }
+    // Which chats' sub-chats the user opened, kept while their rows leave the list (#982).
+    val openSubchatFamilies = rememberSaveable { mutableStateOf(emptyList<String>()) }
+    CompositionLocalProvider(LocalOpenSubchatFamilies provides openSubchatFamilies) {
+        Surface(
+            modifier =
+                modifier
+                    .fillMaxHeight()
+                    .width(DrawerContentWidth),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
+        ) {
+            val drawerScroll = rememberScrollState()
+            // Read through derivedStateOf so the keyboard's per-frame animation only recomposes the drawer
+            // when it turns visible or hidden, not on every frame.
+            val ime = WindowInsets.ime
+            val density = LocalDensity.current
+            val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+            var searchFieldTop by remember { mutableIntStateOf(0) }
+            // The search field sits below the projects and agents, so with the keyboard up it would be
+            // at the very bottom with its results hidden under the keyboard: scroll it to the top while
+            // typing, so the matching chats show underneath.
+            LaunchedEffect(imeVisible, searchQuery) {
+                if (imeVisible && searchQuery.isNotEmpty() && searchFieldTop > 0) drawerScroll.animateScrollTo(searchFieldTop)
             }
-
-            // With the keyboard up (searching chats) the footer would take the little room left and
-            // cover the search field and its results, so it steps aside until the keyboard closes.
-            if (!imeVisible) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
-                // The places you go less often share one row, so the chat list keeps the height.
-                Row(
+            Column(modifier = Modifier.fillMaxHeight()) {
+                Column(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                            .weight(1f)
+                            .verticalScroll(drawerScroll)
+                            .padding(top = 6.dp),
                 ) {
-                    // An equal share each, so a long label in one language cannot squeeze out the other.
-                    val item = Modifier.weight(1f)
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Inventory2,
-                        label = stringResource(R.string.archive_title),
-                        modifier = item,
-                        onClick = { onNavigate(ROUTE_ARCHIVE) },
+                    DrawerHeader()
+
+                    DrawerProjectsSection(
+                        workspaces = workspaces,
+                        selectedWorkspacePath = selectedWorkspacePath,
+                        collapsed = collapsedSections.contains("projects"),
+                        onToggle = { onToggleSection("projects") },
+                        onSelectProject = onSelectProject,
+                        onAddProject = { onNavigate("workspaces") },
+                        searchOpen = projectSearchOpen,
+                        onToggleSearch = {
+                            projectSearchOpen = !projectSearchOpen
+                            if (!projectSearchOpen) projectQuery = ""
+                        },
+                        projectQuery = projectQuery,
+                        onProjectQueryChange = { projectQuery = it },
+                        chatCounts = chatCounts,
                     )
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Schedule,
-                        label = stringResource(R.string.nav_schedules),
-                        modifier = item,
-                        onClick = { onNavigate("schedules") },
-                    )
-                    DrawerDestinationRow(
-                        icon = Icons.Outlined.Insights,
-                        label = stringResource(R.string.usage_title),
-                        modifier = item,
-                        onClick = { onNavigate("usage") },
-                    )
-                    DrawerDestinationRow(
-                        icon = Icons.Default.Settings,
-                        label = stringResource(R.string.nav_settings),
-                        modifier = item,
-                        onClick = { onNavigate("settings") },
-                    )
+
+                    // Only worth a switcher when there is something to switch between.
+                    if (agents.size > 1) {
+                        DrawerAgentChips(
+                            agents = agents,
+                            selectedRuntimeId = selectedRuntimeId,
+                            onSelectAgent = onSelectAgent,
+                        )
+                    }
+
+                    NewChatRow(onClick = onNewChat)
+                    InboxRow(waiting = inboxWaiting, running = inboxRunning, onClick = { onNavigate(ROUTE_INBOX) })
+                    if (showImportFromTerminal) {
+                        ImportFromTerminalRow(
+                            importing = importingFromTerminal,
+                            onClick = onImportFromTerminal,
+                        )
+                    }
+
+                    if (recentSessions.isNotEmpty()) {
+                        Box(modifier = Modifier.onPlaced { searchFieldTop = it.positionInParent().y.toInt() }) {
+                            DrawerSearchField(
+                                query = searchQuery,
+                                onQueryChange = { newQuery ->
+                                    searchQuery = newQuery
+                                    if (selectionMode) {
+                                        selectedSessionIds =
+                                            retainVisibleSelection(selectedSessionIds, recentSessions, newQuery)
+                                    }
+                                },
+                            )
+                        }
+                        if (selectionMode) {
+                            val singleSelected = selectedSessionIds.singleOrNull()?.let { id -> recentSessions.firstOrNull { it.id == id } }
+                            SelectionActionBar(
+                                selectedCount = selectedSessionIds.size,
+                                allSelectedPinned = selectionAllPinned,
+                                onCancel = { selectedSessionIds = emptySet() },
+                                onArchive = {
+                                    // One chat archives straight away with Undo; a batch keeps the list action.
+                                    val singleId = selectedSessionIds.singleOrNull()
+                                    if (singleId != null) {
+                                        onArchiveSession(singleId)
+                                    } else {
+                                        onBatchArchive(selectedSessionIds)
+                                    }
+                                    selectedSessionIds = emptySet()
+                                },
+                                onDelete = {
+                                    // One chat goes straight away, with Undo on the snackbar; a batch is
+                                    // worth a question first.
+                                    val singleId = selectedSessionIds.singleOrNull()
+                                    if (singleId != null) {
+                                        onDeleteSession(singleId)
+                                        selectedSessionIds = emptySet()
+                                    } else {
+                                        showDeleteConfirm = true
+                                    }
+                                },
+                                onTogglePin = { setPinnedState() },
+                                onRename =
+                                    singleSelected?.let { session ->
+                                        {
+                                            renameTarget = session
+                                            selectedSessionIds = emptySet()
+                                        }
+                                    },
+                            )
+                        }
+                        if (searchQuery.isNotBlank() && !selectionMode) {
+                            // Titles are matched below; the full message text is one tap away.
+                            DrawerSearchMessagesRow(query = searchQuery.trim(), onClick = { onSearchMessages(searchQuery.trim()) })
+                        }
+                        DrawerChatList(
+                            recentSessions = recentSessions,
+                            query = searchQuery,
+                            selectedSessionIds = selectedSessionIds,
+                            selectionMode = selectionMode,
+                            collapsedSections = collapsedSections,
+                            onToggleSection = onToggleSection,
+                            currentSessionId = currentSessionId,
+                            menuActions = { session -> menuActionsFor(session) },
+                            onOpenSession = { session -> onOpenSession(session.id, session.title, session.runtimeId) },
+                            onToggleSelection = { id -> toggleSelection(id) },
+                        )
+                    }
+                }
+
+                // With the keyboard up (searching chats) the footer would take the little room left and
+                // cover the search field and its results, so it steps aside until the keyboard closes.
+                if (!imeVisible) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
+                    // The places you go less often share one row, so the chat list keeps the height.
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        // An equal share each, so a long label in one language cannot squeeze out the other.
+                        val item = Modifier.weight(1f)
+                        DrawerDestinationRow(
+                            icon = Icons.Default.Inventory2,
+                            label = stringResource(R.string.archive_title),
+                            modifier = item,
+                            onClick = { onNavigate(ROUTE_ARCHIVE) },
+                        )
+                        DrawerDestinationRow(
+                            icon = Icons.Default.Schedule,
+                            label = stringResource(R.string.nav_schedules),
+                            modifier = item,
+                            onClick = { onNavigate("schedules") },
+                        )
+                        DrawerDestinationRow(
+                            icon = Icons.Outlined.Insights,
+                            label = stringResource(R.string.usage_title),
+                            modifier = item,
+                            onClick = { onNavigate("usage") },
+                        )
+                        DrawerDestinationRow(
+                            icon = Icons.Default.Settings,
+                            label = stringResource(R.string.nav_settings),
+                            modifier = item,
+                            onClick = { onNavigate("settings") },
+                        )
+                    }
                 }
             }
         }
