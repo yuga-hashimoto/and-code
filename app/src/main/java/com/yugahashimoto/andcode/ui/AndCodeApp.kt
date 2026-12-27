@@ -1130,6 +1130,7 @@ fun AndCodeApp(
     val startDestination = remember { if (app.settings.onboardingCompleted) ROUTE_CHAT else ROUTE_ONBOARDING }
     val completeOnboardingAndGoToChat: () -> Unit = {
         app.settings.onboardingCompleted = true
+        app.settings.setupGuideProgress = null
         navController.navigate(ROUTE_CHAT) {
             popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
             launchSingleTop = true
@@ -1666,6 +1667,15 @@ fun AndCodeApp(
                         }
 
                         composable(ROUTE_ONBOARDING) {
+                            // A setup guide the app was killed in reopens where it was left (#957), once per
+                            // launch: the guide's back button clears the progress, so coming back here
+                            // after leaving it stays here.
+                            var setupResumeChecked by rememberSaveable { mutableStateOf(false) }
+                            LaunchedEffect(Unit) {
+                                if (setupResumeChecked) return@LaunchedEffect
+                                setupResumeChecked = true
+                                if (app.settings.setupGuideProgress != null) navController.navigate(ROUTE_ANDROID_SETUP)
+                            }
                             OnboardingChoiceScreen(
                                 onSelectAndroid = { navController.navigate(ROUTE_ANDROID_SETUP) },
                                 onSelectRemote = { navController.navigate(ROUTE_REMOTE_CONNECTION) },
@@ -1753,6 +1763,8 @@ fun AndCodeApp(
                                 onDisconnectGitHub = settingsViewModel::disconnectGitHub,
                                 onBack = { navController.popBackStack() },
                                 onFinish = completeOnboardingAndGoToChat,
+                                savedProgress = remember { app.settings.setupGuideProgress },
+                                onProgressChange = { progress -> app.settings.setupGuideProgress = progress },
                             )
                         }
 
