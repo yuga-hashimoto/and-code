@@ -1764,4 +1764,9 @@
     <string name="voice_read_progress_aloud">Read progress aloud</string>
     <string name="voice_read_progress_aloud_description">With the speaker switch by the message box on, also read what the agent writes between its steps, not only the final answer.</string>
     <string name="voice_turn_failed">The reply failed: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d sub-agent</item>
+        <item quantity="other">%d sub-agents</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d running</string>
 </resources>

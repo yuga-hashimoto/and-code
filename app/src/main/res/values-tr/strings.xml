@@ -1761,4 +1761,9 @@
     <string name="voice_read_progress_aloud">İlerlemeyi sesli oku</string>
     <string name="voice_read_progress_aloud_description">Mesaj kutusunun yanındaki hoparlör anahtarı açıkken yalnızca son yanıtı değil, ajanın adımları arasında yazdıklarını da okur.</string>
     <string name="voice_turn_failed">Yanıt başarısız oldu: %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d alt ajan</item>
+        <item quantity="other">%d alt ajan</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d çalışıyor</string>
 </resources>

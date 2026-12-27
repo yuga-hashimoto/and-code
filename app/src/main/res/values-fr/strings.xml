@@ -1755,4 +1755,9 @@
     <string name="voice_read_progress_aloud">Lire la progression à voix haute</string>
     <string name="voice_read_progress_aloud_description">Avec le bouton du haut-parleur près du champ de message activé, lit aussi ce que l’agent écrit entre ses étapes, pas seulement la réponse finale.</string>
     <string name="voice_turn_failed">La réponse a échoué : %1$s</string>
+    <plurals name="subagent_group_count">
+        <item quantity="one">%d sous-agent</item>
+        <item quantity="other">%d sous-agents</item>
+    </plurals>
+    <string name="subagent_group_running">%1$s · %2$d en cours</string>
 </resources>

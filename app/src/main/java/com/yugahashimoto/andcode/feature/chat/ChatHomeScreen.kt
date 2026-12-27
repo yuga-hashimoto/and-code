@@ -100,6 +100,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -399,6 +400,8 @@ fun ChatHomeScreen(
     var selectedImage by remember { mutableStateOf<ChatImageSource?>(null) }
     var legacyDownload by remember { mutableStateOf<ChatImageSource?>(null) }
     val replySections = remember { ReplySections() }
+    // The sub-agent groups the user opened, per chat, so switching chats and back keeps them (#942).
+    val openSubagentGroups = remember { mutableStateMapOf<String, Set<String>>() }
     val timelineEntries =
         remember(state.messages, state.error) {
             replySections.cut(groupConversationTimeline(state.messages)).withoutRepeatedErrors(state.error)
@@ -746,6 +749,7 @@ fun ChatHomeScreen(
                                             is TimelineEntry.Image -> null
                                             is TimelineEntry.Activity -> null
                                             is TimelineEntry.Subagent -> null
+                                            is TimelineEntry.SubagentGroup -> null
                                             is TimelineEntry.Todo -> null
                                             is TimelineEntry.Error -> null
                                             is TimelineEntry.Footer -> null
@@ -766,6 +770,7 @@ fun ChatHomeScreen(
                                         onOpen = copyable?.let { target -> { showActionSheet = target } },
                                         continued = entry is TimelineEntry.Body && entry.continued,
                                     ) {
+                                        val chatKey = state.sessionId.orEmpty()
                                         TimelineEntryRow(
                                             entry,
                                             onOpenActivity = { activityGroupId = it },
@@ -773,6 +778,11 @@ fun ChatHomeScreen(
                                             onImageClick = { selectedImage = it },
                                             onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            subagentGroupOpen = entry.id in openSubagentGroups[chatKey].orEmpty(),
+                                            onToggleSubagentGroup = {
+                                                val open = openSubagentGroups[chatKey].orEmpty()
+                                                openSubagentGroups[chatKey] = if (entry.id in open) open - entry.id else open + entry.id
+                                            },
                                         )
                                     }
                                 }
