@@ -49,7 +49,11 @@ class SubagentModelConfigTest {
                         OpenCodeProvider(
                             "zen",
                             "Zen",
-                            mapOf("b" to OpenCodeModel("b", name = "Beta"), "a" to OpenCodeModel("a", name = "Alpha")),
+                            mapOf(
+                                "b" to OpenCodeModel("b", name = "Beta"),
+                                "a" to OpenCodeModel("a", name = "Alpha"),
+                                "old" to OpenCodeModel("old", name = "Old", status = "deprecated"),
+                            ),
                         ),
                         OpenCodeProvider("off", "Off", mapOf("m" to OpenCodeModel("m"))),
                     ),

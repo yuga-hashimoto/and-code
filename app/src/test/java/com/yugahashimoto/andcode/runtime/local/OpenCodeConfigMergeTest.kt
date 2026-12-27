@@ -60,4 +60,13 @@ class OpenCodeConfigMergeTest {
 
         assertEquals(obj("""{"agent":{"general":{"prompt":"p"}},"theme":"x"}"""), merged)
     }
+
+    @Test
+    fun `nulls in a patch are dropped where nothing is saved`() {
+        assertEquals(obj("""{"agent":{"general":{}}}"""), merge("{}", """{"agent":{"general":{"model":null}}}"""))
+        assertEquals(
+            obj("""{"agent":{"build":{"model":"a/b"},"general":{}}}"""),
+            merge("""{"agent":{"build":{"model":"a/b"}}}""", """{"agent":{"general":{"model":null}}}"""),
+        )
+    }
 }

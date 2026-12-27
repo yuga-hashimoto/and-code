@@ -79,6 +79,8 @@ internal object SubagentModelConfig {
             .sortedBy { it.name.lowercase() }
             .flatMap { provider ->
                 provider.models.values
+                    // As in the chat's own model picker.
+                    .filter { it.status != "deprecated" }
                     .sortedBy { it.name.lowercase() }
                     .map { model -> SubagentModelChoice("${provider.id}/${model.id}", "${provider.name} · ${model.name}") }
             }

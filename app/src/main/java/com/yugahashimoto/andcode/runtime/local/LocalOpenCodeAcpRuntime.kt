@@ -2567,7 +2567,9 @@ class LocalOpenCodeAcpRuntime(
                 when {
                     // OpenCode's config has no null values: a null in the patch takes the key out.
                     patchValue is JsonNull -> result.remove(key)
-                    baseValue is JsonObject && patchValue is JsonObject -> result[key] = deepMergeJsonObjects(baseValue, patchValue)
+                    // Into an empty object when nothing is saved there, so the patch's own nulls are taken out too.
+                    patchValue is JsonObject ->
+                        result[key] = deepMergeJsonObjects(baseValue as? JsonObject ?: JsonObject(emptyMap()), patchValue)
                     else -> result[key] = patchValue
                 }
             }
