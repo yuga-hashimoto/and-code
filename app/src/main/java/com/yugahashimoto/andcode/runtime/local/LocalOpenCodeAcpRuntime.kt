@@ -409,6 +409,34 @@ class LocalOpenCodeAcpRuntime(
         translator.clearPendingForSession(sessionId).forEach { events.tryEmit(it) }
     }
 
+    /**
+     * Saves the streaming reply at most every [LIVE_REPLY_CHECKPOINT_MS]. A process kill skips every
+     * path that closes a turn, and without this the reply and its tool cards would vanish (#992). A
+     * change inside the window is saved when the window ends, so a tool that then runs quietly is kept.
+     */
+    private fun checkpointLiveReply(live: LiveAssistantMessage) {
+        val wait = live.claimCheckpoint(nowMillis()) ?: return
+        scope.launch {
+            if (wait > 0) delay(wait)
+            live.checkpointTaken(nowMillis())
+            if (liveAssistantMessages[live.sessionId] !== live) return@launch
+            messageStore.upsertUnlessFinished(live.sessionId, live.toOpenCodeMessage(completedAt = null))
+            messageStore.flush()
+        }
+    }
+
+    /** Closes replies a killed process left mid-turn as interrupted, keeping what they showed (#992). */
+    private fun settleLeftBehindReplies(sessionId: String) {
+        val live = liveAssistantMessages[sessionId]
+        if (activeTurns.containsKey(sessionId)) return
+        // A killed turn's reply is always the chat's last message; nothing earlier is taken for one.
+        val leftBehind =
+            messageStore.list(sessionId).lastOrNull()?.takeIf { it.isLeftBehindReply() && it.info.id != live?.messageId } ?: return
+        messageStore.upsert(sessionId, leftBehind.settledAsInterrupted(nowMillis()))
+        messageStore.settleRunningTools(sessionId, INTERRUPTED_TURN_MESSAGE)
+        messageStore.flush()
+    }
+
     private fun settleInterruptedTurn(
         sessionId: String,
         liveMessage: LiveAssistantMessage,
@@ -659,6 +687,7 @@ class LocalOpenCodeAcpRuntime(
             if (activeTurns.containsKey(sessionId)) {
                 return@withContext messagesWithLiveAssistant(sessionId)
             }
+            settleLeftBehindReplies(sessionId)
             val cached = messageStore.list(sessionId)
             if (cached.isNotEmpty() && sessionId in attachedSessions) {
                 return@withContext withSessionModel(sessionId, cached)
@@ -709,7 +738,7 @@ class LocalOpenCodeAcpRuntime(
         if (activeTurns.containsKey(sessionId)) return messagesWithLiveAssistant(sessionId)
         val merged =
             mergePreservedModels(
-                replayed = mergePreservedAttachments(replayed, cached),
+                replayed = keepInterruptedReplies(mergePreservedAttachments(replayed, cached), cached),
                 existing = cached,
                 fallbackModel = sessionModels[sessionId],
             )
@@ -763,8 +792,14 @@ class LocalOpenCodeAcpRuntime(
                 ?.toOpenCodeMessage(completedAt = null)
                 ?.takeIf { it.parts.isNotEmpty() }
         val stored = withSessionModel(sessionId, messageStore.list(sessionId))
-        if (live == null || stored.any { it.info.id == live.info.id }) return stored
-        return stored + live
+        if (live == null) return stored
+        val saved = stored.indexOfFirst { it.info.id == live.info.id }
+        return when {
+            saved < 0 -> stored + live
+            // A save made while the reply streamed (#992) is older than the reply itself.
+            stored[saved].isLeftBehindReply() -> stored.toMutableList().also { it[saved] = live }
+            else -> stored
+        }
     }
 
     /**
@@ -1847,7 +1882,10 @@ class LocalOpenCodeAcpRuntime(
             var outbound = event
             when (event) {
                 is OpenCodeEvent.MessagePartUpdated -> {
-                    liveAssistantMessages[update.sessionId]?.upsertPart(event.part)
+                    liveAssistantMessages[update.sessionId]?.let { live ->
+                        live.upsertPart(event.part)
+                        checkpointLiveReply(live)
+                    }
                 }
                 is OpenCodeEvent.SessionUpdated -> {
                     val customTitle = sessionTitleStore.get(event.session.id)?.takeIf(String::isNotBlank)
@@ -2021,6 +2059,27 @@ class LocalOpenCodeAcpRuntime(
         private val partsById = linkedMapOf<String, OpenCodePart>()
 
         @Volatile private var model: OpenCodeModelReference? = initialModel
+
+        private var lastCheckpointAt = 0L
+        private var checkpointPending = false
+
+        /**
+         * How long to wait before saving the reply, or null when a save is already on its way and
+         * will pick up this change too. Saves come at most once per [LIVE_REPLY_CHECKPOINT_MS].
+         */
+        @Synchronized
+        fun claimCheckpoint(now: Long): Long? {
+            if (checkpointPending) return null
+            checkpointPending = true
+            return (lastCheckpointAt + LIVE_REPLY_CHECKPOINT_MS - now).coerceAtLeast(0L)
+        }
+
+        /** Called just before the save reads the reply, so changes from here on get a save of their own. */
+        @Synchronized
+        fun checkpointTaken(now: Long) {
+            checkpointPending = false
+            lastCheckpointAt = now
+        }
 
         @Synchronized
         fun upsertPart(part: OpenCodePart) {

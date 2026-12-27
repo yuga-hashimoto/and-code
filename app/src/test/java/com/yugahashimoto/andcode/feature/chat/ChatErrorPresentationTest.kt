@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
+import com.yugahashimoto.andcode.runtime.local.INTERRUPTED_TURN_MESSAGE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -301,5 +302,13 @@ class ChatErrorPresentationTest {
         assertEquals(ChatErrorKind.RATE_LIMITED, classifyChatError("HTTP 429 overloaded"))
         assertEquals(ChatErrorKind.GENERIC, classifyChatError("Service temporarily overloaded"))
         assertEquals(ChatErrorKind.TRANSIENT_CONNECTION, classifyChatError("connection reset"))
+    }
+
+    @Test
+    fun `a reply the app was closed in reads as interrupted, with its own explanation`() {
+        val kind = classifyChatError(INTERRUPTED_TURN_MESSAGE)
+        assertEquals(ChatErrorKind.INTERRUPTED, kind)
+        assertTrue(guidedErrorText(kind) != null)
+        assertFalse(kind.picksAnotherModel())
     }
 }

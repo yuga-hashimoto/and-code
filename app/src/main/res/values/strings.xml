@@ -1013,6 +1013,10 @@
     <string name="chat_error_zen_free_tier_action">Open providers</string>
     <string name="chat_error_zen_free_quota_title">OpenCode\'s free models reached their limit</string>
     <string name="chat_error_zen_free_quota_body">The free models of OpenCode Zen have a usage allowance, and it is used up for now. It resets after a while. To go on now, pick a model from a provider you connected, or subscribe to OpenCode Go.</string>
+    <string name="chat_error_interrupted_title">This reply was interrupted</string>
+    <string name="chat_error_interrupted_body">AndCode closed before this reply finished. What it did so far is above, and no tool runs again by itself. Tap Continue to go on from here.</string>
+    <string name="chat_error_interrupted_continue">Continue</string>
+    <string name="chat_interrupted_continue_prompt">The app closed before your last reply finished. Please continue the task from where you stopped. Check the state of anything a tool was doing before you run it again.</string>
     <string name="chat_error_pick_model">Pick another model</string>
     <string name="chat_error_model_in_use">This chat uses %1$s</string>
     <string name="chat_error_region_locked_title">This model isn\'t available in your region</string>

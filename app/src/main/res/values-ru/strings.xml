@@ -1027,6 +1027,10 @@
     <string name="chat_error_zen_free_tier_action">Открыть провайдеры</string>
     <string name="chat_error_zen_free_quota_title">Бесплатные модели OpenCode достигли лимита</string>
     <string name="chat_error_zen_free_quota_body">У бесплатных моделей OpenCode Zen есть лимит использования, и сейчас он исчерпан. Через какое-то время он восстановится. Чтобы продолжить сейчас, выберите модель подключённого провайдера или оформите подписку OpenCode Go.</string>
+    <string name="chat_error_interrupted_title">Этот ответ прерван</string>
+    <string name="chat_error_interrupted_body">AndCode закрылся, не дождавшись конца ответа. Сделанное до этого осталось выше, и инструменты сами не запускаются заново. Нажмите «Продолжить», чтобы продолжить отсюда.</string>
+    <string name="chat_error_interrupted_continue">Продолжить</string>
+    <string name="chat_interrupted_continue_prompt">Приложение закрылось до того, как закончился твой последний ответ. Продолжи задачу с того места, где остановился. Прежде чем запускать инструмент снова, проверь, в каком состоянии то, что он делал.</string>
     <string name="chat_error_pick_model">Выбрать другую модель</string>
     <string name="chat_error_model_in_use">В этом чате используется %1$s</string>
     <string name="chat_error_region_locked_title">Эта модель недоступна в вашем регионе</string>

@@ -1045,6 +1045,10 @@
     <string name="chat_error_zen_free_tier_action">فتح الموفرين</string>
     <string name="chat_error_zen_free_quota_title">وصلت نماذج OpenCode المجانية إلى حدها</string>
     <string name="chat_error_zen_free_quota_body">لنماذج OpenCode Zen المجانية حصة استخدام، وقد نفدت الآن. تتجدد بعد فترة. للمتابعة الآن، اختر نموذجًا من مزود قمت بتوصيله، أو اشترك في OpenCode Go.</string>
+    <string name="chat_error_interrupted_title">انقطع هذا الرد</string>
+    <string name="chat_error_interrupted_body">أُغلق AndCode قبل أن ينتهي هذا الرد. ما أُنجز حتى الآن موجود في الأعلى، ولن تعمل أي أداة من جديد من تلقاء نفسها. اضغط على «متابعة» للمتابعة من هنا.</string>
+    <string name="chat_error_interrupted_continue">متابعة</string>
+    <string name="chat_interrupted_continue_prompt">أُغلق التطبيق قبل أن ينتهي ردك الأخير. تابع المهمة من حيث توقفت. تحقق من حالة ما كانت الأداة تفعله قبل تشغيلها مرة أخرى.</string>
     <string name="chat_error_pick_model">اختيار نموذج آخر</string>
     <string name="chat_error_model_in_use">تستخدم هذه المحادثة %1$s</string>
     <string name="chat_error_region_locked_title">هذا النموذج غير متاح في منطقتك</string>

@@ -1011,6 +1011,10 @@
     <string name="chat_error_zen_free_tier_action">باز کردن ارائه‌دهندگان</string>
     <string name="chat_error_zen_free_quota_title">مدل‌های رایگان OpenCode به سقف رسیدند</string>
     <string name="chat_error_zen_free_quota_body">مدل‌های رایگان OpenCode Zen سهمیه استفاده دارند و فعلاً تمام شده است. پس از مدتی دوباره در دسترس می‌شود. برای ادامه همین حالا، مدلی از ارائه‌دهنده‌ای که وصل کرده‌اید انتخاب کنید یا مشترک OpenCode Go شوید.</string>
+    <string name="chat_error_interrupted_title">این پاسخ قطع شد</string>
+    <string name="chat_error_interrupted_body">AndCode پیش از تمام شدن این پاسخ بسته شد. آنچه تا اینجا انجام شده بالا مانده است و هیچ ابزاری خودبه‌خود دوباره اجرا نمی‌شود. برای ادامه از اینجا، «ادامه» را بزنید.</string>
+    <string name="chat_error_interrupted_continue">ادامه</string>
+    <string name="chat_interrupted_continue_prompt">برنامه پیش از تمام شدن پاسخ قبلی‌ات بسته شد. کار را از همان جایی که ماندی ادامه بده. پیش از اجرای دوباره‌ی یک ابزار، وضعیت کاری را که انجام می‌داد بررسی کن.</string>
     <string name="chat_error_pick_model">انتخاب مدل دیگر</string>
     <string name="chat_error_model_in_use">این گفتگو از %1$s استفاده می‌کند</string>
     <string name="chat_error_region_locked_title">این مدل در منطقه شما در دسترس نیست</string>
