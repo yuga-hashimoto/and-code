@@ -1,0 +1,6 @@
+- "Delete files" on a project no longer empties folders the project only links to.
+- A chat history file that cannot be read is set aside instead of being overwritten.
+- Stop ends Claude Code and the command it was running, not just the chat on screen.
+- Back closes the side menu.
+- Many sub-chats fold into one row in the drawer and on the Usage page.
+- Optional: show what Claude Code mods draw above the message box.
