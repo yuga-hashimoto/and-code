@@ -1501,6 +1501,9 @@
     <plurals name="usage_subchats">
         <item quantity="other">%d 个子聊天</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="other">%d 个子对话在这里没有令牌计数，所以未显示其用量</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="other">有 %d 个聊天无法读取，其用量未计入。</item>
     </plurals>

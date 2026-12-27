@@ -46,6 +46,7 @@ internal fun LazyListScope.topChats(
     val total = report.totals.tokens
     report.topChats.forEach { row ->
         item(key = row.key) { ChatRow(row, total, onClick = { onOpenChat(row) }) }
+        if (row.uncountedSubchats > 0) item(key = "${row.key}#uncounted") { UncountedSubchatsNote(row.uncountedSubchats) }
         if (row.subchats.isEmpty()) return@forEach
         val expanded = row.key in open
         item(key = "${row.key}#subchats") { SubchatsRow(row, expanded, onToggle = { onToggle(row.key) }) }
@@ -58,6 +59,17 @@ internal fun LazyListScope.topChats(
 }
 
 internal fun List<String>.toggled(key: String): List<String> = if (key in this) this - key else this + key
+
+/** Names the sub-chats whose use the page cannot show, so their absence below is not read as none (#997). */
+@Composable
+private fun UncountedSubchatsNote(count: Int) {
+    Text(
+        pluralStringResource(R.plurals.usage_subchats_uncounted, count, count),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = Spacing.lg, top = Spacing.xs, bottom = Spacing.xs),
+    )
+}
 
 @Composable
 private fun SubchatsRow(

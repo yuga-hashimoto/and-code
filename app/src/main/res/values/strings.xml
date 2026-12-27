@@ -1544,6 +1544,10 @@
         <item quantity="one">%d sub-chat</item>
         <item quantity="other">%d sub-chats</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">%d sub-chat has no token counts here, so its use isn\'t shown</item>
+        <item quantity="other">%d sub-chats have no token counts here, so their use isn\'t shown</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d chat could not be read, so its usage is missing.</item>
         <item quantity="other">%d chats could not be read, so their usage is missing.</item>

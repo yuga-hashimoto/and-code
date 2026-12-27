@@ -1537,6 +1537,12 @@
         <item quantity="many">%d подчатов</item>
         <item quantity="other">%d подчата</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">У %d подчата нет счёта токенов, поэтому его расход не показан</item>
+        <item quantity="few">У %d подчатов нет счёта токенов, поэтому их расход не показан</item>
+        <item quantity="many">У %d подчатов нет счёта токенов, поэтому их расход не показан</item>
+        <item quantity="other">У %d подчата нет счёта токенов, поэтому их расход не показан</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">Не удалось прочитать %d чат; его данные не учтены.</item>
         <item quantity="few">Не удалось прочитать %d чата; их данные не учтены.</item>

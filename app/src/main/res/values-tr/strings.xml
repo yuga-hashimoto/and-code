@@ -1541,6 +1541,10 @@
         <item quantity="one">%d alt sohbet</item>
         <item quantity="other">%d alt sohbet</item>
     </plurals>
+    <plurals name="usage_subchats_uncounted">
+        <item quantity="one">%d alt sohbetin burada token sayısı yok, bu yüzden kullanımı gösterilmiyor</item>
+        <item quantity="other">%d alt sohbetin burada token sayısı yok, bu yüzden kullanımları gösterilmiyor</item>
+    </plurals>
     <plurals name="usage_unreadable">
         <item quantity="one">%d sohbet okunamadığından kullanımı eksik.</item>
         <item quantity="other">%d sohbetler okunamadığından kullanımları eksik.</item>
