@@ -43,6 +43,10 @@ import com.yugahashimoto.andcode.R
  */
 internal val LocalOpenSubchatFamilies = staticCompositionLocalOf { mutableStateOf(emptyList<String>()) }
 
+/** How many sub-chats [session] has, and how many of them are running, for its folded row (#996). */
+internal fun subchatGroupCounts(session: DrawerRecentSession): Pair<Int, Int> =
+    session.subchats.size to session.subchats.count { it.isActive }
+
 /** A chat with more sub-chats than this shows them behind one row (#982). */
 internal const val DRAWER_SUBCHAT_FOLD_ABOVE = 2
 
@@ -64,9 +68,12 @@ internal fun DrawerSubchats(
     var openFamilies by LocalOpenSubchatFamilies.current
     val open = session.id in openFamilies
     if (folds) {
+        // The row names every sub-chat, not just the ones drawn: outside the chat only the running
+        // ones are listed, and counting those made the number drop each time one finished (#996).
+        val (count, running) = subchatGroupCounts(session)
         DrawerSubchatGroupRow(
-            count = subchats.size,
-            running = subchats.count { it.isActive },
+            count = count,
+            running = running,
             open = open,
             indented = indented,
             onToggle = { openFamilies = if (open) openFamilies - session.id else openFamilies + session.id },

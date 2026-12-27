@@ -32,6 +32,15 @@ class DrawerSubchatTest {
     }
 
     @Test
+    fun `the folded row counts every sub-chat, not only the running ones drawn`() {
+        val subchats = List(83) { index -> row("sub-$index", running = index < 3) }
+        val parent = row("parent").copy(subchats = subchats)
+
+        assertEquals(3, visibleSubchats(parent, "other").size)
+        assertEquals(83 to 3, subchatGroupCounts(parent))
+    }
+
+    @Test
     fun `a chat carries the sub-chats of its own runtime that are not being removed`() {
         val rows =
             drawerRecentSessions(
