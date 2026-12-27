@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Paths
 
 class LocalRuntimeEnvironmentActivationTest {
     private val json =
@@ -207,6 +208,74 @@ class LocalRuntimeEnvironmentActivationTest {
         assertFalse(Files.readSymbolicLink(executable.toPath()).isAbsolute)
         assertEquals("binary", executable.readText())
         assertTrue(active.resolve(".internal-symlinks-relative").isFile)
+    }
+
+    @Test
+    fun `hard links of a Debian environment that was renamed twice work again`() {
+        val root = temporaryFolder.newFolder("runtime-debian-links").canonicalFile
+        // The app can spell its folder in another way than PRoot does.
+        val spelling = temporaryFolder.root.resolve("other-spelling")
+        Files.createSymbolicLink(spelling.toPath(), root.toPath())
+        val temporaryNames =
+            listOf(
+                "$root/environment.staging/antigravity-rootfs.new-4711",
+                // What the normalization made of the same path where both spell it alike.
+                "../../../antigravity-rootfs.new-4711",
+            )
+        temporaryNames.forEach { temporaryName ->
+            val active = root.resolve("environment").apply { deleteRecursively() }
+            val rootfs = active.resolve("antigravity-rootfs")
+            debianWithPerl(rootfs, temporaryName)
+            val own = Files.createSymbolicLink(rootfs.resolve("own").toPath(), Paths.get("/sdcard/antigravity-rootfs.new-1/notes"))
+
+            repairDebianHardLinks(spelling.resolve("environment"))
+
+            val bin = rootfs.resolve("usr/bin")
+            assertEquals("perl", bin.resolve("perl").readText())
+            assertEquals("$bin/.l2s.perl0001", Files.readSymbolicLink(bin.resolve("perl").toPath()).toString())
+            assertEquals("$bin/.l2s.perl0001.0002", Files.readSymbolicLink(bin.resolve(".l2s.perl0001").toPath()).toString())
+            assertEquals(setOf("perl", ".l2s.perl0001", ".l2s.perl0001.0002"), bin.list().orEmpty().toSet())
+            assertEquals("/sdcard/antigravity-rootfs.new-1/notes", Files.readSymbolicLink(own).toString())
+        }
+    }
+
+    @Test
+    fun `a Debian environment that was renamed before the activation keeps its hard links`() {
+        val root = temporaryFolder.newFolder("runtime-debian-activation").canonicalFile
+        val active = root.resolve("environment")
+        val staging = root.resolve("environment.staging")
+        debianWithPerl(staging.resolve("antigravity-rootfs"), "$staging/antigravity-rootfs.new-4711")
+
+        activateRuntimeEnvironment(active, staging, root.resolve("environment.rollback"), finalizeActivation = {})
+
+        // PRoot follows the one rename that is left, the one of the staging folder.
+        val perl = Files.readSymbolicLink(active.resolve("antigravity-rootfs/usr/bin/perl").toPath()).toString()
+        assertEquals("$staging/antigravity-rootfs/usr/bin/.l2s.perl0001", perl)
+        // So the first command after an installation does not wait for another search.
+        assertTrue(active.resolve(".debian-hard-links-repaired").isFile)
+    }
+
+    /** Perl as dpkg installs it under PRoot, in a folder that was called [temporaryName] then. */
+    private fun debianWithPerl(
+        rootfs: File,
+        temporaryName: String,
+    ) {
+        val bin = rootfs.resolve("usr/bin").apply { mkdirs() }
+        bin.resolve(".l2s.perl0001.0002").writeText("perl")
+        Files.createSymbolicLink(bin.resolve(".l2s.perl0001").toPath(), Paths.get("$temporaryName/usr/bin/.l2s.perl0001.0002"))
+        Files.createSymbolicLink(bin.resolve("perl").toPath(), Paths.get("$temporaryName/usr/bin/.l2s.perl0001"))
+    }
+
+    @Test
+    fun `the hard links of a Debian environment are looked through once`() {
+        val active = temporaryFolder.newFolder("runtime-debian-once").resolve("environment")
+        val rootfs = active.resolve("antigravity-rootfs").apply { mkdirs() }
+        repairDebianHardLinks(active)
+        debianWithPerl(rootfs, "$active.staging/antigravity-rootfs.new-4711")
+
+        repairDebianHardLinks(active)
+
+        assertFalse(rootfs.resolve("usr/bin/perl").exists())
     }
 
     @Test

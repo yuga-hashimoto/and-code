@@ -321,6 +321,7 @@ class LocalRuntimeInstaller(
         accessCoordinator.write(notifyListeners = false) {
             val active = File(runtimeDirectory, "environment")
             normalizeRuntimeSymlinks(active)
+            repairDebianHardLinks(active)
             ensureEnvironmentGuestTmpDirectories(active, chmod)
             val metadataFile = File(runtimeDirectory, METADATA_FILE)
             val rootfs = File(active, "rootfs")
@@ -441,6 +442,7 @@ class LocalRuntimeInstaller(
                     if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
                         val antigravityRootfs = File(active, "antigravity-rootfs")
                         require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
+                        repairDebianHardLinks(active)
                         DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
                             .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
                     }
