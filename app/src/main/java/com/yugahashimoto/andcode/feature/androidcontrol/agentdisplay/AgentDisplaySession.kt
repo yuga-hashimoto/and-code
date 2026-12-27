@@ -36,10 +36,11 @@ data class AgentDisplaySize(
  * Debugging can reach it.
  *
  * The display is made by the `:agentdisplay` helper, which runs as the `shell` user: AndCode
- * pushes it to `/data/local/tmp`, starts it through `adb shell`, and from then on talks to it with
- * the helper's own `client` mode. Everything goes through [shellRunner], the same runner (and so
- * the same lock) as the other adb tools, because two adb shells at once can kill the server one of
- * them is using.
+ * pushes it to `/data/local/tmp`, starts it through `adb shell`, and stops it with the helper's own
+ * `client` mode, which also finds out whether a helper is already there. Those go through the guest
+ * shell of [shellRunner], the same runner (and so the same lock) as the other adb tools, because two
+ * adb shells at once can kill the server one of them is using. While the display is up, a ping goes
+ * straight to the helper's socket.
  *
  * What is wanted is [wanted] (the setting, with Android control on). The display is only started
  * while [adbState] is Connected and the API level allows it. Every change of those inputs restarts
@@ -50,8 +51,9 @@ data class AgentDisplaySize(
  * stop. The process has no "app stopped" callback to hook: a background app is normal here, since
  * the agent's apps run on the display while the user uses other apps.
  *
- * Pings need the guest's adb shell, which is serialized with every other adb shell. A very long
- * shell (a big install, for example) can delay a ping, and the 30 second watchdog is the limit.
+ * Pings go straight to the app's own adb server while it is up. Without it they need the guest's adb
+ * shell, which is serialized with every other adb shell. A very long shell (a big install, for
+ * example) can then delay a ping, and the 30 second watchdog is the limit.
  */
 class AgentDisplaySession(
     private val wanted: Flow<Boolean>,
@@ -163,7 +165,7 @@ class AgentDisplaySession(
         var failures = 0
         while (true) {
             delay(PING_INTERVAL_MILLIS)
-            if (isAnswering(target)) {
+            if (answersDirectly(target) || isAnswering(target)) {
                 failures = 0
             } else if (++failures >= PING_FAILURES_BEFORE_LOST) {
                 setState(AgentDisplayState.Lost(REASON_PING_FAILED))
@@ -256,10 +258,22 @@ class AgentDisplaySession(
         }
     }
 
+    /**
+     * A ping that starts no program, neither in the guest nor on the device. Only for a display that is up: it does not
+     * check, as [isAnswering] does, that a helper left by an earlier app process is the one this app would start.
+     */
+    private suspend fun answersDirectly(target: String): Boolean {
+        val answer =
+            withContext(ioDispatcher) {
+                shellRunner.askOnDevice(target, AgentDisplayCommands.HELPER_SOCKET, AgentDisplayCommands.PING, ASK_TIMEOUT_SECONDS)
+            }
+        return answer == AgentDisplayCommands.PING_ANSWER
+    }
+
     private suspend fun isAnswering(target: String): Boolean {
         val sha256 = stagedHelper?.sha256 ?: return false
         val result = exec(target, AgentDisplayCommands.ping(target, sha256), SHORT_TIMEOUT_SECONDS)
-        return result.exitCode == 0 && result.output.lines().any { it.trim() == "ok" }
+        return result.exitCode == 0 && result.output.lines().any { it.trim() == AgentDisplayCommands.PING_ANSWER }
     }
 
     /** Runs one adb command in the shared guest shell; a thrown error becomes a failed result. */
@@ -289,6 +303,7 @@ class AgentDisplaySession(
         private const val TAG = "AgentDisplay"
         private const val MILLIS_PER_SECOND = 1_000L
         private const val SHORT_TIMEOUT_SECONDS = 20L
+        private const val ASK_TIMEOUT_SECONDS = 5L
         private const val PUSH_TIMEOUT_SECONDS = 60L
         private const val EXEC_FAILED = -1
     }
