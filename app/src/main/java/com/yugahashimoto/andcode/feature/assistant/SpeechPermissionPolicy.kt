@@ -368,15 +368,14 @@ internal object SpeechPermissions {
      * recognition service, and also returns the component the recogniser was actually bound to
      * (the external bypass, or the system default when no bypass applies), so permission
      * diagnosis can name the service that refused the session rather than the bypassed default.
-     * Explicit-component creation exists from Android 12 (API 31); below that the default is
-     * used as before.
+     * Binding a named service works on every supported version, and it matters most on old ones:
+     * Android 8 makes this app the recognition service too when it becomes the default assistant,
+     * so the default there is the stub and dictation failed with a client error (#908).
      */
     fun createSpeechRecognizerWithBoundComponent(context: Context): Pair<SpeechRecognizer, ComponentName?> {
         val appContext = context.applicationContext
         val default = defaultRecognitionComponent(appContext)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (default == null || default.packageName == appContext.packageName)
-        ) {
+        if (default == null || default.packageName == appContext.packageName) {
             // Only look for an alternative when the default is this app or unset; dictation
             // restarts its recogniser per segment, so the common path must not query the
             // package manager.
@@ -398,15 +397,12 @@ internal object SpeechPermissions {
     }
 
     /**
-     * Whether dictation can run. From Android 12 the platform check also counts this app's own stub
-     * recognition service, which has no engine, so an external service has to be installed;
-     * below that the platform check is all there is.
+     * Whether dictation can run. The platform check also counts this app's own stub recognition
+     * service, which has no engine, so an enabled external service has to be there. On Android 8
+     * the only one is often in the Google app, which may be disabled (#908).
      */
     fun isRecognitionAvailable(context: Context): Boolean {
         val appContext = context.applicationContext
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return SpeechRecognizer.isRecognitionAvailable(appContext)
-        }
         return SpeechPermissionPolicy
             .externalCandidates(recognitionServiceCandidates(appContext), appContext.packageName)
             .isNotEmpty()

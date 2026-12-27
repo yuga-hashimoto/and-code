@@ -108,7 +108,14 @@ class SpeechRecognizerManager(private val context: Context) {
                         val errorMessage =
                             when (error) {
                                 SpeechRecognizer.ERROR_AUDIO -> context.getString(R.string.speech_error_audio)
-                                SpeechRecognizer.ERROR_CLIENT -> context.getString(R.string.speech_error_client)
+                                // Bound to this app's own stub: no other recogniser is enabled, so
+                                // say how to fix it instead of a bare "client error" (#908).
+                                SpeechRecognizer.ERROR_CLIENT ->
+                                    if (boundComponent?.packageName == appContext.packageName) {
+                                        context.getString(R.string.speech_error_permissions_self_recognizer)
+                                    } else {
+                                        context.getString(R.string.speech_error_client)
+                                    }
                                 // Names the actual missing RECORD_AUDIO grant, or the recogniser
                                 // that refused the session despite this app having it.
                                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
