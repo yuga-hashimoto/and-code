@@ -5,8 +5,6 @@ import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -794,37 +790,6 @@ private fun CodeBlockView(code: String) {
         }
     }
 }
-
-/** Fades at the sides of a code block where its lines go on past what is shown, so it reads as scrollable. */
-@Composable
-private fun CodeScrollFades(
-    scroll: ScrollState,
-    surface: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier) {
-        if (scroll.canScrollBackward) {
-            Box(
-                Modifier
-                    .align(AbsoluteAlignment.CenterLeft)
-                    .fillMaxHeight()
-                    .width(CODE_FADE_WIDTH)
-                    .background(Brush.horizontalGradient(listOf(surface, Color.Transparent))),
-            )
-        }
-        if (scroll.canScrollForward) {
-            Box(
-                Modifier
-                    .align(AbsoluteAlignment.CenterRight)
-                    .fillMaxHeight()
-                    .width(CODE_FADE_WIDTH)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, surface))),
-            )
-        }
-    }
-}
-
-private val CODE_FADE_WIDTH = 24.dp
 
 internal data class DataImage(val mime: String, val base64: String)
 
