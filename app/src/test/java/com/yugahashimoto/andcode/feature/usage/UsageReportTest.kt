@@ -276,6 +276,10 @@ class UsageReportTest {
         val main = report.topChats.single()
         assertEquals(listOf("counted"), main.subchats.map { it.ref.session.id })
         assertEquals(3, main.uncountedSubchats)
+
+        // Under a sub-chat whose only use falls outside the range, so it has no row this week.
+        val older = UsageReport.build(chats + subchat("old", "main", turn(40)) + subchat("u-old", "old"), UsageRange.WEEK, now, zone)
+        assertEquals(4, older.topChats.single().uncountedSubchats)
     }
 
     @Test

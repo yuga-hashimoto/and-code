@@ -176,7 +176,11 @@ data class UsageReport(
                 agents = byAgent.toShares(),
                 // Ranked by what a chat and its sub-chats used, so one busy family takes one place.
                 topChats =
-                    foldSubchats(rows, uncounted = chats.filter { it.isUncountedSubchat }.map { it.ref })
+                    foldSubchats(
+                        rows,
+                        uncounted = chats.filter { it.isUncountedSubchat }.map { it.ref },
+                        known = chats.map { it.ref },
+                    )
                         .sortedByDescending { it.totals.tokens + it.subchatTotals.tokens }
                         .take(TOP_CHATS),
                 activeChats = rows.size,
@@ -216,6 +220,8 @@ data class UsageReport(
 internal fun foldSubchats(
     rows: List<ChatUsageRow>,
     uncounted: List<RuntimeSessionRef> = emptyList(),
+    /** Every chat read, so a walk up from an uncounted sub-chat also passes chats with no use in the range. */
+    known: List<RuntimeSessionRef> = emptyList(),
 ): List<ChatUsageRow> {
     val byKey = rows.associateBy { it.key }
 
@@ -236,7 +242,7 @@ internal fun foldSubchats(
 
     val tops = rows.associate { it.key to topOf(it).key }
     val folded = rows.filter { tops[it.key] != it.key }.groupBy { tops.getValue(it.key) }
-    val uncountedByTop = uncountedSubchatsByTop(rows, uncounted, tops)
+    val uncountedByTop = uncountedSubchatsByTop(rows.map { it.ref } + uncounted + known, uncounted, tops)
     return rows
         .filter { tops[it.key] == it.key }
         .map { row ->
@@ -257,13 +263,13 @@ private val ChatUsage.isUncountedSubchat: Boolean
  * through them; one with no ancestor row, or in a loop of parent links, is left out.
  */
 private fun uncountedSubchatsByTop(
-    rows: List<ChatUsageRow>,
+    chats: List<RuntimeSessionRef>,
     uncounted: List<RuntimeSessionRef>,
     tops: Map<String, String>,
 ): Map<String, Int> {
     fun keyOf(ref: RuntimeSessionRef) = "${ref.runtimeId}/${ref.session.id}"
     val parents =
-        (rows.map { it.ref } + uncounted).associate { ref ->
+        chats.associate { ref ->
             keyOf(ref) to ref.session.parentId?.let { "${ref.runtimeId}/$it" }
         }
     return uncounted
