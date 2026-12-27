@@ -4056,6 +4056,36 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `switching models and switching back restores each model's effort level`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val vm = ChatViewModel(backend, effortStore = store)
+            vm.openSession("s1")
+            advanceUntilIdle()
+
+            vm.selectConfiguration("p", "model-a", null)
+            vm.selectVariant("high")
+            assertEquals("high", vm.uiState.value.selectedVariant)
+
+            // Switching to model-b clears active effort without forgetting model-a's effort.
+            vm.selectConfiguration("p", "model-b", null)
+            assertNull(vm.uiState.value.selectedVariant)
+            assertNull(store.load(backend.id, "s1"))
+
+            // Switching back to model-a restores high and persists it across reopen.
+            vm.selectConfiguration("p", "model-a", null)
+            assertEquals("high", vm.uiState.value.selectedVariant)
+            assertEquals(SessionEffort("p", "model-a", "high"), store.load(backend.id, "s1"))
+
+            val reopened = ChatViewModel(backend, effortStore = store)
+            reopened.openSession("s1")
+            advanceUntilIdle()
+            assertEquals("model-a", reopened.uiState.value.selectedModelId)
+            assertEquals("high", reopened.uiState.value.selectedVariant)
+        }
+
+    @Test
     fun `an offline prompt uses the selection at reconnect`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(abortsBeforeInterrupt = true))

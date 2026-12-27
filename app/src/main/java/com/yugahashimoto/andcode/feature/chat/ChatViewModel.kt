@@ -1412,14 +1412,20 @@ class ChatViewModel(
             revalidateModelSelection()
             return
         }
+        var restoredEffort: SessionEffort? = null
         if (!fromPreferences || replacingEffort) {
             selectionRevision++
-            if (changed && !state.isReadOnly) clearSessionEffort(state.sessionId)
+            if (changed && !state.isReadOnly) {
+                restoredEffort = resolveEffortForModelSwitch(state.sessionId, providerId, modelId, fromPreferences)
+            }
         }
-        applyConfiguration(preferred)
+        applyConfiguration(preferred, restoredEffort = restoredEffort)
     }
 
-    private fun applyConfiguration(configuration: ModelConfiguration) {
+    private fun applyConfiguration(
+        configuration: ModelConfiguration,
+        restoredEffort: SessionEffort? = null,
+    ) {
         val providerId = configuration.providerId
         val modelId = configuration.modelId
         val agentId = configuration.agentId
@@ -1433,7 +1439,7 @@ class ChatViewModel(
                 selectedProviderId = providerId,
                 selectedModelId = modelId,
                 selectedAgentId = agentId,
-                effort = if (modelChanged) null else it.effort,
+                effort = if (modelChanged) restoredEffort else it.effort,
                 fastModeDescription = fastDescription,
             )
         }
@@ -1517,6 +1523,41 @@ class ChatViewModel(
 
     private fun clearSessionEffort(sessionId: String?) {
         if (backend != null && sessionId != null) effortStore.clear(backend.id, sessionId)
+    }
+
+    private fun clearActiveSessionEffort(sessionId: String?) {
+        if (backend != null && sessionId != null) effortStore.clearActive(backend.id, sessionId)
+    }
+
+    private fun loadModelEffort(
+        sessionId: String,
+        providerId: String,
+        modelId: String,
+    ): SessionEffort? = backend?.let { effortStore.loadForModel(it.id, sessionId, providerId, modelId) }
+
+    private fun resolveEffortForModelSwitch(
+        sessionId: String?,
+        providerId: String?,
+        modelId: String?,
+        fromPreferences: Boolean,
+    ): SessionEffort? {
+        if (sessionId == null) return null
+        if (fromPreferences && providerId == null && modelId == null) {
+            clearSessionEffort(sessionId)
+            return null
+        }
+        val restored =
+            if (providerId != null && modelId != null) {
+                loadModelEffort(sessionId, providerId, modelId)?.validated(backend?.id, runtimeCatalogue())
+            } else {
+                null
+            }
+        if (restored != null) {
+            saveEffort(sessionId, restored)
+        } else {
+            clearActiveSessionEffort(sessionId)
+        }
+        return restored
     }
 
     private fun saveEffort(
@@ -1874,6 +1915,7 @@ class ChatViewModel(
     private fun applyCatalogueModel(
         providerId: String?,
         modelId: String?,
+        restoredEffort: SessionEffort? = null,
     ) {
         val model = catalogueModel(providerId, modelId)
         applyConfiguration(
@@ -1886,6 +1928,7 @@ class ChatViewModel(
                 fastByDefault = model?.codexFastByDefault == true,
                 fastDescription = model?.codexFastDescription,
             ),
+            restoredEffort = restoredEffort,
         )
     }
 
@@ -1915,9 +1958,14 @@ class ChatViewModel(
                 catalogue = catalogue,
             ) ?: return
         selectionRevision++
-        if (!state.isReadOnly) clearSessionEffort(state.sessionId)
+        val restoredEffort =
+            if (!state.isReadOnly) {
+                resolveEffortForModelSwitch(state.sessionId, corrected.providerId, corrected.modelId, fromPreferences = false)
+            } else {
+                null
+            }
         // A fallback belongs to this chat. Keep the global preference unchanged.
-        applyCatalogueModel(corrected.providerId, corrected.modelId)
+        applyCatalogueModel(corrected.providerId, corrected.modelId, restoredEffort = restoredEffort)
     }
 
     private val inlineSubagentCallId: String? get() = _uiState.value.inlineSubagentCallId

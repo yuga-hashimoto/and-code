@@ -29,7 +29,33 @@ class SessionEffortRepositoryTest {
         val preferences = InMemorySharedPreferences()
         val store = SessionEffortRepository(preferences)
         store.save("local", "s", SessionEffort("p", "m", "high"))
-        preferences.edit().putString(preferences.all.keys.single(), "{").apply()
+        preferences.edit().apply {
+            preferences.all.keys.forEach { putString(it, "{") }
+        }.apply()
         assertNull(store.load("local", "s"))
+        assertNull(store.loadForModel("local", "s", "p", "m"))
+    }
+
+    @Test
+    fun `per-model efforts survive model switches and clearActive, and are removed by clear`() {
+        val preferences = InMemorySharedPreferences()
+        val store = SessionEffortRepository(preferences)
+        val modelA = SessionEffort("p:1", "m:a", "high")
+        val modelB = SessionEffort("p:1", "m:b", "low")
+
+        store.save("local", "s1", modelA)
+        store.clearActive("local", "s1")
+        assertNull(store.load("local", "s1"))
+        assertEquals(modelA, store.loadForModel("local", "s1", "p:1", "m:a"))
+
+        store.save("local", "s1", modelB)
+        assertEquals(modelB, store.load("local", "s1"))
+        assertEquals(modelA, store.loadForModel("local", "s1", "p:1", "m:a"))
+        assertEquals(modelB, store.loadForModel("local", "s1", "p:1", "m:b"))
+
+        store.clear("local", "s1")
+        assertNull(store.load("local", "s1"))
+        assertNull(store.loadForModel("local", "s1", "p:1", "m:a"))
+        assertNull(store.loadForModel("local", "s1", "p:1", "m:b"))
     }
 }
