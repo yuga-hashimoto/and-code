@@ -2163,6 +2163,7 @@ fun AndCodeApp(
                                 onDismissPatchDiff = chatViewModel::dismissPatchDiff,
                                 onLoadDraft = { sessionId -> chatViewModel.loadDraft(sessionId)?.text },
                                 onSaveDraft = { sessionId, text -> chatViewModel.saveDraft(sessionId, text) },
+                                onComposerEdited = chatViewModel::onComposerEdited,
                             )
                             ProjectActionsOverlay(state = projectActionsState, viewModel = projectActionsViewModel)
                             LaunchedEffect(projectActionsState.terminalRequest) {

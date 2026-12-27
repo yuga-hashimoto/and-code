@@ -73,6 +73,16 @@ interface OpenCodeBackend {
     ): OpenCodeSession
 
     /**
+     * The user began to write a message, to the chat [sessionId] or to a new one in [directory]. An agent that needs
+     * seconds to start can start now. [request] holds the settings chosen so far, and no text.
+     */
+    suspend fun prepareMessage(
+        sessionId: String?,
+        directory: String?,
+        request: PromptRequest,
+    ) = Unit
+
+    /**
      * Forks [sessionId] into a new session branched at [messageId] (or the latest message if null).
      * See [RuntimeCapabilities.forkSessions] for which backends support this.
      */

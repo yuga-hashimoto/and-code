@@ -75,11 +75,17 @@ class ClaudeStreamJsonParser(
 
     private var currentMessageId: String? = null
 
+    /** Whether the process has had no message yet. It may have been started while that is still being written. */
     @Volatile
-    var turnFinished: Boolean = false
+    var awaitsFirstMessage: Boolean = true
+        private set
+
+    @Volatile
+    var turnFinished: Boolean = true
         private set
 
     fun beginTurn() {
+        awaitsFirstMessage = false
         turnFinished = false
         turnMessageIds.clear()
     }

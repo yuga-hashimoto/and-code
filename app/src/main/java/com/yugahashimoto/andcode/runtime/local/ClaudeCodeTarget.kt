@@ -46,7 +46,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
-import java.util.UUID
 
 /** Persisted alongside the session so a reopened chat keeps the permissions the user chose. */
 @Serializable
@@ -119,6 +118,41 @@ class ClaudeCodeTarget(
         const val TITLE_LENGTH = 40
         const val MCP_TIMEOUT_SECONDS = 120L
         const val WORKSPACE_ROOT = "/workspace"
+
+        /** A chat that has had no message yet. */
+        fun newRecord(
+            id: String,
+            title: String?,
+            directory: String,
+            permissionMode: ClaudePermissionMode,
+            promptId: String?,
+        ): ClaudeSessionRecord {
+            val now = System.currentTimeMillis()
+            return ClaudeSessionRecord(
+                session =
+                    OpenCodeSession(
+                        id = id,
+                        directory = directory,
+                        title = title?.takeIf(String::isNotBlank) ?: DEFAULT_TITLE,
+                        time = OpenCodeTime(now, now),
+                    ),
+                permissionMode = permissionMode.cliValue,
+                promptId = promptId,
+            )
+        }
+
+        /** The model and effort that [request] asks for, or else those that the chat used last. */
+        fun modelFor(
+            request: PromptRequest,
+            record: ClaudeSessionRecord,
+        ): ForwardedModel =
+            request.forwardedModel(
+                ClaudeModels.PROVIDER_ID,
+                record.model,
+                record.effort,
+                // Schedules written by an agent name the provider freely; "anthropic" means these models.
+                providerAliases = setOf(ANTHROPIC_PROVIDER_ID),
+            )
     }
 
     private val recordsLock = Any()
@@ -406,26 +440,41 @@ class ClaudeCodeTarget(
         title: String?,
         directory: String?,
     ): OpenCodeSession {
-        val now = System.currentTimeMillis()
-        // Claude Code's --session-id only accepts a UUID, and reusing the app's session id keeps the
-        // two session stores aligned.
-        val session =
-            OpenCodeSession(
-                id = UUID.randomUUID().toString(),
-                directory = directory ?: "/workspace",
-                title = title?.takeIf(String::isNotBlank) ?: DEFAULT_TITLE,
-                time = OpenCodeTime(now, now),
-            )
+        val folder = directory ?: WORKSPACE_ROOT
+        // Claude Code uses the app's session id as well, which keeps the two session stores aligned.
+        val id = withContext(Dispatchers.IO) { runtime.takeNewChatId(folder) }
+        val record = newRecord(id, title, folder, mutableDefaultPermissionMode.value, systemPrompts.selectedId.value)
         synchronized(recordsLock) {
-            records[session.id] =
-                ClaudeSessionRecord(
-                    session = session,
-                    permissionMode = mutableDefaultPermissionMode.value.cliValue,
-                    promptId = systemPrompts.selectedId.value,
-                )
+            records[id] = record
             persistLocked()
         }
-        return session
+        return record.session
+    }
+
+    override suspend fun prepareMessage(
+        sessionId: String?,
+        directory: String?,
+        request: PromptRequest,
+    ) {
+        val record =
+            if (sessionId == null) {
+                newRecord("", null, directory ?: WORKSPACE_ROOT, mutableDefaultPermissionMode.value, systemPrompts.selectedId.value)
+            } else {
+                synchronized(recordsLock) { records[sessionId] } ?: return
+            }
+        val choice = modelFor(request, record)
+        withContext(Dispatchers.IO) {
+            // A chat from the terminal takes its history from Claude's files, but not while a process has the chat open.
+            if (sessionId != null) runtime.listMessages(sessionId, record.session.directory)
+            runtime.prepare(
+                sessionId = sessionId,
+                directory = record.session.directory ?: WORKSPACE_ROOT,
+                permissionMode = ClaudePermissionMode.fromCliValue(record.permissionMode),
+                model = choice.modelId,
+                effort = choice.variant,
+                systemPrompt = systemPrompts.byId(record.promptId)?.prompt,
+            )
+        }
     }
 
     /**
@@ -518,14 +567,7 @@ class ClaudeCodeTarget(
                 }
             }
         }
-        // Schedules written by an agent name the provider freely; "anthropic" means these models.
-        val forwarded =
-            request.forwardedModel(
-                ClaudeModels.PROVIDER_ID,
-                initialRecord.model,
-                initialRecord.effort,
-                providerAliases = setOf(ANTHROPIC_PROVIDER_ID),
-            )
+        val forwarded = modelFor(request, initialRecord)
         val model = forwarded.modelId ?: initialRecord.model
         val effort = forwarded.variant
         // Remembered for the next turn, and so reopening a chat whose messages name no model keeps
@@ -819,6 +861,7 @@ class ClaudeCodeTarget(
         withContext(Dispatchers.IO) {
             runtime.runInWorkspace(defaultDirectory(), script, MCP_TIMEOUT_SECONDS)
                 ?: error("Claude Code could not add the MCP server")
+            runtime.stopPrepared()
         }
         return mcpServers().firstOrNull { it.name == name } ?: McpServer(name = name)
     }
@@ -832,14 +875,15 @@ class ClaudeCodeTarget(
      */
     suspend fun removeMcpServer(name: String): Boolean =
         withContext(Dispatchers.IO) {
-            runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.removeScript(name), MCP_TIMEOUT_SECONDS) != null
+            (runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.removeScript(name), MCP_TIMEOUT_SECONDS) != null)
+                .also { runtime.stopPrepared() }
         }
 
     override suspend fun removeMcpAuth(name: String): com.yugahashimoto.andcode.core.api.McpAuthRemoval =
         withContext(Dispatchers.IO) {
             com.yugahashimoto.andcode.core.api.McpAuthRemoval(
                 runtime.runInWorkspace(defaultDirectory(), ClaudeMcpParser.logoutScript(name), MCP_TIMEOUT_SECONDS) != null,
-            )
+            ).also { runtime.stopPrepared() }
         }
 
     /** Where workspace-scoped questions are asked when the caller names no session. */

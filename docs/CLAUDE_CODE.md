@@ -96,6 +96,11 @@ event model, so assistant text, reasoning, tool calls, tool results and streamin
 the normal UI. Conversation state lives in Claude Code's own session store, so a process that exits
 is relaunched with `--resume` and history survives.
 
+The CLI needs a few seconds to start, so a chat's process already starts while the user writes or
+dictates the message (`ClaudeCodeRuntime.prepare`). A new chat takes the id that its process was
+started with. Only one process waits like this at a time, and it ends three minutes after the last
+such call.
+
 The interactive TUI is deliberately not scraped: it is a full-screen renderer whose output has no
 stable line structure, and the heuristics needed to read it misfire on ordinary assistant prose.
 
