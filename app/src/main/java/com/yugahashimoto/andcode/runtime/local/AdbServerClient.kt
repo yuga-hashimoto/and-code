@@ -17,7 +17,7 @@ internal interface AdbServerConnection : Closeable {
     val input: InputStream
     val output: OutputStream
 
-    /** Makes every later read throw an [IOException] when nothing arrives for this long. */
+    /** Makes every later read throw an [IOException] when nothing arrives for this long. Android limits writes by it too. */
     fun limitReads(millis: Int)
 }
 
@@ -49,12 +49,10 @@ internal class AdbServerClient(
         var sent = false
         return try {
             connect().use { server ->
-                server.limitReads(ANSWER_MILLIS)
-                server.request("host:transport:$device")
+                server.request("host:transport:$device", clock() + ANSWER_MILLIS)
                 sent = true
-                server.limitReads(TimeUnit.SECONDS.toMillis(timeoutSeconds).toInt())
-                server.request(service)
-                readResult(server, deadline)
+                server.request(service, deadline)
+                readResult(server.answersUntil(deadline))
             }
         } catch (_: IOException) {
             when {
@@ -78,35 +76,53 @@ internal class AdbServerClient(
         val deadline = clock() + TimeUnit.SECONDS.toMillis(timeoutSeconds)
         return try {
             connect().use { server ->
-                server.limitReads(ANSWER_MILLIS)
-                server.request("host:transport:$device")
-                server.limitReads(TimeUnit.SECONDS.toMillis(timeoutSeconds).toInt())
-                server.request("localabstract:$socketName")
+                server.request("host:transport:$device", clock() + ANSWER_MILLIS)
+                server.request("localabstract:$socketName", deadline)
                 server.output.write("$line\n".toByteArray())
-                readLine(server, deadline)
+                readLine(server.answersUntil(deadline))
             }
         } catch (_: IOException) {
             null
         }
     }
 
-    /** Sends [request], and throws unless the server accepts it. */
-    private fun AdbServerConnection.request(request: String) {
+    /** Sends [request], and throws unless the server accepts it before [deadline]. */
+    private fun AdbServerConnection.request(
+        request: String,
+        deadline: Long,
+    ) {
         val text = request.toByteArray()
+        limitReads(millisUntil(deadline))
         output.write(text.size.toString(HEX).padStart(PREFIX_BYTES, '0').toByteArray() + text)
         val answer = ByteArray(PREFIX_BYTES)
-        DataInputStream(input).readFully(answer)
+        answersUntil(deadline).readFully(answer)
         if (String(answer) != "OKAY") throw IOException("refused")
     }
 
-    private fun readLine(
-        server: AdbServerConnection,
-        deadline: Long,
-    ): String {
+    /** What the server sends. No read waits past [deadline], however many pieces an answer arrives in. */
+    private fun AdbServerConnection.answersUntil(deadline: Long) =
+        DataInputStream(
+            object : InputStream() {
+                override fun read(): Int {
+                    limitReads(millisUntil(deadline))
+                    return input.read()
+                }
+
+                override fun read(
+                    bytes: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    limitReads(millisUntil(deadline))
+                    return input.read(bytes, offset, length)
+                }
+            },
+        )
+
+    private fun readLine(input: InputStream): String {
         val line = ByteArrayOutputStream()
         while (line.size() < MAX_LINE_BYTES) {
-            server.limitReads(millisUntil(deadline))
-            when (val next = server.input.read()) {
+            when (val next = input.read()) {
                 '\n'.code -> return line.toString("UTF-8")
                 -1 -> throw IOException("no whole line")
                 else -> line.write(next)
@@ -122,14 +138,9 @@ internal class AdbServerClient(
     }
 
     /** The output comes in packets: a stream number, the length and the bytes. */
-    private fun readResult(
-        server: AdbServerConnection,
-        deadline: Long,
-    ): LocalRuntimeCommandResult {
-        val input = DataInputStream(server.input)
+    private fun readResult(input: DataInputStream): LocalRuntimeCommandResult {
         val output = ByteArrayOutputStream()
         while (true) {
-            server.limitReads(millisUntil(deadline))
             val stream = input.readUnsignedByte()
             val size = Integer.reverseBytes(input.readInt())
             if (size !in 0..MAX_PACKET_BYTES) throw IOException("unexpected packet of $size bytes")
