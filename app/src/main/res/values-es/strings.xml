@@ -1736,6 +1736,7 @@
     <string name="agent_accounts_remove_cd">Eliminar %1$s</string>
     <string name="agent_accounts_remove_title">¿Eliminar esta cuenta guardada?</string>
     <string name="agent_accounts_remove_body">%1$s se olvida en este teléfono. La cuenta en sí no cambia.</string>
+    <string name="agent_accounts_remove_body_active">%1$s sigue con la sesión iniciada aquí. Solo se olvida su copia guardada. Para cerrar sesión, usa Cerrar sesión arriba.</string>
     <string name="agent_accounts_remove_confirm">Eliminar</string>
     <string name="agent_accounts_busy">Hay un chat en curso con este agente. Cambia de cuenta cuando termine.</string>
     <string name="agent_accounts_unknown">Este inicio de sesión no indica ninguna cuenta, así que no se puede guardar por separado.</string>

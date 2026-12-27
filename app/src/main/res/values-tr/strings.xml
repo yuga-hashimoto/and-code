@@ -1742,6 +1742,7 @@
     <string name="agent_accounts_remove_cd">%1$s hesabını kaldır</string>
     <string name="agent_accounts_remove_title">Kayıtlı bu hesap kaldırılsın mı?</string>
     <string name="agent_accounts_remove_body">%1$s bu telefondan unutulur. Hesabın kendisi değişmez.</string>
+    <string name="agent_accounts_remove_body_active">%1$s burada oturumu açık kalır. Yalnızca kayıtlı kopyası unutulur. Oturumu kapatmak için yukarıdaki Oturum kapat düğmesini kullanın.</string>
     <string name="agent_accounts_remove_confirm">Kaldır</string>
     <string name="agent_accounts_busy">Bu ajanda bir sohbet çalışıyor. Bittiğinde hesap değiştirin.</string>
     <string name="agent_accounts_unknown">Bu oturum bir hesap belirtmiyor, bu yüzden diğerlerinden ayrı kaydedilemez.</string>

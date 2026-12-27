@@ -1700,6 +1700,7 @@
     <string name="agent_accounts_remove_cd">删除 %1$s</string>
     <string name="agent_accounts_remove_title">删除这个已保存的账户？</string>
     <string name="agent_accounts_remove_body">%1$s 将从此手机中移除。账户本身不会改变。</string>
+    <string name="agent_accounts_remove_body_active">%1$s 在这里仍保持登录，只会移除其保存的副本。要退出登录，请使用上方的“退出登录”。</string>
     <string name="agent_accounts_remove_confirm">删除</string>
     <string name="agent_accounts_busy">此代理正在运行对话。请在完成后再切换账户。</string>
     <string name="agent_accounts_unknown">此登录未标明账户，无法与其他账户区分保存。</string>

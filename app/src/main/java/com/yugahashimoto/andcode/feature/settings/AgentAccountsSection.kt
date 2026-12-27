@@ -68,7 +68,11 @@ internal fun AgentAccountsSection(
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.agent_accounts_remove_title)) },
-            text = { Text(stringResource(R.string.agent_accounts_remove_body, account.label)) },
+            text = {
+                // Removing only forgets the saved copy, so the account signed in now, and its models, stay (#925).
+                val body = if (account.active) R.string.agent_accounts_remove_body_active else R.string.agent_accounts_remove_body
+                Text(stringResource(body, account.label))
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

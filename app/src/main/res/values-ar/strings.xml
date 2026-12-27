@@ -1795,6 +1795,7 @@
     <string name="agent_accounts_remove_cd">إزالة %1$s</string>
     <string name="agent_accounts_remove_title">هل تريد إزالة هذا الحساب المحفوظ؟</string>
     <string name="agent_accounts_remove_body">سيُنسى %1$s على هذا الهاتف. لن يتغير الحساب نفسه.</string>
+    <string name="agent_accounts_remove_body_active">يبقى %1$s مسجَّل الدخول هنا، وتُنسى نسخته المحفوظة فقط. لتسجيل الخروج، استخدم «تسجيل الخروج» في الأعلى.</string>
     <string name="agent_accounts_remove_confirm">إزالة</string>
     <string name="agent_accounts_busy">تعمل محادثة على هذا الوكيل. بدّل الحساب عند انتهائها.</string>
     <string name="agent_accounts_unknown">لا يحدد تسجيل الدخول هذا أي حساب، لذا لا يمكن حفظه بشكل منفصل.</string>
