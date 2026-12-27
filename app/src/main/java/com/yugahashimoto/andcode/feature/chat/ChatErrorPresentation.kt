@@ -200,6 +200,10 @@ data class ErrorCardActions(
     val onOpenProviderSettings: (() -> Unit)? = null,
     /** Opens the model picker, for a failed turn whose way out is another model (#989). */
     val onPickModel: (() -> Unit)? = null,
-    /** Sends a prompt, for an interrupted turn the user goes on with (#992). */
-    val onSendMessage: ((String) -> Unit)? = null,
+    /**
+     * Sends a prompt to [sessionId] without touching the composer's draft or files, for an
+     * interrupted turn the user goes on with (#992). It answers false when nothing was sent.
+     */
+    val onSendReply: ((sessionId: String, text: String) -> Boolean)? = null,
+    val sessionId: String? = null,
 )

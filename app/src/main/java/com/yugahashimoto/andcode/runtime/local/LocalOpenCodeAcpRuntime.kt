@@ -410,12 +410,15 @@ class LocalOpenCodeAcpRuntime(
     }
 
     /**
-     * Saves the streaming reply every [LIVE_REPLY_CHECKPOINT_MS] or so. A process kill skips every
-     * path that closes a turn, and without this the reply and its tool cards would vanish (#992).
+     * Saves the streaming reply at most every [LIVE_REPLY_CHECKPOINT_MS]. A process kill skips every
+     * path that closes a turn, and without this the reply and its tool cards would vanish (#992). A
+     * change inside the window is saved when the window ends, so a tool that then runs quietly is kept.
      */
     private fun checkpointLiveReply(live: LiveAssistantMessage) {
-        if (!live.claimCheckpoint(nowMillis())) return
+        val wait = live.claimCheckpoint(nowMillis()) ?: return
         scope.launch {
+            if (wait > 0) delay(wait)
+            live.checkpointTaken(nowMillis())
             if (liveAssistantMessages[live.sessionId] !== live) return@launch
             messageStore.upsertUnlessFinished(live.sessionId, live.toOpenCodeMessage(completedAt = null))
             messageStore.flush()
@@ -2058,13 +2061,24 @@ class LocalOpenCodeAcpRuntime(
         @Volatile private var model: OpenCodeModelReference? = initialModel
 
         private var lastCheckpointAt = 0L
+        private var checkpointPending = false
 
-        /** True at most once per [LIVE_REPLY_CHECKPOINT_MS]: the caller then saves the reply. */
+        /**
+         * How long to wait before saving the reply, or null when a save is already on its way and
+         * will pick up this change too. Saves come at most once per [LIVE_REPLY_CHECKPOINT_MS].
+         */
         @Synchronized
-        fun claimCheckpoint(now: Long): Boolean {
-            if (now - lastCheckpointAt < LIVE_REPLY_CHECKPOINT_MS) return false
+        fun claimCheckpoint(now: Long): Long? {
+            if (checkpointPending) return null
+            checkpointPending = true
+            return (lastCheckpointAt + LIVE_REPLY_CHECKPOINT_MS - now).coerceAtLeast(0L)
+        }
+
+        /** Called just before the save reads the reply, so changes from here on get a save of their own. */
+        @Synchronized
+        fun checkpointTaken(now: Long) {
+            checkpointPending = false
             lastCheckpointAt = now
-            return true
         }
 
         @Synchronized

@@ -35,16 +35,51 @@ internal fun OpenCodeMessage.settledAsInterrupted(at: Long): OpenCodeMessage =
     )
 
 /**
- * The history replay rebuilds the transcript from OpenCode's own record, which may end at the prompt
- * of a turn the app was killed in. Interrupted replies the app saved itself are kept after it then,
- * so the turn does not vanish. A replay that has its own reply after that prompt keeps only its own.
+ * The history replay rebuilds the transcript from OpenCode's own record, which may have no reply
+ * for a turn the app was killed in. Each interrupted reply the app saved itself is put back after
+ * the prompt it answered then, wherever that turn is in the chat, so it does not vanish on a later
+ * replay either. A replay that has its own reply after that prompt keeps only its own.
  */
 internal fun keepInterruptedReplies(
     replayed: List<OpenCodeMessage>,
     cached: List<OpenCodeMessage>,
 ): List<OpenCodeMessage> {
-    val interrupted = cached.lastOrNull()?.takeIf { it.info.error?.name == INTERRUPTED_TURN_ERROR_NAME } ?: return replayed
-    if (replayed.lastOrNull()?.info?.role != "user") return replayed
-    if (replayed.any { it.info.id == interrupted.info.id }) return replayed
-    return replayed + interrupted
+    val replayedPrompts = replayed.indices.filter { replayed[it].info.role == ROLE_USER }
+    val replayedIds = replayed.mapTo(HashSet()) { it.info.id }
+    val inserts = mutableMapOf<Int, OpenCodeMessage>()
+    var prompt: OpenCodeMessage? = null
+    var promptOrdinal = -1
+    cached.forEach { message ->
+        if (message.info.role == ROLE_USER) {
+            prompt = message
+            promptOrdinal++
+        }
+        val promptAt = replayedPrompts.getOrNull(promptOrdinal)
+        val keep =
+            message.info.error?.name == INTERRUPTED_TURN_ERROR_NAME &&
+                message.info.id !in replayedIds &&
+                promptAt != null &&
+                replayed.getOrNull(promptAt + 1)?.info?.role != "assistant" &&
+                samePrompt(prompt, replayed[promptAt])
+        if (keep && promptAt != null) inserts[promptAt] = message
+    }
+    if (inserts.isEmpty()) return replayed
+    return buildList {
+        replayed.forEachIndexed { index, message ->
+            add(message)
+            inserts[index]?.let(::add)
+        }
+    }
 }
+
+/** Whether a saved prompt and a replayed one are the same turn; a prompt with no text is matched by position alone. */
+private fun samePrompt(
+    saved: OpenCodeMessage?,
+    replayed: OpenCodeMessage,
+): Boolean {
+    val savedText = saved?.text?.trim().orEmpty()
+    val replayedText = replayed.text.trim()
+    return savedText.isEmpty() || replayedText.isEmpty() || savedText == replayedText
+}
+
+private const val ROLE_USER = "user"

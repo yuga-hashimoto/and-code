@@ -14,10 +14,13 @@ import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 
 /** Goes on with a turn the app was closed in: one new prompt in the same chat, never a tool re-run by itself. */
 @Composable
-internal fun InterruptedTurnActions(onSendMessage: (String) -> Unit) {
+internal fun InterruptedTurnActions(
+    sessionId: String,
+    onSendReply: (String, String) -> Boolean,
+) {
     val prompt = stringResource(R.string.chat_interrupted_continue_prompt)
     Spacer(Modifier.height(12.dp))
-    Button(onClick = { onSendMessage(prompt) }) {
+    Button(onClick = { onSendReply(sessionId, prompt) }) {
         Text(stringResource(R.string.chat_error_interrupted_continue))
     }
 }

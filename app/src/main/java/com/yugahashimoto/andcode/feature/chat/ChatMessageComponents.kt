@@ -244,7 +244,8 @@ private fun ErrorPartCard(
 ) {
     val onOpenProviderSettings = actions.onOpenProviderSettings
     val onPickModel = actions.onPickModel
-    val onSendMessage = actions.onSendMessage
+    val onSendReply = actions.onSendReply
+    val sessionId = actions.sessionId
     val kind = classifyChatError(part.message)
     val guided = guidedErrorText(kind)
     Card(
@@ -282,7 +283,7 @@ private fun ErrorPartCard(
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             )
             if (kind == ChatErrorKind.INTERRUPTED) {
-                if (onSendMessage != null) InterruptedTurnActions(onSendMessage)
+                if (onSendReply != null && sessionId != null) InterruptedTurnActions(sessionId, onSendReply)
             } else if (guided != null && onPickModel != null && kind.picksAnotherModel()) {
                 GuidedErrorActions(onPickModel, onOpenProviderSettings)
             } else if (guided != null && onOpenProviderSettings != null) {

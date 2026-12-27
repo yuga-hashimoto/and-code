@@ -55,6 +55,25 @@ class InterruptedTurnsTest {
     }
 
     @Test
+    fun `an interrupted reply stays in place once the chat has gone on`() {
+        val interrupted = message("a1", "assistant").settledAsInterrupted(at = 5L)
+        val cached =
+            listOf(
+                message("u1", "user", completed = 1L),
+                interrupted,
+                message("u2", "user", completed = 6L),
+                message("a2", "assistant", completed = 7L),
+            )
+        val replayed =
+            listOf(
+                message("r-u1", "user", completed = 1L),
+                message("r-u2", "user", completed = 6L),
+                message("r-a2", "assistant", completed = 7L),
+            )
+        assertEquals(listOf(replayed[0], interrupted, replayed[1], replayed[2]), keepInterruptedReplies(replayed, cached))
+    }
+
+    @Test
     fun `a save made while streaming never replaces the finished reply`() {
         val file = File.createTempFile("interrupted-turns", ".json").also(File::delete)
         val store = ClaudeMessageStore(file, Json { encodeDefaults = true })
