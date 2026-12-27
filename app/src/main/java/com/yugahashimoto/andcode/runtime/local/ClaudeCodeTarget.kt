@@ -32,12 +32,14 @@ import com.yugahashimoto.andcode.runtime.isSystemWorkspacePath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -117,6 +119,8 @@ class ClaudeCodeTarget(
         const val ANTHROPIC_PROVIDER_ID = "anthropic"
         const val DEFAULT_TITLE = "Claude Code"
         const val TITLE_LENGTH = 40
+        const val TITLE_WAIT_MILLIS = 10_000L
+        const val TITLE_WAIT_STEP_MILLIS = 100L
         const val MCP_TIMEOUT_SECONDS = 120L
         const val WORKSPACE_ROOT = "/workspace"
     }
@@ -501,22 +505,7 @@ class ClaudeCodeTarget(
             // The prompt stands in immediately so the drawer is never left saying "Claude Code";
             // the summarised name replaces it once Claude answers.
             standInTitle?.let { renameSession(sessionId, it) }
-            titleScope.launch {
-                val summary = withContext(Dispatchers.IO) { runtime.summarizeTitle(request.text) }
-                if (summary != null) {
-                    val shouldApply =
-                        synchronized(recordsLock) {
-                            val current = records[sessionId]
-                            current != null &&
-                                (
-                                    current.session.title == DEFAULT_TITLE ||
-                                        current.session.title == standInTitle ||
-                                        current.session.title.isBlank()
-                                )
-                        }
-                    if (shouldApply) renameSession(sessionId, summary)
-                }
-            }
+            titleScope.launch { nameFromFirstMessage(sessionId, request.text, standInTitle) }
         }
         // Schedules written by an agent name the provider freely; "anthropic" means these models.
         val forwarded =
@@ -875,6 +864,33 @@ class ClaudeCodeTarget(
                     path = path,
                 )
             }
+    }
+
+    /**
+     * Gives a new chat a title that Claude writes for its first [message], in place of the start of that message.
+     *
+     * That takes a second start of Claude, which would slow down the chat's own one. So it waits until the first
+     * part of the answer is complete, at most [TITLE_WAIT_MILLIS].
+     */
+    private suspend fun nameFromFirstMessage(
+        sessionId: String,
+        message: String,
+        standInTitle: String?,
+    ) {
+        if (message.isBlank()) return
+
+        fun isUnnamed(): Boolean =
+            synchronized(recordsLock) {
+                records[sessionId]?.session?.title?.let { it == DEFAULT_TITLE || it == standInTitle || it.isBlank() } == true
+            }
+
+        withTimeoutOrNull(TITLE_WAIT_MILLIS) {
+            while (runtime.storedMessages(sessionId).none { it.info.role == "assistant" }) delay(TITLE_WAIT_STEP_MILLIS)
+        }
+        if (!isUnnamed()) return
+        val title = runtime.summarizeTitle(message) ?: return
+        // The user may have named or deleted the chat in the meantime.
+        if (isUnnamed()) renameSession(sessionId, title)
     }
 
     private fun titleFromPrompt(prompt: String): String? {
