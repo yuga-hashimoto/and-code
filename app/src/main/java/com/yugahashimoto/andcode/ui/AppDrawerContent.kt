@@ -50,6 +50,8 @@ import com.yugahashimoto.andcode.ui.navigation.ROUTE_ARCHIVE
 import com.yugahashimoto.andcode.ui.navigation.ROUTE_INBOX
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 
+internal val DrawerContentWidth = 288.dp
+
 @Composable
 fun AppDrawerContent(
     recentSessions: List<DrawerRecentSession>,
@@ -99,9 +101,11 @@ fun AppDrawerContent(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // A stale search or selection surviving a close is a trap: the next open looks empty or
-    // unexpectedly armed for multi-select.
+    // unexpectedly armed for multi-select. Only after a close: the drawer is first built while it is
+    // closed, and by then someone may be typing in the chat.
+    var wasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(drawerOpen) {
-        if (!drawerOpen) {
+        if (!drawerOpen && wasOpen) {
             searchQuery = ""
             projectSearchOpen = false
             projectQuery = ""
@@ -111,6 +115,7 @@ fun AppDrawerContent(
             focusManager.clearFocus()
             keyboardController?.hide()
         }
+        wasOpen = drawerOpen
     }
 
     val haptics = rememberHaptics()
@@ -147,7 +152,7 @@ fun AppDrawerContent(
         modifier =
             modifier
                 .fillMaxHeight()
-                .width(288.dp),
+                .width(DrawerContentWidth),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
