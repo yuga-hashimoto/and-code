@@ -1653,6 +1653,8 @@
     <string name="interrupted_run_ok">Entendido</string>
     <string name="claude_import_terminal_sessions_title">Importar sesiones de terminal</string>
     <string name="claude_import_terminal_sessions_subtitle">Mostrar una acción en el menú lateral para importar chats de Claude Code iniciados en la terminal</string>
+    <string name="claude_mod_status_line_title">Línea de estado de mods</string>
+    <string name="claude_mod_status_line_subtitle">Muestra lo que dibujan tus mods de Claude Code, encima del cuadro de mensaje. Usa mensajes internos de Claude Code; el cambio se aplica a los chats nuevos</string>
     <string name="drawer_import_from_terminal">Importar desde terminal</string>
     <string name="drawer_import_terminal_sessions_none">No hay nuevas sesiones de terminal para importar</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d en %2$s</string>

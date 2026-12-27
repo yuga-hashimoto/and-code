@@ -1812,6 +1812,9 @@ fun AndCodeApp(
                                         ?: kotlinx.coroutines.flow.MutableStateFlow(null)
                                 }
                             val activeRateLimit by activeRateLimitFlow.collectAsState()
+                            val modStatusLines by remember(selectedRuntime?.id) {
+                                selectedRuntime?.modStatusLines ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+                            }.collectAsState()
                             var rateLimitsRefreshing by remember(selectedRuntime?.id) { mutableStateOf(false) }
                             LaunchedEffect(selectedRuntime?.id) {
                                 val target = selectedRuntime ?: return@LaunchedEffect
@@ -2046,6 +2049,10 @@ fun AndCodeApp(
                                 },
                                 workspaces = workspaceState.workspaces,
                                 onSelectWorkspace = chatViewModel::selectWorkspace,
+                                modStatus =
+                                    chatState.sessionId
+                                        ?.takeIf { preferences.claudeModStatusLineEnabled }
+                                        ?.let(modStatusLines::get),
                                 onMic = requestVoiceInput,
                                 onOpenVoiceSettings = { navController.navigate(ROUTE_SETTINGS_VOICE) { launchSingleTop = true } },
                                 readAnswersAloud = preferences.readAnswersAloud,

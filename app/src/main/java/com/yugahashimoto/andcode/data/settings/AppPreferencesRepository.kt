@@ -79,6 +79,8 @@ data class AppPreferences(
     val compactionThresholdPercent: Int = 90,
     /** Opt-in: shows the drawer action to import Claude Code sessions started in the terminal. */
     val claudeImportTerminalSessionsEnabled: Boolean = false,
+    /** Opt-in: shows the line that Claude Code mods draw above the message box (#896). */
+    val claudeModStatusLineEnabled: Boolean = false,
     /** Opt-in: floats the running chat's task list over other apps; see the overlay feature. */
     val floatingTodoOverlayEnabled: Boolean = false,
     /** Opt-in: reads each finished chat answer aloud (#873). */
@@ -148,6 +150,7 @@ class AppPreferencesRepository(
                 compactionMode = settings.compactionMode,
                 compactionThresholdPercent = settings.compactionThresholdPercent,
                 claudeImportTerminalSessionsEnabled = settings.claudeImportTerminalSessionsEnabled,
+                claudeModStatusLineEnabled = settings.claudeModStatusLineEnabled,
                 floatingTodoOverlayEnabled = settings.floatingTodoOverlayEnabled,
                 readAnswersAloud = settings.readAnswersAloud,
                 readProgressAloud = settings.readProgressAloud,
@@ -526,6 +529,11 @@ class AppPreferencesRepository(
     fun setClaudeImportTerminalSessionsEnabled(enabled: Boolean) {
         settings.claudeImportTerminalSessionsEnabled = enabled
         mutableState.update { it.copy(claudeImportTerminalSessionsEnabled = enabled) }
+    }
+
+    fun setClaudeModStatusLineEnabled(enabled: Boolean) {
+        settings.claudeModStatusLineEnabled = enabled
+        mutableState.update { it.copy(claudeModStatusLineEnabled = enabled) }
     }
 
     fun setFloatingTodoOverlayEnabled(enabled: Boolean) {

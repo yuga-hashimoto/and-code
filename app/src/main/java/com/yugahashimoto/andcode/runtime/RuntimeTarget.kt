@@ -231,6 +231,10 @@ interface RuntimeTarget : OpenCodeBackend {
     val rateLimits: StateFlow<SubscriptionRateLimit?>
         get() = emptyRateLimits
 
+    /** What the agent's mods draw above the message box, by chat id (#896); empty for agents without mods. */
+    val modStatusLines: StateFlow<Map<String, ModStatusLine>>
+        get() = noModStatusLines
+
     /** True when this target can report subscription rate limits (actively or passively). */
     val supportsRateLimits: Boolean
         get() = false
@@ -264,6 +268,8 @@ interface RuntimeTarget : OpenCodeBackend {
 }
 
 private val emptyRateLimits: StateFlow<SubscriptionRateLimit?> = MutableStateFlow<SubscriptionRateLimit?>(null).asStateFlow()
+
+private val noModStatusLines: StateFlow<Map<String, ModStatusLine>> = MutableStateFlow(emptyMap<String, ModStatusLine>()).asStateFlow()
 
 interface RuntimeConnectionStore {
     var selectedRuntimeId: String?

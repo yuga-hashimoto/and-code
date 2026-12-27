@@ -1670,6 +1670,8 @@
     <string name="interrupted_run_ok">Понятно</string>
     <string name="claude_import_terminal_sessions_title">Импорт сессий из терминала</string>
     <string name="claude_import_terminal_sessions_subtitle">Показывать в боковом меню действие для импорта чатов Claude Code, начатых в терминале</string>
+    <string name="claude_mod_status_line_title">Строка состояния модов</string>
+    <string name="claude_mod_status_line_subtitle">Показывать то, что рисуют моды Claude Code, над полем сообщения. Использует внутренние сообщения Claude Code; изменение действует для новых чатов</string>
     <string name="drawer_import_from_terminal">Импортировать из терминала</string>
     <string name="drawer_import_terminal_sessions_none">Нет новых терминальных сессий для импорта</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d в %2$s</string>

@@ -1662,6 +1662,8 @@
     <string name="interrupted_run_ok">Got it</string>
     <string name="claude_import_terminal_sessions_title">Import terminal sessions</string>
     <string name="claude_import_terminal_sessions_subtitle">Show an action in the drawer to import Claude Code chats started in the terminal</string>
+    <string name="claude_mod_status_line_title">Mod status line</string>
+    <string name="claude_mod_status_line_subtitle">Show what your Claude Code mods draw, above the message box. Uses messages internal to Claude Code; a new chat picks up the change</string>
     <string name="drawer_import_from_terminal">Import from terminal</string>
     <string name="drawer_import_terminal_sessions_none">No new terminal sessions to import</string>
     <string name="drawer_import_terminal_sessions_project_count">%1$d in %2$s</string>

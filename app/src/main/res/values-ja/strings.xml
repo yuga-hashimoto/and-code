@@ -1639,6 +1639,8 @@
     <string name="interrupted_run_ok">OK</string>
     <string name="claude_import_terminal_sessions_title">ターミナルセッションのインポート</string>
     <string name="claude_import_terminal_sessions_subtitle">ターミナルで開始した Claude Code チャットをドロワーからインポートできるようにします</string>
+    <string name="claude_mod_status_line_title">modのステータス行</string>
+    <string name="claude_mod_status_line_subtitle">Claude Codeのmodが描く内容をメッセージ欄の上に表示します。Claude Code内部のメッセージを使います。変更は新しいチャットから反映されます</string>
     <string name="drawer_import_from_terminal">ターミナルからインポート</string>
     <string name="drawer_import_terminal_sessions_none">インポートできる新しいターミナルセッションはありません</string>
     <string name="drawer_import_terminal_sessions_project_count">%2$s に %1$d 件</string>
