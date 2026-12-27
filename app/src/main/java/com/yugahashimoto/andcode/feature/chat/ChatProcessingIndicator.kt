@@ -14,12 +14,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -84,9 +87,9 @@ internal fun ChatProcessingIndicator(
     var quietSeconds by remember(sessionId, start) { mutableStateOf<Long?>(null) }
     LaunchedEffect(lifecycle, sessionId, start) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val origin = SystemClock.elapsedRealtime()
             while (isActive) {
-                val animationMs = SystemClock.elapsedRealtime() - origin
+                // The clock of the frames, so the dots change in a frame that the running ring asks for anyway.
+                val animationMs = SystemClock.uptimeMillis()
                 dotCount = processingDotCount(animationMs)
                 val untilDot = DOT_INTERVAL_MS - animationMs % DOT_INTERVAL_MS
                 val now = System.currentTimeMillis()
@@ -115,15 +118,10 @@ internal fun ChatProcessingIndicator(
     val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text =
-                buildAnnotatedString {
-                    append(label)
-                    append(DOTS.take(dotCount))
-                    // Reserve all three positions so the time stays put as dots appear.
-                    withStyle(SpanStyle(color = Color.Transparent)) { append(DOTS.drop(dotCount)) }
-                    seconds?.let { append("  " + DateUtils.formatElapsedTime(it)) }
-                },
+        TextWithDots(
+            label = label,
+            dotCount = { dotCount },
+            end = seconds?.let { "  " + DateUtils.formatElapsedTime(it) }.orEmpty(),
             style = style,
             color = color,
         )
@@ -142,6 +140,37 @@ internal fun ChatProcessingIndicator(
             )
         }
     }
+}
+
+/**
+ * [label], three dots and [end]. The text always holds all three dots, so [end] stays put as they appear, and the dots
+ * past [dotCount] are left out while drawing: a new text for each step would be laid out again, and Compose would check
+ * the whole page again when an accessibility service is on.
+ */
+@Composable
+internal fun TextWithDots(
+    label: String,
+    dotCount: () -> Int,
+    end: String,
+    style: TextStyle,
+    color: Color,
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = label + DOTS + end,
+        modifier =
+            Modifier.drawWithContent {
+                val hidden = layout?.getPathForRange(label.length + dotCount(), label.length + DOTS.length)
+                if (hidden == null) {
+                    drawContent()
+                } else {
+                    clipPath(hidden, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                }
+            },
+        style = style,
+        color = color,
+        onTextLayout = { layout = it },
+    )
 }
 
 @Composable

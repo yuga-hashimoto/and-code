@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +58,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.feature.wakeword.WakeWordService
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
+import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.theme.AndCodeTheme
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import kotlinx.coroutines.CoroutineScope
@@ -632,7 +632,7 @@ private fun VoiceMicBadge(state: VoiceState) {
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
     ) {
         if (state == VoiceState.THINKING || state == VoiceState.SPEAKING) {
-            CircularProgressIndicator(modifier = Modifier.padding(24.dp))
+            RunningSpinner(Modifier.padding(24.dp), size = 40.dp, strokeWidth = 4.dp)
         } else {
             Icon(
                 Icons.Default.Mic,
