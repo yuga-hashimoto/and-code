@@ -164,7 +164,8 @@ class OpenCodeAgentSettingsViewModel(
                 .getOrElse { Result.failure(it) }
                 .onSuccess { check ->
                     mutableState.update {
-                        it.copy(updateCheck = check, isCheckingUpdate = false, updateError = null)
+                        // A hold turned on while this check ran wins: the page offers no release then.
+                        it.copy(updateCheck = check.takeUnless { _ -> it.versionHeld }, isCheckingUpdate = false, updateError = null)
                     }
                 }.onFailure { error ->
                     mutableState.update {

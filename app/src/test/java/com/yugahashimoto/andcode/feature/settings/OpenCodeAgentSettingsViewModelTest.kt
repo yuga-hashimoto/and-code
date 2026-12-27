@@ -202,6 +202,12 @@ class OpenCodeAgentSettingsViewModelTest {
             viewModel.setVersionHeld(true)
             assertTrue(held)
             assertEquals(null, viewModel.state.value.updateCheck)
+
+            // A check still running when the hold is turned on offers nothing when it ends.
+            viewModel.setVersionHeld(false)
+            viewModel.setVersionHeld(true)
+            advanceUntilIdle()
+            assertEquals(null, viewModel.state.value.updateCheck)
         }
 
     private fun viewModel(
