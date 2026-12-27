@@ -4603,12 +4603,7 @@ class ChatViewModel(
         previous: ChatPart?,
         merged: ChatPart,
     ) {
-        // The first snapshot of a part is skipped: on a chat opened mid-run it holds everything so far.
-        val before = (previous as? ChatPart.Text)?.text ?: (previous as? ChatPart.Reasoning)?.text ?: return
-        val after = (merged as? ChatPart.Text)?.text ?: (merged as? ChatPart.Reasoning)?.text ?: return
-        if (after.length > before.length && after.startsWith(before)) {
-            connectionMonitor.recordStreamText(after.substring(before.length))
-        }
+        snapshotGrowth(previous, merged)?.let(connectionMonitor::recordStreamText)
     }
 
     private fun mergePartSnapshot(
@@ -5548,4 +5543,17 @@ private fun OpenCodeModel?.refuses(mime: String): Boolean {
             else -> return false
         }
     return this?.acceptsInput(kind) == false
+}
+
+/**
+ * The text a streamed snapshot adds to [previous], for the speed readout (#945), or null when it adds none. The first
+ * snapshot of a part counts as none: on a chat opened mid-run it holds everything so far.
+ */
+internal fun snapshotGrowth(
+    previous: ChatPart?,
+    merged: ChatPart,
+): String? {
+    val before = (previous as? ChatPart.Text)?.text ?: (previous as? ChatPart.Reasoning)?.text ?: return null
+    val after = (merged as? ChatPart.Text)?.text ?: (merged as? ChatPart.Reasoning)?.text ?: return null
+    return if (after.length > before.length && after.startsWith(before)) after.substring(before.length) else null
 }
