@@ -1016,6 +1016,10 @@
     <string name="chat_error_zen_free_tier_title">Les modèles gratuits OpenCode nécessitent une connexion Zen</string>
     <string name="chat_error_zen_free_tier_body">OpenCode réserve ses modèles gratuits au bureau et à la CLI officiels, sauf si vous vous connectez à OpenCode Zen. Connectez OpenCode dans Paramètres → Fournisseurs, ou utilisez un autre fournisseur.</string>
     <string name="chat_error_zen_free_tier_action">Ouvrir les fournisseurs</string>
+    <string name="chat_error_zen_free_quota_title">Les modèles gratuits d\'OpenCode ont atteint leur limite</string>
+    <string name="chat_error_zen_free_quota_body">Les modèles gratuits d\'OpenCode Zen ont un quota d\'utilisation, épuisé pour le moment. Il se renouvelle au bout d\'un moment. Pour continuer tout de suite, choisissez un modèle d\'un fournisseur connecté ou abonnez-vous à OpenCode Go.</string>
+    <string name="chat_error_pick_model">Choisir un autre modèle</string>
+    <string name="chat_error_model_in_use">Cette discussion utilise %1$s</string>
     <string name="chat_error_region_locked_title">Ce modèle n\'est pas disponible dans votre région</string>
     <string name="chat_error_region_locked_body">Le modèle de cette discussion, ou celui du runtime par défaut si aucun n\'est choisi, n\'est pas proposé là où vous êtes. Choisissez un autre modèle dans le sélecteur de modèles, ou connectez un fournisseur dans Paramètres → Fournisseurs.</string>
     <string name="chat_copy_code">Copier le code</string>

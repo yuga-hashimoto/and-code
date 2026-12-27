@@ -1016,6 +1016,10 @@
     <string name="chat_error_zen_free_tier_title">Os modelos gratuitos do OpenCode precisam de login no Zen</string>
     <string name="chat_error_zen_free_tier_body">O OpenCode limita os modelos gratuitos ao desktop e à CLI oficiais, a menos que você entre no OpenCode Zen. Conecte o OpenCode em Configurações → Provedores, ou use outro provedor.</string>
     <string name="chat_error_zen_free_tier_action">Abrir provedores</string>
+    <string name="chat_error_zen_free_quota_title">Os modelos gratuitos do OpenCode chegaram ao limite</string>
+    <string name="chat_error_zen_free_quota_body">Os modelos gratuitos do OpenCode Zen têm uma cota de uso, e ela acabou por enquanto. Ela se renova depois de um tempo. Para continuar agora, escolha um modelo de um provedor que você conectou ou assine o OpenCode Go.</string>
+    <string name="chat_error_pick_model">Escolher outro modelo</string>
+    <string name="chat_error_model_in_use">Este chat usa %1$s</string>
     <string name="chat_error_region_locked_title">Este modelo não está disponível na sua região</string>
     <string name="chat_error_region_locked_body">O modelo deste chat, ou o padrão do runtime quando nenhum é escolhido, não é oferecido onde você está. Escolha outro modelo no seletor de modelos ou conecte um provedor em Configurações → Provedores.</string>
     <string name="chat_copy_code">Copiar código</string>

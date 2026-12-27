@@ -804,6 +804,10 @@ fun ChatHomeScreen(
                                             onImageClick = { selectedImage = it },
                                             onPreviewRequested = { url -> onPreviewRequested(PreviewTarget.Url(url)) },
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            onPickModel = {
+                                                onRefreshCatalog()
+                                                showModelPicker = true
+                                            },
                                             subagentGroupOpen = entry.id in openSubagentGroups[chatKey].orEmpty(),
                                             onToggleSubagentGroup = {
                                                 val open = openSubagentGroups[chatKey].orEmpty()
@@ -875,6 +879,11 @@ fun ChatHomeScreen(
                                             onOpenLocalSetup = onOpenLocalSetup,
                                             onOpenRemoteSetup = onOpenRemoteSetup,
                                             onOpenProviderSettings = onOpenProviderSettings,
+                                            onPickModel = {
+                                                onRefreshCatalog()
+                                                showModelPicker = true
+                                            },
+                                            modelInUse = modelInUse(providers, selectedProviderId, selectedModelId),
                                             onSwitchAgent =
                                                 if (errorKind == ChatErrorKind.RATE_LIMITED ||
                                                     errorKind == ChatErrorKind.MODEL_REGION_LOCKED ||
@@ -1876,6 +1885,10 @@ private fun ChatErrorCard(
     onSwitchAgent: (() -> Unit)? = null,
     historyLoadFailed: Boolean = false,
     onRetryHistoryLoad: () -> Unit = {},
+    /** Opens the model picker, offered first when another model is the way out (#989). */
+    onPickModel: (() -> Unit)? = null,
+    /** The model the chat is on, shown with such an error so it is visible which one hit it. */
+    modelInUse: String? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1894,7 +1907,17 @@ private fun ChatErrorCard(
                     text = stringResource(guided.second),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (onSwitchAgent != null) {
+                if (modelInUse != null && kind.picksAnotherModel()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.chat_error_model_in_use, modelInUse),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (onPickModel != null && kind.picksAnotherModel()) {
+                    GuidedErrorActions(onPickModel, onOpenProviderSettings)
+                } else if (onSwitchAgent != null) {
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = onSwitchAgent) {
                         Text(stringResource(R.string.chat_error_switch_agent))

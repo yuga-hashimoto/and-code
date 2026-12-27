@@ -1010,6 +1010,10 @@
     <string name="chat_error_zen_free_tier_title">OpenCodeの無料モデルはZenへのログインが必要です</string>
     <string name="chat_error_zen_free_tier_body">OpenCodeの無料モデルは、公式のデスクトップ/CLI以外ではZenにサインインしないと使えません。設定 → プロバイダでOpenCodeに接続するか、別のプロバイダを使ってください。</string>
     <string name="chat_error_zen_free_tier_action">プロバイダを開く</string>
+    <string name="chat_error_zen_free_quota_title">OpenCodeの無料モデルが上限に達しました</string>
+    <string name="chat_error_zen_free_quota_body">OpenCode Zenの無料モデルには使える量の上限があり、今はそれを使い切っています。しばらくすると戻ります。今すぐ続けるには、接続したプロバイダーのモデルを選ぶか、OpenCode Goに登録してください。</string>
+    <string name="chat_error_pick_model">別のモデルを選ぶ</string>
+    <string name="chat_error_model_in_use">このチャットのモデル: %1$s</string>
     <string name="chat_error_region_locked_title">このモデルはお住まいの地域では使えません</string>
     <string name="chat_error_region_locked_body">このチャットのモデル（未選択ならランタイムの既定モデル）は、この地域では提供されていません。モデル選択で別のモデルを選ぶか、設定 → プロバイダでプロバイダに接続してください。</string>
     <string name="chat_copy_code">コードをコピー</string>

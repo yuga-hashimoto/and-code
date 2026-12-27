@@ -1043,6 +1043,10 @@
     <string name="chat_error_zen_free_tier_title">نماذج OpenCode المجانية تحتاج إلى تسجيل الدخول إلى Zen</string>
     <string name="chat_error_zen_free_tier_body">يقيّد OpenCode نماذجه المجانية على سطح المكتب وواجهة الأوامر الرسمية ما لم تسجّل الدخول إلى OpenCode Zen. وصّل OpenCode من الإعدادات ← الموفرون، أو استخدم موفرًا آخر.</string>
     <string name="chat_error_zen_free_tier_action">فتح الموفرين</string>
+    <string name="chat_error_zen_free_quota_title">وصلت نماذج OpenCode المجانية إلى حدها</string>
+    <string name="chat_error_zen_free_quota_body">لنماذج OpenCode Zen المجانية حصة استخدام، وقد نفدت الآن. تتجدد بعد فترة. للمتابعة الآن، اختر نموذجًا من مزود قمت بتوصيله، أو اشترك في OpenCode Go.</string>
+    <string name="chat_error_pick_model">اختيار نموذج آخر</string>
+    <string name="chat_error_model_in_use">تستخدم هذه المحادثة %1$s</string>
     <string name="chat_error_region_locked_title">هذا النموذج غير متاح في منطقتك</string>
     <string name="chat_error_region_locked_body">النموذج المستخدم في هذه المحادثة، أو النموذج الافتراضي لبيئة التشغيل إن لم تختر واحدًا، غير متاح في مكانك. اختر نموذجًا آخر من منتقي النماذج، أو وصّل موفرًا من الإعدادات ← الموفرون.</string>
     <string name="chat_copy_code">نسخ الكود</string>

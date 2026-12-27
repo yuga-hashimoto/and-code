@@ -1009,6 +1009,10 @@
     <string name="chat_error_zen_free_tier_title">مدل‌های رایگان OpenCode به ورود OpenCode Zen نیاز دارند</string>
     <string name="chat_error_zen_free_tier_body">OpenCode مدل‌های رایگانش را فقط به دسکتاپ و CLI(خط فرمان) رسمی می‌دهد مگر اینکه به OpenCode Zen وارد شوید. در تنظیمات → ارائه‌دهندگان، OpenCode را وصل کنید یا از ارائه‌دهنده دیگری استفاده کنید.</string>
     <string name="chat_error_zen_free_tier_action">باز کردن ارائه‌دهندگان</string>
+    <string name="chat_error_zen_free_quota_title">مدل‌های رایگان OpenCode به سقف رسیدند</string>
+    <string name="chat_error_zen_free_quota_body">مدل‌های رایگان OpenCode Zen سهمیه استفاده دارند و فعلاً تمام شده است. پس از مدتی دوباره در دسترس می‌شود. برای ادامه همین حالا، مدلی از ارائه‌دهنده‌ای که وصل کرده‌اید انتخاب کنید یا مشترک OpenCode Go شوید.</string>
+    <string name="chat_error_pick_model">انتخاب مدل دیگر</string>
+    <string name="chat_error_model_in_use">این گفتگو از %1$s استفاده می‌کند</string>
     <string name="chat_error_region_locked_title">این مدل در منطقه شما در دسترس نیست</string>
     <string name="chat_error_region_locked_body">مدلی که این گفتگو استفاده کرد، یا پیش‌فرض runtime(محیط اجرا) وقتی مدلی انتخاب نشده، در منطقه شما ارائه نمی‌شود. در انتخاب‌گر مدل، مدل دیگری انتخاب کنید یا در تنظیمات → ارائه‌دهندگان یک ارائه‌دهنده وصل کنید.</string>
     <string name="chat_copy_code">کپی کد</string>
