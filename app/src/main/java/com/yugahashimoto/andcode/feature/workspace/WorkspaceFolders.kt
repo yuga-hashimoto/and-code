@@ -2,7 +2,9 @@ package com.yugahashimoto.andcode.feature.workspace
 
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.local.deleteTreeWithoutFollowingLinks
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Path bookkeeping for the workspace list.
@@ -163,6 +165,25 @@ object WorkspaceFolders {
         val relative = normalize(path).removePrefix(WORKSPACE_ROOT).trim('/')
         if (relative.isEmpty()) return null
         return containedIn(workspaceHostDir, relative)
+    }
+
+    /**
+     * Deletes a project's folder, true only when nothing is left on disk. Links are removed
+     * themselves and never followed, so what a project only links to stays.
+     *
+     * A project reached through a link below [workspaceHostDir] is not the app's to erase: false,
+     * with nothing deleted. Links at or above the workspace are how the device lays out its storage.
+     */
+    internal fun deleteFolder(
+        workspaceHostDir: File,
+        hostDir: File,
+    ): Boolean {
+        val base = workspaceHostDir.absoluteFile.normalize()
+        val behindLink =
+            generateSequence(hostDir.absoluteFile.normalize().parentFile) { it.parentFile }
+                .takeWhile { it != base }
+                .any { Files.isSymbolicLink(it.toPath()) }
+        return !behindLink && deleteTreeWithoutFollowingLinks(hostDir)
     }
 
     /**

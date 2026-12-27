@@ -476,8 +476,8 @@ class AntigravityRuntime(
             messageStore.remove(sessionId)
         }
         val safeSession = antigravitySessionDirectoryName(sessionId)
-        File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession").deleteRecursively()
-        File(runtimeDirectory, "workspace/$ANTIGRAVITY_PROMPTS_DIRECTORY/$safeSession").deleteRecursively()
+        deleteTreeWithoutFollowingLinks(File(runtimeDirectory, "workspace/$ATTACHMENT_DIRECTORY/$safeSession"))
+        deleteTreeWithoutFollowingLinks(File(runtimeDirectory, "workspace/$ANTIGRAVITY_PROMPTS_DIRECTORY/$safeSession"))
         persistRecords()
         persistMessages()
         return removed
