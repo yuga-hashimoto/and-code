@@ -286,6 +286,10 @@ internal fun groupedByProject(sessions: List<DrawerRecentSession>): List<Pair<St
             key to (attention + rest)
         }
 
+/** How many chats each project holds, keyed like [DrawerRecentSession.projectKey], which is a project's path (#947). */
+internal fun chatCountsByProject(sessions: List<DrawerRecentSession>): Map<String, Int> =
+    sessions.groupingBy { it.projectKey() }.eachCount() - ""
+
 internal fun toggledSection(
     collapsed: Set<String>,
     section: String,
