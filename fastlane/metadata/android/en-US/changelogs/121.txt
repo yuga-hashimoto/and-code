@@ -1,0 +1,4 @@
+- The drawer shows how many chats each project holds.
+- The OpenCode agent shows its reply speed (tok/s) again.
+- A screen read right after a tap waits for the new screen, so the agent sees what its tap did.
+- Opening apps on the agent display is faster and uses less battery while idle.
