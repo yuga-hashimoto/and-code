@@ -407,11 +407,13 @@ fun ChatHomeScreen(
     val openSubagentGroups = rememberSaveable(saver = OpenGroupsSaver) { mutableStateMapOf<String, Set<String>>() }
     // A long chat opens with its latest turns; older ones come in as its list reaches the top (#830).
     // Pinned to a message, so the turns that arrive later never push the oldest shown one out.
+    // The window is chosen once the history has loaded: queued bubbles and live replies can show first.
     var pinnedFirstShown by rememberSaveable(state.sessionId) { mutableStateOf<String?>(null) }
-    val openingStart = remember(state.sessionId, state.messages.isEmpty()) { openingFirstShown(state.messages) }
+    val historyReady = !state.isLoadingHistory && state.messages.isNotEmpty()
+    val openingStart = remember(state.sessionId, historyReady) { openingFirstShown(state.messages) }
     val firstShown = pinnedFirstShown ?: openingStart
-    LaunchedEffect(state.sessionId, state.messages.isEmpty()) {
-        if (pinnedFirstShown == null && state.messages.isNotEmpty()) pinnedFirstShown = firstShown
+    LaunchedEffect(state.sessionId, historyReady) {
+        if (pinnedFirstShown == null && historyReady) pinnedFirstShown = firstShown
     }
     val shownMessages = remember(state.messages, firstShown) { state.messages.fromFirstShown(firstShown) }
     val timelineEntries =
@@ -915,19 +917,20 @@ fun ChatHomeScreen(
 
             SubagentsTrack(subagents = subagents, onSubagentClick = onSubagentClick)
 
-            val latestTodoEntry = timelineEntries.filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+            // Read from the whole chat: its latest task list may sit in turns that are not shown yet.
+            val latestTodo = remember(state.messages) { latestTodoEntry(state.messages) }
             val activeTodos =
-                latestTodoEntry
+                latestTodo
                     // A file the agent deletes off its own disk, or a task list it never marks
                     // complete, never sends this app an update - so a manual dismissal, kept keyed
                     // to this specific update, is the only reliable way to close the bar.
                     ?.takeIf { it.id != state.dismissedTodoBarId }
                     ?.todos
                     ?.takeIf { list -> list.any { it.status != "completed" } }
-            if (activeTodos != null && latestTodoEntry != null) {
+            if (activeTodos != null && latestTodo != null) {
                 StickyTodoBar(
                     todos = activeTodos,
-                    onDismiss = { onDismissTodoBar(latestTodoEntry.id) },
+                    onDismiss = { onDismissTodoBar(latestTodo.id) },
                 )
             }
 
@@ -1195,7 +1198,8 @@ fun ChatHomeScreen(
     }
 
     activityGroupId?.let { groupId ->
-        val parts = findActivityParts(state.messages, groupId)
+        // The card's id came from the shown turns, so it is looked up there (#830).
+        val parts = findActivityParts(shownMessages, groupId)
         if (parts.isNotEmpty()) {
             AssistantActivitySheet(
                 parts = parts,

@@ -314,9 +314,27 @@ fun findActivityParts(
         ?.parts
         .orEmpty()
 
-/** The most recent `todowrite` entry in the transcript, which both todo surfaces key off. */
-fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? =
-    groupConversationTimeline(messages).filterIsInstance<TimelineEntry.Todo>().lastOrNull()
+/**
+ * The most recent `todowrite` entry in the transcript, which both todo surfaces key off. It has the id
+ * [groupConversationTimeline] gives it, found with one pass over the parts rather than by grouping the
+ * whole chat, so the sticky bar can read it from a long chat that shows only its latest turns (#830).
+ */
+fun latestTodoEntry(messages: List<ChatMessage>): TimelineEntry.Todo? {
+    val occurrences = mutableMapOf<String, Int>()
+    var latest: TimelineEntry.Todo? = null
+    messages.forEach { message ->
+        if (message.isUser) return@forEach
+        message.parts.forEach { part ->
+            if (part is ChatPart.Tool && part.name == "todowrite" && part.todos.isNotEmpty()) {
+                val occurrence = occurrences[part.id] ?: 0
+                occurrences[part.id] = occurrence + 1
+                val id = if (occurrence == 0) "todo:${part.id}" else "todo:${part.id}:$occurrence"
+                latest = TimelineEntry.Todo(id, part.todos)
+            }
+        }
+    }
+    return latest
+}
 
 fun summarizeActivity(parts: List<ChatPart>): ActivitySummary {
     val counts = mutableMapOf<ToolCategory, Int>()
