@@ -1745,6 +1745,7 @@
     <string name="agent_accounts_remove_cd">Remove %1$s</string>
     <string name="agent_accounts_remove_title">Remove this saved account?</string>
     <string name="agent_accounts_remove_body">%1$s is forgotten on this phone. The account itself does not change.</string>
+    <string name="agent_accounts_remove_body_active">%1$s stays signed in here. Only its saved copy is forgotten. To sign out, use Sign out above.</string>
     <string name="agent_accounts_remove_confirm">Remove</string>
     <string name="agent_accounts_busy">A chat is running on this agent. Switch accounts when it has finished.</string>
     <string name="agent_accounts_unknown">This sign-in names no account, so it cannot be kept apart from the others.</string>

@@ -1736,6 +1736,7 @@
     <string name="agent_accounts_remove_cd">Supprimer %1$s</string>
     <string name="agent_accounts_remove_title">Supprimer ce compte enregistré ?</string>
     <string name="agent_accounts_remove_body">%1$s est oublié sur ce téléphone. Le compte lui-même ne change pas.</string>
+    <string name="agent_accounts_remove_body_active">%1$s reste connecté ici. Seule sa copie enregistrée est oubliée. Pour vous déconnecter, utilisez Se déconnecter plus haut.</string>
     <string name="agent_accounts_remove_confirm">Supprimer</string>
     <string name="agent_accounts_busy">Une discussion est en cours avec cet agent. Changez de compte une fois qu’elle est terminée.</string>
     <string name="agent_accounts_unknown">Cette connexion n’indique aucun compte, elle ne peut donc pas être enregistrée à part.</string>

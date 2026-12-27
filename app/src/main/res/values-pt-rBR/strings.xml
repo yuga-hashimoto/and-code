@@ -1736,6 +1736,7 @@
     <string name="agent_accounts_remove_cd">Remover %1$s</string>
     <string name="agent_accounts_remove_title">Remover esta conta salva?</string>
     <string name="agent_accounts_remove_body">%1$s será esquecida neste telefone. A conta em si não muda.</string>
+    <string name="agent_accounts_remove_body_active">%1$s continua conectada aqui. Só a cópia salva é esquecida. Para sair, use Sair acima.</string>
     <string name="agent_accounts_remove_confirm">Remover</string>
     <string name="agent_accounts_busy">Há um chat em andamento neste agente. Troque de conta quando ele terminar.</string>
     <string name="agent_accounts_unknown">Este login não indica nenhuma conta, então não pode ser salvo separadamente.</string>

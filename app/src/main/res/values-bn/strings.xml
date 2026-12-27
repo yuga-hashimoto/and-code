@@ -1649,6 +1649,7 @@
     <string name="agent_accounts_remove_cd">%1$s সরান</string>
     <string name="agent_accounts_remove_title">এই সংরক্ষিত অ্যাকাউন্টটি সরাবেন?</string>
     <string name="agent_accounts_remove_body">%1$s এই ফোন থেকে মুছে যাবে। অ্যাকাউন্টটি নিজে বদলাবে না।</string>
+    <string name="agent_accounts_remove_body_active">%1$s এখানে সাইন ইন থাকবে। শুধু এর সংরক্ষিত কপিটি মুছে যাবে। সাইন আউট করতে উপরের সাইন আউট ব্যবহার করুন।</string>
     <string name="agent_accounts_remove_confirm">সরান</string>
     <string name="agent_accounts_busy">এই এজেন্টে একটি চ্যাট চলছে। শেষ হলে অ্যাকাউন্ট পরিবর্তন করুন।</string>
     <string name="agent_accounts_unknown">এই সাইন-ইন কোনো অ্যাকাউন্টের নাম দেয় না, তাই আলাদা করে সংরক্ষণ করা যায় না।</string>
