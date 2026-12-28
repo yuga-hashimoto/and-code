@@ -16,7 +16,8 @@ class KeepAliveNeedsTest {
         busy: Boolean,
         keep: Boolean,
         stops: Int = 0,
-    ) = KeepAliveInputs(busy, keep, stops)
+        open: Boolean = false,
+    ) = KeepAliveInputs(busy, keep, stops, open)
 
     @Test
     fun `without keeping, the hold lasts as long as a turn`() {
@@ -50,6 +51,26 @@ class KeepAliveNeedsTest {
                 at(false, true, stops = 1),
             ),
         )
+    }
+
+    @Test
+    fun `with keeping on, opening the app takes the hold until stop, and opening it again takes it back`() {
+        assertEquals(
+            listOf(None, BetweenTurns, BetweenTurns, None, None, BetweenTurns),
+            needs(
+                at(false, true),
+                at(false, true, open = true),
+                at(false, true, open = false),
+                at(false, true, stops = 1, open = false),
+                at(false, true, stops = 1, open = false),
+                at(false, true, stops = 1, open = true),
+            ),
+        )
+    }
+
+    @Test
+    fun `opening the app takes no hold with keeping off`() {
+        assertEquals(listOf(None, None), needs(at(false, false, open = true), at(false, false, open = false)))
     }
 
     @Test

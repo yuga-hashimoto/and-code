@@ -29,6 +29,9 @@ import com.yugahashimoto.andcode.R
 class CodexKeepAliveService : Service() {
     private var betweenTurns = false
 
+    // Kept on the notification so a re-post doesn't read "just now" (#1036).
+    private val startedAt = System.currentTimeMillis()
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -84,6 +87,7 @@ class CodexKeepAliveService : Service() {
                 .setContentTitle(getString(R.string.codex_keepalive_notification_title))
                 .setContentText(getString(R.string.codex_keepalive_notification_text))
                 .setContentIntent(openIntent)
+                .setWhen(startedAt)
                 .setOngoing(true)
         if (betweenTurns) {
             val stopIntent =

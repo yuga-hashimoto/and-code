@@ -374,8 +374,8 @@ class AndCodeApplication : Application() {
     /**
      * Holds the local runtime's keep-alive while an OpenCode, Claude Code or Antigravity turn runs
      * (#841). One combined flow, so one runtime going idle cannot stop it while another is mid-turn.
-     * With [AppPreferences.keepRuntimeBetweenTurns] on, a hold a turn took is kept after it ends, until
-     * Stop on the notification or the setting releases it (#1012).
+     * With [AppPreferences.keepRuntimeBetweenTurns] on, the hold is taken when the app opens or a turn
+     * runs and kept until Stop on the notification or the setting releases it (#1012, #1036).
      */
     private fun holdKeepAliveDuringTurns(openCode: LocalOpenCodeAcpRuntime) {
         applicationScope.launch {
@@ -385,6 +385,8 @@ class AndCodeApplication : Application() {
                 },
                 keepRuntimeBetweenTurns,
                 LocalRuntimeStops.requests,
+                // With keeping on, opening the app takes the hold too (#1036).
+                appForeground.foreground,
                 ::KeepAliveInputs,
             ).keepAliveNeeds()
                 .dropWhile { it == KeepAliveNeed.None }

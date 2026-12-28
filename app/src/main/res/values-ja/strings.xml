@@ -683,7 +683,7 @@
     <string name="provider_settings_row">プロバイダ設定</string>
     <string name="settings_local_runtime_row">ローカルランタイム</string>
     <string name="keep_runtime_between_turns_row">返答の合間もローカルランタイムを維持</string>
-    <string name="keep_runtime_between_turns_row_description">返答が終わってもランタイムを前面に保ち、次のメッセージまでにAndroidがアプリを止めないようにします。電池とメモリを多く使います。</string>
+    <string name="keep_runtime_between_turns_row_description">アプリを開いた時点から、そして返答のあとも、通知の「停止」を押すかこの設定をオフにするまでランタイムを前面に保ちます。次のメッセージまでにAndroidが止めないようにするためです。電池とメモリをより多く使います。</string>
     <string name="remote_connection_row">リモート接続</string>
     <string name="settings_workspace_row">ワークスペース</string>
     <string name="notifications_row">通知</string>

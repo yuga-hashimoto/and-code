@@ -680,7 +680,7 @@
     <string name="provider_settings_row">Sağlayıcı ayarları</string>
     <string name="settings_local_runtime_row">Yerel çalışma zamanı</string>
     <string name="keep_runtime_between_turns_row">Yanıtlar arasında yerel çalışma zamanını açık tut</string>
-    <string name="keep_runtime_between_turns_row_description">Bir yanıttan sonra çalışma zamanını ön planda tutar, böylece Android sonraki mesajınızdan önce uygulamayı duraklatmaz. Daha fazla pil ve bellek kullanır.</string>
+    <string name="keep_runtime_between_turns_row_description">Çalışma zamanını uygulamayı açtığınız andan itibaren ve her yanıttan sonra, bildirimindeki Durdur\'a basana ya da bunu kapatana kadar ön planda tutar; böylece Android bir sonraki mesajınızdan önce onu duraklatmaz. Daha fazla pil ve bellek kullanır.</string>
     <string name="remote_connection_row">Uzaktan bağlantı</string>
     <string name="settings_workspace_row">Çalışma alanı</string>
     <string name="notifications_row">Bildirimler</string>
