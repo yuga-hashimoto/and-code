@@ -680,7 +680,7 @@
     <string name="provider_settings_row">تنظیمات ارائه‌دهنده</string>
     <string name="settings_local_runtime_row">runtime(محیط اجرا) محلی</string>
     <string name="keep_runtime_between_turns_row">نگه داشتن محیط اجرای محلی بین پاسخ‌ها</string>
-    <string name="keep_runtime_between_turns_row_description">پس از هر پاسخ، محیط اجرا را در پیش‌زمینه نگه می‌دارد تا Android پیش از پیام بعدی شما برنامه را متوقف نکند. باتری و حافظهٔ بیشتری مصرف می‌کند.</string>
+    <string name="keep_runtime_between_turns_row_description">محیط اجرا را از زمان باز کردن برنامه و پس از هر پاسخ در پیش‌زمینه نگه می‌دارد تا وقتی در اعلانش توقف را بزنید یا این را خاموش کنید، تا Android پیش از پیام بعدی آن را متوقف نکند. باتری و حافظهٔ بیشتری مصرف می‌کند.</string>
     <string name="remote_connection_row">اتصال راه دور</string>
     <string name="settings_workspace_row">فضای کاری</string>
     <string name="notifications_row">اعلان‌ها</string>

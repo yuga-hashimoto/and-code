@@ -18,11 +18,17 @@ internal enum class KeepAliveNeed {
     BetweenTurns,
 }
 
-/** One reading of the hold's inputs: a turn is running, the setting is on, and how often Stop was pressed. */
+/**
+ * One reading of the hold's inputs: a turn is running, the setting is on, how often Stop was pressed,
+ * whether the app is on screen, and whether the runtime is usable.
+ */
 internal data class KeepAliveInputs(
     val busy: Boolean,
     val keepBetweenTurns: Boolean,
     val stops: Int = 0,
+    val appOpen: Boolean = false,
+    /** Whether the runtime this hold is for is installed and usable; nothing is kept for one that isn't. */
+    val usable: Boolean = true,
 )
 
 /**
@@ -39,29 +45,34 @@ internal object LocalRuntimeStops {
 }
 
 /**
- * Whether the foreground hold is wanted. A turn always needs it. With keeping on, the hold a turn
- * took stays once it ends (#1012), but a hold is never taken just because the setting is on: the app
- * may not have used a runtime yet. A press of Stop drops what was kept, and a turn the press caught
- * running gets no hold back when it ends: only a new turn asks for the hold again.
+ * Whether the foreground hold is wanted. A turn always needs it. With keeping on, the hold is taken
+ * when the app is opened (#1036) or a turn runs, and stays until Stop or the setting releases it
+ * (#1012): opening the app lists the chats, which starts the runtime, so the first message finds it
+ * up. A press of Stop drops what was kept, and a turn the press caught running gets no hold back when
+ * it ends: only a new turn, or opening the app again, takes the hold again.
  */
 internal fun Flow<KeepAliveInputs>.keepAliveNeeds(): Flow<KeepAliveNeed> =
     flow {
-        var turnRan = false
+        var held = false
         var stopsSeen: Int? = null
         var stoppedTurnRunning = false
-        collect { (busy, keepBetweenTurns, stops) ->
-            if (stopsSeen != null && stops != stopsSeen) {
-                turnRan = false
+        var wasOpen = false
+        collect { inputs ->
+            val busy = inputs.busy
+            if (stopsSeen != null && inputs.stops != stopsSeen) {
+                held = false
                 stoppedTurnRunning = busy
             }
-            stopsSeen = stops
+            stopsSeen = inputs.stops
+            if (inputs.appOpen && !wasOpen && inputs.usable) held = true
+            wasOpen = inputs.appOpen
             if (!busy) stoppedTurnRunning = false
             val turn = busy && !stoppedTurnRunning
-            if (turn) turnRan = true
+            if (turn) held = true
             emit(
                 when {
                     turn -> KeepAliveNeed.Turn
-                    keepBetweenTurns && turnRan -> KeepAliveNeed.BetweenTurns
+                    inputs.keepBetweenTurns && held && inputs.usable -> KeepAliveNeed.BetweenTurns
                     else -> KeepAliveNeed.None
                 },
             )

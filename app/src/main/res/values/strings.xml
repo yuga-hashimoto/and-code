@@ -681,7 +681,7 @@
     <string name="provider_settings_row">Provider settings</string>
     <string name="settings_local_runtime_row">Local runtime</string>
     <string name="keep_runtime_between_turns_row">Keep the local runtime between replies</string>
-    <string name="keep_runtime_between_turns_row_description">Holds the runtime in the foreground after a reply, so Android does not pause the app before your next message. Uses more battery and memory.</string>
+    <string name="keep_runtime_between_turns_row_description">Holds the runtime in the foreground from when you open the app, and after each reply, until you press Stop on its notification or turn this off, so Android does not pause it before your next message. Uses more battery and memory.</string>
     <string name="remote_connection_row">Remote connection</string>
     <string name="settings_workspace_row">Workspace</string>
     <string name="notifications_row">Notifications</string>

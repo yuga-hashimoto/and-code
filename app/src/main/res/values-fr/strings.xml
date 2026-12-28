@@ -682,7 +682,7 @@
     <string name="provider_settings_row">Paramètres des fournisseurs</string>
     <string name="settings_local_runtime_row">Environnement d\'exécution local</string>
     <string name="keep_runtime_between_turns_row">Garder l\'environnement local entre les réponses</string>
-    <string name="keep_runtime_between_turns_row_description">Garde l\'environnement au premier plan après une réponse, pour qu\'Android ne mette pas l\'app en pause avant votre prochain message. Consomme plus de batterie et de mémoire.</string>
+    <string name="keep_runtime_between_turns_row_description">Garde le runtime au premier plan dès l\'ouverture de l\'app et après chaque réponse, jusqu\'à ce que vous appuyiez sur Arrêter dans sa notification ou désactiviez ceci, pour qu\'Android ne le mette pas en pause avant votre prochain message. Utilise plus de batterie et de mémoire.</string>
     <string name="remote_connection_row">Connexion distante</string>
     <string name="settings_workspace_row">Espace de travail</string>
     <string name="notifications_row">Notifications</string>

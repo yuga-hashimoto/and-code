@@ -608,7 +608,7 @@
     <string name="provider_settings_row">প্রোভাইডার সেটিংস</string>
     <string name="settings_local_runtime_row">লোকাল রানটাইম</string>
     <string name="keep_runtime_between_turns_row">উত্তরের মাঝেও লোকাল রানটাইম চালু রাখুন</string>
-    <string name="keep_runtime_between_turns_row_description">প্রতিটি উত্তরের পরেও রানটাইমকে সামনে রাখে, যাতে আপনার পরের বার্তার আগে Android অ্যাপটি থামিয়ে না দেয়। বেশি ব্যাটারি ও মেমরি খরচ হয়।</string>
+    <string name="keep_runtime_between_turns_row_description">অ্যাপ খোলার সময় থেকে এবং প্রতিটি উত্তরের পরে রানটাইমকে সামনে রাখে, যতক্ষণ না আপনি নোটিফিকেশনে বন্ধ চাপেন বা এটি বন্ধ করেন, যাতে পরের বার্তার আগে Android এটি থামিয়ে না দেয়। বেশি ব্যাটারি ও মেমরি লাগে।</string>
     <string name="remote_connection_row">রিমোট সংযোগ</string>
     <string name="settings_workspace_row">ওয়ার্কস্পেস</string>
     <string name="notifications_row">নোটিফিকেশন</string>
