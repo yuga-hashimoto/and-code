@@ -3444,6 +3444,8 @@ class LocalOpenCodeBackendTest {
             handler = handler,
         ).first
 
+    // One fake ACP child wired in place; splitting it would only spread the pipes across helpers.
+    @Suppress("LongMethod")
     private fun createBackendWithRuntime(
         runtimeDir: File = temporaryFolder.newFolder(),
         onClientResponse: (JsonObject) -> Unit = {},
