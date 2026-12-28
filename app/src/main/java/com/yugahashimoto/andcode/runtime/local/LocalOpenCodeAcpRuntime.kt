@@ -1974,12 +1974,9 @@ class LocalOpenCodeAcpRuntime(
         customTitle: String? = null,
         unknownTimeFallback: Long = nowMillis(),
     ): OpenCodeSession {
-        // Without a time from the agent, the chat's last saved message is the best record of its
-        // last activity; only a chat never opened here falls back to its place in the list (#1003).
-        val updatedMillis =
-            parseSessionTimeMillis(info.updatedAt)
-                ?: lastActivityMillis(messageStore.list(info.sessionId))
-                ?: unknownTimeFallback
+        // Without a time from the agent, the chat keeps the place the agent listed it in (#1003).
+        // Saved messages are no stand-in: replayed history is stored with the time it was read.
+        val updatedMillis = parseSessionTimeMillis(info.updatedAt) ?: unknownTimeFallback
         val childMeta = info.meta?.get("opencode/child-session") as? JsonObject
         val parentId = (childMeta?.get("parentID") as? JsonPrimitive)?.contentOrNull
         return OpenCodeSession(

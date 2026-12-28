@@ -1,8 +1,5 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import com.yugahashimoto.andcode.core.api.OpenCodeMessage
-import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
-import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -18,17 +15,5 @@ class SessionTimesTest {
         assertNull(parseSessionTimeMillis(null))
         assertNull(parseSessionTimeMillis(" "))
         assertNull(parseSessionTimeMillis("yesterday"))
-    }
-
-    @Test
-    fun `a chat's last activity is its newest saved message`() {
-        fun message(
-            id: String,
-            created: Long,
-            completed: Long?,
-        ) = OpenCodeMessage(OpenCodeMessageInfo(id, "s", "assistant", time = OpenCodeTime(created = created, completed = completed)))
-
-        assertEquals(30L, lastActivityMillis(listOf(message("a", 10, 20), message("b", 30, null))))
-        assertNull(lastActivityMillis(emptyList()))
     }
 }

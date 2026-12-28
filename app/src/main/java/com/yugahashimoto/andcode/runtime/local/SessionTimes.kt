@@ -1,6 +1,5 @@
 package com.yugahashimoto.andcode.runtime.local
 
-import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -21,7 +20,3 @@ internal fun parseSessionTimeMillis(raw: String?): Long? {
     return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
         ?: runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
 }
-
-/** When the newest of [messages] finished, or was sent if it has not; null for a chat with none saved. */
-internal fun lastActivityMillis(messages: List<OpenCodeMessage>): Long? =
-    messages.maxOfOrNull { it.info.time.completed ?: it.info.time.created }?.takeIf { it > 0 }
