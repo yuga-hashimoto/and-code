@@ -78,6 +78,7 @@ class ProviderCatalogCacheTest {
         val modelId = provider.models.keys.first()
         val bare = provider.models.getValue(modelId).copy(variants = emptyMap(), limit = null)
         val detailed = bare.copy(variants = mapOf("high" to JsonObject(emptyMap())), limit = OpenCodeModelLimit(context = 1000))
+
         fun withModel(model: OpenCodeModel) =
             catalog.copy(all = catalog.all.map { if (it.id == provider.id) it.copy(models = it.models + (modelId to model)) else it })
         cache.write("local", "1.0.0", withModel(bare))
