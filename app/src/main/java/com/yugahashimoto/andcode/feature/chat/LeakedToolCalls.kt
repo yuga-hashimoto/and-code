@@ -16,41 +16,65 @@ internal const val MALFORMED_TOOL_CALL_MESSAGE = "The model wrote a tool call as
  */
 internal fun String.withoutLeakedToolCalls(): String {
     if (!contains("<")) return this
+    val filter = LeakFilter()
+    lineSequence().forEach(filter::add)
+    return if (filter.changed) filter.kept.joinToString("\n").replace(EXTRA_BLANK_LINES, "\n\n").trim() else this
+}
+
+/** Line-by-line state for [withoutLeakedToolCalls]: inside a fence, inside a leaked block, or neither. */
+private class LeakFilter {
     val kept = mutableListOf<String>()
-    var fence: String? = null
-    var closing: Regex? = null
     var changed = false
-    lineSequence().forEach { line ->
+        private set
+    private var fence: String? = null
+    private var closing: Regex? = null
+
+    fun add(line: String) {
         val trimmed = line.trim()
         val close = closing
         val open = fence
         when {
-            close != null -> {
-                changed = true
-                if (close.containsMatchIn(trimmed)) closing = null
-            }
-            open != null -> {
-                kept += line
-                if (trimmed.length >= open.length && trimmed.all { it == open[0] }) fence = null
-            }
-            else -> {
-                val marker = FENCE_START.matchEntire(trimmed)?.groupValues?.get(1)
-                val opened = leakClosing(trimmed)
-                when {
-                    marker != null -> {
-                        fence = marker
-                        kept += line
-                    }
-                    opened != null -> {
-                        changed = true
-                        if (!opened.containsMatchIn(trimmed.substringAfter('>'))) closing = opened
-                    }
-                    else -> kept += line
-                }
-            }
+            close != null -> skip(trimmed, close)
+            open != null -> keepInFence(line, trimmed, open)
+            else -> addOutside(line, trimmed)
         }
     }
-    return if (changed) kept.joinToString("\n").replace(EXTRA_BLANK_LINES, "\n\n").trim() else this
+
+    private fun skip(
+        trimmed: String,
+        close: Regex,
+    ) {
+        changed = true
+        if (close.containsMatchIn(trimmed)) closing = null
+    }
+
+    private fun keepInFence(
+        line: String,
+        trimmed: String,
+        open: String,
+    ) {
+        kept += line
+        if (trimmed.length >= open.length && trimmed.all { it == open[0] }) fence = null
+    }
+
+    private fun addOutside(
+        line: String,
+        trimmed: String,
+    ) {
+        val marker = FENCE_START.matchEntire(trimmed)?.groupValues?.get(1)
+        val opened = if (marker == null) leakClosing(trimmed) else null
+        when {
+            marker != null -> {
+                fence = marker
+                kept += line
+            }
+            opened != null -> {
+                changed = true
+                if (!opened.containsMatchIn(trimmed.substringAfter('>'))) closing = opened
+            }
+            else -> kept += line
+        }
+    }
 }
 
 /** The pattern that closes the leaked block [line] opens, or null when it opens none. */
