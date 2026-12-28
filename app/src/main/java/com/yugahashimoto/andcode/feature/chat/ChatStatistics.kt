@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -21,12 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import kotlin.math.roundToInt
-
-/**
- * Opens the open chat's statistics (#1032). Provided by the chat screen so the context meter in
- * the composer can open them without one more parameter through the composer.
- */
-internal val LocalOpenChatStatistics = compositionLocalOf<(() -> Unit)?> { null }
 
 /** What the open chat's transcript holds, counted from the messages the app has loaded (#1032). */
 internal data class ChatStatistics(
