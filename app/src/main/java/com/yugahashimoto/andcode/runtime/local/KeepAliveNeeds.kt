@@ -55,21 +55,22 @@ internal fun Flow<KeepAliveInputs>.keepAliveNeeds(): Flow<KeepAliveNeed> =
         var stopsSeen: Int? = null
         var stoppedTurnRunning = false
         var wasOpen = false
-        collect { (busy, keepBetweenTurns, stops, appOpen) ->
-            if (stopsSeen != null && stops != stopsSeen) {
+        collect { inputs ->
+            val busy = inputs.busy
+            if (stopsSeen != null && inputs.stops != stopsSeen) {
                 held = false
                 stoppedTurnRunning = busy
             }
-            stopsSeen = stops
-            if (appOpen && !wasOpen) held = true
-            wasOpen = appOpen
+            stopsSeen = inputs.stops
+            if (inputs.appOpen && !wasOpen) held = true
+            wasOpen = inputs.appOpen
             if (!busy) stoppedTurnRunning = false
             val turn = busy && !stoppedTurnRunning
             if (turn) held = true
             emit(
                 when {
                     turn -> KeepAliveNeed.Turn
-                    keepBetweenTurns && held -> KeepAliveNeed.BetweenTurns
+                    inputs.keepBetweenTurns && held -> KeepAliveNeed.BetweenTurns
                     else -> KeepAliveNeed.None
                 },
             )
