@@ -1532,7 +1532,7 @@
     <string name="chat_file_deleted">Deleted</string>
     <string name="chat_file_more">and %1$d more files</string>
     <string name="chat_stats_by_model">By model</string>
-    <string name="chat_stats_subagents_excluded">This chat only. Each sub-agent's usage is counted in its own chat.</string>
+    <string name="chat_stats_subagents_excluded">This chat only. Each sub-agent\'s usage is counted in its own chat.</string>
     <string name="chat_subagent_model_unknown">Model not known yet</string>
     <string name="usage_agent_server">OpenCode server</string>
     <string name="usage_busiest_day">Busiest day: %1$s</string>
