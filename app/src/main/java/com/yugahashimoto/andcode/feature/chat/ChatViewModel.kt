@@ -1522,6 +1522,14 @@ class ChatViewModel(
         backend?.let { effortStore.rememberLastUsed(it.id, effort) }
     }
 
+    /** The chat's own saved level, else the one last picked for the model the composer shows. */
+    private fun openingEffort(
+        runtimeId: String,
+        sessionId: String,
+    ): SessionEffort? =
+        effortStore.load(runtimeId, sessionId)
+            ?: lastUsedEffort(_uiState.value.selectedProviderId, _uiState.value.selectedModelId)
+
     /** The level last picked for this model in any chat, where a chat has none of its own (#1007). */
     private fun lastUsedEffort(
         providerId: String?,
@@ -1771,9 +1779,7 @@ class ChatViewModel(
         // Prompts queued for this chat (their bubbles are not persisted yet) must be back on screen
         // when it is reopened, and prompts queued for another chat must not leak into it.
         val queuedBubbles = queuedUserMessages(sessionId)
-        val saved =
-            effortStore.load(currentBackend.id, sessionId)
-                ?: lastUsedEffort(_uiState.value.selectedProviderId, _uiState.value.selectedModelId)
+        val saved = openingEffort(currentBackend.id, sessionId)
         _uiState.update {
             it.copy(
                 sessionId = sessionId,
