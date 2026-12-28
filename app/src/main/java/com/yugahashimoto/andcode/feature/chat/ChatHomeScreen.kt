@@ -1034,6 +1034,8 @@ fun ChatHomeScreen(
                     onMic = onMic,
                     onOpenVoiceSettings = onOpenVoiceSettings,
                     readAnswersAloud = readAnswersAloud,
+                    readingAloud = readingAloud,
+                    onStopReadingAloud = onStopReadingAloud,
                     onReadAnswersAloudChange = onReadAnswersAloudChange,
                     isListening = state.isListening,
                     isSpeechProcessing = state.isSpeechProcessing,
@@ -2157,6 +2159,9 @@ private fun ChatComposer(
     /** A long press on the mic opens the voice settings: engine, voice and reading aloud (#873). */
     onOpenVoiceSettings: () -> Unit = {},
     readAnswersAloud: Boolean,
+    // While an answer is read aloud, the speaker becomes a Stop that leaves the setting as it is (#873).
+    readingAloud: Boolean = false,
+    onStopReadingAloud: () -> Unit = {},
     onReadAnswersAloudChange: ((Boolean) -> Unit)?,
     isListening: Boolean,
     isSpeechProcessing: Boolean,
@@ -2544,7 +2549,9 @@ private fun ChatComposer(
                     if (isListening) {
                         VolumeMeter(amplitude = 0.5f, idle = true)
                     }
-                    if (onReadAnswersAloudChange != null) {
+                    if (readingAloud) {
+                        StopReadingAloudButton(onClick = onStopReadingAloud)
+                    } else if (onReadAnswersAloudChange != null) {
                         ReadAnswersAloudToggle(checked = readAnswersAloud, onCheckedChange = onReadAnswersAloudChange)
                     }
                     val micContainerColor =
