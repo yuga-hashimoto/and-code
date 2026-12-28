@@ -1526,6 +1526,7 @@
     <string name="chat_stats_tools_breakdown">%1$d edits · %2$d commands · %3$d reads</string>
     <string name="chat_stats_text_share">Share of the chat’s text</string>
     <string name="chat_stats_text_share_value">%1$d%% yours · %2$d%% replies · %3$d%% tool output</string>
+    <string name="chat_stats_text_share_shortened">Some tool output is kept shortened in the app, so it counts here at its shortened size.</string>
     <string name="usage_agent_server">OpenCode server</string>
     <string name="usage_busiest_day">Busiest day: %1$s</string>
     <string name="usage_by_agent">By agent</string>

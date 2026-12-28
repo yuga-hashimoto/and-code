@@ -1504,6 +1504,7 @@
     <string name="chat_stats_tools_breakdown">%1$d modifications · %2$d commandes · %3$d lectures</string>
     <string name="chat_stats_text_share">Répartition du texte du chat</string>
     <string name="chat_stats_text_share_value">%1$d%% de vous · %2$d%% réponses · %3$d%% sorties d’outils</string>
+    <string name="chat_stats_text_share_shortened">Une partie des sorties d’outils est gardée raccourcie dans l’app, elle compte donc ici à sa taille raccourcie.</string>
     <string name="usage_agent_server">Serveur OpenCode</string>
     <string name="usage_busiest_day">Jour le plus chargé : %1$s</string>
     <string name="usage_by_agent">Par agent</string>

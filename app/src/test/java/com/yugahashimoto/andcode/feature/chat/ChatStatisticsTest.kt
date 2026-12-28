@@ -45,6 +45,14 @@ class ChatStatisticsTest {
         assertEquals(16L, stats.replyChars)
         assertEquals(8L, stats.toolOutputChars)
         assertEquals(5_000L, stats.replyMillis)
+        assertEquals(false, stats.toolOutputShortened)
+    }
+
+    @Test
+    fun `a shortened tool output is flagged`() {
+        val shortened = ChatPart.Tool(id = "b", name = "bash", status = ToolStatus.COMPLETED, output = "…", outputTruncated = true)
+        val stats = chatStatistics(listOf(ChatMessage(id = "a", isUser = false, parts = listOf(shortened))))
+        assertEquals(true, stats.toolOutputShortened)
     }
 
     @Test

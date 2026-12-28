@@ -39,6 +39,8 @@ internal data class ChatStatistics(
     val userChars: Long = 0,
     val replyChars: Long = 0,
     val toolOutputChars: Long = 0,
+    /** Whether any tool output is held shortened, so its share is counted at the shortened size. */
+    val toolOutputShortened: Boolean = false,
     /** Time from each reply's start to its end, for the replies that ended. */
     val replyMillis: Long = 0,
 ) {
@@ -67,7 +69,12 @@ private fun ChatStatistics.plus(
         is ChatPart.Text ->
             if (fromUser) copy(userChars = userChars + part.text.length) else copy(replyChars = replyChars + part.text.length)
         is ChatPart.Tool -> {
-            val counted = copy(toolCalls = toolCalls + 1, toolOutputChars = toolOutputChars + (part.output?.length ?: 0))
+            val counted =
+                copy(
+                    toolCalls = toolCalls + 1,
+                    toolOutputChars = toolOutputChars + (part.output?.length ?: 0),
+                    toolOutputShortened = toolOutputShortened || part.outputTruncated,
+                )
             when (part.name.toToolCategory()) {
                 ToolCategory.EDIT -> counted.copy(edits = edits + 1)
                 ToolCategory.COMMAND -> counted.copy(commands = commands + 1)
@@ -136,6 +143,13 @@ internal fun ChatStatisticsSheet(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (stats.toolOutputShortened) {
+                    Text(
+                        stringResource(R.string.chat_stats_text_share_shortened),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

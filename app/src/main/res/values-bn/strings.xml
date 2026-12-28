@@ -1394,6 +1394,7 @@
     <string name="chat_stats_tools_breakdown">সম্পাদনা %1$d · কমান্ড %2$d · পড়া %3$d</string>
     <string name="chat_stats_text_share">চ্যাটের লেখার ভাগ</string>
     <string name="chat_stats_text_share_value">আপনার %1$d%% · উত্তর %2$d%% · টুলের আউটপুট %3$d%%</string>
+    <string name="chat_stats_text_share_shortened">কিছু টুলের আউটপুট অ্যাপে ছোট করে রাখা হয়, তাই এখানে সেটি ছোট আকারেই গোনা হয়।</string>
     <string name="usage_agent_server">OpenCode সার্ভার</string>
     <string name="usage_busiest_day">সবচেয়ে ব্যস্ত দিন: %1$s</string>
     <string name="usage_by_agent">এজেন্ট অনুযায়ী</string>
