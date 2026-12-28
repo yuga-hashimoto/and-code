@@ -1,0 +1,4 @@
+- A sub-agent chat shows the model its own replies ran on.
+- Chat statistics list tokens and cost by model.
+- With "keep the local runtime" on, the hold starts when you open the app.
+- While an answer is read aloud, the speaker turns into a Stop button.
