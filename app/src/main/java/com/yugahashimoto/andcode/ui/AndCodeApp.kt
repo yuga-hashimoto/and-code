@@ -1412,8 +1412,10 @@ fun AndCodeApp(
     LaunchedEffect(chatState.sessionId, chatState.sessionTitle, chatState.isReadOnly, selectedRuntime?.id) {
         val sessionId = chatState.sessionId
         val runtimeId = selectedRuntime?.id
+        // Only a chat the user started themselves; a sub-chat or read-only view is not one to come back to.
+        val topLevel = !chatState.isReadOnly && chatState.parentSession == null
         openChatToRestore =
-            if (sessionId != null && runtimeId != null && !chatState.isReadOnly && chatState.parentSession == null) {
+            if (sessionId != null && runtimeId != null && topLevel) {
                 listOf(runtimeId, sessionId, chatState.sessionTitle.ifBlank { sessionId })
             } else {
                 null
