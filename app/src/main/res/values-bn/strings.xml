@@ -143,7 +143,7 @@
     <string name="chat_stall_reason_awaiting_permission">রানটি একটি অনুমোদনের কারণে আটকে আছে। চালিয়ে যেতে অনুমোদনের অনুরোধের উত্তর দিন।</string>
     <string name="chat_stall_reason_awaiting_question">রানটি একটি প্রশ্নের কারণে আটকে আছে। চালিয়ে যেতে এর উত্তর দিন।</string>
     <string name="chat_stall_reason_stream_disconnected">ইভেন্ট সংযোগ বন্ধ, তাই অগ্রগতি অ্যাপে পৌঁছাচ্ছে না।</string>
-    <string name="chat_stall_reason_provider_retrying">মডেল প্রোভাইডার বারবার ত্রুটি ফেরত দিচ্ছে এবং রানটাইম আবার চেষ্টা করছে। প্রোভাইডার ঠিক হলে রানটি চলবে; আপনি অপেক্ষা করতে না চাইলে এটি বন্ধ করে দিন।</string>
+    <string name="chat_stall_reason_provider_retrying">মডেল প্রোভাইডার এখনও উত্তর দেয়নি এবং রানটাইম আবার চেষ্টা করছে। প্রোভাইডার উত্তর দিলে রানটি চলবে; আপনি অপেক্ষা করতে না চাইলে এটি বন্ধ করে দিন।</string>
     <string name="chat_stall_reason_tool_running">টুল %1$s এখনও চলছে এবং এখনও ফল ফেরত দেয়নি।</string>
     <string name="chat_stall_reason_no_output">রানটাইম এখনও রানটিকে চলমান বলে জানাচ্ছে কিন্তু কিছুই তৈরি করছে না। সম্ভবত এটি থেমে গেছে।</string>
     <string name="chat_stall_reason_tool_running_unnamed">একটি টুল এখনও চলছে এবং এখনও ফল ফেরত দেয়নি।</string>

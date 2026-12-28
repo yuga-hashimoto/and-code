@@ -173,7 +173,7 @@
     <string name="chat_stall_reason_awaiting_permission">运行正在等待授权。回应授权请求后即可继续。</string>
     <string name="chat_stall_reason_awaiting_question">运行正在等待问题的回答。回答后即可继续。</string>
     <string name="chat_stall_reason_stream_disconnected">事件连接已断开，进展无法传回应用。</string>
-    <string name="chat_stall_reason_provider_retrying">模型提供商持续返回错误，运行时正在重试。提供商恢复后会继续；不想等待请停止运行。</string>
+    <string name="chat_stall_reason_provider_retrying">模型提供商尚未响应，运行时正在重试。提供商响应后会继续；不想等待请停止运行。</string>
     <string name="chat_stall_reason_tool_running">工具 %1$s 仍在运行，尚未返回结果。</string>
     <string name="chat_stall_reason_no_output">运行时仍报告正在工作，但没有任何输出，很可能已经停止。</string>
     <string name="chat_stall_reason_tool_running_unnamed">有工具仍在运行，尚未返回结果。</string>

@@ -180,7 +180,7 @@
     <string name="chat_stall_reason_awaiting_permission">اجرا روی یک تأیید گیر کرده. برای ادامه به درخواست تأیید جواب بدهید.</string>
     <string name="chat_stall_reason_awaiting_question">اجرا روی یک سؤال گیر کرده. برای ادامه جواب بدهید.</string>
     <string name="chat_stall_reason_stream_disconnected">اتصال رویداد قطع است، برای همین پیشرفت به برنامه نمی‌رسد.</string>
-    <string name="chat_stall_reason_provider_retrying">ارائه‌دهنده مدل مدام خطا می‌دهد و runtime(محیط اجرا) در حال تلاش دوباره است. اگر ارائه‌دهنده درست شود اجرا ادامه پیدا می‌کند؛ اگر نمی‌خواهید صبر کنید متوقفش کنید.</string>
+    <string name="chat_stall_reason_provider_retrying">ارائه‌دهنده مدل هنوز پاسخ نداده است و runtime(محیط اجرا) در حال تلاش دوباره است. وقتی ارائه‌دهنده پاسخ دهد اجرا ادامه پیدا می‌کند؛ اگر نمی‌خواهید صبر کنید متوقفش کنید.</string>
     <string name="chat_stall_reason_tool_running">ابزار %1$s هنوز در حال اجراست و خبری نداده.</string>
     <string name="chat_stall_reason_no_output">runtime(محیط اجرا) هنوز می‌گوید اجرا در حال کار است ولی هیچ خروجی‌ای نمی‌دهد. احتمالاً متوقف شده.</string>
     <string name="chat_stall_reason_tool_running_unnamed">یک ابزار هنوز در حال اجراست و خبری نداده.</string>

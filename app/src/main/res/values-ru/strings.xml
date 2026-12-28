@@ -194,7 +194,7 @@
     <string name="chat_stall_reason_awaiting_permission">Выполнение ждёт подтверждения. Ответьте на запрос подтверждения, чтобы продолжить.</string>
     <string name="chat_stall_reason_awaiting_question">Выполнение ждёт ответа на вопрос. Ответьте, чтобы продолжить.</string>
     <string name="chat_stall_reason_stream_disconnected">Соединение событий разорвано, поэтому прогресс не доходит до приложения.</string>
-    <string name="chat_stall_reason_provider_retrying">Поставщик модели продолжает возвращать ошибки, среда выполнения повторяет запрос. Если поставщик восстановится, выполнение продолжится; остановите его, если не хотите ждать.</string>
+    <string name="chat_stall_reason_provider_retrying">Поставщик модели ещё не ответил, среда выполнения повторяет запрос. Когда поставщик ответит, выполнение продолжится; остановите его, если не хотите ждать.</string>
     <string name="chat_stall_reason_tool_running">Инструмент %1$s всё ещё работает и ничего не вернул.</string>
     <string name="chat_stall_reason_no_output">Среда выполнения сообщает, что работа идёт, но ничего не выдаёт. Скорее всего, она остановилась.</string>
     <string name="chat_stall_reason_tool_running_unnamed">Инструмент всё ещё работает и ничего не вернул.</string>

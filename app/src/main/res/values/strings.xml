@@ -180,7 +180,7 @@
     <string name="chat_stall_reason_awaiting_permission">The run is blocked on an approval. Answer the approval request to continue.</string>
     <string name="chat_stall_reason_awaiting_question">The run is blocked on a question. Answer it to continue.</string>
     <string name="chat_stall_reason_stream_disconnected">The event connection is down, so progress is not reaching the app.</string>
-    <string name="chat_stall_reason_provider_retrying">The model provider keeps returning errors and the runtime is retrying. The run continues if the provider recovers; stop it if you would rather not wait.</string>
+    <string name="chat_stall_reason_provider_retrying">The model provider has not answered yet and the runtime is retrying. The run continues once the provider answers; stop it if you would rather not wait.</string>
     <string name="chat_stall_reason_tool_running">The tool %1$s is still running and has not reported back.</string>
     <string name="chat_stall_reason_no_output">The runtime still reports the run as working but is producing nothing. It has probably stopped.</string>
     <string name="chat_stall_reason_tool_running_unnamed">A tool is still running and has not reported back.</string>

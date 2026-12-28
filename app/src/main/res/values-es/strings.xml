@@ -187,7 +187,7 @@
     <string name="chat_stall_reason_awaiting_permission">La ejecución está bloqueada esperando una aprobación. Responde la solicitud de aprobación para continuar.</string>
     <string name="chat_stall_reason_awaiting_question">La ejecución está bloqueada esperando la respuesta a una pregunta. Respóndela para continuar.</string>
     <string name="chat_stall_reason_stream_disconnected">La conexión de eventos está caída, así que el progreso no llega a la app.</string>
-    <string name="chat_stall_reason_provider_retrying">El proveedor del modelo sigue devolviendo errores y el runtime está reintentando. La ejecución continuará si el proveedor se recupera; detén la ejecución si prefieres no esperar.</string>
+    <string name="chat_stall_reason_provider_retrying">El proveedor del modelo aún no ha respondido y el runtime está reintentando. La ejecución continuará cuando el proveedor responda; detén la ejecución si prefieres no esperar.</string>
     <string name="chat_stall_reason_tool_running">La herramienta %1$s sigue en ejecución y no ha respondido.</string>
     <string name="chat_stall_reason_no_output">El runtime sigue informando que trabaja, pero no produce nada. Probablemente se haya detenido.</string>
     <string name="chat_stall_reason_tool_running_unnamed">Una herramienta sigue en ejecución y no ha respondido.</string>
