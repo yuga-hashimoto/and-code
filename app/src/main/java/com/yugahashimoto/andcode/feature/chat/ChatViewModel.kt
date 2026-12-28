@@ -732,6 +732,11 @@ data class ChatUiState(
     val sessionUsage: SessionUsage? = null,
     val effort: SessionEffort? = null,
     /**
+     * The level last picked for each model in any chat, by provider and model (#1007). A chat with no
+     * level of its own for the selected model shows and sends this one; its own saved level wins.
+     */
+    val lastUsedVariants: Map<Pair<String, String>, String> = emptyMap(),
+    /**
      * Whether the selected model offers Codex's fast service tier. Only Codex sets this, and only
      * for a model that lists the tier, so the toggle is hidden everywhere else.
      */
@@ -799,7 +804,14 @@ data class ChatUiState(
     /** The diff dialog open on a tapped [ChatPart.Patch] card, or null when none is open. */
     val patchDiff: PatchDiffState? = null,
 ) {
-    val selectedVariant: String? get() = effort?.takeIf { it.matches(selectedProviderId, selectedModelId) }?.variant
+    val selectedVariant: String?
+        get() {
+            val own = effort?.takeIf { it.matches(selectedProviderId, selectedModelId) }
+            if (own != null) return own.variant
+            val provider = selectedProviderId ?: return null
+            val model = selectedModelId ?: return null
+            return lastUsedVariants[provider to model]
+        }
 }
 
 /**
@@ -1007,6 +1019,7 @@ class ChatViewModel(
                 sessionTitle = continuationTitle.orEmpty(),
                 messages = continuationMessages,
                 selectedWorkspacePath = continuation?.directory,
+                lastUsedVariants = backend?.let { effortStore.lastUsedVariants(it.id) }.orEmpty(),
             ),
         )
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -1517,27 +1530,16 @@ class ChatViewModel(
         selectionRevision++
         val effort = SessionEffort(providerId, modelId, variant)
         // The composer may be showing a catalogue fallback before a preference has been saved.
-        _uiState.update { it.copy(selectedProviderId = providerId, selectedModelId = modelId, effort = effort) }
+        _uiState.update {
+            it.copy(
+                selectedProviderId = providerId,
+                selectedModelId = modelId,
+                effort = effort,
+                lastUsedVariants = it.lastUsedVariants.withLastUsed(providerId, modelId, variant),
+            )
+        }
         state.sessionId?.let { saveEffort(it, effort) }
         backend?.let { effortStore.rememberLastUsed(it.id, effort) }
-    }
-
-    /** The chat's own saved level, else the one last picked for the model the composer shows. */
-    private fun openingEffort(
-        runtimeId: String,
-        sessionId: String,
-    ): SessionEffort? =
-        effortStore.load(runtimeId, sessionId)
-            ?: lastUsedEffort(_uiState.value.selectedProviderId, _uiState.value.selectedModelId)
-
-    /** The level last picked for this model in any chat, where a chat has none of its own (#1007). */
-    private fun lastUsedEffort(
-        providerId: String?,
-        modelId: String?,
-    ): SessionEffort? {
-        val runtimeId = backend?.id ?: return null
-        if (providerId == null || modelId == null) return null
-        return effortStore.lastUsed(runtimeId, providerId, modelId)
     }
 
     private fun clearSessionEffort(sessionId: String?) {
@@ -1552,9 +1554,7 @@ class ChatViewModel(
         sessionId: String,
         providerId: String,
         modelId: String,
-    ): SessionEffort? =
-        backend?.let { effortStore.loadForModel(it.id, sessionId, providerId, modelId) }
-            ?: lastUsedEffort(providerId, modelId)
+    ): SessionEffort? = backend?.let { effortStore.loadForModel(it.id, sessionId, providerId, modelId) }
 
     private fun resolveEffortForModelSwitch(
         sessionId: String?,
@@ -1779,7 +1779,7 @@ class ChatViewModel(
         // Prompts queued for this chat (their bubbles are not persisted yet) must be back on screen
         // when it is reopened, and prompts queued for another chat must not leak into it.
         val queuedBubbles = queuedUserMessages(sessionId)
-        val saved = openingEffort(currentBackend.id, sessionId)
+        val saved = effortStore.load(currentBackend.id, sessionId)
         _uiState.update {
             it.copy(
                 sessionId = sessionId,
@@ -1966,6 +1966,9 @@ class ChatViewModel(
     private fun validateCatalogueSelection() {
         val state = _uiState.value
         val catalogue = runtimeCatalogue() ?: return
+        // A level a model no longer offers is not carried into other chats (#1007).
+        val offered = state.lastUsedVariants.offeredBy(backend?.id, catalogue)
+        if (offered != state.lastUsedVariants) _uiState.update { it.copy(lastUsedVariants = offered) }
         val validated = state.effort?.validated(backend?.id, catalogue)
         if (validated != null && validated != state.effort) {
             _uiState.update { it.copy(effort = validated) }
@@ -2186,7 +2189,7 @@ class ChatViewModel(
                 sessionUsage = null,
                 contextWindowSize = 0L,
                 sessionId = null,
-                effort = lastUsedEffort(it.selectedProviderId, it.selectedModelId),
+                effort = null,
                 sessionTitle = "",
                 parentSession = null,
                 isReadOnly = false,
@@ -2266,7 +2269,7 @@ class ChatViewModel(
                 draftSystemPrompt = null,
                 sessionUsage = null,
                 sessionId = null,
-                effort = lastUsedEffort(it.selectedProviderId, it.selectedModelId),
+                effort = null,
                 sessionTitle = continuationTitle.orEmpty(),
                 parentSession = null,
                 isReadOnly = false,

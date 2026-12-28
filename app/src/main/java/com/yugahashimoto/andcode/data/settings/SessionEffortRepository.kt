@@ -81,12 +81,16 @@ class SessionEffortRepository(
         editor.apply()
     }
 
-    /** The level last picked for this model in any chat, the starting level of a chat with none of its own (#1007). */
-    fun lastUsed(
-        runtimeId: String,
-        providerId: String,
-        modelId: String,
-    ): SessionEffort? = decode(preferences.getString(lastUsedKey(runtimeId, providerId, modelId), null))
+    /** The level last picked for each model in any chat, by provider and model (#1007). A default pick is left out. */
+    fun lastUsedVariants(runtimeId: String): Map<Pair<String, String>, String> {
+        val prefix = lastUsedPrefix(runtimeId)
+        return preferences.all
+            .filterKeys { it.startsWith(prefix) }
+            .values
+            .mapNotNull { decode(it as? String) }
+            .mapNotNull { effort -> effort.variant?.let { (effort.providerId to effort.modelId) to it } }
+            .toMap()
+    }
 
     /** Keeps [effort] as the level last picked for its model, for chats that have none of their own. */
     fun rememberLastUsed(
@@ -111,7 +115,9 @@ class SessionEffortRepository(
         runtimeId: String,
         providerId: String,
         modelId: String,
-    ): String = "u:${runtimeId.length}:$runtimeId${providerId.length}:$providerId$modelId"
+    ): String = "${lastUsedPrefix(runtimeId)}${providerId.length}:$providerId$modelId"
+
+    private fun lastUsedPrefix(runtimeId: String): String = "u:${runtimeId.length}:$runtimeId"
 
     private fun modelPrefix(
         runtimeId: String,
