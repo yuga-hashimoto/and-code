@@ -1033,6 +1033,8 @@
     <string name="chat_error_interrupted_continue">Continuar</string>
     <string name="chat_error_runtime_stopped_title">O ambiente local parou</string>
     <string name="chat_error_runtime_stopped_body">O ambiente local parou antes de esta resposta terminar. O que foi feito até aqui está acima, e nenhuma ferramenta roda de novo sozinha. Toque em Continuar para seguir daqui.</string>
+    <string name="chat_error_malformed_tool_call_title">O modelo enviou uma chamada de ferramenta inválida</string>
+    <string name="chat_error_malformed_tool_call_body">O modelo escreveu a chamada de ferramenta como texto em vez de fazê-la, então nada foi executado. Envie sua mensagem de novo ou escolha outro modelo se isso continuar.</string>
     <string name="tool_error_runtime_stopped">Parou porque o ambiente local parou.</string>
     <string name="chat_interrupted_continue_prompt">O app fechou antes de sua última resposta terminar. Continue a tarefa de onde parou. Verifique o estado do que uma ferramenta estava fazendo antes de executá-la de novo.</string>
     <string name="chat_error_pick_model">Escolher outro modelo</string>

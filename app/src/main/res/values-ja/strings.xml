@@ -1027,6 +1027,8 @@
     <string name="chat_error_interrupted_continue">続ける</string>
     <string name="chat_error_runtime_stopped_title">ローカルランタイムが止まりました</string>
     <string name="chat_error_runtime_stopped_body">この返答が終わる前にローカルランタイムが止まりました。ここまでの内容は上に残っていて、ツールが勝手にもう一度動くことはありません。「続ける」で続きから再開できます。</string>
+    <string name="chat_error_malformed_tool_call_title">モデルが壊れたツール呼び出しを送りました</string>
+    <string name="chat_error_malformed_tool_call_body">モデルがツール呼び出しを実行せずに文字として書いたため、何も実行されませんでした。もう一度送信するか、繰り返す場合は別のモデルを選んでください。</string>
     <string name="tool_error_runtime_stopped">ローカルランタイムが止まったため中断しました。</string>
     <string name="chat_interrupted_continue_prompt">前回の返答が終わる前にアプリが閉じられました。止まったところから作業を続けてください。ツールが途中だった作業は、やり直す前に今の状態を確かめてください。</string>
     <string name="chat_error_pick_model">別のモデルを選ぶ</string>

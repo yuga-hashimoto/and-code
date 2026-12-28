@@ -1028,6 +1028,8 @@
     <string name="chat_error_interrupted_continue">Continue</string>
     <string name="chat_error_runtime_stopped_title">The local runtime stopped</string>
     <string name="chat_error_runtime_stopped_body">The local runtime stopped before this reply finished. What it did so far is above, and no tool runs again by itself. Tap Continue to go on from here.</string>
+    <string name="chat_error_malformed_tool_call_title">The model sent a broken tool call</string>
+    <string name="chat_error_malformed_tool_call_body">The model wrote its tool call as text instead of making it, so nothing ran. Send your message again, or pick another model if it keeps happening.</string>
     <string name="tool_error_runtime_stopped">Stopped because the local runtime stopped.</string>
     <string name="chat_interrupted_continue_prompt">The app closed before your last reply finished. Please continue the task from where you stopped. Check the state of anything a tool was doing before you run it again.</string>
     <string name="chat_error_pick_model">Pick another model</string>

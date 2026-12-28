@@ -1060,6 +1060,8 @@
     <string name="chat_error_interrupted_continue">متابعة</string>
     <string name="chat_error_runtime_stopped_title">توقفت بيئة التشغيل المحلية</string>
     <string name="chat_error_runtime_stopped_body">توقفت بيئة التشغيل المحلية قبل اكتمال هذا الرد. ما أُنجز حتى الآن موجود أعلاه، ولن تعمل أي أداة مجددًا من تلقاء نفسها. اضغط متابعة للمتابعة من هنا.</string>
+    <string name="chat_error_malformed_tool_call_title">أرسل النموذج استدعاء أداة معطوبًا</string>
+    <string name="chat_error_malformed_tool_call_body">كتب النموذج استدعاء الأداة كنص بدلًا من تنفيذه، لذلك لم يُشغَّل شيء. أرسل رسالتك مرة أخرى، أو اختر نموذجًا آخر إذا تكرر ذلك.</string>
     <string name="tool_error_runtime_stopped">توقفت لأن بيئة التشغيل المحلية توقفت.</string>
     <string name="chat_interrupted_continue_prompt">أُغلق التطبيق قبل أن ينتهي ردك الأخير. تابع المهمة من حيث توقفت. تحقق من حالة ما كانت الأداة تفعله قبل تشغيلها مرة أخرى.</string>
     <string name="chat_error_pick_model">اختيار نموذج آخر</string>

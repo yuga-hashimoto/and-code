@@ -1015,6 +1015,8 @@
     <string name="chat_error_interrupted_continue">继续</string>
     <string name="chat_error_runtime_stopped_title">本地运行时已停止</string>
     <string name="chat_error_runtime_stopped_body">本地运行时在此回复完成前停止了。已完成的内容保留在上方，工具不会自行再次运行。点按“继续”即可从这里接着进行。</string>
+    <string name="chat_error_malformed_tool_call_title">模型发送了损坏的工具调用</string>
+    <string name="chat_error_malformed_tool_call_body">模型把工具调用写成了文本而没有真正调用，所以什么都没有运行。请重新发送消息，如果反复出现请换一个模型。</string>
     <string name="tool_error_runtime_stopped">因本地运行时停止而中断。</string>
     <string name="chat_interrupted_continue_prompt">上一次回复完成前应用已关闭。请从停下的地方继续这项任务。重新运行之前，请先检查工具正在进行的操作的当前状态。</string>
     <string name="chat_error_pick_model">选择其他模型</string>

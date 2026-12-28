@@ -1033,6 +1033,8 @@
     <string name="chat_error_interrupted_continue">Continuer</string>
     <string name="chat_error_runtime_stopped_title">L\'environnement local s\'est arrêté</string>
     <string name="chat_error_runtime_stopped_body">L\'environnement local s\'est arrêté avant la fin de cette réponse. Ce qui a été fait est au-dessus, et aucun outil ne se relance tout seul. Touchez Continuer pour reprendre d\'ici.</string>
+    <string name="chat_error_malformed_tool_call_title">Le modèle a envoyé un appel d’outil invalide</string>
+    <string name="chat_error_malformed_tool_call_body">Le modèle a écrit son appel d’outil sous forme de texte au lieu de l’effectuer, donc rien n’a été exécuté. Renvoyez votre message, ou choisissez un autre modèle si cela se reproduit.</string>
     <string name="tool_error_runtime_stopped">Arrêté parce que l\'environnement local s\'est arrêté.</string>
     <string name="chat_interrupted_continue_prompt">L\'app s\'est fermée avant la fin de ta dernière réponse. Reprends la tâche là où tu t\'es arrêté. Vérifie l\'état de ce qu\'un outil était en train de faire avant de le relancer.</string>
     <string name="chat_error_pick_model">Choisir un autre modèle</string>

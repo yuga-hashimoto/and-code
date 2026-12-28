@@ -1033,6 +1033,8 @@
     <string name="chat_error_interrupted_continue">Continuar</string>
     <string name="chat_error_runtime_stopped_title">El entorno local se detuvo</string>
     <string name="chat_error_runtime_stopped_body">El entorno local se detuvo antes de que terminara esta respuesta. Lo que hizo hasta ahora está arriba y ninguna herramienta vuelve a ejecutarse sola. Toca Continuar para seguir desde aquí.</string>
+    <string name="chat_error_malformed_tool_call_title">El modelo envió una llamada a herramienta rota</string>
+    <string name="chat_error_malformed_tool_call_body">El modelo escribió su llamada a herramienta como texto en lugar de hacerla, así que no se ejecutó nada. Vuelve a enviar tu mensaje o elige otro modelo si sigue pasando.</string>
     <string name="tool_error_runtime_stopped">Se detuvo porque el entorno local se detuvo.</string>
     <string name="chat_interrupted_continue_prompt">La app se cerró antes de que terminara tu última respuesta. Continúa la tarea desde donde te quedaste. Comprueba el estado de lo que estaba haciendo una herramienta antes de volver a ejecutarla.</string>
     <string name="chat_error_pick_model">Elegir otro modelo</string>

@@ -1026,6 +1026,8 @@
     <string name="chat_error_interrupted_continue">Devam et</string>
     <string name="chat_error_runtime_stopped_title">Yerel çalışma zamanı durdu</string>
     <string name="chat_error_runtime_stopped_body">Yerel çalışma zamanı bu yanıt bitmeden durdu. Şimdiye kadar yapılanlar yukarıda ve hiçbir araç kendiliğinden yeniden çalışmaz. Buradan devam etmek için Devam\'a dokunun.</string>
+    <string name="chat_error_malformed_tool_call_title">Model bozuk bir araç çağrısı gönderdi</string>
+    <string name="chat_error_malformed_tool_call_body">Model araç çağrısını yapmak yerine metin olarak yazdı, bu yüzden hiçbir şey çalışmadı. Mesajınızı yeniden gönderin ya da tekrarlarsa başka bir model seçin.</string>
     <string name="tool_error_runtime_stopped">Yerel çalışma zamanı durduğu için durdu.</string>
     <string name="chat_interrupted_continue_prompt">Son yanıtın bitmeden uygulama kapandı. Göreve kaldığın yerden devam et. Bir aracı yeniden çalıştırmadan önce yaptığı işin şu anki durumunu kontrol et.</string>
     <string name="chat_error_pick_model">Başka model seç</string>

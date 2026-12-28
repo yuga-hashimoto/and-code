@@ -926,6 +926,8 @@
     <string name="chat_error_interrupted_continue">চালিয়ে যান</string>
     <string name="chat_error_runtime_stopped_title">লোকাল রানটাইম থেমে গেছে</string>
     <string name="chat_error_runtime_stopped_body">এই উত্তর শেষ হওয়ার আগেই লোকাল রানটাইম থেমে গেছে। এখন পর্যন্ত যা হয়েছে তা উপরে আছে, এবং কোনো টুল নিজে থেকে আবার চলবে না। এখান থেকে চালিয়ে যেতে চালিয়ে যান-এ ট্যাপ করুন।</string>
+    <string name="chat_error_malformed_tool_call_title">মডেল একটি ভাঙা টুল কল পাঠিয়েছে</string>
+    <string name="chat_error_malformed_tool_call_body">মডেলটি টুল কল চালানোর বদলে সেটি লেখা হিসেবে লিখেছে, তাই কিছুই চলেনি। আবার বার্তাটি পাঠান, বা বারবার হলে অন্য মডেল বেছে নিন।</string>
     <string name="tool_error_runtime_stopped">লোকাল রানটাইম থেমে যাওয়ায় থেমেছে।</string>
     <string name="chat_interrupted_continue_prompt">তোমার শেষ উত্তর শেষ হওয়ার আগেই অ্যাপটি বন্ধ হয়ে গেছে। যেখানে থেমেছিলে সেখান থেকে কাজটি চালিয়ে যাও। কোনো টুল আবার চালানোর আগে সেটি যা করছিল তার বর্তমান অবস্থা দেখে নাও।</string>
     <string name="chat_error_pick_model">অন্য মডেল বেছে নিন</string>

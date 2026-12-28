@@ -1026,6 +1026,8 @@
     <string name="chat_error_interrupted_continue">ادامه</string>
     <string name="chat_error_runtime_stopped_title">محیط اجرای محلی متوقف شد</string>
     <string name="chat_error_runtime_stopped_body">محیط اجرای محلی پیش از پایان این پاسخ متوقف شد. آنچه تا اینجا انجام شده در بالا است و هیچ ابزاری خودبه‌خود دوباره اجرا نمی‌شود. برای ادامه از اینجا روی ادامه بزنید.</string>
+    <string name="chat_error_malformed_tool_call_title">مدل یک فراخوانی ابزار خراب فرستاد</string>
+    <string name="chat_error_malformed_tool_call_body">مدل فراخوانی ابزار را به‌جای انجام دادن، به‌صورت متن نوشت، پس چیزی اجرا نشد. پیامتان را دوباره بفرستید، یا اگر تکرار شد مدل دیگری انتخاب کنید.</string>
     <string name="tool_error_runtime_stopped">چون محیط اجرای محلی متوقف شد، متوقف شد.</string>
     <string name="chat_interrupted_continue_prompt">برنامه پیش از تمام شدن پاسخ قبلی‌ات بسته شد. کار را از همان جایی که ماندی ادامه بده. پیش از اجرای دوباره‌ی یک ابزار، وضعیت کاری را که انجام می‌داد بررسی کن.</string>
     <string name="chat_error_pick_model">انتخاب مدل دیگر</string>
