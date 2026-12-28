@@ -60,6 +60,7 @@
     <string name="tool_status_running">実行中</string>
     <string name="tool_status_completed">完了</string>
     <string name="tool_status_error">エラー</string>
+    <string name="tool_status_stopped">中断</string>
     <string name="tool_input_label">入力</string>
     <string name="tool_output_label">出力</string>
     <string name="tool_output_truncated">…出力を省略しました</string>
@@ -1021,6 +1022,9 @@
     <string name="chat_error_interrupted_title">この返答は中断されました</string>
     <string name="chat_error_interrupted_body">返答が終わる前にAndCodeが閉じられました。ここまでの内容は上に残っていて、ツールが勝手にやり直されることはありません。「続ける」を押すと、ここから続けます。</string>
     <string name="chat_error_interrupted_continue">続ける</string>
+    <string name="chat_error_runtime_stopped_title">ローカルランタイムが止まりました</string>
+    <string name="chat_error_runtime_stopped_body">この返答が終わる前にローカルランタイムが止まりました。ここまでの内容は上に残っていて、ツールが勝手にもう一度動くことはありません。「続ける」で続きから再開できます。</string>
+    <string name="tool_error_runtime_stopped">ローカルランタイムが止まったため中断しました。</string>
     <string name="chat_interrupted_continue_prompt">前回の返答が終わる前にアプリが閉じられました。止まったところから作業を続けてください。ツールが途中だった作業は、やり直す前に今の状態を確かめてください。</string>
     <string name="chat_error_pick_model">別のモデルを選ぶ</string>
     <string name="chat_error_model_in_use">このチャットのモデル: %1$s</string>

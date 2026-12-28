@@ -60,6 +60,7 @@
     <string name="tool_status_running">Running</string>
     <string name="tool_status_completed">Completed</string>
     <string name="tool_status_error">Error</string>
+    <string name="tool_status_stopped">Stopped</string>
     <string name="tool_input_label">Input</string>
     <string name="tool_output_label">Output</string>
     <string name="tool_output_truncated">…output truncated</string>
@@ -1022,6 +1023,9 @@
     <string name="chat_error_interrupted_title">This reply was interrupted</string>
     <string name="chat_error_interrupted_body">AndCode closed before this reply finished. What it did so far is above, and no tool runs again by itself. Tap Continue to go on from here.</string>
     <string name="chat_error_interrupted_continue">Continue</string>
+    <string name="chat_error_runtime_stopped_title">The local runtime stopped</string>
+    <string name="chat_error_runtime_stopped_body">The local runtime stopped before this reply finished. What it did so far is above, and no tool runs again by itself. Tap Continue to go on from here.</string>
+    <string name="tool_error_runtime_stopped">Stopped because the local runtime stopped.</string>
     <string name="chat_interrupted_continue_prompt">The app closed before your last reply finished. Please continue the task from where you stopped. Check the state of anything a tool was doing before you run it again.</string>
     <string name="chat_error_pick_model">Pick another model</string>
     <string name="chat_error_model_in_use">This chat uses %1$s</string>

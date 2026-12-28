@@ -5,6 +5,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeMessageInfo
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,7 +39,7 @@ class InterruptedTurnsTest {
     }
 
     @Test
-    fun `a replay ending at the prompt keeps the interrupted reply, one with its own reply does not`() {
+    fun `a replay ending at the prompt keeps the interrupted reply, one with its own reply marks that one`() {
         val prompt = message("u", "user", completed = 1L)
         val interrupted = message("a", "assistant").settledAsInterrupted(at = 5L)
         val cached = listOf(prompt, interrupted)
@@ -46,9 +47,14 @@ class InterruptedTurnsTest {
         val replayedPrompt = message("remote-u", "user", completed = 1L)
         assertEquals(listOf(replayedPrompt, interrupted), keepInterruptedReplies(listOf(replayedPrompt), cached))
 
+        // The replay's own record of the cut-off reply keeps saying why it stopped (#1016).
         val replayedReply = message("remote-a", "assistant", completed = 3L)
         val withReply = listOf(replayedPrompt, replayedReply)
-        assertEquals(withReply, keepInterruptedReplies(withReply, cached))
+        val kept = keepInterruptedReplies(withReply, cached)
+        assertEquals(listOf("remote-u", "remote-a"), kept.map { it.info.id })
+        assertEquals(interrupted.info.error, kept[1].info.error)
+        assertEquals(3L, kept[1].info.time.completed)
+        assertEquals(replayedReply.parts, kept[1].parts)
 
         // Nothing interrupted at the end of the saved chat: the replay stands as it is.
         assertEquals(listOf(replayedPrompt), keepInterruptedReplies(listOf(replayedPrompt), listOf(prompt)))
@@ -86,5 +92,13 @@ class InterruptedTurnsTest {
         store.upsertUnlessFinished("s", streaming)
         assertEquals(listOf(finished), store.list("s"))
         file.delete()
+    }
+
+    @Test
+    fun `a reply the runtime's end cut off keeps its own wording`() {
+        val stopped = message("a", "assistant").settledAsInterrupted(at = 5L, message = RUNTIME_STOPPED_TURN_MESSAGE)
+
+        assertEquals(INTERRUPTED_TURN_ERROR_NAME, stopped.info.error?.name)
+        assertEquals(JsonPrimitive(RUNTIME_STOPPED_TURN_MESSAGE), stopped.info.error?.data?.get("message"))
     }
 }

@@ -60,6 +60,7 @@
     <string name="tool_status_running">Çalışıyor</string>
     <string name="tool_status_completed">Tamamlandı</string>
     <string name="tool_status_error">Hata</string>
+    <string name="tool_status_stopped">Durduruldu</string>
     <string name="tool_input_label">Giriş</string>
     <string name="tool_output_label">Çıktı</string>
     <string name="tool_output_truncated">…çıktı kısaltıldı</string>
@@ -1020,6 +1021,9 @@
     <string name="chat_error_interrupted_title">Bu yanıt yarıda kaldı</string>
     <string name="chat_error_interrupted_body">Bu yanıt bitmeden AndCode kapandı. Şimdiye kadar yapılanlar yukarıda duruyor ve hiçbir araç kendiliğinden yeniden çalışmaz. Buradan devam etmek için Devam et\'e dokunun.</string>
     <string name="chat_error_interrupted_continue">Devam et</string>
+    <string name="chat_error_runtime_stopped_title">Yerel çalışma zamanı durdu</string>
+    <string name="chat_error_runtime_stopped_body">Yerel çalışma zamanı bu yanıt bitmeden durdu. Şimdiye kadar yapılanlar yukarıda ve hiçbir araç kendiliğinden yeniden çalışmaz. Buradan devam etmek için Devam\'a dokunun.</string>
+    <string name="tool_error_runtime_stopped">Yerel çalışma zamanı durduğu için durdu.</string>
     <string name="chat_interrupted_continue_prompt">Son yanıtın bitmeden uygulama kapandı. Göreve kaldığın yerden devam et. Bir aracı yeniden çalıştırmadan önce yaptığı işin şu anki durumunu kontrol et.</string>
     <string name="chat_error_pick_model">Başka model seç</string>
     <string name="chat_error_model_in_use">Bu sohbet %1$s kullanıyor</string>

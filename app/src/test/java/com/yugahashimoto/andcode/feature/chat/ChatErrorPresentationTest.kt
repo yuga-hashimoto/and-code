@@ -2,8 +2,10 @@ package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
 import com.yugahashimoto.andcode.runtime.local.INTERRUPTED_TURN_MESSAGE
+import com.yugahashimoto.andcode.runtime.local.RUNTIME_STOPPED_TURN_MESSAGE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -310,5 +312,16 @@ class ChatErrorPresentationTest {
         assertEquals(ChatErrorKind.INTERRUPTED, kind)
         assertTrue(guidedErrorText(kind) != null)
         assertFalse(kind.picksAnotherModel())
+        assertTrue(kind.offersContinue())
+    }
+
+    @Test
+    fun `a reply the runtime's end cut off reads as stopped, with its own explanation and Continue`() {
+        val kind = classifyChatError(RUNTIME_STOPPED_TURN_MESSAGE)
+        assertEquals(ChatErrorKind.RUNTIME_STOPPED, kind)
+        assertTrue(guidedErrorText(kind) != null)
+        assertNotEquals(guidedErrorText(ChatErrorKind.INTERRUPTED), guidedErrorText(kind))
+        assertTrue(kind.offersContinue())
+        assertFalse(ChatErrorKind.GENERIC.offersContinue())
     }
 }

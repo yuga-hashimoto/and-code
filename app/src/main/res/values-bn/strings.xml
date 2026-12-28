@@ -57,6 +57,7 @@
     <string name="tool_status_running">চলছে</string>
     <string name="tool_status_completed">সম্পন্ন হয়েছে</string>
     <string name="tool_status_error">ত্রুটি</string>
+    <string name="tool_status_stopped">থেমেছে</string>
     <string name="tool_input_label">ইনপুট</string>
     <string name="tool_output_label">আউটপুট</string>
     <string name="tool_output_truncated">…আউটপুট সংক্ষিপ্ত করা হয়েছে</string>
@@ -920,6 +921,9 @@
     <string name="chat_error_interrupted_title">এই উত্তরটি মাঝপথে থেমে গেছে</string>
     <string name="chat_error_interrupted_body">এই উত্তর শেষ হওয়ার আগেই AndCode বন্ধ হয়ে গেছে। এখন পর্যন্ত যা হয়েছে তা ওপরে আছে, আর কোনো টুল নিজে থেকে আবার চলবে না। এখান থেকে এগোতে চালিয়ে যান-এ ট্যাপ করুন।</string>
     <string name="chat_error_interrupted_continue">চালিয়ে যান</string>
+    <string name="chat_error_runtime_stopped_title">লোকাল রানটাইম থেমে গেছে</string>
+    <string name="chat_error_runtime_stopped_body">এই উত্তর শেষ হওয়ার আগেই লোকাল রানটাইম থেমে গেছে। এখন পর্যন্ত যা হয়েছে তা উপরে আছে, এবং কোনো টুল নিজে থেকে আবার চলবে না। এখান থেকে চালিয়ে যেতে চালিয়ে যান-এ ট্যাপ করুন।</string>
+    <string name="tool_error_runtime_stopped">লোকাল রানটাইম থেমে যাওয়ায় থেমেছে।</string>
     <string name="chat_interrupted_continue_prompt">তোমার শেষ উত্তর শেষ হওয়ার আগেই অ্যাপটি বন্ধ হয়ে গেছে। যেখানে থেমেছিলে সেখান থেকে কাজটি চালিয়ে যাও। কোনো টুল আবার চালানোর আগে সেটি যা করছিল তার বর্তমান অবস্থা দেখে নাও।</string>
     <string name="chat_error_pick_model">অন্য মডেল বেছে নিন</string>
     <string name="chat_error_model_in_use">এই চ্যাট %1$s ব্যবহার করছে</string>

@@ -282,7 +282,7 @@ private fun ErrorPartCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             )
-            if (kind == ChatErrorKind.INTERRUPTED) {
+            if (kind.offersContinue()) {
                 if (onSendReply != null && sessionId != null) InterruptedTurnActions(sessionId, onSendReply)
             } else if (guided != null && onPickModel != null && kind.picksAnotherModel()) {
                 GuidedErrorActions(onPickModel, onOpenProviderSettings)
