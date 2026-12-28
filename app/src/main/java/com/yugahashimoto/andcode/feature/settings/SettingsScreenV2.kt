@@ -180,6 +180,8 @@ fun SettingsScreenV2(
     autoArchiveMaxSessions: Int = 50,
     onAutoArchiveMaxSessionsChange: (Int) -> Unit = {},
     wakeWordEnabled: Boolean = false,
+    keepRuntimeBetweenTurns: Boolean = false,
+    onKeepRuntimeBetweenTurnsChange: (Boolean) -> Unit = {},
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -451,6 +453,14 @@ fun SettingsScreenV2(
                     icon = Icons.Default.Terminal,
                     title = stringResource(R.string.settings_local_runtime_row),
                     onClick = onOpenLocalRuntime,
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    icon = Icons.Default.Terminal,
+                    title = stringResource(R.string.keep_runtime_between_turns_row),
+                    subtitle = stringResource(R.string.keep_runtime_between_turns_row_description),
+                    checked = keepRuntimeBetweenTurns,
+                    onCheckedChange = onKeepRuntimeBetweenTurnsChange,
                 )
                 SettingsDivider()
                 val androidControlStatus = rememberAndroidControlStatus()

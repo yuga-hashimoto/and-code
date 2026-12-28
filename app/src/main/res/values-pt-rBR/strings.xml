@@ -505,6 +505,7 @@
     <string name="notification_runtime_updating">Atualizando OpenCode local</string>
     <string name="notification_runtime_stopped">OpenCode local está parado</string>
     <string name="notification_runtime_ready">OpenCode local está em execução</string>
+    <string name="notification_runtime_stop">Parar</string>
     <string name="notification_runtime_broken">OpenCode local tem um problema</string>
     <string name="notification_runtime_unsupported_device">Não disponível neste dispositivo</string>
     <string name="notification_channel_local_runtime_description">Status do OpenCode em execução neste dispositivo Android</string>
@@ -680,6 +681,8 @@
     <string name="voice_settings_row">Configurações de voz</string>
     <string name="provider_settings_row">Configurações de provedores</string>
     <string name="settings_local_runtime_row">Ambiente de execução local</string>
+    <string name="keep_runtime_between_turns_row">Manter o ambiente local entre respostas</string>
+    <string name="keep_runtime_between_turns_row_description">Mantém o ambiente em primeiro plano depois de uma resposta, para o Android não pausar o app antes da sua próxima mensagem. Usa mais bateria e memória.</string>
     <string name="remote_connection_row">Conexão remota</string>
     <string name="settings_workspace_row">Espaço de trabalho</string>
     <string name="notifications_row">Notificações</string>

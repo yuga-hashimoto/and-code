@@ -483,6 +483,7 @@
     <string name="notification_runtime_updating">Updating local runtime</string>
     <string name="notification_runtime_stopped">Local runtime is stopped</string>
     <string name="notification_runtime_ready">Local runtime is running</string>
+    <string name="notification_runtime_stop">Stop</string>
     <string name="notification_runtime_broken">Local runtime has a problem</string>
     <string name="notification_runtime_unsupported_device">Not available on this device</string>
     <string name="notification_channel_local_runtime_description">Status of the local runtime on this Android device</string>
@@ -679,6 +680,8 @@
     <string name="voice_settings_row">Voice settings</string>
     <string name="provider_settings_row">Provider settings</string>
     <string name="settings_local_runtime_row">Local runtime</string>
+    <string name="keep_runtime_between_turns_row">Keep the local runtime between replies</string>
+    <string name="keep_runtime_between_turns_row_description">Holds the runtime in the foreground after a reply, so Android does not pause the app before your next message. Uses more battery and memory.</string>
     <string name="remote_connection_row">Remote connection</string>
     <string name="settings_workspace_row">Workspace</string>
     <string name="notifications_row">Notifications</string>

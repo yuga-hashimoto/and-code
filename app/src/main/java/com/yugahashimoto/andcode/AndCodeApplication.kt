@@ -107,6 +107,8 @@ import com.yugahashimoto.andcode.runtime.local.GitCredentialHelper
 import com.yugahashimoto.andcode.runtime.local.GuestAdbLogPruner
 import com.yugahashimoto.andcode.runtime.local.GuestAdbServer
 import com.yugahashimoto.andcode.runtime.local.GuestBuildCaches
+import com.yugahashimoto.andcode.runtime.local.KeepAliveInputs
+import com.yugahashimoto.andcode.runtime.local.KeepAliveNeed
 import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeAcpRuntime
 import com.yugahashimoto.andcode.runtime.local.LocalOpenCodeBackend
 import com.yugahashimoto.andcode.runtime.local.LocalProviderCredentialStore
@@ -119,6 +121,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeMessages
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeProcessLauncher
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeReleaseClient
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeServiceController
+import com.yugahashimoto.andcode.runtime.local.LocalRuntimeStops
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeTarget
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeUpdater
 import com.yugahashimoto.andcode.runtime.local.LocalTerminalSessionFactory
@@ -135,6 +138,7 @@ import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbServer
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbShell
 import com.yugahashimoto.andcode.runtime.local.isInProgress
+import com.yugahashimoto.andcode.runtime.local.keepAliveNeeds
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
@@ -370,19 +374,23 @@ class AndCodeApplication : Application() {
     /**
      * Holds the local runtime's keep-alive while an OpenCode, Claude Code or Antigravity turn runs
      * (#841). One combined flow, so one runtime going idle cannot stop it while another is mid-turn.
+     * With [AppPreferences.keepRuntimeBetweenTurns] on, a hold a turn took is kept after it ends, until
+     * Stop on the notification or the setting releases it (#1012).
      */
     private fun holdKeepAliveDuringTurns(openCode: LocalOpenCodeAcpRuntime) {
         applicationScope.launch {
             combine(
-                openCode.needsForeground,
-                claudeCodeRuntime.needsForeground,
-                antigravityRuntime.needsForeground,
-            ) { openCodeBusy, claudeBusy, antigravityBusy ->
-                openCodeBusy || claudeBusy || antigravityBusy
-            }.dropWhile { !it }
-                .collectLatest { needed ->
-                    if (needed) {
-                        localRuntimeController.startKeepAlive()
+                combine(openCode.needsForeground, claudeCodeRuntime.needsForeground, antigravityRuntime.needsForeground) { a, b, c ->
+                    a || b || c
+                },
+                keepRuntimeBetweenTurns,
+                LocalRuntimeStops.requests,
+                ::KeepAliveInputs,
+            ).keepAliveNeeds()
+                .dropWhile { it == KeepAliveNeed.None }
+                .collectLatest { need ->
+                    if (need != KeepAliveNeed.None) {
+                        localRuntimeController.startKeepAlive(betweenTurns = need == KeepAliveNeed.BetweenTurns)
                     } else {
                         delay(CODEX_KEEPALIVE_STOP_GRACE_MS)
                         localRuntimeController.stopKeepAlive()
@@ -390,6 +398,8 @@ class AndCodeApplication : Application() {
                 }
         }
     }
+
+    private val keepRuntimeBetweenTurns by lazy { preferences.state.map { it.keepRuntimeBetweenTurns }.distinctUntilChanged() }
 
     override fun onCreate() {
         super.onCreate()
@@ -558,10 +568,16 @@ class AndCodeApplication : Application() {
         // Codex is a child of this process, so it is cut off from the network the moment the app has
         // nothing in the foreground on some devices: hold the app there while Codex is signing in or
         // running a turn (see CodexKeepAliveService).
+        // The "keep between replies" setting holds Codex too (#1012).
         applicationScope.launch {
-            codexRuntime.needsForeground.collectLatest { needed ->
-                if (needed) {
-                    CodexKeepAliveService.start(this@AndCodeApplication)
+            combine(
+                codexRuntime.needsForeground,
+                keepRuntimeBetweenTurns,
+                LocalRuntimeStops.requests,
+                ::KeepAliveInputs,
+            ).keepAliveNeeds().collectLatest { need ->
+                if (need != KeepAliveNeed.None) {
+                    CodexKeepAliveService.start(this@AndCodeApplication, betweenTurns = need == KeepAliveNeed.BetweenTurns)
                 } else {
                     // A short grace before stopping: a sign-in cancelled the moment it began would
                     // otherwise stop the service before its onCreate reached startForeground, which

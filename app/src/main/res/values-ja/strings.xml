@@ -489,6 +489,7 @@
     <string name="notification_runtime_updating">ローカルランタイムを更新中</string>
     <string name="notification_runtime_stopped">ローカルランタイムは停止中</string>
     <string name="notification_runtime_ready">ローカルランタイムが稼働中</string>
+    <string name="notification_runtime_stop">停止</string>
     <string name="notification_runtime_broken">ローカルランタイムで問題が発生</string>
     <string name="notification_runtime_unsupported_device">この端末では利用できません</string>
     <string name="notification_channel_local_runtime_description">Android端末内で実行するローカルランタイムの状態</string>
@@ -681,6 +682,8 @@
     <string name="voice_settings_row">音声設定</string>
     <string name="provider_settings_row">プロバイダ設定</string>
     <string name="settings_local_runtime_row">ローカルランタイム</string>
+    <string name="keep_runtime_between_turns_row">返答の合間もローカルランタイムを維持</string>
+    <string name="keep_runtime_between_turns_row_description">返答が終わってもランタイムを前面に保ち、次のメッセージまでにAndroidがアプリを止めないようにします。電池とメモリを多く使います。</string>
     <string name="remote_connection_row">リモート接続</string>
     <string name="settings_workspace_row">ワークスペース</string>
     <string name="notifications_row">通知</string>

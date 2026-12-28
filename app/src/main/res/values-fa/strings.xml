@@ -483,6 +483,7 @@
     <string name="notification_runtime_updating">در حال به‌روزرسانی runtime(محیط اجرا) محلی</string>
     <string name="notification_runtime_stopped">runtime(محیط اجرا) محلی خاموش است</string>
     <string name="notification_runtime_ready">runtime(محیط اجرا) محلی روشن است</string>
+    <string name="notification_runtime_stop">توقف</string>
     <string name="notification_runtime_broken">runtime(محیط اجرا) محلی مشکل دارد</string>
     <string name="notification_runtime_unsupported_device">روی این دستگاه در دسترس نیست</string>
     <string name="notification_channel_local_runtime_description">وضعیت runtime(محیط اجرا) محلی روی این دستگاه اندروید</string>
@@ -678,6 +679,8 @@
     <string name="voice_settings_row">تنظیمات صدا</string>
     <string name="provider_settings_row">تنظیمات ارائه‌دهنده</string>
     <string name="settings_local_runtime_row">runtime(محیط اجرا) محلی</string>
+    <string name="keep_runtime_between_turns_row">نگه داشتن محیط اجرای محلی بین پاسخ‌ها</string>
+    <string name="keep_runtime_between_turns_row_description">پس از هر پاسخ، محیط اجرا را در پیش‌زمینه نگه می‌دارد تا Android پیش از پیام بعدی شما برنامه را متوقف نکند. باتری و حافظهٔ بیشتری مصرف می‌کند.</string>
     <string name="remote_connection_row">اتصال راه دور</string>
     <string name="settings_workspace_row">فضای کاری</string>
     <string name="notifications_row">اعلان‌ها</string>

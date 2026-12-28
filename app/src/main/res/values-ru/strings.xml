@@ -513,6 +513,7 @@
     <string name="notification_runtime_updating">Обновление локального OpenCode</string>
     <string name="notification_runtime_stopped">Локальный OpenCode остановлен</string>
     <string name="notification_runtime_ready">Локальный OpenCode работает</string>
+    <string name="notification_runtime_stop">Остановить</string>
     <string name="notification_runtime_broken">У локального OpenCode проблема</string>
     <string name="notification_runtime_unsupported_device">Недоступно на этом устройстве</string>
     <string name="notification_channel_local_runtime_description">Статус OpenCode, работающего на этом устройстве Android</string>
@@ -688,6 +689,8 @@
     <string name="voice_settings_row">Настройки голоса</string>
     <string name="provider_settings_row">Настройки провайдеров</string>
     <string name="settings_local_runtime_row">Локальная среда выполнения</string>
+    <string name="keep_runtime_between_turns_row">Держать локальную среду между ответами</string>
+    <string name="keep_runtime_between_turns_row_description">Оставляет среду на переднем плане после ответа, чтобы Android не приостановил приложение до следующего сообщения. Расходует больше заряда и памяти.</string>
     <string name="remote_connection_row">Удалённое подключение</string>
     <string name="settings_workspace_row">Рабочее пространство</string>
     <string name="notifications_row">Уведомления</string>

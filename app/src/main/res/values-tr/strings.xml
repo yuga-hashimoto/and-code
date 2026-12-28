@@ -483,6 +483,7 @@
     <string name="notification_runtime_updating">Yerel çalışma zamanı güncelleniyor</string>
     <string name="notification_runtime_stopped">Yerel çalışma zamanı durduruldu</string>
     <string name="notification_runtime_ready">Yerel çalışma zamanı çalışıyor</string>
+    <string name="notification_runtime_stop">Durdur</string>
     <string name="notification_runtime_broken">Yerel çalışma zamanında bir sorun var</string>
     <string name="notification_runtime_unsupported_device">Bu cihazda kullanılamıyor</string>
     <string name="notification_channel_local_runtime_description">Bu Android cihazdaki yerel çalışma zamanının durumu</string>
@@ -678,6 +679,8 @@
     <string name="voice_settings_row">Ses ayarları</string>
     <string name="provider_settings_row">Sağlayıcı ayarları</string>
     <string name="settings_local_runtime_row">Yerel çalışma zamanı</string>
+    <string name="keep_runtime_between_turns_row">Yanıtlar arasında yerel çalışma zamanını açık tut</string>
+    <string name="keep_runtime_between_turns_row_description">Bir yanıttan sonra çalışma zamanını ön planda tutar, böylece Android sonraki mesajınızdan önce uygulamayı duraklatmaz. Daha fazla pil ve bellek kullanır.</string>
     <string name="remote_connection_row">Uzaktan bağlantı</string>
     <string name="settings_workspace_row">Çalışma alanı</string>
     <string name="notifications_row">Bildirimler</string>

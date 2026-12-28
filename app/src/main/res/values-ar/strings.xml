@@ -529,6 +529,7 @@
     <string name="notification_runtime_updating">جارٍ تحديث OpenCode المحلي</string>
     <string name="notification_runtime_stopped">OpenCode المحلي متوقف</string>
     <string name="notification_runtime_ready">OpenCode المحلي قيد التشغيل</string>
+    <string name="notification_runtime_stop">إيقاف</string>
     <string name="notification_runtime_broken">OpenCode المحلي به مشكلة</string>
     <string name="notification_runtime_unsupported_device">غير متاح على هذا الجهاز</string>
     <string name="notification_channel_local_runtime_description">حالة OpenCode الذي يعمل على جهاز Android هذا</string>
@@ -704,6 +705,8 @@
     <string name="voice_settings_row">إعدادات الصوت</string>
     <string name="provider_settings_row">إعدادات الموفرين</string>
     <string name="settings_local_runtime_row">بيئة التشغيل المحلية</string>
+    <string name="keep_runtime_between_turns_row">إبقاء بيئة التشغيل المحلية بين الردود</string>
+    <string name="keep_runtime_between_turns_row_description">يبقي بيئة التشغيل في المقدمة بعد كل رد، حتى لا يوقف Android التطبيق مؤقتًا قبل رسالتك التالية. يستهلك مزيدًا من البطارية والذاكرة.</string>
     <string name="remote_connection_row">الاتصال عن بُعد</string>
     <string name="settings_workspace_row">مساحة العمل</string>
     <string name="notifications_row">الإشعارات</string>
