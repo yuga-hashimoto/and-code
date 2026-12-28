@@ -348,6 +348,9 @@
     <string name="unavailable_value">不适用</string>
     <string name="memory_label">内存</string>
     <string name="uptime_label">运行时间</string>
+    <string name="runtime_restarts_label">重启次数</string>
+    <string name="runtime_last_exit_label">上次退出</string>
+    <string name="runtime_last_exit_value">%2$s 退出,退出码 %1$d</string>
     <string name="storage_title">存储</string>
     <string name="runtime_usage_label">运行时使用量</string>
     <string name="device_free_space_label">设备可用空间</string>

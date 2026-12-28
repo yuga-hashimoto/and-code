@@ -364,6 +364,9 @@
     <string name="unavailable_value">N/D</string>
     <string name="memory_label">Memoria</string>
     <string name="uptime_label">Tiempo de actividad</string>
+    <string name="runtime_restarts_label">Reinicios</string>
+    <string name="runtime_last_exit_label">Última salida</string>
+    <string name="runtime_last_exit_value">Código de salida %1$d a las %2$s</string>
     <string name="storage_title">Almacenamiento</string>
     <string name="runtime_usage_label">Uso del entorno de ejecución</string>
     <string name="device_free_space_label">Espacio libre del dispositivo</string>

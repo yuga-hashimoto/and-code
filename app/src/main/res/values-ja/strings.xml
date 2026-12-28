@@ -348,6 +348,9 @@
     <string name="unavailable_value">取得不可</string>
     <string name="memory_label">メモリ</string>
     <string name="uptime_label">稼働時間</string>
+    <string name="runtime_restarts_label">再起動回数</string>
+    <string name="runtime_last_exit_label">最後の終了</string>
+    <string name="runtime_last_exit_value">%2$s に終了コード %1$d</string>
     <string name="storage_title">保存容量</string>
     <string name="runtime_usage_label">ランタイム使用量</string>
     <string name="device_free_space_label">端末の空き容量</string>

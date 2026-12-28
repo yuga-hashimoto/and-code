@@ -388,6 +388,9 @@
     <string name="unavailable_value">غير متاح</string>
     <string name="memory_label">الذاكرة</string>
     <string name="uptime_label">وقت التشغيل</string>
+    <string name="runtime_restarts_label">مرات إعادة التشغيل</string>
+    <string name="runtime_last_exit_label">آخر خروج</string>
+    <string name="runtime_last_exit_value">رمز الخروج %1$d عند %2$s</string>
     <string name="storage_title">التخزين</string>
     <string name="runtime_usage_label">استخدام بيئة التشغيل</string>
     <string name="device_free_space_label">المساحة الحرة على الجهاز</string>

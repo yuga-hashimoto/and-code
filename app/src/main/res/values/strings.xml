@@ -342,6 +342,9 @@
     <string name="unavailable_value">N/A</string>
     <string name="memory_label">Memory</string>
     <string name="uptime_label">Uptime</string>
+    <string name="runtime_restarts_label">Restarts</string>
+    <string name="runtime_last_exit_label">Last exit</string>
+    <string name="runtime_last_exit_value">Exit code %1$d at %2$s</string>
     <string name="storage_title">Storage</string>
     <string name="runtime_usage_label">Runtime usage</string>
     <string name="device_free_space_label">Device free space</string>

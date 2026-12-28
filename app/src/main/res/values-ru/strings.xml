@@ -372,6 +372,9 @@
     <string name="unavailable_value">Н/Д</string>
     <string name="memory_label">Память</string>
     <string name="uptime_label">Время работы</string>
+    <string name="runtime_restarts_label">Перезапуски</string>
+    <string name="runtime_last_exit_label">Последний выход</string>
+    <string name="runtime_last_exit_value">Код выхода %1$d в %2$s</string>
     <string name="storage_title">Хранилище</string>
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>

@@ -127,6 +127,9 @@ class LocalOpenCodeAcpRuntime(
         val pid: Long?
         val isAlive: Boolean
 
+        /** The exit status once the child has ended; 128 plus the signal when a signal killed it. */
+        val exitCode: Int? get() = null
+
         fun destroy()
     }
 
@@ -394,6 +397,8 @@ class LocalOpenCodeAcpRuntime(
         }
         runCatching { if (cause != null) ended.client.close(cause) else ended.client.close() }
         runCatching { ended.handle.destroy() }
+        // Kept for the runtime screen, so a kill by the system (137) can be told from an exit the child chose.
+        runCatching { ended.handle.exitCode }.getOrNull()?.let { lastExitCode = it }
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
@@ -2870,6 +2875,7 @@ class JvmAcpProcessHandle(
     override val stdout: InputStream get() = process.inputStream
     override val pid: Long? get() = processId(process)
     override val isAlive: Boolean get() = process.isAlive
+    override val exitCode: Int? get() = if (process.isAlive) null else runCatching { process.exitValue() }.getOrNull()
 
     override fun destroy() {
         if (terminator != null) {

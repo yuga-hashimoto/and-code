@@ -1292,6 +1292,8 @@ class LocalOpenCodeBackendTest {
             assertEquals(listOf("ses_spawn_2"), secondList.map { it.id })
             assertEquals(2, spawnCount.get())
             assertEquals(1, runtime.metrics()?.restartCount)
+            // The runtime screen shows how the first child ended.
+            assertEquals(0, runtime.metrics()?.lastExitCode)
         }
 
     @Test
@@ -3539,6 +3541,7 @@ class LocalOpenCodeBackendTest {
                         override val stdout: InputStream = serverToClientIn
                         override val pid: Long? = null
                         override val isAlive: Boolean get() = alive.get()
+                        override val exitCode: Int? get() = if (alive.get()) null else 0
 
                         override fun destroy() {
                             alive.set(false)
