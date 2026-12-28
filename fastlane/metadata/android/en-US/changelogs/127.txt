@@ -1,0 +1,4 @@
+- Rooted phones can control Android directly, and Termux commands can run from the app.
+- Auto-archive keeps the real order of chats and counts only the chats you started.
+- Long answers are read aloud to the end, and any message can be read aloud.
+- A new chat starts from the thinking level you last picked for its model.
