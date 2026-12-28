@@ -6,32 +6,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelPickerCollapseTest {
+    private fun collapsed(
+        choices: Map<String, Boolean> = emptyMap(),
+        holdsSelection: Boolean = false,
+        onlyGroup: Boolean = false,
+        query: String = "",
+    ) = isProviderGroupCollapsed("rt/openai", choices, holdsSelection, onlyGroup, query)
+
     @Test
-    fun `toggling a provider id adds it when expanded and removes it when collapsed`() {
-        val collapsed = emptyList<String>().toggleCollapsedProvider("openai")
-        assertEquals(listOf("openai"), collapsed)
-
-        val bothCollapsed = collapsed.toggleCollapsedProvider("anthropic")
-        assertEquals(listOf("openai", "anthropic"), bothCollapsed)
-
-        val reopened = bothCollapsed.toggleCollapsedProvider("openai")
-        assertEquals(listOf("anthropic"), reopened)
+    fun `groups start collapsed except the one holding the selected model or the only one`() {
+        assertTrue(collapsed())
+        assertFalse(collapsed(holdsSelection = true))
+        assertFalse(collapsed(onlyGroup = true))
     }
 
     @Test
-    fun `provider group is collapsed only when its id is in the collapsed list and query is blank`() {
-        val collapsed = listOf("openai")
+    fun `the user's own open or close of a group wins over the default`() {
+        val closed = emptyMap<String, Boolean>().withGroupToggled("rt/openai", collapsed = false)
+        assertEquals(mapOf("rt/openai" to false), closed)
+        assertTrue(collapsed(closed, holdsSelection = true))
 
-        assertTrue(isProviderGroupCollapsed("openai", collapsed, query = ""))
-        assertTrue(isProviderGroupCollapsed("openai", collapsed, query = "   "))
-        assertFalse(isProviderGroupCollapsed("anthropic", collapsed, query = ""))
+        val reopened = closed.withGroupToggled("rt/openai", collapsed = true)
+        assertFalse(collapsed(reopened))
     }
 
     @Test
     fun `active search query expands collapsed provider groups so matches remain visible`() {
-        val collapsed = listOf("openai", "anthropic")
+        assertFalse(collapsed(query = "gpt"))
+        assertFalse(collapsed(mapOf("rt/openai" to false), query = "gpt"))
+        assertTrue(collapsed(query = "   "))
+    }
 
-        assertFalse(isProviderGroupCollapsed("openai", collapsed, query = "gpt"))
-        assertFalse(isProviderGroupCollapsed("anthropic", collapsed, query = "claude"))
+    @Test
+    fun `a row outside its provider's group names the provider`() {
+        assertEquals("DeepSeek · deepseek-v4.1-flash", modelRowSubtitle("DeepSeek", "deepseek-v4.1-flash"))
+        assertEquals("deepseek-v4.1-flash", modelRowSubtitle(null, "deepseek-v4.1-flash"))
+        assertEquals("deepseek-v4.1-flash", modelRowSubtitle(" ", "deepseek-v4.1-flash"))
     }
 }
