@@ -81,7 +81,7 @@ private class LeakFilter {
 private fun leakClosing(line: String): Regex? {
     BAR_TAG.matchEntire(line)?.let { match ->
         val name = Regex.escape(match.groupValues[2])
-        return Regex("""</[|｜][^>]*\b$name\b[^>]*>|<[|｜][^>]*\b${name}[▁_ ]end\b[^>]*>""")
+        return Regex("""</[|｜][^>]*\b$name\b[^>]*>|<[|｜][^>]*\b$name[▁_ ]end\b[^>]*>""")
     }
     XML_TAG.matchEntire(line)?.let { match ->
         val name = Regex.escape(match.groupValues[1])
