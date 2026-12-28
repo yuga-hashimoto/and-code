@@ -1666,6 +1666,7 @@ class ChatViewModel(
 
     private fun refreshContextUsage(sessionId: String) {
         val currentBackend = backend ?: return
+        val revision = selectionRevision
         viewModelScope.launch {
             runCatching {
                 val messages = currentBackend.listMessages(sessionId)
@@ -1681,18 +1682,26 @@ class ChatViewModel(
                                 ?.takeIf { it > 0 && !message.info.role.equals("user", ignoreCase = true) }
                         }
                         ?: 0L
-                Triple(used, reported?.size ?: 0L, summarizeSessionUsage(messages))
-            }.onSuccess { (used, windowSize, usage) ->
+                Triple(used, reported?.size ?: 0L, summarizeSessionUsage(messages) to lastReplyModel(messages))
+            }.onSuccess { (used, windowSize, usageAndModel) ->
+                val (usage, ran) = usageAndModel
                 _uiState.update {
                     // Only onto the chat it was read for: a slow read must not give another chat
                     // these totals or its context-window token count.
                     if (it.sessionId != sessionId) {
                         it
                     } else {
+                        // A sub-agent chat opened before its first reply learns its model here (#1038).
+                        val unsettled = it.parentSession != null && it.ranModel == null
+                        val restorable = revision == selectionRevision && it.effort == null
+                        val adopt = ran?.takeIf { unsettled && restorable }
                         it.copy(
                             contextTokensUsed = used,
                             contextWindowSize = windowSize,
                             sessionUsage = if (currentBackend is CodexTarget) it.sessionUsage else usage,
+                            ranModel = ran ?: it.ranModel,
+                            selectedProviderId = adopt?.providerId ?: it.selectedProviderId,
+                            selectedModelId = adopt?.modelId ?: it.selectedModelId,
                         )
                     }
                 }
@@ -1879,7 +1888,7 @@ class ChatViewModel(
                         // same text (or an earlier image), and go after it: they were sent last.
                         val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
                         // A sub-agent chat runs on the model its replies ran on, not the inherited choice.
-                        val fromHistory = (if (it.parentSession != null) ranModel else null) ?: selectedModel?.takeIf { restore }
+                        val fromHistory = ((if (it.parentSession != null) ranModel else null) ?: selectedModel)?.takeIf { restore }
                         it.copy(
                             isLoadingHistory = false,
                             historyLoadFailed = false,
@@ -2122,6 +2131,7 @@ class ChatViewModel(
     private fun resolveParentSession(sessionId: String) {
         val currentBackend = backend ?: return
         val isCodexBackend = (currentBackend as? RuntimeTarget)?.agent == LocalAgent.CODEX
+        val revision = selectionRevision
         viewModelScope.launch {
             val parentId =
                 runCatching { currentBackend.session(sessionId) }.getOrNull()?.parentId
@@ -2132,9 +2142,13 @@ class ChatViewModel(
                 if (state.sessionId != sessionId) {
                     state
                 } else {
+                    // History may have landed first, before it was known to be a sub-agent chat (#1038).
+                    val adopt = state.ranModel?.takeIf { revision == selectionRevision && state.effort == null }
                     state.copy(
                         parentSession = ParentSessionRef(parentId, parentTitle, parentSession?.directory),
                         isReadOnly = state.isReadOnly || isCodexBackend,
+                        selectedProviderId = adopt?.providerId ?: state.selectedProviderId,
+                        selectedModelId = adopt?.modelId ?: state.selectedModelId,
                     )
                 }
             }
