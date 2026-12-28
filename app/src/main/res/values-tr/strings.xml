@@ -180,7 +180,7 @@
     <string name="chat_stall_reason_awaiting_permission">Çalıştırma bir onay nedeniyle bekliyor. Devam etmek için onay isteğini yanıtlayın.</string>
     <string name="chat_stall_reason_awaiting_question">Çalıştırma bir soru nedeniyle bekliyor. Devam etmek için yanıtlayın.</string>
     <string name="chat_stall_reason_stream_disconnected">Etkinlik bağlantısı kesildiği için ilerleme bilgisi alınamıyor.</string>
-    <string name="chat_stall_reason_provider_retrying">Model sağlayıcı sürekli hata döndürüyor ve çalışma zamanı yeniden deniyor. Sağlayıcı düzelirse çalıştırma devam eder; beklemek istemiyorsanız durdurun.</string>
+    <string name="chat_stall_reason_provider_retrying">Model sağlayıcı henüz yanıt vermedi ve çalışma zamanı yeniden deniyor. Sağlayıcı yanıt verdiğinde çalıştırma devam eder; beklemek istemiyorsanız durdurun.</string>
     <string name="chat_stall_reason_tool_running">%1$s aracı hâlâ çalışıyor ve geri bildirimde bulunmadı.</string>
     <string name="chat_stall_reason_no_output">Çalışma zamanı çalıştırmanın hâlâ çalıştığını bildiriyor ancak hiçbir çıktı üretmiyor. Muhtemelen durmuştur.</string>
     <string name="chat_stall_reason_tool_running_unnamed">Bir araç hâlâ çalışıyor ve geri bildirimde bulunmadı.</string>

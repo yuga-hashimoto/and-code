@@ -208,7 +208,7 @@
     <string name="chat_stall_reason_awaiting_permission">التنفيذ متوقّف بانتظار موافقة. أجب عن طلب الموافقة للمتابعة.</string>
     <string name="chat_stall_reason_awaiting_question">التنفيذ متوقّف بانتظار إجابة عن سؤال. أجب عنه للمتابعة.</string>
     <string name="chat_stall_reason_stream_disconnected">انقطع اتصال الأحداث، لذا لا يصل التقدّم إلى التطبيق.</string>
-    <string name="chat_stall_reason_provider_retrying">يواصل مزوّد النموذج إرجاع أخطاء وتعيد بيئة التشغيل المحاولة. سيستمر التنفيذ إذا تعافى المزوّد؛ أوقفه إن كنت لا تريد الانتظار.</string>
+    <string name="chat_stall_reason_provider_retrying">لم يُجب مزوّد النموذج بعد وتعيد بيئة التشغيل المحاولة. سيستمر التنفيذ عندما يُجيب المزوّد؛ أوقفه إن كنت لا تريد الانتظار.</string>
     <string name="chat_stall_reason_tool_running">الأداة %1$s ما زالت قيد التشغيل ولم تُرجع نتيجة.</string>
     <string name="chat_stall_reason_no_output">تُبلّغ بيئة التشغيل بأن التنفيذ جارٍ لكنها لا تُنتج شيئًا. من المرجّح أنه توقّف.</string>
     <string name="chat_stall_reason_tool_running_unnamed">ما زالت إحدى الأدوات قيد التشغيل ولم تُرجع نتيجة.</string>

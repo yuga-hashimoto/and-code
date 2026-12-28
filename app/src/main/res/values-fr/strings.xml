@@ -187,7 +187,7 @@
     <string name="chat_stall_reason_awaiting_permission">L’exécution est bloquée sur une approbation. Répondez à la demande d’approbation pour continuer.</string>
     <string name="chat_stall_reason_awaiting_question">L’exécution est bloquée sur une question. Répondez-y pour continuer.</string>
     <string name="chat_stall_reason_stream_disconnected">La connexion aux événements est coupée : la progression n’arrive plus à l’application.</string>
-    <string name="chat_stall_reason_provider_retrying">Le fournisseur du modèle renvoie sans cesse des erreurs et le runtime réessaie. L’exécution reprendra si le fournisseur se rétablit ; arrêtez-la si vous préférez ne pas attendre.</string>
+    <string name="chat_stall_reason_provider_retrying">Le fournisseur du modèle n’a pas encore répondu et le runtime réessaie. L’exécution reprendra dès que le fournisseur répondra ; arrêtez-la si vous préférez ne pas attendre.</string>
     <string name="chat_stall_reason_tool_running">L’outil %1$s est toujours en cours et n’a rien renvoyé.</string>
     <string name="chat_stall_reason_no_output">Le runtime indique toujours une exécution en cours mais ne produit rien. Elle s’est probablement arrêtée.</string>
     <string name="chat_stall_reason_tool_running_unnamed">Un outil est toujours en cours et n’a rien renvoyé.</string>

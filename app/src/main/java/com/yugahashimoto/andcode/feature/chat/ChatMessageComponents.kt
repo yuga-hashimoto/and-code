@@ -759,7 +759,8 @@ private fun CodeBlockView(code: String) {
     val context = LocalContext.current
     // Code fences can hold generated output of any size. Show a bounded slice, but copy the full
     // `code` from the button below.
-    val boundedCode = remember(code) { boundTextForDisplay(code) }
+    // Bounded first, so a block of megabytes is not copied whole just to drop its blank edges.
+    val boundedCode = remember(code) { boundTextForDisplay(code).let { it.copy(text = it.text.withoutBlankEdgeLines()) } }
     Surface(
         modifier = Modifier.fillMaxWidth().replyActions(),
         shape = RoundedCornerShape(10.dp),
