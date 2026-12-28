@@ -34,10 +34,23 @@ internal fun runActivity(
             // Tools can run side by side, so the newest one may have finished before an older one.
             parts.filterIsInstance<ChatPart.Tool>()
                 .lastOrNull { it.status == ToolStatus.RUNNING || it.status == ToolStatus.PENDING }
-                ?.let { RunActivity.UsingTool(it.name.substringAfterLast("__")) }
+                ?.let { RunActivity.UsingTool(shortToolName(it.name)) }
                 ?: RunActivity.Waiting
     }
 }
+
+/**
+ * Some runtimes name a call by its whole command, so the label keeps the first line and cuts it short: the card above
+ * already shows the command, and a long name would push the elapsed time onto the command's last line.
+ */
+internal fun shortToolName(name: String): String {
+    // Only a one-word name is an MCP-qualified tool; a command such as `cat __init__.py` keeps its text.
+    val tool = if (name.none(Char::isWhitespace)) name.substringAfterLast("__") else name
+    val line = tool.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    return if (line.length > MAX_TOOL_NAME_CHARS) line.take(MAX_TOOL_NAME_CHARS).trimEnd() + "…" else line
+}
+
+private const val MAX_TOOL_NAME_CHARS = 32
 
 /** A rough count of the reply and thinking text received this turn; tool input is not included. */
 internal fun estimatedOutputTokens(messages: List<ChatMessage>): Int =
