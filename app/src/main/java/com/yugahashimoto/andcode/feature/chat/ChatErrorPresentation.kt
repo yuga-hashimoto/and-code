@@ -23,6 +23,9 @@ internal enum class ChatErrorKind {
 
     /** The local runtime's process ended while the reply ran (#1016): kept, and the user can go on as after [INTERRUPTED]. */
     RUNTIME_STOPPED,
+
+    /** The model wrote its tool call as reply text, so nothing ran (#1028). */
+    MALFORMED_TOOL_CALL,
     GENERIC,
 }
 
@@ -101,6 +104,8 @@ internal fun classifyChatError(message: String?): ChatErrorKind? {
         normalized.contains("app closed while this reply was running") -> ChatErrorKind.INTERRUPTED
         // The same for a reply the runtime's process ending cut off; see RUNTIME_STOPPED_TURN_MESSAGE.
         normalized.contains("local runtime stopped while this reply was running") -> ChatErrorKind.RUNTIME_STOPPED
+        // The chat's own notice for leaked call markup; see MALFORMED_TOOL_CALL_MESSAGE.
+        normalized.contains("wrote a tool call as text") -> ChatErrorKind.MALFORMED_TOOL_CALL
         runtimeNotReadySignals.any(normalized::contains) -> ChatErrorKind.RUNTIME_NOT_READY
         zenFreeTierSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_TIER
         zenFreeQuotaSignals.any(normalized::contains) -> ChatErrorKind.ZEN_FREE_QUOTA
@@ -196,6 +201,8 @@ internal fun guidedErrorText(kind: ChatErrorKind?): Pair<Int, Int>? =
             R.string.chat_error_interrupted_title to R.string.chat_error_interrupted_body
         ChatErrorKind.RUNTIME_STOPPED ->
             R.string.chat_error_runtime_stopped_title to R.string.chat_error_runtime_stopped_body
+        ChatErrorKind.MALFORMED_TOOL_CALL ->
+            R.string.chat_error_malformed_tool_call_title to R.string.chat_error_malformed_tool_call_body
         else -> null
     }
 

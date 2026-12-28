@@ -203,7 +203,7 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
                 part !is ChatPart.Text -> pending += part
                 part.text.isNotBlank() -> {
                     flush()
-                    entries += TimelineEntry.Body("body:${part.id}", message.id, part)
+                    entries += bodyOrLeakNotice(message.id, part)
                 }
                 else -> Unit
             }
@@ -212,6 +212,19 @@ fun groupConversationTimeline(messages: List<ChatMessage>): List<TimelineEntry> 
     flush()
     flushTurnFooter()
     return entries.withSubagentGroups().withUniqueIds()
+}
+
+/**
+ * A reply text as a body row, without tool-call markup the model leaked into it (#1028), or a notice
+ * card when that markup was all it held, so the user sees why nothing ran instead of a wall of tags.
+ */
+private fun bodyOrLeakNotice(
+    messageId: String,
+    part: ChatPart.Text,
+): TimelineEntry {
+    val shown = part.text.withoutLeakedToolCalls()
+    if (shown.isBlank()) return TimelineEntry.Error("error:${part.id}", ChatPart.Error(part.id, MALFORMED_TOOL_CALL_MESSAGE))
+    return TimelineEntry.Body("body:${part.id}", messageId, if (shown === part.text) part else part.copy(text = shown))
 }
 
 /** A turn with this many sub-agent runs or more shows them as one [TimelineEntry.SubagentGroup] row. */
