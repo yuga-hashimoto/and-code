@@ -56,6 +56,7 @@ class RunActivityTest {
         assertEquals("bash", shortToolName("bash"))
         assertEquals("search", shortToolName("mcp__github__search"))
         assertEquals("cd app", shortToolName("\ncd app\n./gradlew test"))
+        assertEquals("cat __init__.py", shortToolName("cat __init__.py"))
         val long = "find . -name '*.kt' -newer build.gradle.kts | xargs grep -l TODO | head -2"
         assertEquals(long.take(32).trimEnd() + "…", shortToolName(long))
     }
