@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.feature.workspace
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +55,7 @@ import com.yugahashimoto.andcode.ui.components.displayName
 import com.yugahashimoto.andcode.ui.components.formatRuntimeBytes
 import com.yugahashimoto.andcode.ui.components.formatRuntimeDuration
 import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import java.util.Date
 
 @Composable
 fun LocalRuntimeManagementScreen(
@@ -241,6 +244,18 @@ private fun RuntimeSummaryCard(
                 process.rssBytes?.let(::formatRuntimeBytes) ?: stringResource(R.string.unavailable_value),
             )
             MetricRow(stringResource(R.string.uptime_label), formatRuntimeDuration(process.uptimeMillis))
+            if (process.restartCount > 0) {
+                MetricRow(stringResource(R.string.runtime_restarts_label), process.restartCount.toString())
+            }
+            val exitCode = process.lastExitCode
+            val exitAt = process.lastExitAtMillis
+            if (exitCode != null && exitAt != null) {
+                val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(exitAt))
+                MetricRow(
+                    stringResource(R.string.runtime_last_exit_label),
+                    stringResource(R.string.runtime_last_exit_value, exitCode, time),
+                )
+            }
         }
     }
 }

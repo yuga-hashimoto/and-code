@@ -342,6 +342,9 @@
     <string name="unavailable_value">Yok</string>
     <string name="memory_label">Bellek</string>
     <string name="uptime_label">Çalışma süresi</string>
+    <string name="runtime_restarts_label">Yeniden başlatmalar</string>
+    <string name="runtime_last_exit_label">Son çıkış</string>
+    <string name="runtime_last_exit_value">%2$s itibarıyla çıkış kodu %1$d</string>
     <string name="storage_title">Depolama</string>
     <string name="runtime_usage_label">Çalışma zamanı kullanımı</string>
     <string name="device_free_space_label">Cihazda boş alan</string>

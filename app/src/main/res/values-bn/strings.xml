@@ -295,6 +295,9 @@
     <string name="unavailable_value">প্রযোজ্য নয়</string>
     <string name="memory_label">মেমরি</string>
     <string name="uptime_label">আপটাইম</string>
+    <string name="runtime_restarts_label">পুনরায় চালু</string>
+    <string name="runtime_last_exit_label">শেষ প্রস্থান</string>
+    <string name="runtime_last_exit_value">%2$s-এ প্রস্থান কোড %1$d</string>
     <string name="storage_title">স্টোরেজ</string>
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
