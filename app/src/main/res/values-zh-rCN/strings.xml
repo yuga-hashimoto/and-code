@@ -352,7 +352,7 @@
     <string name="runtime_usage_label">运行时使用量</string>
     <string name="device_free_space_label">设备可用空间</string>
     <string name="opencode_update_title">OpenCode 更新</string>
-    <string name="opencode_bundled_version_metric">本应用自带的版本</string>
+    <string name="opencode_bundled_version_metric">新安装时使用的版本</string>
     <string name="opencode_version_held_note">OpenCode 保持在 %1$s，因此不会检查更新。</string>
     <string name="opencode_hold_version_title">保持此版本</string>
     <string name="opencode_hold_version_body">不再查找更新的 OpenCode 版本。应用本身更新时，仍会把 OpenCode 升到应用自带的版本。</string>

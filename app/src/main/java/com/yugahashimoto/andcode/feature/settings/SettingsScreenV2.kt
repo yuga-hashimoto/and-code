@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -1211,44 +1213,56 @@ internal fun SettingsRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        SettingsIconTile {
+    // A long value, such as a provider and model name, is shortened instead of squeezing the title
+    // into a column one letter wide (#1033). On a narrow row it goes under the title instead.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = value != null && maxWidth < SettingsRowDefaults.StackValueBelowWidth
+        val valueMaxWidth = maxWidth * SettingsRowDefaults.VALUE_WIDTH_FRACTION
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            SettingsIconTile {
+                Icon(
+                    icon,
+                    contentDescription = stringResource(R.string.cd_setting),
+                    modifier = Modifier.size(SettingsRowDefaults.GlyphSize),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (stacked) value?.let { SettingsRowValue(it) }
+            }
+            if (!stacked) value?.let { SettingsRowValue(it, Modifier.widthIn(max = valueMaxWidth)) }
+            trailing?.invoke()
             Icon(
-                icon,
-                contentDescription = stringResource(R.string.cd_setting),
-                modifier = Modifier.size(SettingsRowDefaults.GlyphSize),
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.cd_navigate),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        value?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        trailing?.invoke()
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = stringResource(R.string.cd_navigate),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
     }
+}
+
+@Composable
+private fun SettingsRowValue(
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = value,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -1314,6 +1328,12 @@ internal object SettingsRowDefaults {
     /** With the row's vertical padding, a 32 dp tile keeps each row at the 48 dp touch target. */
     val TileSize = 32.dp
     val GlyphSize = 18.dp
+
+    /** Below this row width a value goes under its title, so the title keeps room on a narrow phone (#1033). */
+    val StackValueBelowWidth = 360.dp
+
+    /** The share of a wider row's width that its value may take beside the title. */
+    const val VALUE_WIDTH_FRACTION = 0.35f
     const val OUTLINE_ALPHA = 0.6f
     const val DISABLED_ALPHA = 0.5f
 }

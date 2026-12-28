@@ -368,7 +368,7 @@
     <string name="runtime_usage_label">Uso do ambiente de execução</string>
     <string name="device_free_space_label">Espaço livre do dispositivo</string>
     <string name="opencode_update_title">Atualizações do OpenCode</string>
-    <string name="opencode_bundled_version_metric">Incluída com este app</string>
+    <string name="opencode_bundled_version_metric">Uma instalação nova começa com</string>
     <string name="opencode_version_held_note">A busca por atualizações está desligada enquanto o OpenCode fica na %1$s.</string>
     <string name="opencode_hold_version_title">Ficar nesta versão</string>
     <string name="opencode_hold_version_body">Para de procurar versões novas do OpenCode. Quando o próprio app é atualizado, o OpenCode ainda sobe até a versão que vem com o app.</string>

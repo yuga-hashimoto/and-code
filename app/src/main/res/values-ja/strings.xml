@@ -352,7 +352,7 @@
     <string name="runtime_usage_label">ランタイム使用量</string>
     <string name="device_free_space_label">端末の空き容量</string>
     <string name="opencode_update_title">OpenCodeの更新</string>
-    <string name="opencode_bundled_version_metric">このアプリの同梱版</string>
+    <string name="opencode_bundled_version_metric">新規インストール時のバージョン</string>
     <string name="opencode_version_held_note">OpenCodeを%1$sのままにしているので、更新の確認はしていません。</string>
     <string name="opencode_hold_version_title">このバージョンのままにする</string>
     <string name="opencode_hold_version_body">新しいOpenCodeのリリースを探さなくなります。アプリ自体を更新したときは、アプリ同梱のバージョンまでは上がります。</string>

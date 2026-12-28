@@ -346,7 +346,7 @@
     <string name="runtime_usage_label">Çalışma zamanı kullanımı</string>
     <string name="device_free_space_label">Cihazda boş alan</string>
     <string name="opencode_update_title">OpenCode güncellemeler</string>
-    <string name="opencode_bundled_version_metric">Bu uygulamayla gelen sürüm</string>
+    <string name="opencode_bundled_version_metric">Yeni kurulumun başladığı sürüm</string>
     <string name="opencode_version_held_note">OpenCode %1$s sürümünde kaldığı sürece güncelleme denetimi kapalı.</string>
     <string name="opencode_hold_version_title">Bu sürümde kal</string>
     <string name="opencode_hold_version_body">Yeni OpenCode sürümleri aranmaz. Uygulamanın kendisi güncellendiğinde OpenCode yine uygulamayla gelen sürüme yükseltilir.</string>

@@ -376,7 +376,7 @@
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>
     <string name="opencode_update_title">Обновления OpenCode</string>
-    <string name="opencode_bundled_version_metric">Версия в составе приложения</string>
+    <string name="opencode_bundled_version_metric">Новая установка начинается с версии</string>
     <string name="opencode_version_held_note">Проверка обновлений выключена, пока OpenCode остаётся на %1$s.</string>
     <string name="opencode_hold_version_title">Остаться на этой версии</string>
     <string name="opencode_hold_version_body">Новые выпуски OpenCode больше не ищутся. Когда обновляется само приложение, OpenCode всё равно поднимается до версии, которая идёт с ним.</string>
