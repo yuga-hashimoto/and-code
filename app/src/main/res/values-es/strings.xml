@@ -874,7 +874,7 @@
     <string name="model_visibility_row">Modelos visibles</string>
     <string name="subagent_model_row">Modelo predeterminado de los subagentes</string>
     <string name="subagent_model_same">Igual que el chat</string>
-    <string name="subagent_model_body">Los subagentes de OpenCode usan este modelo. El chat conserva el modelo que elijas en él.</string>
+    <string name="subagent_model_body">Los subagentes integrados de OpenCode, general y explore, usan este modelo. Los demás agentes y tu chat siguen con el modelo del chat.</string>
     <string name="subagent_model_save_failed">No se pudo guardar el modelo de los subagentes</string>
     <string name="model_visibility_title">Modelos visibles</string>
     <string name="model_visibility_caption">Desmarca los modelos para ocultarlos del selector de modelos.</string>
@@ -1509,6 +1509,9 @@
     <string name="chat_file_edited">Editado</string>
     <string name="chat_file_deleted">Eliminado</string>
     <string name="chat_file_more">y %1$d archivos más</string>
+    <string name="chat_stats_by_model">Por modelo</string>
+    <string name="chat_stats_subagents_excluded">Solo este chat. El uso de cada subagente cuenta en su propio chat.</string>
+    <string name="chat_subagent_model_unknown">Modelo aún desconocido</string>
     <string name="usage_agent_server">Servidor OpenCode</string>
     <string name="usage_busiest_day">Día de más uso: %1$s</string>
     <string name="usage_by_agent">Por agente</string>

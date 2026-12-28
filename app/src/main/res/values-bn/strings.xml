@@ -545,7 +545,7 @@
     <string name="model_visibility_row">দৃশ্যমান মডেল</string>
     <string name="subagent_model_row">সাব-এজেন্টের ডিফল্ট মডেল</string>
     <string name="subagent_model_same">মূল চ্যাটের মতোই</string>
-    <string name="subagent_model_body">OpenCode-এর সাব-এজেন্ট এই মডেলে চলে। চ্যাটে আপনার বেছে নেওয়া মডেলই থাকে।</string>
+    <string name="subagent_model_body">OpenCode-এর নিজস্ব সাব-এজেন্ট general ও explore এই মডেলে চলে। অন্য এজেন্ট ও আপনার চ্যাট চ্যাটের মডেলেই থাকে।</string>
     <string name="subagent_model_save_failed">সাব-এজেন্টের মডেল সংরক্ষণ করা যায়নি</string>
     <string name="model_visibility_title">দৃশ্যমান মডেল</string>
     <string name="model_visibility_caption">মডেল পিকার থেকে লুকাতে যে মডেল চান তার টিক তুলে দিন।</string>
@@ -1399,6 +1399,9 @@
     <string name="chat_file_edited">সম্পাদিত</string>
     <string name="chat_file_deleted">মুছে ফেলা হয়েছে</string>
     <string name="chat_file_more">আরও %1$dটি ফাইল</string>
+    <string name="chat_stats_by_model">মডেল অনুযায়ী</string>
+    <string name="chat_stats_subagents_excluded">শুধু এই চ্যাট। প্রতিটি সাব-এজেন্টের ব্যবহার তার নিজের চ্যাটে গোনা হয়।</string>
+    <string name="chat_subagent_model_unknown">মডেল এখনও জানা নেই</string>
     <string name="usage_agent_server">OpenCode সার্ভার</string>
     <string name="usage_busiest_day">সবচেয়ে ব্যস্ত দিন: %1$s</string>
     <string name="usage_by_agent">এজেন্ট অনুযায়ী</string>

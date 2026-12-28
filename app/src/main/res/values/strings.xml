@@ -606,7 +606,7 @@
     <string name="model_visibility_row">Visible models</string>
     <string name="subagent_model_row">Default model for sub-agents</string>
     <string name="subagent_model_same">Same as main chat</string>
-    <string name="subagent_model_body">OpenCode\'s own sub-agents run on this model. Your chat keeps the model you pick in it.</string>
+    <string name="subagent_model_body">OpenCode\'s built-in sub-agents, general and explore, run on this model. Other agents and your chat keep the chat\'s model.</string>
     <string name="subagent_model_save_failed">Could not save the sub-agents\' model</string>
     <string name="model_visibility_title">Visible models</string>
     <string name="model_visibility_caption">Uncheck models to hide them from the model picker.</string>
@@ -1531,6 +1531,9 @@
     <string name="chat_file_edited">Edited</string>
     <string name="chat_file_deleted">Deleted</string>
     <string name="chat_file_more">and %1$d more files</string>
+    <string name="chat_stats_by_model">By model</string>
+    <string name="chat_stats_subagents_excluded">This chat only. Each sub-agent\'s usage is counted in its own chat.</string>
+    <string name="chat_subagent_model_unknown">Model not known yet</string>
     <string name="usage_agent_server">OpenCode server</string>
     <string name="usage_busiest_day">Busiest day: %1$s</string>
     <string name="usage_by_agent">By agent</string>

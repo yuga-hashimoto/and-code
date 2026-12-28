@@ -1037,7 +1037,7 @@ fun ChatHomeScreen(
                     onReadAnswersAloudChange = onReadAnswersAloudChange,
                     isListening = state.isListening,
                     isSpeechProcessing = state.isSpeechProcessing,
-                    modelLabel = selectedModel?.name ?: selectedModelId ?: stringResource(R.string.chat_model_short_default),
+                    modelLabel = composerModelLabel(state, providers, selectedModel?.name ?: selectedModelId),
                     onModelChipClick = openModelPicker,
                     agents = agents,
                     selectedAgentId = selectedAgentId,

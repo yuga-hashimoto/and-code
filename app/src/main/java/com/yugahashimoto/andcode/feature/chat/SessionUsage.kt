@@ -21,6 +21,8 @@ data class SessionUsage(
     val cacheWriteTokens: Long = 0L,
     /** Null when no turn carried a cost, as opposed to a known zero (a free model). */
     val costUsd: Double?,
+    /** The same totals split by the model each turn ran on, most tokens first (#1038). */
+    val byModel: List<ModelUsage> = emptyList(),
 ) {
     val totalTokens: Long get() = inputTokens + outputTokens + reasoningTokens + cacheReadTokens + cacheWriteTokens
 
@@ -28,13 +30,37 @@ data class SessionUsage(
     val readTokens: Long get() = inputTokens + cacheWriteTokens + cacheReadTokens
 }
 
+/** One model's part of a chat's usage: [model] is `provider/model`, as the runtime names it. */
+data class ModelUsage(
+    val model: String,
+    val tokens: Long,
+    val costUsd: Double?,
+)
+
 /** Null when no assistant turn reported tokens at all, so the UI can hide the row. */
 internal fun summarizeSessionUsage(messages: List<OpenCodeMessage>): SessionUsage? {
     val assistant = messages.filterNot { it.info.role.equals("user", ignoreCase = true) }
     val withTokens = assistant.mapNotNull { it.info.tokens }
     val costs = assistant.mapNotNull { it.info.cost }
-    return summarizeTokenUsage(withTokens, costs.takeIf { it.isNotEmpty() }?.sum())
+    return summarizeTokenUsage(withTokens, costs.takeIf { it.isNotEmpty() }?.sum())?.copy(byModel = usageByModel(assistant))
 }
+
+/** The turns that reported tokens, grouped by the model they ran on; turns that name none are left out. */
+private fun usageByModel(assistant: List<OpenCodeMessage>): List<ModelUsage> =
+    assistant
+        .filter { it.info.tokens != null }
+        .groupBy { message ->
+            message.info.effectiveModel
+                ?.let { listOf(it.providerId, it.modelId).filter(String::isNotBlank).joinToString("/") }
+                .orEmpty()
+        }.filterKeys { it.isNotBlank() }
+        .map { (model, turns) ->
+            ModelUsage(
+                model = model,
+                tokens = summarizeTokenUsage(turns.mapNotNull { it.info.tokens })?.totalTokens ?: 0L,
+                costUsd = turns.mapNotNull { it.info.cost }.takeIf { it.isNotEmpty() }?.sum(),
+            )
+        }.sortedByDescending { it.tokens }
 
 internal fun summarizeTokenUsage(
     withTokens: List<OpenCodeSessionTokens>,

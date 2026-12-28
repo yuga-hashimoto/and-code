@@ -29,6 +29,7 @@ internal data class ChatStatistics(
     val edits: Int = 0,
     val commands: Int = 0,
     val reads: Int = 0,
+    val subagents: Int = 0,
     val userChars: Long = 0,
     val replyChars: Long = 0,
     val toolOutputChars: Long = 0,
@@ -72,7 +73,8 @@ private fun ChatStatistics.plus(
                 ToolCategory.EDIT -> counted.copy(edits = edits + 1)
                 ToolCategory.COMMAND -> counted.copy(commands = commands + 1)
                 ToolCategory.READ -> counted.copy(reads = reads + 1)
-                else -> counted
+                ToolCategory.SUBAGENT -> counted.copy(subagents = subagents + 1)
+                ToolCategory.OTHER -> counted
             }
         }
         else -> this
@@ -109,6 +111,14 @@ internal fun ChatStatisticsSheet(
         ) {
             Text(stringResource(R.string.chat_stats_title), style = MaterialTheme.typography.titleLarge)
             usage?.let { UsageSection(it) }
+            // A sub-agent runs in a chat of its own, whose usage is counted there (#1038).
+            if (usage != null && stats.subagents > 0) {
+                Text(
+                    stringResource(R.string.chat_stats_subagents_excluded),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             StatsHeader(stringResource(R.string.chat_stats_messages))
             Text(
                 stringResource(R.string.chat_stats_messages_value, stats.userMessages, stats.replies),
@@ -157,6 +167,13 @@ private fun UsageSection(usage: SessionUsage) {
     if (usage.cacheReadTokens > 0) StatRow(stringResource(R.string.chat_stats_cache_read), formatUsageTokens(usage.cacheReadTokens))
     if (usage.cacheWriteTokens > 0) StatRow(stringResource(R.string.chat_stats_cache_write), formatUsageTokens(usage.cacheWriteTokens))
     usage.costUsd?.let { StatRow(stringResource(R.string.chat_stats_cost), formatUsd(it)) }
+    if (usage.byModel.isNotEmpty()) {
+        StatsHeader(stringResource(R.string.chat_stats_by_model))
+        usage.byModel.forEach { model ->
+            val value = listOfNotNull(formatUsageTokens(model.tokens), model.costUsd?.let(::formatUsd)).joinToString(" · ")
+            StatRow(model.model, value)
+        }
+    }
 }
 
 @Composable
