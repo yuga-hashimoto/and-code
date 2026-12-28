@@ -99,6 +99,7 @@ class AndCodeVoiceSession(context: Context) :
     private var sessionId: String? = null
     private val responseParts = linkedMapOf<String, String>()
     private val textPartIds = mutableSetOf<String>()
+    private val messageRoles = mutableMapOf<String, String>()
     private var responseHandled = false
 
     @Volatile private var bargedIn = false
@@ -174,6 +175,7 @@ class AndCodeVoiceSession(context: Context) :
         responseHandled = false
         responseParts.clear()
         textPartIds.clear()
+        messageRoles.clear()
         tts.configure(ttsConfiguration())
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -250,6 +252,7 @@ class AndCodeVoiceSession(context: Context) :
         when (event) {
             is OpenCodeEvent.MessagePartUpdated -> handleMessagePartUpdated(event)
             is OpenCodeEvent.MessagePartDelta -> handleMessagePartDelta(event)
+            is OpenCodeEvent.MessageUpdated -> handleMessageUpdated(event)
             is OpenCodeEvent.PermissionAsked -> handlePermissionAsked(event)
             is OpenCodeEvent.SessionIdle -> {
                 if (event.sessionId == sessionId) onResponseComplete()
@@ -273,7 +276,6 @@ class AndCodeVoiceSession(context: Context) :
             // session.idle above is the single completion signal for voice;
             // handling session.status too would finish the same turn twice.
             OpenCodeEvent.ServerConnected,
-            is OpenCodeEvent.MessageUpdated,
             is OpenCodeEvent.SessionCreated,
             is OpenCodeEvent.SessionUpdated,
             is OpenCodeEvent.SessionStatusChanged,
@@ -284,8 +286,16 @@ class AndCodeVoiceSession(context: Context) :
         }
     }
 
+    private fun handleMessageUpdated(event: OpenCodeEvent.MessageUpdated) {
+        if (event.info.sessionId != sessionId) return
+        messageRoles[event.info.id] = event.info.role
+    }
+
     private fun handleMessagePartUpdated(event: OpenCodeEvent.MessagePartUpdated) {
         if (event.part.sessionId != sessionId || event.part.type != "text") return
+        // The runtime echoes the user's own prompt back as message parts; showing those here
+        // duplicates the spoken line and makes TTS read the prompt as part of the answer.
+        if (messageRoles[event.part.messageId] == "user") return
         val partKey = event.part.id ?: event.part.messageId ?: "text"
         textPartIds += partKey
         responseParts[partKey] = event.part.text.orEmpty()
