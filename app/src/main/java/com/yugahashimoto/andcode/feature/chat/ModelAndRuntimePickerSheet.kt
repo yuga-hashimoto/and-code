@@ -88,15 +88,40 @@ internal fun List<OpenCodeModel>.inPickerOrder(runtimeId: String?): List<OpenCod
         else -> sortedBy { it.name.lowercase() }
     }
 
-/** A search query always expands matching provider groups even if the user collapsed them. */
+/**
+ * Whether a provider group is shown collapsed (#1015). A search opens every matching group. Otherwise
+ * the user's own open or close of the group wins; without one, only the group holding the selected
+ * model is open, or the only group there is, so a provider with hundreds of models does not bury
+ * the others.
+ */
 internal fun isProviderGroupCollapsed(
-    providerId: String,
-    collapsedProviderIds: List<String>,
+    groupKey: String,
+    groupChoices: Map<String, Boolean>,
+    holdsSelection: Boolean,
+    onlyGroup: Boolean,
     query: String,
-): Boolean = query.isBlank() && providerId in collapsedProviderIds
+): Boolean {
+    if (query.isNotBlank()) return false
+    val expanded = groupChoices[groupKey] ?: (holdsSelection || onlyGroup)
+    return !expanded
+}
 
-internal fun List<String>.toggleCollapsedProvider(providerId: String): List<String> =
-    if (providerId in this) this - providerId else this + providerId
+/** [this] with the group under [groupKey] opened if it was [collapsed], closed otherwise. */
+internal fun Map<String, Boolean>.withGroupToggled(
+    groupKey: String,
+    collapsed: Boolean,
+): Map<String, Boolean> = this + (groupKey to collapsed)
+
+/** The groups the user opened or closed, kept while the app runs so each opening of the picker starts as they left it. */
+internal object ProviderGroupChoices {
+    var choices by mutableStateOf(emptyMap<String, Boolean>())
+}
+
+/** A model row's second line: its id, after its provider's name where the row is outside that provider's group. */
+internal fun modelRowSubtitle(
+    providerName: String?,
+    modelId: String,
+): String = providerName?.takeIf(String::isNotBlank)?.let { "$it · $modelId" } ?: modelId
 
 /**
  * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
@@ -126,7 +151,6 @@ fun ModelAndRuntimePickerSheet(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var collapsedProviderIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     val listState = rememberLazyListState()
     val sheetState =
         rememberModalBottomSheetState(
@@ -246,6 +270,7 @@ fun ModelAndRuntimePickerSheet(
                     val model: OpenCodeModel,
                 )
 
+                // By provider first, so same-name models from different providers are not one block (#1014).
                 val favoriteEntries =
                     providers.flatMap { provider ->
                         provider.models.values
@@ -254,7 +279,7 @@ fun ModelAndRuntimePickerSheet(
                             .filter { it.status != "deprecated" }
                             .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
                             .map { FavoriteEntry(provider, it) }
-                    }.sortedBy { it.model.name.lowercase() }
+                    }.sortedWith(compareBy({ it.provider.name.lowercase() }, { it.model.name.lowercase() }))
 
                 val recentEntries =
                     recentModelKeys.mapNotNull { key ->
@@ -281,6 +306,7 @@ fun ModelAndRuntimePickerSheet(
                     items(favoriteEntries, key = { "fav-${it.provider.id}-${it.model.id}" }) { entry ->
                         ModelRow(
                             model = entry.model,
+                            providerName = entry.provider.name,
                             selected = entry.provider.id == selectedProviderId && entry.model.id == selectedModelId,
                             isFavorite = true,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
@@ -304,6 +330,7 @@ fun ModelAndRuntimePickerSheet(
                     items(recentEntries, key = { "recent-${it.provider.id}-${it.model.id}" }) { entry ->
                         ModelRow(
                             model = entry.model,
+                            providerName = entry.provider.name,
                             selected = entry.provider.id == selectedProviderId && entry.model.id == selectedModelId,
                             isFavorite = "${entry.provider.id}/${entry.model.id}" in favoriteModelKeys,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
@@ -315,40 +342,49 @@ fun ModelAndRuntimePickerSheet(
                     }
                 }
 
-                providers.forEach { provider ->
-                    val models =
-                        provider.models.values
-                            // Keep preview and beta models selectable; hide only deprecated entries.
-                            .filter { it.status != "deprecated" }
-                            .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
-                            .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
-                            .inPickerOrder(selectedRuntimeId)
-                    if (models.isNotEmpty()) {
-                        val collapsed = isProviderGroupCollapsed(provider.id, collapsedProviderIds, query)
-                        item(key = "provider-header-${provider.id}") {
-                            ProviderPickerHeader(
-                                name = provider.name,
-                                modelCount = models.size,
-                                collapsed = collapsed,
-                                onToggleCollapsed = {
-                                    // While searching every group is forced open; a tap then would only
-                                    // flip a hidden flag that surprises the user once the query is cleared.
-                                    if (query.isBlank()) {
-                                        collapsedProviderIds = collapsedProviderIds.toggleCollapsedProvider(provider.id)
-                                    }
-                                },
+                val groups =
+                    providers.map { provider ->
+                        provider to
+                            provider.models.values
+                                // Keep preview and beta models selectable; hide only deprecated entries.
+                                .filter { it.status != "deprecated" }
+                                .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
+                                .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
+                                .inPickerOrder(selectedRuntimeId)
+                    }.filter { (_, models) -> models.isNotEmpty() }
+                groups.forEach { (provider, models) ->
+                    val groupKey = "$selectedRuntimeId/${provider.id}"
+                    val collapsed =
+                        isProviderGroupCollapsed(
+                            groupKey,
+                            ProviderGroupChoices.choices,
+                            holdsSelection = provider.id == selectedProviderId,
+                            onlyGroup = groups.size == 1,
+                            query = query,
+                        )
+                    item(key = "provider-header-${provider.id}") {
+                        ProviderPickerHeader(
+                            name = provider.name,
+                            modelCount = models.size,
+                            collapsed = collapsed,
+                            onToggleCollapsed = {
+                                // While searching every group is forced open; a tap then would only
+                                // flip a hidden flag that surprises the user once the query is cleared.
+                                if (query.isBlank()) {
+                                    ProviderGroupChoices.choices = ProviderGroupChoices.choices.withGroupToggled(groupKey, collapsed)
+                                }
+                            },
+                        )
+                    }
+                    if (!collapsed) {
+                        items(models, key = { "model-${provider.id}-${it.id}" }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = provider.id == selectedProviderId && model.id == selectedModelId,
+                                isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
+                                onClick = { onSelectModel(provider.id, model.id) },
+                                onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
                             )
-                        }
-                        if (!collapsed) {
-                            items(models, key = { "model-${provider.id}-${it.id}" }) { model ->
-                                ModelRow(
-                                    model = model,
-                                    selected = provider.id == selectedProviderId && model.id == selectedModelId,
-                                    isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
-                                    onClick = { onSelectModel(provider.id, model.id) },
-                                    onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
-                                )
-                            }
                         }
                     }
                 }
@@ -513,6 +549,8 @@ private fun ModelRow(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    // Outside a provider's own group (Favorites, Recent) the row names its provider (#1014).
+    providerName: String? = null,
 ) {
     PickerRowSurface(selected = selected, onClick = onClick) {
         SelectedCheck(selected)
@@ -553,7 +591,7 @@ private fun ModelRow(
                 }
             }
             Text(
-                model.id,
+                modelRowSubtitle(providerName, model.id),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = CodeFontFamily,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
