@@ -120,6 +120,7 @@ class LocalRuntimeService : Service() {
 
     // The hold is kept only by the "keep between replies" setting (#1012): the notification offers Stop.
     private val betweenTurnsState = MutableStateFlow(false)
+
     // The notification keeps the time this service started (#1036): a re-post for a new state then
     // doesn't read "just now", so a time that resets means the service was started again.
     private val startedAt = System.currentTimeMillis()
