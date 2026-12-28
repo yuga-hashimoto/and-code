@@ -856,7 +856,7 @@
     <string name="model_visibility_row">显示的模型</string>
     <string name="subagent_model_row">子代理的默认模型</string>
     <string name="subagent_model_same">与聊天相同</string>
-    <string name="subagent_model_body">OpenCode 的子代理使用此模型运行。聊天仍使用你在其中选择的模型。</string>
+    <string name="subagent_model_body">OpenCode 内置的子代理 general 和 explore 使用此模型。其他代理和你的对话保持对话的模型。</string>
     <string name="subagent_model_save_failed">无法保存子代理的模型</string>
     <string name="model_visibility_title">显示的模型</string>
     <string name="model_visibility_caption">取消勾选的模型将不会出现在模型选择器中。</string>
@@ -1491,6 +1491,9 @@
     <string name="chat_file_edited">已编辑</string>
     <string name="chat_file_deleted">已删除</string>
     <string name="chat_file_more">还有 %1$d 个文件</string>
+    <string name="chat_stats_by_model">按模型</string>
+    <string name="chat_stats_subagents_excluded">仅此对话。每个子代理的用量在它自己的对话中统计。</string>
+    <string name="chat_subagent_model_unknown">模型尚未知</string>
     <string name="usage_agent_server">OpenCode 服务器</string>
     <string name="usage_busiest_day">用量最多的一天：%1$s</string>
     <string name="usage_by_agent">按智能体</string>

@@ -612,7 +612,7 @@
     <string name="model_visibility_row">表示するモデル</string>
     <string name="subagent_model_row">サブエージェントの既定のモデル</string>
     <string name="subagent_model_same">チャットと同じ</string>
-    <string name="subagent_model_body">OpenCodeのサブエージェントはこのモデルで動きます。チャットでは選んだモデルのままです。</string>
+    <string name="subagent_model_body">OpenCode標準のサブエージェント（general と explore）がこのモデルで動きます。ほかのエージェントとチャットはチャットのモデルのままです。</string>
     <string name="subagent_model_save_failed">サブエージェントのモデルを保存できませんでした</string>
     <string name="model_visibility_title">表示するモデル</string>
     <string name="model_visibility_caption">チェックを外したモデルはモデル一覧から非表示になります。</string>
@@ -1516,6 +1516,9 @@
     <string name="chat_file_edited">編集</string>
     <string name="chat_file_deleted">削除</string>
     <string name="chat_file_more">ほか %1$d ファイル</string>
+    <string name="chat_stats_by_model">モデル別</string>
+    <string name="chat_stats_subagents_excluded">このチャットのみです。サブエージェントの使用量はそれぞれのチャットで数えます。</string>
+    <string name="chat_subagent_model_unknown">モデルはまだ不明</string>
     <string name="usage_agent_server">OpenCode サーバー</string>
     <string name="usage_busiest_day">最も多かった日: %1$s</string>
     <string name="usage_by_agent">エージェント別</string>

@@ -883,7 +883,7 @@
     <string name="model_visibility_row">Показываемые модели</string>
     <string name="subagent_model_row">Модель субагентов по умолчанию</string>
     <string name="subagent_model_same">Как в чате</string>
-    <string name="subagent_model_body">Субагенты OpenCode работают на этой модели. Чат сохраняет модель, выбранную в нём.</string>
+    <string name="subagent_model_body">Встроенные субагенты OpenCode, general и explore, работают на этой модели. Остальные агенты и ваш чат остаются на модели чата.</string>
     <string name="subagent_model_save_failed">Не удалось сохранить модель субагентов</string>
     <string name="model_visibility_title">Показываемые модели</string>
     <string name="model_visibility_caption">Снимите отметку с моделей, чтобы скрыть их из списка выбора.</string>
@@ -1518,6 +1518,9 @@
     <string name="chat_file_edited">Изменён</string>
     <string name="chat_file_deleted">Удалён</string>
     <string name="chat_file_more">и ещё файлов: %1$d</string>
+    <string name="chat_stats_by_model">По моделям</string>
+    <string name="chat_stats_subagents_excluded">Только этот чат. Расход каждого субагента считается в его собственном чате.</string>
+    <string name="chat_subagent_model_unknown">Модель пока неизвестна</string>
     <string name="usage_agent_server">Сервер OpenCode</string>
     <string name="usage_busiest_day">Самый активный день: %1$s</string>
     <string name="usage_by_agent">По агентам</string>

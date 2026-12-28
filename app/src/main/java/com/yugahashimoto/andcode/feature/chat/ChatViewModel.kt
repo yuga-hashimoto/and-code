@@ -13,6 +13,7 @@ import com.yugahashimoto.andcode.core.api.OpenCodeFileChange
 import com.yugahashimoto.andcode.core.api.OpenCodeMessage
 import com.yugahashimoto.andcode.core.api.OpenCodeMessageError
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeModelReference
 import com.yugahashimoto.andcode.core.api.OpenCodePart
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.OpenCodeSkill
@@ -616,6 +617,15 @@ internal fun List<ChatPart>.withMessageError(
 
 private fun JsonElement.jsonPrimitiveOrNull(): String? = (this as? JsonPrimitive)?.contentOrNull ?: (this as? JsonPrimitive)?.content
 
+/** The model the last reply that names one ran on. */
+internal fun lastReplyModel(messages: List<OpenCodeMessage>): OpenCodeModelReference? =
+    messages.asReversed().firstNotNullOfOrNull { message ->
+        message.info
+            .takeUnless { it.role.equals("user", ignoreCase = true) }
+            ?.effectiveModel
+            ?.takeIf { it.modelId.isNotBlank() }
+    }
+
 internal fun parseToolStatus(value: String?): ToolStatus =
     when (value) {
         "pending" -> ToolStatus.PENDING
@@ -704,6 +714,12 @@ data class ChatUiState(
     val sessionTitle: String = "",
     /** Non-null while the open session is a subagent session spawned by [ParentSessionRef.id]. */
     val parentSession: ParentSessionRef? = null,
+    /**
+     * The model the open chat's own replies ran on, from its transcript. A sub-agent chat's chip shows
+     * this rather than the model it inherited from the chat that started it (#1038); null until a
+     * reply names one.
+     */
+    val ranModel: OpenCodeModelReference? = null,
     /**
      * True while viewing a read-only subagent transcript (such as a Codex subagent thread whose
      * lifecycle is owned by its parent agent). Hides the composer and rejects sends/edits.
@@ -1793,6 +1809,7 @@ class ChatViewModel(
                 effort = saved,
                 sessionTitle = title,
                 parentSession = parent,
+                ranModel = if (switchingSession) null else it.ranModel,
                 isReadOnly = readOnly,
                 inlineSubagentCallId = null,
                 retry = if (switchingSession) null else it.retry,
@@ -1848,6 +1865,7 @@ class ChatViewModel(
                 .onSuccess { messages ->
                     if (_uiState.value.chatGeneration != generation || _uiState.value.sessionId != sessionId) return@onSuccess
                     val selectedModel = messages.asReversed().firstNotNullOfOrNull { it.info.model }
+                    val ranModel = lastReplyModel(messages)
                     // A choice made after the last turn may already be newer than the transcript.
                     val restore = revision == selectionRevision && _uiState.value.effort == null
                     val reloaded = messages.mapNotNull(::toUiMessage).map(::restoreCodexStream)
@@ -1860,7 +1878,8 @@ class ChatViewModel(
                         // out of the merge, where they could be taken for an earlier message with the
                         // same text (or an earlier image), and go after it: they were sent last.
                         val (stillWaiting, restored) = it.messages.partition { message -> message.id in retainedSentIds }
-                        val fromHistory = selectedModel?.takeIf { restore }
+                        // A sub-agent chat runs on the model its replies ran on, not the inherited choice.
+                        val fromHistory = (if (it.parentSession != null) ranModel else null) ?: selectedModel?.takeIf { restore }
                         it.copy(
                             isLoadingHistory = false,
                             historyLoadFailed = false,
@@ -1876,6 +1895,7 @@ class ChatViewModel(
                                 ) + stillWaiting,
                             selectedProviderId = fromHistory?.providerId ?: it.selectedProviderId,
                             selectedModelId = fromHistory?.modelId ?: it.selectedModelId,
+                            ranModel = ranModel,
                         )
                     }
                     // A transcript can name a model its provider no longer offers.
@@ -2058,6 +2078,8 @@ class ChatViewModel(
             it.copy(
                 sessionTitle = meta.displayTitle ?: meta.subagentType ?: subagentDefaultTitle,
                 parentSession = parent,
+                // The run's own model isn't in its grouped parts, so the chip says it isn't known.
+                ranModel = null,
                 isReadOnly = true,
                 inlineSubagentCallId = meta.callId,
                 isLoadingHistory = false,
@@ -2195,6 +2217,7 @@ class ChatViewModel(
                 effort = null,
                 sessionTitle = "",
                 parentSession = null,
+                ranModel = null,
                 isReadOnly = false,
                 inlineSubagentCallId = null,
                 messages = emptyList(),
@@ -2275,6 +2298,7 @@ class ChatViewModel(
                 effort = null,
                 sessionTitle = continuationTitle.orEmpty(),
                 parentSession = null,
+                ranModel = null,
                 isReadOnly = false,
                 inlineSubagentCallId = null,
                 messages = seedMessages,

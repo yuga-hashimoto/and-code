@@ -606,7 +606,7 @@
     <string name="model_visibility_row">Görünür modeller</string>
     <string name="subagent_model_row">Alt ajanların varsayılan modeli</string>
     <string name="subagent_model_same">Sohbetle aynı</string>
-    <string name="subagent_model_body">OpenCode\'un alt ajanları bu modelle çalışır. Sohbet, içinde seçtiğiniz modeli korur.</string>
+    <string name="subagent_model_body">OpenCode\'un yerleşik alt ajanları general ve explore bu modelle çalışır. Diğer ajanlar ve sohbetiniz sohbetin modelinde kalır.</string>
     <string name="subagent_model_save_failed">Alt ajanların modeli kaydedilemedi</string>
     <string name="model_visibility_title">Görünür modeller</string>
     <string name="model_visibility_caption">Model seçiciden gizlemek için modelleri işaretini kaldırın.</string>
@@ -1528,6 +1528,9 @@
     <string name="chat_file_edited">Düzenlendi</string>
     <string name="chat_file_deleted">Silindi</string>
     <string name="chat_file_more">ve %1$d dosya daha</string>
+    <string name="chat_stats_by_model">Modele göre</string>
+    <string name="chat_stats_subagents_excluded">Yalnızca bu sohbet. Her alt ajanın kullanımı kendi sohbetinde sayılır.</string>
+    <string name="chat_subagent_model_unknown">Model henüz bilinmiyor</string>
     <string name="usage_agent_server">OpenCode sunucusu</string>
     <string name="usage_busiest_day">En yoğun gün: %1$s</string>
     <string name="usage_by_agent">Ajana göre</string>

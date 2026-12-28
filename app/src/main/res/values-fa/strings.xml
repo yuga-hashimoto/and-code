@@ -606,7 +606,7 @@
     <string name="model_visibility_row">مدل‌های قابل مشاهده</string>
     <string name="subagent_model_row">مدل پیش‌فرض زیرعامل‌ها</string>
     <string name="subagent_model_same">همان مدل گفتگو</string>
-    <string name="subagent_model_body">زیرعامل‌های OpenCode با این مدل کار می‌کنند. گفتگو همان مدلی را که در آن انتخاب کرده‌اید نگه می‌دارد.</string>
+    <string name="subagent_model_body">زیرعامل‌های داخلی OpenCode، یعنی general و explore، با این مدل اجرا می‌شوند. عامل‌های دیگر و گفتگوی شما با مدل گفتگو می‌مانند.</string>
     <string name="subagent_model_save_failed">ذخیرهٔ مدل زیرعامل‌ها ممکن نشد</string>
     <string name="model_visibility_title">مدل‌های قابل مشاهده</string>
     <string name="model_visibility_caption">برای پنهان کردن مدل‌ها از انتخاب‌گر، تیکشان را بردارید.</string>
@@ -1528,6 +1528,9 @@
     <string name="chat_file_edited">ویرایش شد</string>
     <string name="chat_file_deleted">حذف شد</string>
     <string name="chat_file_more">و %1$d فایل دیگر</string>
+    <string name="chat_stats_by_model">بر اساس مدل</string>
+    <string name="chat_stats_subagents_excluded">فقط این گفتگو. مصرف هر زیرعامل در گفتگوی خودش شمرده می‌شود.</string>
+    <string name="chat_subagent_model_unknown">مدل هنوز معلوم نیست</string>
     <string name="usage_agent_server">سرور OpenCode</string>
     <string name="usage_busiest_day">شلوغ‌ترین روز: %1$s</string>
     <string name="usage_by_agent">بر اساس عامل</string>
