@@ -398,6 +398,7 @@ fun ChatHomeScreen(
         showModelPicker = true
     }
     var showRateLimitSheet by remember { mutableStateOf(false) }
+    var showChatStatistics by remember { mutableStateOf(false) }
     val errorKind = classifyChatError(state.error)
     val runtimeNotReady = errorKind == ChatErrorKind.RUNTIME_NOT_READY && state.messages.isEmpty()
     val isAtBottom = remember { mutableStateOf(true) }
@@ -1003,135 +1004,138 @@ fun ChatHomeScreen(
                 }
                 val hasContent = quote != null || input.isNotBlank() || state.attachments.isNotEmpty()
                 val selectedModel = providers.firstOrNull { it.id == selectedProviderId }?.models?.get(selectedModelId)
-                ChatComposer(
-                    hasContent = hasContent,
-                    inputValue = inputValue,
-                    onInputValueChange = {
-                        if (it.text != input && it.text.isNotBlank()) onComposerEdited()
-                        inputValue = it
-                        showSlashCommands = it.text.startsWith("/")
-                    },
-                    isRunning = state.isRunning,
-                    onSend = { mode ->
-                        if (hasContent) {
-                            val outgoing = quotedPrompt(quote, input)
-                            haptics.perform(HapticEvent.CONFIRM)
-                            if (mode == null || onSendWithBehavior == null) {
-                                onSendMessage(outgoing)
-                            } else {
-                                onSendWithBehavior(outgoing, mode)
+                // Tapping the context meter opens the chat's statistics (#1032).
+                CompositionLocalProvider(LocalOpenChatStatistics provides { showChatStatistics = true }) {
+                    ChatComposer(
+                        hasContent = hasContent,
+                        inputValue = inputValue,
+                        onInputValueChange = {
+                            if (it.text != input && it.text.isNotBlank()) onComposerEdited()
+                            inputValue = it
+                            showSlashCommands = it.text.startsWith("/")
+                        },
+                        isRunning = state.isRunning,
+                        onSend = { mode ->
+                            if (hasContent) {
+                                val outgoing = quotedPrompt(quote, input)
+                                haptics.perform(HapticEvent.CONFIRM)
+                                if (mode == null || onSendWithBehavior == null) {
+                                    onSendMessage(outgoing)
+                                } else {
+                                    onSendWithBehavior(outgoing, mode)
+                                }
+                                quote = null
+                                quoteSource = null
+                                inputValue = TextFieldValue("")
+                                showSlashCommands = false
                             }
-                            quote = null
-                            quoteSource = null
-                            inputValue = TextFieldValue("")
+                        },
+                        queuedMessages = state.queuedMessages,
+                        onCancelQueuedMessage = onCancelQueuedMessage,
+                        onAbort = onAbort,
+                        onMic = onMic,
+                        onOpenVoiceSettings = onOpenVoiceSettings,
+                        readAnswersAloud = readAnswersAloud,
+                        onReadAnswersAloudChange = onReadAnswersAloudChange,
+                        isListening = state.isListening,
+                        isSpeechProcessing = state.isSpeechProcessing,
+                        modelLabel = selectedModel?.name ?: selectedModelId ?: stringResource(R.string.chat_model_short_default),
+                        onModelChipClick = openModelPicker,
+                        agents = agents,
+                        selectedAgentId = selectedAgentId,
+                        onSelectAgent = onSelectAgent,
+                        onRefreshAgents = onRefreshAgents,
+                        agentsLoading = agentsLoading,
+                        isCodex = selectedRuntimeId == LocalAgent.CODEX.targetId,
+                        defaultEffort = selectedModel?.codexDefaultEffort,
+                        thinkingOptions = selectedModel?.variants?.keys?.toList() ?: emptyList(),
+                        selectedVariant = state.selectedVariant,
+                        onSelectVariant = onSelectVariant,
+                        fastModeAvailable = state.fastModeAvailable,
+                        fastModeEnabled = state.fastModeEnabled,
+                        fastModeDescription = state.fastModeDescription,
+                        onToggleFastMode = onToggleFastMode,
+                        attachments = state.attachments,
+                        onAttach = onAttach,
+                        onRemoveAttachment = onRemoveAttachment,
+                        autoAcceptPermissions = autoAcceptPermissions,
+                        supportsPermissions = supportsPermissions,
+                        claudePermissionMode = claudePermissionMode,
+                        onSelectClaudePermissionMode = onSelectClaudePermissionMode,
+                        antigravityPermissionMode = antigravityPermissionMode,
+                        onSelectAntigravityPermissionMode = onSelectAntigravityPermissionMode,
+                        systemPromptPresets = systemPromptPresets,
+                        selectedSystemPromptId = selectedSystemPromptId,
+                        onSelectSystemPrompt = onSelectSystemPrompt,
+                        onToggleAutoAccept = onToggleAutoAccept,
+                        supportsSteering = supportsSteering,
+                        unconfirmedSteer = state.unconfirmedSteer,
+                        onResolveSteer = onResolveSteer,
+                        forcesQueue = forcesQueue,
+                        enterToSend = enterToSend,
+                        contextTokensUsed = state.contextTokensUsed,
+                        contextLimit = state.contextWindowSize.takeIf { it > 0L } ?: selectedModel?.limit?.context ?: 0L,
+                        tokensPerSecond = state.connectionQuality?.tokensPerSecond ?: 0.0,
+                        showSlashCommands = showSlashCommands,
+                        slashCommands = state.slashCommands,
+                        slashSkills = state.slashSkills,
+                        onSlashCommandSelect = { suggestion ->
                             showSlashCommands = false
-                        }
-                    },
-                    queuedMessages = state.queuedMessages,
-                    onCancelQueuedMessage = onCancelQueuedMessage,
-                    onAbort = onAbort,
-                    onMic = onMic,
-                    onOpenVoiceSettings = onOpenVoiceSettings,
-                    readAnswersAloud = readAnswersAloud,
-                    onReadAnswersAloudChange = onReadAnswersAloudChange,
-                    isListening = state.isListening,
-                    isSpeechProcessing = state.isSpeechProcessing,
-                    modelLabel = selectedModel?.name ?: selectedModelId ?: stringResource(R.string.chat_model_short_default),
-                    onModelChipClick = openModelPicker,
-                    agents = agents,
-                    selectedAgentId = selectedAgentId,
-                    onSelectAgent = onSelectAgent,
-                    onRefreshAgents = onRefreshAgents,
-                    agentsLoading = agentsLoading,
-                    isCodex = selectedRuntimeId == LocalAgent.CODEX.targetId,
-                    defaultEffort = selectedModel?.codexDefaultEffort,
-                    thinkingOptions = selectedModel?.variants?.keys?.toList() ?: emptyList(),
-                    selectedVariant = state.selectedVariant,
-                    onSelectVariant = onSelectVariant,
-                    fastModeAvailable = state.fastModeAvailable,
-                    fastModeEnabled = state.fastModeEnabled,
-                    fastModeDescription = state.fastModeDescription,
-                    onToggleFastMode = onToggleFastMode,
-                    attachments = state.attachments,
-                    onAttach = onAttach,
-                    onRemoveAttachment = onRemoveAttachment,
-                    autoAcceptPermissions = autoAcceptPermissions,
-                    supportsPermissions = supportsPermissions,
-                    claudePermissionMode = claudePermissionMode,
-                    onSelectClaudePermissionMode = onSelectClaudePermissionMode,
-                    antigravityPermissionMode = antigravityPermissionMode,
-                    onSelectAntigravityPermissionMode = onSelectAntigravityPermissionMode,
-                    systemPromptPresets = systemPromptPresets,
-                    selectedSystemPromptId = selectedSystemPromptId,
-                    onSelectSystemPrompt = onSelectSystemPrompt,
-                    onToggleAutoAccept = onToggleAutoAccept,
-                    supportsSteering = supportsSteering,
-                    unconfirmedSteer = state.unconfirmedSteer,
-                    onResolveSteer = onResolveSteer,
-                    forcesQueue = forcesQueue,
-                    enterToSend = enterToSend,
-                    contextTokensUsed = state.contextTokensUsed,
-                    contextLimit = state.contextWindowSize.takeIf { it > 0L } ?: selectedModel?.limit?.context ?: 0L,
-                    tokensPerSecond = state.connectionQuality?.tokensPerSecond ?: 0.0,
-                    showSlashCommands = showSlashCommands,
-                    slashCommands = state.slashCommands,
-                    slashSkills = state.slashSkills,
-                    onSlashCommandSelect = { suggestion ->
-                        showSlashCommands = false
-                        if (suggestion !is SlashSuggestion.App) {
-                            val completed = suggestion.name + " "
-                            inputValue = TextFieldValue(completed, TextRange(completed.length))
-                        } else {
-                            inputValue = TextFieldValue("")
-                            when (suggestion.command.action) {
-                                SlashAction.NEW_CHAT, SlashAction.CLEAR -> onNewChat()
-                                SlashAction.MODEL -> openModelPicker()
-                                SlashAction.HELP -> showSlashHelp = true
-                                // The composer opens these pickers itself.
-                                SlashAction.AGENT, SlashAction.ATTACH -> Unit
+                            if (suggestion !is SlashSuggestion.App) {
+                                val completed = suggestion.name + " "
+                                inputValue = TextFieldValue(completed, TextRange(completed.length))
+                            } else {
+                                inputValue = TextFieldValue("")
+                                when (suggestion.command.action) {
+                                    SlashAction.NEW_CHAT, SlashAction.CLEAR -> onNewChat()
+                                    SlashAction.MODEL -> openModelPicker()
+                                    SlashAction.HELP -> showSlashHelp = true
+                                    // The composer opens these pickers itself.
+                                    SlashAction.AGENT, SlashAction.ATTACH -> Unit
+                                }
                             }
-                        }
-                    },
-                    githubRefs = githubRefs,
-                    pullRequests = state.pullRequests,
-                    onOpenUrl = onOpenUrl,
-                    onDismissPullRequest = onDismissPullRequest,
-                    // The composer thumbnails render the ViewModel's previews directly: a local
-                    // copy of the list drifted out of step with the attachments it stood for, so a
-                    // removal could drop the wrong image or leave a thumbnail with nothing behind it.
-                    attachedImages = state.imagePreviews,
-                    onRemoveImage = { previewIndex ->
-                        attachmentIndexForPreview(state.attachments, previewIndex)?.let(onRemoveAttachment)
-                    },
-                    onCameraLaunch = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
-                            == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            launchCamera()
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
-                    },
-                    onGalleryLaunch = {
-                        galleryLauncher.launch(
-                            androidx.activity.result.PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly,
-                            ),
-                        )
-                    },
-                    onPasteImage = {
-                        val clip = context.primaryClipOrNull()
-                        coroutineScope.launch {
-                            val uris = clip?.imageUris(context.contentResolver).orEmpty()
-                            if (uris.isEmpty()) showAttachFailure() else attachImageUris(uris)
-                        }
-                    },
-                    rateLimit = rateLimit,
-                    selectedModelId = selectedModelId,
-                    supportsRateLimits = supportsRateLimits,
-                    rateLimitsRefreshing = rateLimitsRefreshing,
-                    onRateLimitClick = { showRateLimitSheet = true },
-                )
+                        },
+                        githubRefs = githubRefs,
+                        pullRequests = state.pullRequests,
+                        onOpenUrl = onOpenUrl,
+                        onDismissPullRequest = onDismissPullRequest,
+                        // The composer thumbnails render the ViewModel's previews directly: a local
+                        // copy of the list drifted out of step with the attachments it stood for, so a
+                        // removal could drop the wrong image or leave a thumbnail with nothing behind it.
+                        attachedImages = state.imagePreviews,
+                        onRemoveImage = { previewIndex ->
+                            attachmentIndexForPreview(state.attachments, previewIndex)?.let(onRemoveAttachment)
+                        },
+                        onCameraLaunch = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+                                == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                launchCamera()
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        onGalleryLaunch = {
+                            galleryLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        onPasteImage = {
+                            val clip = context.primaryClipOrNull()
+                            coroutineScope.launch {
+                                val uris = clip?.imageUris(context.contentResolver).orEmpty()
+                                if (uris.isEmpty()) showAttachFailure() else attachImageUris(uris)
+                            }
+                        },
+                        rateLimit = rateLimit,
+                        selectedModelId = selectedModelId,
+                        supportsRateLimits = supportsRateLimits,
+                        rateLimitsRefreshing = rateLimitsRefreshing,
+                        onRateLimitClick = { showRateLimitSheet = true },
+                    )
+                }
             }
         }
 
@@ -1160,6 +1164,14 @@ fun ChatHomeScreen(
                 onClose = { showSidePanel = false },
             )
         }
+    }
+
+    if (showChatStatistics) {
+        ChatStatisticsSheet(
+            usage = state.sessionUsage,
+            messages = state.messages,
+            onDismiss = { showChatStatistics = false },
+        )
     }
 
     if (showRateLimitSheet) {
@@ -2961,10 +2973,16 @@ private fun CompactContextMeter(
             fraction >= 0.7f -> MaterialTheme.colorScheme.tertiary
             else -> MaterialTheme.colorScheme.primary
         }
+    val openStatistics = LocalOpenChatStatistics.current
+    val openLabel = stringResource(R.string.chat_stats_open)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.padding(horizontal = 2.dp),
+        modifier =
+            Modifier
+                .then(if (openStatistics != null) Modifier.clickable(onClickLabel = openLabel, onClick = openStatistics) else Modifier)
+                .padding(horizontal = 2.dp)
+                .testTag("chat-context-meter"),
     ) {
         LinearProgressIndicator(
             progress = { fraction },
