@@ -1398,6 +1398,28 @@ fun AndCodeApp(
         navController.navigate(ROUTE_CHAT) { launchSingleTop = true }
     }
 
+    // The chat on screen, kept in the saved instance state: when Android ends the process while the
+    // app is in the background, coming back reopens that chat instead of a blank one (#1010). A
+    // launch from scratch has no saved state and starts as before.
+    var openChatToRestore by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val chatOnRestore = remember { openChatToRestore }
+    LaunchedEffect(Unit) {
+        val (runtimeId, sessionId, title) = chatOnRestore ?: return@LaunchedEffect
+        // A notification tap that started the app wins: it names the chat the user asked for.
+        if (pendingSession != null || chatDeepLink != null || !app.settings.onboardingCompleted) return@LaunchedEffect
+        openSessionInChat(sessionId, title, runtimeId)
+    }
+    LaunchedEffect(chatState.sessionId, chatState.sessionTitle, chatState.isReadOnly, selectedRuntime?.id) {
+        val sessionId = chatState.sessionId
+        val runtimeId = selectedRuntime?.id
+        openChatToRestore =
+            if (sessionId != null && runtimeId != null && !chatState.isReadOnly && chatState.parentSession == null) {
+                listOf(runtimeId, sessionId, chatState.sessionTitle.ifBlank { sessionId })
+            } else {
+                null
+            }
+    }
+
     LaunchedEffect(drawerState.isOpen, discoveryKey, chatState.sessionId) {
         if (!drawerState.isOpen) return@LaunchedEffect
         keyboardController?.hide()
