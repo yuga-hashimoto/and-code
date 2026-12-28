@@ -158,6 +158,7 @@
     <string name="chat_read_answers_aloud">Читать ответы вслух</string>
     <string name="action_read_aloud">Прочитать вслух</string>
     <string name="action_stop_reading_aloud">Остановить чтение</string>
+    <string name="read_aloud_piece_failed">Часть ответа не удалось прочитать вслух. Остальное будет прочитано.</string>
     <string name="mic_permission_required">Для голосового ввода требуется разрешение на микрофон (RECORD_AUDIO)</string>
     <string name="voice_response">Озвучивать ответы</string>
     <string name="continuous_conversation">Непрерывный разговор</string>

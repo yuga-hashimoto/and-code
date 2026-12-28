@@ -207,7 +207,8 @@ private data class MessageActionTarget(
     val text: String,
     val canEdit: Boolean,
     val canDelete: Boolean,
-    val canReadAloud: Boolean = false,
+    /** Any message with text can be read aloud from its menu, the user's own included (#1008). */
+    val canReadAloud: Boolean = text.isNotBlank(),
 )
 
 private const val DRAFT_SAVE_DEBOUNCE_MS = 400L

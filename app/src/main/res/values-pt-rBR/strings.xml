@@ -152,6 +152,7 @@
     <string name="chat_read_answers_aloud">Ler as respostas em voz alta</string>
     <string name="action_read_aloud">Ler em voz alta</string>
     <string name="action_stop_reading_aloud">Parar de ler</string>
+    <string name="read_aloud_piece_failed">Uma parte da resposta não pôde ser lida em voz alta. O resto continua sendo lido.</string>
     <string name="mic_permission_required">A permissão de microfone (RECORD_AUDIO) é necessária para a entrada de voz</string>
     <string name="voice_response">Ler respostas em voz alta</string>
     <string name="continuous_conversation">Conversa contínua</string>

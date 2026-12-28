@@ -146,6 +146,7 @@
     <string name="chat_read_answers_aloud">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="action_read_aloud">خواندن با صدای بلند</string>
     <string name="action_stop_reading_aloud">توقف خواندن</string>
+    <string name="read_aloud_piece_failed">بخشی از پاسخ با صدای بلند خوانده نشد. بقیه‌اش همچنان خوانده می‌شود.</string>
     <string name="mic_permission_required">برای ورودی صوتی، مجوز میکروفون (RECORD_AUDIO) لازم است</string>
     <string name="voice_response">خواندن پاسخ‌ها با صدای بلند</string>
     <string name="continuous_conversation">گفتگوی پیوسته</string>
