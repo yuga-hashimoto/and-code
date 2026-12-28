@@ -1515,6 +1515,7 @@
     <string name="chat_file_wrote">作成</string>
     <string name="chat_file_edited">編集</string>
     <string name="chat_file_deleted">削除</string>
+    <string name="chat_file_more">ほか %1$d ファイル</string>
     <string name="usage_agent_server">OpenCode サーバー</string>
     <string name="usage_busiest_day">最も多かった日: %1$s</string>
     <string name="usage_by_agent">エージェント別</string>

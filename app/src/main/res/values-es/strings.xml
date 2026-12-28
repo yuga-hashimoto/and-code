@@ -1508,6 +1508,7 @@
     <string name="chat_file_wrote">Escrito</string>
     <string name="chat_file_edited">Editado</string>
     <string name="chat_file_deleted">Eliminado</string>
+    <string name="chat_file_more">y %1$d archivos más</string>
     <string name="usage_agent_server">Servidor OpenCode</string>
     <string name="usage_busiest_day">Día de más uso: %1$s</string>
     <string name="usage_by_agent">Por agente</string>

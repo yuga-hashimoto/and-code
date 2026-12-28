@@ -1517,6 +1517,7 @@
     <string name="chat_file_wrote">Записан</string>
     <string name="chat_file_edited">Изменён</string>
     <string name="chat_file_deleted">Удалён</string>
+    <string name="chat_file_more">и ещё файлов: %1$d</string>
     <string name="usage_agent_server">Сервер OpenCode</string>
     <string name="usage_busiest_day">Самый активный день: %1$s</string>
     <string name="usage_by_agent">По агентам</string>

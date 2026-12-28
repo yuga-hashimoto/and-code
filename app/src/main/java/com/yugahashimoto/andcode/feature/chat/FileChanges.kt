@@ -110,7 +110,8 @@ private fun codexChange(change: JsonObject): FileChange? {
         }?.lowercase()
     val diff = change.text("diff")
     return when (kind) {
-        "add" -> FileChange(path, FileOp.WROTE, added = diff?.let(::addedFileLines))
+        // A new file's diff is its content, which may itself hold `+` or `@@` lines.
+        "add" -> FileChange(path, FileOp.WROTE, added = diff?.let(::lineCount))
         "delete" -> FileChange(path, FileOp.DELETED)
         else -> {
             val counts = diff?.let(::unifiedDiffCounts)
@@ -148,24 +149,24 @@ internal fun patchTextChanges(text: String): List<FileChange> {
     return changes
 }
 
-/** A unified diff's added and removed lines, not counting its `+++`/`---` file headers. */
+/**
+ * A unified diff's added and removed lines. The `+++`/`---` file headers before a file's first hunk
+ * don't count; inside a hunk they are changed lines (an added `++i` reads `+++i`).
+ */
 internal fun unifiedDiffCounts(diff: String): Pair<Int, Int> {
     var added = 0
     var removed = 0
+    var inHunk = false
     diff.lineSequence().forEach { line ->
         when {
-            line.startsWith("+++") || line.startsWith("---") -> Unit
+            line.startsWith("@@") -> inHunk = true
+            line.startsWith("diff ") -> inHunk = false
+            !inHunk && (line.startsWith("+++") || line.startsWith("---")) -> Unit
             line.startsWith("+") -> added++
             line.startsWith("-") -> removed++
         }
     }
     return added to removed
-}
-
-/** A new file's lines: its `+` lines when the content comes as a diff, every line otherwise. */
-private fun addedFileLines(diff: String): Int {
-    val (added, _) = unifiedDiffCounts(diff)
-    return if (added > 0 && diff.lineSequence().any { it.startsWith("@@") }) added else lineCount(diff)
 }
 
 internal fun lineCount(text: String): Int {

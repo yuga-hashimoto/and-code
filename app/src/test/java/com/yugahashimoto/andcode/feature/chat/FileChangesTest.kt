@@ -91,6 +91,17 @@ class FileChangesTest {
     }
 
     @Test
+    fun `a changed line that starts like a diff header still counts`() {
+        assertEquals(2 to 1, unifiedDiffCounts("--- a/x.c\n+++ b/x.c\n@@ -1 +1,2 @@\n---i;\n+++i;\n+j;"))
+    }
+
+    @Test
+    fun `a new file counts every line of its content`() {
+        val input = json("""[{"path": "fixture.patch", "kind": {"type": "add"}, "diff": "@@ example\n+first\n+second\n"}]""")
+        assertEquals(FileChange("fixture.patch", FileOp.WROTE, added = 3), fileChangesOf("patch", input).single())
+    }
+
+    @Test
     fun `other tools change no files`() {
         assertTrue(fileChangesOf("read", json("""{"filePath": "a.kt"}""")).isEmpty())
         assertTrue(fileChangesOf("write", json("""{"content": "x"}""")).isEmpty())

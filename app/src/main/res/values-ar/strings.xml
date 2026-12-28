@@ -1535,6 +1535,7 @@
     <string name="chat_file_wrote">كُتب</string>
     <string name="chat_file_edited">عُدّل</string>
     <string name="chat_file_deleted">حُذف</string>
+    <string name="chat_file_more">و%1$d ملفات أخرى</string>
     <string name="usage_agent_server">خادم OpenCode</string>
     <string name="usage_busiest_day">أكثر الأيام استخدامًا: %1$s</string>
     <string name="usage_by_agent">حسب الوكيل</string>

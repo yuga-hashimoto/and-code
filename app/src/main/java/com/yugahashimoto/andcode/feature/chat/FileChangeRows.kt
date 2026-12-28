@@ -34,6 +34,9 @@ import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
 import com.yugahashimoto.andcode.ui.theme.LocalThemeColors
 import com.yugahashimoto.andcode.ui.theme.Spacing
 
+/** At most this many files show as rows; a line under them counts the rest. */
+internal const val MAX_FILE_ROWS = 8
+
 /**
  * The files one tool call wrote, edited or deleted, a line each (#1032): the file's name, what was
  * done to it, the lines added and removed where the call says, and the call's state. Tapping opens
@@ -54,9 +57,18 @@ fun FileChangeRows(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column {
-            changes.forEachIndexed { index, change ->
+            // A patch can touch hundreds of files; the rest are in the detail the row opens.
+            changes.take(MAX_FILE_ROWS).forEachIndexed { index, change ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 FileChangeLine(change, status = part?.status, stopped = part?.error == RUNTIME_STOPPED_TOOL_MESSAGE)
+            }
+            if (changes.size > MAX_FILE_ROWS) {
+                Text(
+                    text = stringResource(R.string.chat_file_more, changes.size - MAX_FILE_ROWS),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = 8.dp),
+                )
             }
         }
     }
@@ -105,6 +117,8 @@ private fun FileChangeLine(
         change.removed?.let { LineCount("−$it", MaterialTheme.colorScheme.error) }
         when {
             running -> RunningSpinner(color = MaterialTheme.colorScheme.primary)
+            // The runtime ended before the call finished, so the change may not have happened (#1016).
+            stopped -> ToolStatusChip(ToolStatus.ERROR, stopped = true)
             failed ->
                 Icon(
                     Icons.Default.ErrorOutline,

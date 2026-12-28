@@ -1527,6 +1527,7 @@
     <string name="chat_file_wrote">نوشته شد</string>
     <string name="chat_file_edited">ویرایش شد</string>
     <string name="chat_file_deleted">حذف شد</string>
+    <string name="chat_file_more">و %1$d فایل دیگر</string>
     <string name="usage_agent_server">سرور OpenCode</string>
     <string name="usage_busiest_day">شلوغ‌ترین روز: %1$s</string>
     <string name="usage_by_agent">بر اساس عامل</string>

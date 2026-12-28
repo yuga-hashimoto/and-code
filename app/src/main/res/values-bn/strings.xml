@@ -1398,6 +1398,7 @@
     <string name="chat_file_wrote">লেখা হয়েছে</string>
     <string name="chat_file_edited">সম্পাদিত</string>
     <string name="chat_file_deleted">মুছে ফেলা হয়েছে</string>
+    <string name="chat_file_more">আরও %1$dটি ফাইল</string>
     <string name="usage_agent_server">OpenCode সার্ভার</string>
     <string name="usage_busiest_day">সবচেয়ে ব্যস্ত দিন: %1$s</string>
     <string name="usage_by_agent">এজেন্ট অনুযায়ী</string>
