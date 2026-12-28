@@ -727,6 +727,15 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_READ_PROGRESS_ALOUD, false)
         set(value) = preferences.edit().putBoolean(KEY_READ_PROGRESS_ALOUD, value).apply()
 
+    /**
+     * Keeps the local runtime's foreground hold, and its notification, between turns rather than
+     * releasing it when a turn ends, so Android does not freeze or end the app in the background
+     * before the next message (#1012). Off by default: the hold costs battery and memory.
+     */
+    var keepRuntimeBetweenTurns: Boolean
+        get() = preferences.getBoolean(KEY_KEEP_RUNTIME_BETWEEN_TURNS, false)
+        set(value) = preferences.edit().putBoolean(KEY_KEEP_RUNTIME_BETWEEN_TURNS, value).apply()
+
     companion object {
         /**
          * Reads the saved app language before the Application exists, so it opens the file itself.
@@ -852,5 +861,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_FLOATING_TODO_OVERLAY = "floating_todo_overlay"
         private const val KEY_READ_ANSWERS_ALOUD = "read_answers_aloud"
         private const val KEY_READ_PROGRESS_ALOUD = "read_progress_aloud"
+        private const val KEY_KEEP_RUNTIME_BETWEEN_TURNS = "keep_runtime_between_turns"
     }
 }

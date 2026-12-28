@@ -46,6 +46,10 @@ class LocalRuntimeServiceCommandTest {
             LocalRuntimeServiceCommand.StopKeepAlive,
             localRuntimeServiceCommand(LocalRuntimeService.ACTION_STOP_KEEP_ALIVE),
         )
+        assertEquals(
+            LocalRuntimeServiceCommand.StopRuntime,
+            localRuntimeServiceCommand(LocalRuntimeService.ACTION_STOP_RUNTIME),
+        )
         assertEquals(LocalRuntimeServiceCommand.Ignore, localRuntimeServiceCommand(null))
     }
 

@@ -489,6 +489,7 @@
     <string name="notification_runtime_updating">正在更新本地 OpenCode</string>
     <string name="notification_runtime_stopped">本地 OpenCode 已停止</string>
     <string name="notification_runtime_ready">本地 OpenCode 正在运行</string>
+    <string name="notification_runtime_stop">停止</string>
     <string name="notification_runtime_broken">本地 OpenCode 出现问题</string>
     <string name="notification_runtime_unsupported_device">此设备不可用</string>
     <string name="notification_channel_local_runtime_description">在此 Android 设备上运行的 OpenCode 的状态</string>
@@ -664,6 +665,8 @@
     <string name="voice_settings_row">语音设置</string>
     <string name="provider_settings_row">提供商设置</string>
     <string name="settings_local_runtime_row">本地运行环境</string>
+    <string name="keep_runtime_between_turns_row">回复之间保持本地运行时</string>
+    <string name="keep_runtime_between_turns_row_description">回复结束后仍让运行时保持在前台，以免 Android 在你发送下一条消息前暂停应用。会消耗更多电量和内存。</string>
     <string name="remote_connection_row">远程连接</string>
     <string name="settings_workspace_row">工作区</string>
     <string name="notifications_row">通知</string>

@@ -203,6 +203,8 @@ fun NavGraphBuilder.settingsNavGraph(
             compactionThresholdPercent = preferences().compactionThresholdPercent,
             onCompactionThresholdPercentChange = appPreferences::setCompactionThresholdPercent,
             wakeWordEnabled = settingsState.wakeWordEnabled,
+            keepRuntimeBetweenTurns = preferences().keepRuntimeBetweenTurns,
+            onKeepRuntimeBetweenTurnsChange = appPreferences::setKeepRuntimeBetweenTurns,
         )
 
         if (showOverlayRationale) {

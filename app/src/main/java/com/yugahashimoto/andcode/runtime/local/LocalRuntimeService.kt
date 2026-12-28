@@ -38,6 +38,7 @@ internal enum class LocalRuntimeServiceCommand {
     Delete,
     KeepAlive,
     StopKeepAlive,
+    StopRuntime,
     Ignore,
 }
 
@@ -51,6 +52,7 @@ internal fun localRuntimeServiceCommand(action: String?): LocalRuntimeServiceCom
         LocalRuntimeService.ACTION_DELETE -> LocalRuntimeServiceCommand.Delete
         LocalRuntimeService.ACTION_KEEP_ALIVE -> LocalRuntimeServiceCommand.KeepAlive
         LocalRuntimeService.ACTION_STOP_KEEP_ALIVE -> LocalRuntimeServiceCommand.StopKeepAlive
+        LocalRuntimeService.ACTION_STOP_RUNTIME -> LocalRuntimeServiceCommand.StopRuntime
         else -> LocalRuntimeServiceCommand.Ignore
     }
 
@@ -188,6 +190,12 @@ class LocalRuntimeService : Service() {
                 keepAliveState.value = false
                 stopIfIdle()
             }
+            // "Stop" on the notification (#1012): ends the runtime's process and the hold. The service
+            // stops once that is done; the next message starts the runtime again.
+            LocalRuntimeServiceCommand.StopRuntime -> {
+                keepAliveState.value = false
+                launchOperation { manager.stop() }
+            }
             LocalRuntimeServiceCommand.Ignore -> {
                 stopIfIdle()
             }
@@ -317,11 +325,23 @@ class LocalRuntimeService : Service() {
                         getString(R.string.unsupported_abi, status.abi),
                     )
             }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(state.title)
-            .setContentText(state.text)
-            .setContentIntent(openIntent)
+        val builder =
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(state.title)
+                .setContentText(state.text)
+                .setContentIntent(openIntent)
+        if (status is LocalRuntimeStatus.Ready) {
+            val stopIntent =
+                PendingIntent.getService(
+                    this,
+                    STOP_REQUEST_CODE,
+                    Intent(this, LocalRuntimeService::class.java).setAction(ACTION_STOP_RUNTIME),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            builder.addAction(0, getString(R.string.notification_runtime_stop), stopIntent)
+        }
+        return builder
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(
@@ -368,6 +388,8 @@ class LocalRuntimeService : Service() {
         const val ACTION_DELETE = "com.yugahashimoto.andcode.local.DELETE"
         const val ACTION_KEEP_ALIVE = "com.yugahashimoto.andcode.local.KEEP_ALIVE"
         const val ACTION_STOP_KEEP_ALIVE = "com.yugahashimoto.andcode.local.STOP_KEEP_ALIVE"
+        const val ACTION_STOP_RUNTIME = "com.yugahashimoto.andcode.local.STOP_RUNTIME"
+        private const val STOP_REQUEST_CODE = 1
 
         /** Ids of the agents an install should provision; see [LocalRuntimeInstaller.install]. */
         const val EXTRA_AGENTS = "com.yugahashimoto.andcode.local.AGENTS"

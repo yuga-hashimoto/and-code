@@ -88,6 +88,8 @@ data class AppPreferences(
     /** Opt-in: reads each finished chat answer aloud (#873). */
     val readAnswersAloud: Boolean = false,
     val readProgressAloud: Boolean = false,
+    /** Opt-in: the local runtime's foreground hold outlives a turn (#1012). */
+    val keepRuntimeBetweenTurns: Boolean = false,
 )
 
 class AppPreferencesRepository(
@@ -158,6 +160,7 @@ class AppPreferencesRepository(
                 floatingTodoOverlayEnabled = settings.floatingTodoOverlayEnabled,
                 readAnswersAloud = settings.readAnswersAloud,
                 readProgressAloud = settings.readProgressAloud,
+                keepRuntimeBetweenTurns = settings.keepRuntimeBetweenTurns,
             ),
         )
     val state: StateFlow<AppPreferences> = mutableState.asStateFlow()
@@ -553,6 +556,11 @@ class AppPreferencesRepository(
     fun setReadProgressAloud(enabled: Boolean) {
         settings.readProgressAloud = enabled
         mutableState.update { it.copy(readProgressAloud = enabled) }
+    }
+
+    fun setKeepRuntimeBetweenTurns(enabled: Boolean) {
+        settings.keepRuntimeBetweenTurns = enabled
+        mutableState.update { it.copy(keepRuntimeBetweenTurns = enabled) }
     }
 
     fun setRootExecMode(mode: String) {

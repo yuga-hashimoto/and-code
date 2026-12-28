@@ -135,6 +135,7 @@ import com.yugahashimoto.andcode.runtime.local.applyOpenCodeSystemPrompt
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbServer
 import com.yugahashimoto.andcode.runtime.local.createGuestAdbShell
 import com.yugahashimoto.andcode.runtime.local.isInProgress
+import com.yugahashimoto.andcode.runtime.local.keepAliveNeeds
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
@@ -370,16 +371,18 @@ class AndCodeApplication : Application() {
     /**
      * Holds the local runtime's keep-alive while an OpenCode, Claude Code or Antigravity turn runs
      * (#841). One combined flow, so one runtime going idle cannot stop it while another is mid-turn.
+     * With [AppPreferences.keepRuntimeBetweenTurns] on, a hold a turn took is kept after it ends (#1012).
      */
     private fun holdKeepAliveDuringTurns(openCode: LocalOpenCodeAcpRuntime) {
         applicationScope.launch {
             combine(
-                openCode.needsForeground,
-                claudeCodeRuntime.needsForeground,
-                antigravityRuntime.needsForeground,
-            ) { openCodeBusy, claudeBusy, antigravityBusy ->
-                openCodeBusy || claudeBusy || antigravityBusy
-            }.dropWhile { !it }
+                combine(openCode.needsForeground, claudeCodeRuntime.needsForeground, antigravityRuntime.needsForeground) { a, b, c ->
+                    a || b || c
+                },
+                preferences.state.map { it.keepRuntimeBetweenTurns }.distinctUntilChanged(),
+            ) { busy, keepBetweenTurns -> busy to keepBetweenTurns }
+                .keepAliveNeeds()
+                .dropWhile { !it }
                 .collectLatest { needed ->
                     if (needed) {
                         localRuntimeController.startKeepAlive()

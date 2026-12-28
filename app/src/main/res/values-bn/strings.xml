@@ -431,6 +431,7 @@
     <string name="notification_runtime_updating">লোকাল রানটাইম আপডেট হচ্ছে</string>
     <string name="notification_runtime_stopped">লোকাল রানটাইম থেমে আছে</string>
     <string name="notification_runtime_ready">লোকাল রানটাইম চলছে</string>
+    <string name="notification_runtime_stop">থামান</string>
     <string name="notification_runtime_broken">লোকাল রানটাইমে সমস্যা আছে</string>
     <string name="notification_runtime_unsupported_device">এই ডিভাইসে পাওয়া যায় না</string>
     <string name="notification_channel_local_runtime_description">এই Android ডিভাইসে লোকাল রানটাইমের অবস্থা</string>
@@ -606,6 +607,8 @@
     <string name="voice_settings_row">ভয়েস সেটিংস</string>
     <string name="provider_settings_row">প্রোভাইডার সেটিংস</string>
     <string name="settings_local_runtime_row">লোকাল রানটাইম</string>
+    <string name="keep_runtime_between_turns_row">উত্তরের মাঝেও লোকাল রানটাইম চালু রাখুন</string>
+    <string name="keep_runtime_between_turns_row_description">প্রতিটি উত্তরের পরেও রানটাইমকে সামনে রাখে, যাতে আপনার পরের বার্তার আগে Android অ্যাপটি থামিয়ে না দেয়। বেশি ব্যাটারি ও মেমরি খরচ হয়।</string>
     <string name="remote_connection_row">রিমোট সংযোগ</string>
     <string name="settings_workspace_row">ওয়ার্কস্পেস</string>
     <string name="notifications_row">নোটিফিকেশন</string>
