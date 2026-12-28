@@ -1,0 +1,5 @@
+- Tap the context meter under the message box to see the chat's statistics.
+- Files a reply wrote, edited or deleted show as their own rows, with line counts.
+- Answers read aloud skip Markdown marks, code and links.
+- Tool-call markup a model leaked into its reply is hidden, with a notice when that was all.
+- Settings rows keep their titles readable beside long values on small phones.
