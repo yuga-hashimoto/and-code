@@ -1809,7 +1809,7 @@ class ChatViewModel(
                 effort = saved,
                 sessionTitle = title,
                 parentSession = parent,
-                ranModel = if (switchingSession) null else it.ranModel,
+                ranModel = it.ranModel.takeUnless { switchingSession },
                 isReadOnly = readOnly,
                 inlineSubagentCallId = null,
                 retry = if (switchingSession) null else it.retry,
