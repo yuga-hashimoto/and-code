@@ -18,3 +18,17 @@ internal fun SessionEffort.validated(
     // A cold start can supply only an ACP model id until the HTTP catalogue is ready.
     return if (model.variants.isEmpty() || variant in model.variants) this else copy(variant = null)
 }
+
+/** [this] with [variant] as the level last picked for the model; a default pick leaves nothing to carry over. */
+internal fun Map<Pair<String, String>, String>.withLastUsed(
+    providerId: String,
+    modelId: String,
+    variant: String?,
+): Map<Pair<String, String>, String> = if (variant == null) this - (providerId to modelId) else this + ((providerId to modelId) to variant)
+
+/** [this] without the levels a settled catalogue of this runtime says their models no longer offer. */
+internal fun Map<Pair<String, String>, String>.offeredBy(
+    runtimeId: String?,
+    catalogue: RuntimeModelCatalogue,
+): Map<Pair<String, String>, String> =
+    filter { (key, variant) -> SessionEffort(key.first, key.second, variant).validated(runtimeId, catalogue).variant != null }

@@ -139,7 +139,9 @@ class ChatSessionSwitchTest {
             viewModel.selectConfiguration("provider", "model", null)
             viewModel.selectVariant("high")
             viewModel.continueFrom(continuation())
-            assertNull(viewModel.uiState.value.selectedVariant)
+            // The old chat's own level is gone; the level last picked for the model carries over (#1007).
+            assertNull(viewModel.uiState.value.effort)
+            assertEquals("high", viewModel.uiState.value.selectedVariant)
             assertEquals("Feature plan", viewModel.uiState.value.sessionTitle)
             assertEquals("/repo", viewModel.uiState.value.selectedWorkspacePath)
             assertEquals(listOf("Plan the feature", "Here is the plan."), viewModel.uiState.value.messages.map { it.text })
