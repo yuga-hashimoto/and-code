@@ -1405,11 +1405,15 @@ fun AndCodeApp(
     val chatOnRestore = remember { openChatToRestore }
     LaunchedEffect(Unit) {
         val (runtimeId, sessionId, title) = chatOnRestore ?: return@LaunchedEffect
-        // A notification tap that started the app wins: it names the chat the user asked for.
-        if (pendingSession != null || chatDeepLink != null || !app.settings.onboardingCompleted) return@LaunchedEffect
-        openSessionInChat(sessionId, title, runtimeId)
+        // A notification tap that started the app wins: it names the chat the user asked for. A chat
+        // already open means only the activity was recreated (a rotation): nothing was lost.
+        val skip = pendingSession != null || chatDeepLink != null || chatState.sessionId != null
+        if (skip || !app.settings.onboardingCompleted) return@LaunchedEffect
+        if (runtimeId != selectedRuntime?.id || runtimeId == LOCAL_RUNTIME_ID) app.selectRuntime(runtimeId)
+        // Left for the chat screen to open, without moving the user off the screen they came back to.
+        pendingSession = sessionId to title
     }
-    LaunchedEffect(chatState.sessionId, chatState.sessionTitle, chatState.isReadOnly, selectedRuntime?.id) {
+    LaunchedEffect(chatState.sessionId, chatState.sessionTitle, chatState.isReadOnly, chatState.parentSession, selectedRuntime?.id) {
         val sessionId = chatState.sessionId
         val runtimeId = selectedRuntime?.id
         // Only a chat the user started themselves; a sub-chat or read-only view is not one to come back to.
