@@ -35,6 +35,15 @@ class SpeechPiecesTest {
     }
 
     @Test
+    fun `a cut with no space never splits an emoji`() {
+        val text = "ab\uD83D\uDE00cd"
+
+        val pieces = speechPieces(text, maxChars = 3)
+
+        assertEquals(listOf("ab", "\uD83D\uDE00c", "d"), pieces)
+    }
+
+    @Test
     fun `paragraphs stay apart within a piece`() {
         assertEquals(listOf("First.\n\nSecond."), speechPieces("First.\n\nSecond."))
     }

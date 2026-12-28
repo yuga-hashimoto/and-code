@@ -60,10 +60,16 @@ private fun splitLong(
     val parts = mutableListOf<String>()
     var rest = sentence
     while (rest.length > maxChars) {
-        val space = rest.lastIndexOf(' ', maxChars).takeIf { it > 0 } ?: maxChars
+        val space = rest.lastIndexOf(' ', maxChars).takeIf { it > 0 } ?: hardCut(rest, maxChars)
         parts += rest.substring(0, space).trim()
         rest = rest.substring(space).trim()
     }
     if (rest.isNotEmpty()) parts += rest
     return parts
 }
+
+/** [maxChars], moved back one where it would split a surrogate pair such as an emoji. */
+private fun hardCut(
+    text: String,
+    maxChars: Int,
+): Int = if (maxChars > 1 && Character.isSurrogatePair(text[maxChars - 1], text[maxChars])) maxChars - 1 else maxChars
