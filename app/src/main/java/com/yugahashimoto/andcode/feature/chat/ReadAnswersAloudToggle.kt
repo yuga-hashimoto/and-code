@@ -6,7 +6,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +45,33 @@ internal fun ReadAnswersAloudToggle(
                 contentDescription = stringResource(R.string.chat_read_answers_aloud),
                 modifier = Modifier.size(20.dp),
                 tint = if (checked) colors.primary else colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Stands in for [ReadAnswersAloudToggle] while an answer is being read: stops that reading and leaves
+ * the setting on, so the next answer is still read (#873).
+ */
+@Composable
+internal fun StopReadingAloudButton(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier =
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(19.dp))
+                .testTag("chat-stop-reading-aloud"),
+        shape = RoundedCornerShape(19.dp),
+        color = colors.primaryContainer,
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                Icons.Default.Stop,
+                contentDescription = stringResource(R.string.action_stop_reading_aloud),
+                modifier = Modifier.size(20.dp),
+                tint = colors.primary,
             )
         }
     }
