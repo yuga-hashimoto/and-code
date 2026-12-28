@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.data.repository
 
+import com.yugahashimoto.andcode.core.api.OpenCodeModelLimit
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import kotlinx.serialization.encodeToString
@@ -50,8 +51,10 @@ class ProviderCatalogCache(
     }
 
     /**
-     * True when [catalog] differs from the cache in its connected providers or in the models those
-     * providers offer.
+     * True when [catalog] differs from the cache in its connected providers, in the models those
+     * providers offer, or in those models' thinking levels and limits. A model cached bare by a
+     * runtime that was still starting must be rewritten once its details arrive (#1023), or the next
+     * cold start reads the bare entry back.
      *
      * Comparing only the connected set is not enough for a runtime whose catalogue comes from
      * querying a CLI rather than from a static list. Antigravity is always connected to exactly one
@@ -66,16 +69,23 @@ class ProviderCatalogCache(
     ): Boolean {
         val cached = read(runtimeId, version) ?: return true
         if (cached.connected.toSet() != catalog.connected.toSet()) return true
-        return modelIdsByConnectedProvider(cached) != modelIdsByConnectedProvider(catalog)
+        return modelShapesByConnectedProvider(cached) != modelShapesByConnectedProvider(catalog)
     }
 
     /** Only connected providers keep their models through [trim], so only those can be compared. */
-    private fun modelIdsByConnectedProvider(catalog: ProviderCatalog): Map<String, Set<String>> {
+    private fun modelShapesByConnectedProvider(catalog: ProviderCatalog): Map<String, Map<String, ModelShape>> {
         val connected = catalog.connected.toSet()
         return catalog.all
             .filter { it.id in connected }
-            .associate { it.id to it.models.keys.toSet() }
+            .associate { provider ->
+                provider.id to provider.models.mapValues { (_, model) -> ModelShape(model.variants.keys, model.limit) }
+            }
     }
+
+    private data class ModelShape(
+        val levels: Set<String>,
+        val limit: OpenCodeModelLimit?,
+    )
 
     private fun file(runtimeId: String) = File(directory, "providers-${runtimeId.replace(Regex("[^A-Za-z0-9._-]"), "_")}.json")
 
