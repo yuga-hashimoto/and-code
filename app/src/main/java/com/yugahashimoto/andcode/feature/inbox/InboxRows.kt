@@ -156,7 +156,7 @@ internal fun RunningRow(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.inbox_working),
+                    text = run.chat.withProject(stringResource(R.string.inbox_working)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -229,9 +229,11 @@ internal fun FinishedRow(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         AgentMark(chat)
                         Text(
-                            text = relativeTime(chat.updatedAt),
+                            text = chat.withProject(relativeTime(chat.updatedAt)),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
