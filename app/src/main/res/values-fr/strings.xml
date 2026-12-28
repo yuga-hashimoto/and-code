@@ -60,6 +60,7 @@
     <string name="tool_status_running">En cours</string>
     <string name="tool_status_completed">Terminé</string>
     <string name="tool_status_error">Erreur</string>
+    <string name="tool_status_stopped">Arrêté</string>
     <string name="tool_input_label">Entrée</string>
     <string name="tool_output_label">Sortie</string>
     <string name="tool_output_truncated">…sortie tronquée</string>
@@ -1027,6 +1028,9 @@
     <string name="chat_error_interrupted_title">Cette réponse a été interrompue</string>
     <string name="chat_error_interrupted_body">AndCode s\'est fermé avant la fin de cette réponse. Ce qui a été fait jusqu\'ici reste au-dessus, et aucun outil ne se relance tout seul. Touchez Continuer pour reprendre d\'ici.</string>
     <string name="chat_error_interrupted_continue">Continuer</string>
+    <string name="chat_error_runtime_stopped_title">L\'environnement local s\'est arrêté</string>
+    <string name="chat_error_runtime_stopped_body">L\'environnement local s\'est arrêté avant la fin de cette réponse. Ce qui a été fait est au-dessus, et aucun outil ne se relance tout seul. Touchez Continuer pour reprendre d\'ici.</string>
+    <string name="tool_error_runtime_stopped">Arrêté parce que l\'environnement local s\'est arrêté.</string>
     <string name="chat_interrupted_continue_prompt">L\'app s\'est fermée avant la fin de ta dernière réponse. Reprends la tâche là où tu t\'es arrêté. Vérifie l\'état de ce qu\'un outil était en train de faire avant de le relancer.</string>
     <string name="chat_error_pick_model">Choisir un autre modèle</string>
     <string name="chat_error_model_in_use">Cette discussion utilise %1$s</string>

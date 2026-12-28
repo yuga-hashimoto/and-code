@@ -299,7 +299,7 @@ class LocalOpenCodeAcpRuntime(
         runningTurns.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
-                settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
+                settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true, runtimeStopped = true)
                 events.tryEmit(runtimeRestarted(sessionId))
             }
         }
@@ -397,7 +397,7 @@ class LocalOpenCodeAcpRuntime(
         inFlight.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
                 turn.job.cancel()
-                settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true)
+                settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true, runtimeStopped = true)
                 events.tryEmit(runtimeRestarted(sessionId))
             }
         }
@@ -440,13 +440,17 @@ class LocalOpenCodeAcpRuntime(
         sessionId: String,
         liveMessage: LiveAssistantMessage,
         clearTranslator: Boolean,
+        runtimeStopped: Boolean = false,
     ) {
         if (liveAssistantMessages.remove(sessionId, liveMessage)) {
-            messageStore.upsert(sessionId, liveMessage.toOpenCodeMessage(completedAt = nowMillis()))
+            val now = nowMillis()
+            val closed = liveMessage.toOpenCodeMessage(completedAt = now)
+            // A reply the runtime's end cut off reads as interrupted, with Continue, not as finished (#1016).
+            messageStore.upsert(sessionId, if (runtimeStopped) closed.settledAsInterrupted(now, RUNTIME_STOPPED_TURN_MESSAGE) else closed)
             messageStore.flush()
         }
         if (clearTranslator) {
-            messageStore.settleRunningTools(sessionId, "Local OpenCode ACP process exited")
+            messageStore.settleRunningTools(sessionId, RUNTIME_STOPPED_TOOL_MESSAGE)
             expirePendingRequests(sessionId)
         }
     }
@@ -1093,7 +1097,7 @@ class LocalOpenCodeAcpRuntime(
             if (client.isClosed) {
                 val turn = activeTurns[sessionId]
                 if (turn != null && turn.turnId == turnId && activeTurns.remove(sessionId, turn)) {
-                    settleInterruptedTurn(sessionId, liveMessage, clearTranslator = true)
+                    settleInterruptedTurn(sessionId, liveMessage, clearTranslator = true, runtimeStopped = true)
                     events.tryEmit(runtimeRestarted(sessionId))
                 }
             } else {

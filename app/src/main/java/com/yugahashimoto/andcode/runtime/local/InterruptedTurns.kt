@@ -10,6 +10,15 @@ internal const val INTERRUPTED_TURN_ERROR_NAME = "InterruptedTurnError"
 /** What the chat classifies the interrupted reply by; see `ChatErrorKind.INTERRUPTED`. */
 internal const val INTERRUPTED_TURN_MESSAGE = "The app closed while this reply was running."
 
+/**
+ * What a reply cut off by the local runtime's process ending is classified by (#1016); see
+ * `ChatErrorKind.RUNTIME_STOPPED`. The reply is kept and the user can go on, as after an app close.
+ */
+internal const val RUNTIME_STOPPED_TURN_MESSAGE = "The local runtime stopped while this reply was running."
+
+/** What a tool still running when that process ended is settled with; the chat shows it translated (#1016). */
+internal const val RUNTIME_STOPPED_TOOL_MESSAGE = "Local OpenCode ACP process exited"
+
 /** How often a streaming reply is saved, so a process kill loses at most this much of it. */
 internal const val LIVE_REPLY_CHECKPOINT_MS = 3_000L
 
@@ -20,7 +29,10 @@ internal const val LIVE_REPLY_CHECKPOINT_MS = 3_000L
 internal fun OpenCodeMessage.isLeftBehindReply(): Boolean = info.role == "assistant" && info.time.completed == null && info.error == null
 
 /** [this] closed as interrupted at [at], keeping its text and tool cards as the record of the turn. */
-internal fun OpenCodeMessage.settledAsInterrupted(at: Long): OpenCodeMessage =
+internal fun OpenCodeMessage.settledAsInterrupted(
+    at: Long,
+    message: String = INTERRUPTED_TURN_MESSAGE,
+): OpenCodeMessage =
     copy(
         info =
             info.copy(
@@ -28,7 +40,7 @@ internal fun OpenCodeMessage.settledAsInterrupted(at: Long): OpenCodeMessage =
                 error =
                     OpenCodeMessageError(
                         name = INTERRUPTED_TURN_ERROR_NAME,
-                        data = mapOf("message" to JsonPrimitive(INTERRUPTED_TURN_MESSAGE)),
+                        data = mapOf("message" to JsonPrimitive(message)),
                     ),
             ),
     )

@@ -60,6 +60,7 @@
     <string name="tool_status_running">Выполняется</string>
     <string name="tool_status_completed">Завершено</string>
     <string name="tool_status_error">Ошибка</string>
+    <string name="tool_status_stopped">Остановлено</string>
     <string name="tool_input_label">Ввод</string>
     <string name="tool_output_label">Вывод</string>
     <string name="tool_output_truncated">…вывод обрезан</string>
@@ -1036,6 +1037,9 @@
     <string name="chat_error_interrupted_title">Этот ответ прерван</string>
     <string name="chat_error_interrupted_body">AndCode закрылся, не дождавшись конца ответа. Сделанное до этого осталось выше, и инструменты сами не запускаются заново. Нажмите «Продолжить», чтобы продолжить отсюда.</string>
     <string name="chat_error_interrupted_continue">Продолжить</string>
+    <string name="chat_error_runtime_stopped_title">Локальная среда остановилась</string>
+    <string name="chat_error_runtime_stopped_body">Локальная среда остановилась до конца этого ответа. Сделанное до сих пор показано выше, и ни один инструмент не запустится сам. Нажмите «Продолжить», чтобы продолжить отсюда.</string>
+    <string name="tool_error_runtime_stopped">Остановлено, потому что локальная среда остановилась.</string>
     <string name="chat_interrupted_continue_prompt">Приложение закрылось до того, как закончился твой последний ответ. Продолжи задачу с того места, где остановился. Прежде чем запускать инструмент снова, проверь, в каком состоянии то, что он делал.</string>
     <string name="chat_error_pick_model">Выбрать другую модель</string>
     <string name="chat_error_model_in_use">В этом чате используется %1$s</string>

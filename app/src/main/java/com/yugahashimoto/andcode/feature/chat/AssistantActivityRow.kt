@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.runtime.local.RUNTIME_STOPPED_TOOL_MESSAGE
 import com.yugahashimoto.andcode.ui.components.CopyButton
 import com.yugahashimoto.andcode.ui.components.RunningSpinner
 import com.yugahashimoto.andcode.ui.theme.AppShapes
@@ -419,7 +420,7 @@ fun ToolCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
-                ToolStatusChip(part.status)
+                ToolStatusChip(part.status, stopped = part.error == RUNTIME_STOPPED_TOOL_MESSAGE)
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = stringResource(R.string.cd_expand_collapse),
@@ -491,7 +492,9 @@ fun ToolCard(
                         )
                     }
                 }
-                part.error?.let { error ->
+                part.error?.let { raw ->
+                    // The runtime's own marker for a tool its process ending stopped is shown in the user's language (#1016).
+                    val error = if (raw == RUNTIME_STOPPED_TOOL_MESSAGE) stringResource(R.string.tool_error_runtime_stopped) else raw
                     val boundedError = remember(error) { boundTextForDisplay(error) }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -510,15 +513,13 @@ fun ToolCard(
 }
 
 @Composable
-fun ToolStatusChip(status: ToolStatus) {
+fun ToolStatusChip(
+    status: ToolStatus,
+    // A tool the local runtime's end stopped did not fail; it reads as stopped (#1016).
+    stopped: Boolean = false,
+) {
     val (label, color) =
-        when (status) {
-            ToolStatus.PENDING -> stringResource(R.string.tool_status_pending) to MaterialTheme.colorScheme.onSurfaceVariant
-            ToolStatus.RUNNING -> stringResource(R.string.tool_status_running) to MaterialTheme.colorScheme.primary
-            ToolStatus.COMPLETED -> stringResource(R.string.tool_status_completed) to LocalThemeColors.current.success
-            ToolStatus.ERROR -> stringResource(R.string.tool_status_error) to MaterialTheme.colorScheme.error
-            ToolStatus.UNKNOWN -> stringResource(R.string.tool_status_pending) to MaterialTheme.colorScheme.onSurfaceVariant
-        }
+        if (stopped) stringResource(R.string.tool_status_stopped) to MaterialTheme.colorScheme.onSurfaceVariant else toolStatusLabel(status)
     Surface(
         color = color.copy(alpha = 0.14f),
         contentColor = color,
@@ -663,3 +664,13 @@ fun TodoTimelineCard(todos: List<TodoItem>) {
         }
     }
 }
+
+@Composable
+private fun toolStatusLabel(status: ToolStatus): Pair<String, Color> =
+    when (status) {
+        ToolStatus.PENDING -> stringResource(R.string.tool_status_pending) to MaterialTheme.colorScheme.onSurfaceVariant
+        ToolStatus.RUNNING -> stringResource(R.string.tool_status_running) to MaterialTheme.colorScheme.primary
+        ToolStatus.COMPLETED -> stringResource(R.string.tool_status_completed) to LocalThemeColors.current.success
+        ToolStatus.ERROR -> stringResource(R.string.tool_status_error) to MaterialTheme.colorScheme.error
+        ToolStatus.UNKNOWN -> stringResource(R.string.tool_status_pending) to MaterialTheme.colorScheme.onSurfaceVariant
+    }

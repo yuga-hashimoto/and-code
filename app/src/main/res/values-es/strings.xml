@@ -60,6 +60,7 @@
     <string name="tool_status_running">En ejecución</string>
     <string name="tool_status_completed">Completado</string>
     <string name="tool_status_error">Error</string>
+    <string name="tool_status_stopped">Detenida</string>
     <string name="tool_input_label">Entrada</string>
     <string name="tool_output_label">Salida</string>
     <string name="tool_output_truncated">…salida truncada</string>
@@ -1027,6 +1028,9 @@
     <string name="chat_error_interrupted_title">Esta respuesta se interrumpió</string>
     <string name="chat_error_interrupted_body">AndCode se cerró antes de que terminara esta respuesta. Lo hecho hasta ahora está arriba y ninguna herramienta vuelve a ejecutarse sola. Toca Continuar para seguir desde aquí.</string>
     <string name="chat_error_interrupted_continue">Continuar</string>
+    <string name="chat_error_runtime_stopped_title">El entorno local se detuvo</string>
+    <string name="chat_error_runtime_stopped_body">El entorno local se detuvo antes de que terminara esta respuesta. Lo que hizo hasta ahora está arriba y ninguna herramienta vuelve a ejecutarse sola. Toca Continuar para seguir desde aquí.</string>
+    <string name="tool_error_runtime_stopped">Se detuvo porque el entorno local se detuvo.</string>
     <string name="chat_interrupted_continue_prompt">La app se cerró antes de que terminara tu última respuesta. Continúa la tarea desde donde te quedaste. Comprueba el estado de lo que estaba haciendo una herramienta antes de volver a ejecutarla.</string>
     <string name="chat_error_pick_model">Elegir otro modelo</string>
     <string name="chat_error_model_in_use">Este chat usa %1$s</string>
