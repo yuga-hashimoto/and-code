@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeAgent
 import com.yugahashimoto.andcode.core.api.OpenCodeHealth
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeSession
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.selectablePrimaryAgents
@@ -177,6 +178,7 @@ class RuntimeCatalogRepository(
         val target = registry.selected.value ?: return
         scope.launch {
             runCatching { target.listProviders() }
+                .map { it.keepingModelDetailsFrom(mutableState.value.providersFor(target)) }
                 .onSuccess { providers ->
                     if (registry.selected.value?.id != target.id) return@onSuccess
                     // A restarted local server can answer `/provider` with an empty `connected`
@@ -299,7 +301,7 @@ class RuntimeCatalogRepository(
             // set is a restarting server, not a real empty list, so it must not replace what is on
             // screen (issue #373).
             val previousProviders = mutableState.value.providersFor(target)
-            val storedProviders = catalog.providers.getOrNull()
+            val storedProviders = catalog.providers.getOrNull()?.keepingModelDetailsFrom(previousProviders)
             val providersToUse =
                 if (storedProviders != null && shouldReplaceProviderCatalog(previousProviders, storedProviders)) {
                     storedProviders
@@ -533,6 +535,35 @@ internal fun shouldReplaceProviderCatalog(
     current: ProviderCatalog,
     fresh: ProviderCatalog,
 ): Boolean = fresh.connected.isNotEmpty() || current.connected.isEmpty()
+
+/**
+ * [this] with the details [previous] knew for a model that comes back bare (#1023).
+ *
+ * A local OpenCode that is still starting can answer before its HTTP catalogue is ready, so its
+ * models arrive from the ACP options alone, with no thinking levels and no limits. Adopting that
+ * over the cached catalogue left the chip on the model default and sent no level until something
+ * fetched the catalogue again. A model that is bare now but had details before keeps them, and the
+ * next full answer replaces them.
+ */
+internal fun ProviderCatalog.keepingModelDetailsFrom(previous: ProviderCatalog): ProviderCatalog {
+    val known = previous.all.associate { it.id to it.models }
+    if (known.isEmpty()) return this
+    return copy(
+        all =
+            all.map { provider ->
+                val before = known[provider.id] ?: return@map provider
+                provider.copy(
+                    models =
+                        provider.models.mapValues { (id, model) ->
+                            val old = before[id]
+                            if (old != null && model.isBare() && !old.isBare()) old else model
+                        },
+                )
+            },
+    )
+}
+
+private fun OpenCodeModel.isBare(): Boolean = variants.isEmpty() && limit == null
 
 /** The agents on screen, but only while the state still belongs to [target]; see [providersFor]. */
 private fun RuntimeCatalogState.agentsFor(target: RuntimeTarget): List<OpenCodeAgent> =
