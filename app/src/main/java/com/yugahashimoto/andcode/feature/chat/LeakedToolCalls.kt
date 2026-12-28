@@ -49,7 +49,10 @@ private class LeakFilter {
         close: Regex,
     ) {
         changed = true
-        if (close.containsMatchIn(trimmed)) closing = null
+        val match = close.find(trimmed) ?: return
+        closing = null
+        val trailing = trimmed.substring(match.range.last + 1).trimStart()
+        if (trailing.isNotEmpty()) addOutside(trailing, trailing)
     }
 
     private fun keepInFence(
@@ -77,7 +80,14 @@ private class LeakFilter {
             opened != null -> {
                 changed = true
                 dropBlank = kept.lastOrNull()?.isBlank() != false
-                if (!opened.containsMatchIn(trimmed.substringAfter('>'))) closing = opened
+                val rest = trimmed.substringAfter('>')
+                val match = opened.find(rest)
+                if (match == null) {
+                    closing = opened
+                } else {
+                    val trailing = rest.substring(match.range.last + 1).trimStart()
+                    if (trailing.isNotEmpty()) addOutside(trailing, trailing)
+                }
             }
             skipBlank -> Unit
             else -> kept += line
@@ -88,8 +98,14 @@ private class LeakFilter {
 /** The pattern that closes the leaked block [line] opens, or null when it opens none. */
 private fun leakClosing(line: String): Regex? {
     BAR_TAG.matchEntire(line)?.let { match ->
-        val name = Regex.escape(match.groupValues[2])
-        return Regex("""</[|｜][^>]*\b$name\b[^>]*>|<[|｜][^>]*\b$name[▁_ ]end\b[^>]*>""")
+        val rawName = match.groupValues[2]
+        val closeName =
+            if (rawName.startsWith("function") && rawName.endsWith("calls")) {
+                """(?:function[▁_ ])?calls"""
+            } else {
+                Regex.escape(rawName)
+            }
+        return Regex("""</\s*[|｜][^>]*\b$closeName\b[^>]*>|<\s*[|｜][^>]*\b$closeName[▁_ ]end\b[^>]*>""")
     }
     XML_TAG.matchEntire(line)?.let { match ->
         val name = Regex.escape(match.groupValues[1])
@@ -100,9 +116,11 @@ private fun leakClosing(line: String): Regex? {
 
 private val FENCE_START = Regex("""(`{3,}|~{3,}).*""")
 
-// `<|DSML| calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`: a bar-delimited token naming calls,
-// on a line of its own or followed by more tags, so a sentence that starts by naming one is kept.
-private val BAR_TAG = Regex("""<([|｜])[^>]*?\b(calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>\s*(?:<.*)?""")
+// `<|DSML| calls>`, `< | DSML | function_calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`:
+// a bar-delimited token naming calls, on a line of its own or followed by more tags, so a sentence
+// that starts by naming one is kept.
+private val BAR_TAG =
+    Regex("""<\s*([|｜])[^>]*?\b((?:function[▁_ ])?calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>\s*(?:<.*)?""")
 
 // `<function_calls>`, `<invoke name="...">`, `<tool_call>`, `<tool_use>` on a line of their own (or
 // followed by more tags), so prose that starts by naming one is not taken for a call.
