@@ -261,14 +261,15 @@ class LocalOpenCodeAcpRuntime(
             }
         val uptime =
             if (current != null) (nowMillis() - (startedAtMillis ?: nowMillis())).coerceAtLeast(0L) else 0L
-        if (current == null && lastExitCode == null) return null
+        val (exitCode, exitAt) = synchronized(processStateLock) { lastExitCode to lastExitAtMillis }
+        if (current == null && exitCode == null) return null
         return LocalRuntimeProcessMetrics(
             pid = pid,
             rssBytes = rssBytes,
             uptimeMillis = uptime,
             restartCount = restartCount,
-            lastExitCode = lastExitCode,
-            lastExitAtMillis = lastExitAtMillis,
+            lastExitCode = exitCode,
+            lastExitAtMillis = exitAt,
         )
     }
 
@@ -391,14 +392,18 @@ class LocalOpenCodeAcpRuntime(
         synchronized(processStateLock) {
             if (activeProcess !== ended) return
             attachedSessions.clear()
-            lastExitAtMillis = nowMillis()
             restartCount++
             activeProcess = null
         }
         runCatching { if (cause != null) ended.client.close(cause) else ended.client.close() }
         runCatching { ended.handle.destroy() }
         // Kept for the runtime screen, so a kill by the system (137) can be told from an exit the child chose.
-        runCatching { ended.handle.exitCode }.getOrNull()?.let { lastExitCode = it }
+        val exitCode = runCatching { ended.handle.exitCode }.getOrNull()
+        synchronized(processStateLock) {
+            // Written together, so the screen never pairs one exit's code with another exit's time.
+            lastExitCode = exitCode
+            lastExitAtMillis = nowMillis()
+        }
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
