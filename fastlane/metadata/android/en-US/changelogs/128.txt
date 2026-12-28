@@ -1,0 +1,6 @@
+- The chat you had open comes back when Android ended the app in the background.
+- A new setting keeps the local runtime between replies, with Stop on its notification.
+- Thinking levels show and are sent right after a cold start.
+- The model picker shows each favorite's provider and remembers folded groups.
+- A reply cut off by a runtime stop says so in your language.
+- The inbox shows each chat's project, and one-line code blocks are one line tall.
