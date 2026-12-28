@@ -346,7 +346,7 @@
     <string name="runtime_usage_label">Runtime usage</string>
     <string name="device_free_space_label">Device free space</string>
     <string name="opencode_update_title">OpenCode updates</string>
-    <string name="opencode_bundled_version_metric">Ships with this app</string>
+    <string name="opencode_bundled_version_metric">A new install starts with</string>
     <string name="opencode_version_held_note">Update checks are off while OpenCode stays on %1$s.</string>
     <string name="opencode_hold_version_title">Stay on this version</string>
     <string name="opencode_hold_version_body">Stops looking for newer OpenCode releases. When the app itself updates, it still moves OpenCode up to the version it ships with.</string>

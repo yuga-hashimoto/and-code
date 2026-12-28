@@ -346,7 +346,7 @@
     <string name="runtime_usage_label">مصرف runtime(محیط اجرا)</string>
     <string name="device_free_space_label">فضای آزاد گوشی</string>
     <string name="opencode_update_title">به‌روزرسانی‌های OpenCode</string>
-    <string name="opencode_bundled_version_metric">نسخه‌ی همراه این برنامه</string>
+    <string name="opencode_bundled_version_metric">نصب تازه با این نسخه شروع می‌شود</string>
     <string name="opencode_version_held_note">تا وقتی OpenCode روی %1$s می‌ماند، بررسی به‌روزرسانی خاموش است.</string>
     <string name="opencode_hold_version_title">ماندن روی همین نسخه</string>
     <string name="opencode_hold_version_body">دیگر دنبال نسخه‌های تازه‌ی OpenCode نمی‌گردد. وقتی خود برنامه به‌روز شود، OpenCode باز هم تا نسخه‌ی همراه برنامه بالا می‌رود.</string>

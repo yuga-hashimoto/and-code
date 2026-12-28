@@ -505,7 +505,8 @@ private fun OpenCodeUpdateCard(
             }
         }
         Spacer(Modifier.padding(vertical = Spacing.xs))
-        // The app ships one version and installs at least that one; an update moves past it (#994).
+        // The app ships one version and installs it into a new environment; an update moves past it (#994).
+        // Worded as what a new install starts with, so it does not read as a version on offer.
         val bundled = state.bundledVersion
         if (!bundled.isNullOrBlank() && bundled != state.version) {
             AgentMetricRow(stringResource(R.string.opencode_bundled_version_metric), bundled)
