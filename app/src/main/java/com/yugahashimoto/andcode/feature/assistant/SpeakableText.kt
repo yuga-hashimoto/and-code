@@ -107,6 +107,7 @@ private val IMAGE_OR_LINK = Regex("""!?\[([^\]]*)]\([^)]*\)""")
 private val REFERENCE_LINK = Regex("""\[([^\]]+)]\[[^\]]*]""")
 private val AUTOLINK = Regex("""<https?://[^>\s]+>""")
 private val BARE_URL = Regex("""https?://\S+""")
+
 // Only tags that render as nothing, so `<project-name>` or `List<T>` written in prose is still read.
 private val HTML_TAG =
     Regex(
