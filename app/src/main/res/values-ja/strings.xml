@@ -140,6 +140,7 @@
     <string name="chat_read_answers_aloud">回答を読み上げる</string>
     <string name="action_read_aloud">読み上げる</string>
     <string name="action_stop_reading_aloud">読み上げを止める</string>
+    <string name="read_aloud_piece_failed">返答の一部を読み上げられませんでした。残りは続けて読み上げます。</string>
     <string name="mic_permission_required">音声入力にはマイクの権限（RECORD_AUDIO）が必要です</string>
     <string name="voice_response">応答を音声で読み上げる</string>
     <string name="continuous_conversation">連続会話</string>
