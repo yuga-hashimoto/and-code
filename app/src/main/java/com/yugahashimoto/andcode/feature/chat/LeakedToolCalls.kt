@@ -18,7 +18,7 @@ internal fun String.withoutLeakedToolCalls(): String {
     if (!contains("<")) return this
     val filter = LeakFilter()
     lineSequence().forEach(filter::add)
-    return if (filter.changed) filter.kept.joinToString("\n").replace(EXTRA_BLANK_LINES, "\n\n").trim() else this
+    return if (filter.changed) filter.kept.joinToString("\n").trim() else this
 }
 
 /** Line-by-line state for [withoutLeakedToolCalls]: inside a fence, inside a leaked block, or neither. */
@@ -28,6 +28,10 @@ private class LeakFilter {
         private set
     private var fence: String? = null
     private var closing: Regex? = null
+
+    // A blank line right after a removed block, when one already stands before it: dropped so the
+    // gap the block leaves is one paragraph break. Only there, so code and prose keep their own gaps.
+    private var dropBlank = false
 
     fun add(line: String) {
         val trimmed = line.trim()
@@ -63,6 +67,8 @@ private class LeakFilter {
     ) {
         val marker = FENCE_START.matchEntire(trimmed)?.groupValues?.get(1)
         val opened = if (marker == null) leakClosing(trimmed) else null
+        val skipBlank = dropBlank && trimmed.isEmpty()
+        dropBlank = false
         when {
             marker != null -> {
                 fence = marker
@@ -70,8 +76,10 @@ private class LeakFilter {
             }
             opened != null -> {
                 changed = true
+                dropBlank = kept.lastOrNull()?.isBlank() != false
                 if (!opened.containsMatchIn(trimmed.substringAfter('>'))) closing = opened
             }
+            skipBlank -> Unit
             else -> kept += line
         }
     }
@@ -90,11 +98,11 @@ private fun leakClosing(line: String): Regex? {
     return null
 }
 
-private val EXTRA_BLANK_LINES = Regex("""\n{3,}""")
 private val FENCE_START = Regex("""(`{3,}|~{3,}).*""")
 
-// `<|DSML| calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`: a bar-delimited token naming calls.
-private val BAR_TAG = Regex("""<([|｜])[^>]*?\b(calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>.*""")
+// `<|DSML| calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`: a bar-delimited token naming calls,
+// on a line of its own or followed by more tags, so a sentence that starts by naming one is kept.
+private val BAR_TAG = Regex("""<([|｜])[^>]*?\b(calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>\s*(?:<.*)?""")
 
 // `<function_calls>`, `<invoke name="...">`, `<tool_call>`, `<tool_use>` on a line of their own (or
 // followed by more tags), so prose that starts by naming one is not taken for a call.

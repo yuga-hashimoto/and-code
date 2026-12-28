@@ -36,6 +36,14 @@ class LeakedToolCallsTest {
         assertSame(prose, prose.withoutLeakedToolCalls())
         val html = "Plain <b>text</b>"
         assertSame(html, html.withoutLeakedToolCalls())
+        val explained = "<|DSML| calls> is the outer wrapper.\nIt holds the calls."
+        assertSame(explained, explained.withoutLeakedToolCalls())
+    }
+
+    @Test
+    fun `gaps in kept code are left as they are`() {
+        val code = "```\na\n\n\n\nb\n```"
+        assertEquals("$code\n\nDone.", "$code\n\n$dsml\n\nDone.".withoutLeakedToolCalls())
     }
 
     @Test
