@@ -385,8 +385,10 @@ class AndCodeApplication : Application() {
                 },
                 keepRuntimeBetweenTurns,
                 LocalRuntimeStops.requests,
-                // With keeping on, opening the app takes the hold too (#1036).
+                // With keeping on, opening the app takes the hold too (#1036), but only while the
+                // runtime is installed and usable: a hold for none would only keep the phone awake.
                 appForeground.foreground,
+                localRuntimeManager.state.map { it is LocalRuntimeStatus.Ready }.distinctUntilChanged(),
                 ::KeepAliveInputs,
             ).keepAliveNeeds()
                 .dropWhile { it == KeepAliveNeed.None }

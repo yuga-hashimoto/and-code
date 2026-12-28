@@ -17,7 +17,8 @@ class KeepAliveNeedsTest {
         keep: Boolean,
         stops: Int = 0,
         open: Boolean = false,
-    ) = KeepAliveInputs(busy, keep, stops, open)
+        usable: Boolean = true,
+    ) = KeepAliveInputs(busy, keep, stops, open, usable)
 
     @Test
     fun `without keeping, the hold lasts as long as a turn`() {
@@ -64,6 +65,19 @@ class KeepAliveNeedsTest {
                 at(false, true, stops = 1, open = false),
                 at(false, true, stops = 1, open = false),
                 at(false, true, stops = 1, open = true),
+            ),
+        )
+    }
+
+    @Test
+    fun `nothing is kept for a runtime that is not usable`() {
+        assertEquals(
+            listOf(None, Turn, None, BetweenTurns),
+            needs(
+                at(false, true, open = true, usable = false),
+                at(true, true, open = true),
+                at(false, true, open = true, usable = false),
+                at(false, true, open = true),
             ),
         )
     }

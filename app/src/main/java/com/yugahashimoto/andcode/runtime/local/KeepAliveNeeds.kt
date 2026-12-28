@@ -20,13 +20,15 @@ internal enum class KeepAliveNeed {
 
 /**
  * One reading of the hold's inputs: a turn is running, the setting is on, how often Stop was pressed,
- * and whether the app is on screen.
+ * whether the app is on screen, and whether the runtime is usable.
  */
 internal data class KeepAliveInputs(
     val busy: Boolean,
     val keepBetweenTurns: Boolean,
     val stops: Int = 0,
     val appOpen: Boolean = false,
+    /** Whether the runtime this hold is for is installed and usable; nothing is kept for one that isn't. */
+    val usable: Boolean = true,
 )
 
 /**
@@ -62,7 +64,7 @@ internal fun Flow<KeepAliveInputs>.keepAliveNeeds(): Flow<KeepAliveNeed> =
                 stoppedTurnRunning = busy
             }
             stopsSeen = inputs.stops
-            if (inputs.appOpen && !wasOpen) held = true
+            if (inputs.appOpen && !wasOpen && inputs.usable) held = true
             wasOpen = inputs.appOpen
             if (!busy) stoppedTurnRunning = false
             val turn = busy && !stoppedTurnRunning
@@ -70,7 +72,7 @@ internal fun Flow<KeepAliveInputs>.keepAliveNeeds(): Flow<KeepAliveNeed> =
             emit(
                 when {
                     turn -> KeepAliveNeed.Turn
-                    inputs.keepBetweenTurns && held -> KeepAliveNeed.BetweenTurns
+                    inputs.keepBetweenTurns && held && inputs.usable -> KeepAliveNeed.BetweenTurns
                     else -> KeepAliveNeed.None
                 },
             )
