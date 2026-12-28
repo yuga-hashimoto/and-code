@@ -49,7 +49,7 @@ internal class AnswerReader(
             return
         }
         // The answer's last stretch may already have been read as progress when a step followed it.
-        if (answer.trim() != lastQueued) enqueue(answer)
+        if (speakableText(answer) != lastQueued) enqueue(answer)
         lastQueued = null
     }
 
@@ -80,7 +80,8 @@ internal class AnswerReader(
     }
 
     private fun enqueue(text: String) {
-        val spoken = text.trim()
+        // As it reads on screen, so no Markdown markers or code are read out (#1027).
+        val spoken = speakableText(text)
         if (spoken.isEmpty()) return
         // In pieces, so a long answer is read to the end instead of being cut by one utterance's limit (#1008).
         speechPieces(spoken).forEach(pending::addLast)
