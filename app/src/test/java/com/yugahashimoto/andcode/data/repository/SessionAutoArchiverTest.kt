@@ -102,6 +102,34 @@ class SessionAutoArchiverTest {
         }
 
     @Test
+    fun `the cap counts only the chats the user started, never their sub-chats`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val target =
+                FakeTarget(
+                    "mac",
+                    sessions =
+                        listOf(
+                            session("newest", updatedDaysAgo = 1),
+                            session("sub-a", updatedDaysAgo = 0).copy(parentId = "newest"),
+                            session("sub-b", updatedDaysAgo = 0).copy(parentId = "newest"),
+                            session("older", updatedDaysAgo = 2),
+                            session("oldest", updatedDaysAgo = 3),
+                        ),
+                )
+            val registry = registry(target)
+            val catalog = RuntimeCatalogRepository(registry, TestScope(dispatcher))
+            val preferences = fakePreferences(autoArchiveMaxSessionsEnabled = true, autoArchiveMaxSessions = 2)
+            val archiver =
+                SessionAutoArchiver(registry, catalog, activeSessionIds = { emptySet() }, preferences, TestScope(dispatcher))
+
+            archiver.start()
+            advanceUntilIdle()
+
+            assertEquals(listOf("oldest"), target.archivedIds)
+        }
+
+    @Test
     fun `a running session still counts toward the active cap`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)

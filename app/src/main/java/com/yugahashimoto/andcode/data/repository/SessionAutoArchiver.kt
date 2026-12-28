@@ -52,6 +52,11 @@ class SessionAutoArchiver(
             sessions.filterNot {
                 it.session.id in protectedIds || it.session.id in alreadyArchived
             }
+        // The cap is on the chats the user started. Sub-chats come and go with their chat, and
+        // counting them let one busy chat's sub-agents push out the user's other chats (#1003).
+        val topLevelCandidates = candidates.filter { it.session.parentId == null }
+        val topLevelIds = sessions.filter { it.session.parentId == null }.mapTo(HashSet()) { it.session.id }
+        val topLevelProtected = protectedIds.count { it in topLevelIds }
 
         val stale =
             if (prefs.autoArchiveStaleEnabled) {
@@ -66,8 +71,8 @@ class SessionAutoArchiver(
                 // Running and pinned sessions still occupy a slot - they are just never the one
                 // archived to make room, so the cap is honored by keeping fewer of the archivable
                 // candidates rather than by ignoring protected sessions altogether.
-                val toKeep = (prefs.autoArchiveMaxSessions - protectedIds.size).coerceAtLeast(0)
-                candidates.sortedByDescending { updatedAt(it, prefs) }.drop(toKeep)
+                val toKeep = (prefs.autoArchiveMaxSessions - topLevelProtected).coerceAtLeast(0)
+                topLevelCandidates.sortedByDescending { updatedAt(it, prefs) }.drop(toKeep)
             } else {
                 emptyList()
             }
