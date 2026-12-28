@@ -1514,6 +1514,9 @@
     <string name="chat_stats_text_share">Доля текста чата</string>
     <string name="chat_stats_text_share_value">Ваши %1$d%% · ответы %2$d%% · вывод инструментов %3$d%%</string>
     <string name="chat_stats_text_share_shortened">Часть вывода инструментов хранится в приложении сокращённой, поэтому здесь она учитывается в сокращённом виде.</string>
+    <string name="chat_file_wrote">Записан</string>
+    <string name="chat_file_edited">Изменён</string>
+    <string name="chat_file_deleted">Удалён</string>
     <string name="usage_agent_server">Сервер OpenCode</string>
     <string name="usage_busiest_day">Самый активный день: %1$s</string>
     <string name="usage_by_agent">По агентам</string>

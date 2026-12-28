@@ -111,6 +111,8 @@ sealed interface ChatPart {
         val error: String? = null,
         val todos: List<TodoItem> = emptyList(),
         val subagent: SubagentMeta? = null,
+        /** The files this call wrote, edited or deleted, each shown as its own row (#1032). */
+        val fileChanges: List<FileChange> = emptyList(),
     ) : ChatPart
 
     data class Patch(override val id: String, val files: List<String>, val messageId: String) : ChatPart
@@ -509,6 +511,7 @@ internal fun OpenCodePart.toChatPart(messageId: String): ChatPart? {
                 error = errorText,
                 todos = parsedTodos,
                 subagent = subagent,
+                fileChanges = fileChangesOf(toolName, stateMap["input"], stateMap["metadata"]),
             )
         }
         "patch" -> ChatPart.Patch(partId, extractPatchFiles(stateMap), messageId)

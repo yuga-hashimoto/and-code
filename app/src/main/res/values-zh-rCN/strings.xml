@@ -1487,6 +1487,9 @@
     <string name="chat_stats_text_share">聊天文字占比</string>
     <string name="chat_stats_text_share_value">你的 %1$d%% · 回复 %2$d%% · 工具输出 %3$d%%</string>
     <string name="chat_stats_text_share_shortened">部分工具输出在应用中是缩短后保存的，因此这里按缩短后的长度计算。</string>
+    <string name="chat_file_wrote">已写入</string>
+    <string name="chat_file_edited">已编辑</string>
+    <string name="chat_file_deleted">已删除</string>
     <string name="usage_agent_server">OpenCode 服务器</string>
     <string name="usage_busiest_day">用量最多的一天：%1$s</string>
     <string name="usage_by_agent">按智能体</string>

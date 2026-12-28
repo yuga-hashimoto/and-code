@@ -1532,6 +1532,9 @@
     <string name="chat_stats_text_share">حصة نص المحادثة</string>
     <string name="chat_stats_text_share_value">%1$d%% منك · %2$d%% ردود · %3$d%% مخرجات الأدوات</string>
     <string name="chat_stats_text_share_shortened">تُحفظ بعض مخرجات الأدوات مختصرة في التطبيق، لذا تُحسب هنا بحجمها المختصر.</string>
+    <string name="chat_file_wrote">كُتب</string>
+    <string name="chat_file_edited">عُدّل</string>
+    <string name="chat_file_deleted">حُذف</string>
     <string name="usage_agent_server">خادم OpenCode</string>
     <string name="usage_busiest_day">أكثر الأيام استخدامًا: %1$s</string>
     <string name="usage_by_agent">حسب الوكيل</string>
