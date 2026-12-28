@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -1233,8 +1234,11 @@ internal fun SettingsRow(
             style = MaterialTheme.typography.bodyLarge,
         )
         value?.let {
+            // Capped, so a long value such as a provider and model name is shortened instead of
+            // squeezing the title into a column one letter wide (#1033).
             Text(
                 text = it,
+                modifier = Modifier.widthIn(max = SettingsRowDefaults.ValueMaxWidth),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1314,6 +1318,9 @@ internal object SettingsRowDefaults {
     /** With the row's vertical padding, a 32 dp tile keeps each row at the 48 dp touch target. */
     val TileSize = 32.dp
     val GlyphSize = 18.dp
+
+    /** The most a row's value takes, so its title keeps room on a phone in portrait (#1033). */
+    val ValueMaxWidth = 160.dp
     const val OUTLINE_ALPHA = 0.6f
     const val DISABLED_ALPHA = 0.5f
 }
