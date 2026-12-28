@@ -1,9 +1,11 @@
 package com.yugahashimoto.andcode.data.repository
 
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeModelLimit
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -68,6 +70,22 @@ class ProviderCatalogCacheTest {
 
         assertFalse(cache.isStale("local", "1.0.0", catalog))
         assertTrue(cache.isStale("local", "1.0.0", catalog.copy(connected = listOf("anthropic", "openai"))))
+    }
+
+    @Test
+    fun `treats a model gaining its thinking levels as stale`() {
+        val provider = catalog.all.first { it.id in catalog.connected }
+        val modelId = provider.models.keys.first()
+        val bare = provider.models.getValue(modelId).copy(variants = emptyMap(), limit = null)
+        val detailed = bare.copy(variants = mapOf("high" to JsonObject(emptyMap())), limit = OpenCodeModelLimit(context = 1000))
+
+        fun withModel(model: OpenCodeModel) =
+            catalog.copy(all = catalog.all.map { if (it.id == provider.id) it.copy(models = it.models + (modelId to model)) else it })
+        cache.write("local", "1.0.0", withModel(bare))
+
+        assertTrue(cache.isStale("local", "1.0.0", withModel(detailed)))
+        cache.write("local", "1.0.0", withModel(detailed))
+        assertFalse(cache.isStale("local", "1.0.0", withModel(detailed)))
     }
 
     @Test
