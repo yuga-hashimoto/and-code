@@ -39,4 +39,23 @@ class SpeakableTextTest {
         val table = "| Name | Value |\n|---|:--:|\n| a | 1 |\n\n---\n\nEnd"
         assertEquals("Name, Value.\na, 1.\n\nEnd", speakableText(table))
     }
+
+    @Test
+    fun `markup around inline code is dropped too`() {
+        assertEquals("Run npm test", speakableText("**Run `npm test`**"))
+        assertEquals("README.md", speakableText("[`README.md`](README.md)"))
+    }
+
+    @Test
+    fun `a table without outer pipes is read row by row`() {
+        assertEquals("Name, Value.\na, 1.", speakableText("Name | Value\n--- | ---\na | 1"))
+        assertEquals("x | y is a pipe", speakableText("x | y is a pipe"))
+    }
+
+    @Test
+    fun `placeholders and type names in angle brackets are read, tags are not`() {
+        assertEquals("Replace <project-name> before continuing", speakableText("Replace <project-name> before continuing"))
+        assertEquals("Use List<T>", speakableText("Use List<T>"))
+        assertEquals("a b", speakableText("a<br>b"))
+    }
 }

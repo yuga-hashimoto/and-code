@@ -9,24 +9,29 @@ package com.yugahashimoto.andcode.feature.assistant
  * empty, which the reader takes as nothing to read.
  */
 internal fun speakableText(markdown: String): String {
+    val source = markdown.lines().map(String::trim)
     val lines = mutableListOf<String>()
     var fence: String? = null
-    markdown.lineSequence().forEach { raw ->
-        val line = raw.trim()
+    var inTable = false
+    source.forEachIndexed { index, line ->
         val open = fence
         if (open != null) {
             if (closesFence(line, open)) fence = null
-            return@forEach
+            return@forEachIndexed
         }
         val marker = FENCE_OPEN.matchEntire(line)?.groupValues?.get(1)
         if (marker != null) {
             fence = marker
-            return@forEach
+            return@forEachIndexed
         }
-        speakableLine(line)?.let(lines::add)
+        // A table is a header row followed by a border; its rows need no outer pipes to show as one.
+        inTable = '|' in line && (inTable || source.getOrNull(index + 1)?.let(::isTableBorder) == true)
+        speakableLine(line, inTable)?.let(lines::add)
     }
     return lines.joinToString("\n").replace(EXTRA_BLANK_LINES, "\n\n").trim()
 }
+
+private fun isTableBorder(line: String): Boolean = '|' in line && TABLE_BORDER.matches(line)
 
 private fun closesFence(
     line: String,
@@ -34,7 +39,10 @@ private fun closesFence(
 ): Boolean = line.length >= open.length && line.all { it == open[0] }
 
 /** One line outside code: its block markers turned into speech, then its inline markup; null for a rule or border. */
-private fun speakableLine(line: String): String? {
+private fun speakableLine(
+    line: String,
+    tableRow: Boolean,
+): String? {
     if (line.isEmpty()) return ""
     if (RULE.matches(line) || TABLE_BORDER.matches(line)) return null
     var text = line
@@ -48,7 +56,7 @@ private fun speakableLine(line: String): String? {
         text = text.substring(it.range.last + 1)
         ended = true
     }
-    if (text.startsWith('|') || text.endsWith('|')) {
+    if (tableRow || text.startsWith('|') || text.endsWith('|')) {
         text = text.trim('|').split('|').map(String::trim).filter(String::isNotEmpty).joinToString(", ")
         ended = true
     }
@@ -56,17 +64,21 @@ private fun speakableLine(line: String): String? {
     return if (ended && text.isNotEmpty() && text.last() !in SENTENCE_ENDS) "$text." else text
 }
 
-/** Inline markup dropped. Inline code is read as its content and is never taken for emphasis. */
+/**
+ * Inline markup dropped. Inline code is read as its content and is never taken for emphasis: each
+ * span stands in as a private-use token while the markup around it is cleaned, so `**Run `x`**` or
+ * a link whose label is code still loses its markers, and the span is put back as it was.
+ */
 private fun speakableInline(text: String): String {
-    val out = StringBuilder()
-    var last = 0
-    INLINE_CODE.findAll(text).forEach { span ->
-        out.append(speakableProse(text.substring(last, span.range.first)))
-        out.append(span.groupValues[2].trim())
-        last = span.range.last + 1
-    }
-    out.append(speakableProse(text.substring(last)))
-    return out.toString()
+    val spans = mutableListOf<String>()
+    val masked =
+        INLINE_CODE.replace(text) { span ->
+            spans += span.groupValues[2].trim()
+            "$CODE_START${spans.lastIndex}$CODE_END"
+        }
+    val cleaned = speakableProse(masked)
+    if (spans.isEmpty()) return cleaned
+    return CODE_TOKEN.replace(cleaned) { token -> spans[token.groupValues[1].toInt()] }
 }
 
 private fun speakableProse(text: String): String =
@@ -95,7 +107,16 @@ private val IMAGE_OR_LINK = Regex("""!?\[([^\]]*)]\([^)]*\)""")
 private val REFERENCE_LINK = Regex("""\[([^\]]+)]\[[^\]]*]""")
 private val AUTOLINK = Regex("""<https?://[^>\s]+>""")
 private val BARE_URL = Regex("""https?://\S+""")
-private val HTML_TAG = Regex("""</?[A-Za-z][^>]*>|<\|[^>]*>""")
+// Only tags that render as nothing, so `<project-name>` or `List<T>` written in prose is still read.
+private val HTML_TAG =
+    Regex(
+        """</?(?:a|b|br|code|del|details|div|em|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|s|small|span|strong|sub|summary|sup|""" +
+            """table|tbody|td|th|thead|tr|u|ul)\b[^>]*>|<\|[^>]*>""",
+        RegexOption.IGNORE_CASE,
+    )
+private const val CODE_START = '\uE000'
+private const val CODE_END = '\uE001'
+private val CODE_TOKEN = Regex("""\uE000(\d+)\uE001""")
 private val STRONG_STARS = Regex("""\*\*(.+?)\*\*""")
 private val STRONG_UNDERSCORES = Regex("""(?<![\w])__(.+?)__(?![\w])""")
 private val STRIKE = Regex("""~~(.+?)~~""")
