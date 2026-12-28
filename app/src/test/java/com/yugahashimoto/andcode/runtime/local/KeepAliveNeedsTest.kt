@@ -1,5 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.runtime.local.KeepAliveNeed.BetweenTurns
+import com.yugahashimoto.andcode.runtime.local.KeepAliveNeed.None
+import com.yugahashimoto.andcode.runtime.local.KeepAliveNeed.Turn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -7,23 +10,53 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class KeepAliveNeedsTest {
-    private fun needs(vararg pairs: Pair<Boolean, Boolean>) = runBlocking { flowOf(*pairs).keepAliveNeeds().toList() }
+    private fun needs(vararg inputs: KeepAliveInputs) = runBlocking { flowOf(*inputs).keepAliveNeeds().toList() }
+
+    private fun at(
+        busy: Boolean,
+        keep: Boolean,
+        stops: Int = 0,
+    ) = KeepAliveInputs(busy, keep, stops)
 
     @Test
     fun `without keeping, the hold lasts as long as a turn`() {
-        assertEquals(listOf(false, true, false), needs(false to false, true to false, false to false))
+        assertEquals(listOf(None, Turn, None), needs(at(false, false), at(true, false), at(false, false)))
     }
 
     @Test
     fun `with keeping on, the hold a turn took stays after it ends until keeping is turned off`() {
         assertEquals(
-            listOf(false, true, true, false),
-            needs(false to true, true to true, false to true, false to false),
+            listOf(None, Turn, BetweenTurns, None),
+            needs(at(false, true), at(true, true), at(false, true), at(false, false)),
         )
     }
 
     @Test
     fun `turning keeping on before any turn takes no hold`() {
-        assertEquals(listOf(false, false), needs(false to false, false to true))
+        assertEquals(listOf(None, None), needs(at(false, false), at(false, true)))
+    }
+
+    @Test
+    fun `stop drops the kept hold, and only a new turn takes it again`() {
+        assertEquals(
+            listOf(Turn, BetweenTurns, None, None, None, Turn, BetweenTurns),
+            needs(
+                at(true, true),
+                at(false, true),
+                at(false, true, stops = 1),
+                at(false, false, stops = 1),
+                at(false, true, stops = 1),
+                at(true, true, stops = 1),
+                at(false, true, stops = 1),
+            ),
+        )
+    }
+
+    @Test
+    fun `stop pressed during a turn gives that turn no hold back when it ends`() {
+        assertEquals(
+            listOf(Turn, None, None, Turn),
+            needs(at(true, true), at(true, true, stops = 1), at(false, true, stops = 1), at(true, true, stops = 1)),
+        )
     }
 }

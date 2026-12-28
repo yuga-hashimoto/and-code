@@ -117,6 +117,9 @@ class LocalRuntimeService : Service() {
     private var inForeground = false
     private val keepAliveState = MutableStateFlow(false)
     private val keepAliveActive: Boolean get() = keepAliveState.value
+
+    // The hold is kept only by the "keep between replies" setting (#1012): the notification offers Stop.
+    private val betweenTurnsState = MutableStateFlow(false)
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var shuttingDown = false
@@ -131,7 +134,7 @@ class LocalRuntimeService : Service() {
         if (!inForeground) return
         syncWakeLock(manager.state.value, runtimeWork.active.value)
         scope.launch {
-            manager.state.collectLatest { status ->
+            combine(manager.state, betweenTurnsState) { status, _ -> status }.collectLatest { status ->
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, notification(status))
             }
@@ -180,20 +183,26 @@ class LocalRuntimeService : Service() {
             }
             LocalRuntimeServiceCommand.Delete -> {
                 keepAliveState.value = false
+                betweenTurnsState.value = false
                 launchOperation { manager.deleteRuntime() }
             }
             LocalRuntimeServiceCommand.KeepAlive -> {
                 keepAliveState.value = true
+                betweenTurnsState.value = intent?.getBooleanExtra(EXTRA_BETWEEN_TURNS, false) == true
                 syncWakeLock(manager.state.value, hasActiveWork = true)
             }
             LocalRuntimeServiceCommand.StopKeepAlive -> {
                 keepAliveState.value = false
+                betweenTurnsState.value = false
                 stopIfIdle()
             }
-            // "Stop" on the notification (#1012): ends the runtime's process and the hold. The service
-            // stops once that is done; the next message starts the runtime again.
+            // "Stop" on the notification (#1012), offered only while no turn runs: ends the OpenCode
+            // server and every kept hold, Codex's included. The service stops once that is done; the
+            // next message starts the runtime again.
             LocalRuntimeServiceCommand.StopRuntime -> {
+                LocalRuntimeStops.request()
                 keepAliveState.value = false
+                betweenTurnsState.value = false
                 launchOperation { manager.stop() }
             }
             LocalRuntimeServiceCommand.Ignore -> {
@@ -331,7 +340,7 @@ class LocalRuntimeService : Service() {
                 .setContentTitle(state.title)
                 .setContentText(state.text)
                 .setContentIntent(openIntent)
-        if (status is LocalRuntimeStatus.Ready) {
+        if (status is LocalRuntimeStatus.Ready && betweenTurnsState.value) {
             val stopIntent =
                 PendingIntent.getService(
                     this,
@@ -394,14 +403,17 @@ class LocalRuntimeService : Service() {
         /** Ids of the agents an install should provision; see [LocalRuntimeInstaller.install]. */
         const val EXTRA_AGENTS = "com.yugahashimoto.andcode.local.AGENTS"
         const val EXTRA_FULL_DEVELOPMENT_TOOLS = "com.yugahashimoto.andcode.local.FULL_DEVELOPMENT_TOOLS"
+        const val EXTRA_BETWEEN_TURNS = "com.yugahashimoto.andcode.local.BETWEEN_TURNS"
 
         fun send(
             context: Context,
             action: String,
             agents: Set<LocalAgent> = emptySet(),
             installFullDevelopmentTools: Boolean = false,
+            betweenTurns: Boolean = false,
         ): Boolean {
             val intent = Intent(context, LocalRuntimeService::class.java).setAction(action)
+            if (betweenTurns) intent.putExtra(EXTRA_BETWEEN_TURNS, true)
             if (agents.isNotEmpty()) intent.putExtra(EXTRA_AGENTS, agents.map(LocalAgent::id).toTypedArray())
             if (installFullDevelopmentTools) intent.putExtra(EXTRA_FULL_DEVELOPMENT_TOOLS, true)
             return runCatching { ContextCompat.startForegroundService(context, intent) }
@@ -444,8 +456,9 @@ class LocalRuntimeServiceController(private val context: Context) {
         LocalRuntimeService.send(context, LocalRuntimeService.ACTION_DELETE)
     }
 
-    fun startKeepAlive() {
-        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_KEEP_ALIVE)
+    /** [betweenTurns]: only the "keep between replies" setting wants the hold, so the notification offers Stop. */
+    fun startKeepAlive(betweenTurns: Boolean = false) {
+        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_KEEP_ALIVE, betweenTurns = betweenTurns)
     }
 
     fun stopKeepAlive() {
