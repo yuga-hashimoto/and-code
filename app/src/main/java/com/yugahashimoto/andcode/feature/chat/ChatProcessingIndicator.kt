@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -118,13 +120,24 @@ internal fun ChatProcessingIndicator(
     val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextWithDots(
-            label = label,
-            dotCount = { dotCount },
-            end = seconds?.let { "  " + DateUtils.formatElapsedTime(it) }.orEmpty(),
-            style = style,
-            color = color,
-        )
+        // The label is its own one-line text, so a long one is cut short and never carries the time with it.
+        Row {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f, fill = false),
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextWithDots(
+                label = "",
+                dotCount = { dotCount },
+                end = seconds?.let { "  " + DateUtils.formatElapsedTime(it) }.orEmpty(),
+                style = style,
+                color = color,
+            )
+        }
         if (outputTokens > 0) {
             Text(
                 text = "· " + stringResource(R.string.chat_activity_tokens, formatUsageTokens(outputTokens.toLong())),
