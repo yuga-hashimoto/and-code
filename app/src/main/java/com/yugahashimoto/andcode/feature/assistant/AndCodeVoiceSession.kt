@@ -199,7 +199,9 @@ class AndCodeVoiceSession(context: Context) :
         preferredWorkspace = settings.assistantWorkspacePath
             ?.takeIf { it.isNotBlank() }
             ?: "/workspace"
-        sessionId = settings.assistantSessionId.takeIf { settings.continuousConversation }
+        // Each activation starts fresh; continuous conversation keeps the in-memory
+        // sessionId for follow-up turns within this voice session only.
+        sessionId = null
         startEventCollection()
         startListening()
     }
@@ -429,7 +431,6 @@ class AndCodeVoiceSession(context: Context) :
                         directory = preferredWorkspace,
                     ).id
                 sessionId = targetSessionId
-                if (settings.continuousConversation) settings.assistantSessionId = targetSessionId
                 activeBackend.sendMessage(
                     targetSessionId,
                     PromptRequest(
