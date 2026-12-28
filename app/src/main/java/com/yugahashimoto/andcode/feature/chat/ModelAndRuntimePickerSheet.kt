@@ -123,7 +123,6 @@ internal fun modelRowSubtitle(
     modelId: String,
 ): String = providerName?.takeIf(String::isNotBlank)?.let { "$it · $modelId" } ?: modelId
 
-
 /**
  * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
  * the execution target (this Android device or a registered remote runtime) and
@@ -271,6 +270,7 @@ fun ModelAndRuntimePickerSheet(
                     val model: OpenCodeModel,
                 )
 
+                // By provider first, so same-name models from different providers are not one block (#1014).
                 val favoriteEntries =
                     providers.flatMap { provider ->
                         provider.models.values
@@ -279,7 +279,6 @@ fun ModelAndRuntimePickerSheet(
                             .filter { it.status != "deprecated" }
                             .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
                             .map { FavoriteEntry(provider, it) }
-                    // By provider first, so same-name models from different providers are not one block (#1014).
                     }.sortedWith(compareBy({ it.provider.name.lowercase() }, { it.model.name.lowercase() }))
 
                 val recentEntries =
