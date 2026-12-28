@@ -4,6 +4,7 @@ import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityState
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import com.yugahashimoto.andcode.ui.projectKeyOf
 
 /** A chat as the inbox lists it: enough to name it, mark its agent and open it. */
 data class InboxChat(
@@ -18,7 +19,12 @@ data class InboxChat(
      * a reply to another agent's chat could never be seen to finish; that chat opens instead.
      */
     val canReply: Boolean = true,
+    /** The chat's project folder name, so chats with like titles in different projects can be told apart (#1017). */
+    val projectName: String = "",
 )
+
+/** A row's second line: [status] after the chat's project name where it has one (#1017). */
+internal fun InboxChat.withProject(status: String): String = if (projectName.isBlank()) status else "$projectName · $status"
 
 data class InboxApproval(
     val chat: InboxChat,
@@ -89,6 +95,7 @@ fun buildInbox(
             runtimeId = ref?.runtimeId ?: fallbackRuntimeId,
             agent = ref?.agent,
             updatedAt = ref?.session?.time?.let { it.updated ?: it.created } ?: 0L,
+            projectName = projectKeyOf(ref?.session?.directory).substringAfterLast('/'),
         ).let { it.copy(canReply = it.runtimeId == null || it.runtimeId == selectedRuntimeId) }
     }
 

@@ -17,11 +17,38 @@ class InboxModelTest {
         parentId: String? = null,
         runtimeId: String = "opencode",
         agent: LocalAgent? = LocalAgent.OPEN_CODE,
+        directory: String? = null,
     ) = RuntimeSessionRef(
         runtimeId = runtimeId,
         agent = agent,
-        session = OpenCodeSession(id = id, title = "Chat $id", parentId = parentId, time = OpenCodeTime(created = 1L, updated = updated)),
+        session =
+            OpenCodeSession(
+                id = id,
+                title = "Chat $id",
+                parentId = parentId,
+                directory = directory,
+                time = OpenCodeTime(created = 1L, updated = updated),
+            ),
     )
+
+    @Test
+    fun `each row names the project of its chat, so like titles in different projects can be told apart`() {
+        val inbox =
+            buildInbox(
+                sessions =
+                    listOf(
+                        ref("a", 10, directory = "/root/projects/katipler"),
+                        ref("b", 20, directory = "/root/projects/app/.worktree/fix"),
+                        ref("c", 30),
+                    ),
+                activity = RuntimeActivityState(activeSessionIds = setOf("a", "b", "c")),
+                selectedRuntimeId = "opencode",
+            )
+
+        assertEquals(listOf("", "app", "katipler"), inbox.running.map { it.chat.projectName })
+        assertEquals("katipler · Working", inbox.running.last().chat.withProject("Working"))
+        assertEquals("Working", inbox.running.first().chat.withProject("Working"))
+    }
 
     @Test
     fun `sorts each section and keeps every chat in one place`() {
