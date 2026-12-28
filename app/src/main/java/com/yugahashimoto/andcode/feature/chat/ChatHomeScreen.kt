@@ -398,6 +398,7 @@ fun ChatHomeScreen(
         showModelPicker = true
     }
     var showRateLimitSheet by remember { mutableStateOf(false) }
+    var showChatStatistics by remember { mutableStateOf(false) }
     val errorKind = classifyChatError(state.error)
     val runtimeNotReady = errorKind == ChatErrorKind.RUNTIME_NOT_READY && state.messages.isEmpty()
     val isAtBottom = remember { mutableStateOf(true) }
@@ -1131,6 +1132,8 @@ fun ChatHomeScreen(
                     supportsRateLimits = supportsRateLimits,
                     rateLimitsRefreshing = rateLimitsRefreshing,
                     onRateLimitClick = { showRateLimitSheet = true },
+                    // Tapping the context meter opens the chat's statistics (#1032).
+                    onContextMeterClick = { showChatStatistics = true },
                 )
             }
         }
@@ -1160,6 +1163,14 @@ fun ChatHomeScreen(
                 onClose = { showSidePanel = false },
             )
         }
+    }
+
+    if (showChatStatistics) {
+        ChatStatisticsSheet(
+            usage = state.sessionUsage,
+            messages = state.messages,
+            onDismiss = { showChatStatistics = false },
+        )
     }
 
     if (showRateLimitSheet) {
@@ -2204,6 +2215,7 @@ private fun ChatComposer(
     supportsRateLimits: Boolean = false,
     rateLimitsRefreshing: Boolean = false,
     onRateLimitClick: () -> Unit = {},
+    onContextMeterClick: (() -> Unit)? = null,
 ) {
     val input = inputValue.text
     val voiceActive = isListening || isSpeechProcessing
@@ -2676,6 +2688,7 @@ private fun ChatComposer(
                     CompactContextMeter(
                         tokensUsed = contextTokensUsed,
                         contextLimit = contextLimit,
+                        onClick = onContextMeterClick,
                     )
                 }
                 if (isRunning && tokensPerSecond >= 0.05) {
@@ -2951,6 +2964,7 @@ private fun CompactContextButton(
 private fun CompactContextMeter(
     tokensUsed: Long,
     contextLimit: Long,
+    onClick: (() -> Unit)? = null,
 ) {
     // Session token totals can exceed the model window; the meter represents window usage.
     val displayedTokens = tokensUsed.coerceIn(0L, contextLimit)
@@ -2961,10 +2975,15 @@ private fun CompactContextMeter(
             fraction >= 0.7f -> MaterialTheme.colorScheme.tertiary
             else -> MaterialTheme.colorScheme.primary
         }
+    val openLabel = stringResource(R.string.chat_stats_open)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.padding(horizontal = 2.dp),
+        modifier =
+            Modifier
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = openLabel, onClick = onClick) else Modifier)
+                .padding(horizontal = 2.dp)
+                .testTag("chat-context-meter"),
     ) {
         LinearProgressIndicator(
             progress = { fraction },
