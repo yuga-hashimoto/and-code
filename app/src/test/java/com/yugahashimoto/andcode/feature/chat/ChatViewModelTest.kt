@@ -4056,6 +4056,26 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `a chat with no level of its own starts from the level last picked for that model`() =
+        runTest(dispatcher) {
+            val backend = FakeBackend()
+            val store = SessionEffortRepository(InMemorySharedPreferences())
+            val vm = ChatViewModel(backend, effortStore = store)
+            vm.openSession("s1")
+            advanceUntilIdle()
+            vm.selectConfiguration("p", "model-a", null)
+            vm.selectVariant("high")
+
+            vm.openSession("s2")
+            advanceUntilIdle()
+            assertEquals("high", vm.uiState.value.selectedVariant)
+
+            // Another model has no level picked yet, so it starts from its default.
+            vm.selectConfiguration("p", "model-b", null)
+            assertNull(vm.uiState.value.selectedVariant)
+        }
+
+    @Test
     fun `switching models and switching back restores each model's effort level`() =
         runTest(dispatcher) {
             val backend = FakeBackend()

@@ -1519,6 +1519,17 @@ class ChatViewModel(
         // The composer may be showing a catalogue fallback before a preference has been saved.
         _uiState.update { it.copy(selectedProviderId = providerId, selectedModelId = modelId, effort = effort) }
         state.sessionId?.let { saveEffort(it, effort) }
+        backend?.let { effortStore.rememberLastUsed(it.id, effort) }
+    }
+
+    /** The level last picked for this model in any chat, where a chat has none of its own (#1007). */
+    private fun lastUsedEffort(
+        providerId: String?,
+        modelId: String?,
+    ): SessionEffort? {
+        val runtimeId = backend?.id ?: return null
+        if (providerId == null || modelId == null) return null
+        return effortStore.lastUsed(runtimeId, providerId, modelId)
     }
 
     private fun clearSessionEffort(sessionId: String?) {
@@ -1533,7 +1544,9 @@ class ChatViewModel(
         sessionId: String,
         providerId: String,
         modelId: String,
-    ): SessionEffort? = backend?.let { effortStore.loadForModel(it.id, sessionId, providerId, modelId) }
+    ): SessionEffort? =
+        backend?.let { effortStore.loadForModel(it.id, sessionId, providerId, modelId) }
+            ?: lastUsedEffort(providerId, modelId)
 
     private fun resolveEffortForModelSwitch(
         sessionId: String?,
@@ -1758,7 +1771,9 @@ class ChatViewModel(
         // Prompts queued for this chat (their bubbles are not persisted yet) must be back on screen
         // when it is reopened, and prompts queued for another chat must not leak into it.
         val queuedBubbles = queuedUserMessages(sessionId)
-        val saved = effortStore.load(currentBackend.id, sessionId)
+        val saved =
+            effortStore.load(currentBackend.id, sessionId)
+                ?: lastUsedEffort(_uiState.value.selectedProviderId, _uiState.value.selectedModelId)
         _uiState.update {
             it.copy(
                 sessionId = sessionId,
@@ -2165,7 +2180,7 @@ class ChatViewModel(
                 sessionUsage = null,
                 contextWindowSize = 0L,
                 sessionId = null,
-                effort = null,
+                effort = lastUsedEffort(it.selectedProviderId, it.selectedModelId),
                 sessionTitle = "",
                 parentSession = null,
                 isReadOnly = false,
@@ -2245,7 +2260,7 @@ class ChatViewModel(
                 draftSystemPrompt = null,
                 sessionUsage = null,
                 sessionId = null,
-                effort = null,
+                effort = lastUsedEffort(it.selectedProviderId, it.selectedModelId),
                 sessionTitle = continuationTitle.orEmpty(),
                 parentSession = null,
                 isReadOnly = false,

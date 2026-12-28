@@ -81,6 +81,24 @@ class SessionEffortRepository(
         editor.apply()
     }
 
+    /** The level last picked for this model in any chat, the starting level of a chat with none of its own (#1007). */
+    fun lastUsed(
+        runtimeId: String,
+        providerId: String,
+        modelId: String,
+    ): SessionEffort? = decode(preferences.getString(lastUsedKey(runtimeId, providerId, modelId), null))
+
+    /** Keeps [effort] as the level last picked for its model, for chats that have none of their own. */
+    fun rememberLastUsed(
+        runtimeId: String,
+        effort: SessionEffort,
+    ) {
+        preferences
+            .edit()
+            .putString(lastUsedKey(runtimeId, effort.providerId, effort.modelId), Json.encodeToString(effort))
+            .apply()
+    }
+
     private fun decode(raw: String?): SessionEffort? = runCatching { raw?.let { Json.decodeFromString<SessionEffort>(it) } }.getOrNull()
 
     // Either id may contain a separator, especially on a remote server.
@@ -88,6 +106,12 @@ class SessionEffortRepository(
         runtimeId: String,
         sessionId: String,
     ): String = "${runtimeId.length}:$runtimeId$sessionId"
+
+    private fun lastUsedKey(
+        runtimeId: String,
+        providerId: String,
+        modelId: String,
+    ): String = "u:${runtimeId.length}:$runtimeId${providerId.length}:$providerId$modelId"
 
     private fun modelPrefix(
         runtimeId: String,
