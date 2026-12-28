@@ -1505,6 +1505,10 @@
     <string name="chat_stats_text_share">Divisão do texto do chat</string>
     <string name="chat_stats_text_share_value">%1$d%% seus · %2$d%% respostas · %3$d%% saída de ferramentas</string>
     <string name="chat_stats_text_share_shortened">Parte da saída de ferramentas fica encurtada no app, então aqui conta pelo tamanho encurtado.</string>
+    <string name="chat_file_wrote">Escrito</string>
+    <string name="chat_file_edited">Editado</string>
+    <string name="chat_file_deleted">Excluído</string>
+    <string name="chat_file_more">e mais %1$d arquivos</string>
     <string name="usage_agent_server">Servidor OpenCode</string>
     <string name="usage_busiest_day">Dia de maior uso: %1$s</string>
     <string name="usage_by_agent">Por agente</string>

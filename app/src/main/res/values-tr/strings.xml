@@ -1524,6 +1524,10 @@
     <string name="chat_stats_text_share">Sohbet metninin dağılımı</string>
     <string name="chat_stats_text_share_value">Sizin %1$d%% · yanıtlar %2$d%% · araç çıktısı %3$d%%</string>
     <string name="chat_stats_text_share_shortened">Bazı araç çıktıları uygulamada kısaltılmış olarak tutulur, bu yüzden burada kısaltılmış boyutuyla sayılır.</string>
+    <string name="chat_file_wrote">Yazıldı</string>
+    <string name="chat_file_edited">Düzenlendi</string>
+    <string name="chat_file_deleted">Silindi</string>
+    <string name="chat_file_more">ve %1$d dosya daha</string>
     <string name="usage_agent_server">OpenCode sunucusu</string>
     <string name="usage_busiest_day">En yoğun gün: %1$s</string>
     <string name="usage_by_agent">Ajana göre</string>

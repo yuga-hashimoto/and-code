@@ -215,10 +215,18 @@ fun TimelineEntryRow(
         is TimelineEntry.Image -> ImagePartView(entry.part, onImageClick)
         is TimelineEntry.Error -> ErrorPartCard(entry.part, errorActions)
         is TimelineEntry.Activity ->
-            AssistantActivityRow(
-                parts = entry.parts,
-                onClick = { onOpenActivity(entry.id) },
-            )
+            if (entry.fileChanges.isNotEmpty()) {
+                FileChangeRows(
+                    part = entry.parts.singleOrNull() as? ChatPart.Tool,
+                    changes = entry.fileChanges,
+                    onClick = { onOpenActivity(entry.id) },
+                )
+            } else {
+                AssistantActivityRow(
+                    parts = entry.parts,
+                    onClick = { onOpenActivity(entry.id) },
+                )
+            }
         is TimelineEntry.Subagent ->
             SubagentCard(
                 meta = entry.meta,
