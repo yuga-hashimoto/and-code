@@ -1295,6 +1295,49 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `unexpected process exit records exit code and timestamp in metrics even while stopped`() =
+        runBlocking {
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val exitCodeRef = AtomicReference<Int?>(null)
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    onSpawn = { closeStdout -> closeStdoutRef.set(closeStdout) },
+                    processExitCode = { exitCodeRef.get() },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" ->
+                            send(
+                                rpcResult(
+                                    id,
+                                    buildJsonObject {
+                                        put("protocolVersion", 1)
+                                        put("agentInfo", buildJsonObject { put("version", "1.4.3") })
+                                    },
+                                ),
+                            )
+                        "session/list" ->
+                            send(rpcResult(id, buildJsonObject { put("sessions", kotlinx.serialization.json.JsonArray(emptyList())) }))
+                    }
+                }
+
+            backend.listSessions()
+            exitCodeRef.set(137)
+            closeStdoutRef.get()?.invoke()
+
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+
+            val metrics = runtime.metrics()
+            assertTrue(metrics != null)
+            assertEquals(1, metrics?.restartCount)
+            assertEquals(137, metrics?.lastExitCode)
+            assertTrue(metrics?.lastExitAtMillis != null)
+        }
+
+    @Test
     fun `listProviders lists every CLI model before any session exists and keeps them when the CLI fails`() =
         runBlocking {
             // A new chat has no ACP session, so the picker depends on `opencode models --verbose`
@@ -3449,6 +3492,7 @@ class LocalOpenCodeBackendTest {
         ephemeralHttp: EphemeralOpenCodeHttpBridge? = null,
         onStdinLine: (String) -> Unit = {},
         beforeLaunch: suspend () -> Unit = {},
+        processExitCode: () -> Int? = { null },
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
@@ -3534,24 +3578,35 @@ class LocalOpenCodeBackendTest {
                         }
                     serverThreads += thread
 
-                    object : LocalOpenCodeAcpRuntime.AcpProcessHandle {
-                        override val stdin: OutputStream = stdin
-                        override val stdout: InputStream = serverToClientIn
-                        override val pid: Long? = null
-                        override val isAlive: Boolean get() = alive.get()
-
-                        override fun destroy() {
-                            alive.set(false)
-                            runCatching { clientToServerOut.close() }
-                            runCatching { serverToClientOut.close() }
-                            thread.interrupt()
-                        }
+                    fakeAcpProcessHandle(stdin, serverToClientIn, alive, processExitCode) {
+                        runCatching { clientToServerOut.close() }
+                        runCatching { serverToClientOut.close() }
+                        thread.interrupt()
                     }
                 },
             ).also(runtimes::add)
-
         return LocalOpenCodeBackend(acpRuntime = acpRuntime) to acpRuntime
     }
+
+    private fun fakeAcpProcessHandle(
+        stdin: OutputStream,
+        stdout: InputStream,
+        alive: AtomicBoolean,
+        exitCodeProvider: () -> Int?,
+        onDestroy: () -> Unit,
+    ): LocalOpenCodeAcpRuntime.AcpProcessHandle =
+        object : LocalOpenCodeAcpRuntime.AcpProcessHandle {
+            override val stdin: OutputStream = stdin
+            override val stdout: InputStream = stdout
+            override val pid: Long? = null
+            override val isAlive: Boolean get() = alive.get()
+            override val exitCode: Int? get() = exitCodeProvider()
+
+            override fun destroy() {
+                alive.set(false)
+                onDestroy()
+            }
+        }
 
     private fun rpcResult(
         id: JsonPrimitive?,

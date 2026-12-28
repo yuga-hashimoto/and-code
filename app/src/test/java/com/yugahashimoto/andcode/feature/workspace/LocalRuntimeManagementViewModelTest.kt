@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -212,6 +213,49 @@ class LocalRuntimeManagementViewModelTest {
         getString = { resId -> "string/$resId" },
         deleteTimeoutMillis = deleteTimeoutMillis,
     )
+
+    @Test
+    fun `formatRuntimeLastExit formats code and time combinations`() {
+        assertEquals(
+            "Exit 137 · 23:00",
+            formatRuntimeLastExit(
+                exitCode = 137,
+                exitAtMillis = 1_000L,
+                formatTime = { "23:00" },
+                codeOnly = { "Exit $it" },
+                codeAt = { code, time -> "Exit $code · $time" },
+            ),
+        )
+        assertEquals(
+            "Exit 1",
+            formatRuntimeLastExit(
+                exitCode = 1,
+                exitAtMillis = null,
+                formatTime = { "23:00" },
+                codeOnly = { "Exit $it" },
+                codeAt = { code, time -> "Exit $code · $time" },
+            ),
+        )
+        assertEquals(
+            "23:00",
+            formatRuntimeLastExit(
+                exitCode = null,
+                exitAtMillis = 1_000L,
+                formatTime = { "23:00" },
+                codeOnly = { "Exit $it" },
+                codeAt = { code, time -> "Exit $code · $time" },
+            ),
+        )
+        assertNull(
+            formatRuntimeLastExit(
+                exitCode = null,
+                exitAtMillis = null,
+                formatTime = { "23:00" },
+                codeOnly = { "Exit $it" },
+                codeAt = { code, time -> "Exit $code · $time" },
+            ),
+        )
+    }
 
     private fun diagnostics(status: LocalRuntimeStatus) =
         LocalRuntimeDiagnostics(

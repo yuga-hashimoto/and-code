@@ -36,6 +36,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -233,6 +234,7 @@ private fun RuntimeSummaryCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
+        val context = LocalContext.current
         MetricRow("ABI", diagnostics?.abi ?: android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
         diagnostics?.process?.let { process ->
             MetricRow("PID", process.pid?.toString() ?: stringResource(R.string.unavailable_value))
@@ -242,8 +244,38 @@ private fun RuntimeSummaryCard(
             )
             MetricRow(stringResource(R.string.uptime_label), formatRuntimeDuration(process.uptimeMillis))
         }
+        diagnostics?.let { info ->
+            if (info.process != null || info.restartCount > 0) {
+                MetricRow(stringResource(R.string.runtime_restarts_label), info.restartCount.toString())
+            }
+            formatRuntimeLastExit(
+                exitCode = info.lastExitCode,
+                exitAtMillis = info.lastExitAtMillis,
+                formatTime = { millis ->
+                    android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(millis))
+                },
+                codeOnly = { code -> context.getString(R.string.runtime_last_exit_code, code) },
+                codeAt = { code, time -> context.getString(R.string.runtime_last_exit_code_at, code, time) },
+            )?.let { lastExit ->
+                MetricRow(stringResource(R.string.runtime_last_exit_label), lastExit)
+            }
+        }
     }
 }
+
+internal fun formatRuntimeLastExit(
+    exitCode: Int?,
+    exitAtMillis: Long?,
+    formatTime: (Long) -> String,
+    codeOnly: (Int) -> String,
+    codeAt: (Int, String) -> String,
+): String? =
+    when {
+        exitCode != null && exitAtMillis != null -> codeAt(exitCode, formatTime(exitAtMillis))
+        exitCode != null -> codeOnly(exitCode)
+        exitAtMillis != null -> formatTime(exitAtMillis)
+        else -> null
+    }
 
 @Composable
 private fun RuntimeStorageCard(

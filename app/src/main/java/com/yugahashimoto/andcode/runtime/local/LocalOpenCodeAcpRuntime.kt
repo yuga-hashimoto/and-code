@@ -126,6 +126,9 @@ class LocalOpenCodeAcpRuntime(
         val stdout: InputStream
         val pid: Long?
         val isAlive: Boolean
+        val exitCode: Int? get() = null
+
+        fun awaitExitCode(timeoutMillis: Long = 250L): Int? = exitCode
 
         fun destroy()
     }
@@ -258,14 +261,19 @@ class LocalOpenCodeAcpRuntime(
             }
         val uptime =
             if (current != null) (nowMillis() - (startedAtMillis ?: nowMillis())).coerceAtLeast(0L) else 0L
-        if (current == null && lastExitCode == null) return null
+        val (restarts, exitCode, exitAt) =
+            synchronized(processStateLock) {
+                Triple(restartCount, lastExitCode, lastExitAtMillis)
+            }
+        val hasExitHistory = restarts > 0 || exitCode != null || exitAt != null
+        if (current == null && !hasExitHistory) return null
         return LocalRuntimeProcessMetrics(
             pid = pid,
             rssBytes = rssBytes,
             uptimeMillis = uptime,
-            restartCount = restartCount,
-            lastExitCode = lastExitCode,
-            lastExitAtMillis = lastExitAtMillis,
+            restartCount = restarts,
+            lastExitCode = exitCode,
+            lastExitAtMillis = exitAt,
         )
     }
 
@@ -385,14 +393,28 @@ class LocalOpenCodeAcpRuntime(
         ended: ActiveAcpProcess,
         cause: Throwable? = null,
     ) {
-        synchronized(processStateLock) {
-            if (activeProcess !== ended) return
-            attachedSessions.clear()
-            lastExitAtMillis = nowMillis()
-            restartCount++
-            activeProcess = null
-        }
+        val exitAt = nowMillis()
+        val immediateExitCode = ended.handle.exitCode
+        val recordedRestartCount =
+            synchronized(processStateLock) {
+                if (activeProcess !== ended) return
+                attachedSessions.clear()
+                lastExitCode = immediateExitCode
+                lastExitAtMillis = exitAt
+                activeProcess = null
+                ++restartCount
+            }
         runCatching { if (cause != null) ended.client.close(cause) else ended.client.close() }
+        if (immediateExitCode == null) {
+            val settledExitCode = runCatching { ended.handle.awaitExitCode() }.getOrNull()
+            if (settledExitCode != null) {
+                synchronized(processStateLock) {
+                    if (restartCount == recordedRestartCount) {
+                        lastExitCode = settledExitCode
+                    }
+                }
+            }
+        }
         runCatching { ended.handle.destroy() }
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
@@ -2870,6 +2892,15 @@ class JvmAcpProcessHandle(
     override val stdout: InputStream get() = process.inputStream
     override val pid: Long? get() = processId(process)
     override val isAlive: Boolean get() = process.isAlive
+    override val exitCode: Int?
+        get() = if (process.isAlive) null else runCatching { process.exitValue() }.getOrNull()
+
+    override fun awaitExitCode(timeoutMillis: Long): Int? {
+        if (process.isAlive && timeoutMillis > 0L) {
+            runCatching { process.waitFor(timeoutMillis, TimeUnit.MILLISECONDS) }
+        }
+        return exitCode
+    }
 
     override fun destroy() {
         if (terminator != null) {
