@@ -298,8 +298,9 @@ class LocalOpenCodeAcpRuntime(
         val runningTurns = activeTurns.entries.toList()
         runningTurns.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
-                turn.job.cancel()
+                // Saved before the cancel, so the turn's own cancellation cannot save it first without the mark.
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true, runtimeStopped = true)
+                turn.job.cancel()
                 events.tryEmit(runtimeRestarted(sessionId))
             }
         }
@@ -396,8 +397,9 @@ class LocalOpenCodeAcpRuntime(
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
-                turn.job.cancel()
+                // Saved before the cancel, so the turn's own cancellation cannot save it first without the mark.
                 settleInterruptedTurn(sessionId, turn.liveMessage, clearTranslator = true, runtimeStopped = true)
+                turn.job.cancel()
                 events.tryEmit(runtimeRestarted(sessionId))
             }
         }
