@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.feature.assistant
 import android.content.Context
 import android.widget.Toast
 import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.feature.chat.withoutLeakedToolCalls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,7 @@ internal class AnswerReader(
             return
         }
         // The answer's last stretch may already have been read as progress when a step followed it.
-        if (speakableText(answer) != lastQueued) enqueue(answer)
+        if (speakableText(answer.withoutLeakedToolCalls()) != lastQueued) enqueue(answer)
         lastQueued = null
     }
 
@@ -80,8 +81,8 @@ internal class AnswerReader(
     }
 
     private fun enqueue(text: String) {
-        // As it reads on screen, so no Markdown markers or code are read out (#1027).
-        val spoken = speakableText(text)
+        // As it reads on screen, so no Markdown markers, code or leaked call markup are read out (#1027, #1028).
+        val spoken = speakableText(text.withoutLeakedToolCalls())
         if (spoken.isEmpty()) return
         // In pieces, so a long answer is read to the end instead of being cut by one utterance's limit (#1008).
         speechPieces(spoken).forEach(pending::addLast)
