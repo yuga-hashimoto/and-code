@@ -1,0 +1,3 @@
+- While a tool runs, its command is shown once, with the elapsed time on its own.
+- The local runtime screen shows how many times OpenCode restarted and how it last stopped.
+- PRoot is updated to 5.1.107.106, which ends the programs it runs when Android stops it.
