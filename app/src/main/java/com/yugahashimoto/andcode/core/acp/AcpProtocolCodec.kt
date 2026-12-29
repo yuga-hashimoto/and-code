@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -412,11 +413,23 @@ class AcpProtocolCodec(
             (retryEl as? JsonObject)?.let { retryObj ->
                 val attempt = (retryObj["attempt"] as? JsonPrimitive)?.intOrNull ?: 1
                 val errorObj = retryObj["error"] as? JsonObject
-                val message = errorObj?.string("message")
+                val message =
+                    errorObj?.string("message")?.takeIf(String::isNotBlank)
+                        ?: retryObj.string("message")?.takeIf(String::isNotBlank)
+                        ?: retryObj.string("error")?.takeIf(String::isNotBlank)
+                val nextRetryAt =
+                    (retryObj["nextRetryAt"] as? JsonPrimitive)
+                        ?.takeIf { it.isString || it.longOrNull != null }
+                        ?.contentOrNull
+                        ?.takeIf(String::isNotBlank)
+                        ?: (retryObj["next"] as? JsonPrimitive)
+                            ?.takeIf { it.isString || it.longOrNull != null }
+                            ?.contentOrNull
+                            ?.takeIf(String::isNotBlank)
                 AcpRetryInfo(
                     attempt = attempt,
                     message = message,
-                    nextRetryAt = retryObj.string("nextRetryAt"),
+                    nextRetryAt = nextRetryAt,
                 )
             }
         return AcpSessionUpdate.SessionInfoUpdate(

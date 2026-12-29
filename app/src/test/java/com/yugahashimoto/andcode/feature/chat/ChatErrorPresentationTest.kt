@@ -202,8 +202,12 @@ class ChatErrorPresentationTest {
     @Test
     fun `does not treat unrelated provider errors as the zen free tier gate`() {
         assertEquals(
-            ChatErrorKind.GENERIC,
+            ChatErrorKind.RATE_LIMITED,
             classifyChatError("Error from provider (Console): rate limit exceeded"),
+        )
+        assertEquals(
+            ChatErrorKind.GENERIC,
+            classifyChatError("Error from provider (Console): request rejected"),
         )
     }
 
@@ -304,6 +308,26 @@ class ChatErrorPresentationTest {
         assertEquals(ChatErrorKind.RATE_LIMITED, classifyChatError("HTTP 429 overloaded"))
         assertEquals(ChatErrorKind.GENERIC, classifyChatError("Service temporarily overloaded"))
         assertEquals(ChatErrorKind.TRANSIENT_CONNECTION, classifyChatError("connection reset"))
+    }
+
+    @Test
+    fun `plain-text rate limits classify as rate limited and stay out of auto resume`() {
+        val rateLimitMessages =
+            listOf(
+                "Too many requests right now. Please retry in a moment.",
+                "Rate limit exceeded for model",
+                "rate_limit_error: service unavailable",
+                "Provider rate-limit hit while overloaded",
+            )
+        rateLimitMessages.forEach { message ->
+            assertEquals("expected RATE_LIMITED: $message", ChatErrorKind.RATE_LIMITED, classifyChatError(message))
+            assertFalse("expected unsafe to resume: $message", isSafeToAutoResume(message))
+        }
+        // Zen's free quota wording still wins over a rate-limit wrapper.
+        assertEquals(
+            ChatErrorKind.ZEN_FREE_QUOTA,
+            classifyChatError("Free usage exceeded: too many requests"),
+        )
     }
 
     @Test

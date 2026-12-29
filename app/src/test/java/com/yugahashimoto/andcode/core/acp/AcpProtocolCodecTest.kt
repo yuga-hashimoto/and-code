@@ -173,4 +173,53 @@ class AcpProtocolCodecTest {
             codec.parseSessionUpdate(frame.params!!),
         )
     }
+
+    @Test
+    fun `parses opencode retry metadata in nested, flat, string-error, and cleared shapes`() {
+        val nested =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{""" +
+                """"attempt":2,"error":{"message":"Too many requests"},"nextRetryAt":"2026-12-30T00:01:00Z"}}}}}"""
+        val nestedUpdate =
+            codec.parseSessionUpdate((codec.decodeLine(nested) as AcpInboundFrame.Notification).params!!)
+                as AcpSessionUpdate.SessionInfoUpdate
+        assertEquals(
+            AcpRetryInfo(attempt = 2, message = "Too many requests", nextRetryAt = "2026-12-30T00:01:00Z"),
+            nestedUpdate.retry,
+        )
+        assertEquals(false, nestedUpdate.retryCleared)
+
+        val flat =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{""" +
+                """"attempt":3,"message":"Rate limit exceeded","next":1735516860000}}}}}"""
+        val flatUpdate =
+            codec.parseSessionUpdate((codec.decodeLine(flat) as AcpInboundFrame.Notification).params!!)
+                as AcpSessionUpdate.SessionInfoUpdate
+        assertEquals(
+            AcpRetryInfo(attempt = 3, message = "Rate limit exceeded", nextRetryAt = "1735516860000"),
+            flatUpdate.retry,
+        )
+
+        val stringError =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{""" +
+                """"attempt":1,"error":"Too many requests right now."}}}}}"""
+        val stringErrorUpdate =
+            codec.parseSessionUpdate((codec.decodeLine(stringError) as AcpInboundFrame.Notification).params!!)
+                as AcpSessionUpdate.SessionInfoUpdate
+        assertEquals(
+            AcpRetryInfo(attempt = 1, message = "Too many requests right now.", nextRetryAt = null),
+            stringErrorUpdate.retry,
+        )
+
+        val cleared =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":null}}}}"""
+        val clearedUpdate =
+            codec.parseSessionUpdate((codec.decodeLine(cleared) as AcpInboundFrame.Notification).params!!)
+                as AcpSessionUpdate.SessionInfoUpdate
+        assertNull(clearedUpdate.retry)
+        assertEquals(true, clearedUpdate.retryCleared)
+    }
 }
