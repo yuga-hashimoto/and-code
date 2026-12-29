@@ -73,12 +73,7 @@ class AcpEventTranslator(
                         chunkPartEvent(turn, turn.reasoning, update.sessionId, update.text)
 
                     is AcpSessionUpdate.ToolCall -> {
-                        turn.lastPart = null
-                        turn.toolTitles[update.toolCallId] = update.title
-                        update.kind?.let { turn.toolKinds[update.toolCallId] = it }
-                        turn.toolStatuses[update.toolCallId] = update.status
-                        update.rawInput?.let { turn.toolInputs[update.toolCallId] = it }
-                        update.rawOutput?.let { turn.toolOutputs[update.toolCallId] = it }
+                        turn.remember(update)
                         toolPartEvent(update.sessionId, turn, update.toolCallId)
                     }
 
@@ -356,6 +351,15 @@ class AcpEventTranslator(
                 state = state,
             ),
         )
+    }
+
+    private fun TurnBuffer.remember(update: AcpSessionUpdate.ToolCall) {
+        lastPart = null
+        toolTitles[update.toolCallId] = update.title
+        update.kind?.let { toolKinds[update.toolCallId] = it }
+        toolStatuses[update.toolCallId] = update.status
+        update.rawInput?.let { toolInputs[update.toolCallId] = it }
+        update.rawOutput?.let { toolOutputs[update.toolCallId] = it }
     }
 
     /** A short tool name for an ACP kind whose title is not a name; null keeps the title as the name. */
