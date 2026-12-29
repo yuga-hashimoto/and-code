@@ -328,6 +328,7 @@ class AcpProtocolCodec(
             title = update.string(KEY_TITLE),
             rawInput = extractToolInput(update),
             rawOutput = extractToolOutput(update),
+            kind = update.string("kind"),
         )
     }
 

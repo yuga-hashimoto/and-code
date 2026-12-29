@@ -80,6 +80,7 @@ class AcpEventTranslator(
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         turn.lastPart = null
                         if (update.title != null) turn.toolTitles[update.toolCallId] = update.title
+                        update.kind?.let { turn.toolKinds[update.toolCallId] = it }
                         // An update may omit the status (a title-only change): keep the last one,
                         // so a finished tool does not go back to running.
                         val status = update.status ?: turn.toolStatuses[update.toolCallId] ?: "in_progress"

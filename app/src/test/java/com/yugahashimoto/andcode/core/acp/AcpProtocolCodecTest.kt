@@ -154,4 +154,23 @@ class AcpProtocolCodecTest {
             codec.parseSessionUpdate(frame.params!!),
         )
     }
+
+    @Test
+    fun `parses kind on tool_call_update`() {
+        val updateJson =
+            """{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1",""" +
+                """"update":{"sessionUpdate":"tool_call_update","toolCallId":"t1",""" +
+                """"title":"git status","kind":"execute","status":"completed"}}}"""
+        val frame = codec.decodeLine(updateJson) as AcpInboundFrame.Notification
+        assertEquals(
+            AcpSessionUpdate.ToolCallUpdate(
+                sessionId = "s1",
+                toolCallId = "t1",
+                status = "completed",
+                title = "git status",
+                kind = "execute",
+            ),
+            codec.parseSessionUpdate(frame.params!!),
+        )
+    }
 }

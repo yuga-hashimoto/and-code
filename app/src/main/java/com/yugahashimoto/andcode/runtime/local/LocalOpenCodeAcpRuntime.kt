@@ -2175,7 +2175,7 @@ class LocalOpenCodeAcpRuntime(
                     }
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         val msg = currentMessage(role = ROLE_ASSISTANT)
-                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput, update.kind)
                     }
                     else -> Unit
                 }
