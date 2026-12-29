@@ -1,6 +1,6 @@
 # Mirrored verbatim from https://github.com/termux/termux-packages/blob/master/packages/proot/build.sh
-# Retrieved: 2026-12-12, at master commit a98eb0f7b8bdbe1248a6b3cec3583e8284ee2dc6 (packages/proot/
-# build.sh at 5.1.107.105).
+# Retrieved: 2026-12-29, at master commit 53b5d3c739e1e01ef7c9b75e21acb6c51b544354 (packages/proot/
+# build.sh at 5.1.107.106).
 # Mirrored here (rather than only linked) because the upstream
 # 'master' branch is mutable and would otherwise be an unstable reference for the exact
 # packaging recipe used to build the binaries pinned by SHA-256 in
@@ -11,9 +11,9 @@ TERMUX_PKG_HOMEPAGE=https://proot-me.github.io/
 TERMUX_PKG_DESCRIPTION="Emulate chroot, bind mount and binfmt_misc for non-root users"
 TERMUX_PKG_LICENSE="GPL-2.0"
 TERMUX_PKG_MAINTAINER="Michal Bednarski @michalbednarski"
-TERMUX_PKG_VERSION="5.1.107.105"
+TERMUX_PKG_VERSION="5.1.107.106"
 TERMUX_PKG_SRCURL="https://github.com/termux/proot/archive/v${TERMUX_PKG_VERSION}.zip"
-TERMUX_PKG_SHA256=d41ccba799f2998b19f13b89cf1bcc756cdd1f264f8d74f41fbf6bcf77990971
+TERMUX_PKG_SHA256=e2c0731f03a8b8812217dd51a08e3cb88586ce96d461d1fd2789050509403cda
 TERMUX_PKG_AUTO_UPDATE=true
 TERMUX_PKG_UPDATE_TAG_TYPE="newest-tag"
 TERMUX_PKG_DEPENDS="libandroid-shmem, libtalloc"
