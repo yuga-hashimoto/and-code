@@ -9,6 +9,7 @@ import com.yugahashimoto.andcode.core.acp.AcpRpcException
 import com.yugahashimoto.andcode.core.acp.AcpSessionInfo
 import com.yugahashimoto.andcode.core.acp.AcpSessionUpdate
 import com.yugahashimoto.andcode.core.acp.AcpStdioClient
+import com.yugahashimoto.andcode.core.acp.acpToolNameForKind
 import com.yugahashimoto.andcode.core.api.ConfiguredProvider
 import com.yugahashimoto.andcode.core.api.McpAuthRemoval
 import com.yugahashimoto.andcode.core.api.McpAuthStart
@@ -2170,7 +2171,7 @@ class LocalOpenCodeAcpRuntime(
                     }
                     is AcpSessionUpdate.ToolCall -> {
                         val msg = currentMessage(role = ROLE_ASSISTANT)
-                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput)
+                        msg.upsertTool(update.toolCallId, update.title, update.status, update.rawInput, update.rawOutput, update.kind)
                     }
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         val msg = currentMessage(role = ROLE_ASSISTANT)
@@ -2233,10 +2234,12 @@ class LocalOpenCodeAcpRuntime(
                 status: String?,
                 rawInput: JsonElement?,
                 rawOutput: JsonElement?,
+                kind: String? = null,
             ) {
                 val existing = toolsById[toolCallId]
                 if (existing != null) {
                     if (!title.isNullOrBlank()) existing.title = title
+                    if (kind != null) existing.kind = kind
                     if (!status.isNullOrBlank()) existing.status = status
                     if (rawInput != null) existing.rawInput = rawInput
                     if (rawOutput != null) existing.rawOutput = rawOutput
@@ -2248,6 +2251,7 @@ class LocalOpenCodeAcpRuntime(
                             status = status ?: STATUS_COMPLETED,
                             rawInput = rawInput,
                             rawOutput = rawOutput,
+                            kind = kind,
                         )
                     toolsById[toolCallId] = created
                     parts += created
@@ -2273,18 +2277,20 @@ class LocalOpenCodeAcpRuntime(
                                     STATUS_COMPLETED, "done" -> STATUS_COMPLETED
                                     else -> "error"
                                 }
+                            val kindName = acpToolNameForKind(part.kind)
                             val state =
                                 buildMap<String, JsonElement> {
                                     put("status", JsonPrimitive(normalizedStatus))
                                     part.rawInput?.let { put("input", it) }
                                     part.rawOutput?.let { put("output", it) }
+                                    if (kindName != null && part.title.isNotBlank()) put("title", JsonPrimitive(part.title))
                                 }
                             OpenCodePart(
                                 id = "$id:tool:${part.toolCallId}",
                                 sessionId = sessionId,
                                 messageId = id,
                                 type = "tool",
-                                tool = part.title.ifBlank { part.toolCallId },
+                                tool = kindName ?: part.title.ifBlank { part.toolCallId },
                                 callID = part.toolCallId,
                                 state = state,
                             )
@@ -2301,6 +2307,7 @@ class LocalOpenCodeAcpRuntime(
                     var status: String,
                     var rawInput: JsonElement?,
                     var rawOutput: JsonElement?,
+                    var kind: String? = null,
                 ) : MutablePart
             }
         }

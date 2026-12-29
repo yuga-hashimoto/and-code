@@ -602,6 +602,41 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `reopening history keeps a shell call named bash with its command as the title`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+                        "session/load" -> {
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call")
+                                            put("toolCallId", "t1")
+                                            put("title", "ls -la | head -2")
+                                            put("kind", "execute")
+                                            put("status", "completed")
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History", directory = "/workspace/app")
+            val part = backend.listMessages("ses_hist").single().parts.single()
+            assertEquals("bash", part.tool)
+            assertEquals("ls -la | head -2", part.state?.get("title")?.jsonPrimitive?.content)
+        }
+
+    @Test
     fun `reopening history does not revive interrupted tools or change completed ones`() =
         runBlocking {
             val backend =

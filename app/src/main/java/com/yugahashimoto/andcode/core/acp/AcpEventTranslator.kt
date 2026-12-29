@@ -330,7 +330,7 @@ class AcpEventTranslator(
         toolCallId: String,
     ): OpenCodeEvent.MessagePartUpdated {
         val title = turn.toolTitles[toolCallId].orEmpty()
-        val kindName = toolNameForKind(turn.toolKinds[toolCallId])
+        val kindName = acpToolNameForKind(turn.toolKinds[toolCallId])
         val acpStatus = turn.toolStatuses[toolCallId] ?: "pending"
         val state =
             buildMap {
@@ -361,9 +361,6 @@ class AcpEventTranslator(
         update.rawInput?.let { toolInputs[update.toolCallId] = it }
         update.rawOutput?.let { toolOutputs[update.toolCallId] = it }
     }
-
-    /** A short tool name for an ACP kind whose title is not a name; null keeps the title as the name. */
-    private fun toolNameForKind(kind: String?): String? = if (kind == "execute") "bash" else null
 
     private fun mapToolStatus(acpStatus: String): String =
         when (acpStatus.lowercase()) {
@@ -499,3 +496,9 @@ class AcpEventTranslator(
         const val KEY_TITLE = "title"
     }
 }
+
+/**
+ * A short tool name for an ACP kind whose title is not a name: OpenCode titles a shell call with its command. Null keeps
+ * the title as the name. Shared by live updates and history replay, so a call keeps its name after a restart.
+ */
+internal fun acpToolNameForKind(kind: String?): String? = if (kind == "execute") "bash" else null
