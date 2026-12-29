@@ -44,6 +44,26 @@ class AcpEventTranslatorTest {
     }
 
     @Test
+    fun `a shell call is named bash and keeps its command as the title`() {
+        val translator = AcpEventTranslator(idGenerator = { "m1" })
+        translator.beginTurn("s1")
+
+        val started =
+            translator.translateUpdate(
+                AcpSessionUpdate.ToolCall("s1", "t1", "ls -la | head -2", "in_progress", "execute"),
+            ).single() as OpenCodeEvent.MessagePartUpdated
+        assertEquals("bash", started.part.tool)
+        assertEquals("ls -la | head -2", started.part.state?.get("title")?.jsonPrimitive?.content)
+
+        val renamed =
+            translator.translateUpdate(
+                AcpSessionUpdate.ToolCallUpdate("s1", "t1", status = "completed", title = "find . -name '*.kt'"),
+            ).single() as OpenCodeEvent.MessagePartUpdated
+        assertEquals("bash", renamed.part.tool)
+        assertEquals("find . -name '*.kt'", renamed.part.state?.get("title")?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun `maps tool call lifecycle statuses, unknown tool updates, and ignored updates`() {
         val translator = AcpEventTranslator(idGenerator = { "m1" })
         translator.beginTurn("s1")
