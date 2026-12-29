@@ -167,18 +167,19 @@ AndCode（エージェントCLIではありません）が、どのリリース�
 | Antigravity | `api.github.com` | `GET /repos/google-antigravity/antigravity-cli/releases/latest`（`AntigravityReleaseClient`）、続いてGitHubが示すリリースアセット（`github.com`から提供） | GitHubが報告するアセットのSHA-256ダイジェスト。問い合わせが失敗した場合は、このビルドに固定されたリリースと組み込み済みハッシュにフォールバック |
 | Codex | `registry.npmjs.org` | `GET /@openai/codex/latest`、`GET /@openai/codex/<version>-linux-<arch>`（`CodexReleaseClient`）、続いてレジストリが報告するtarballのURL | レジストリが記録するSHA-512の`integrity` |
 | Claude Code | `downloads.claude.ai`（およびサンドボックスのAlpineパッケージリポジトリ） | `keys/claude-code.rsa.pub`の`wget`、続いて`claude-code/apk/latest`に対する`apk update`／`apk add` — AndCodeのHTTPクライアントではなく、サンドボックス内のツール自身が実行 | AnthropicのAPK署名鍵 |
+| Gradle（完全な開発ツール） | `services.gradle.org`（GitHubのリリースアセットへリダイレクト） | `GET /distributions/gradle-8.14.4-bin.zip`（`GradleInstaller`） | アプリに固定されたSHA-256 |
 
-AndCode自身のHTTPクライアントが行うリクエスト（OpenCode、Antigravity、Codex）について:
+AndCode自身のHTTPクライアントが行うリクエスト（OpenCode、Antigravity、Codex、Gradle）について:
 
 - **送信される内容:** 認証なしのHTTPS `GET`です。問い合わせには`User-Agent: AndCode`（GitHubへの2つの問い合わせでは、
   これに加えてGitHubの`Accept: application/vnd.github+json`メディアタイプ）とHTTPライブラリが付加する標準ヘッダーが付き、
-  Codexのtarballのダウンロードも同様です。OpenCodeとAntigravityのアーカイブのダウンロードは、HTTPライブラリ既定の
+  Codexのtarballのダウンロードも同様です。OpenCode、Antigravity、Gradleのアーカイブのダウンロードは、HTTPライブラリ既定の
   `User-Agent`（`okhttp/…`）のみの単純なリクエストで、中断したダウンロードを再開する場合に限り`Range`ヘッダーが付きます。
   いずれにも`Authorization`ヘッダーはなく、プルリクエストに使用するGitHubトークン（**設定 → GitHub**）は、接続済みであっても
   これらのリクエストには付与されません。プロンプト、コード、ワークスペースのパス、アカウント識別子、資格情報も含まれません。
-- **接続先から見える情報:** あらゆるHTTPSリクエストと同様に、サーバーの運営者（GitHub、npm、Anthropic）には、
+- **接続先から見える情報:** あらゆるHTTPSリクエストと同様に、サーバーの運営者（GitHub、npm、Anthropic、Gradle）には、
   利用者のIPアドレス、リクエストの時刻、そしてどのリリースが要求されたかが見えます。問い合わせではクライアントが`AndCode`と
-  名乗り、GitHubからのアーカイブのダウンロードではHTTPライブラリとしてのみ識別されます。Claude Code向けに行われる
+  名乗り、GitHubからのアーカイブのダウンロードとGradleのダウンロードではHTTPライブラリとしてのみ識別されます。Claude Code向けに行われる
   `apk`／`wget`のリクエストでは、それらのツール固有の`User-Agent`が見えます。
 - **リダイレクト:** GitHubのリリースダウンロード（`github.com/<owner>/<repo>/releases/download/…`）は、GitHubが運営する
   GitHub独自のアセット保存先ホスト（例：`release-assets.githubusercontent.com`）へリダイレクトされる場合があります。
@@ -189,7 +190,8 @@ AndCode自身のHTTPクライアントが行うリクエスト（OpenCode、Anti
   無人で実行され得るのはOpenCodeの確認です。**設定 → エージェント → OpenCode**を開いたときや更新確認をタップしたとき
   のほか、アプリが古いローカルランタイムを自動的に再起動する際（クラッシュ後、サービスの復元、ウォッチドッグ）にも
   実行されます（OpenCodeの項を参照）。OpenCodeの初回インストールと再インストールは、問い合わせを行わずに、
-  アプリに固定されたリリースのアーカイブを`github.com`から取得します（OpenCodeの項を参照）。
+  アプリに固定されたリリースのアーカイブを`github.com`から取得します（OpenCodeの項を参照）。Gradleは、完全な開発ツールを
+  インストールするとき、またはそれを含む環境を作り直すときにのみダウンロードされます。
 
 ## 4つのエージェントに共通する性質
 

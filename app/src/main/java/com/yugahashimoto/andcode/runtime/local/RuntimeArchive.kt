@@ -12,6 +12,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 
 object RuntimeArchive {
     /** Extracts the data member of a Debian .deb without invoking a guest package manager. */
@@ -64,6 +66,38 @@ object RuntimeArchive {
         GzipCompressorInputStream(input.buffered()).use { gzip ->
             extractTar(gzip, destination)
         }
+    }
+
+    /** Extracts files and folders. Zip has no portable permissions, so the caller sets what must be executable. */
+    fun extractZip(
+        input: InputStream,
+        destination: File,
+    ) {
+        destination.mkdirs()
+        val canonicalRoot = destination.canonicalFile
+        ZipInputStream(input.buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                extractZipEntry(zip, entry, canonicalRoot)
+                entry = zip.nextEntry
+            }
+        }
+    }
+
+    private fun extractZipEntry(
+        zip: ZipInputStream,
+        entry: ZipEntry,
+        root: File,
+    ) {
+        val target = placeOf(entry.name, root, canBeRoot = entry.isDirectory)
+        if (entry.isDirectory) {
+            target.mkdirs()
+            return
+        }
+        target.parentFile?.mkdirs()
+        // A link can already be here, and writing would go through it.
+        target.delete()
+        target.outputStream().buffered().use { output -> zip.copyTo(output) }
     }
 
     /**

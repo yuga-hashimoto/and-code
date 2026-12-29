@@ -67,7 +67,7 @@ the cost of physically performing the distribution, a complete machine-readable 
 corresponding source it is able to identify or reconstruct for the pinned `proot`, `libandroid-shmem`,
 and `libtalloc` binaries in that release.**
 
-## Coding agent binaries downloaded and run on-device
+## Coding agent binaries and development tools downloaded and run on-device
 
 Not bundled in the APK — downloaded from the official distribution channel at first setup/update
 and verified by checksum before use. See
@@ -79,6 +79,7 @@ installed and run.
 | OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | AndCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
 | Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; AndCode does not fork or re-host it |
 | Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.27) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; AndCode does not fork or re-host it |
+| Gradle | `services.gradle.org/distributions` (version and SHA-256 pinned in `GradleInstaller.kt`, currently 8.14.4) | Apache License 2.0; the distribution carries its own `LICENSE` and `NOTICE` | Official binary distribution, unmodified; installed only with the full development tools on the Alpine rootfs |
 
 ## Base Linux root filesystems
 
