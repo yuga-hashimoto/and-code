@@ -1,5 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -17,6 +20,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -24,6 +29,7 @@ class GradleInstallerTest {
     @get:Rule val folder = TemporaryFolder()
 
     private lateinit var server: MockWebServer
+    private val archive get() = File(folder.root, "cache/gradle-1.0-bin.zip")
 
     @Before
     fun setUp() {
@@ -43,11 +49,62 @@ class GradleInstallerTest {
             val rootfs = folder.newFolder("rootfs")
             val installer = installer(bytes)
 
-            val archive = installer.download()
-            installer.unpackInto(rootfs, archive)
+            installer.installInto(rootfs)
 
             assertInstalled(rootfs)
             assertFalse(archive.exists())
+        }
+
+    @Test
+    fun `an overlapping install does not take the archive away`() =
+        runBlocking {
+            val bytes = distribution()
+            repeat(2) { server.enqueue(MockResponse().setBody(Buffer().write(bytes))) }
+            val addingTools = folder.newFolder("adding-tools")
+            val rebuild = folder.newFolder("rebuild")
+            val hasArchive = CountDownLatch(1)
+            val rebuildDone = CountDownLatch(1)
+
+            val first =
+                async(Dispatchers.IO) {
+                    val installer = installer(bytes)
+                    installer.withArchive { archive ->
+                        hasArchive.countDown()
+                        // The time the packages take. The other install must not finish in it.
+                        val overtaken = rebuildDone.await(1, TimeUnit.SECONDS)
+                        installer.unpackInto(addingTools, archive)
+                        overtaken
+                    }
+                }
+            assertTrue(hasArchive.await(10, TimeUnit.SECONDS))
+            val second =
+                async(Dispatchers.IO) {
+                    installer(bytes).installInto(rebuild)
+                    rebuildDone.countDown()
+                }
+
+            assertFalse(first.await())
+            second.await()
+            assertInstalled(addingTools)
+            assertInstalled(rebuild)
+            assertFalse(archive.exists())
+        }
+
+    @Test
+    fun `a failed install keeps the archive for the next try`() =
+        runTest {
+            val bytes = distribution()
+            server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+            val rootfs = folder.newFolder("rootfs")
+            val installer = installer(bytes)
+
+            val failure = runCatching { installer.withArchive { error("Debian failed") } }.exceptionOrNull()
+
+            assertEquals("Debian failed", failure?.message)
+            assertTrue(archive.isFile)
+            installer.installInto(rootfs)
+            assertInstalled(rootfs)
+            assertEquals(1, server.requestCount)
         }
 
     @Test
@@ -74,7 +131,7 @@ class GradleInstallerTest {
             val bytes = distribution()
             val cached = File(folder.newFolder("cache"), "gradle-1.0-bin.zip").apply { writeBytes(bytes) }
 
-            assertEquals(cached, installer(bytes).download())
+            installer(bytes).withArchive { assertEquals(cached, it) }
             assertEquals(0, server.requestCount)
         }
 
@@ -100,7 +157,7 @@ class GradleInstallerTest {
             val rootfs = folder.newFolder("rootfs")
             val installer = installer(bytes, sha256 = "0".repeat(64))
 
-            val failure = runCatching { installer.unpackInto(rootfs, installer.download()) }.exceptionOrNull()
+            val failure = runCatching { installer.installInto(rootfs) }.exceptionOrNull()
 
             assertTrue(failure is IllegalArgumentException)
             assertTrue(rootfs.list().orEmpty().isEmpty())
@@ -114,8 +171,7 @@ class GradleInstallerTest {
             val rootfs = folder.newFolder("rootfs")
             val installer = installer(bytes)
 
-            val archive = installer.download()
-            val failure = runCatching { installer.unpackInto(rootfs, archive) }.exceptionOrNull()
+            val failure = runCatching { installer.installInto(rootfs) }.exceptionOrNull()
 
             assertTrue(failure is IllegalArgumentException)
             assertFalse(File(rootfs, "escaped").exists())

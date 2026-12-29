@@ -1,5 +1,7 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -31,10 +33,22 @@ class GradleInstaller(
     private val downloader: VerifiedRuntimeDownloader,
     private val asset: GradleAsset = GradleManifest.asset,
 ) {
-    suspend fun installInto(rootfs: File) = unpackInto(rootfs, download())
+    suspend fun installInto(rootfs: File) = withArchive { unpackInto(rootfs, it) }
 
-    /** Fetches the verified distribution into the download cache. */
-    suspend fun download(): File {
+    /**
+     * Runs [block] with the verified distribution from the download cache, and removes it afterwards, because it is too
+     * large to keep. If [block] fails it stays, so a retry does not download it again.
+     *
+     * One caller at a time in the whole app: every install uses the same cache file, and a rebuild can overlap with
+     * adding the tools. [block] may wait for the runtime write lock, so never call this while holding that lock.
+     */
+    suspend fun <T> withArchive(block: (File) -> T): T =
+        archiveLock.withLock {
+            val archive = download()
+            block(archive).also { archive.delete() }
+        }
+
+    private suspend fun download(): File {
         val archive = File(runtimeDirectory, "cache/gradle-${asset.version}-bin.zip")
         if (archive.length() == asset.sizeBytes && runCatching { RuntimeArchive.verifySha256(archive, asset.sha256) }.isSuccess) {
             return archive
@@ -49,8 +63,8 @@ class GradleInstaller(
         return archive
     }
 
-    /** Unpacks [archive] into [rootfs] and removes it, which is too large to keep. */
-    fun unpackInto(
+    /** Unpacks [archive] into [rootfs]. */
+    internal fun unpackInto(
         rootfs: File,
         archive: File,
     ) {
@@ -76,6 +90,9 @@ class GradleInstaller(
         Files.deleteIfExists(link)
         // Relative, so it resolves both on the Android side and inside PRoot, where the rootfs is "/".
         Files.createSymbolicLink(link, Paths.get("../../../opt/$folder/bin/gradle"))
-        archive.delete()
+    }
+
+    private companion object {
+        val archiveLock = Mutex()
     }
 }
