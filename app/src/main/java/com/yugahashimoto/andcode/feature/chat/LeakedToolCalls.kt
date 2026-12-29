@@ -37,22 +37,29 @@ private class LeakFilter {
         val trimmed = line.trim()
         val close = closing
         val open = fence
-        when {
-            close != null -> skip(trimmed, close)
-            open != null -> keepInFence(line, trimmed, open)
-            else -> addOutside(line, trimmed)
-        }
+        // Text after a closing tag on the same line is handled in a loop, not by recursion, so a
+        // line of many leaked blocks cannot run out of stack.
+        var rest =
+            when {
+                close != null -> skip(trimmed, close)
+                open != null -> {
+                    keepInFence(line, trimmed, open)
+                    null
+                }
+                else -> addOutside(line, trimmed)
+            }
+        while (rest != null) rest = addOutside(rest, rest)
     }
 
+    /** Skips a line inside a leaked block; returns the text after its closing tag, if any. */
     private fun skip(
         trimmed: String,
         close: Regex,
-    ) {
+    ): String? {
         changed = true
-        val match = close.find(trimmed) ?: return
+        val match = close.find(trimmed) ?: return null
         closing = null
-        val trailing = trimmed.substring(match.range.last + 1).trimStart()
-        if (trailing.isNotEmpty()) addOutside(trailing, trailing)
+        return trimmed.substring(match.range.last + 1).trimStart().ifEmpty { null }
     }
 
     private fun keepInFence(
@@ -64,10 +71,11 @@ private class LeakFilter {
         if (trimmed.length >= open.length && trimmed.all { it == open[0] }) fence = null
     }
 
+    /** Adds a line outside any block; returns the text after a one-line block's closing tag, if any. */
     private fun addOutside(
         line: String,
         trimmed: String,
-    ) {
+    ): String? {
         val marker = FENCE_START.matchEntire(trimmed)?.groupValues?.get(1)
         val opened = if (marker == null) leakClosing(trimmed) else null
         val skipBlank = dropBlank && trimmed.isEmpty()
@@ -85,13 +93,13 @@ private class LeakFilter {
                 if (match == null) {
                     closing = opened
                 } else {
-                    val trailing = rest.substring(match.range.last + 1).trimStart()
-                    if (trailing.isNotEmpty()) addOutside(trailing, trailing)
+                    return rest.substring(match.range.last + 1).trimStart().ifEmpty { null }
                 }
             }
             skipBlank -> Unit
             else -> kept += line
         }
+        return null
     }
 }
 

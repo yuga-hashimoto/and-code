@@ -71,4 +71,10 @@ class LeakedToolCallsTest {
         val xmlWithTrailing = "<invoke name=\"read\">\n<parameter name=\"path\">a</parameter>\n</invoke>Next step."
         assertEquals("Next step.", xmlWithTrailing.withoutLeakedToolCalls())
     }
+
+    @Test
+    fun `a line of many leaked blocks is cleaned without running out of stack`() {
+        val block = "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>f<｜tool▁call▁end｜><｜tool▁calls▁end｜>"
+        assertEquals("Done.", (block.repeat(2_000) + "Done.").withoutLeakedToolCalls())
+    }
 }
