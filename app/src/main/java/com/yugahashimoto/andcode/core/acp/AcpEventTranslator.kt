@@ -75,6 +75,7 @@ class AcpEventTranslator(
                     is AcpSessionUpdate.ToolCall -> {
                         turn.lastPart = null
                         turn.toolTitles[update.toolCallId] = update.title
+                        update.kind?.let { turn.toolKinds[update.toolCallId] = it }
                         turn.toolStatuses[update.toolCallId] = update.status
                         update.rawInput?.let { turn.toolInputs[update.toolCallId] = it }
                         update.rawOutput?.let { turn.toolOutputs[update.toolCallId] = it }
@@ -334,10 +335,13 @@ class AcpEventTranslator(
         toolCallId: String,
     ): OpenCodeEvent.MessagePartUpdated {
         val title = turn.toolTitles[toolCallId].orEmpty()
+        val kindName = toolNameForKind(turn.toolKinds[toolCallId])
         val acpStatus = turn.toolStatuses[toolCallId] ?: "pending"
         val state =
             buildMap {
                 put("status", JsonPrimitive(mapToolStatus(acpStatus)))
+                // A shell call's title is its command, so it is shown as the title under a short name.
+                if (kindName != null && title.isNotBlank()) put(KEY_TITLE, JsonPrimitive(title))
                 turn.toolInputs[toolCallId]?.let { put("input", it) }
                 turn.toolOutputs[toolCallId]?.let { put("output", it) }
             }
@@ -347,12 +351,15 @@ class AcpEventTranslator(
                 sessionId = sessionId,
                 messageId = turn.messageId,
                 type = "tool",
-                tool = title.ifBlank { toolCallId },
+                tool = kindName ?: title.ifBlank { toolCallId },
                 callID = toolCallId,
                 state = state,
             ),
         )
     }
+
+    /** A short tool name for an ACP kind whose title is not a name; null keeps the title as the name. */
+    private fun toolNameForKind(kind: String?): String? = if (kind == "execute") "bash" else null
 
     private fun mapToolStatus(acpStatus: String): String =
         when (acpStatus.lowercase()) {
@@ -455,6 +462,7 @@ class AcpEventTranslator(
         val text: ChunkStream = ChunkStream("text"),
         val reasoning: ChunkStream = ChunkStream("reasoning"),
         val toolTitles: MutableMap<String, String> = mutableMapOf(),
+        val toolKinds: MutableMap<String, String> = mutableMapOf(),
         val toolStatuses: MutableMap<String, String> = mutableMapOf(),
         val toolInputs: MutableMap<String, JsonElement> = mutableMapOf(),
         val toolOutputs: MutableMap<String, JsonElement> = mutableMapOf(),
