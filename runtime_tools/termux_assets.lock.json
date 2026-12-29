@@ -7,10 +7,10 @@
             "libandroid-shmem",
             "libtalloc"
           ],
-          "filename": "pool/main/p/proot/proot_5.1.107.105_aarch64.deb",
+          "filename": "pool/main/p/proot/proot_5.1.107.106_aarch64.deb",
           "name": "proot",
-          "sha256": "da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439",
-          "version": "5.1.107.105"
+          "sha256": "0ac16044ed235e085e9f18ad834ae96220ef46d60a81449b60a65aa18de7c5fa",
+          "version": "5.1.107.106"
         },
         {
           "depends": [],
@@ -36,10 +36,10 @@
             "libandroid-shmem",
             "libtalloc"
           ],
-          "filename": "pool/main/p/proot/proot_5.1.107.105_x86_64.deb",
+          "filename": "pool/main/p/proot/proot_5.1.107.106_x86_64.deb",
           "name": "proot",
-          "sha256": "34ffe5451db21351365202c4932b0713d668628c34aad4a04046fe2dacc9e388",
-          "version": "5.1.107.105"
+          "sha256": "e7d830fac451b3af5de9b86fb1aa593d6b63cd3c31794b794342f80347e60dfc",
+          "version": "5.1.107.106"
         },
         {
           "depends": [],
