@@ -37,19 +37,29 @@ private class LeakFilter {
         val trimmed = line.trim()
         val close = closing
         val open = fence
-        when {
-            close != null -> skip(trimmed, close)
-            open != null -> keepInFence(line, trimmed, open)
-            else -> addOutside(line, trimmed)
-        }
+        // Text after a closing tag on the same line is handled in a loop, not by recursion, so a
+        // line of many leaked blocks cannot run out of stack.
+        var rest =
+            when {
+                close != null -> skip(trimmed, close)
+                open != null -> {
+                    keepInFence(line, trimmed, open)
+                    null
+                }
+                else -> addOutside(line, trimmed)
+            }
+        while (rest != null) rest = addOutside(rest, rest)
     }
 
+    /** Skips a line inside a leaked block; returns the text after its closing tag, if any. */
     private fun skip(
         trimmed: String,
         close: Regex,
-    ) {
+    ): String? {
         changed = true
-        if (close.containsMatchIn(trimmed)) closing = null
+        val match = close.find(trimmed) ?: return null
+        closing = null
+        return trimmed.substring(match.range.last + 1).trimStart().ifEmpty { null }
     }
 
     private fun keepInFence(
@@ -61,10 +71,11 @@ private class LeakFilter {
         if (trimmed.length >= open.length && trimmed.all { it == open[0] }) fence = null
     }
 
+    /** Adds a line outside any block; returns the text after a one-line block's closing tag, if any. */
     private fun addOutside(
         line: String,
         trimmed: String,
-    ) {
+    ): String? {
         val marker = FENCE_START.matchEntire(trimmed)?.groupValues?.get(1)
         val opened = if (marker == null) leakClosing(trimmed) else null
         val skipBlank = dropBlank && trimmed.isEmpty()
@@ -77,19 +88,32 @@ private class LeakFilter {
             opened != null -> {
                 changed = true
                 dropBlank = kept.lastOrNull()?.isBlank() != false
-                if (!opened.containsMatchIn(trimmed.substringAfter('>'))) closing = opened
+                val rest = trimmed.substringAfter('>')
+                val match = opened.find(rest)
+                if (match == null) {
+                    closing = opened
+                } else {
+                    return rest.substring(match.range.last + 1).trimStart().ifEmpty { null }
+                }
             }
             skipBlank -> Unit
             else -> kept += line
         }
+        return null
     }
 }
 
 /** The pattern that closes the leaked block [line] opens, or null when it opens none. */
 private fun leakClosing(line: String): Regex? {
     BAR_TAG.matchEntire(line)?.let { match ->
-        val name = Regex.escape(match.groupValues[2])
-        return Regex("""</[|｜][^>]*\b$name\b[^>]*>|<[|｜][^>]*\b$name[▁_ ]end\b[^>]*>""")
+        val rawName = match.groupValues[2]
+        val closeName =
+            if (rawName.startsWith("function") && rawName.endsWith("calls")) {
+                """(?:function[▁_ ])?calls"""
+            } else {
+                Regex.escape(rawName)
+            }
+        return Regex("""</\s*[|｜][^>]*\b$closeName\b[^>]*>|<\s*[|｜][^>]*\b$closeName[▁_ ]end\b[^>]*>""")
     }
     XML_TAG.matchEntire(line)?.let { match ->
         val name = Regex.escape(match.groupValues[1])
@@ -100,9 +124,11 @@ private fun leakClosing(line: String): Regex? {
 
 private val FENCE_START = Regex("""(`{3,}|~{3,}).*""")
 
-// `<|DSML| calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`: a bar-delimited token naming calls,
-// on a line of its own or followed by more tags, so a sentence that starts by naming one is kept.
-private val BAR_TAG = Regex("""<([|｜])[^>]*?\b(calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>\s*(?:<.*)?""")
+// `<|DSML| calls>`, `< | DSML | function_calls>`, `<|tool_calls_begin|>`, `<｜tool▁calls▁begin｜>`:
+// a bar-delimited token naming calls, on a line of its own or followed by more tags, so a sentence
+// that starts by naming one is kept.
+private val BAR_TAG =
+    Regex("""<\s*([|｜])[^>]*?\b((?:function[▁_ ])?calls|invoke|tool[▁_ ]calls)(?:[▁_ ]begin)?\b[^>]*>\s*(?:<.*)?""")
 
 // `<function_calls>`, `<invoke name="...">`, `<tool_call>`, `<tool_use>` on a line of their own (or
 // followed by more tags), so prose that starts by naming one is not taken for a call.
