@@ -56,8 +56,22 @@ class LocalRuntimeInstaller(
      */
     suspend fun install(
         agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
-        installFullDevelopmentTools: Boolean = false,
+        installFullDevelopmentTools: Boolean,
         installFullDebianDevelopmentTools: Boolean = installFullDevelopmentTools,
+        onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
+    ): InstalledRuntime =
+        install(
+            agents = agents,
+            alpineToolGroups = if (installFullDevelopmentTools) DevelopmentToolGroup.ALL else emptySet(),
+            debianToolGroups = if (installFullDebianDevelopmentTools) DevelopmentToolGroup.ALL else emptySet(),
+            onProgress = onProgress,
+        )
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    suspend fun install(
+        agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
+        alpineToolGroups: Set<DevelopmentToolGroup> = emptySet(),
+        debianToolGroups: Set<DevelopmentToolGroup> = alpineToolGroups,
         /**
          * Progress, the step to show, and which agent that step belongs to - null for the shared
          * Alpine environment every agent runs in. One install provisions the whole selection, so
@@ -93,13 +107,11 @@ class LocalRuntimeInstaller(
                     } ?: emptyList()
                 )
             // Runtimes created before this option existed already contain the full toolchain, and
-            // adding another agent must not silently remove it by rebuilding a smaller rootfs.
-            val includeFullDevelopmentTools =
-                installFullDevelopmentTools || existingMetadata?.fullDevelopmentToolsInstalled == true
-            // The Debian rootfs is a separate environment with its own flag. Reusing the Alpine one
-            // forced the ~430-package toolchain onto users who only added Antigravity.
-            val includeFullDebianDevelopmentTools =
-                includeFullDebianDevelopmentTools(installFullDebianDevelopmentTools, existingMetadata)
+            // adding another agent keeps the installed groups except any the user unticked for rebuild.
+            val effectiveAlpineToolGroups = resolvedAlpineToolGroups(alpineToolGroups, existingMetadata)
+            // The Debian rootfs is a separate environment with its own group set. Reusing the Alpine
+            // groups would force the Debian toolchain onto users who only added Antigravity.
+            val effectiveDebianToolGroups = resolvedDebianToolGroups(debianToolGroups, existingMetadata)
             require(requestedAgents.isNotEmpty()) { "At least one agent must be selected" }
             val commandSuite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
             val manifest = manifestReader.read()
@@ -158,7 +170,7 @@ class LocalRuntimeInstaller(
                         onAntigravity(0.90f, context.getString(R.string.install_step_preparing_antigravity_rootfs))
                         DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, commandSuite).installInto(
                             File(staging, "antigravity-rootfs"),
-                            installFullDevelopmentTools = includeFullDebianDevelopmentTools,
+                            toolGroups = effectiveDebianToolGroups,
                         ) { progress ->
                             onAntigravity(0.90f + progress * 0.03f, context.getString(R.string.install_step_preparing_antigravity_rootfs))
                         }
@@ -182,7 +194,13 @@ class LocalRuntimeInstaller(
                             keepFresh = setOf(AntigravityGuestSettings.RELATIVE_PATH),
                         )
                     }
-                    ensureAndCodeAgentContext(antigravityRootfs, context, userAgentInstructions())
+                    ensureAndCodeAgentContext(
+                        antigravityRootfs,
+                        context,
+                        userAgentInstructions(),
+                        installedToolGroups = effectiveDebianToolGroups,
+                        environment = AgentContextEnvironment.DEBIAN,
+                    )
                     copyCaCertificates(rootfs, antigravityRootfs)
                     // Keep the Android-vision tool surface added for Claude/OpenCode available
                     // to agy's Debian tool runner as well. The scripts still fail closed when adb
@@ -200,11 +218,17 @@ class LocalRuntimeInstaller(
                 // since this home was created would be missing (#609). Register them again; the merge
                 // keeps the user's own servers.
                 provisionBuiltInMcps(rootfs)
-                ensureAndCodeAgentContext(rootfs, context, userAgentInstructions())
+                ensureAndCodeAgentContext(
+                    rootfs,
+                    context,
+                    userAgentInstructions(),
+                    installedToolGroups = effectiveAlpineToolGroups,
+                    environment = AgentContextEnvironment.ALPINE,
+                )
                 onShared(
                     0.91f,
                     context.getString(
-                        if (includeFullDevelopmentTools) {
+                        if (effectiveAlpineToolGroups.isNotEmpty()) {
                             R.string.install_step_installing_dev_tools
                         } else {
                             R.string.install_step_installing_runtime_tools
@@ -214,14 +238,11 @@ class LocalRuntimeInstaller(
                 installPackages(
                     rootfs = rootfs,
                     suite = commandSuite,
-                    packages =
-                        if (includeFullDevelopmentTools) {
-                            REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
-                        } else {
-                            REQUIRED_RUNTIME_PACKAGES
-                        },
+                    packages = (REQUIRED_RUNTIME_PACKAGES + DevelopmentToolGroup.alpinePackages(effectiveAlpineToolGroups)).distinct(),
                 )
-                if (includeFullDevelopmentTools) GradleInstaller(runtimeDirectory, downloader).installInto(rootfs)
+                if (DevelopmentToolGroup.includesGradle(effectiveAlpineToolGroups)) {
+                    GradleInstaller(runtimeDirectory, downloader).installInto(rootfs)
+                }
                 if (LocalAgent.CLAUDE_CODE in requestedAgents) {
                     onClaude(0.93f, context.getString(R.string.install_step_installing_claude_code))
                     ClaudeCodeInstaller.installInto(rootfs, commandSuite, runtimeDirectory)
@@ -259,8 +280,10 @@ class LocalRuntimeInstaller(
                         runtimeVersion = manifest.runtimeVersion,
                         abi = abi,
                         components = requestedAgents.map(LocalAgent::id).toSet(),
-                        fullDevelopmentToolsInstalled = includeFullDevelopmentTools,
-                        fullDebianDevelopmentToolsInstalled = includeFullDebianDevelopmentTools && antigravityRootfs != null,
+                    ).withToolGroups(
+                        alpine = effectiveAlpineToolGroups,
+                        debian = if (antigravityRootfs != null) effectiveDebianToolGroups else emptySet(),
+                        excludedOnRebuild = emptySet(),
                     )
                 File(staging, METADATA_FILE).writeText(json.encodeToString(metadata))
                 onShared(0.96f, context.getString(R.string.install_step_activating_runtime))
@@ -343,8 +366,7 @@ class LocalRuntimeInstaller(
                 File(active, "antigravity-rootfs").takeIf { metadata.has(LocalAgent.ANTIGRAVITY) && it.isDirectory },
             )
         }?.also { installed ->
-            ensureAndCodeAgentContext(installed.rootfs, context, userAgentInstructions())
-            installed.antigravityRootfs?.let { ensureAndCodeAgentContext(it, context, userAgentInstructions()) }
+            refreshAgentContexts(File(runtimeDirectory, "environment"), installed.metadata, context, userAgentInstructions())
         }
 
     /** Metadata of the active install, without requiring the command suite to be extractable. */
@@ -414,73 +436,43 @@ class LocalRuntimeInstaller(
             val updated =
                 metadata.without(agent).let {
                     // The Debian toolchain lived in the environment that was just deleted.
-                    if (agent == LocalAgent.ANTIGRAVITY) it.copy(fullDebianDevelopmentToolsInstalled = false) else it
+                    if (agent == LocalAgent.ANTIGRAVITY) {
+                        it.withToolGroups(alpine = it.installedAlpineToolGroups(), debian = emptySet())
+                    } else {
+                        it
+                    }
                 }
             metadataFile.writeText(json.encodeToString(updated))
         }
     }
 
+    private val toolGroupInstaller by lazy {
+        DevelopmentToolGroupInstaller(
+            context = context,
+            runtimeDirectory = runtimeDirectory,
+            abi = abi,
+            downloader = downloader,
+            httpClient = httpClient,
+            accessCoordinator = accessCoordinator,
+            json = json,
+            userAgentInstructions = userAgentInstructions,
+            installAlpinePackages = ::installPackages,
+        )
+    }
+
+    /** Saves which installed tool groups should be left out the next time the environment is rebuilt. */
+    fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>): LocalRuntimeMetadata? =
+        toolGroupInstaller.setExcludedOnRebuild(groups)
+
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
-        whileUsingRuntimeCache {
-            val isActive: () -> Boolean = currentCoroutineContext().job::isActive
-            InstallDetailsTracker.clear()
-            try {
-                val gradle = GradleInstaller(runtimeDirectory, downloader)
-                if (installedMetadata()?.fullDevelopmentToolsInstalled == false) {
-                    onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
-                    // Downloaded before the write lock, which cannot be held across a suspending call.
-                    gradle.withArchive { addFullDevelopmentTools(gradle, it, isActive, onProgress) }
-                } else {
-                    addFullDevelopmentTools(gradle, null, isActive, onProgress)
-                }
-            } finally {
-                InstallDetailsTracker.clear()
-            }
-        }
+        installDevelopmentToolGroups(DevelopmentToolGroup.ALL, onProgress)
 
-    private fun addFullDevelopmentTools(
-        gradle: GradleInstaller,
-        gradleArchive: File?,
-        isActive: () -> Boolean,
-        onProgress: (Float?, String, LocalAgent?) -> Unit,
-    ): LocalRuntimeMetadata =
-        accessCoordinator.write {
-            val active = File(runtimeDirectory, "environment")
-            val rootfs = File(active, "rootfs")
-            val metadataFile = File(runtimeDirectory, METADATA_FILE)
-            require(rootfs.isDirectory && metadataFile.isFile) {
-                "The Linux environment is not installed"
-            }
-            val metadata =
-                json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
-            if (metadata.hasFullDevelopmentTools()) return@write metadata
-
-            val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
-            onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
-            val archive =
-                if (metadata.fullDevelopmentToolsInstalled) null else checkNotNull(gradleArchive) { "Gradle was not downloaded" }
-            if (archive != null) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
-            if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
-                val antigravityRootfs = File(active, "antigravity-rootfs")
-                require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
-                repairDebianHardLinks(active)
-                DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
-                    .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
-            }
-            archive?.let { gradle.unpackInto(rootfs, it) }
-
-            val updated =
-                metadata.copy(
-                    fullDevelopmentToolsInstalled = true,
-                    fullDebianDevelopmentToolsInstalled = metadata.has(LocalAgent.ANTIGRAVITY),
-                )
-            val encoded = json.encodeToString(updated)
-            File(active, METADATA_FILE).writeText(encoded)
-            replaceFileAtomically(File(active, METADATA_FILE), metadataFile)
-            onProgress(1f, context.getString(R.string.install_step_done), null)
-            updated
-        }
+    /** Installs the selected optional tool [groups] into the active sandbox without rebuilding the runtime. */
+    suspend fun installDevelopmentToolGroups(
+        groups: Set<DevelopmentToolGroup>,
+        onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
+    ): LocalRuntimeMetadata = toolGroupInstaller.installGroups(groups, onProgress)
 
     fun bundledOpenCodeVersion(): String = manifestReader.read().openCodeVersion
 
@@ -797,36 +789,13 @@ class LocalRuntimeInstaller(
                 "android-tools",
                 "python3",
                 "py3-pillow",
+                // The terminal gets its pty from `script`, which only this package has. It also stays in
+                // the Basics group, for environments built before it was required.
+                "util-linux",
             )
 
         /** Project-specific compilers, language SDKs, editors, and convenience utilities. */
-        val OPTIONAL_DEVELOPMENT_PACKAGES =
-            listOf(
-                "tree",
-                "file",
-                "less",
-                "nano",
-                "vim",
-                "github-cli",
-                // Gradle is not listed: GradleInstaller installs it, without Alpine's Java 21.
-                "openjdk17",
-                "py3-pip",
-                "nodejs",
-                "npm",
-                "make",
-                "cmake",
-                "gcc",
-                "g++",
-                "musl-dev",
-                "pkgconf",
-                "patch",
-                "zip",
-                "unzip",
-                "sqlite",
-                "go",
-                "gcompat",
-                "util-linux",
-            )
+        val OPTIONAL_DEVELOPMENT_PACKAGES = DevelopmentToolGroup.alpinePackages(DevelopmentToolGroup.ALL)
     }
 }
 
@@ -876,10 +845,211 @@ private fun isVersionedRuntimeArchive(name: String): Boolean =
     name.endsWith(".tar.gz") &&
         (name.startsWith("alpine-") || (name.startsWith("opencode-") && !name.startsWith("opencode-update-")))
 
-internal fun includeFullDebianDevelopmentTools(
-    requested: Boolean,
+internal fun resolvedAlpineToolGroups(
+    requested: Set<DevelopmentToolGroup>,
     existing: LocalRuntimeMetadata?,
-): Boolean = requested || existing?.fullDebianDevelopmentToolsInstalled == true
+): Set<DevelopmentToolGroup> {
+    val carried = existing?.let { it.installedAlpineToolGroups() - it.excludedDevelopmentToolGroupsOnRebuild() }.orEmpty()
+    return requested + carried
+}
+
+internal fun resolvedDebianToolGroups(
+    requested: Set<DevelopmentToolGroup>,
+    existing: LocalRuntimeMetadata?,
+): Set<DevelopmentToolGroup> {
+    val carried = existing?.let { it.installedDebianToolGroups() - it.excludedDevelopmentToolGroupsOnRebuild() }.orEmpty()
+    return requested + carried
+}
+
+private class DevelopmentToolGroupInstaller(
+    private val context: Context,
+    private val runtimeDirectory: File,
+    private val abi: String,
+    private val downloader: VerifiedRuntimeDownloader,
+    private val httpClient: OkHttpClient,
+    private val accessCoordinator: LocalRuntimeAccessCoordinator,
+    private val json: Json,
+    private val userAgentInstructions: () -> String,
+    private val installAlpinePackages: (File, EmbeddedCommandSuite.Paths, List<String>) -> Unit,
+) {
+    fun setExcludedOnRebuild(groups: Set<DevelopmentToolGroup>): LocalRuntimeMetadata? =
+        accessCoordinator.write(notifyListeners = false) {
+            writeExcludedToolGroupsOnRebuild(runtimeDirectory, groups, json)
+        }
+
+    suspend fun installGroups(
+        groups: Set<DevelopmentToolGroup>,
+        onProgress: (Float?, String, LocalAgent?) -> Unit,
+    ): LocalRuntimeMetadata =
+        whileUsingRuntimeCache {
+            val isActive: () -> Boolean = currentCoroutineContext().job::isActive
+            InstallDetailsTracker.clear()
+            try {
+                val gradle = GradleInstaller(runtimeDirectory, downloader)
+                val before = readMetadata()
+                val updated =
+                    if (needsGradleForGroupInstall(groups, before)) {
+                        onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
+                        gradle.withArchive { applyLocked(groups, gradle, it, isActive, onProgress) }
+                    } else {
+                        applyLocked(groups, gradle, null, isActive, onProgress)
+                    }
+                if (updated != before) onProgress(1f, context.getString(R.string.install_step_done), null)
+                refreshAgentContexts(File(runtimeDirectory, "environment"), updated, context, userAgentInstructions())
+                updated
+            } finally {
+                InstallDetailsTracker.clear()
+            }
+        }
+
+    private fun readMetadata(): LocalRuntimeMetadata? =
+        accessCoordinator.read {
+            val file = File(runtimeDirectory, "metadata.json")
+            if (!file.isFile) return@read null
+            runCatching { json.decodeFromString<LocalRuntimeMetadata>(file.readText()) }.getOrNull()
+        }
+
+    private fun applyLocked(
+        groups: Set<DevelopmentToolGroup>,
+        gradle: GradleInstaller,
+        gradleArchive: File?,
+        isActive: () -> Boolean,
+        onProgress: (Float?, String, LocalAgent?) -> Unit,
+    ): LocalRuntimeMetadata =
+        accessCoordinator.write {
+            val suite by lazy { EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled() }
+            applyDevelopmentToolGroupInstall(
+                runtimeDirectory = runtimeDirectory,
+                groups = groups,
+                json = json,
+                onStart = { onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null) },
+                installAlpine = { rootfs, missing -> installAlpinePackages(rootfs, suite, DevelopmentToolGroup.alpinePackages(missing)) },
+                installDebian = { rootfs, missing ->
+                    repairDebianHardLinks(File(runtimeDirectory, "environment"))
+                    DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
+                        .installDevelopmentToolGroups(rootfs, missing, isActive = isActive)
+                },
+                unpackGradle = { rootfs -> gradle.unpackInto(rootfs, checkNotNull(gradleArchive) { "Gradle was not downloaded" }) },
+            )
+        }
+}
+
+private fun needsGradleForGroupInstall(
+    groups: Set<DevelopmentToolGroup>,
+    existing: LocalRuntimeMetadata?,
+): Boolean =
+    DevelopmentToolGroup.includesGradle(groups) &&
+        existing != null &&
+        DevelopmentToolGroup.ANDROID_JAVA !in existing.installedAlpineToolGroups()
+
+private fun refreshAgentContexts(
+    active: File,
+    metadata: LocalRuntimeMetadata,
+    context: Context,
+    userInstructions: String,
+) {
+    val rootfs = File(active, "rootfs")
+    if (rootfs.isDirectory) {
+        ensureAndCodeAgentContext(
+            rootfs,
+            context,
+            userInstructions,
+            installedToolGroups = metadata.installedAlpineToolGroups(),
+            environment = AgentContextEnvironment.ALPINE,
+        )
+    }
+    if (metadata.has(LocalAgent.ANTIGRAVITY)) {
+        val antigravityRootfs = File(active, "antigravity-rootfs")
+        if (antigravityRootfs.isDirectory) {
+            ensureAndCodeAgentContext(
+                antigravityRootfs,
+                context,
+                userInstructions,
+                installedToolGroups = metadata.installedDebianToolGroups(),
+                environment = AgentContextEnvironment.DEBIAN,
+            )
+        }
+    }
+}
+
+private fun writeExcludedToolGroupsOnRebuild(
+    runtimeDirectory: File,
+    groups: Set<DevelopmentToolGroup>,
+    json: Json,
+): LocalRuntimeMetadata? {
+    val active = File(runtimeDirectory, "environment")
+    val metadataFile = File(runtimeDirectory, "metadata.json")
+    if (!metadataFile.isFile) return null
+    val metadata = runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull() ?: return null
+    val updated = metadata.withToolGroups(excludedOnRebuild = groups)
+    val encoded = json.encodeToString(updated)
+    if (active.isDirectory) {
+        val staged = File(active, "metadata.json")
+        staged.writeText(encoded)
+        replaceFileAtomically(staged, metadataFile)
+    } else {
+        metadataFile.writeText(encoded)
+    }
+    return updated
+}
+
+/**
+ * Installs missing optional tool [groups] into the active environment and writes updated metadata
+ * only once every package install and Gradle unpack has succeeded.
+ */
+internal fun applyDevelopmentToolGroupInstall(
+    runtimeDirectory: File,
+    groups: Set<DevelopmentToolGroup>,
+    json: Json,
+    onStart: () -> Unit = {},
+    installAlpine: (rootfs: File, alpineGroups: Set<DevelopmentToolGroup>) -> Unit,
+    installDebian: (antigravityRootfs: File, debianGroups: Set<DevelopmentToolGroup>) -> Unit,
+    unpackGradle: (rootfs: File) -> Unit,
+): LocalRuntimeMetadata {
+    val active = File(runtimeDirectory, "environment")
+    val rootfs = File(active, "rootfs")
+    val metadataFile = File(runtimeDirectory, "metadata.json")
+    require(rootfs.isDirectory && metadataFile.isFile) {
+        "The Linux environment is not installed"
+    }
+    val metadata = json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
+    val currentAlpine = metadata.installedAlpineToolGroups()
+    val currentDebian = metadata.installedDebianToolGroups()
+    val hasAntigravity = metadata.has(LocalAgent.ANTIGRAVITY)
+    val missingAlpine = groups - currentAlpine
+    val missingDebian = if (hasAntigravity) groups - currentDebian else emptySet()
+    val clearedExcluded = metadata.excludedDevelopmentToolGroupsOnRebuild() - groups
+    if (missingAlpine.isEmpty() && missingDebian.isEmpty() && clearedExcluded == metadata.excludedDevelopmentToolGroupsOnRebuild()) {
+        return metadata
+    }
+
+    if (missingAlpine.isNotEmpty() || missingDebian.isNotEmpty()) {
+        onStart()
+    }
+    if (missingAlpine.isNotEmpty()) {
+        installAlpine(rootfs, missingAlpine)
+    }
+    if (missingDebian.isNotEmpty()) {
+        val antigravityRootfs = File(active, "antigravity-rootfs")
+        require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
+        installDebian(antigravityRootfs, missingDebian)
+    }
+    if (DevelopmentToolGroup.includesGradle(missingAlpine)) {
+        unpackGradle(rootfs)
+    }
+
+    val updated =
+        metadata.withToolGroups(
+            alpine = currentAlpine + missingAlpine,
+            debian = if (hasAntigravity) currentDebian + missingDebian else emptySet(),
+            excludedOnRebuild = clearedExcluded,
+        )
+    val encoded = json.encodeToString(updated)
+    val stagedMetadata = File(active, "metadata.json")
+    stagedMetadata.writeText(encoded)
+    replaceFileAtomically(stagedMetadata, metadataFile)
+    return updated
+}
 
 /**
  * Initializes the base directories and guest configuration files for a fresh Alpine [rootfs],

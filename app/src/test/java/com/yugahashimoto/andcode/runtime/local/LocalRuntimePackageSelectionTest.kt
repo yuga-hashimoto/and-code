@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,10 +13,11 @@ class LocalRuntimePackageSelectionTest {
         // Alpine's gradle package pulls in openjdk21, which cannot start here (#980).
         assertFalse("gradle" in LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES)
         assertTrue(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.containsAll(listOf("openjdk17", "nodejs", "gcc", "go")))
-        assertTrue(
+        // The terminal needs `script` from util-linux, whichever groups are chosen (LocalTerminalLauncher).
+        assertEquals(
+            setOf("util-linux"),
             LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES
-                .intersect(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.toSet())
-                .isEmpty(),
+                .intersect(LocalRuntimeInstaller.OPTIONAL_DEVELOPMENT_PACKAGES.toSet()),
         )
     }
 

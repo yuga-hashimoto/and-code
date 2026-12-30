@@ -284,7 +284,7 @@ JDKはバージョンによって挙動が異なる。
 
 - `openjdk21`（Alpineの`gradle`を入れた環境では `default-jvm` の既定）は起動時に `mprotect(PROT_EXEC)` で失敗し、`-XX:` オプションの解析前に終了するため調整できない。ただしこのメッセージはHotSpotが実行可能メモリ周りの任意の失敗で出すもので、AndroidのW^Xポリシーを示すとは限らない（`mmap`/`mprotect` 自体は成功する）。表示される「grsecurity/PaX」のヒントは当てにならず、`strace -f java -version` で実際に失敗する要求を確認する。
 - `openjdk17`（`/usr/lib/jvm/java-17-openjdk`）はランタイム内で起動し、Gradle・Kotlin/Javaコンパイル・D8・apksignerが動作したという報告がある（Xiaomi 24117RN76E 1台での報告であり、全端末での保証ではない）。ランタイムは `JAVA_HOME=/usr/lib/jvm/java-17-openjdk` を既定で設定している（Alpineの`gradle`を入れた環境では `default-jvm` がJDK 21を指すが、使わない）。別のシェルから使う場合は同じ値を設定する。
-- 「完全な開発ツール」のGradleは、Alpineの`gradle`パッケージ（`openjdk21`を依存関係として導入する）ではなく、SHA-256を固定した公式配布物（8.14.4）を`/opt`に展開し、`/usr/local/bin/gradle`から使う。この変更より前に作った環境は、作り直すまでAlpineの`gradle`とJDK 21を保持する。
+- 「Android・Java」開発ツールグループのGradleは、Alpineの`gradle`パッケージ（`openjdk21`を依存関係として導入する）ではなく、SHA-256を固定した公式配布物（8.14.4）を`/opt`に展開し、`/usr/local/bin/gradle`から使う。この変更より前に作った環境は、作り直すまでAlpineの`gradle`とJDK 21を保持する。
 
 arm64でAndroidアプリをビルドする場合の注意:
 
