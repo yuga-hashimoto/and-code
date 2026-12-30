@@ -246,7 +246,7 @@ class LocalRuntimeInstaller(
                 installPackages(
                     rootfs = rootfs,
                     suite = commandSuite,
-                    packages = (REQUIRED_RUNTIME_PACKAGES + DevelopmentToolGroup.alpinePackages(effectiveAlpineToolGroups)).distinct(),
+                    packages = alpinePackagesFor(effectiveAlpineToolGroups),
                 )
                 if (DevelopmentToolGroup.includesGradle(effectiveAlpineToolGroups)) {
                     GradleInstaller(runtimeDirectory, downloader).installInto(rootfs)
@@ -288,6 +288,7 @@ class LocalRuntimeInstaller(
                         runtimeVersion = manifest.runtimeVersion,
                         abi = abi,
                         components = requestedAgents.map(LocalAgent::id).toSet(),
+                        toolGroupsChosen = existingMetadata?.toolGroupsChosen == true,
                     ).withToolGroups(
                         alpine = effectiveAlpineToolGroups,
                         debian = if (antigravityRootfs != null) effectiveDebianToolGroups else emptySet(),
@@ -951,7 +952,7 @@ private class DevelopmentToolGroupInstaller(
                 groups = groups,
                 json = json,
                 onStart = { onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null) },
-                installAlpine = { rootfs, missing -> installAlpinePackages(rootfs, suite, DevelopmentToolGroup.alpinePackages(missing)) },
+                installAlpine = { rootfs, missing -> installAlpinePackages(rootfs, suite, alpinePackagesFor(missing)) },
                 installDebian = { rootfs, missing ->
                     repairDebianHardLinks(File(runtimeDirectory, "environment"))
                     DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
@@ -961,6 +962,10 @@ private class DevelopmentToolGroupInstaller(
             )
         }
 }
+
+/** Always includes the required packages, so adding a group also completes an environment from an older version. */
+internal fun alpinePackagesFor(groups: Set<DevelopmentToolGroup>): List<String> =
+    (LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES + DevelopmentToolGroup.alpinePackages(groups)).distinct()
 
 private fun needsGradleForGroupInstall(
     groups: Set<DevelopmentToolGroup>,
@@ -1009,7 +1014,10 @@ private fun writeExcludedToolGroupsOnRebuild(
     val metadataFile = File(runtimeDirectory, "metadata.json")
     if (!metadataFile.isFile) return null
     val metadata = runCatching { json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText()) }.getOrNull() ?: return null
-    val updated = metadata.withToolGroups(excludedOnRebuild = groups)
+    val updated =
+        metadata
+            .withToolGroups(excludedOnRebuild = groups)
+            .copy(toolGroupsChosen = metadata.toolGroupsChosen || metadata.installedAlpineToolGroups().isNotEmpty())
     val encoded = json.encodeToString(updated)
     if (active.isDirectory) {
         val staged = File(active, "metadata.json")
@@ -1071,7 +1079,7 @@ internal fun applyDevelopmentToolGroupInstall(
             alpine = currentAlpine + missingAlpine,
             debian = if (hasAntigravity) currentDebian + missingDebian else emptySet(),
             excludedOnRebuild = clearedExcluded,
-        )
+        ).copy(toolGroupsChosen = true)
     val encoded = json.encodeToString(updated)
     val stagedMetadata = File(active, "metadata.json")
     stagedMetadata.writeText(encoded)

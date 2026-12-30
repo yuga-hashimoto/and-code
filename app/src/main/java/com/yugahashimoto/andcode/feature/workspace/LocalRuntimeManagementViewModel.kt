@@ -74,7 +74,7 @@ data class LocalRuntimeManagementUiState(
  * after Antigravity was added, which must not tick groups the user left out.
  */
 internal fun defaultSelectedToolGroups(environmentState: LocalRuntimeEnvironmentState): Set<DevelopmentToolGroup> =
-    if (environmentState.installedAlpineToolGroups.isEmpty()) {
+    if (environmentState.installedAlpineToolGroups.isEmpty() && !environmentState.toolGroupsChosen) {
         DevelopmentToolGroup.ALL
     } else {
         environmentState.installedAlpineToolGroups - environmentState.excludedToolGroupsOnRebuild

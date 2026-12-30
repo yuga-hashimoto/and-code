@@ -314,6 +314,7 @@ class DevelopmentToolGroupsTest {
         val onDisk = json.decodeFromString<LocalRuntimeMetadata>(File(runtimeDir, "metadata.json").readText())
         assertEquals(updated, onDisk)
         assertEquals(emptySet<DevelopmentToolGroup>(), onDisk.excludedDevelopmentToolGroupsOnRebuild())
+        assertTrue(onDisk.toolGroupsChosen)
         assertEquals(
             setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
             onDisk.installedDebianToolGroups(),

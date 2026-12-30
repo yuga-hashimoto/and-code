@@ -291,6 +291,14 @@ class LocalRuntimeManagementViewModelTest {
         }
 
     @Test
+    fun `an empty choice stays empty but an environment without a choice ticks everything`() {
+        val untouched = LocalRuntimeEnvironmentState(environmentInstalled = true)
+
+        assertEquals(DevelopmentToolGroup.ALL, defaultSelectedToolGroups(untouched))
+        assertEquals(emptySet<DevelopmentToolGroup>(), defaultSelectedToolGroups(untouched.copy(toolGroupsChosen = true)))
+    }
+
+    @Test
     fun `unticking one group when Debian lacks others installs nothing`() =
         runTest(dispatcher) {
             val chosen = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)

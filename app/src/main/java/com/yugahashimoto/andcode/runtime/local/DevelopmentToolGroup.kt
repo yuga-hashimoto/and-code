@@ -150,4 +150,6 @@ data class LocalRuntimeEnvironmentState(
     val excludedToolGroupsOnRebuild: Set<DevelopmentToolGroup> = emptySet(),
     /** Whether Antigravity's Debian environment is installed alongside Alpine. */
     val includesDebian: Boolean = false,
+    /** Whether the user has chosen groups before; an empty choice then stays empty. */
+    val toolGroupsChosen: Boolean = false,
 )

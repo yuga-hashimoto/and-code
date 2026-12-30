@@ -41,6 +41,8 @@ data class LocalRuntimeMetadata(
     @SerialName("installedDebianToolGroups") val installedDebianToolGroups: Set<String>? = null,
     /** Installed tool group ids unticked by the user to be left out at the next rebuild. */
     @SerialName("excludedToolGroupsOnRebuild") val excludedToolGroupsOnRebuild: Set<String> = emptySet(),
+    /** Whether the user has chosen tool groups before, so that "none" is told apart from "not chosen yet". */
+    @SerialName("toolGroupsChosen") val toolGroupsChosen: Boolean = false,
 ) {
     fun has(agent: LocalAgent): Boolean = agent.id in components
 
@@ -328,6 +330,7 @@ class LocalRuntimeManager(
             installedDebianToolGroups = if (includesDebian) metadata.installedDebianToolGroups() else emptySet(),
             excludedToolGroupsOnRebuild = metadata.excludedDevelopmentToolGroupsOnRebuild() intersect alpine,
             includesDebian = includesDebian,
+            toolGroupsChosen = metadata.toolGroupsChosen,
         )
     }
 

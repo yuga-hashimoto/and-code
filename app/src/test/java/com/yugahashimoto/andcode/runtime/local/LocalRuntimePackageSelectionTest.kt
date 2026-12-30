@@ -22,6 +22,16 @@ class LocalRuntimePackageSelectionTest {
     }
 
     @Test
+    fun `adding any Alpine group also installs the required packages`() {
+        val packages = alpinePackagesFor(setOf(DevelopmentToolGroup.PYTHON))
+
+        assertTrue(packages.containsAll(LocalRuntimeInstaller.REQUIRED_RUNTIME_PACKAGES))
+        assertTrue("py3-pip" in packages)
+        assertFalse("go" in packages)
+        assertEquals(packages.distinct(), packages)
+    }
+
+    @Test
     fun `Debian default excludes heavy development packages`() {
         assertTrue(DebianRootfsInstaller.REQUIRED_RUNTIME_PACKAGES.containsAll(listOf("git", "adb", "python3")))
         assertFalse(
