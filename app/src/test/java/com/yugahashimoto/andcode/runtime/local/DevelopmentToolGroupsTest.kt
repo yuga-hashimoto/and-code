@@ -1,6 +1,8 @@
 package com.yugahashimoto.andcode.runtime.local
 
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -338,6 +340,24 @@ class DevelopmentToolGroupsTest {
         assertEquals(setOf(DevelopmentToolGroup.BASICS), state.excludedToolGroupsOnRebuild)
         assertFalse(manager.fullDevelopmentToolsInstalled())
     }
+
+    @Test
+    fun `saving a choice fails at once while an install runs and works again afterwards`() =
+        runTest {
+            val mutex = Mutex(locked = true)
+            var saved = 0
+
+            val refused = runCatching { withFreeRuntimeInstallLock(mutex, { "install is running" }) { saved++ } }
+
+            assertEquals("install is running", refused.exceptionOrNull()?.message)
+            assertEquals(0, saved)
+            assertTrue(mutex.isLocked)
+
+            mutex.unlock()
+            withFreeRuntimeInstallLock(mutex, { "install is running" }) { saved++ }
+            assertEquals(1, saved)
+            assertFalse(mutex.isLocked)
+        }
 
     private fun prepareRuntimeDirectory(
         components: Set<String>,

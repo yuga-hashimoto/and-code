@@ -309,6 +309,28 @@ class LocalRuntimeUpdaterTest {
         }
 
     @Test
+    fun `manual rollback keeps agents and tool groups added since the update`() =
+        runTest {
+            val updater = updater()
+            updater.activate(updater.prepare(release()))
+            updater.commitActivation()
+            val groups = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)
+            val changed =
+                metadata()
+                    .copy(components = setOf(LocalAgent.OPEN_CODE.id, LocalAgent.CLAUDE_CODE.id))
+                    .withToolGroups(alpine = groups, debian = emptySet(), excludedOnRebuild = setOf(DevelopmentToolGroup.GO))
+            metadataFile().writeText(json.encodeToString(changed))
+
+            val restored = updater.rollback()
+
+            assertEquals("1.18.3", restored.version)
+            assertEquals(changed.components, restored.components)
+            assertEquals(groups, restored.installedAlpineToolGroups())
+            assertEquals(setOf(DevelopmentToolGroup.GO), restored.excludedDevelopmentToolGroupsOnRebuild())
+            assertEquals(restored, metadata())
+        }
+
+    @Test
     fun `rollback rejects missing rollback version`() =
         runTest {
             val error = runCatching { updater().rollback() }.exceptionOrNull()

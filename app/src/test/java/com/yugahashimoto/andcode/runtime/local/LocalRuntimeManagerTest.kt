@@ -205,6 +205,12 @@ class LocalRuntimeManagerTest {
             assertTrue(first.isFailure)
             assertEquals("download failed", first.exceptionOrNull()?.message)
             assertTrue(metadataFile.isFile)
+            // The next status check finds the old environment, so the failure has to be kept apart from it.
+            manager.status()
+            assertEquals(
+                LocalRuntimeOperationResult.Failed(operation = "reinstall", message = "download failed"),
+                manager.lastOperation.value,
+            )
 
             val second = manager.reinstall()
             assertTrue(second.isSuccess)
@@ -215,6 +221,7 @@ class LocalRuntimeManagerTest {
                     debianToolGroups = setOf(DevelopmentToolGroup.BASICS),
                 )
             assertEquals(listOf(expected, expected), attempts)
+            assertEquals(null, manager.lastOperation.value)
         }
 
     @Test

@@ -276,6 +276,7 @@ class LocalRuntimeManager(
 
     suspend fun reinstall(): Result<LocalRuntimeStatus.Ready> =
         operationMutex.withLock {
+            mutableLastOperation.value = null
             stopForOperation()
             val previousMetadata = readMetadata()
             val runInstall: suspend (
@@ -301,7 +302,10 @@ class LocalRuntimeManager(
                     }
                 prepareInstalled(installed)
             }.onFailure { error ->
-                updateState(LocalRuntimeStatus.Broken(error.message ?: messages.reinstallFailed))
+                val message = error.message ?: messages.reinstallFailed
+                // The old environment is still there, so the next status check says Ready again. Only this keeps the failure visible.
+                mutableLastOperation.value = LocalRuntimeOperationResult.Failed(operation = "reinstall", message = message)
+                updateState(LocalRuntimeStatus.Broken(message))
             }
         }
 
@@ -327,12 +331,9 @@ class LocalRuntimeManager(
         )
     }
 
+    /** Does not take [operationMutex]: the installer keeps installs apart and refuses at once while one runs. */
     suspend fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>) {
-        withContext(Dispatchers.IO) {
-            operationMutex.withLock {
-                installer?.setExcludedToolGroupsOnRebuild(groups)
-            }
-        }
+        installer?.setExcludedToolGroupsOnRebuild(groups)
     }
 
     suspend fun installDevelopmentToolGroups(groups: Set<DevelopmentToolGroup>): Result<Unit> =

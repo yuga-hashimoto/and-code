@@ -439,6 +439,15 @@ class LocalRuntimeUpdater(
         require(normalizeRuntimeVersion(currentMetadata.version) != normalizeRuntimeVersion(targetMetadata.version)) {
             "Current and rollback OpenCode versions are identical"
         }
+        // Only OpenCode goes back; agents and tool groups added since the update are still installed.
+        writeJsonAtomically(
+            rollbackMetadata,
+            currentMetadata.copy(
+                version = targetMetadata.version,
+                installedAt = targetMetadata.installedAt,
+                abi = targetMetadata.abi,
+            ),
+        )
         writeJsonAtomically(
             rollbackJournalFile(),
             LocalRuntimeRollbackJournal(

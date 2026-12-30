@@ -470,10 +470,8 @@ class LocalRuntimeInstaller(
 
     /** Saves which installed tool groups should be left out the next time the environment is rebuilt. */
     suspend fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>): LocalRuntimeMetadata? =
-        mutationMutex.withLock {
-            withContext(Dispatchers.IO) {
-                toolGroupInstaller.setExcludedOnRebuild(groups)
-            }
+        withFreeRuntimeInstallLock(mutationMutex, { context.getString(R.string.diagnostics_storage_cache_busy) }) {
+            withContext(Dispatchers.IO) { toolGroupInstaller.setExcludedOnRebuild(groups) }
         }
 
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
@@ -818,6 +816,20 @@ private suspend fun <T> withRuntimeInstallLock(
     mutex: Mutex,
     block: suspend CoroutineScope.() -> T,
 ): T = mutex.withLock { whileUsingRuntimeCache(block) }
+
+/** Fails at once with [busyMessage] instead of waiting out an install that can take many minutes. */
+internal suspend fun <T> withFreeRuntimeInstallLock(
+    mutex: Mutex,
+    busyMessage: () -> String,
+    block: suspend () -> T,
+): T {
+    check(mutex.tryLock()) { busyMessage() }
+    return try {
+        block()
+    } finally {
+        mutex.unlock()
+    }
+}
 
 private fun builtInMcpEntry(
     agent: String,
