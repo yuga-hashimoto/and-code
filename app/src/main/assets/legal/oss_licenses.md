@@ -149,6 +149,17 @@ test enforces the two stay byte-for-byte identical). An artifact absent from the
 a claim that it ships no NOTICE file — only that none of the standard `NOTICE`/`NOTICE.txt` entry
 names were found at the top level of its jar/aar or its nested `classes.jar`.
 
+## Display math (GitHub and Google Play builds)
+
+The `github` and `play` builds bundle [RaTeX 0.1.16](https://github.com/erweixin/RaTeX/tree/v0.1.16)
+(`io.github.erweixin:ratex-android:0.1.16`, MIT, copyright (c) erweixin) for offline math layout.
+The official `fdroid` build omits this library and its fonts.
+
+RaTeX includes unmodified KaTeX fonts (`assets/fonts/KaTeX_*.ttf`) under the SIL Open Font
+License 1.1. Copyright (c) 2009-2010 Design Science, Inc. and (c) 2014-2018 Khan Academy.
+The [MIT license, font attribution and OFL text](THIRD_PARTY_LICENSES/RaTeX-KaTeX.txt)
+are also available offline in `assets/legal/licenses/RaTeX-KaTeX.txt`.
+
 ## Bundled fonts
 
 | Font | Version | License |
