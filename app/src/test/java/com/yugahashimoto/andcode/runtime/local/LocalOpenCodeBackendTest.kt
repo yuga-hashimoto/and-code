@@ -1420,6 +1420,72 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `run log records retry attempt 1 again on a later turn after the session goes idle`() =
+        runBlocking {
+            val log = RuntimeSessionLog(temporaryFolder.newFolder())
+            val promptCount = AtomicInteger(0)
+            val (backend, _) =
+                createBackendWithRuntime(sessionLog = log) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_retry_log") }))
+                        "session/prompt" -> {
+                            val turn = promptCount.incrementAndGet()
+                            // Emit attempt 1 twice to verify intra-turn dedupe still works.
+                            repeat(2) {
+                                send(
+                                    buildJsonObject {
+                                        put("jsonrpc", "2.0")
+                                        put("method", "session/update")
+                                        putJsonObject("params") {
+                                            put("sessionId", "ses_retry_log")
+                                            putJsonObject("update") {
+                                                put("sessionUpdate", "session_info_update")
+                                                putJsonObject("_meta") {
+                                                    putJsonObject("opencode/retry") {
+                                                        put("attempt", 1)
+                                                        putJsonObject("error") {
+                                                            put("message", "rate limit turn $turn")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            send(rpcResult(id, buildJsonObject { put("stopReason", "end_turn") }))
+                        }
+                    }
+                }
+
+            backend.createSession(title = "Retry log", directory = "/workspace/app")
+            val firstIdle =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_retry_log" }
+                    }
+                }
+            backend.sendMessage("ses_retry_log", PromptRequest(text = "first"))
+            firstIdle.await()
+
+            val secondIdle =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        backend.events().first { it is OpenCodeEvent.SessionIdle && it.sessionId == "ses_retry_log" }
+                    }
+                }
+            backend.sendMessage("ses_retry_log", PromptRequest(text = "second"))
+            secondIdle.await()
+
+            val text = log.currentFile.readText()
+            val retryLines = text.lines().filter { "retry, attempt 1" in it }
+            assertEquals(text, 2, retryLines.size)
+            assertTrue(text, retryLines[0].contains("rate limit turn 1"))
+            assertTrue(text, retryLines[1].contains("rate limit turn 2"))
+        }
+
+    @Test
     fun `listProviders lists every CLI model before any session exists and keeps them when the CLI fails`() =
         runBlocking {
             // A new chat has no ACP session, so the picker depends on `opencode models --verbose`
