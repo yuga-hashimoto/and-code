@@ -653,7 +653,7 @@ private fun MarkdownText(
                     }
                 }
                 is MarkdownBlock.DisplayMath -> DisplayMathText(block.formula, bodyStyle, block.tex)
-                is MarkdownBlock.ComplexMath -> DisplayMathSource(block, bodyStyle)
+                is MarkdownBlock.ComplexMath -> ComplexDisplayMath(block, bodyStyle)
                 is MarkdownBlock.CodeBlock -> CodeBlockView(block.code)
                 is MarkdownBlock.BulletList ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

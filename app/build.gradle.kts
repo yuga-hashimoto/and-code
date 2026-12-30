@@ -284,6 +284,9 @@ android {
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
         getByName("main").assets.srcDir(generatedAgentDisplayAssets)
+        // The official F-Droid build keeps selectable TeX in place of the prebuilt renderer.
+        getByName("github").java.srcDir("src/ratex/java")
+        getByName("play").java.srcDir("src/ratex/java")
     }
     packaging {
         resources {
@@ -343,6 +346,10 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.startup:startup-runtime:1.2.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    val ratex = "io.github.erweixin:ratex-android:0.1.16"
+    "githubImplementation"(ratex)
+    "playImplementation"(ratex)
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
