@@ -17,3 +17,6 @@ __pycache__/
 .cxx/
 captures/
 docs/superpowers/
+
+# F-Droid gets no ART profile (docs/RELEASE.md).
+app/src/fdroid*/generated/
