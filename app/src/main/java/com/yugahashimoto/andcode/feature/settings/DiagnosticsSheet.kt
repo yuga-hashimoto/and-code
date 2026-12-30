@@ -256,23 +256,28 @@ fun DiagnosticsSheet(
 @Composable
 private fun ShareRuntimeLogButton() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val subject = stringResource(R.string.diagnostics_runtime_log_subject)
-    val log by produceState<String?>(initialValue = null) {
-        value =
-            withContext(Dispatchers.IO) {
-                runCatching { (context.applicationContext as? AndCodeApplication)?.runtimeSessionLog?.read() }.getOrNull()
-            }
-    }
-    val text = log?.takeIf(String::isNotBlank) ?: return
+
+    suspend fun readLog(): String? =
+        withContext(Dispatchers.IO) {
+            runCatching { (context.applicationContext as? AndCodeApplication)?.runtimeSessionLog?.read() }.getOrNull()
+        }?.takeIf(String::isNotBlank)
+    val hasLog by produceState(initialValue = false) { value = readLog() != null }
+    if (!hasLog) return
     OutlinedButton(
         onClick = {
-            val send =
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, subject)
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+            // Read again on the tap, so entries written while the sheet was open are included.
+            scope.launch {
+                val text = readLog() ?: return@launch
+                val send =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                runCatching { context.startActivity(Intent.createChooser(send, null)) }
+            }
         },
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -53,7 +53,8 @@ class RuntimeSessionLogTest {
     fun `past its cap the log drops the oldest entries but keeps the header`() {
         val log = RuntimeSessionLog(temporaryFolder.newFolder(), maxBytes = 2_000)
 
-        log.startRun(listOf("AndCode 9", "Android 17"))
+        val run = log.startRun(listOf("AndCode 9", "Android 17"))
+        log.appendHeader(run, "OpenCode 1.19.6")
         repeat(200) { log.append("entry $it") }
 
         val lines = log.currentFile.readLines()
@@ -61,9 +62,46 @@ class RuntimeSessionLogTest {
         assertTrue(lines[0].endsWith(RuntimeSessionLog.RUN_STARTED))
         assertTrue(lines[1].endsWith("AndCode 9"))
         assertTrue(lines[2].endsWith("Android 17"))
+        assertTrue(lines[3].endsWith("OpenCode 1.19.6"))
         assertTrue(lines.any { it.endsWith(RuntimeSessionLog.ENTRIES_DROPPED) })
         assertTrue(lines.last().endsWith("entry 199"))
         assertFalse(lines.any { it.endsWith("entry 0") })
+    }
+
+    @Test
+    fun `a late entry from the run before goes to that run and older ones are dropped`() {
+        val log = RuntimeSessionLog(temporaryFolder.newFolder())
+
+        val first = log.startRun(emptyList())
+        val second = log.startRun(emptyList())
+        log.append("process ended, exit code 137", first)
+        log.startRun(emptyList())
+        log.append("too late", first)
+        log.append("second run's exit", second)
+
+        val previous = log.previousFile.readText()
+        assertTrue(previous.contains("second run's exit"))
+        assertFalse(previous.contains("exit code 137"))
+        assertFalse(log.read().contains("too late"))
+    }
+
+    @Test
+    fun `a header line after the first entry is an ordinary entry`() {
+        val log = RuntimeSessionLog(temporaryFolder.newFolder(), maxBytes = 1_000)
+
+        val run = log.startRun(emptyList())
+        log.append("busy")
+        log.appendHeader(run, "OpenCode late")
+        repeat(100) { log.append("entry $it") }
+
+        assertFalse(log.currentFile.readText().contains("OpenCode late"))
+    }
+
+    @Test
+    fun `keys in a message are redacted before it is written`() {
+        val line = runLogLine("401 invalid key sk-ant-abcdefghijklmnop for request")
+        assertFalse(line.contains("abcdefghijklmnop"))
+        assertTrue(line.contains("sk-ant-<redacted>"))
     }
 
     @Test

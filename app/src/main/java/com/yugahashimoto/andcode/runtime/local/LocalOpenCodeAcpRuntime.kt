@@ -240,6 +240,9 @@ class LocalOpenCodeAcpRuntime(
         /** Set only after [AcpStdioClient.initialize] succeeds; readers must wait until then. */
         @Volatile var initialized: Boolean = false
 
+        /** This process's run in [sessionLog], so its exit is written to its own run. */
+        @Volatile var logRun: Int? = null
+
         /**
          * Whether this ACP server supports `session/delete` (`true`/`false` when advertised in
          * `sessionCapabilities`, `null` when omitted and discovered on first call).
@@ -316,7 +319,7 @@ class LocalOpenCodeAcpRuntime(
                 existing
             }
         attachedSessions.clear()
-        sessionLog?.append("runtime stopped")
+        sessionLog?.append("runtime stopped", current.logRun)
         val runningTurns = activeTurns.entries.toList()
         runningTurns.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
@@ -357,7 +360,7 @@ class LocalOpenCodeAcpRuntime(
             require(installed.openCode?.isFile == true) { "Local OpenCode binary is missing" }
             applyOpenCodeSystemPrompt(installed.rootfs, systemPrompt())
             val handle = processStarter(installed)
-            sessionLog?.startRun(runLogDetails() + listOfNotNull(handle.pid?.let { "pid $it" }))
+            val logRun = sessionLog?.startRun(runLogDetails() + listOfNotNull(handle.pid?.let { "pid $it" }))
             loggedRetryAttempts.clear()
             val activeRef = AtomicReference<ActiveAcpProcess?>(null)
             val client =
@@ -371,7 +374,7 @@ class LocalOpenCodeAcpRuntime(
                     onReaderFailure = { error -> activeRef.get()?.let { handleProcessEnded(it, error) } },
                 )
             val readerJob = client.startReader(scope, handle.stdout)
-            val created = ActiveAcpProcess(handle, client, readerJob)
+            val created = ActiveAcpProcess(handle, client, readerJob).also { it.logRun = logRun }
             activeRef.set(created)
             synchronized(processStateLock) {
                 activeProcess = created
@@ -381,7 +384,10 @@ class LocalOpenCodeAcpRuntime(
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
-                sessionLog?.append("OpenCode ${init.agentInfo?.version?.takeIf(String::isNotBlank) ?: "version unknown"}")
+                if (logRun != null) {
+                    val version = init.agentInfo?.version?.takeIf(String::isNotBlank) ?: "version unknown"
+                    sessionLog?.appendHeader(logRun, "OpenCode $version")
+                }
                 created.supportsSessionDelete = init.supportsSessionDelete
                 events.tryEmit(OpenCodeEvent.ServerConnected)
                 created.initialized = true
@@ -459,6 +465,7 @@ class LocalOpenCodeAcpRuntime(
                 append("process ended, exit code ").append(exitCode?.toString() ?: "unknown")
                 cause?.message?.takeIf(String::isNotBlank)?.let { append(": ").append(it) }
             },
+            ended.logRun,
         )
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
