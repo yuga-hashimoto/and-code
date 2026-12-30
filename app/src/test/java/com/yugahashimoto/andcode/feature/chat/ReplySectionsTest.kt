@@ -62,6 +62,15 @@ class ReplySectionsTest {
             |$$
             |E = mc^2
             |$$
+            |
+            |\[
+            |\begin{pmatrix}
+            |1 & 2 \\
+            |3 & 4
+            |\end{pmatrix}
+            |\]
+            |
+            |$$\frac{1}{2}$$
             """.trimMargin()
         }
 

@@ -21,7 +21,7 @@ BSD-3-Clause text used by `libandroid-shmem` is bundled verbatim, unmodified, in
 
 | Package | Version | License (verified against upstream source, not guessed) | Copyright | Corresponding source (content-addressed) |
 |---|---|---|---|---|
-| `proot` | 5.1.107.105 | [GPL-2.0](THIRD_PARTY_LICENSES/GPL-2.0.txt), per [`TERMUX_PKG_LICENSE`](runtime_tools/termux-packaging-recipes/proot.build.sh) | The PRoot contributors | Upstream source archive `v5.1.107.105.zip`, SHA-256 `d41ccba799f2998b19f13b89cf1bcc756cdd1f264f8d74f41fbf6bcf77990971` (from [github.com/termux/proot](https://github.com/termux/proot/archive/v5.1.107.105.zip), tagged release, not `master`) |
+| `proot` | 5.1.107.106 | [GPL-2.0](THIRD_PARTY_LICENSES/GPL-2.0.txt), per [`TERMUX_PKG_LICENSE`](runtime_tools/termux-packaging-recipes/proot.build.sh) | The PRoot contributors | Upstream source archive `v5.1.107.106.zip`, SHA-256 `e2c0731f03a8b8812217dd51a08e3cb88586ce96d461d1fd2789050509403cda` (from [github.com/termux/proot](https://github.com/termux/proot/archive/v5.1.107.106.zip), tagged release, not `master`) |
 | `libandroid-shmem` | 0.7 | [BSD-3-Clause](THIRD_PARTY_LICENSES/BSD-3-Clause-libandroid-shmem.txt), per [`TERMUX_PKG_LICENSE`](runtime_tools/termux-packaging-recipes/libandroid-shmem.build.sh) and the project's own `LICENSE` file | Copyright (c) 2013 Sergii Pylypenko; Copyright (c) 2017 Fredrik Fornwall | Upstream source archive `v0.7.tar.gz`, SHA-256 `1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867` (from [github.com/termux/libandroid-shmem](https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz), tagged release, not `master`) |
 | `libtalloc` | 2.6.0 | [LGPL-3.0-or-later](THIRD_PARTY_LICENSES/LGPL-3.0.txt) for the actual runtime library. Termux's own packaging metadata tags the *package* `GPL-3.0` (a coarser, package-level tag), but the shared library source itself (`talloc.c`/`talloc.h`, the only files that become `libtalloc.a`/`libtalloc.so`) carries its own header: *"the following LGPL license applies to the talloc library. This does NOT imply that all of Samba is released under the LGPL"* — version 3 or later. Resolved; no longer `REQUIRES_LICENSE_REVIEW`. | Copyright (C) Andrew Tridgell 2004; Copyright (C) Stefan Metzmacher 2006 | Upstream source archive `talloc-2.6.0.tar.gz`, SHA-256 `26e4cfaaf37ef924b453079fcc08ef5deb612caf6579b11fe29ebedd6f60d93d` (from [samba.org/ftp/talloc](https://www.samba.org/ftp/talloc/talloc-2.6.0.tar.gz), versioned release path, not a mutable branch) |
 
@@ -67,7 +67,7 @@ the cost of physically performing the distribution, a complete machine-readable 
 corresponding source it is able to identify or reconstruct for the pinned `proot`, `libandroid-shmem`,
 and `libtalloc` binaries in that release.**
 
-## Coding agent binaries downloaded and run on-device
+## Coding agent binaries and development tools downloaded and run on-device
 
 Not bundled in the APK — downloaded from the official distribution channel at first setup/update
 and verified by checksum before use. See
@@ -79,6 +79,7 @@ installed and run.
 | OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | AndCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
 | Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; AndCode does not fork or re-host it |
 | Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.27) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; AndCode does not fork or re-host it |
+| Gradle | `services.gradle.org/distributions` (version and SHA-256 pinned in `GradleInstaller.kt`, currently 8.14.4) | Apache License 2.0; the distribution carries its own `LICENSE` and `NOTICE` | Official binary distribution, unmodified; installed only with the full development tools on the Alpine rootfs |
 
 ## Base Linux root filesystems
 
@@ -147,6 +148,17 @@ and re-copy the result into `app/src/main/assets/legal/notice_aggregate.md` befo
 test enforces the two stay byte-for-byte identical). An artifact absent from the aggregate is not
 a claim that it ships no NOTICE file — only that none of the standard `NOTICE`/`NOTICE.txt` entry
 names were found at the top level of its jar/aar or its nested `classes.jar`.
+
+## Display math (GitHub and Google Play builds)
+
+The `github` and `play` builds bundle [RaTeX 0.1.16](https://github.com/erweixin/RaTeX/tree/v0.1.16)
+(`io.github.erweixin:ratex-android:0.1.16`, MIT, copyright (c) erweixin) for offline math layout.
+The official `fdroid` build omits this library and its fonts.
+
+RaTeX includes unmodified KaTeX fonts (`assets/fonts/KaTeX_*.ttf`) under the SIL Open Font
+License 1.1. Copyright (c) 2009-2010 Design Science, Inc. and (c) 2014-2018 Khan Academy.
+The [MIT license, font attribution and OFL text](THIRD_PARTY_LICENSES/RaTeX-KaTeX.txt)
+are also available offline in `assets/legal/licenses/RaTeX-KaTeX.txt`.
 
 ## Bundled fonts
 

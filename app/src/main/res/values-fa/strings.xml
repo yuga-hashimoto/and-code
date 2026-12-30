@@ -342,6 +342,9 @@
     <string name="unavailable_value">ناموجود</string>
     <string name="memory_label">حافظه</string>
     <string name="uptime_label">مدت روشن بودن</string>
+    <string name="runtime_restarts_label">دفعات راه‌اندازی دوباره</string>
+    <string name="runtime_last_exit_label">آخرین خروج</string>
+    <string name="runtime_last_exit_value">کد خروج %1$d در %2$s</string>
     <string name="storage_title">حافظه ذخیره‌سازی</string>
     <string name="runtime_usage_label">مصرف runtime(محیط اجرا)</string>
     <string name="device_free_space_label">فضای آزاد گوشی</string>
@@ -1759,6 +1762,8 @@
     <string name="diagnostics_android">اندروید</string>
     <string name="diagnostics_share_button">اشتراک‌گذاری تشخیص‌ها</string>
     <string name="diagnostics_share_subject">تشخیص‌های AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">اشتراک‌گذاری گزارش محیط اجرا</string>
+    <string name="diagnostics_runtime_log_subject">گزارش محیط اجرای AndCode</string>
 
     <string name="codex_hooks_title">هوک‌های Codex</string>
     <string name="codex_hooks_review_hint">در ترمینال این پروژه %1$s را اجرا کنید و برای بازبینی هوک‌ها یا تغییر وضعیت اعتماد از %2$s استفاده کنید.</string>

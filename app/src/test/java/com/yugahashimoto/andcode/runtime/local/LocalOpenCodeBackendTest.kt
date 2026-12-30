@@ -602,6 +602,90 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `reopening history keeps a shell call named bash with its command as the title`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist") }))
+                        "session/load" -> {
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call")
+                                            put("toolCallId", "t1")
+                                            put("title", "ls -la | head -2")
+                                            put("kind", "execute")
+                                            put("status", "completed")
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History", directory = "/workspace/app")
+            val part = backend.listMessages("ses_hist").single().parts.single()
+            assertEquals("bash", part.tool)
+            assertEquals("ls -la | head -2", part.state?.get("title")?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun `reopening history preserves shell kind delivered on tool_call_update`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist_upd") }))
+                        "session/load" -> {
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist_upd")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call")
+                                            put("toolCallId", "t1")
+                                            put("title", "git status")
+                                            put("status", "in_progress")
+                                        }
+                                    }
+                                },
+                            )
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist_upd")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call_update")
+                                            put("toolCallId", "t1")
+                                            put("kind", "execute")
+                                            put("status", "completed")
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History Update", directory = "/workspace/app")
+            val part = backend.listMessages("ses_hist_upd").single().parts.single()
+            assertEquals("bash", part.tool)
+            assertEquals("git status", part.state?.get("title")?.jsonPrimitive?.content)
+        }
+
+    @Test
     fun `reopening history does not revive interrupted tools or change completed ones`() =
         runBlocking {
             val backend =
@@ -1292,6 +1376,47 @@ class LocalOpenCodeBackendTest {
             assertEquals(listOf("ses_spawn_2"), secondList.map { it.id })
             assertEquals(2, spawnCount.get())
             assertEquals(1, runtime.metrics()?.restartCount)
+            // The runtime screen shows how the first child ended.
+            assertEquals(0, runtime.metrics()?.lastExitCode)
+        }
+
+    @Test
+    fun `each ACP launch starts a run log and an EOF records how the child ended`() =
+        runBlocking {
+            val spawnCount = AtomicInteger(0)
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val log = RuntimeSessionLog(temporaryFolder.newFolder())
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    sessionLog = log,
+                    onSpawn = { closeStdout ->
+                        spawnCount.incrementAndGet()
+                        closeStdoutRef.set(closeStdout)
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            backend.listSessions()
+            closeStdoutRef.get()?.invoke()
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+            backend.listSessions()
+
+            val previous = log.previousFile.readText()
+            assertTrue(previous, previous.contains(RuntimeSessionLog.RUN_STARTED))
+            assertTrue(previous, previous.contains("AndCode test"))
+            assertTrue(previous, previous.contains("process ended, exit code 0"))
+            val current = log.currentFile.readText()
+            assertTrue(current, current.contains(RuntimeSessionLog.RUN_STARTED))
+            assertFalse(current, current.contains("process ended"))
+            assertEquals(2, spawnCount.get())
         }
 
     @Test
@@ -3442,6 +3567,8 @@ class LocalOpenCodeBackendTest {
             handler = handler,
         ).first
 
+    // One fake ACP child wired in place; splitting it would only spread the pipes across helpers.
+    @Suppress("LongMethod")
     private fun createBackendWithRuntime(
         runtimeDir: File = temporaryFolder.newFolder(),
         onClientResponse: (JsonObject) -> Unit = {},
@@ -3449,6 +3576,7 @@ class LocalOpenCodeBackendTest {
         ephemeralHttp: EphemeralOpenCodeHttpBridge? = null,
         onStdinLine: (String) -> Unit = {},
         beforeLaunch: suspend () -> Unit = {},
+        sessionLog: RuntimeSessionLog? = null,
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
@@ -3477,6 +3605,8 @@ class LocalOpenCodeBackendTest {
                 runtimeDirectory = runtimeDir,
                 installedRuntimeProvider = { installed },
                 beforeLaunch = beforeLaunch,
+                sessionLog = sessionLog,
+                runLogDetails = { listOf("AndCode test") },
                 ephemeralHttp =
                     ephemeralHttp
                         ?: DefaultEphemeralOpenCodeHttpBridge(
@@ -3539,6 +3669,7 @@ class LocalOpenCodeBackendTest {
                         override val stdout: InputStream = serverToClientIn
                         override val pid: Long? = null
                         override val isAlive: Boolean get() = alive.get()
+                        override val exitCode: Int? get() = if (alive.get()) null else 0
 
                         override fun destroy() {
                             alive.set(false)

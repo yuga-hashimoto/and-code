@@ -221,6 +221,7 @@ class LocalRuntimeInstaller(
                             REQUIRED_RUNTIME_PACKAGES
                         },
                 )
+                if (includeFullDevelopmentTools) GradleInstaller(runtimeDirectory, downloader).installInto(rootfs)
                 if (LocalAgent.CLAUDE_CODE in requestedAgents) {
                     onClaude(0.93f, context.getString(R.string.install_step_installing_claude_code))
                     ClaudeCodeInstaller.installInto(rootfs, commandSuite, runtimeDirectory)
@@ -425,42 +426,60 @@ class LocalRuntimeInstaller(
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             InstallDetailsTracker.clear()
             try {
-                accessCoordinator.write {
-                    val active = File(runtimeDirectory, "environment")
-                    val rootfs = File(active, "rootfs")
-                    val metadataFile = File(runtimeDirectory, METADATA_FILE)
-                    require(rootfs.isDirectory && metadataFile.isFile) {
-                        "The Linux environment is not installed"
-                    }
-                    val metadata =
-                        json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
-                    if (metadata.hasFullDevelopmentTools()) return@write metadata
-
-                    val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
+                val gradle = GradleInstaller(runtimeDirectory, downloader)
+                if (installedMetadata()?.fullDevelopmentToolsInstalled == false) {
                     onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
-                    if (!metadata.fullDevelopmentToolsInstalled) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
-                    if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
-                        val antigravityRootfs = File(active, "antigravity-rootfs")
-                        require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
-                        repairDebianHardLinks(active)
-                        DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
-                            .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
-                    }
-
-                    val updated =
-                        metadata.copy(
-                            fullDevelopmentToolsInstalled = true,
-                            fullDebianDevelopmentToolsInstalled = metadata.has(LocalAgent.ANTIGRAVITY),
-                        )
-                    val encoded = json.encodeToString(updated)
-                    File(active, METADATA_FILE).writeText(encoded)
-                    replaceFileAtomically(File(active, METADATA_FILE), metadataFile)
-                    onProgress(1f, context.getString(R.string.install_step_done), null)
-                    updated
+                    // Downloaded before the write lock, which cannot be held across a suspending call.
+                    gradle.withArchive { addFullDevelopmentTools(gradle, it, isActive, onProgress) }
+                } else {
+                    addFullDevelopmentTools(gradle, null, isActive, onProgress)
                 }
             } finally {
                 InstallDetailsTracker.clear()
             }
+        }
+
+    private fun addFullDevelopmentTools(
+        gradle: GradleInstaller,
+        gradleArchive: File?,
+        isActive: () -> Boolean,
+        onProgress: (Float?, String, LocalAgent?) -> Unit,
+    ): LocalRuntimeMetadata =
+        accessCoordinator.write {
+            val active = File(runtimeDirectory, "environment")
+            val rootfs = File(active, "rootfs")
+            val metadataFile = File(runtimeDirectory, METADATA_FILE)
+            require(rootfs.isDirectory && metadataFile.isFile) {
+                "The Linux environment is not installed"
+            }
+            val metadata =
+                json.decodeFromString<LocalRuntimeMetadata>(metadataFile.readText())
+            if (metadata.hasFullDevelopmentTools()) return@write metadata
+
+            val suite = EmbeddedCommandSuite(context, runtimeDirectory, abi).ensureInstalled()
+            onProgress(null, context.getString(R.string.install_step_installing_dev_tools), null)
+            val archive =
+                if (metadata.fullDevelopmentToolsInstalled) null else checkNotNull(gradleArchive) { "Gradle was not downloaded" }
+            if (archive != null) installPackages(rootfs, suite, OPTIONAL_DEVELOPMENT_PACKAGES)
+            if (metadata.has(LocalAgent.ANTIGRAVITY) && !metadata.fullDebianDevelopmentToolsInstalled) {
+                val antigravityRootfs = File(active, "antigravity-rootfs")
+                require(antigravityRootfs.isDirectory) { "The Antigravity Linux environment is not installed" }
+                repairDebianHardLinks(active)
+                DebianRootfsInstaller(runtimeDirectory, abi, downloader, httpClient, suite)
+                    .installFullDevelopmentTools(antigravityRootfs, isActive = isActive)
+            }
+            archive?.let { gradle.unpackInto(rootfs, it) }
+
+            val updated =
+                metadata.copy(
+                    fullDevelopmentToolsInstalled = true,
+                    fullDebianDevelopmentToolsInstalled = metadata.has(LocalAgent.ANTIGRAVITY),
+                )
+            val encoded = json.encodeToString(updated)
+            File(active, METADATA_FILE).writeText(encoded)
+            replaceFileAtomically(File(active, METADATA_FILE), metadataFile)
+            onProgress(1f, context.getString(R.string.install_step_done), null)
+            updated
         }
 
     fun bundledOpenCodeVersion(): String = manifestReader.read().openCodeVersion
@@ -704,26 +723,6 @@ class LocalRuntimeInstaller(
         }
     }
 
-    private fun builtInMcpEntry(
-        agent: String,
-        bin: String,
-        timeoutMillis: Int,
-    ): JSONObject =
-        when (agent) {
-            "claude" ->
-                JSONObject()
-                    .put("type", "stdio")
-                    .put("command", bin)
-                    .put("args", JSONArray())
-            "antigravity" -> JSONObject().put("command", bin)
-            else ->
-                JSONObject()
-                    .put("type", "local")
-                    .put("command", JSONArray(listOf(bin)))
-                    .put("enabled", true)
-                    .put("timeout", timeoutMillis)
-        }
-
     private fun mergeJsonConfig(
         file: File,
         mutate: (JSONObject) -> Unit,
@@ -809,8 +808,8 @@ class LocalRuntimeInstaller(
                 "nano",
                 "vim",
                 "github-cli",
+                // Gradle is not listed: GradleInstaller installs it, without Alpine's Java 21.
                 "openjdk17",
-                "gradle",
                 "py3-pip",
                 "nodejs",
                 "npm",
@@ -830,6 +829,26 @@ class LocalRuntimeInstaller(
             )
     }
 }
+
+private fun builtInMcpEntry(
+    agent: String,
+    bin: String,
+    timeoutMillis: Int,
+): JSONObject =
+    when (agent) {
+        "claude" ->
+            JSONObject()
+                .put("type", "stdio")
+                .put("command", bin)
+                .put("args", JSONArray())
+        "antigravity" -> JSONObject().put("command", bin)
+        else ->
+            JSONObject()
+                .put("type", "local")
+                .put("command", JSONArray(listOf(bin)))
+                .put("enabled", true)
+                .put("timeout", timeoutMillis)
+    }
 
 /**
  * Whether a rebuilt Debian (Antigravity) rootfs gets the full toolchain: only when asked for, or

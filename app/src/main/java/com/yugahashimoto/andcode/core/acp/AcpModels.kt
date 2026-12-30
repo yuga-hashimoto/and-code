@@ -328,6 +328,7 @@ sealed interface AcpSessionUpdate {
         val title: String? = null,
         val rawInput: JsonElement? = null,
         val rawOutput: JsonElement? = null,
+        val kind: String? = null,
     ) : AcpSessionUpdate
 
     data class ModeChanged(

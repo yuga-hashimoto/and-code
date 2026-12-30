@@ -148,8 +148,8 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 129
-        versionName = "1.2.98"
+        versionCode = 132
+        versionName = "1.2.101"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
         // Only the GitHub build looks for a newer release; F-Droid and Play update the app themselves (#928).
@@ -284,6 +284,9 @@ android {
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
         getByName("main").assets.srcDir(generatedAgentDisplayAssets)
+        // The official F-Droid build keeps selectable TeX in place of the prebuilt renderer.
+        getByName("github").java.srcDir("src/ratex/java")
+        getByName("play").java.srcDir("src/ratex/java")
     }
     packaging {
         resources {
@@ -343,6 +346,10 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.startup:startup-runtime:1.2.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    val ratex = "io.github.erweixin:ratex-android:0.1.16"
+    "githubImplementation"(ratex)
+    "playImplementation"(ratex)
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

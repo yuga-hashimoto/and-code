@@ -50,4 +50,31 @@ class LeakedToolCallsTest {
     fun `the notice for a reply that was only markup is shown as its own card`() {
         assertEquals(ChatErrorKind.MALFORMED_TOOL_CALL, classifyChatError(MALFORMED_TOOL_CALL_MESSAGE))
     }
+
+    @Test
+    fun `spaced DSML function_calls envelope is removed while keeping trailing prose on the closing line`() {
+        val spaced =
+            """
+            < | DSML | function_calls>
+            < | DSML | invoke name="read">
+            < | DSML | parameter name="path" string="true">/tmp/guide.md</ | DSML | parameter>
+            </ | DSML | invoke>
+            </ | DSML | calls>Starting all three in parallel.
+            """.trimIndent()
+        assertEquals("Starting all three in parallel.", spaced.withoutLeakedToolCalls())
+    }
+
+    @Test
+    fun `trailing prose after a single-line or XML closing tag is kept`() {
+        val singleLine = "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>f<｜tool▁call▁end｜><｜tool▁calls▁end｜>Done."
+        assertEquals("Done.", singleLine.withoutLeakedToolCalls())
+        val xmlWithTrailing = "<invoke name=\"read\">\n<parameter name=\"path\">a</parameter>\n</invoke>Next step."
+        assertEquals("Next step.", xmlWithTrailing.withoutLeakedToolCalls())
+    }
+
+    @Test
+    fun `a line of many leaked blocks is cleaned without running out of stack`() {
+        val block = "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>f<｜tool▁call▁end｜><｜tool▁calls▁end｜>"
+        assertEquals("Done.", (block.repeat(2_000) + "Done.").withoutLeakedToolCalls())
+    }
 }

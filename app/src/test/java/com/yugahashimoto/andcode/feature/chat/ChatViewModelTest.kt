@@ -1385,6 +1385,60 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `runtime restart clears top-level banner when reloaded turn already has runtime-stopped card`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val viewModel = ChatViewModel(backend)
+            advanceUntilIdle()
+            viewModel.sendMessage("check status")
+            advanceUntilIdle()
+
+            backend.scanTranscript =
+                listOf(
+                    OpenCodeMessage(
+                        info =
+                            OpenCodeMessageInfo(
+                                id = "m-assistant",
+                                sessionId = "s1",
+                                role = "assistant",
+                                error =
+                                    OpenCodeMessageError(
+                                        name = "Interrupted",
+                                        data =
+                                            mapOf(
+                                                "message" to
+                                                    JsonPrimitive(
+                                                        "The local runtime stopped while this reply was running.",
+                                                    ),
+                                            ),
+                                    ),
+                            ),
+                        parts =
+                            listOf(
+                                OpenCodePart(id = "p1", messageId = "m-assistant", sessionId = "s1", type = "text", text = "Partial"),
+                            ),
+                    ),
+                )
+            backend.events.emit(
+                OpenCodeEvent.SessionError(
+                    sessionId = "s1",
+                    message = "The local OpenCode server restarted while this run was in progress",
+                    name = "RuntimeRestarted",
+                ),
+            )
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isRunning)
+            assertNull(state.error)
+            val errorPart = state.messages.last().parts.filterIsInstance<ChatPart.Error>().single()
+            assertEquals(
+                ChatErrorKind.RUNTIME_STOPPED,
+                classifyChatError(errorPart.message),
+            )
+        }
+
+    @Test
     fun `runtime restart leaves queued prompts unsent`() =
         runTest(dispatcher) {
             val backend = FakeRuntimeTargetBackend(RuntimeCapabilities(forcesQueue = true))

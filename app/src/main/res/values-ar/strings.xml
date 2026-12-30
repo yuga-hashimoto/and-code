@@ -388,6 +388,9 @@
     <string name="unavailable_value">غير متاح</string>
     <string name="memory_label">الذاكرة</string>
     <string name="uptime_label">وقت التشغيل</string>
+    <string name="runtime_restarts_label">مرات إعادة التشغيل</string>
+    <string name="runtime_last_exit_label">آخر خروج</string>
+    <string name="runtime_last_exit_value">رمز الخروج %1$d عند %2$s</string>
     <string name="storage_title">التخزين</string>
     <string name="runtime_usage_label">استخدام بيئة التشغيل</string>
     <string name="device_free_space_label">المساحة الحرة على الجهاز</string>
@@ -1820,6 +1823,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">مشاركة التشخيص</string>
     <string name="diagnostics_share_subject">تشخيص AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">مشاركة سجل بيئة التشغيل</string>
+    <string name="diagnostics_runtime_log_subject">سجل بيئة تشغيل AndCode</string>
 
     <string name="codex_hooks_title">خطافات Codex</string>
     <string name="codex_hooks_review_hint">شغّل %1$s في طرفية هذا المشروع واستخدم %2$s لمراجعة الخطافات أو تغيير حالة الثقة.</string>

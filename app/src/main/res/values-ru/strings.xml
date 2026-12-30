@@ -372,6 +372,9 @@
     <string name="unavailable_value">Н/Д</string>
     <string name="memory_label">Память</string>
     <string name="uptime_label">Время работы</string>
+    <string name="runtime_restarts_label">Перезапуски</string>
+    <string name="runtime_last_exit_label">Последний выход</string>
+    <string name="runtime_last_exit_value">Код выхода %1$d в %2$s</string>
     <string name="storage_title">Хранилище</string>
     <string name="runtime_usage_label">Использование среды выполнения</string>
     <string name="device_free_space_label">Свободное место на устройстве</string>
@@ -1778,6 +1781,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Поделиться диагностикой</string>
     <string name="diagnostics_share_subject">Диагностика AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">Поделиться журналом среды</string>
+    <string name="diagnostics_runtime_log_subject">Журнал среды AndCode</string>
 
     <string name="codex_hooks_title">Хуки Codex</string>
     <string name="codex_hooks_review_hint">Запустите %1$s в терминале проекта и используйте %2$s, чтобы проверить хуки или изменить статус доверия.</string>

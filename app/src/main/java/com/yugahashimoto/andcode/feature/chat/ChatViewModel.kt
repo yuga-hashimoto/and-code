@@ -4975,7 +4975,10 @@ class ChatViewModel(
                 }
             }.onSuccess { messages ->
                 val reloaded = messages.mapNotNull(::toUiMessage)
+                val expectedSticky = stickySessionError
+                var clearedSticky = false
                 _uiState.update { state ->
+                    clearedSticky = false
                     if (state.sessionId != sessionId) {
                         state
                     } else {
@@ -4988,8 +4991,20 @@ class ChatViewModel(
                                 retainUserIds = retainUserIds,
                                 retainMissingAssistant = true,
                             )
-                        if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages) else state
+                        // When the reloaded turn already carries the runtime-stopped card, drop the
+                        // redundant top-level restart banner so the chat shows one notice per turn (#1036).
+                        val dropRestartBanner =
+                            afterRestart &&
+                                state.error != null &&
+                                state.error == expectedSticky &&
+                                hasRuntimeStoppedCard(uiMessages)
+                        clearedSticky = dropRestartBanner
+                        val nextError = if (dropRestartBanner) null else state.error
+                        if (uiMessages.isNotEmpty()) state.copy(messages = uiMessages, error = nextError) else state
                     }
+                }
+                if (clearedSticky && stickySessionError == expectedSticky) {
+                    stickySessionError = null
                 }
             }
             // A turn that started while the reload was out is not the one that finished: its
@@ -4997,6 +5012,14 @@ class ChatViewModel(
             val state = _uiState.value
             if (onReloaded != null && state.sessionId == sessionId && !state.isRunning) onReloaded(state.messages)
         }
+    }
+
+    private fun hasRuntimeStoppedCard(messages: List<ChatMessage>): Boolean {
+        val last = messages.lastOrNull() ?: return false
+        return !last.isUser &&
+            last.parts.any { part ->
+                part is ChatPart.Error && classifyChatError(part.message) == ChatErrorKind.RUNTIME_STOPPED
+            }
     }
 
     /**

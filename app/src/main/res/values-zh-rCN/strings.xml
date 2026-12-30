@@ -348,6 +348,9 @@
     <string name="unavailable_value">不适用</string>
     <string name="memory_label">内存</string>
     <string name="uptime_label">运行时间</string>
+    <string name="runtime_restarts_label">重启次数</string>
+    <string name="runtime_last_exit_label">上次退出</string>
+    <string name="runtime_last_exit_value">%2$s 退出,退出码 %1$d</string>
     <string name="storage_title">存储</string>
     <string name="runtime_usage_label">运行时使用量</string>
     <string name="device_free_space_label">设备可用空间</string>
@@ -1715,6 +1718,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">分享诊断信息</string>
     <string name="diagnostics_share_subject">AndCode 诊断信息</string>
+    <string name="diagnostics_share_runtime_log_button">分享运行环境日志</string>
+    <string name="diagnostics_runtime_log_subject">AndCode 运行环境日志</string>
 
     <string name="codex_hooks_title">Codex 钩子</string>
     <string name="codex_hooks_review_hint">在此项目的终端中运行 %1$s，然后使用 %2$s 审查钩子或更改信任状态。</string>

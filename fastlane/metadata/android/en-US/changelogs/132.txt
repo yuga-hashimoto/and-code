@@ -1,0 +1,3 @@
+- A running shell command is shown as "bash" with the command beside it, also after reopening a chat.
+- DeepSeek tool-call markup with spaces in its tags no longer shows in replies, and text after it is kept.
+- The full development tools install the official Gradle on Java 17, without the 292 MB Java 21.

@@ -325,21 +325,22 @@ inside the sandbox. Each row names the code that does it; the agent sections abo
 | Antigravity | `api.github.com` | `GET /repos/google-antigravity/antigravity-cli/releases/latest` (`AntigravityReleaseClient`), then the release asset GitHub names (served from `github.com`) | SHA-256 digest GitHub reports for the asset; falls back to the build's pinned release and compiled-in hashes if the lookup fails |
 | Codex | `registry.npmjs.org` | `GET /@openai/codex/latest`, `GET /@openai/codex/<version>-linux-<arch>` (`CodexReleaseClient`), then the tarball URL the registry reports | SHA-512 `integrity` the registry records |
 | Claude Code | `downloads.claude.ai` (and the sandbox's Alpine package repositories) | `wget` of `keys/claude-code.rsa.pub`, then `apk update` / `apk add` against `claude-code/apk/latest` — run by the sandbox's own tools, not AndCode's HTTP client | Anthropic's APK signing key |
+| Gradle (full development tools) | `services.gradle.org`, redirected to GitHub release assets | `GET /distributions/gradle-8.14.4-bin.zip` (`GradleInstaller`) | SHA-256 pinned in the app |
 
-For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Codex):
+For the requests AndCode's own HTTP client makes (OpenCode, Antigravity, Codex and Gradle):
 
 - **What is sent:** unauthenticated HTTPS `GET`s. The lookups carry `User-Agent: AndCode` (plus
   GitHub's `Accept: application/vnd.github+json` media type for the two GitHub lookups) and the
-  standard headers HTTP libraries add, and so does the Codex tarball download. The OpenCode and
-  Antigravity archive downloads are plain requests with the HTTP library's default `User-Agent`
+  standard headers HTTP libraries add, and so does the Codex tarball download. The OpenCode,
+  Antigravity and Gradle archive downloads are plain requests with the HTTP library's default `User-Agent`
   (`okhttp/…`) and, only when an interrupted download is resumed, a `Range` header. None of them
   has an `Authorization` header — the GitHub token used for pull requests (**Settings → GitHub**)
   is not attached to them, even when it is connected — and none includes a prompt, code, workspace
   path, account identifier, or credential.
 - **What the destination can see:** as with any HTTPS request, the operator of the server (GitHub,
-  npm, Anthropic) sees your IP address, the time of the request, and which release was requested.
-  The lookups identify the client as `AndCode`; the GitHub archive downloads identify it only as
-  the HTTP library; the `apk`/`wget` requests made for Claude Code show those tools' own
+  npm, Anthropic, Gradle) sees your IP address, the time of the request, and which release was requested.
+  The lookups identify the client as `AndCode`; the GitHub archive downloads and the Gradle download
+  identify it only as the HTTP library; the `apk`/`wget` requests made for Claude Code show those tools' own
   `User-Agent`.
 - **Redirects:** GitHub release downloads (`github.com/<owner>/<repo>/releases/download/…`) may be
   redirected by GitHub to its own asset-storage hosts (for example
@@ -353,7 +354,8 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity and Code
   OpenCode** and tapping its update check, it also runs when the app automatically restarts an
   out-of-date local runtime (after a crash, a service restore or the watchdog), as the OpenCode
   section describes. OpenCode's first install and reinstall fetch the release archive pinned in the
-  app (see the OpenCode section) from `github.com` without a lookup.
+  app (see the OpenCode section) from `github.com` without a lookup. Gradle is downloaded only when
+  the full development tools are installed, or an environment that has them is rebuilt.
 
 ## Common properties across all four agents
 

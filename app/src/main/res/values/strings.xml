@@ -342,6 +342,9 @@
     <string name="unavailable_value">N/A</string>
     <string name="memory_label">Memory</string>
     <string name="uptime_label">Uptime</string>
+    <string name="runtime_restarts_label">Restarts</string>
+    <string name="runtime_last_exit_label">Last exit</string>
+    <string name="runtime_last_exit_value">Exit code %1$d at %2$s</string>
     <string name="storage_title">Storage</string>
     <string name="runtime_usage_label">Runtime usage</string>
     <string name="device_free_space_label">Device free space</string>
@@ -712,6 +715,7 @@
     <string name="legal_license_bsd3">BSD-3-Clause (libandroid-shmem)</string>
     <string name="legal_license_apache2">Apache License 2.0</string>
     <string name="legal_license_ofl">SIL Open Font License 1.1 (JetBrains Mono)</string>
+    <string name="legal_license_ratex" translatable="false">RaTeX (MIT) · KaTeX (OFL 1.1)</string>
     <string name="section_appearance_settings">Appearance</string>
     <string name="theme_row">Theme</string>
     <string name="theme_dialog_title">Select theme</string>
@@ -1762,6 +1766,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Share Diagnostics</string>
     <string name="diagnostics_share_subject">AndCode diagnostics</string>
+    <string name="diagnostics_share_runtime_log_button">Share runtime log</string>
+    <string name="diagnostics_runtime_log_subject">AndCode runtime log</string>
 
     <string name="codex_hooks_title">Codex hooks</string>
     <string name="codex_hooks_review_hint">Run %1$s in this project’s terminal and use %2$s to review hooks or change trust.</string>

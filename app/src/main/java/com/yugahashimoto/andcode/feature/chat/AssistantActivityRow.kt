@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -127,13 +128,16 @@ fun AssistantActivityRow(
             }
             if (running != null) {
                 Text(
-                    text = running.name,
+                    text = shortToolName(running.name),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Bounded, not weighted, so the subtitle gets whatever width a short name leaves.
+                    modifier = Modifier.widthIn(max = 160.dp),
                 )
                 Text(
-                    text = running.title.orEmpty(),
+                    text = runningSubtitle(running.name, running.title),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -674,3 +678,13 @@ private fun toolStatusLabel(status: ToolStatus): Pair<String, Color> =
         ToolStatus.ERROR -> stringResource(R.string.tool_status_error) to MaterialTheme.colorScheme.error
         ToolStatus.UNKNOWN -> stringResource(R.string.tool_status_pending) to MaterialTheme.colorScheme.onSurfaceVariant
     }
+
+/** The title, unless it only repeats the first line of the name, as when a runtime names a call by its command. */
+internal fun runningSubtitle(
+    name: String,
+    title: String?,
+): String {
+    val subtitle = title?.trim().orEmpty()
+    val nameLine = name.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    return if (subtitle == nameLine) "" else subtitle
+}

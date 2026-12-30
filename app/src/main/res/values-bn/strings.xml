@@ -295,6 +295,9 @@
     <string name="unavailable_value">প্রযোজ্য নয়</string>
     <string name="memory_label">মেমরি</string>
     <string name="uptime_label">আপটাইম</string>
+    <string name="runtime_restarts_label">পুনরায় চালু</string>
+    <string name="runtime_last_exit_label">শেষ প্রস্থান</string>
+    <string name="runtime_last_exit_value">%2$s-এ প্রস্থান কোড %1$d</string>
     <string name="storage_title">স্টোরেজ</string>
     <string name="runtime_usage_label">রানটাইম ব্যবহার</string>
     <string name="device_free_space_label">ডিভাইসের খালি জায়গা</string>
@@ -1666,6 +1669,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">ডায়াগনস্টিকস শেয়ার করুন</string>
     <string name="diagnostics_share_subject">AndCode ডায়াগনস্টিকস</string>
+    <string name="diagnostics_share_runtime_log_button">রানটাইম লগ শেয়ার করুন</string>
+    <string name="diagnostics_runtime_log_subject">AndCode রানটাইম লগ</string>
 
     <string name="codex_hooks_title">Codex হুক</string>
     <string name="codex_hooks_review_hint">এই প্রকল্পের টার্মিনালে %1$s চালান এবং হুক পর্যালোচনা বা আস্থার অবস্থা বদলাতে %2$s ব্যবহার করুন।</string>

@@ -50,4 +50,22 @@ class RunActivityTest {
         assertEquals(3, estimatedOutputTokens(messages))
         assertEquals(0, estimatedOutputTokens(listOf(prompt)))
     }
+
+    @Test
+    fun `a tool named by its command keeps a short first line`() {
+        assertEquals("bash", shortToolName("bash"))
+        assertEquals("search", shortToolName("mcp__github__search"))
+        assertEquals("cd app", shortToolName("\ncd app\n./gradlew test"))
+        assertEquals("cat __init__.py", shortToolName("cat __init__.py"))
+        val long = "find . -name '*.kt' -newer build.gradle.kts | xargs grep -l TODO | head -2"
+        assertEquals(long.take(32).trimEnd() + "…", shortToolName(long))
+    }
+
+    @Test
+    fun `the running card leaves out a title that repeats the name`() {
+        assertEquals("", runningSubtitle("ls -la | head -2", "ls -la | head -2"))
+        assertEquals("", runningSubtitle("ls -la\nwc -l", "ls -la"))
+        assertEquals("ls -la", runningSubtitle("bash", "ls -la"))
+        assertEquals("", runningSubtitle("bash", null))
+    }
 }

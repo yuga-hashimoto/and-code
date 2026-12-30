@@ -73,17 +73,14 @@ class AcpEventTranslator(
                         chunkPartEvent(turn, turn.reasoning, update.sessionId, update.text)
 
                     is AcpSessionUpdate.ToolCall -> {
-                        turn.lastPart = null
-                        turn.toolTitles[update.toolCallId] = update.title
-                        turn.toolStatuses[update.toolCallId] = update.status
-                        update.rawInput?.let { turn.toolInputs[update.toolCallId] = it }
-                        update.rawOutput?.let { turn.toolOutputs[update.toolCallId] = it }
+                        turn.remember(update)
                         toolPartEvent(update.sessionId, turn, update.toolCallId)
                     }
 
                     is AcpSessionUpdate.ToolCallUpdate -> {
                         turn.lastPart = null
                         if (update.title != null) turn.toolTitles[update.toolCallId] = update.title
+                        update.kind?.let { turn.toolKinds[update.toolCallId] = it }
                         // An update may omit the status (a title-only change): keep the last one,
                         // so a finished tool does not go back to running.
                         val status = update.status ?: turn.toolStatuses[update.toolCallId] ?: "in_progress"
@@ -334,10 +331,13 @@ class AcpEventTranslator(
         toolCallId: String,
     ): OpenCodeEvent.MessagePartUpdated {
         val title = turn.toolTitles[toolCallId].orEmpty()
+        val kindName = acpToolNameForKind(turn.toolKinds[toolCallId])
         val acpStatus = turn.toolStatuses[toolCallId] ?: "pending"
         val state =
             buildMap {
                 put("status", JsonPrimitive(mapToolStatus(acpStatus)))
+                // A shell call's title is its command, so it is shown as the title under a short name.
+                if (kindName != null && title.isNotBlank()) put(KEY_TITLE, JsonPrimitive(title))
                 turn.toolInputs[toolCallId]?.let { put("input", it) }
                 turn.toolOutputs[toolCallId]?.let { put("output", it) }
             }
@@ -347,11 +347,20 @@ class AcpEventTranslator(
                 sessionId = sessionId,
                 messageId = turn.messageId,
                 type = "tool",
-                tool = title.ifBlank { toolCallId },
+                tool = kindName ?: title.ifBlank { toolCallId },
                 callID = toolCallId,
                 state = state,
             ),
         )
+    }
+
+    private fun TurnBuffer.remember(update: AcpSessionUpdate.ToolCall) {
+        lastPart = null
+        toolTitles[update.toolCallId] = update.title
+        update.kind?.let { toolKinds[update.toolCallId] = it }
+        toolStatuses[update.toolCallId] = update.status
+        update.rawInput?.let { toolInputs[update.toolCallId] = it }
+        update.rawOutput?.let { toolOutputs[update.toolCallId] = it }
     }
 
     private fun mapToolStatus(acpStatus: String): String =
@@ -455,6 +464,7 @@ class AcpEventTranslator(
         val text: ChunkStream = ChunkStream("text"),
         val reasoning: ChunkStream = ChunkStream("reasoning"),
         val toolTitles: MutableMap<String, String> = mutableMapOf(),
+        val toolKinds: MutableMap<String, String> = mutableMapOf(),
         val toolStatuses: MutableMap<String, String> = mutableMapOf(),
         val toolInputs: MutableMap<String, JsonElement> = mutableMapOf(),
         val toolOutputs: MutableMap<String, JsonElement> = mutableMapOf(),
@@ -487,3 +497,9 @@ class AcpEventTranslator(
         const val KEY_TITLE = "title"
     }
 }
+
+/**
+ * A short tool name for an ACP kind whose title is not a name: OpenCode titles a shell call with its command. Null keeps
+ * the title as the name. Shared by live updates and history replay, so a call keeps its name after a restart.
+ */
+internal fun acpToolNameForKind(kind: String?): String? = if (kind == "execute") "bash" else null
