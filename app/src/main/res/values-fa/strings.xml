@@ -1762,6 +1762,8 @@
     <string name="diagnostics_android">اندروید</string>
     <string name="diagnostics_share_button">اشتراک‌گذاری تشخیص‌ها</string>
     <string name="diagnostics_share_subject">تشخیص‌های AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">اشتراک‌گذاری گزارش محیط اجرا</string>
+    <string name="diagnostics_runtime_log_subject">گزارش محیط اجرای AndCode</string>
 
     <string name="codex_hooks_title">هوک‌های Codex</string>
     <string name="codex_hooks_review_hint">در ترمینال این پروژه %1$s را اجرا کنید و برای بازبینی هوک‌ها یا تغییر وضعیت اعتماد از %2$s استفاده کنید.</string>

@@ -242,8 +242,41 @@ fun DiagnosticsSheet(
                 Text(stringResource(R.string.diagnostics_share_button))
             }
 
+            ShareRuntimeLogButton()
+
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/**
+ * Shares the local runtime's run log (#1051), shown once there is one. Like the report, it goes
+ * only where the user picks in the share sheet.
+ */
+@Composable
+private fun ShareRuntimeLogButton() {
+    val context = LocalContext.current
+    val subject = stringResource(R.string.diagnostics_runtime_log_subject)
+    val log by produceState<String?>(initialValue = null) {
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching { (context.applicationContext as? AndCodeApplication)?.runtimeSessionLog?.read() }.getOrNull()
+            }
+    }
+    val text = log?.takeIf(String::isNotBlank) ?: return
+    OutlinedButton(
+        onClick = {
+            val send =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.diagnostics_share_runtime_log_button))
     }
 }
 

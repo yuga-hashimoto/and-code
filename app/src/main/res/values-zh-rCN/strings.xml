@@ -1718,6 +1718,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">分享诊断信息</string>
     <string name="diagnostics_share_subject">AndCode 诊断信息</string>
+    <string name="diagnostics_share_runtime_log_button">分享运行环境日志</string>
+    <string name="diagnostics_runtime_log_subject">AndCode 运行环境日志</string>
 
     <string name="codex_hooks_title">Codex 钩子</string>
     <string name="codex_hooks_review_hint">在此项目的终端中运行 %1$s，然后使用 %2$s 审查钩子或更改信任状态。</string>

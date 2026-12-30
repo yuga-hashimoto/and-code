@@ -121,6 +121,10 @@ class LocalOpenCodeAcpRuntime(
             installedRuntimeProvider = installedRuntimeProvider,
         ),
     private val beforeLaunch: suspend () -> Unit = {},
+    /** Where this runtime's runs are logged for sharing from Diagnostics (#1051); none in tests. */
+    private val sessionLog: RuntimeSessionLog? = null,
+    /** The app, device and Android versions written at the top of each run's log. */
+    private val runLogDetails: () -> List<String> = { emptyList() },
 ) {
     interface AcpProcessHandle {
         val stdin: OutputStream
@@ -141,7 +145,19 @@ class LocalOpenCodeAcpRuntime(
             encodeDefaults = true
         }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val events = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
+    private val eventFlow = MutableSharedFlow<OpenCodeEvent>(extraBufferCapacity = 256)
+
+    /** Every event goes out through here, so the run log sees the same retries and errors as the chat. */
+    private val events =
+        object {
+            fun tryEmit(event: OpenCodeEvent): Boolean {
+                logEvent(event)
+                return eventFlow.tryEmit(event)
+            }
+        }
+
+    /** The last retry attempt logged per session, so a repeated announcement is logged once. */
+    private val loggedRetryAttempts = ConcurrentHashMap<String, Int>()
     private val processLock = Mutex()
 
     /**
@@ -239,7 +255,7 @@ class LocalOpenCodeAcpRuntime(
         val promptState: AtomicInteger = AtomicInteger(PROMPT_WAITING),
     )
 
-    fun events(): Flow<OpenCodeEvent> = events
+    fun events(): Flow<OpenCodeEvent> = eventFlow
 
     fun announceConnected() {
         events.tryEmit(OpenCodeEvent.ServerConnected)
@@ -300,6 +316,7 @@ class LocalOpenCodeAcpRuntime(
                 existing
             }
         attachedSessions.clear()
+        sessionLog?.append("runtime stopped")
         val runningTurns = activeTurns.entries.toList()
         runningTurns.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
@@ -340,6 +357,8 @@ class LocalOpenCodeAcpRuntime(
             require(installed.openCode?.isFile == true) { "Local OpenCode binary is missing" }
             applyOpenCodeSystemPrompt(installed.rootfs, systemPrompt())
             val handle = processStarter(installed)
+            sessionLog?.startRun(runLogDetails() + listOfNotNull(handle.pid?.let { "pid $it" }))
+            loggedRetryAttempts.clear()
             val activeRef = AtomicReference<ActiveAcpProcess?>(null)
             val client =
                 AcpStdioClient(
@@ -362,6 +381,7 @@ class LocalOpenCodeAcpRuntime(
             try {
                 val init = client.initialize(clientVersion = clientVersion, supportsElicitationForm = true)
                 init.agentInfo?.version?.takeIf(String::isNotBlank)?.let { lastVersion = it }
+                sessionLog?.append("OpenCode ${init.agentInfo?.version?.takeIf(String::isNotBlank) ?: "version unknown"}")
                 created.supportsSessionDelete = init.supportsSessionDelete
                 events.tryEmit(OpenCodeEvent.ServerConnected)
                 created.initialized = true
@@ -386,6 +406,35 @@ class LocalOpenCodeAcpRuntime(
         }
     }
 
+    private fun logEvent(event: OpenCodeEvent) {
+        val log = sessionLog ?: return
+        when (event) {
+            is OpenCodeEvent.SessionStatusChanged -> {
+                val retry = event.retry
+                if (retry != null) {
+                    if (loggedRetryAttempts.put(event.sessionId, retry.attempt) == retry.attempt) return
+                    log.append(
+                        "session ${event.sessionId} retry, attempt ${retry.attempt}" +
+                            (retry.message?.takeIf(String::isNotBlank)?.let { ": $it" } ?: ""),
+                    )
+                } else if (event.status == STATUS_IDLE) {
+                    loggedRetryAttempts.remove(event.sessionId)
+                }
+            }
+            is OpenCodeEvent.SessionError ->
+                log.append(
+                    if (event.isAbort) {
+                        "session ${event.sessionId} stopped by the user"
+                    } else {
+                        "session ${event.sessionId} error ${event.name ?: "unnamed"}" +
+                            (event.message?.takeIf(String::isNotBlank)?.let { ": $it" } ?: "")
+                    },
+                )
+            is OpenCodeEvent.SessionIdle -> log.append("session ${event.sessionId} idle")
+            else -> Unit
+        }
+    }
+
     private fun handleProcessEnded(
         ended: ActiveAcpProcess,
         cause: Throwable? = null,
@@ -405,6 +454,12 @@ class LocalOpenCodeAcpRuntime(
             lastExitCode = exitCode
             lastExitAtMillis = nowMillis()
         }
+        sessionLog?.append(
+            buildString {
+                append("process ended, exit code ").append(exitCode?.toString() ?: "unknown")
+                cause?.message?.takeIf(String::isNotBlank)?.let { append(": ").append(it) }
+            },
+        )
         val inFlight = activeTurns.entries.toList()
         inFlight.forEach { (sessionId, turn) ->
             if (activeTurns.remove(sessionId, turn)) {
@@ -1213,6 +1268,11 @@ class LocalOpenCodeAcpRuntime(
         if (variant != null) {
             runCatching { client.setConfigOption(sessionId, "effort", variant) }
         }
+        sessionLog?.append(
+            "session $sessionId prompt, model " +
+                (selected?.let { "${it.providerId}/${it.modelId}" } ?: "default") +
+                (variant?.let { " ($it)" } ?: ""),
+        )
         val agent = request.agent?.takeIf(String::isNotBlank)
         if (agent != null) {
             runCatching { client.setMode(sessionId, agent) }
