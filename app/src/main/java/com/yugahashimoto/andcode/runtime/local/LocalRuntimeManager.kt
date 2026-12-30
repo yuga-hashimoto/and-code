@@ -73,7 +73,7 @@ data class LocalRuntimeMetadata(
         excludedOnRebuild: Set<DevelopmentToolGroup> = excludedDevelopmentToolGroupsOnRebuild(),
     ): LocalRuntimeMetadata {
         val effectiveDebian = if (has(LocalAgent.ANTIGRAVITY)) debian else emptySet()
-        val effectiveExcluded = excludedOnRebuild intersect (alpine union effectiveDebian)
+        val effectiveExcluded = excludedOnRebuild intersect alpine
         return copy(
             fullDevelopmentToolsInstalled = alpine == DevelopmentToolGroup.ALL,
             fullDebianDevelopmentToolsInstalled = has(LocalAgent.ANTIGRAVITY) && effectiveDebian == DevelopmentToolGroup.ALL,
@@ -101,6 +101,14 @@ class LocalRuntimeManager(
      */
     private val systemPrompt: () -> String? = { null },
     private val messages: LocalRuntimeMessages = LocalRuntimeMessages,
+    private val reinstallRunner: (
+        suspend (
+            agents: Set<LocalAgent>,
+            alpineToolGroups: Set<DevelopmentToolGroup>,
+            debianToolGroups: Set<DevelopmentToolGroup>,
+            onProgress: (Float?, String, LocalAgent?) -> Unit,
+        ) -> LocalRuntimeInstaller.InstalledRuntime
+    )? = null,
 ) {
     private val json: Json =
         Json {
@@ -270,17 +278,24 @@ class LocalRuntimeManager(
         operationMutex.withLock {
             stopForOperation()
             val previousMetadata = readMetadata()
-            File(runtimeDirectory, METADATA_FILE).delete()
-            val configuredInstaller =
-                installer
-                    ?: return@withLock Result.failure(IllegalStateException("Local runtime installer is not configured"))
+            val runInstall: suspend (
+                Set<LocalAgent>,
+                Set<DevelopmentToolGroup>,
+                Set<DevelopmentToolGroup>,
+                (Float?, String, LocalAgent?) -> Unit,
+            ) -> LocalRuntimeInstaller.InstalledRuntime =
+                reinstallRunner ?: installer?.let { configured ->
+                    { agents, alpineGroups, debianGroups, onProgress ->
+                        configured.install(agents, alpineGroups, debianGroups, onProgress)
+                    }
+                } ?: return@withLock Result.failure(IllegalStateException("Local runtime installer is not configured"))
             runCatching {
                 val options = reinstallInstallOptions(previousMetadata)
                 val installed =
-                    configuredInstaller.install(
-                        agents = options.agents,
-                        alpineToolGroups = options.alpineToolGroups,
-                        debianToolGroups = options.debianToolGroups,
+                    runInstall(
+                        options.agents,
+                        options.alpineToolGroups,
+                        options.debianToolGroups,
                     ) { progress, step, agent ->
                         updateState(LocalRuntimeStatus.Installing(progress, step, agent))
                     }
@@ -301,20 +316,24 @@ class LocalRuntimeManager(
         val metadata = readMetadata()
         val installed = metadata != null && File(runtimeDirectory, "environment/rootfs").isDirectory
         if (metadata == null) return LocalRuntimeEnvironmentState(environmentInstalled = installed)
+        val alpine = metadata.installedAlpineToolGroups()
+        val includesDebian = metadata.has(LocalAgent.ANTIGRAVITY)
         return LocalRuntimeEnvironmentState(
             environmentInstalled = installed,
-            installedToolGroups = metadata.installedDevelopmentToolGroups(),
-            installedAlpineToolGroups = metadata.installedAlpineToolGroups(),
-            excludedToolGroupsOnRebuild = metadata.excludedDevelopmentToolGroupsOnRebuild(),
-            includesDebian = metadata.has(LocalAgent.ANTIGRAVITY),
+            installedAlpineToolGroups = alpine,
+            installedDebianToolGroups = if (includesDebian) metadata.installedDebianToolGroups() else emptySet(),
+            excludedToolGroupsOnRebuild = metadata.excludedDevelopmentToolGroupsOnRebuild() intersect alpine,
+            includesDebian = includesDebian,
         )
     }
 
-    fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>) {
-        installer?.setExcludedToolGroupsOnRebuild(groups)
+    suspend fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>) {
+        withContext(Dispatchers.IO) {
+            operationMutex.withLock {
+                installer?.setExcludedToolGroupsOnRebuild(groups)
+            }
+        }
     }
-
-    suspend fun installFullDevelopmentTools(): Result<Unit> = installDevelopmentToolGroups(DevelopmentToolGroup.ALL)
 
     suspend fun installDevelopmentToolGroups(groups: Set<DevelopmentToolGroup>): Result<Unit> =
         operationMutex.withLock {

@@ -17,14 +17,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class DevelopmentToolGroupActions(
+    val onToggleGroup: (DevelopmentToolGroup) -> Unit,
+    val onToggleInstallForAntigravity: () -> Unit,
+    val onApply: () -> Unit,
+)
+
 data class LocalRuntimeManagementUiState(
     val diagnostics: LocalRuntimeDiagnostics? = null,
     val runtimeStatus: LocalRuntimeStatus = LocalRuntimeStatus.NotInstalled,
     val lastOperation: LocalRuntimeOperationResult? = null,
     val isLoading: Boolean = true,
     val isDeleting: Boolean = false,
+    val isApplyingToolGroups: Boolean = false,
     val environmentState: LocalRuntimeEnvironmentState = LocalRuntimeEnvironmentState(),
     val selectedToolGroups: Set<DevelopmentToolGroup> = defaultSelectedToolGroups(LocalRuntimeEnvironmentState()),
+    val installForAntigravity: Boolean = false,
     val showDeleteConfirmation: Boolean = false,
     val deleteCompleted: Boolean = false,
     val error: String? = null,
@@ -32,11 +40,28 @@ data class LocalRuntimeManagementUiState(
     val runtimeEnvironmentInstalled: Boolean
         get() = environmentState.environmentInstalled
 
-    val groupsToInstall: Set<DevelopmentToolGroup>
-        get() = selectedToolGroups - environmentState.installedToolGroups
+    val newlySelectedToolGroups: Set<DevelopmentToolGroup>
+        get() = selectedToolGroups - environmentState.installedAlpineToolGroups
 
     val pendingExcludedToolGroupsOnRebuild: Set<DevelopmentToolGroup>
         get() = environmentState.installedAlpineToolGroups - selectedToolGroups
+
+    val missingDebianToolGroups: Set<DevelopmentToolGroup>
+        get() =
+            if (environmentState.includesDebian) {
+                (environmentState.installedAlpineToolGroups - pendingExcludedToolGroupsOnRebuild) -
+                    environmentState.installedDebianToolGroups
+            } else {
+                emptySet()
+            }
+
+    val groupsToInstall: Set<DevelopmentToolGroup>
+        get() =
+            if (installForAntigravity) {
+                newlySelectedToolGroups + missingDebianToolGroups
+            } else {
+                newlySelectedToolGroups
+            }
 
     val hasToolGroupChanges: Boolean
         get() =
@@ -63,7 +88,7 @@ class LocalRuntimeManagementViewModel(
     private val applyToolGroupsAction: suspend (
         toInstall: Set<DevelopmentToolGroup>,
         excludedOnRebuild: Set<DevelopmentToolGroup>,
-    ) -> Unit = { _, _ -> },
+    ) -> Boolean = { _, _ -> true },
     private val environmentStateProvider: () -> LocalRuntimeEnvironmentState = { LocalRuntimeEnvironmentState() },
     private val deleteAction: () -> Unit,
     private val getString: (Int) -> String,
@@ -188,7 +213,7 @@ class LocalRuntimeManagementViewModel(
 
     fun toggleToolGroup(group: DevelopmentToolGroup) {
         val current = mutableState.value
-        if (current.runtimeStatus.isBusy() || current.isDeleting) return
+        if (current.isToolGroupsBusy()) return
         mutableState.update { state ->
             val updated =
                 if (group in state.selectedToolGroups) {
@@ -196,38 +221,61 @@ class LocalRuntimeManagementViewModel(
                 } else {
                     state.selectedToolGroups + group
                 }
-            state.copy(selectedToolGroups = updated)
+            val next = state.copy(selectedToolGroups = updated)
+            if (next.missingDebianToolGroups.isEmpty()) next.copy(installForAntigravity = false) else next
         }
+    }
+
+    fun toggleInstallForAntigravity() {
+        val current = mutableState.value
+        if (current.isToolGroupsBusy() || current.missingDebianToolGroups.isEmpty()) return
+        mutableState.update { it.copy(installForAntigravity = !it.installForAntigravity) }
     }
 
     fun applyToolGroups() {
         val current = mutableState.value
-        if (current.runtimeStatus.isBusy() || current.isDeleting || !current.hasToolGroupChanges) return
+        if (current.isToolGroupsBusy() || !current.hasToolGroupChanges) return
         if (applyToolGroupsJob?.isActive == true) return
         val toInstall = current.groupsToInstall
         val excludedOnRebuild = current.pendingExcludedToolGroupsOnRebuild
+        mutableState.update { it.copy(isApplyingToolGroups = true, error = null) }
         applyToolGroupsJob =
             viewModelScope.launch {
-                runCatching {
-                    applyToolGroupsAction(toInstall, excludedOnRebuild)
-                }.onSuccess {
-                    val updated = environmentStateProvider()
-                    mutableState.update { state ->
-                        mergeEnvironmentState(
-                            current = state,
-                            next = updated,
-                            // Keep newly ticked groups selected while their install runs or if it fails.
-                            resetSelectionWhenChanged = toInstall.isEmpty(),
-                        )
+                try {
+                    runCatching {
+                        applyToolGroupsAction(toInstall, excludedOnRebuild)
+                    }.onSuccess { started ->
+                        val updated = environmentStateProvider()
+                        mutableState.update { state ->
+                            val merged =
+                                mergeEnvironmentState(
+                                    current = state.copy(isApplyingToolGroups = false),
+                                    next = updated,
+                                    // Keep newly ticked groups selected while their install runs or if it fails.
+                                    resetSelectionWhenChanged = started && toInstall.isEmpty(),
+                                )
+                            if (started) {
+                                merged
+                            } else {
+                                merged.copy(error = getString(R.string.runtime_full_development_tools_start_failed))
+                            }
+                        }
+                    }.onFailure { error ->
+                        val updated = environmentStateProvider()
+                        mutableState.update { state ->
+                            mergeEnvironmentState(
+                                current = state.copy(isApplyingToolGroups = false),
+                                next = updated,
+                                resetSelectionWhenChanged = false,
+                            ).copy(
+                                error =
+                                    error.message?.takeIf(String::isNotBlank)
+                                        ?: getString(R.string.runtime_full_development_tools_start_failed),
+                            )
+                        }
                     }
-                }.onFailure { error ->
-                    mutableState.update {
-                        it.copy(
-                            error =
-                                error.message?.takeIf(String::isNotBlank)
-                                    ?: getString(R.string.runtime_full_development_tools_start_failed),
-                        )
-                    }
+                } finally {
+                    mutableState.update { if (it.isApplyingToolGroups) it.copy(isApplyingToolGroups = false) else it }
                 }
             }
     }
@@ -275,18 +323,22 @@ class LocalRuntimeManagementViewModel(
         resetSelectionWhenChanged: Boolean = true,
     ): LocalRuntimeManagementUiState {
         val toolStateChanged =
-            current.environmentState.installedToolGroups != next.installedToolGroups ||
-                current.environmentState.installedAlpineToolGroups != next.installedAlpineToolGroups ||
-                current.environmentState.excludedToolGroupsOnRebuild != next.excludedToolGroupsOnRebuild
-        return current.copy(
-            environmentState = next,
-            selectedToolGroups =
-                if (resetSelectionWhenChanged && toolStateChanged) {
-                    defaultSelectedToolGroups(next)
-                } else {
-                    current.selectedToolGroups
-                },
-        )
+            current.environmentState.installedAlpineToolGroups != next.installedAlpineToolGroups ||
+                current.environmentState.installedDebianToolGroups != next.installedDebianToolGroups ||
+                current.environmentState.excludedToolGroupsOnRebuild != next.excludedToolGroupsOnRebuild ||
+                current.environmentState.includesDebian != next.includesDebian
+        val resetSelection = resetSelectionWhenChanged && toolStateChanged && !current.isApplyingToolGroups
+        val merged =
+            current.copy(
+                environmentState = next,
+                selectedToolGroups = if (resetSelection) defaultSelectedToolGroups(next) else current.selectedToolGroups,
+                installForAntigravity = if (resetSelection) false else current.installForAntigravity,
+            )
+        return if (merged.missingDebianToolGroups.isEmpty() && !merged.isApplyingToolGroups) {
+            merged.copy(installForAntigravity = false)
+        } else {
+            merged
+        }
     }
 
     private fun dispatchAction(
@@ -319,6 +371,8 @@ class LocalRuntimeManagementViewModel(
             }
     }
 }
+
+private fun LocalRuntimeManagementUiState.isToolGroupsBusy(): Boolean = runtimeStatus.isBusy() || isDeleting || isApplyingToolGroups
 
 private fun LocalRuntimeStatus.isBusy(): Boolean =
     this is LocalRuntimeStatus.Installing ||

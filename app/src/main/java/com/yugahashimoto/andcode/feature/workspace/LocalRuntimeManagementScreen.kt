@@ -67,8 +67,7 @@ fun LocalRuntimeManagementScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onRepair: () -> Unit,
-    onToggleToolGroup: (DevelopmentToolGroup) -> Unit,
-    onApplyToolGroups: () -> Unit,
+    toolGroupActions: DevelopmentToolGroupActions,
     onRequestDelete: () -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
@@ -111,9 +110,8 @@ fun LocalRuntimeManagementScreen(
             if (state.runtimeEnvironmentInstalled) {
                 DevelopmentToolsCard(
                     state = state,
-                    busy = busy,
-                    onToggleGroup = onToggleToolGroup,
-                    onApply = onApplyToolGroups,
+                    busy = busy || state.isApplyingToolGroups,
+                    actions = toolGroupActions,
                 )
             }
             RuntimeToolsCard(state)
@@ -180,13 +178,13 @@ private fun RuntimeDeleteConfirmationDialog(
 private fun DevelopmentToolsCard(
     state: LocalRuntimeManagementUiState,
     busy: Boolean,
-    onToggleGroup: (DevelopmentToolGroup) -> Unit,
-    onApply: () -> Unit,
+    actions: DevelopmentToolGroupActions,
 ) {
     val environment = state.environmentState
     val hasInstalledGroups = environment.installedAlpineToolGroups.isNotEmpty()
     val hasInstalls = state.groupsToInstall.isNotEmpty()
     val hasExclusionChanges = state.pendingExcludedToolGroupsOnRebuild != environment.excludedToolGroupsOnRebuild
+    val missingForAntigravity = DevelopmentToolGroup.entries.filter { it in state.missingDebianToolGroups }
     val buttonLabel =
         when {
             hasInstalls && hasExclusionChanges -> stringResource(R.string.tool_groups_apply_button)
@@ -210,11 +208,19 @@ private fun DevelopmentToolsCard(
             DevelopmentToolGroupRow(
                 group = group,
                 checked = group in state.selectedToolGroups,
-                installed = group in environment.installedToolGroups,
+                installed = group in environment.installedAlpineToolGroups,
                 excludedOnRebuild = group in environment.excludedToolGroupsOnRebuild,
                 includesDebian = environment.includesDebian,
                 enabled = !busy,
-                onToggle = { onToggleGroup(group) },
+                onToggle = { actions.onToggleGroup(group) },
+            )
+        }
+        if (missingForAntigravity.isNotEmpty()) {
+            AntigravityToolGroupsRow(
+                missingGroups = missingForAntigravity,
+                checked = state.installForAntigravity,
+                enabled = !busy,
+                onToggle = actions.onToggleInstallForAntigravity,
             )
         }
         if (hasInstalledGroups) {
@@ -227,13 +233,55 @@ private fun DevelopmentToolsCard(
         }
         Spacer(Modifier.height(10.dp))
         Button(
-            onClick = onApply,
+            onClick = actions.onApply,
             enabled = !busy && state.hasToolGroupChanges,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.Default.Build, contentDescription = null)
             Spacer(Modifier.padding(horizontal = 4.dp))
             Text(buttonLabel)
+        }
+    }
+}
+
+@Composable
+private fun AntigravityToolGroupsRow(
+    missingGroups: List<DevelopmentToolGroup>,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val groupNames = missingGroups.map { stringResource(it.displayNameRes) }.joinToString(", ")
+    val debianSizeMb = missingGroups.sumOf(DevelopmentToolGroup::debianSizeMb)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.tool_groups_install_for_antigravity_title),
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(R.string.tool_groups_install_for_antigravity_summary, groupNames, debianSizeMb),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -212,6 +212,7 @@ class DevelopmentToolGroupsTest {
                 )
             }
         assertTrue(alpineFailure.isFailure)
+        assertEquals("apk failed", alpineFailure.exceptionOrNull()?.message)
         assertEquals(originalJson, File(runtimeDir, "metadata.json").readText())
 
         val debianFailure =
@@ -226,6 +227,7 @@ class DevelopmentToolGroupsTest {
                 )
             }
         assertTrue(debianFailure.isFailure)
+        assertEquals("apt-get failed", debianFailure.exceptionOrNull()?.message)
         assertEquals(originalJson, File(runtimeDir, "metadata.json").readText())
 
         val gradleFailure =
@@ -240,6 +242,7 @@ class DevelopmentToolGroupsTest {
                 )
             }
         assertTrue(gradleFailure.isFailure)
+        assertEquals("zip corrupted", gradleFailure.exceptionOrNull()?.message)
         assertEquals(originalJson, File(runtimeDir, "metadata.json").readText())
     }
 
@@ -269,15 +272,50 @@ class DevelopmentToolGroupsTest {
         assertEquals(setOf(DevelopmentToolGroup.NODE_JS), installedAlpine)
         assertEquals(setOf(DevelopmentToolGroup.ANDROID_JAVA, DevelopmentToolGroup.NODE_JS), installedDebian)
         assertFalse(gradleUnpacked)
+        val onDisk = json.decodeFromString<LocalRuntimeMetadata>(File(runtimeDir, "metadata.json").readText())
+        assertEquals(updated, onDisk)
         assertEquals(
             setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.ANDROID_JAVA, DevelopmentToolGroup.NODE_JS),
-            updated.installedAlpineToolGroups(),
+            onDisk.installedAlpineToolGroups(),
         )
         assertEquals(
             setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.ANDROID_JAVA, DevelopmentToolGroup.NODE_JS),
-            updated.installedDebianToolGroups(),
+            onDisk.installedDebianToolGroups(),
         )
-        assertEquals(setOf(DevelopmentToolGroup.BASICS), updated.excludedDevelopmentToolGroupsOnRebuild())
+        assertEquals(setOf(DevelopmentToolGroup.BASICS), onDisk.excludedDevelopmentToolGroupsOnRebuild())
+    }
+
+    @Test
+    fun `installing a group again clears it from excluded groups on rebuild and writes metadata to disk`() {
+        val runtimeDir =
+            prepareRuntimeDirectory(
+                components = setOf(LocalAgent.OPEN_CODE.id, LocalAgent.ANTIGRAVITY.id),
+                alpineGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
+                debianGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.GO),
+                excludedOnRebuild = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+            )
+        var installedAlpine = emptySet<DevelopmentToolGroup>()
+        var installedDebian = emptySet<DevelopmentToolGroup>()
+
+        val updated =
+            applyDevelopmentToolGroupInstall(
+                runtimeDirectory = runtimeDir,
+                groups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                json = json,
+                installAlpine = { _, groups -> installedAlpine = groups },
+                installDebian = { _, groups -> installedDebian = groups },
+                unpackGradle = { error("should not unpack Gradle") },
+            )
+
+        assertEquals(emptySet<DevelopmentToolGroup>(), installedAlpine)
+        assertEquals(setOf(DevelopmentToolGroup.NODE_JS), installedDebian)
+        val onDisk = json.decodeFromString<LocalRuntimeMetadata>(File(runtimeDir, "metadata.json").readText())
+        assertEquals(updated, onDisk)
+        assertEquals(emptySet<DevelopmentToolGroup>(), onDisk.excludedDevelopmentToolGroupsOnRebuild())
+        assertEquals(
+            setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
+            onDisk.installedDebianToolGroups(),
+        )
     }
 
     @Test
@@ -295,8 +333,8 @@ class DevelopmentToolGroupsTest {
 
         assertTrue(state.environmentInstalled)
         assertTrue(state.includesDebian)
-        assertEquals(setOf(DevelopmentToolGroup.BASICS), state.installedToolGroups)
         assertEquals(setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS), state.installedAlpineToolGroups)
+        assertEquals(setOf(DevelopmentToolGroup.BASICS), state.installedDebianToolGroups)
         assertEquals(setOf(DevelopmentToolGroup.BASICS), state.excludedToolGroupsOnRebuild)
         assertFalse(manager.fullDevelopmentToolsInstalled())
     }

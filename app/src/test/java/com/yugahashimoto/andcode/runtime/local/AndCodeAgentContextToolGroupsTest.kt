@@ -51,8 +51,8 @@ class AndCodeAgentContextToolGroupsTest {
         assertFalse(noteLine.contains("Basics"))
         assertFalse(noteLine.contains("Node.js"))
         assertFalse(noteLine.contains("Python"))
-        assertTrue(noteLine.contains("apk add"))
-        assertFalse(noteLine.contains("apt-get install"))
+        assertTrue(noteLine.contains("apk add --no-cache"))
+        assertFalse(noteLine.contains("apt-get"))
 
         assertTrue(composed.contains(noteLine))
         assertTrue(composed.indexOf(noteLine) < composed.indexOf("## User instructions"))
@@ -80,9 +80,9 @@ class AndCodeAgentContextToolGroupsTest {
             assertTrue("Alpine missing ${group.contextName}", alpine.contains(group.contextName))
             assertTrue("Debian missing ${group.contextName}", debian.contains(group.contextName))
         }
-        assertTrue(alpine.contains("apk add"))
-        assertFalse(alpine.contains("apt-get install"))
-        assertTrue(debian.contains("apt-get install"))
+        assertTrue(alpine.contains("apk add --no-cache"))
+        assertFalse(alpine.contains("apt-get"))
+        assertTrue(debian.contains("apt-get update && apt-get install"))
         assertFalse(debian.contains("apk add"))
     }
 

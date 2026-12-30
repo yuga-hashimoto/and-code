@@ -1493,7 +1493,9 @@
     <string name="tool_group_approx_size_mb">около %1$d МБ</string>
     <string name="tool_group_status_installed">Установлено</string>
     <string name="tool_group_status_excluded_on_rebuild">Установлено · будет пропущено при пересборке</string>
-    <string name="tool_groups_untick_rebuild_note">Снятие отметки с установленной группы не удаляет её сейчас. Она будет пропущена при следующей пересборке среды (восстановлении или добавлении агента).</string>
+    <string name="tool_groups_install_for_antigravity_title">Установить также для Antigravity</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · около %2$d МБ</string>
+    <string name="tool_groups_untick_rebuild_note">Снятие отметки с установленной группы не удаляет её сейчас. Она будет пропущена при следующей пересборке среды, например при восстановлении.</string>
     <string name="tool_groups_install_selected_button">Установить выбранные инструменты</string>
     <string name="tool_groups_save_selection_button">Сохранить для следующей пересборки</string>
     <string name="tool_groups_apply_button">Применить изменения</string>

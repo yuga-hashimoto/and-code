@@ -4,8 +4,13 @@ import android.content.Context
 import android.system.Os
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalAgent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -37,6 +42,10 @@ class LocalRuntimeInstaller(
             encodeDefaults = true
         }
 
+    // Serializes installs, tool-group installs, and rebuild-exclusion writes across the manager and
+    // direct agent controllers. Always taken after LocalRuntimeManager.operationMutex; not reentrant.
+    private val mutationMutex = Mutex()
+
     data class InstalledRuntime(
         val metadata: LocalRuntimeMetadata,
         val commandSuite: EmbeddedCommandSuite.Paths,
@@ -57,13 +66,12 @@ class LocalRuntimeInstaller(
     suspend fun install(
         agents: Set<LocalAgent> = setOf(LocalAgent.OPEN_CODE),
         installFullDevelopmentTools: Boolean,
-        installFullDebianDevelopmentTools: Boolean = installFullDevelopmentTools,
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
     ): InstalledRuntime =
         install(
             agents = agents,
             alpineToolGroups = if (installFullDevelopmentTools) DevelopmentToolGroup.ALL else emptySet(),
-            debianToolGroups = if (installFullDebianDevelopmentTools) DevelopmentToolGroup.ALL else emptySet(),
+            debianToolGroups = if (installFullDevelopmentTools) DevelopmentToolGroup.ALL else emptySet(),
             onProgress = onProgress,
         )
 
@@ -80,7 +88,7 @@ class LocalRuntimeInstaller(
          */
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
     ): InstalledRuntime =
-        whileUsingRuntimeCache {
+        withRuntimeInstallLock(mutationMutex) {
             // A new step must not inherit the previous step's log or byte counters. Steps that do
             // have details publish them themselves right after this label change.
             var lastStep: String? = null
@@ -461,8 +469,12 @@ class LocalRuntimeInstaller(
     }
 
     /** Saves which installed tool groups should be left out the next time the environment is rebuilt. */
-    fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>): LocalRuntimeMetadata? =
-        toolGroupInstaller.setExcludedOnRebuild(groups)
+    suspend fun setExcludedToolGroupsOnRebuild(groups: Set<DevelopmentToolGroup>): LocalRuntimeMetadata? =
+        mutationMutex.withLock {
+            withContext(Dispatchers.IO) {
+                toolGroupInstaller.setExcludedOnRebuild(groups)
+            }
+        }
 
     /** Installs the optional toolchain into the active sandbox without rebuilding the runtime. */
     suspend fun installFullDevelopmentTools(onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> }): LocalRuntimeMetadata =
@@ -472,7 +484,10 @@ class LocalRuntimeInstaller(
     suspend fun installDevelopmentToolGroups(
         groups: Set<DevelopmentToolGroup>,
         onProgress: (Float?, String, LocalAgent?) -> Unit = { _, _, _ -> },
-    ): LocalRuntimeMetadata = toolGroupInstaller.installGroups(groups, onProgress)
+    ): LocalRuntimeMetadata =
+        mutationMutex.withLock {
+            toolGroupInstaller.installGroups(groups, onProgress)
+        }
 
     fun bundledOpenCodeVersion(): String = manifestReader.read().openCodeVersion
 
@@ -799,6 +814,11 @@ class LocalRuntimeInstaller(
     }
 }
 
+private suspend fun <T> withRuntimeInstallLock(
+    mutex: Mutex,
+    block: suspend CoroutineScope.() -> T,
+): T = mutex.withLock { whileUsingRuntimeCache(block) }
+
 private fun builtInMcpEntry(
     agent: String,
     bin: String,
@@ -819,10 +839,6 @@ private fun builtInMcpEntry(
                 .put("timeout", timeoutMillis)
     }
 
-/**
- * Whether a rebuilt Debian (Antigravity) rootfs gets the full toolchain: only when asked for, or
- * when the current one already has it so a reinstall does not shrink it.
- */
 internal fun openCodeArchiveName(
     version: String,
     abi: String,

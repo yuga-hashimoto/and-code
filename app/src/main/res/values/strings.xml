@@ -1506,7 +1506,9 @@
     <string name="tool_group_approx_size_mb">about %1$d MB</string>
     <string name="tool_group_status_installed">Installed</string>
     <string name="tool_group_status_excluded_on_rebuild">Installed · left out on next rebuild</string>
-    <string name="tool_groups_untick_rebuild_note">Unticking an installed group does not remove it now. It will be left out the next time the environment is rebuilt (repair or adding an agent).</string>
+    <string name="tool_groups_install_for_antigravity_title">Also install for Antigravity</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · about %2$d MB</string>
+    <string name="tool_groups_untick_rebuild_note">Unticking an installed group does not remove it now. It will be left out the next time the environment is rebuilt, for example by a repair.</string>
     <string name="tool_groups_install_selected_button">Install selected tools</string>
     <string name="tool_groups_save_selection_button">Save for next rebuild</string>
     <string name="tool_groups_apply_button">Apply changes</string>

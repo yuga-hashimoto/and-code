@@ -233,8 +233,14 @@ class LocalRuntimeUpdater(
                 candidateMetadataFileName = candidateMetadata.name,
                 hadRollback = hadRollback,
             )
+        val activatedMetadata =
+            previousMetadata.copy(
+                version = prepared.candidateMetadata.version,
+                installedAt = prepared.candidateMetadata.installedAt,
+                abi = prepared.candidateMetadata.abi,
+            )
         writeJsonAtomically(journalFile(), journal)
-        writeJsonAtomically(candidateMetadata, prepared.candidateMetadata)
+        writeJsonAtomically(candidateMetadata, activatedMetadata)
 
         try {
             if (hadRollback) {

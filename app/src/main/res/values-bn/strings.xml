@@ -1374,7 +1374,9 @@
     <string name="tool_group_approx_size_mb">প্রায় %1$d MB</string>
     <string name="tool_group_status_installed">ইনস্টল করা আছে</string>
     <string name="tool_group_status_excluded_on_rebuild">ইনস্টল করা আছে · পরবর্তী রিবিল্ডে বাদ যাবে</string>
-    <string name="tool_groups_untick_rebuild_note">ইনস্টল করা গ্রুপের টিক তুলে দিলে তা এখনই মুছে যায় না। পরের বার এনভায়রনমেন্ট নতুন করে তৈরি হলে (রিপেয়ার বা নতুন এজেন্ট যোগ করলে) এটি বাদ থাকবে।</string>
+    <string name="tool_groups_install_for_antigravity_title">Antigravity-এর জন্যও ইনস্টল করুন</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · প্রায় %2$d MB</string>
+    <string name="tool_groups_untick_rebuild_note">ইনস্টল করা গ্রুপের টিক তুলে দিলে তা এখনই মুছে যায় না। পরের বার এনভায়রনমেন্ট নতুন করে তৈরি হলে, যেমন রিপেয়ারের সময়, এটি বাদ থাকবে।</string>
     <string name="tool_groups_install_selected_button">নির্বাচিত টুল ইনস্টল করুন</string>
     <string name="tool_groups_save_selection_button">পরবর্তী রিবিল্ডের জন্য সংরক্ষণ করুন</string>
     <string name="tool_groups_apply_button">পরিবর্তন প্রয়োগ করুন</string>

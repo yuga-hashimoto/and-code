@@ -1511,7 +1511,9 @@
     <string name="tool_group_approx_size_mb">نحو %1$d م.ب</string>
     <string name="tool_group_status_installed">مثبّت</string>
     <string name="tool_group_status_excluded_on_rebuild">مثبّت · سيُستبعد عند إعادة البناء التالية</string>
-    <string name="tool_groups_untick_rebuild_note">إلغاء تحديد مجموعة مثبّتة لا يزيلها الآن، بل تُستبعد في المرة القادمة التي تُعاد فيها تهيئة البيئة (عند الإصلاح أو إضافة وكيل).</string>
+    <string name="tool_groups_install_for_antigravity_title">التثبيت أيضًا لـ Antigravity</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · نحو %2$d م.ب</string>
+    <string name="tool_groups_untick_rebuild_note">إلغاء تحديد مجموعة مثبّتة لا يزيلها الآن، بل تُستبعد في المرة القادمة التي تُعاد فيها تهيئة البيئة، مثلًا عند الإصلاح.</string>
     <string name="tool_groups_install_selected_button">تثبيت الأدوات المحددة</string>
     <string name="tool_groups_save_selection_button">حفظ لإعادة البناء التالية</string>
     <string name="tool_groups_apply_button">تطبيق التغييرات</string>

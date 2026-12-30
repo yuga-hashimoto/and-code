@@ -7,6 +7,7 @@ import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeEnvironmentState
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeOperationResult
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeProcessMetrics
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -180,6 +181,7 @@ class LocalRuntimeManagementViewModelTest {
                     applyToolGroupsAction = { toInstall, excluded ->
                         appliedInstall = toInstall
                         appliedExcluded = excluded
+                        true
                     },
                 )
             advanceUntilIdle()
@@ -198,11 +200,7 @@ class LocalRuntimeManagementViewModelTest {
             assertEquals(emptySet<DevelopmentToolGroup>(), appliedExcluded)
 
             // Once installation finishes, refreshing picks up the new installed groups.
-            env =
-                env.copy(
-                    installedToolGroups = expectedSelection,
-                    installedAlpineToolGroups = expectedSelection,
-                )
+            env = env.copy(installedAlpineToolGroups = expectedSelection)
             viewModel.refresh()
             advanceUntilIdle()
 
@@ -217,7 +215,6 @@ class LocalRuntimeManagementViewModelTest {
             var env =
                 LocalRuntimeEnvironmentState(
                     environmentInstalled = true,
-                    installedToolGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
                     installedAlpineToolGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
                     excludedToolGroupsOnRebuild = setOf(DevelopmentToolGroup.GO),
                 )
@@ -229,6 +226,7 @@ class LocalRuntimeManagementViewModelTest {
                     applyToolGroupsAction = { toInstall, excluded ->
                         calls += toInstall to excluded
                         env = env.copy(excludedToolGroupsOnRebuild = excluded)
+                        true
                     },
                 )
             advanceUntilIdle()
@@ -269,12 +267,12 @@ class LocalRuntimeManagementViewModelTest {
     fun `adding Antigravity ticks only the groups chosen before`() =
         runTest(dispatcher) {
             val chosen = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)
-            // Its Debian environment starts without any group, so none is installed everywhere.
+            // Its Debian environment starts without any group, while Alpine keeps the prior choice.
             val env =
                 LocalRuntimeEnvironmentState(
                     environmentInstalled = true,
-                    installedToolGroups = emptySet(),
                     installedAlpineToolGroups = chosen,
+                    installedDebianToolGroups = emptySet(),
                     includesDebian = true,
                 )
             val viewModel =
@@ -285,13 +283,215 @@ class LocalRuntimeManagementViewModelTest {
             advanceUntilIdle()
 
             assertEquals(chosen, viewModel.state.value.selectedToolGroups)
-            assertEquals(chosen, viewModel.state.value.groupsToInstall)
+            assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.groupsToInstall)
+            assertEquals(chosen, viewModel.state.value.missingDebianToolGroups)
+            assertFalse(viewModel.state.value.installForAntigravity)
+            assertFalse(viewModel.state.value.hasToolGroupChanges)
             assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.pendingExcludedToolGroupsOnRebuild)
+        }
+
+    @Test
+    fun `unticking one group when Debian lacks others installs nothing`() =
+        runTest(dispatcher) {
+            val chosen = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)
+            var env =
+                LocalRuntimeEnvironmentState(
+                    environmentInstalled = true,
+                    installedAlpineToolGroups = chosen,
+                    installedDebianToolGroups = emptySet(),
+                    includesDebian = true,
+                )
+            var appliedInstall: Set<DevelopmentToolGroup>? = null
+            var appliedExcluded: Set<DevelopmentToolGroup>? = null
+            val viewModel =
+                viewModel(
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.6")),
+                    environmentStateProvider = { env },
+                    applyToolGroupsAction = { toInstall, excluded ->
+                        appliedInstall = toInstall
+                        appliedExcluded = excluded
+                        env = env.copy(excludedToolGroupsOnRebuild = excluded)
+                        true
+                    },
+                )
+            advanceUntilIdle()
 
             viewModel.toggleToolGroup(DevelopmentToolGroup.GO)
 
-            assertEquals(setOf(DevelopmentToolGroup.PYTHON), viewModel.state.value.groupsToInstall)
+            assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.groupsToInstall)
+            assertEquals(setOf(DevelopmentToolGroup.PYTHON), viewModel.state.value.missingDebianToolGroups)
             assertEquals(setOf(DevelopmentToolGroup.GO), viewModel.state.value.pendingExcludedToolGroupsOnRebuild)
+            assertTrue(viewModel.state.value.hasToolGroupChanges)
+
+            viewModel.applyToolGroups()
+            advanceUntilIdle()
+
+            assertEquals(emptySet<DevelopmentToolGroup>(), appliedInstall)
+            assertEquals(setOf(DevelopmentToolGroup.GO), appliedExcluded)
+            assertFalse(viewModel.state.value.hasToolGroupChanges)
+        }
+
+    @Test
+    fun `also install for Antigravity row off installs only newly ticked groups and on installs missing Debian groups too`() =
+        runTest(dispatcher) {
+            val chosen = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)
+            val env =
+                LocalRuntimeEnvironmentState(
+                    environmentInstalled = true,
+                    installedAlpineToolGroups = chosen,
+                    installedDebianToolGroups = emptySet(),
+                    includesDebian = true,
+                )
+            val calls = mutableListOf<Pair<Set<DevelopmentToolGroup>, Set<DevelopmentToolGroup>>>()
+            val viewModel =
+                viewModel(
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.6")),
+                    environmentStateProvider = { env },
+                    applyToolGroupsAction = { toInstall, excluded ->
+                        calls += toInstall to excluded
+                        true
+                    },
+                )
+            advanceUntilIdle()
+
+            // With the extra row off, ticking Node.js installs only Node.js (never PYTHON/GO).
+            viewModel.toggleToolGroup(DevelopmentToolGroup.NODE_JS)
+            assertFalse(viewModel.state.value.installForAntigravity)
+            assertEquals(setOf(DevelopmentToolGroup.NODE_JS), viewModel.state.value.groupsToInstall)
+            viewModel.applyToolGroups()
+            advanceUntilIdle()
+            assertEquals(
+                setOf(DevelopmentToolGroup.NODE_JS) to emptySet<DevelopmentToolGroup>(),
+                calls.last(),
+            )
+
+            // Untick Node.js and turn the extra row on: only Debian's missing groups are queued.
+            viewModel.toggleToolGroup(DevelopmentToolGroup.NODE_JS)
+            viewModel.toggleInstallForAntigravity()
+            assertTrue(viewModel.state.value.installForAntigravity)
+            assertEquals(chosen, viewModel.state.value.groupsToInstall)
+            assertTrue(viewModel.state.value.hasToolGroupChanges)
+            viewModel.applyToolGroups()
+            advanceUntilIdle()
+            assertEquals(chosen to emptySet<DevelopmentToolGroup>(), calls.last())
+
+            // Unticking every installed Alpine group hides the extra row and turns it back off.
+            viewModel.toggleToolGroup(DevelopmentToolGroup.PYTHON)
+            viewModel.toggleToolGroup(DevelopmentToolGroup.GO)
+            assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.missingDebianToolGroups)
+            assertFalse(viewModel.state.value.installForAntigravity)
+        }
+
+    @Test
+    fun `groups present only in Debian do no harm`() =
+        runTest(dispatcher) {
+            val env =
+                LocalRuntimeEnvironmentState(
+                    environmentInstalled = true,
+                    installedAlpineToolGroups = setOf(DevelopmentToolGroup.BASICS),
+                    installedDebianToolGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.GO),
+                    includesDebian = true,
+                )
+            val viewModel =
+                viewModel(
+                    runtimeState = MutableStateFlow(LocalRuntimeStatus.Ready("1.19.6")),
+                    environmentStateProvider = { env },
+                )
+            advanceUntilIdle()
+
+            assertEquals(setOf(DevelopmentToolGroup.BASICS), viewModel.state.value.selectedToolGroups)
+            assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.missingDebianToolGroups)
+            assertEquals(emptySet<DevelopmentToolGroup>(), viewModel.state.value.groupsToInstall)
+            assertFalse(viewModel.state.value.hasToolGroupChanges)
+
+            viewModel.toggleInstallForAntigravity()
+            assertFalse(viewModel.state.value.installForAntigravity)
+
+            viewModel.toggleToolGroup(DevelopmentToolGroup.GO)
+            assertEquals(setOf(DevelopmentToolGroup.GO), viewModel.state.value.groupsToInstall)
+            assertTrue(viewModel.state.value.hasToolGroupChanges)
+        }
+
+    @Test
+    fun `applying tool groups marks card busy, blocks second tap, and keeps ticks across diagnostics refresh`() =
+        runTest(dispatcher) {
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.19.6"))
+            var env =
+                LocalRuntimeEnvironmentState(
+                    environmentInstalled = true,
+                    installedAlpineToolGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.GO),
+                )
+            val releaseApply = CompletableDeferred<Unit>()
+            var applyCalls = 0
+            val viewModel =
+                viewModel(
+                    runtimeState = runtimeState,
+                    environmentStateProvider = { env },
+                    applyToolGroupsAction = { _, excluded ->
+                        applyCalls++
+                        // Exclusion is written to disk before the install finishes starting.
+                        env = env.copy(excludedToolGroupsOnRebuild = excluded)
+                        releaseApply.await()
+                        true
+                    },
+                )
+            advanceUntilIdle()
+
+            viewModel.toggleToolGroup(DevelopmentToolGroup.GO)
+            viewModel.toggleToolGroup(DevelopmentToolGroup.PYTHON)
+            val expectedSelection = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.PYTHON)
+
+            viewModel.applyToolGroups()
+            assertTrue(viewModel.state.value.isApplyingToolGroups)
+            runCurrent()
+
+            // Second taps and checkbox toggles are ignored while applying.
+            viewModel.applyToolGroups()
+            viewModel.toggleToolGroup(DevelopmentToolGroup.NODE_JS)
+            assertEquals(1, applyCalls)
+            assertEquals(expectedSelection, viewModel.state.value.selectedToolGroups)
+
+            // A diagnostics refresh seeing the newly saved exclusion does not wipe the newly ticked group.
+            viewModel.refresh()
+            runCurrent()
+            assertEquals(expectedSelection, viewModel.state.value.selectedToolGroups)
+
+            releaseApply.complete(Unit)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.isApplyingToolGroups)
+            assertEquals(1, applyCalls)
+            assertEquals(expectedSelection, viewModel.state.value.selectedToolGroups)
+            assertEquals(setOf(DevelopmentToolGroup.GO), viewModel.state.value.environmentState.excludedToolGroupsOnRebuild)
+        }
+
+    @Test
+    fun `refused foreground service start shows start failed error and keeps ticks`() =
+        runTest(dispatcher) {
+            val runtimeState = MutableStateFlow<LocalRuntimeStatus>(LocalRuntimeStatus.Ready("1.19.6"))
+            val env =
+                LocalRuntimeEnvironmentState(
+                    environmentInstalled = true,
+                    installedAlpineToolGroups = setOf(DevelopmentToolGroup.BASICS),
+                )
+            val viewModel =
+                viewModel(
+                    runtimeState = runtimeState,
+                    environmentStateProvider = { env },
+                    applyToolGroupsAction = { _, _ -> false },
+                )
+            advanceUntilIdle()
+
+            viewModel.toggleToolGroup(DevelopmentToolGroup.PYTHON)
+            viewModel.applyToolGroups()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.isApplyingToolGroups)
+            assertEquals(
+                "string/${R.string.runtime_full_development_tools_start_failed}",
+                viewModel.state.value.error,
+            )
+            assertTrue(DevelopmentToolGroup.PYTHON in viewModel.state.value.selectedToolGroups)
         }
 
     @Test
@@ -301,7 +501,6 @@ class LocalRuntimeManagementViewModelTest {
             val env =
                 LocalRuntimeEnvironmentState(
                     environmentInstalled = true,
-                    installedToolGroups = setOf(DevelopmentToolGroup.BASICS),
                     installedAlpineToolGroups = setOf(DevelopmentToolGroup.BASICS),
                 )
             val viewModel =
@@ -327,7 +526,7 @@ class LocalRuntimeManagementViewModelTest {
         diagnosticsProvider: suspend () -> LocalRuntimeDiagnostics = { diagnostics(runtimeState.value) },
         lastOperationState: MutableStateFlow<LocalRuntimeOperationResult?> = MutableStateFlow(null),
         repairAction: () -> Unit = {},
-        applyToolGroupsAction: suspend (Set<DevelopmentToolGroup>, Set<DevelopmentToolGroup>) -> Unit = { _, _ -> },
+        applyToolGroupsAction: suspend (Set<DevelopmentToolGroup>, Set<DevelopmentToolGroup>) -> Boolean = { _, _ -> true },
         environmentStateProvider: () -> LocalRuntimeEnvironmentState = { LocalRuntimeEnvironmentState() },
         deleteAction: () -> Unit = {},
         deleteTimeoutMillis: Long = 30_000L,

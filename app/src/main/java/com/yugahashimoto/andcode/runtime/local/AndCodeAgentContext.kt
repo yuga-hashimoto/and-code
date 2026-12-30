@@ -35,8 +35,8 @@ private val AGENT_CONTEXT_PATHS =
     )
 
 internal enum class AgentContextEnvironment(val installCommand: String) {
-    ALPINE("apk add"),
-    DEBIAN("apt-get install"),
+    ALPINE("apk add --no-cache"),
+    DEBIAN("apt-get update && apt-get install"),
 }
 
 internal fun ensureAndCodeAgentContext(

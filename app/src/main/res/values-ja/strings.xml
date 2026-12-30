@@ -1491,7 +1491,9 @@
     <string name="tool_group_approx_size_mb">約 %1$d MB</string>
     <string name="tool_group_status_installed">インストール済み</string>
     <string name="tool_group_status_excluded_on_rebuild">インストール済み・次回再構築時に除外</string>
-    <string name="tool_groups_untick_rebuild_note">インストール済みのグループのチェックを外しても、すぐには削除されません。次に環境を再構築するとき（修復やエージェント追加時）に除外されます。</string>
+    <string name="tool_groups_install_for_antigravity_title">Antigravity にもインストールする</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · 約 %2$d MB</string>
+    <string name="tool_groups_untick_rebuild_note">インストール済みのグループのチェックを外しても、すぐには削除されません。次に環境を再構築するとき（修復など）に除外されます。</string>
     <string name="tool_groups_install_selected_button">選択したツールをインストール</string>
     <string name="tool_groups_save_selection_button">次回の再構築用に保存</string>
     <string name="tool_groups_apply_button">変更を適用</string>

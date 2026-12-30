@@ -1484,7 +1484,9 @@
     <string name="tool_group_approx_size_mb">unos %1$d MB</string>
     <string name="tool_group_status_installed">Instalado</string>
     <string name="tool_group_status_excluded_on_rebuild">Instalado · se omitirá en la próxima reconstrucción</string>
-    <string name="tool_groups_untick_rebuild_note">Desmarcar un grupo instalado no lo elimina ahora. Se omitirá la próxima vez que se reconstruya el entorno (al reparar o añadir un agente).</string>
+    <string name="tool_groups_install_for_antigravity_title">Instalar también para Antigravity</string>
+    <string name="tool_groups_install_for_antigravity_summary">%1$s · unos %2$d MB</string>
+    <string name="tool_groups_untick_rebuild_note">Desmarcar un grupo instalado no lo elimina ahora. Se omitirá la próxima vez que se reconstruya el entorno, por ejemplo al reparar.</string>
     <string name="tool_groups_install_selected_button">Instalar herramientas seleccionadas</string>
     <string name="tool_groups_save_selection_button">Guardar para la próxima reconstrucción</string>
     <string name="tool_groups_apply_button">Aplicar cambios</string>

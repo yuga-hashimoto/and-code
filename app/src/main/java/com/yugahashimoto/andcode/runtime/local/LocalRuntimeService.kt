@@ -450,17 +450,12 @@ class LocalRuntimeServiceController(private val context: Context) {
         )
     }
 
-    fun installFullDevelopmentTools() {
-        installDevelopmentToolGroups(DevelopmentToolGroup.ALL)
-    }
-
-    fun installDevelopmentToolGroups(groups: Set<DevelopmentToolGroup>) {
+    fun installDevelopmentToolGroups(groups: Set<DevelopmentToolGroup>): Boolean =
         LocalRuntimeService.send(
             context,
             LocalRuntimeService.ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS,
             developmentToolGroups = groups,
         )
-    }
 
     fun reinstall() {
         LocalRuntimeService.send(context, LocalRuntimeService.ACTION_REINSTALL)

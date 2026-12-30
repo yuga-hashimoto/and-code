@@ -142,11 +142,11 @@ enum class DevelopmentToolGroup(
 /** Snapshot of the installed runtime environment and its development tool groups for the UI. */
 data class LocalRuntimeEnvironmentState(
     val environmentInstalled: Boolean = false,
-    /** Groups installed across every active environment (Alpine, and Debian when Antigravity is installed). */
-    val installedToolGroups: Set<DevelopmentToolGroup> = emptySet(),
-    /** Groups installed in the Alpine environment (matched by diagnostics checks). */
+    /** Groups installed in the Alpine environment (matched by diagnostics checks and row status). */
     val installedAlpineToolGroups: Set<DevelopmentToolGroup> = emptySet(),
-    /** Installed groups scheduled to be left out at the next rebuild. */
+    /** Groups installed in Antigravity's Debian environment, or empty when Antigravity is not installed. */
+    val installedDebianToolGroups: Set<DevelopmentToolGroup> = emptySet(),
+    /** Installed Alpine groups scheduled to be left out at the next rebuild. */
     val excludedToolGroupsOnRebuild: Set<DevelopmentToolGroup> = emptySet(),
     /** Whether Antigravity's Debian environment is installed alongside Alpine. */
     val includesDebian: Boolean = false,
