@@ -36,7 +36,9 @@ sealed interface MarkdownBlock {
 
     data class Paragraph(val inlines: List<MarkdownInline>) : MarkdownBlock
 
-    data class DisplayMath(val formula: AnnotatedString) : MarkdownBlock
+    data class DisplayMath(val formula: AnnotatedString, val tex: String) : MarkdownBlock
+
+    data class ComplexMath(val tex: String, val source: String) : MarkdownBlock
 
     data class CodeBlock(val code: String, val language: String? = null) : MarkdownBlock
 
@@ -71,11 +73,13 @@ object MarkdownLite {
         val lines = source.split("\n")
         val blocks = mutableListOf<MarkdownBlock>()
         val paragraphBuffer = mutableListOf<String>()
+        var inCodeSpan = false
 
         fun flushParagraph() {
             if (paragraphBuffer.isNotEmpty()) {
                 blocks += MarkdownBlock.Paragraph(parseInline(paragraphBuffer.joinToString("\n")))
                 paragraphBuffer.clear()
+                inCodeSpan = false
             }
         }
 
@@ -86,15 +90,15 @@ object MarkdownLite {
             val trimmed = line.trimStart()
             val delimiter = trimmed.trimEnd()
             val closingDollar = inDollarFallback && delimiter == "$$"
-            val math = if (closingDollar) null else displayMath(lines, i, delimiter)
+            val math = if (inCodeSpan || closingDollar) null else displayMath(lines, i, delimiter)
             // A rendered block consumes both markers. On fallback Markdown still
             // handles every line, but the matching $$ must not open another block.
-            if (delimiter == "$$" && math == null) inDollarFallback = !inDollarFallback
+            if (!inCodeSpan && delimiter == "$$" && math == null) inDollarFallback = !inDollarFallback
             when {
                 math != null -> {
                     flushParagraph()
-                    blocks += MarkdownBlock.DisplayMath(math)
-                    i += 2
+                    blocks += math.block
+                    i = math.end
                 }
                 trimmed.startsWith("```") -> {
                     flushParagraph()
@@ -160,7 +164,11 @@ object MarkdownLite {
                     continue
                 }
                 trimmed.isBlank() -> flushParagraph()
-                else -> paragraphBuffer += line
+                else -> {
+                    paragraphBuffer += line
+                    // parseInline allows a code span to run across paragraph lines.
+                    if ('`' in line && line.count { it == '`' } % 2 == 1) inCodeSpan = !inCodeSpan
+                }
             }
             i++
         }
@@ -168,24 +176,70 @@ object MarkdownLite {
         return blocks
     }
 
-    // Only accept a single formula line between standalone delimiters. Inline
-    // delimiters can be escaped regex brackets or shell syntax in coding chats.
+    private data class Display(val block: MarkdownBlock, val end: Int)
+
+    // Accept a whole display on one line, or markers on their own lines.
+    // Leave regex brackets, shell syntax and ordinary prose to Markdown.
     private fun displayMath(
         lines: List<String>,
         start: Int,
         first: String,
-    ): AnnotatedString? {
+    ): Display? {
         val close =
-            when (first) {
-                "\\[" -> "\\]"
-                "$$" -> "$$"
+            when {
+                first.startsWith("\\[") -> "\\]"
+                first.startsWith("$$") -> "$$"
                 else -> return null
             }
-        if (lines.getOrNull(start + 2)?.trim() != close) return null
-        val body = lines[start + 1].trim()
-        if (body.startsWith("- ") || body.startsWith(">") || ORDERED_REGEX.containsMatchIn(body)) return null
-        return renderDisplayMath(body)
+        val end =
+            when {
+                first.length == 2 -> closingLine(lines, start, close)
+                first.length > 4 && first.endsWith(close) -> start
+                else -> null
+            } ?: return null
+        val tex =
+            if (end == start) {
+                first.substring(2, first.length - 2).trim()
+            } else {
+                lines.subList(start + 1, end).joinToString("\n").trim()
+            }
+        if (!looksLikeMath(tex)) return null
+        val native = renderDisplayMath(tex)
+        val block =
+            if (native != null) {
+                MarkdownBlock.DisplayMath(native, tex)
+            } else {
+                MarkdownBlock.ComplexMath(tex, lines.subList(start, end + 1).joinToString("\n"))
+            }
+        return Display(block, end)
     }
+
+    private fun looksLikeMath(tex: String): Boolean =
+        tex.length <= MAX_CHAT_DISPLAY_CHARS &&
+            '`' !in tex && "$$" !in tex && "\\]" !in tex &&
+            tex.any { it in "\\_^=" }
+
+    // Stop at Markdown boundaries, especially a new opener in an incomplete streaming reply.
+    private fun closingLine(
+        lines: List<String>,
+        start: Int,
+        close: String,
+    ): Int? {
+        var length = 0
+        for (i in start + 1 until lines.size) {
+            val line = lines[i].trim()
+            if (line == close) return i
+            length += lines[i].length
+            if (length > MAX_CHAT_DISPLAY_CHARS || isMarkdownBoundary(line)) return null
+        }
+        return null
+    }
+
+    private fun isMarkdownBoundary(line: String): Boolean =
+        line.isEmpty() || line.startsWith("$$") || line.startsWith("\\[") || line.startsWith("\\]") ||
+            line.startsWith("- ") || line.startsWith("* ") || line.startsWith(">") || '`' in line ||
+            ORDERED_REGEX.containsMatchIn(line) || HEADING_REGEX.containsMatchIn(line) ||
+            HR_REGEX.matches(line) || TABLE_SEP_REGEX.matches(line)
 
     private fun splitTableRow(line: String): List<String> =
         line.trim().removePrefix("|").removeSuffix("|")
