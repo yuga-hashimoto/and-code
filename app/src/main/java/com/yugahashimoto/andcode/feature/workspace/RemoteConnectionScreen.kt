@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -537,8 +538,11 @@ private fun RemoteConnectionBottomBar(
         Button(
             onClick = if (form.testSucceeded) onSave else onTest,
             enabled = if (form.testSucceeded) true else form.canSave && !form.isTesting,
+            // The Scaffold leaves the navigation-bar inset to its bottom bar (#1064). With the keyboard
+            // open, the imePadding around the Scaffold has already consumed it, so the two don't add up.
             modifier =
                 Modifier
+                    .navigationBarsPadding()
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
                     .height(48.dp),
