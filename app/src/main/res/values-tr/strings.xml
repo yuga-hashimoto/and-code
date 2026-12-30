@@ -1762,6 +1762,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Tanılamayı paylaş</string>
     <string name="diagnostics_share_subject">AndCode tanılama bilgileri</string>
+    <string name="diagnostics_share_runtime_log_button">Çalışma ortamı günlüğünü paylaş</string>
+    <string name="diagnostics_runtime_log_subject">AndCode çalışma ortamı günlüğü</string>
 
     <string name="codex_hooks_title">Codex kancaları</string>
     <string name="codex_hooks_review_hint">Bu projenin terminalinde %1$s komutunu çalıştırın ve kancaları gözden geçirmek veya güveni değiştirmek için %2$s kullanın.</string>

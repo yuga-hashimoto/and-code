@@ -129,6 +129,7 @@ import com.yugahashimoto.andcode.runtime.local.LoopbackDevServerProbe
 import com.yugahashimoto.andcode.runtime.local.OrphanedRootfsPruner
 import com.yugahashimoto.andcode.runtime.local.ProjectActionRunner
 import com.yugahashimoto.andcode.runtime.local.ProotTmpPruner
+import com.yugahashimoto.andcode.runtime.local.RuntimeSessionLog
 import com.yugahashimoto.andcode.runtime.local.StaleAttachmentPruner
 import com.yugahashimoto.andcode.runtime.local.StartupCommandsRunner
 import com.yugahashimoto.andcode.runtime.local.SystemPromptStore
@@ -140,6 +141,7 @@ import com.yugahashimoto.andcode.runtime.local.createGuestAdbShell
 import com.yugahashimoto.andcode.runtime.local.isInProgress
 import com.yugahashimoto.andcode.runtime.local.keepAliveNeeds
 import com.yugahashimoto.andcode.startup.CatalogReconcileInitializer
+import com.yugahashimoto.andcode.startup.LOCAL_RUNTIME_ID
 import com.yugahashimoto.andcode.startup.RuntimeAutoStartInitializer
 import com.yugahashimoto.andcode.startup.selectRuntimeExplicitly
 import kotlinx.coroutines.CoroutineScope
@@ -242,6 +244,9 @@ class AndCodeApplication : Application() {
 
     lateinit var runtimeRegistry: RuntimeRegistry
         private set
+
+    /** The local runtime's run log, shared from Diagnostics (#1051). Outside the runtime folder, so a reinstall keeps it. */
+    val runtimeSessionLog: RuntimeSessionLog by lazy { RuntimeSessionLog(File(filesDir, "runtime-logs")) }
 
     /** Token use and cost across every chat, for the usage page; see [UsageRepository]. */
     lateinit var usage: UsageRepository
@@ -660,6 +665,14 @@ class AndCodeApplication : Application() {
                 providerCredentials = providerCredentials,
                 customProviders = customProviders,
                 systemPrompt = { systemPromptStore.selectedPrompt() },
+                sessionLog = runtimeSessionLog,
+                runLogDetails = {
+                    listOf(
+                        "AndCode ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.FLAVOR})",
+                        "Device ${Build.MANUFACTURER} ${Build.MODEL}",
+                        "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                    )
+                },
             )
         val localOpenCodeBackend =
             LocalOpenCodeBackend(
@@ -867,6 +880,9 @@ class AndCodeApplication : Application() {
                 // notification, and a drawer spinner that never stopped.
                 onSessionStalled = { sessionId, title, diagnosis, runtimeId ->
                     AnalyticsReporter.recordRuntimeSessionStalled(diagnosis.reason)
+                    if (runtimeId == LOCAL_RUNTIME_ID) {
+                        runtimeSessionLog.append("session $sessionId stalled: ${diagnosis.reason.name}")
+                    }
                     notifications.notifySessionStalled(sessionId, title, diagnosis, runtimeId)
                 },
                 unreadStore = settings,

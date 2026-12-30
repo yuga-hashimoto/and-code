@@ -1758,6 +1758,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Compartir diagnóstico</string>
     <string name="diagnostics_share_subject">Diagnóstico de AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">Compartir registro del entorno</string>
+    <string name="diagnostics_runtime_log_subject">Registro del entorno de AndCode</string>
 
     <string name="codex_hooks_title">Hooks de Codex</string>
     <string name="codex_hooks_review_hint">Ejecuta %1$s en la terminal de este proyecto y usa %2$s para revisar los hooks o cambiar su estado de confianza.</string>

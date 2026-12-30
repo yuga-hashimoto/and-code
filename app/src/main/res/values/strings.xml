@@ -1765,6 +1765,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">Share Diagnostics</string>
     <string name="diagnostics_share_subject">AndCode diagnostics</string>
+    <string name="diagnostics_share_runtime_log_button">Share runtime log</string>
+    <string name="diagnostics_runtime_log_subject">AndCode runtime log</string>
 
     <string name="codex_hooks_title">Codex hooks</string>
     <string name="codex_hooks_review_hint">Run %1$s in this project’s terminal and use %2$s to review hooks or change trust.</string>

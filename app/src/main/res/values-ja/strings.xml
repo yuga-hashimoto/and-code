@@ -1738,6 +1738,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">診断情報を共有</string>
     <string name="diagnostics_share_subject">AndCode の診断情報</string>
+    <string name="diagnostics_share_runtime_log_button">ランタイムのログを共有</string>
+    <string name="diagnostics_runtime_log_subject">AndCode のランタイムログ</string>
 
     <string name="codex_hooks_title">Codex フック</string>
     <string name="codex_hooks_review_hint">このプロジェクトのターミナルで %1$s を実行し、%2$s でフックの確認や信頼状態の変更を行ってください。</string>

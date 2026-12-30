@@ -1381,6 +1381,45 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `each ACP launch starts a run log and an EOF records how the child ended`() =
+        runBlocking {
+            val spawnCount = AtomicInteger(0)
+            val closeStdoutRef = AtomicReference<(() -> Unit)?>(null)
+            val log = RuntimeSessionLog(temporaryFolder.newFolder())
+            val (backend, runtime) =
+                createBackendWithRuntime(
+                    sessionLog = log,
+                    onSpawn = { closeStdout ->
+                        spawnCount.incrementAndGet()
+                        closeStdoutRef.set(closeStdout)
+                    },
+                ) { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/list" -> send(rpcResult(id, buildJsonObject { putJsonArray("sessions") {} }))
+                    }
+                }
+
+            backend.listSessions()
+            closeStdoutRef.get()?.invoke()
+            withTimeout(5_000) {
+                while (runtime.isProcessRunning()) {
+                    delay(10)
+                }
+            }
+            backend.listSessions()
+
+            val previous = log.previousFile.readText()
+            assertTrue(previous, previous.contains(RuntimeSessionLog.RUN_STARTED))
+            assertTrue(previous, previous.contains("AndCode test"))
+            assertTrue(previous, previous.contains("process ended, exit code 0"))
+            val current = log.currentFile.readText()
+            assertTrue(current, current.contains(RuntimeSessionLog.RUN_STARTED))
+            assertFalse(current, current.contains("process ended"))
+            assertEquals(2, spawnCount.get())
+        }
+
+    @Test
     fun `listProviders lists every CLI model before any session exists and keeps them when the CLI fails`() =
         runBlocking {
             // A new chat has no ACP session, so the picker depends on `opencode models --verbose`
@@ -3537,6 +3576,7 @@ class LocalOpenCodeBackendTest {
         ephemeralHttp: EphemeralOpenCodeHttpBridge? = null,
         onStdinLine: (String) -> Unit = {},
         beforeLaunch: suspend () -> Unit = {},
+        sessionLog: RuntimeSessionLog? = null,
         handler: (method: String, id: JsonPrimitive?, params: JsonObject?, send: (JsonObject) -> Unit) -> Unit,
     ): Pair<LocalOpenCodeBackend, LocalOpenCodeAcpRuntime> {
         val rootfs = File(runtimeDir, "environment/rootfs").apply { mkdirs() }
@@ -3565,6 +3605,8 @@ class LocalOpenCodeBackendTest {
                 runtimeDirectory = runtimeDir,
                 installedRuntimeProvider = { installed },
                 beforeLaunch = beforeLaunch,
+                sessionLog = sessionLog,
+                runLogDetails = { listOf("AndCode test") },
                 ephemeralHttp =
                     ephemeralHttp
                         ?: DefaultEphemeralOpenCodeHttpBridge(

@@ -1823,6 +1823,8 @@
     <string name="diagnostics_android">Android</string>
     <string name="diagnostics_share_button">مشاركة التشخيص</string>
     <string name="diagnostics_share_subject">تشخيص AndCode</string>
+    <string name="diagnostics_share_runtime_log_button">مشاركة سجل بيئة التشغيل</string>
+    <string name="diagnostics_runtime_log_subject">سجل بيئة تشغيل AndCode</string>
 
     <string name="codex_hooks_title">خطافات Codex</string>
     <string name="codex_hooks_review_hint">شغّل %1$s في طرفية هذا المشروع واستخدم %2$s لمراجعة الخطافات أو تغيير حالة الثقة.</string>
