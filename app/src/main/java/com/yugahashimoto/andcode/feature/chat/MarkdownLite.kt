@@ -67,7 +67,10 @@ object MarkdownLite {
     private val HEADING_REGEX = Regex("^#{1,6}(?=[ \\t]|$)")
     private val ORDERED_REGEX = Regex("^\\d+\\.\\s+")
     private val HR_REGEX = Regex("^(-{3,}|\\*{3,}|_{3,})$")
-    private val TABLE_SEP_REGEX = Regex("^\\|?[\\s:|-]*-[\\s:|-]*\\|?$")
+    private val TABLE_SEP_REGEX = Regex("^[\\s:|]*-[\\s:|-]*$")
+
+    // Accept x+y and 1/2 without treating path names or regex ranges like a-z as arithmetic.
+    private val INFIX_MATH = Regex("""(?:\b[a-zA-Z]\b|[0-9)])\s*[+*/<>]\s*(?:\b[a-zA-Z]\b|[0-9(])""")
 
     fun parse(source: String): List<MarkdownBlock> {
         val lines = source.split("\n")
@@ -150,8 +153,7 @@ object MarkdownLite {
                     blocks += MarkdownBlock.OrderedList(items)
                     continue
                 }
-                trimmed.contains("|") && i + 1 < lines.size &&
-                    TABLE_SEP_REGEX.matches(lines[i + 1].trim()) -> {
+                isTableHeader(lines, i) -> {
                     flushParagraph()
                     val headers = splitTableRow(trimmed)
                     i += 2
@@ -166,8 +168,7 @@ object MarkdownLite {
                 trimmed.isBlank() -> flushParagraph()
                 else -> {
                     paragraphBuffer += line
-                    // parseInline allows a code span to run across paragraph lines.
-                    if ('`' in line && line.count { it == '`' } % 2 == 1) inCodeSpan = !inCodeSpan
+                    if ('`' in line) inCodeSpan = continuesCodeSpan(lines, i, inCodeSpan)
                 }
             }
             i++
@@ -175,6 +176,33 @@ object MarkdownLite {
         flushParagraph()
         return blocks
     }
+
+    private fun isTableHeader(
+        lines: List<String>,
+        i: Int,
+    ) = '|' in lines[i] && i + 1 < lines.size && TABLE_SEP_REGEX.matches(lines[i + 1].trim())
+
+    // parseInline protects a multiline code span only when it closes in the same paragraph.
+    // Look ahead at most as far as the next backtick, even for a long streaming reply.
+    private fun continuesCodeSpan(
+        lines: List<String>,
+        start: Int,
+        wasOpen: Boolean,
+    ): Boolean {
+        val odd = lines[start].count { it == '`' } % 2 == 1
+        if (wasOpen == odd) return false
+        for (i in start + 1 until lines.size) {
+            val line = lines[i].trimStart()
+            if (startsBlock(line) || isTableHeader(lines, i)) return false
+            if ('`' in line) return true
+        }
+        return false
+    }
+
+    private fun startsBlock(line: String): Boolean =
+        line.isEmpty() || line.startsWith("```") || line.startsWith("- ") || line.startsWith("* ") ||
+            line == ">" || line.startsWith("> ") || ORDERED_REGEX.containsMatchIn(line) ||
+            HEADING_REGEX.containsMatchIn(line) || HR_REGEX.matches(line)
 
     private data class Display(val block: MarkdownBlock, val end: Int)
 
@@ -205,19 +233,19 @@ object MarkdownLite {
             }
         if (!looksLikeMath(tex)) return null
         val native = renderDisplayMath(tex)
-        val block =
-            if (native != null) {
-                MarkdownBlock.DisplayMath(native, tex)
-            } else {
-                MarkdownBlock.ComplexMath(tex, lines.subList(start, end + 1).joinToString("\n"))
-            }
-        return Display(block, end)
+        val source = lines.subList(start, end + 1)
+        return when {
+            native != null -> Display(MarkdownBlock.DisplayMath(native, tex), end)
+            // Fallback lays out the entire source, including whitespace, newlines and delimiters.
+            source.sumOf { it.length } + (end - start) > MAX_CHAT_DISPLAY_CHARS -> null
+            else -> Display(MarkdownBlock.ComplexMath(tex, source.joinToString("\n")), end)
+        }
     }
 
     private fun looksLikeMath(tex: String): Boolean =
         tex.length <= MAX_CHAT_DISPLAY_CHARS &&
             '`' !in tex && "$$" !in tex && "\\]" !in tex &&
-            tex.any { it in "\\_^=" }
+            (tex.any { it in "\\_^=" } || INFIX_MATH.containsMatchIn(tex))
 
     // Stop at Markdown boundaries, especially a new opener in an incomplete streaming reply.
     private fun closingLine(
@@ -236,10 +264,8 @@ object MarkdownLite {
     }
 
     private fun isMarkdownBoundary(line: String): Boolean =
-        line.isEmpty() || line.startsWith("$$") || line.startsWith("\\[") || line.startsWith("\\]") ||
-            line.startsWith("- ") || line.startsWith("* ") || line.startsWith(">") || '`' in line ||
-            ORDERED_REGEX.containsMatchIn(line) || HEADING_REGEX.containsMatchIn(line) ||
-            HR_REGEX.matches(line) || TABLE_SEP_REGEX.matches(line)
+        startsBlock(line) || line.startsWith("$$") || line.startsWith("\\[") || line.startsWith("\\]") ||
+            line.startsWith(">") || '`' in line || TABLE_SEP_REGEX.matches(line)
 
     private fun splitTableRow(line: String): List<String> =
         line.trim().removePrefix("|").removeSuffix("|")

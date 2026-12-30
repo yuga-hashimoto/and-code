@@ -37,9 +37,25 @@ class MarkdownLiteTest {
     }
 
     @Test
+    fun `verbatim math fallback counts whitespace delimiters and line breaks against the display limit`() {
+        for (source in listOf("$$ \\frac{a}{ $$", "\\[\n\\frac{a}{b}\n\\]")) {
+            val exact = source.padEnd(MAX_CHAT_DISPLAY_CHARS)
+            assertEquals(exact, (MarkdownLite.parse(exact).single() as MarkdownBlock.ComplexMath).source)
+            val tooLong = " $exact"
+            val paragraph = MarkdownLite.parse(tooLong).single() as MarkdownBlock.Paragraph
+            assertEquals(tooLong, paragraph.inlines.single().text)
+            assertTrue(boundTextForDisplay(tooLong).shortened)
+        }
+        val padded = "$$" + " ".repeat(MAX_CHAT_DISPLAY_CHARS) + "\\frac{a}{b}$$"
+        assertTrue(MarkdownLite.parse(padded).single() is MarkdownBlock.Paragraph)
+    }
+
+    @Test
     fun `escaped brackets shell and prices remain literal`() {
         for (source in listOf(
             """\[a-z\]""",
+            """\[0-9\]""",
+            """\[src/main\]""",
             "$$ echo $$",
             "echo $$",
             "Cost $5 and $10",
@@ -65,6 +81,10 @@ class MarkdownLiteTest {
             val tex = "\\frac{a}{b}"
             val source = "  $open $tex $close  "
             assertEquals(MarkdownBlock.ComplexMath(tex, source), MarkdownLite.parse(source).single())
+            for (body in listOf("x+y", "1 + 2", "1/2", "x < y")) {
+                val expression = "$open$body$close"
+                assertEquals(MarkdownBlock.ComplexMath(body, expression), MarkdownLite.parse(expression).single())
+            }
         }
     }
 
@@ -89,6 +109,18 @@ class MarkdownLiteTest {
         assertEquals(listOf("\\[x_i^2\\]", "sample\n$display\nend"), spans.map { it.text })
         assertEquals(MarkdownBlock.CodeBlock(display, "tex"), blocks[1])
         assertEquals(MarkdownBlock.ComplexMath("\\frac{1}{2}", display), blocks[2])
+    }
+
+    @Test
+    fun `an unmatched backtick cannot hide a display before the next paragraph or block`() {
+        val prefix = "See `sample\n\\[\nx^2\n\\]"
+        val endings = listOf("", "\n\nend`", "\n```\nend`\n```", "\n# end`", "\n| end` | b |\n| --- | --- |")
+        for (ending in endings) {
+            val blocks = MarkdownLite.parse(prefix + ending)
+            assertEquals("x2", blocks.filterIsInstance<MarkdownBlock.DisplayMath>().single().formula.text)
+        }
+        val closed = MarkdownLite.parse("$prefix\nend`").single() as MarkdownBlock.Paragraph
+        assertEquals("sample\n\\[\nx^2\n\\]\nend", closed.inlines.filterIsInstance<MarkdownInline.Code>().single().text)
     }
 
     @Test
