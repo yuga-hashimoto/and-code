@@ -652,21 +652,8 @@ private fun MarkdownText(
                         PreviewLinkChip(previewUrl, onPreviewRequested)
                     }
                 }
-                is MarkdownBlock.DisplayMath -> {
-                    val scrollState = rememberScrollState()
-                    // TextDirection controls glyph order, while the scroll origin follows layout direction.
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        key(LocalChatSelectionReset.current?.generation) {
-                            SelectionContainer {
-                                Text(
-                                    text = block.formula,
-                                    style = bodyStyle.copy(textDirection = TextDirection.Ltr),
-                                    modifier = Modifier.horizontalScroll(scrollState).padding(vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                is MarkdownBlock.DisplayMath -> DisplayMathText(block.formula, bodyStyle, block.tex)
+                is MarkdownBlock.ComplexMath -> ComplexDisplayMath(block, bodyStyle)
                 is MarkdownBlock.CodeBlock -> CodeBlockView(block.code)
                 is MarkdownBlock.BulletList ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
