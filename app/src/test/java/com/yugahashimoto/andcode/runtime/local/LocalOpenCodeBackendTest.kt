@@ -637,6 +637,55 @@ class LocalOpenCodeBackendTest {
         }
 
     @Test
+    fun `reopening history preserves shell kind delivered on tool_call_update`() =
+        runBlocking {
+            val backend =
+                createBackend { method, id, _, send ->
+                    when (method) {
+                        "initialize" -> send(rpcResult(id, buildJsonObject { put("protocolVersion", 1) }))
+                        "session/new" -> send(rpcResult(id, buildJsonObject { put("sessionId", "ses_hist_upd") }))
+                        "session/load" -> {
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist_upd")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call")
+                                            put("toolCallId", "t1")
+                                            put("title", "git status")
+                                            put("status", "in_progress")
+                                        }
+                                    }
+                                },
+                            )
+                            send(
+                                buildJsonObject {
+                                    put("jsonrpc", "2.0")
+                                    put("method", "session/update")
+                                    putJsonObject("params") {
+                                        put("sessionId", "ses_hist_upd")
+                                        putJsonObject("update") {
+                                            put("sessionUpdate", "tool_call_update")
+                                            put("toolCallId", "t1")
+                                            put("kind", "execute")
+                                            put("status", "completed")
+                                        }
+                                    }
+                                },
+                            )
+                            send(rpcResult(id, buildJsonObject {}))
+                        }
+                    }
+                }
+            backend.createSession(title = "History Update", directory = "/workspace/app")
+            val part = backend.listMessages("ses_hist_upd").single().parts.single()
+            assertEquals("bash", part.tool)
+            assertEquals("git status", part.state?.get("title")?.jsonPrimitive?.content)
+        }
+
+    @Test
     fun `reopening history does not revive interrupted tools or change completed ones`() =
         runBlocking {
             val backend =

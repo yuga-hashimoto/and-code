@@ -61,6 +61,19 @@ class AcpEventTranslatorTest {
             ).single() as OpenCodeEvent.MessagePartUpdated
         assertEquals("bash", renamed.part.tool)
         assertEquals("find . -name '*.kt'", renamed.part.state?.get("title")?.jsonPrimitive?.content)
+
+        val updateOnly =
+            translator.translateUpdate(
+                AcpSessionUpdate.ToolCallUpdate(
+                    sessionId = "s1",
+                    toolCallId = "t2",
+                    status = "in_progress",
+                    title = "git diff",
+                    kind = "execute",
+                ),
+            ).single() as OpenCodeEvent.MessagePartUpdated
+        assertEquals("bash", updateOnly.part.tool)
+        assertEquals("git diff", updateOnly.part.state?.get("title")?.jsonPrimitive?.content)
     }
 
     @Test
