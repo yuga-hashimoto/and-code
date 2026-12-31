@@ -1837,6 +1837,69 @@ class RuntimeActivityRepositoryTest {
         }
 
     @Test
+    fun `a retry from a background runtime is kept for the watchdog once that runtime is selected again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "codex")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val scope = TestScope(dispatcher)
+            val stalled = mutableListOf<Triple<String, StallReason, String?>>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = scope,
+                    onSessionStalled = { sessionId, _, diagnosis, _ ->
+                        stalled += Triple(sessionId, diagnosis.reason, diagnosis.detail)
+                    },
+                    stallThresholdMillis = 1_000L,
+                    stallCheckIntervalMillis = 100L,
+                    stallSettleAfterMillis = 2_000L,
+                    now = { testScheduler.currentTime },
+                )
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+                repository.markSessionRunning("background-chat", local.id)
+                registry.select(other.id)
+                runCurrent()
+
+                // The retry arrives while another runtime is selected.
+                local.eventFlow.emit(
+                    OpenCodeEvent.SessionStatusChanged(
+                        sessionId = "background-chat",
+                        status = "retry",
+                        retry = RunRetry(attempt = 3, message = "Rate limit reached."),
+                    ),
+                )
+                runCurrent()
+
+                registry.select(local.id)
+                runCurrent()
+                advanceTimeBy(1_500L)
+                runCurrent()
+
+                assertEquals(
+                    listOf(Triple("background-chat", StallReason.PROVIDER_RETRYING, "Rate limit reached.")),
+                    stalled,
+                )
+                advanceTimeBy(3_000L)
+                runCurrent()
+                assertTrue("background-chat" in repository.state.value.activeSessionIds)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
     fun `the stall watchdog does not start ticking until a session is running`() =
         runTest {
             // Before this, watchForStalls ticked every stallCheckIntervalMillis unconditionally
