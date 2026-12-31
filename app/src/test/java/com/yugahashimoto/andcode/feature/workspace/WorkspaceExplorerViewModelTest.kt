@@ -343,6 +343,89 @@ class WorkspaceExplorerViewModelTest {
             assertNull(viewModel.state.value.gitResult)
         }
 
+    @Test
+    fun `runner-level failures keep their failure reason and start-failed detail`() =
+        runTest(dispatcher) {
+            var nextResult = ProjectActionResult(ProjectActionOutcome.StartFailed("proot missing"), "", truncated = false)
+            val viewModel =
+                WorkspaceExplorerViewModel(
+                    FakeBackend(),
+                    workspace(),
+                    gitRunner = { script, _ ->
+                        if (script == WorkspaceGitCommands.BRANCHES_SCRIPT) {
+                            exited(0, "main\n")
+                        } else {
+                            nextResult
+                        }
+                    },
+                )
+            advanceUntilIdle()
+
+            viewModel.pull()
+            advanceUntilIdle()
+            assertEquals(
+                GitResult(
+                    action = GitAction.PULL,
+                    succeeded = false,
+                    output = "proot missing",
+                    failureReason = GitFailureReason.START_FAILED,
+                ),
+                viewModel.state.value.gitResult,
+            )
+
+            nextResult = ProjectActionResult(ProjectActionOutcome.TimedOut, "Receiving objects: 42%", truncated = false)
+            viewModel.pull()
+            advanceUntilIdle()
+            assertEquals(
+                GitResult(
+                    action = GitAction.PULL,
+                    succeeded = false,
+                    output = "Receiving objects: 42%",
+                    failureReason = GitFailureReason.TIMED_OUT,
+                ),
+                viewModel.state.value.gitResult,
+            )
+
+            nextResult = ProjectActionResult(ProjectActionOutcome.NotInstalled, "", truncated = false)
+            viewModel.push()
+            advanceUntilIdle()
+            assertEquals(
+                GitResult(
+                    action = GitAction.PUSH,
+                    succeeded = false,
+                    output = "",
+                    failureReason = GitFailureReason.NOT_INSTALLED,
+                ),
+                viewModel.state.value.gitResult,
+            )
+
+            nextResult = ProjectActionResult(ProjectActionOutcome.StartFailed(null), "", truncated = false)
+            viewModel.pull()
+            advanceUntilIdle()
+            assertEquals(
+                GitResult(
+                    action = GitAction.PULL,
+                    succeeded = false,
+                    output = "",
+                    failureReason = GitFailureReason.START_FAILED,
+                ),
+                viewModel.state.value.gitResult,
+            )
+
+            nextResult = ProjectActionResult(ProjectActionOutcome.StartFailed("fallback detail"), "stderr output", truncated = false)
+            viewModel.pull()
+            advanceUntilIdle()
+            assertEquals(
+                GitResult(
+                    action = GitAction.PULL,
+                    succeeded = false,
+                    output = "stderr output",
+                    failureReason = GitFailureReason.START_FAILED,
+                ),
+                viewModel.state.value.gitResult,
+            )
+        }
+
     private fun exited(
         code: Int,
         output: String,

@@ -60,11 +60,15 @@ data class WorkspaceExplorerUiState(
 
 enum class GitAction { PULL, PUSH, SWITCH, CREATE }
 
-/** [output] is the end of what Git printed, which names the reason when a step fails. */
+/** Runner-level reason a Git step could not finish, when Git itself did not exit normally. */
+enum class GitFailureReason { TIMED_OUT, NOT_INSTALLED, START_FAILED }
+
+/** [output] is the end of what Git printed, or the runner's start-failure detail when Git could not start. */
 data class GitResult(
     val action: GitAction,
     val succeeded: Boolean,
     val output: String,
+    val failureReason: GitFailureReason? = null,
 )
 
 sealed interface ArchiveStatus {
@@ -386,14 +390,26 @@ class WorkspaceExplorerViewModel(
                 val directory = mutableState.value.workspace.path
                 val result = runCatchingCancellable { runner(script, directory) }
                 val outcome = result.getOrNull()
+                val failureReason =
+                    when (outcome?.outcome) {
+                        ProjectActionOutcome.TimedOut -> GitFailureReason.TIMED_OUT
+                        ProjectActionOutcome.NotInstalled -> GitFailureReason.NOT_INSTALLED
+                        is ProjectActionOutcome.StartFailed -> GitFailureReason.START_FAILED
+                        is ProjectActionOutcome.Exited, null -> null
+                    }
+                val rawOutput =
+                    when (val actionOutcome = outcome?.outcome) {
+                        is ProjectActionOutcome.StartFailed ->
+                            outcome.output.ifBlank { actionOutcome.detail.orEmpty() }
+                        else ->
+                            outcome?.output ?: result.exceptionOrNull()?.safeMessage("Git failed").orEmpty()
+                    }
                 val gitResult =
                     GitResult(
                         action = action,
                         succeeded = outcome?.outcome == ProjectActionOutcome.Exited(0),
-                        output =
-                            (outcome?.output ?: result.exceptionOrNull()?.safeMessage("Git failed").orEmpty())
-                                .trim()
-                                .takeLast(GIT_OUTPUT_CHARACTERS),
+                        output = rawOutput.trim().takeLast(GIT_OUTPUT_CHARACTERS),
+                        failureReason = failureReason,
                     )
                 mutableState.update { it.copy(gitRunning = null, gitResult = gitResult) }
                 refresh()
