@@ -1,0 +1,1 @@
+- The GitHub and Play builds ship a baseline profile, so the app starts and scrolls faster after install.
