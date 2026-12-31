@@ -1,0 +1,1 @@
+- The voice assistant no longer reads your own request back as part of its answer, and each activation starts a fresh session.
