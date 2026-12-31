@@ -862,6 +862,11 @@
     <string name="search_branches">Buscar ramas</string>
     <string name="create_branch">Crear</string>
     <string name="branch_name_hint">Nombre de la rama</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">Ejecutando Git…</string>
+    <string name="git_step_done">Hecho</string>
+    <string name="git_step_failed">Git no pudo terminar este paso.</string>
     <string name="commits_title">Commits</string>
     <string name="no_pr_found">No se encontró PR para esta rama</string>
     <string name="unified_view">Unificado</string>

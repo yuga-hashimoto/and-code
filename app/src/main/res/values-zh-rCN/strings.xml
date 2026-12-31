@@ -844,6 +844,11 @@
     <string name="search_branches">搜索分支</string>
     <string name="create_branch">创建</string>
     <string name="branch_name_hint">分支名称</string>
+    <string name="git_pull">拉取</string>
+    <string name="git_push">推送</string>
+    <string name="git_running">正在运行 Git…</string>
+    <string name="git_step_done">完成</string>
+    <string name="git_step_failed">Git 未能完成此步骤。</string>
     <string name="commits_title">提交</string>
     <string name="no_pr_found">未找到此分支的 PR</string>
     <string name="unified_view">统一</string>

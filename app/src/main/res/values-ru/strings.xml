@@ -871,6 +871,11 @@
     <string name="search_branches">Поиск веток</string>
     <string name="create_branch">Создать</string>
     <string name="branch_name_hint">Имя ветки</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">Выполняется Git…</string>
+    <string name="git_step_done">Готово</string>
+    <string name="git_step_failed">Git не смог выполнить этот шаг.</string>
     <string name="commits_title">Коммиты</string>
     <string name="no_pr_found">PR для этой ветки не найден</string>
     <string name="unified_view">Единый</string>

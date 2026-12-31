@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Refresh
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +131,7 @@ fun WorkspaceExplorerScreen(
     onOpenCodexHooks: (() -> Unit)? = null,
     fileActions: ExplorerFileActions? = null,
     archiveActions: ExplorerArchiveActions? = null,
+    gitActions: GitPanelActions = GitPanelActions.EMPTY,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs =
@@ -210,7 +213,7 @@ fun WorkspaceExplorerScreen(
                 when (selectedTab) {
                     0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions, archiveActions)
                     1 -> SearchTab(state, onSearch)
-                    2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
+                    2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange, gitActions)
                     else -> PrTab(prTitle, prStatus, prDescription)
                 }
             }
@@ -218,7 +221,7 @@ fun WorkspaceExplorerScreen(
             when (selectedTab) {
                 0 -> FilesTab(state, onOpenNode, onNavigateUp, fileActions, archiveActions)
                 1 -> SearchTab(state, onSearch)
-                2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange)
+                2 -> ChangesTab(state, branches, onSwitchBranch, onCreateBranch, commits, onOpenChange, gitActions)
                 else -> PrTab(prTitle, prStatus, prDescription)
             }
         }
@@ -662,6 +665,7 @@ private fun ChangesTab(
     onCreateBranch: (String) -> Unit,
     commits: List<CommitInfo>,
     onOpenChange: (OpenCodeFileChange) -> Unit = {},
+    gitActions: GitPanelActions = GitPanelActions.EMPTY,
 ) {
     var showBranchSheet by remember { mutableStateOf(false) }
     var diffViewMode by remember { mutableStateOf(DiffViewMode.UNIFIED) }
@@ -671,34 +675,9 @@ private fun ChangesTab(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            SectionCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Source,
-                        contentDescription = stringResource(R.string.cd_git),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.git_label), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            state.vcsInfo?.branch?.let { stringResource(R.string.branch_label, it) }
-                                ?: stringResource(R.string.no_git_info),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { showBranchSheet = true },
-                        )
-                    }
-                    Text(stringResource(R.string.item_count, state.changes.size), maxLines = 1, softWrap = false)
-                }
-            }
-        }
+        item { GitBranchHeader(state, onOpenBranches = { showBranchSheet = true }) }
+
+        if (state.gitActions) item { GitActionsCard(state, gitActions) }
 
         item {
             Row(
@@ -760,6 +739,113 @@ private fun ChangesTab(
         )
     }
 }
+
+/** The branch and the number of changed files; the branch opens the branch picker where Git can run here. */
+@Composable
+private fun GitBranchHeader(
+    state: WorkspaceExplorerUiState,
+    onOpenBranches: () -> Unit,
+) {
+    SectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Default.Source,
+                contentDescription = stringResource(R.string.cd_git),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.git_label), fontWeight = FontWeight.SemiBold)
+                Text(
+                    state.vcsInfo?.branch?.let { stringResource(R.string.branch_label, it) }
+                        ?: stringResource(R.string.no_git_info),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = state.gitActions && state.gitRunning == null, onClick = onOpenBranches),
+                )
+            }
+            Text(stringResource(R.string.item_count, state.changes.size), maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** What the Git section's buttons do (issue #1073); [EMPTY] where the files are not on this device. */
+class GitPanelActions(
+    val pull: () -> Unit,
+    val push: () -> Unit,
+    val dismissResult: () -> Unit,
+) {
+    companion object {
+        val EMPTY = GitPanelActions(pull = {}, push = {}, dismissResult = {})
+    }
+}
+
+/** Pull and Push for the current branch, and how the last Git step ended, with Git's own message. */
+@Composable
+private fun GitActionsCard(
+    state: WorkspaceExplorerUiState,
+    actions: GitPanelActions,
+) {
+    SectionCard {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val idle = state.gitRunning == null && state.vcsInfo?.branch != null
+            OutlinedButton(onClick = actions.pull, enabled = idle, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.git_pull), maxLines = 1)
+            }
+            OutlinedButton(onClick = actions.push, enabled = idle, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.git_push), maxLines = 1)
+            }
+        }
+        if (state.gitRunning != null) {
+            Row(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(stringResource(R.string.git_running), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        state.gitResult?.let { result -> GitResultRow(result, actions.dismissResult) }
+    }
+}
+
+@Composable
+private fun GitResultRow(
+    result: GitResult,
+    onDismiss: () -> Unit,
+) {
+    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                stringResource(if (result.succeeded) R.string.git_step_done else R.string.git_step_failed),
+                color = if (result.succeeded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (result.output.isNotBlank()) {
+                Text(
+                    result.output,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = GIT_RESULT_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_description))
+        }
+    }
+}
+
+private const val GIT_RESULT_MAX_LINES = 8
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -45,11 +45,18 @@ data class ProjectActionResult(
  * PRoot exits on its own, not when it is killed, so a stop or timeout kills every guest process under
  * PRoot (see [killProcessTree]); otherwise a stopped `sleep 120` kept running after "Stopped".
  */
+@Suppress("LongParameterList") // All but the first two have defaults; most are seams for JVM tests.
 class ProjectActionRunner(
     private val runtimeDirectory: File,
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,
     private val accessCoordinator: LocalRuntimeAccessCoordinator = LocalRuntimeAccessCoordinator(),
     private val githubToken: () -> String? = { null },
+    /**
+     * Runs before each command starts, inside the runtime: the app writes the saved GitHub token
+     * into the sandbox's Git setup here, as an OpenCode launch does, so `git pull` and `git push`
+     * work without OpenCode having run first. A failure here does not stop the command.
+     */
+    private val beforeStart: (LocalRuntimeInstaller.InstalledRuntime) -> Unit = {},
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     private val maxOutputCharacters: Int = DEFAULT_MAX_OUTPUT_CHARACTERS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -89,6 +96,7 @@ class ProjectActionRunner(
                 try {
                     accessCoordinator.read {
                         installedRuntimeProvider()?.let { runtime ->
+                            runCatching { beforeStart(runtime) }
                             processStarter(guestCommand(runtime, commandText, directory), guestEnvironment(runtime))
                         }
                     }

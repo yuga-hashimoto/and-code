@@ -44,6 +44,11 @@ class GitCredentialHelper(
         return helperFile
     }
 
+    /** Installs the setup when a token is saved and removes it when none is, as each launch needs. */
+    fun sync() {
+        if (token().isNullOrBlank()) remove() else install()
+    }
+
     fun remove() {
         helperFile.delete()
         gitCredentialsFile.delete()

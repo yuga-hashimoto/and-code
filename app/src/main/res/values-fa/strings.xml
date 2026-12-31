@@ -869,6 +869,11 @@
     <string name="search_branches">جستجوی شاخه‌ها</string>
     <string name="create_branch">ساختن</string>
     <string name="branch_name_hint">نام شاخه</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">در حال اجرای Git…</string>
+    <string name="git_step_done">انجام شد</string>
+    <string name="git_step_failed">Git نتوانست این مرحله را تمام کند.</string>
     <string name="commits_title">کامیت‌ها</string>
     <string name="no_pr_found">هیچ PR(درخواست ادغام) برای این شاخه پیدا نشد</string>
     <string name="unified_view">یکپارچه</string>

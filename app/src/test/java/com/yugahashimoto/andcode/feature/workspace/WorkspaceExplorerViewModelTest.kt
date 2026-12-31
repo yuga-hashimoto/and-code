@@ -19,6 +19,9 @@ import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.PermissionResponse
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.local.ProjectActionOutcome
+import com.yugahashimoto.andcode.runtime.local.ProjectActionResult
+import com.yugahashimoto.andcode.runtime.local.WorkspaceGitCommands
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -239,6 +242,111 @@ class WorkspaceExplorerViewModelTest {
         }
 
     private fun workspace() = WorkspaceRef("/repo", "repo", "/repo")
+
+    @Test
+    fun `a runtime with Git here lists its branches and pulls in the workspace`() =
+        runTest(dispatcher) {
+            val scripts = mutableListOf<Pair<String, String>>()
+            val viewModel =
+                WorkspaceExplorerViewModel(
+                    FakeBackend(),
+                    workspace(),
+                    gitRunner = { script, directory ->
+                        scripts += script to directory
+                        when (script) {
+                            WorkspaceGitCommands.BRANCHES_SCRIPT -> exited(0, "main\nfeature/login\n")
+                            else -> exited(0, "Already up to date.\n")
+                        }
+                    },
+                )
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value.gitActions)
+            assertEquals(listOf("main", "feature/login"), viewModel.state.value.branches)
+
+            viewModel.pull()
+            advanceUntilIdle()
+
+            assertEquals(WorkspaceGitCommands.PULL_SCRIPT to "/repo", scripts.first { it.first == WorkspaceGitCommands.PULL_SCRIPT })
+            assertEquals(GitResult(GitAction.PULL, succeeded = true, output = "Already up to date."), viewModel.state.value.gitResult)
+            assertNull(viewModel.state.value.gitRunning)
+        }
+
+    @Test
+    fun `a failed push keeps Git's message so the reason shows`() =
+        runTest(dispatcher) {
+            val viewModel =
+                WorkspaceExplorerViewModel(
+                    FakeBackend(),
+                    workspace(),
+                    gitRunner = { script, _ ->
+                        if (script == WorkspaceGitCommands.PUSH_SCRIPT) {
+                            exited(128, "fatal: could not read Username for 'https://github.com'\n")
+                        } else {
+                            exited(0, "main\n")
+                        }
+                    },
+                )
+            advanceUntilIdle()
+
+            viewModel.push()
+            advanceUntilIdle()
+
+            val result = viewModel.state.value.gitResult!!
+            assertFalse(result.succeeded)
+            assertEquals("fatal: could not read Username for 'https://github.com'", result.output)
+
+            viewModel.dismissGitResult()
+            assertNull(viewModel.state.value.gitResult)
+        }
+
+    @Test
+    fun `switching to the current branch or to a name that reads as an option runs nothing`() =
+        runTest(dispatcher) {
+            val scripts = mutableListOf<String>()
+            val viewModel =
+                WorkspaceExplorerViewModel(
+                    FakeBackend(),
+                    workspace(),
+                    gitRunner = { script, _ ->
+                        scripts += script
+                        exited(0, "main\n")
+                    },
+                )
+            advanceUntilIdle()
+            scripts.clear()
+
+            viewModel.switchBranch("main")
+            viewModel.switchBranch("--orphan")
+            viewModel.createBranch("-x")
+            advanceUntilIdle()
+
+            assertTrue(scripts.none { it.startsWith("git switch") })
+            assertEquals(GitResult(GitAction.CREATE, succeeded = false, output = ""), viewModel.state.value.gitResult)
+
+            viewModel.createBranch(" feature/new ")
+            advanceUntilIdle()
+
+            assertTrue(scripts.contains("git switch -c 'feature/new'"))
+        }
+
+    @Test
+    fun `a remote runtime offers no Git steps`() =
+        runTest(dispatcher) {
+            val viewModel = WorkspaceExplorerViewModel(FakeBackend(), workspace())
+            advanceUntilIdle()
+
+            viewModel.pull()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.state.value.gitActions)
+            assertNull(viewModel.state.value.gitResult)
+        }
+
+    private fun exited(
+        code: Int,
+        output: String,
+    ) = ProjectActionResult(ProjectActionOutcome.Exited(code), output, truncated = false)
 
     private class FakeBackend : OpenCodeBackend {
         override val id: String = "fake"

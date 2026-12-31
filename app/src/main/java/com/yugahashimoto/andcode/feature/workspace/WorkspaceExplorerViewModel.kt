@@ -10,6 +10,9 @@ import com.yugahashimoto.andcode.core.util.isNonGitWorkspaceError
 import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
+import com.yugahashimoto.andcode.runtime.local.ProjectActionOutcome
+import com.yugahashimoto.andcode.runtime.local.ProjectActionResult
+import com.yugahashimoto.andcode.runtime.local.WorkspaceGitCommands
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,22 @@ data class WorkspaceExplorerUiState(
     val fileActions: Boolean = false,
     /** The folder backup or restore running, or just finished. */
     val archive: ArchiveStatus? = null,
+    /** True when pull, push and branch changes can run here: the files are on this device. */
+    val gitActions: Boolean = false,
+    val branches: List<String> = emptyList(),
+    /** The Git step running now, if any; only one runs at a time. */
+    val gitRunning: GitAction? = null,
+    /** How the last Git step ended, until the user dismisses it. */
+    val gitResult: GitResult? = null,
+)
+
+enum class GitAction { PULL, PUSH, SWITCH, CREATE }
+
+/** [output] is the end of what Git printed, which names the reason when a step fails. */
+data class GitResult(
+    val action: GitAction,
+    val succeeded: Boolean,
+    val output: String,
 )
 
 sealed interface ArchiveStatus {
@@ -65,6 +84,11 @@ class WorkspaceExplorerViewModel(
     private val backend: OpenCodeBackend,
     workspace: WorkspaceRef,
     fileActions: Boolean = false,
+    /**
+     * Runs a Git script in a workspace folder and returns how it ended: the project action runner in
+     * the app. Null for a runtime whose files are not on this device, which hides the Git steps.
+     */
+    private val gitRunner: (suspend (script: String, directory: String) -> ProjectActionResult)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val mutableState =
@@ -73,6 +97,7 @@ class WorkspaceExplorerViewModel(
                 workspace = workspace,
                 currentPath = WorkspaceFolders.normalize(workspace.path),
                 fileActions = fileActions,
+                gitActions = gitRunner != null,
             ),
         )
     val state: StateFlow<WorkspaceExplorerUiState> = mutableState.asStateFlow()
@@ -83,6 +108,8 @@ class WorkspaceExplorerViewModel(
     private var searchGeneration: Long = 0L
     private var changesJob: Job? = null
     private var changesGeneration: Long = 0L
+    private var gitJob: Job? = null
+    private var branchesJob: Job? = null
 
     init {
         refresh()
@@ -224,6 +251,7 @@ class WorkspaceExplorerViewModel(
     }
 
     fun refreshChanges() {
+        loadBranches()
         changesJob?.cancel()
         val generation = ++changesGeneration
         mutableState.update { it.copy(isLoadingChanges = true, error = null) }
@@ -306,6 +334,72 @@ class WorkspaceExplorerViewModel(
             }
     }
 
+    fun pull() = runGit(GitAction.PULL, WorkspaceGitCommands.PULL_SCRIPT)
+
+    fun push() = runGit(GitAction.PUSH, WorkspaceGitCommands.PUSH_SCRIPT)
+
+    fun switchBranch(branch: String) {
+        if (!WorkspaceGitCommands.isPlausibleBranchName(branch) || branch == mutableState.value.vcsInfo?.branch) return
+        runGit(GitAction.SWITCH, WorkspaceGitCommands.switchScript(branch))
+    }
+
+    fun createBranch(name: String) {
+        val branch = name.trim()
+        if (!WorkspaceGitCommands.isPlausibleBranchName(branch)) {
+            mutableState.update { it.copy(gitResult = GitResult(GitAction.CREATE, succeeded = false, output = "")) }
+            return
+        }
+        runGit(GitAction.CREATE, WorkspaceGitCommands.createScript(branch))
+    }
+
+    fun dismissGitResult() {
+        mutableState.update { it.copy(gitResult = null) }
+    }
+
+    private fun loadBranches() {
+        val runner = gitRunner ?: return
+        // Only the newest list counts: an older run finishing late would hide a branch just created.
+        branchesJob?.cancel()
+        branchesJob =
+            viewModelScope.launch {
+                val directory = mutableState.value.workspace.path
+                val result = runCatchingCancellable { runner(WorkspaceGitCommands.BRANCHES_SCRIPT, directory) }.getOrNull()
+                val branches =
+                    result
+                        ?.takeIf { it.outcome == ProjectActionOutcome.Exited(0) }
+                        ?.let { WorkspaceGitCommands.parseBranches(it.output) }
+                        .orEmpty()
+                mutableState.update { it.copy(branches = branches) }
+            }
+    }
+
+    /** Runs one Git step, then reloads the files, the branch and the changes, which the step may have moved. */
+    private fun runGit(
+        action: GitAction,
+        script: String,
+    ) {
+        val runner = gitRunner ?: return
+        if (gitJob?.isActive == true) return
+        mutableState.update { it.copy(gitRunning = action, gitResult = null) }
+        gitJob =
+            viewModelScope.launch {
+                val directory = mutableState.value.workspace.path
+                val result = runCatchingCancellable { runner(script, directory) }
+                val outcome = result.getOrNull()
+                val gitResult =
+                    GitResult(
+                        action = action,
+                        succeeded = outcome?.outcome == ProjectActionOutcome.Exited(0),
+                        output =
+                            (outcome?.output ?: result.exceptionOrNull()?.safeMessage("Git failed").orEmpty())
+                                .trim()
+                                .takeLast(GIT_OUTPUT_CHARACTERS),
+                    )
+                mutableState.update { it.copy(gitRunning = null, gitResult = gitResult) }
+                refresh()
+            }
+    }
+
     private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
         runCatching(block).onFailure { error ->
             if (error is CancellationException) throw error
@@ -313,5 +407,8 @@ class WorkspaceExplorerViewModel(
 
     private companion object {
         const val SEARCH_FILE_LIMIT = 100
+
+        /** Enough of Git's message to read why a pull or push failed, short enough for the card. */
+        const val GIT_OUTPUT_CHARACTERS = 600
     }
 }
