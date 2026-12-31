@@ -865,6 +865,11 @@
     <string name="search_branches">ブランチを検索</string>
     <string name="create_branch">作成</string>
     <string name="branch_name_hint">ブランチ名</string>
+    <string name="git_pull">プル</string>
+    <string name="git_push">プッシュ</string>
+    <string name="git_running">Gitを実行中…</string>
+    <string name="git_step_done">完了</string>
+    <string name="git_step_failed">Gitがこの操作を完了できませんでした。</string>
     <string name="commits_title">コミット</string>
     <string name="no_pr_found">このブランチにPRが見つかりません</string>
     <string name="unified_view">統合</string>

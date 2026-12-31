@@ -20,6 +20,7 @@ import com.yugahashimoto.andcode.feature.workspace.CodexHooksScreen
 import com.yugahashimoto.andcode.feature.workspace.DevelopmentToolGroupActions
 import com.yugahashimoto.andcode.feature.workspace.ExplorerArchiveActions
 import com.yugahashimoto.andcode.feature.workspace.ExplorerFileActions
+import com.yugahashimoto.andcode.feature.workspace.GitPanelActions
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementScreen
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementViewModel
 import com.yugahashimoto.andcode.feature.workspace.RemoteConnectionScreen
@@ -197,7 +198,18 @@ fun NavGraphBuilder.workspaceNavGraph(
                         ViewModelFactory {
                             // Share, save and delete need the file on this device, which is exactly what
                             // lets a runtime edit files; a remote OpenCode server offers none of them.
-                            WorkspaceExplorerViewModel(runtime, workspace, fileActions = runtime.capabilities.fileEditing)
+                            // Git runs in the same on-device sandbox, so pull, push and branches go with it.
+                            WorkspaceExplorerViewModel(
+                                runtime,
+                                workspace,
+                                fileActions = runtime.capabilities.fileEditing,
+                                gitRunner =
+                                    if (runtime.capabilities.fileEditing) {
+                                        { script, directory -> app.projectActionRunner.run(script, directory) }
+                                    } else {
+                                        null
+                                    },
+                            )
                         },
                 )
             val explorerState by explorerViewModel.state.collectAsState()
@@ -235,6 +247,9 @@ fun NavGraphBuilder.workspaceNavGraph(
                 onNavigateUp = explorerViewModel::navigateUp,
                 onSearch = explorerViewModel::search,
                 onRefreshChanges = explorerViewModel::refreshChanges,
+                branches = explorerState.branches,
+                onSwitchBranch = explorerViewModel::switchBranch,
+                onCreateBranch = explorerViewModel::createBranch,
                 onOpenTerminal = { navController.navigate(terminalRoute(workspace.path)) },
                 onOpenCodexHooks =
                     if (runtime is CodexTarget) {
@@ -249,6 +264,14 @@ fun NavGraphBuilder.workspaceNavGraph(
                 },
                 fileActions = fileActions.takeIf { explorerState.fileActions },
                 archiveActions = archiveActions.takeIf { explorerState.fileActions },
+                gitActions =
+                    remember(explorerViewModel) {
+                        GitPanelActions(
+                            pull = explorerViewModel::pull,
+                            push = explorerViewModel::push,
+                            dismissResult = explorerViewModel::dismissGitResult,
+                        )
+                    },
             )
         }
     }

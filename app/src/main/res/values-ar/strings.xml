@@ -889,6 +889,11 @@
     <string name="search_branches">البحث في الفروع</string>
     <string name="create_branch">إنشاء</string>
     <string name="branch_name_hint">اسم الفرع</string>
+    <string name="git_pull">سحب</string>
+    <string name="git_push">دفع</string>
+    <string name="git_running">جارٍ تشغيل Git…</string>
+    <string name="git_step_done">تم</string>
+    <string name="git_step_failed">تعذّر على Git إكمال هذه الخطوة.</string>
     <string name="commits_title">الالتزامات</string>
     <string name="no_pr_found">لم يتم العثور على PR لهذا الفرع</string>
     <string name="unified_view">موحد</string>

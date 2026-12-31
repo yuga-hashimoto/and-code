@@ -862,6 +862,11 @@
     <string name="search_branches">Pesquisar branches</string>
     <string name="create_branch">Criar</string>
     <string name="branch_name_hint">Nome do branch</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">Executando o Git…</string>
+    <string name="git_step_done">Concluído</string>
+    <string name="git_step_failed">O Git não conseguiu concluir esta etapa.</string>
     <string name="commits_title">Commits</string>
     <string name="no_pr_found">Nenhum PR encontrado para este branch</string>
     <string name="unified_view">Unificado</string>

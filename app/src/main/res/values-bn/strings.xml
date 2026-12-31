@@ -783,6 +783,11 @@
     <string name="search_branches">ব্রাঞ্চ খুঁজুন</string>
     <string name="create_branch">তৈরি করুন</string>
     <string name="branch_name_hint">ব্রাঞ্চের নাম</string>
+    <string name="git_pull">পুল</string>
+    <string name="git_push">পুশ</string>
+    <string name="git_running">Git চলছে…</string>
+    <string name="git_step_done">সম্পন্ন</string>
+    <string name="git_step_failed">Git এই ধাপটি শেষ করতে পারেনি।</string>
     <string name="commits_title">কমিট</string>
     <string name="no_pr_found">এই ব্রাঞ্চের জন্য কোনো PR পাওয়া যায়নি</string>
     <string name="unified_view">ইউনিফাইড</string>

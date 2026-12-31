@@ -869,6 +869,11 @@
     <string name="search_branches">Şube ara</string>
     <string name="create_branch">Oluştur</string>
     <string name="branch_name_hint">Şube adı</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">Git çalışıyor…</string>
+    <string name="git_step_done">Tamam</string>
+    <string name="git_step_failed">Git bu adımı tamamlayamadı.</string>
     <string name="commits_title">Commit\'ler</string>
     <string name="no_pr_found">Bu şube için PR bulunamadı</string>
     <string name="unified_view">Birleşik</string>

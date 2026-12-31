@@ -872,6 +872,11 @@
     <string name="search_branches">Search branches</string>
     <string name="create_branch">Create</string>
     <string name="branch_name_hint">Branch name</string>
+    <string name="git_pull">Pull</string>
+    <string name="git_push">Push</string>
+    <string name="git_running">Running Git…</string>
+    <string name="git_step_done">Done</string>
+    <string name="git_step_failed">Git couldn’t finish this step.</string>
     <string name="commits_title">Commits</string>
     <string name="no_pr_found">No PR found for this branch</string>
     <string name="unified_view">Unified</string>
