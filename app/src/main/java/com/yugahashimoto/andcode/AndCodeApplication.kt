@@ -534,6 +534,11 @@ class AndCodeApplication : Application() {
                 installedRuntimeProvider = installer::installedRuntime,
                 accessCoordinator = accessCoordinator,
                 githubToken = { settings.githubToken },
+                beforeStart = { installed ->
+                    GitCredentialHelper(installed.rootfs) { settings.githubToken }.let { helper ->
+                        if (settings.githubToken.isNullOrBlank()) helper.remove() else helper.install()
+                    }
+                },
             )
         projectActionsFiles =
             ProjectActionsFileReader(

@@ -8,9 +8,9 @@ import org.junit.Test
 class WorkspaceGitCommandsTest {
     @Test
     fun `lists local branches and leaves out a detached head`() {
-        val branches = WorkspaceGitCommands.parseBranches("main\n(HEAD detached at 1a2b3c4)\nfeature/login\n\nmain\n")
+        val branches = WorkspaceGitCommands.parseBranches("main\n(HEAD detached at 1a2b3c4)\nfeature/login\n\n(topic)\nmain\n")
 
-        assertEquals(listOf("main", "feature/login"), branches)
+        assertEquals(listOf("main", "feature/login", "(topic)"), branches)
     }
 
     @Test

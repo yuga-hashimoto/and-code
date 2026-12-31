@@ -766,7 +766,7 @@ private fun GitBranchHeader(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(enabled = state.gitActions, onClick = onOpenBranches),
+                    modifier = Modifier.clickable(enabled = state.gitActions && state.gitRunning == null, onClick = onOpenBranches),
                 )
             }
             Text(stringResource(R.string.item_count, state.changes.size), maxLines = 1, softWrap = false)

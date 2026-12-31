@@ -156,6 +156,30 @@ class ProjectActionRunnerTest {
         }
 
     @Test
+    fun `the guest is prepared before each command, and a failure there does not stop it`() =
+        runBlocking {
+            val order = mutableListOf<String>()
+            val runner =
+                ProjectActionRunner(
+                    runtimeDirectory = temporaryFolder.root,
+                    installedRuntimeProvider = { installedRuntime() },
+                    beforeStart = {
+                        order += "prepare"
+                        error("could not write .gitconfig")
+                    },
+                    processStarter = { _, _ ->
+                        order += "start"
+                        ProcessBuilder("sh", "-c", "true").start()
+                    },
+                )
+
+            val result = runner.run("git push", "/workspace")
+
+            assertEquals(listOf("prepare", "start"), order)
+            assertEquals(ProjectActionOutcome.Exited(0), result.outcome)
+        }
+
+    @Test
     fun `the output cap keeps the newest characters`() {
         val output = CappedOutput(5)
 

@@ -109,6 +109,7 @@ class WorkspaceExplorerViewModel(
     private var changesJob: Job? = null
     private var changesGeneration: Long = 0L
     private var gitJob: Job? = null
+    private var branchesJob: Job? = null
 
     init {
         refresh()
@@ -357,19 +358,22 @@ class WorkspaceExplorerViewModel(
 
     private fun loadBranches() {
         val runner = gitRunner ?: return
-        viewModelScope.launch {
-            val directory = mutableState.value.workspace.path
-            val result = runCatchingCancellable { runner(WorkspaceGitCommands.BRANCHES_SCRIPT, directory) }.getOrNull()
-            val branches =
-                result
-                    ?.takeIf { it.outcome == ProjectActionOutcome.Exited(0) }
-                    ?.let { WorkspaceGitCommands.parseBranches(it.output) }
-                    .orEmpty()
-            mutableState.update { it.copy(branches = branches) }
-        }
+        // Only the newest list counts: an older run finishing late would hide a branch just created.
+        branchesJob?.cancel()
+        branchesJob =
+            viewModelScope.launch {
+                val directory = mutableState.value.workspace.path
+                val result = runCatchingCancellable { runner(WorkspaceGitCommands.BRANCHES_SCRIPT, directory) }.getOrNull()
+                val branches =
+                    result
+                        ?.takeIf { it.outcome == ProjectActionOutcome.Exited(0) }
+                        ?.let { WorkspaceGitCommands.parseBranches(it.output) }
+                        .orEmpty()
+                mutableState.update { it.copy(branches = branches) }
+            }
     }
 
-    /** Runs one Git step, then reloads the branch and the changes, which the step may have moved. */
+    /** Runs one Git step, then reloads the files, the branch and the changes, which the step may have moved. */
     private fun runGit(
         action: GitAction,
         script: String,
@@ -392,7 +396,7 @@ class WorkspaceExplorerViewModel(
                                 .takeLast(GIT_OUTPUT_CHARACTERS),
                     )
                 mutableState.update { it.copy(gitRunning = null, gitResult = gitResult) }
-                refreshChanges()
+                refresh()
             }
     }
 

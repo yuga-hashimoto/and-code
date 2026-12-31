@@ -25,10 +25,11 @@ object WorkspaceGitCommands {
             "then $NO_PROMPT git push; " +
             "else $NO_PROMPT git push --set-upstream origin HEAD; fi"
 
+    /** A detached HEAD is listed as `(HEAD detached at …)` or `(no branch)`; it is not a branch to switch to. */
     fun parseBranches(output: String): List<String> =
         output.lineSequence()
             .map(String::trim)
-            .filter { it.isNotEmpty() && !it.startsWith("(") }
+            .filter { it.isNotEmpty() && !it.startsWith("(HEAD detached") && it != "(no branch)" }
             .distinct()
             .toList()
 
