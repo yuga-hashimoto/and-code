@@ -1085,10 +1085,7 @@ class CodexRuntime(
             id = id,
             parentId = thread.string("parentThreadId")?.takeIf(String::isNotBlank),
             directory = thread.string("cwd"),
-            title =
-                thread.string("preview")?.takeIf(String::isNotBlank)
-                    ?: thread.string("agentNickname")?.takeIf(String::isNotBlank)
-                    ?: DEFAULT_TITLE,
+            title = codexThreadTitle(thread),
             time = OpenCodeTime(createdAt, updatedAt),
         )
     }
@@ -1106,7 +1103,6 @@ class CodexRuntime(
 
     private companion object {
         const val TAG = "CodexRuntime"
-        const val DEFAULT_TITLE = "Codex"
         const val LOGIN_COMPLETED_METHOD = "account/login/completed"
         const val RATE_LIMITS_READ_METHOD = "account/rateLimits/read"
         const val RATE_LIMITS_UPDATED_METHOD = "account/rateLimits/updated"
@@ -1260,6 +1256,19 @@ internal suspend fun codexArchivedThreads(
 }
 
 private fun JsonObject.threadId(): String? = (this["id"] as? JsonPrimitive)?.contentOrNull
+
+/**
+ * The chat title for a Codex thread. `name` is the title the user set with `thread/name/set`
+ * ("Optional user-facing thread title" in the app-server schema), so it comes before `preview`,
+ * which is usually the first user message.
+ */
+internal fun codexThreadTitle(thread: JsonObject): String =
+    sequenceOf("name", "preview", "agentNickname")
+        .mapNotNull { key -> (thread[key] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+        .firstOrNull()
+        ?: DEFAULT_CODEX_THREAD_TITLE
+
+private const val DEFAULT_CODEX_THREAD_TITLE = "Codex"
 
 /**
  * The `thread/resume` params that load [threadId] into the running app-server. Its past turns are
