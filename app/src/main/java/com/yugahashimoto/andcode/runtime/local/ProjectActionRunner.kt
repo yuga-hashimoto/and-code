@@ -45,6 +45,7 @@ data class ProjectActionResult(
  * PRoot exits on its own, not when it is killed, so a stop or timeout kills every guest process under
  * PRoot (see [killProcessTree]); otherwise a stopped `sleep 120` kept running after "Stopped".
  */
+@Suppress("LongParameterList") // All but the first two have defaults; most are seams for JVM tests.
 class ProjectActionRunner(
     private val runtimeDirectory: File,
     private val installedRuntimeProvider: () -> LocalRuntimeInstaller.InstalledRuntime?,

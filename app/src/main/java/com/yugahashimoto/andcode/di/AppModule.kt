@@ -114,9 +114,7 @@ val appModule =
                     runCatching { providerCredentials.syncToRuntime(installed.rootfs) }
                     runCatching { customProviders.syncToRuntime(installed.rootfs) }
                     runCatching {
-                        GitCredentialHelper(installed.rootfs) { settings.githubToken }.let { helper ->
-                            if (settings.githubToken.isNullOrBlank()) helper.remove() else helper.install()
-                        }
+                        GitCredentialHelper(installed.rootfs) { settings.githubToken }.sync()
                     }
                     runCatching { startupCommandsRunner.schedule(installed) }
                 },

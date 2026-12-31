@@ -35,6 +35,26 @@ class GitCredentialHelperTest {
     }
 
     @Test
+    fun `sync installs with a saved token and removes once it is gone`() {
+        val root = createTempDirectory("git-helper").toFile()
+        try {
+            var token: String? = "test-token"
+            val helper = GitCredentialHelper(root) { token }
+            val gitCredentials = root.resolve("root/.git-credentials")
+
+            helper.sync()
+            assertTrue(gitCredentials.isFile)
+
+            token = null
+            helper.sync()
+            assertFalse(gitCredentials.exists())
+            assertFalse(root.resolve("usr/local/bin/git-credential-opencode").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `install repairs malformed gitconfig`() {
         val root = createTempDirectory("git-helper").toFile()
         try {
