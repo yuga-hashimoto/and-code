@@ -1,3 +1,5 @@
+import com.android.build.api.dsl.ManagedVirtualDevice
+
 plugins {
     id("com.android.test")
     id("org.jetbrains.kotlin.android")
@@ -18,14 +20,6 @@ android {
         missingDimensionStrategy("distribution", "github")
     }
 
-    buildTypes {
-        create("benchmark") {
-            isDebuggable = true
-            signingConfig = getByName("debug").signingConfig
-            matchingFallbacks += listOf("release")
-        }
-    }
-
     targetProjectPath = ":app"
     experimentalProperties["android.experimental.self-instrumenting"] = true
 
@@ -35,6 +29,15 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    // The emulator the profile is generated on; Gradle downloads, starts and stops it itself.
+    testOptions.managedDevices.devices {
+        create<ManagedVirtualDevice>("pixel6Api34") {
+            device = "Pixel 6"
+            apiLevel = 34
+            systemImageSource = "aosp"
+        }
     }
 }
 
@@ -46,11 +49,7 @@ baselineProfile {
 dependencies {
     implementation("androidx.benchmark:benchmark-macro-junit4:1.3.3")
     implementation("androidx.test.ext:junit:1.2.1")
+    implementation("androidx.test:runner:1.6.2")
     implementation("androidx.test.uiautomator:uiautomator:2.3.0")
-}
-
-androidComponents {
-    beforeVariants(selector().all()) {
-        it.enable = it.buildType == "benchmark"
-    }
+    implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

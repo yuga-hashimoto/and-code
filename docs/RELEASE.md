@@ -51,6 +51,29 @@ apksigner verify --print-certs app/build/outputs/apk/github/release/app-github-r
 - [ ] `THIRD_PARTY_NOTICES.md` still accurate
 - [ ] No secrets in git history
 
+## Baseline profile (GitHub and Play)
+
+A baseline profile tells Android which code to compile ahead of time, and a start-up profile tells R8
+which classes to put first. `baseline-prof.txt` and `startup-prof.txt` are checked in under
+`app/src/githubRelease/generated/baselineProfiles/`. The GitHub release reads them there, and the Play
+release shares them. The `fdroid` flavor gets no profile, so that its APK remains reproducible.
+
+Renew them after larger changes to app start-up, navigation or the main screens, on a machine with
+hardware virtualisation (KVM on Linux), then commit both files:
+
+```bash
+./gradlew :app:generateGithubReleaseBaselineProfile \
+  -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+```
+
+Gradle downloads and runs the emulator itself, so no phone is used. Run this task only:
+`generateBaselineProfile`, without a flavor, would also write profiles for `fdroid` and `play`.
+
+The `:benchmark` module drives a fresh install through setup, the chat, the drawer and Settings, with a
+stand-in server on the emulator in place of an agent. It fails when a screen it expects does not
+appear. The on-device agent setup, a running agent, a chat with messages and the workspace screens are
+not covered.
+
 ## F-Droid-compatible binary repository
 
 The repository also has a `Publish F-Droid repository` workflow. It publishes

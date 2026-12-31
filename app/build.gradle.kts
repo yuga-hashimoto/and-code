@@ -284,6 +284,10 @@ android {
     sourceSets {
         getByName("main").jniLibs.srcDir(generatedRuntimeJni)
         getByName("main").assets.srcDir(generatedAgentDisplayAssets)
+        // Where the generated baseline and start-up profiles go (docs/RELEASE.md). The baseline profile plugin
+        // reads this folder for githubRelease itself; play shares it. F-Droid must not get it: its APK
+        // has to stay reproducible.
+        getByName("play").baselineProfiles.srcDir("src/githubRelease/generated/baselineProfiles")
         // The official F-Droid build keeps selectable TeX in place of the prebuilt renderer.
         getByName("github").java.srcDir("src/ratex/java")
         getByName("play").java.srcDir("src/ratex/java")
