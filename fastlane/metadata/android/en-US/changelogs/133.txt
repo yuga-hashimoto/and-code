@@ -1,0 +1,5 @@
+- Fractions, integrals, sums and matrices in replies are drawn as math, offline (GitHub and Play builds).
+- Diagnostics can share a log of the local runtime: model, retries, errors, stalls and exits, without prompt text.
+- A run waiting out a provider rate limit in the background is no longer reported as stalled.
+- One notice when the runtime stops mid-reply, instead of two.
+- The Test connection button is no longer hidden behind the navigation bar.
