@@ -1,0 +1,2 @@
+- The Git section of the Files screen can pull, push, switch branches and create a branch, for the on-device runtimes.
+- Project actions that run git push can use your saved GitHub token without OpenCode having started first.
