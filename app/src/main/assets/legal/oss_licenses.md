@@ -79,7 +79,7 @@ installed and run.
 | OpenCode | `github.com/anomalyco/opencode` releases (musl Linux binary; URL/version pinned in [`app/src/main/assets/local-runtime-manifest.json`](app/src/main/assets/local-runtime-manifest.json)) | See [anomalyco/opencode](https://github.com/anomalyco/opencode) for the current license | AndCode integrates OpenCode as an independent third-party coding agent runtime; not affiliated with the OpenCode project |
 | Claude Code | `downloads.claude.ai/claude-code/apk/latest` (Anthropic's official Alpine package repository, signature-verified) | Proprietary; governed by Anthropic's own Claude Code terms | Official CLI, unmodified; AndCode does not fork or re-host it |
 | Google Antigravity CLI | `github.com/google-antigravity/antigravity-cli` releases (newest release resolved at install time; offline fallback pinned in `AntigravityManifest.kt`, currently 1.5.27) | Proprietary; governed by Google Antigravity's own terms | Official CLI, unmodified; AndCode does not fork or re-host it |
-| Gradle | `services.gradle.org/distributions` (version and SHA-256 pinned in `GradleInstaller.kt`, currently 8.14.4) | Apache License 2.0; the distribution carries its own `LICENSE` and `NOTICE` | Official binary distribution, unmodified; installed only with the full development tools on the Alpine rootfs |
+| Gradle | `services.gradle.org/distributions` (version and SHA-256 pinned in `GradleInstaller.kt`, currently 8.14.4) | Apache License 2.0; the distribution carries its own `LICENSE` and `NOTICE` | Official binary distribution, unmodified; installed only with the Android and Java development tool group on the Alpine rootfs |
 
 ## Base Linux root filesystems
 
@@ -148,6 +148,17 @@ and re-copy the result into `app/src/main/assets/legal/notice_aggregate.md` befo
 test enforces the two stay byte-for-byte identical). An artifact absent from the aggregate is not
 a claim that it ships no NOTICE file — only that none of the standard `NOTICE`/`NOTICE.txt` entry
 names were found at the top level of its jar/aar or its nested `classes.jar`.
+
+## Display math (GitHub and Google Play builds)
+
+The `github` and `play` builds bundle [RaTeX 0.1.16](https://github.com/erweixin/RaTeX/tree/v0.1.16)
+(`io.github.erweixin:ratex-android:0.1.16`, MIT, copyright (c) erweixin) for offline math layout.
+The official `fdroid` build omits this library and its fonts.
+
+RaTeX includes unmodified KaTeX fonts (`assets/fonts/KaTeX_*.ttf`) under the SIL Open Font
+License 1.1. Copyright (c) 2009-2010 Design Science, Inc. and (c) 2014-2018 Khan Academy.
+The [MIT license, font attribution and OFL text](THIRD_PARTY_LICENSES/RaTeX-KaTeX.txt)
+are also available offline in `assets/legal/licenses/RaTeX-KaTeX.txt`.
 
 ## Bundled fonts
 

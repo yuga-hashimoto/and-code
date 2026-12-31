@@ -3,6 +3,7 @@ package com.yugahashimoto.andcode.data.repository
 import com.yugahashimoto.andcode.core.api.OpenCodeEvent
 import com.yugahashimoto.andcode.core.api.PermissionRequest
 import com.yugahashimoto.andcode.core.api.QuestionRequest
+import com.yugahashimoto.andcode.core.api.RunRetry
 import com.yugahashimoto.andcode.core.api.sessionIdOrNull
 import com.yugahashimoto.andcode.core.diagnostics.RunSignals
 import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
@@ -221,6 +222,14 @@ class RuntimeActivityRepository(
      * server restart settles only sessions that were actually running on that target.
      */
     private val sessionTargets = mutableMapOf<String, String>()
+
+    /**
+     * The retry the runtime last announced for each active session, guarded by [activityLock].
+     * Passed into [StallEvidence] so a background run waiting out a provider retry backoff is
+     * diagnosed as [StallReason.PROVIDER_RETRYING] instead of [StallReason.NO_OUTPUT] and is not
+     * prematurely settled while the runtime is still retrying.
+     */
+    private val sessionRetries = mutableMapOf<String, RunRetry>()
     private val activityLock = Any()
 
     /**
@@ -381,6 +390,7 @@ class RuntimeActivityRepository(
                         reportedStalls.retainAll(active)
                         lastActivityAt.keys.retainAll(active)
                         stallDetectedAt.keys.retainAll(active)
+                        sessionRetries.keys.retainAll(active)
                     }
                     for (sessionId in ownActive) {
                         val lastActivity = synchronized(activityLock) { lastActivityAt.getOrPut(sessionId) { now() } }
@@ -448,6 +458,7 @@ class RuntimeActivityRepository(
                     streamError = mutableState.value.streamError,
                     awaitingPermission = mutableState.value.permissions.any { it.sessionId == sessionId },
                     awaitingQuestion = openQuestions.any { it.sessionId == sessionId },
+                    retry = synchronized(activityLock) { sessionRetries[sessionId] },
                     transcript = transcript.map(::inspectRun).getOrDefault(RunSignals()),
                 ),
             )
@@ -512,6 +523,7 @@ class RuntimeActivityRepository(
         diagnosis: StallDiagnosis,
     ) {
         synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
+        synchronized(activityLock) { sessionRetries -= sessionId }
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds - sessionId,
@@ -572,6 +584,7 @@ class RuntimeActivityRepository(
                 reportedStalls -= sessionId
                 stallDetectedAt -= sessionId
                 sessionTargets -= sessionId
+                sessionRetries -= sessionId
             }
         }
         val detail = messages.runtimeRestartedError
@@ -595,6 +608,7 @@ class RuntimeActivityRepository(
             reportedStalls -= sessionId
             // Life disproves the stall, so the settle grace starts over with the next one.
             stallDetectedAt -= sessionId
+            sessionRetries -= sessionId
         }
     }
 
@@ -742,9 +756,17 @@ class RuntimeActivityRepository(
     ) {
         if (event.status == "idle") {
             synchronized(parentLock) { runtimeIdleSessionIds.add(event.sessionId) }
+            synchronized(activityLock) { sessionRetries -= event.sessionId }
         } else {
             synchronized(parentLock) { runtimeIdleSessionIds.remove(event.sessionId) }
-            synchronized(activityLock) { sessionTargets[event.sessionId] = target.id }
+            synchronized(activityLock) {
+                sessionTargets[event.sessionId] = target.id
+                if (event.status == "busy") {
+                    sessionRetries -= event.sessionId
+                } else {
+                    event.retry?.let { sessionRetries[event.sessionId] = it }
+                }
+            }
         }
         mutableState.update { current ->
             current.copy(
@@ -787,7 +809,10 @@ class RuntimeActivityRepository(
     ) {
         event.sessionId?.let { sessionId ->
             synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
-            synchronized(activityLock) { sessionTargets -= sessionId }
+            synchronized(activityLock) {
+                sessionTargets -= sessionId
+                sessionRetries -= sessionId
+            }
             mutableState.update { current ->
                 current.copy(
                     activeSessionIds = current.activeSessionIds - sessionId,
@@ -845,6 +870,7 @@ class RuntimeActivityRepository(
         sessionId: String,
     ) {
         synchronized(parentLock) { runtimeIdleSessionIds.add(sessionId) }
+        synchronized(activityLock) { sessionRetries -= sessionId }
         var muted = false
         mutableState.update { current ->
             muted = sessionId in current.mutedSessionIds
@@ -1019,7 +1045,7 @@ private fun OpenCodeEvent.tracksBackgroundRun(
     return when (this) {
         is OpenCodeEvent.SessionStatusChanged ->
             when (status) {
-                "busy" -> owner == targetId || (owner == null && id in state.settledSessionIds)
+                "busy", "retry" -> owner == targetId || (owner == null && id in state.settledSessionIds)
                 "idle" -> active
                 else -> false
             }

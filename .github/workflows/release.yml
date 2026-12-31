@@ -89,7 +89,13 @@ jobs:
           fi
           # One invocation compiles several variants in parallel in a single Kotlin daemon, which
           # inherits the 4 GB Gradle heap and ran out of memory (GC overhead limit) on the v1.2.51 run.
-           ./gradlew -Pkotlin.daemon.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" detekt spotlessCheck :app:lintGithubDebug :app:lintPlayDebug :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest assembleGithubDebug assembleGithubRelease :app:bundlePlayRelease
+          # With the 6 GB daemon it still ran out of heap on the v1.2.102 run, compiling four variants
+          # at once, so the variants are built in three invocations that share the daemon and the
+          # compiled outputs: no more than two variants compile at the same time.
+          KOTLIN_DAEMON_ARGS='-Pkotlin.daemon.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g'
+          ./gradlew "$KOTLIN_DAEMON_ARGS" detekt spotlessCheck :app:lintGithubDebug :app:testGithubDebugUnitTest assembleGithubDebug
+          ./gradlew "$KOTLIN_DAEMON_ARGS" :app:lintPlayDebug :app:testPlayDebugUnitTest
+          ./gradlew "$KOTLIN_DAEMON_ARGS" assembleGithubRelease :app:bundlePlayRelease
           # Separate invocation, deliberately without GITHUB_CLIENT_ID: this is the same flavor and
           # signing config F-Droid's own build server produces (gradleprops: andcode.fdroidBuild=true,
           # no client ID), so this asset is what fdroiddata's Binaries:/AllowedAPKSigningKeys: verify

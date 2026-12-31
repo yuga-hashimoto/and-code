@@ -64,7 +64,7 @@ class LocalRuntimeDiagnosticsTest {
         runBlocking {
             val runtime = temporaryFolder.newFolder("screen")
             val data = runtime.resolve("data").apply { writeBytes(ByteArray(10)) }
-            var fullTools = false
+            var installedGroups = emptySet<DevelopmentToolGroup>()
             var commands = 0
             var free = 100L
             val collector =
@@ -74,7 +74,7 @@ class LocalRuntimeDiagnosticsTest {
                     statusProvider = { LocalRuntimeStatus.Ready("1.0") },
                     processMetricsProvider = { null },
                     freeBytesProvider = { free },
-                    fullDevelopmentToolsInstalledProvider = { fullTools },
+                    installedToolGroupsProvider = { installedGroups },
                     commandExecutor = {
                         commands++
                         LocalRuntimeCommandResult(0, "ok")
@@ -99,9 +99,16 @@ class LocalRuntimeDiagnosticsTest {
             val refreshed = collector.collectForScreen(true) {}
             assertEquals(20L, refreshed.runtimeBytes)
             assertEquals(2 * first.tools.size, commands)
-            fullTools = true
-            val afterInstall = collector.collectForScreen(false) {}
-            assertTrue(afterInstall.tools.size > first.tools.size)
+            installedGroups = setOf(DevelopmentToolGroup.NODE_JS)
+            val afterPartial = collector.collectForScreen(false) {}
+            assertEquals(first.tools.size + 2, afterPartial.tools.size)
+            assertTrue(afterPartial.tools.any { it.id == "node" })
+            assertTrue(afterPartial.tools.any { it.id == "npm" })
+            assertFalse(afterPartial.tools.any { it.id == "go" })
+            installedGroups = setOf(DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO)
+            val afterAddingGo = collector.collectForScreen(false) {}
+            assertEquals(afterPartial.tools.size + 1, afterAddingGo.tools.size)
+            assertTrue(afterAddingGo.tools.any { it.id == "go" })
         }
 
     @Test
@@ -254,13 +261,40 @@ class LocalRuntimeDiagnosticsTest {
                 statusProvider = { LocalRuntimeStatus.Ready("1.18.3") },
                 processMetricsProvider = { null },
                 commandExecutor = { LocalRuntimeCommandResult(0, "installed") },
-                fullDevelopmentToolsInstalledProvider = { true },
+                installedToolGroupsProvider = { DevelopmentToolGroup.ALL },
             )
 
         val result = collector.collect()
 
         assertTrue(result.tools.any { it.id == "java" })
         assertTrue(result.tools.any { it.id == "node" })
+    }
+
+    @Test
+    fun `diagnostics checks only the tools belonging to installed groups`() {
+        val runtime = temporaryFolder.newFolder("partial-groups")
+        val checked = mutableListOf<String>()
+        val collector =
+            LocalRuntimeDiagnosticsCollector(
+                runtimeDirectory = runtime,
+                abi = TEST_RUNTIME_ABI,
+                statusProvider = { LocalRuntimeStatus.Ready("1.18.3") },
+                processMetricsProvider = { null },
+                commandExecutor = { definition ->
+                    checked += definition.id
+                    LocalRuntimeCommandResult(0, "installed")
+                },
+                installedToolGroupsProvider = { setOf(DevelopmentToolGroup.ANDROID_JAVA, DevelopmentToolGroup.C_CPP) },
+            )
+
+        val result = collector.collect()
+        val ids = result.tools.map { it.id }
+
+        assertEquals(ids, checked)
+        assertTrue(ids.containsAll(listOf("git", "java", "gradle", "make", "gcc")))
+        assertFalse("node" in ids)
+        assertFalse("npm" in ids)
+        assertFalse("go" in ids)
     }
 
     @Test

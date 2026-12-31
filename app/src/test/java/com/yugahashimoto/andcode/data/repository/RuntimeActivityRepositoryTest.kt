@@ -14,6 +14,7 @@ import com.yugahashimoto.andcode.core.api.PromptRequest
 import com.yugahashimoto.andcode.core.api.ProviderCatalog
 import com.yugahashimoto.andcode.core.api.QuestionPrompt
 import com.yugahashimoto.andcode.core.api.QuestionRequest
+import com.yugahashimoto.andcode.core.api.RunRetry
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.data.connection.ConnectionProfile
 import com.yugahashimoto.andcode.runtime.BackendKind
@@ -42,6 +43,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1762,6 +1764,136 @@ class RuntimeActivityRepositoryTest {
                 runCurrent()
 
                 assertEquals(1, stalled.size)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `a retrying background session is diagnosed as provider retrying and not prematurely settled`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val scope = TestScope(dispatcher)
+            val target = FakeTarget(requireConnected = false)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val stalled = mutableListOf<Triple<String, StallReason, String?>>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = scope,
+                    onSessionStalled = { sessionId, _, diagnosis, _ ->
+                        stalled += Triple(sessionId, diagnosis.reason, diagnosis.detail)
+                    },
+                    stallThresholdMillis = 1_000L,
+                    stallCheckIntervalMillis = 100L,
+                    stallSettleAfterMillis = 2_000L,
+                    now = { testScheduler.currentTime },
+                )
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+
+                target.eventFlow.emit(
+                    OpenCodeEvent.SessionStatusChanged(
+                        sessionId = "ses_retry",
+                        status = "retry",
+                        retry = RunRetry(attempt = 2, message = "Too many requests right now."),
+                    ),
+                )
+                advanceTimeBy(1_500L)
+                runCurrent()
+
+                assertEquals(
+                    listOf(Triple("ses_retry", StallReason.PROVIDER_RETRYING, "Too many requests right now.")),
+                    stalled,
+                )
+                // Even past the settle grace, a session waiting out a provider retry stays active.
+                advanceTimeBy(3_000L)
+                runCurrent()
+
+                assertTrue("ses_retry" in repository.state.value.activeSessionIds)
+                assertFalse("ses_retry" in repository.state.value.settledSessionIds)
+
+                // A busy status (such as ACP retryCleared) clears the stored retry even without output.
+                target.eventFlow.emit(
+                    OpenCodeEvent.SessionStatusChanged(
+                        sessionId = "ses_retry",
+                        status = "busy",
+                    ),
+                )
+                advanceTimeBy(3_000L)
+                runCurrent()
+
+                assertFalse("ses_retry" in repository.state.value.activeSessionIds)
+                assertTrue("ses_retry" in repository.state.value.settledSessionIds)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `a retry from a background runtime is kept for the watchdog once that runtime is selected again`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val local = FakeTarget(id = "opencode", agent = LocalAgent.OPEN_CODE)
+            val other = FakeTarget(id = "codex")
+            local.state.value = RuntimeState.Connected("1.0")
+            other.state.value = RuntimeState.Connected("1.0")
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = local.id),
+                    localTarget = local,
+                    additionalTargets = listOf(other),
+                    remoteFactory = { error("unused") },
+                )
+            val scope = TestScope(dispatcher)
+            val stalled = mutableListOf<Triple<String, StallReason, String?>>()
+            val repository =
+                RuntimeActivityRepository(
+                    registry = registry,
+                    scope = scope,
+                    onSessionStalled = { sessionId, _, diagnosis, _ ->
+                        stalled += Triple(sessionId, diagnosis.reason, diagnosis.detail)
+                    },
+                    stallThresholdMillis = 1_000L,
+                    stallCheckIntervalMillis = 100L,
+                    stallSettleAfterMillis = 2_000L,
+                    now = { testScheduler.currentTime },
+                )
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+                repository.markSessionRunning("background-chat", local.id)
+                registry.select(other.id)
+                runCurrent()
+
+                // The retry arrives while another runtime is selected.
+                local.eventFlow.emit(
+                    OpenCodeEvent.SessionStatusChanged(
+                        sessionId = "background-chat",
+                        status = "retry",
+                        retry = RunRetry(attempt = 3, message = "Rate limit reached."),
+                    ),
+                )
+                runCurrent()
+
+                registry.select(local.id)
+                runCurrent()
+                advanceTimeBy(1_500L)
+                runCurrent()
+
+                assertEquals(
+                    listOf(Triple("background-chat", StallReason.PROVIDER_RETRYING, "Rate limit reached.")),
+                    stalled,
+                )
+                advanceTimeBy(3_000L)
+                runCurrent()
+                assertTrue("background-chat" in repository.state.value.activeSessionIds)
             } finally {
                 scope.cancel()
             }

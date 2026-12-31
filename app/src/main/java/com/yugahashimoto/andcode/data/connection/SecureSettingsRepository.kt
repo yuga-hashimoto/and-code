@@ -169,10 +169,6 @@ class SecureSettingsRepository(context: Context) :
         get() = preferences.getBoolean(KEY_HAPTICS_ENABLED, true)
         set(value) = preferences.edit().putBoolean(KEY_HAPTICS_ENABLED, value).apply()
 
-    var assistantSessionId: String?
-        get() = preferences.getString(KEY_ASSISTANT_SESSION_ID, null)
-        set(value) = preferences.edit().putString(KEY_ASSISTANT_SESSION_ID, value).apply()
-
     var selectedProviderId: String?
         get() = preferences.getString(KEY_PROVIDER_ID, null)
         set(value) = preferences.edit().putString(KEY_PROVIDER_ID, value).apply()
@@ -784,7 +780,6 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_WAKE_WORD_MODEL_LANGUAGE = "wake_word_model_language"
         private const val KEY_AUTO_ACCEPT_PERMISSIONS = "auto_accept_permissions"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
-        private const val KEY_ASSISTANT_SESSION_ID = "assistant_session_id"
         private const val KEY_PROVIDER_ID = "provider_id"
         private const val KEY_MODEL_ID = "model_id"
         private const val KEY_AGENT_ID = "agent_id"

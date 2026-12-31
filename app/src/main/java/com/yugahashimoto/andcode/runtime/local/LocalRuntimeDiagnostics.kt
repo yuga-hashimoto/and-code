@@ -60,6 +60,7 @@ data class LocalRuntimeDiagnostics(
     val storageScanning: Boolean = false,
 )
 
+@Suppress("LongParameterList")
 class LocalRuntimeDiagnosticsCollector(
     private val runtimeDirectory: File,
     private val abi: String,
@@ -69,7 +70,7 @@ class LocalRuntimeDiagnosticsCollector(
     },
     private val processMetricsProvider: () -> LocalRuntimeProcessMetrics?,
     private val commandExecutor: (LocalRuntimeToolDefinition) -> LocalRuntimeCommandResult,
-    private val fullDevelopmentToolsInstalledProvider: () -> Boolean = { false },
+    private val installedToolGroupsProvider: () -> Set<DevelopmentToolGroup> = { emptySet() },
     /**
      * Whether the Linux environment exists, whatever the agents in it
      * ([LocalRuntimeManager.runtimeEnvironmentInstalled]). It is checked separately from the status,
@@ -87,7 +88,7 @@ class LocalRuntimeDiagnosticsCollector(
 
     private data class CachedChecks(
         val installed: Boolean,
-        val fullTools: Boolean,
+        val toolGroups: Set<DevelopmentToolGroup>,
         val version: String?,
         val bytes: Long,
         val tools: List<LocalRuntimeToolCheck>,
@@ -111,10 +112,10 @@ class LocalRuntimeDiagnosticsCollector(
             val installed =
                 status !is LocalRuntimeStatus.UnsupportedAbi &&
                     (status !is LocalRuntimeStatus.NotInstalled || environmentInstalledProvider())
-            val fullTools = fullDevelopmentToolsInstalledProvider()
+            val toolGroups = installedToolGroupsProvider()
             val cached =
                 cachedChecks?.takeIf {
-                    !force && it.installed == installed && it.fullTools == fullTools && it.version == status.versionOrNull()
+                    !force && it.installed == installed && it.toolGroups == toolGroups && it.version == status.versionOrNull()
                 }
             val metrics = processMetricsProvider()
             val snapshot =
@@ -161,14 +162,14 @@ class LocalRuntimeDiagnosticsCollector(
                         publish { it.copy(runtimeBytes = bytes, storageScanning = false) }
                         bytes
                     }
-                for (definition in toolDefinitions(fullTools)) {
+                for (definition in toolDefinitions(toolGroups)) {
                     ensureActive()
                     val result = checkTool(definition, installed)
                     ensureActive()
                     publish { it.copy(tools = it.tools + result) }
                 }
                 val bytes = storage.await()
-                cachedChecks = CachedChecks(installed, fullTools, snapshot.version, bytes, current.tools)
+                cachedChecks = CachedChecks(installed, toolGroups, snapshot.version, bytes, current.tools)
                 current
             }
         }
@@ -251,7 +252,10 @@ class LocalRuntimeDiagnosticsCollector(
     companion object {
         private const val MAX_UTF8_BYTES_PER_CHARACTER = 4L
 
-        internal fun toolDefinitions(fullTools: Boolean) = if (fullTools) REQUIRED_TOOLS + OPTIONAL_TOOLS else REQUIRED_TOOLS
+        internal fun toolDefinitions(installedGroups: Set<DevelopmentToolGroup>): List<LocalRuntimeToolDefinition> {
+            val enabledIds = installedGroups.flatMapTo(mutableSetOf()) { it.diagnosticToolIds }
+            return REQUIRED_TOOLS + OPTIONAL_TOOLS.filter { it.id in enabledIds }
+        }
 
         val REQUIRED_TOOLS =
             listOf(

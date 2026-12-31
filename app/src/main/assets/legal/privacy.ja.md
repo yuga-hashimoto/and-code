@@ -91,7 +91,7 @@ AndCodeに接続するAIサービス、MCPサーバー、GitHub、または任�
 - **Claude Code:** 端末内サンドボックス内の`wget`と`apk`が、`downloads.claude.ai`からAnthropicの署名鍵、
   パッケージインデックス、パッケージをダウンロードします。同じ`apk update`により、サンドボックスに設定されている
   Alpineパッケージリポジトリ（`dl-cdn.alpinelinux.org`）も更新されます。
-- **Gradle（完全な開発ツールのみ）:** AndCodeのHTTPクライアントが、バージョンを固定したGradle配布物を`services.gradle.org`
+- **Gradle（Android・Javaツールグループのみ）:** AndCodeのHTTPクライアントが、バージョンを固定したGradle配布物を`services.gradle.org`
   （GitHubのリリースアセットへリダイレクトされます）からダウンロードし、アプリに固定されたSHA-256と照合します。
   このリクエストには、HTTPライブラリ既定の`User-Agent`が使われます。
 
@@ -106,8 +106,8 @@ AndCodeに接続するAIサービス、MCPサーバー、GitHub、または任�
 実行されるタイミング: 該当するエージェントをインストールまたは更新するときです。OpenCodeについては、これに加えて
 **設定 → エージェント → OpenCode**を開いたとき、更新確認をタップしたとき、およびアプリが古いローカルランタイムを自動的に再起動する際
 （クラッシュ後、サービスの復元、ウォッチドッグ）にも実行されます。この最後の場合は画面を開かなくても行われ、見つかったリリースへ
-OpenCodeも更新されます。Gradleは、完全な開発ツールをインストールするとき、またはそれを含む環境を作り直すときにのみ
-ダウンロードされます。リリースを定期的にポーリングする処理はありません。
+OpenCodeも更新されます。Gradleは、Android・Javaの開発ツールグループ（または初回セットアップですべての開発ツール）を
+インストールするとき、またはそれを含む環境を作り直すときにのみダウンロードされます。リリースを定期的にポーリングする処理はありません。
 正確な接続先と確認内容は[リリースと更新の問い合わせ](docs/AUTHENTICATION_AND_DATA_FLOW.md#release-and-update-lookups)を、
 各サービスの規約は[THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md)を参照してください。
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.runtime.LocalRuntimeStatus
+import com.yugahashimoto.andcode.runtime.local.DevelopmentToolGroup
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnostics
 import com.yugahashimoto.andcode.runtime.local.LocalRuntimeDiagnosticsCollector
 import com.yugahashimoto.andcode.ui.components.InstallStepDetails
@@ -63,7 +67,7 @@ fun LocalRuntimeManagementScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onRepair: () -> Unit,
-    onInstallFullDevelopmentTools: () -> Unit,
+    toolGroupActions: DevelopmentToolGroupActions,
     onRequestDelete: () -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
@@ -100,30 +104,14 @@ fun LocalRuntimeManagementScreen(
                     .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            (state.runtimeStatus as? LocalRuntimeStatus.Updating)?.let { status ->
-                RuntimeUpdateProgressCard(status)
-            }
-            (state.runtimeStatus as? LocalRuntimeStatus.Installing)?.let { status ->
-                SectionCard {
-                    InstallStepDetails(
-                        step = status.step,
-                        overallProgress = status.progress,
-                        headingStyle = MaterialTheme.typography.bodyLarge,
-                        headingWeight = FontWeight.Medium,
-                    )
-                }
-            }
-            state.lastOperation?.let { operation ->
-                RuntimeOperationResultCard(operation)
-            }
-
+            RuntimeStatusBannerCards(state)
             RuntimeSummaryCard(state.runtimeStatus, state.diagnostics)
             RuntimeStorageCard(state.diagnostics, state.isLoading)
             if (state.runtimeEnvironmentInstalled) {
                 DevelopmentToolsCard(
-                    installed = state.fullDevelopmentToolsInstalled,
-                    busy = busy || state.isLoading,
-                    onInstall = onInstallFullDevelopmentTools,
+                    state = state,
+                    busy = busy || state.isApplyingToolGroups,
+                    actions = toolGroupActions,
                 )
             }
             RuntimeToolsCard(state)
@@ -136,38 +124,73 @@ fun LocalRuntimeManagementScreen(
                     onRequestDelete = onRequestDelete,
                 )
             }
-
             state.error?.let { error ->
                 RuntimeErrorCard(stringResource(R.string.operation_failed_title), error)
             }
         }
     }
-
     if (state.showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = onDismissDelete,
-            title = { Text(stringResource(R.string.delete_runtime_confirm_title)) },
-            text = {
-                Text(stringResource(R.string.delete_runtime_confirm_body))
-            },
-            confirmButton = {
-                TextButton(onClick = onConfirmDelete) {
-                    Text(stringResource(R.string.delete_completely), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissDelete) { Text(stringResource(R.string.cancel)) }
-            },
-        )
+        RuntimeDeleteConfirmationDialog(onDismissDelete = onDismissDelete, onConfirmDelete = onConfirmDelete)
     }
 }
 
 @Composable
-private fun DevelopmentToolsCard(
-    installed: Boolean,
-    busy: Boolean,
-    onInstall: () -> Unit,
+private fun RuntimeStatusBannerCards(state: LocalRuntimeManagementUiState) {
+    (state.runtimeStatus as? LocalRuntimeStatus.Updating)?.let { status ->
+        RuntimeUpdateProgressCard(status)
+    }
+    (state.runtimeStatus as? LocalRuntimeStatus.Installing)?.let { status ->
+        SectionCard {
+            InstallStepDetails(
+                step = status.step,
+                overallProgress = status.progress,
+                headingStyle = MaterialTheme.typography.bodyLarge,
+                headingWeight = FontWeight.Medium,
+            )
+        }
+    }
+    state.lastOperation?.let { operation ->
+        RuntimeOperationResultCard(operation)
+    }
+}
+
+@Composable
+private fun RuntimeDeleteConfirmationDialog(
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
 ) {
+    AlertDialog(
+        onDismissRequest = onDismissDelete,
+        title = { Text(stringResource(R.string.delete_runtime_confirm_title)) },
+        text = { Text(stringResource(R.string.delete_runtime_confirm_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirmDelete) {
+                Text(stringResource(R.string.delete_completely), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissDelete) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun DevelopmentToolsCard(
+    state: LocalRuntimeManagementUiState,
+    busy: Boolean,
+    actions: DevelopmentToolGroupActions,
+) {
+    val environment = state.environmentState
+    val hasInstalledGroups = environment.installedAlpineToolGroups.isNotEmpty()
+    val hasInstalls = state.groupsToInstall.isNotEmpty()
+    val hasExclusionChanges = state.pendingExcludedToolGroupsOnRebuild != environment.excludedToolGroupsOnRebuild
+    val missingForAntigravity = DevelopmentToolGroup.entries.filter { it in state.missingDebianToolGroups }
+    val buttonLabel =
+        when {
+            hasInstalls && hasExclusionChanges -> stringResource(R.string.tool_groups_apply_button)
+            hasInstalls -> stringResource(R.string.tool_groups_install_selected_button)
+            else -> stringResource(R.string.tool_groups_save_selection_button)
+        }
     SectionCard {
         Text(
             stringResource(R.string.full_development_tools_title),
@@ -180,30 +203,178 @@ private fun DevelopmentToolsCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(10.dp))
-        if (installed) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(stringResource(R.string.full_development_tools_installed))
-            }
-        } else {
-            Button(
-                onClick = onInstall,
+        Spacer(Modifier.height(6.dp))
+        DevelopmentToolGroup.entries.forEach { group ->
+            DevelopmentToolGroupRow(
+                group = group,
+                checked = group in state.selectedToolGroups,
+                installed = group in environment.installedAlpineToolGroups,
+                excludedOnRebuild = group in environment.excludedToolGroupsOnRebuild,
+                includesDebian = environment.includesDebian,
                 enabled = !busy,
+                onToggle = { actions.onToggleGroup(group) },
+            )
+        }
+        if (missingForAntigravity.isNotEmpty()) {
+            AntigravityToolGroupsRow(
+                missingGroups = missingForAntigravity,
+                checked = state.installForAntigravity,
+                enabled = !busy,
+                onToggle = actions.onToggleInstallForAntigravity,
+            )
+        }
+        if (hasInstalledGroups) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.tool_groups_untick_rebuild_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = actions.onApply,
+            enabled = !busy && state.hasToolGroupChanges,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Default.Build, contentDescription = null)
+            Spacer(Modifier.padding(horizontal = 4.dp))
+            Text(buttonLabel)
+        }
+    }
+}
+
+@Composable
+private fun AntigravityToolGroupsRow(
+    missingGroups: List<DevelopmentToolGroup>,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val groupNames = missingGroups.map { stringResource(it.displayNameRes) }.joinToString(", ")
+    val debianSizeMb = missingGroups.sumOf(DevelopmentToolGroup::debianSizeMb)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.tool_groups_install_for_antigravity_title),
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(R.string.tool_groups_install_for_antigravity_summary, groupNames, debianSizeMb),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DevelopmentToolGroupRow(
+    group: DevelopmentToolGroup,
+    checked: Boolean,
+    installed: Boolean,
+    excludedOnRebuild: Boolean,
+    includesDebian: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggle() },
+                )
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Build, contentDescription = null)
-                Spacer(Modifier.padding(horizontal = 4.dp))
-                Text(stringResource(R.string.install_full_development_tools_button))
+                Text(
+                    text = stringResource(group.displayNameRes),
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = stringResource(R.string.tool_group_approx_size_mb, group.approximateSizeMb(includesDebian)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(group.contentsRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (installed) {
+                Spacer(Modifier.height(2.dp))
+                DevelopmentToolGroupStatusLine(excludedOnRebuild = excludedOnRebuild)
             }
         }
+    }
+}
+
+@Composable
+private fun DevelopmentToolGroupStatusLine(excludedOnRebuild: Boolean) {
+    val tint =
+        if (excludedOnRebuild) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = if (excludedOnRebuild) Icons.Default.Schedule else Icons.Default.CheckCircle,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = tint,
+        )
+        Text(
+            text =
+                stringResource(
+                    if (excludedOnRebuild) {
+                        R.string.tool_group_status_excluded_on_rebuild
+                    } else {
+                        R.string.tool_group_status_installed
+                    },
+                ),
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+        )
     }
 }
 
@@ -284,7 +455,8 @@ private fun RuntimeToolsCard(state: LocalRuntimeManagementUiState) {
         Text(stringResource(R.string.required_tools_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         val results = state.diagnostics?.tools.orEmpty()
-        LocalRuntimeDiagnosticsCollector.toolDefinitions(state.fullDevelopmentToolsInstalled).forEachIndexed { index, definition ->
+        val tools = LocalRuntimeDiagnosticsCollector.toolDefinitions(state.environmentState.installedAlpineToolGroups)
+        tools.forEachIndexed { index, definition ->
             val tool = results.getOrNull(index)?.takeIf { it.id == definition.id }
             val checking = state.isLoading && state.diagnostics != null && index == results.size
             val pending =

@@ -62,6 +62,9 @@ internal fun localRuntimeInstallAgents(ids: Array<String>?): Set<LocalAgent> =
         ?.takeIf(Set<LocalAgent>::isNotEmpty)
         ?: setOf(LocalAgent.OPEN_CODE)
 
+internal fun localRuntimeDevelopmentToolGroups(ids: Array<String>?): Set<DevelopmentToolGroup> =
+    if (ids == null) DevelopmentToolGroup.ALL else DevelopmentToolGroup.fromIds(ids.asIterable())
+
 internal fun localRuntimeNeedsWakeLock(
     status: LocalRuntimeStatus,
     hasActiveWork: Boolean,
@@ -174,7 +177,8 @@ class LocalRuntimeService : Service() {
                 launchOperation { manager.installAndStart(agents, installFullDevelopmentTools) }
             }
             LocalRuntimeServiceCommand.InstallFullDevelopmentTools -> {
-                launchOperation { manager.installFullDevelopmentTools() }
+                val groups = localRuntimeDevelopmentToolGroups(intent?.getStringArrayExtra(EXTRA_DEVELOPMENT_TOOL_GROUPS))
+                launchOperation { manager.installDevelopmentToolGroups(groups) }
             }
             LocalRuntimeServiceCommand.Reinstall -> {
                 launchOperation { manager.reinstall() }
@@ -408,6 +412,7 @@ class LocalRuntimeService : Service() {
         /** Ids of the agents an install should provision; see [LocalRuntimeInstaller.install]. */
         const val EXTRA_AGENTS = "com.yugahashimoto.andcode.local.AGENTS"
         const val EXTRA_FULL_DEVELOPMENT_TOOLS = "com.yugahashimoto.andcode.local.FULL_DEVELOPMENT_TOOLS"
+        const val EXTRA_DEVELOPMENT_TOOL_GROUPS = "com.yugahashimoto.andcode.local.DEVELOPMENT_TOOL_GROUPS"
         const val EXTRA_BETWEEN_TURNS = "com.yugahashimoto.andcode.local.BETWEEN_TURNS"
 
         fun send(
@@ -415,12 +420,16 @@ class LocalRuntimeService : Service() {
             action: String,
             agents: Set<LocalAgent> = emptySet(),
             installFullDevelopmentTools: Boolean = false,
+            developmentToolGroups: Set<DevelopmentToolGroup>? = null,
             betweenTurns: Boolean = false,
         ): Boolean {
             val intent = Intent(context, LocalRuntimeService::class.java).setAction(action)
             if (betweenTurns) intent.putExtra(EXTRA_BETWEEN_TURNS, true)
             if (agents.isNotEmpty()) intent.putExtra(EXTRA_AGENTS, agents.map(LocalAgent::id).toTypedArray())
             if (installFullDevelopmentTools) intent.putExtra(EXTRA_FULL_DEVELOPMENT_TOOLS, true)
+            if (developmentToolGroups != null) {
+                intent.putExtra(EXTRA_DEVELOPMENT_TOOL_GROUPS, DevelopmentToolGroup.toIds(developmentToolGroups).toTypedArray())
+            }
             return runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { error -> Log.w(TAG, "Foreground start refused for $action", error) }
                 .isSuccess
@@ -441,9 +450,12 @@ class LocalRuntimeServiceController(private val context: Context) {
         )
     }
 
-    fun installFullDevelopmentTools() {
-        LocalRuntimeService.send(context, LocalRuntimeService.ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS)
-    }
+    fun installDevelopmentToolGroups(groups: Set<DevelopmentToolGroup>): Boolean =
+        LocalRuntimeService.send(
+            context,
+            LocalRuntimeService.ACTION_INSTALL_FULL_DEVELOPMENT_TOOLS,
+            developmentToolGroups = groups,
+        )
 
     fun reinstall() {
         LocalRuntimeService.send(context, LocalRuntimeService.ACTION_REINSTALL)
