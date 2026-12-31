@@ -17,6 +17,7 @@ import com.yugahashimoto.andcode.feature.workspace.AndroidCodeViewerMessages
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerScreen
 import com.yugahashimoto.andcode.feature.workspace.CodeViewerViewModel
 import com.yugahashimoto.andcode.feature.workspace.CodexHooksScreen
+import com.yugahashimoto.andcode.feature.workspace.DevelopmentToolGroupActions
 import com.yugahashimoto.andcode.feature.workspace.ExplorerArchiveActions
 import com.yugahashimoto.andcode.feature.workspace.ExplorerFileActions
 import com.yugahashimoto.andcode.feature.workspace.LocalRuntimeManagementScreen
@@ -145,9 +146,11 @@ fun NavGraphBuilder.workspaceNavGraph(
                                 }
                             },
                             repairAction = app.localRuntimeController::reinstall,
-                            installFullDevelopmentToolsAction = app.localRuntimeController::installFullDevelopmentTools,
-                            runtimeEnvironmentInstalledProvider = app.localRuntimeManager::runtimeEnvironmentInstalled,
-                            fullDevelopmentToolsInstalledProvider = app.localRuntimeManager::fullDevelopmentToolsInstalled,
+                            applyToolGroupsAction = { toInstall, excludedOnRebuild ->
+                                app.localRuntimeManager.setExcludedToolGroupsOnRebuild(excludedOnRebuild)
+                                toInstall.isEmpty() || app.localRuntimeController.installDevelopmentToolGroups(toInstall)
+                            },
+                            environmentStateProvider = app.localRuntimeManager::environmentState,
                             deleteAction = app.localRuntimeController::delete,
                             getString = { app.getString(it) },
                         )
@@ -161,12 +164,20 @@ fun NavGraphBuilder.workspaceNavGraph(
                 navController.popBackStack()
             }
         }
+        val toolGroupActions =
+            remember(managementViewModel) {
+                DevelopmentToolGroupActions(
+                    onToggleGroup = managementViewModel::toggleToolGroup,
+                    onToggleInstallForAntigravity = managementViewModel::toggleInstallForAntigravity,
+                    onApply = managementViewModel::applyToolGroups,
+                )
+            }
         LocalRuntimeManagementScreen(
             state = managementState,
             onBack = { navController.popBackStack() },
             onRefresh = managementViewModel::refresh,
             onRepair = managementViewModel::repair,
-            onInstallFullDevelopmentTools = managementViewModel::installFullDevelopmentTools,
+            toolGroupActions = toolGroupActions,
             onRequestDelete = managementViewModel::requestDelete,
             onDismissDelete = managementViewModel::dismissDelete,
             onConfirmDelete = managementViewModel::confirmDelete,

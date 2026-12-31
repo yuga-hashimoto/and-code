@@ -325,7 +325,7 @@ inside the sandbox. Each row names the code that does it; the agent sections abo
 | Antigravity | `api.github.com` | `GET /repos/google-antigravity/antigravity-cli/releases/latest` (`AntigravityReleaseClient`), then the release asset GitHub names (served from `github.com`) | SHA-256 digest GitHub reports for the asset; falls back to the build's pinned release and compiled-in hashes if the lookup fails |
 | Codex | `registry.npmjs.org` | `GET /@openai/codex/latest`, `GET /@openai/codex/<version>-linux-<arch>` (`CodexReleaseClient`), then the tarball URL the registry reports | SHA-512 `integrity` the registry records |
 | Claude Code | `downloads.claude.ai` (and the sandbox's Alpine package repositories) | `wget` of `keys/claude-code.rsa.pub`, then `apk update` / `apk add` against `claude-code/apk/latest` — run by the sandbox's own tools, not AndCode's HTTP client | Anthropic's APK signing key |
-| Gradle (full development tools) | `services.gradle.org`, redirected to GitHub release assets | `GET /distributions/gradle-8.14.4-bin.zip` (`GradleInstaller`) | SHA-256 pinned in the app |
+| Gradle (Android and Java tool group) | `services.gradle.org`, redirected to GitHub release assets | `GET /distributions/gradle-8.14.4-bin.zip` (`GradleInstaller`) | SHA-256 pinned in the app |
 
 For the requests AndCode's own HTTP client makes (OpenCode, Antigravity, Codex and Gradle):
 
@@ -355,7 +355,8 @@ For the requests AndCode's own HTTP client makes (OpenCode, Antigravity, Codex a
   out-of-date local runtime (after a crash, a service restore or the watchdog), as the OpenCode
   section describes. OpenCode's first install and reinstall fetch the release archive pinned in the
   app (see the OpenCode section) from `github.com` without a lookup. Gradle is downloaded only when
-  the full development tools are installed, or an environment that has them is rebuilt.
+  the Android and Java development tool group (or all development tools during first setup) is
+  installed, or an environment that has it is rebuilt.
 
 ## Common properties across all four agents
 

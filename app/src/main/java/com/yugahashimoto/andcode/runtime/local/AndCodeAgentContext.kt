@@ -34,32 +34,72 @@ private val AGENT_CONTEXT_PATHS =
         "root/.codex/AGENTS.md",
     )
 
+internal enum class AgentContextEnvironment(val installCommand: String) {
+    ALPINE("apk add --no-cache"),
+    DEBIAN("apt-get update && apt-get install"),
+}
+
 internal fun ensureAndCodeAgentContext(
     rootfs: File,
     context: Context,
     userInstructions: String = "",
+    installedToolGroups: Set<DevelopmentToolGroup> = DevelopmentToolGroup.ALL,
+    environment: AgentContextEnvironment = AgentContextEnvironment.ALPINE,
 ) {
     val agentContext =
         context.assets.open(AND_CODE_AGENT_CONTEXT_ASSET).use { input ->
             input.readBytes()
         }
-    installAndCodeAgentContext(rootfs, agentContext, userInstructions)
+    installAndCodeAgentContext(rootfs, agentContext, userInstructions, installedToolGroups, environment)
 }
 
 /**
- * Appends the user's own instructions to the bundled blurb, so one rule applies to every agent.
+ * One-line note naming the tool groups missing from this environment and how to install a package,
+ * or null when every group is installed so the default context stays byte-for-byte unchanged.
+ */
+internal fun missingToolGroupsLine(
+    installedToolGroups: Set<DevelopmentToolGroup>,
+    environment: AgentContextEnvironment = AgentContextEnvironment.ALPINE,
+): String? {
+    val missing = DevelopmentToolGroup.entries.filter { it !in installedToolGroups }
+    if (missing.isEmpty()) return null
+    val missingNames = missing.joinToString(", ") { it.contextName }
+    return "Optional development tool groups not installed in this environment: $missingNames. " +
+        "Install a missing package with `${environment.installCommand}` when a task needs it."
+}
+
+/**
+ * Appends any missing-tool-groups note and the user's own instructions to the bundled blurb, so
+ * one rule applies to every agent.
  *
- * The user text is kept after the bundled part and under its own heading: the bundled blurb is
- * AndCode's, and mixing the two made later edits to either one unreadable. Blank/whitespace-only
- * text means "no addition" and leaves the bundled bytes untouched.
+ * The user text is kept last and under its own heading: the bundled blurb is AndCode's, and mixing
+ * the two made later edits to either one unreadable. When all groups are installed and the user
+ * text is blank, the bundled bytes are returned untouched.
  */
 internal fun composeAgentContext(
     agentContext: ByteArray,
     userInstructions: String,
+    installedToolGroups: Set<DevelopmentToolGroup> = DevelopmentToolGroup.ALL,
+    environment: AgentContextEnvironment = AgentContextEnvironment.ALPINE,
 ): ByteArray {
+    val missingLine = missingToolGroupsLine(installedToolGroups, environment)
     val addition = userInstructions.trim()
-    if (addition.isEmpty()) return agentContext
-    return agentContext + "\n\n## User instructions\n\n$addition\n".toByteArray(Charsets.UTF_8)
+    if (missingLine == null && addition.isEmpty()) return agentContext
+    val suffix =
+        buildString {
+            if (missingLine != null) {
+                if (agentContext.isNotEmpty() && agentContext.last() != '\n'.code.toByte()) append('\n')
+                append('\n')
+                append(missingLine)
+                append('\n')
+            }
+            if (addition.isNotEmpty()) {
+                append(if (missingLine != null) "\n## User instructions\n\n" else "\n\n## User instructions\n\n")
+                append(addition)
+                append('\n')
+            }
+        }
+    return agentContext + suffix.toByteArray(Charsets.UTF_8)
 }
 
 /**
@@ -109,8 +149,10 @@ internal fun installAndCodeAgentContext(
     rootfs: File,
     agentContext: ByteArray,
     userInstructions: String = "",
+    installedToolGroups: Set<DevelopmentToolGroup> = DevelopmentToolGroup.ALL,
+    environment: AgentContextEnvironment = AgentContextEnvironment.ALPINE,
 ) {
-    val composedContext = composeAgentContext(agentContext, userInstructions)
+    val composedContext = composeAgentContext(agentContext, userInstructions, installedToolGroups, environment)
     // Best-effort: File.canonicalFile can throw IOException on a filesystem loop or I/O error
     // around rootfs itself, which must not crash runtime startup before any guard below even
     // runs. Falling back to absoluteFile only ever makes manageablePathOrNull's rootfs-prefix

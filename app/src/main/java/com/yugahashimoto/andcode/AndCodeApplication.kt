@@ -728,7 +728,7 @@ class AndCodeApplication : Application() {
                 statusProvider = localRuntimeManager::status,
                 processMetricsProvider = { localOpenCodeAcpRuntime.metrics() ?: launcher.metrics() },
                 commandExecutor = commandRunner::run,
-                fullDevelopmentToolsInstalledProvider = localRuntimeManager::fullDevelopmentToolsInstalled,
+                installedToolGroupsProvider = localRuntimeManager::installedAlpineToolGroups,
                 environmentInstalledProvider = localRuntimeManager::runtimeEnvironmentInstalled,
                 messages = runtimeMessages,
             )

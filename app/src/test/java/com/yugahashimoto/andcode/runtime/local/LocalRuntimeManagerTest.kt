@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -169,6 +170,59 @@ class LocalRuntimeManagerTest {
         assertTrue(metadata.copy(fullDebianDevelopmentToolsInstalled = true).hasFullDevelopmentTools())
         assertTrue(metadata.without(LocalAgent.ANTIGRAVITY).hasFullDevelopmentTools())
     }
+
+    @Test
+    fun `failed repair keeps metadata so the next repair still knows agents and tool groups`() =
+        runBlocking {
+            val runtime = temporaryFolder.newFolder("repair-keeps-choice")
+            val rootfs = runtime.resolve("environment/rootfs").apply { mkdirs() }
+            val json = Json { encodeDefaults = true }
+            val initialMetadata =
+                LocalRuntimeMetadata(
+                    version = V2_TEST_VERSION,
+                    installedAt = 123L,
+                    components = setOf(LocalAgent.OPEN_CODE.id, LocalAgent.CLAUDE_CODE.id, LocalAgent.ANTIGRAVITY.id),
+                ).withToolGroups(
+                    alpine = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
+                    debian = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.GO),
+                    excludedOnRebuild = setOf(DevelopmentToolGroup.GO),
+                )
+            val metadataFile = runtime.resolve("metadata.json")
+            metadataFile.writeText(json.encodeToString(initialMetadata))
+            val attempts = mutableListOf<ReinstallInstallOptions>()
+            val manager =
+                LocalRuntimeManager(
+                    runtimeDirectory = runtime,
+                    abi = "arm64-v8a",
+                    reinstallRunner = { agents, alpineGroups, debianGroups, _ ->
+                        attempts += ReinstallInstallOptions(agents, alpineGroups, debianGroups)
+                        if (attempts.size == 1) error("download failed")
+                        installedRuntime(rootfs)
+                    },
+                )
+
+            val first = manager.reinstall()
+            assertTrue(first.isFailure)
+            assertEquals("download failed", first.exceptionOrNull()?.message)
+            assertTrue(metadataFile.isFile)
+            // The next status check finds the old environment, so the failure has to be kept apart from it.
+            manager.status()
+            assertEquals(
+                LocalRuntimeOperationResult.Failed(operation = "reinstall", message = "download failed"),
+                manager.lastOperation.value,
+            )
+
+            val second = manager.reinstall()
+            assertTrue(second.isSuccess)
+            val expected =
+                ReinstallInstallOptions(
+                    agents = setOf(LocalAgent.OPEN_CODE, LocalAgent.CLAUDE_CODE, LocalAgent.ANTIGRAVITY),
+                    alpineToolGroups = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                    debianToolGroups = setOf(DevelopmentToolGroup.BASICS),
+                )
+            assertEquals(listOf(expected, expected), attempts)
+            assertEquals(null, manager.lastOperation.value)
+        }
 
     @Test
     fun `delete runtime removes every managed file and returns not installed`() =

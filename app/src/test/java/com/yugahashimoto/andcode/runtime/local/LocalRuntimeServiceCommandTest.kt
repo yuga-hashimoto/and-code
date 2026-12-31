@@ -76,6 +76,16 @@ class LocalRuntimeServiceCommandTest {
     }
 
     @Test
+    fun `development tool groups extra decodes selected ids and defaults null to all`() {
+        assertEquals(DevelopmentToolGroup.ALL, localRuntimeDevelopmentToolGroups(null))
+        assertEquals(emptySet<DevelopmentToolGroup>(), localRuntimeDevelopmentToolGroups(emptyArray()))
+        assertEquals(
+            setOf(DevelopmentToolGroup.NODE_JS, DevelopmentToolGroup.GO),
+            localRuntimeDevelopmentToolGroups(arrayOf(DevelopmentToolGroup.NODE_JS.id, DevelopmentToolGroup.GO.id, "unknown")),
+        )
+    }
+
+    @Test
     fun `an installing or updating runtime keeps the CPU awake regardless of active work`() {
         assertTrue(localRuntimeNeedsWakeLock(LocalRuntimeStatus.Installing(progress = 0.5f, step = "unpacking"), hasActiveWork = false))
         assertTrue(

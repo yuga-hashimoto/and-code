@@ -22,7 +22,7 @@ class DebianRootfsInstaller(
     /** Installs Debian in [destination], a folder of the staging environment, which the caller deletes when this fails. */
     suspend fun installInto(
         destination: File,
-        installFullDevelopmentTools: Boolean = false,
+        toolGroups: Set<DevelopmentToolGroup> = emptySet(),
         onProgress: (Float) -> Unit = {},
     ): File =
         withContext(Dispatchers.IO) {
@@ -53,11 +53,7 @@ class DebianRootfsInstaller(
             val isActive: () -> Boolean = currentCoroutineContext().job::isActive
             installPackages(
                 destination,
-                if (installFullDevelopmentTools) {
-                    REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES
-                } else {
-                    REQUIRED_RUNTIME_PACKAGES
-                },
+                (REQUIRED_RUNTIME_PACKAGES + DevelopmentToolGroup.debianPackages(toolGroups)).distinct(),
                 isActive = isActive,
             )
             onProgress(1f)
@@ -106,16 +102,19 @@ class DebianRootfsInstaller(
         require(File(rootfs, "usr/bin/script").isFile) { "Debian PTY utility was not installed" }
     }
 
-    /** Adds the optional toolchain to an already active Antigravity rootfs. */
-    fun installFullDevelopmentTools(
+    /** Adds the selected optional tool [groups] to an already active Antigravity rootfs. */
+    fun installDevelopmentToolGroups(
         rootfs: File,
+        groups: Set<DevelopmentToolGroup>,
         isActive: () -> Boolean = { true },
     ) {
+        val optional = DevelopmentToolGroup.debianPackages(groups)
+        if (optional.isEmpty()) return
         // Older runtimes predate the required adb/Python support packages. Installing the union
-        // makes this migration safe as well as adding the optional toolchain.
+        // makes this migration safe as well as adding the requested groups.
         installPackages(
             rootfs,
-            REQUIRED_RUNTIME_PACKAGES + OPTIONAL_DEVELOPMENT_PACKAGES,
+            (REQUIRED_RUNTIME_PACKAGES + optional).distinct(),
             isActive = isActive,
         )
     }
@@ -337,32 +336,7 @@ class DebianRootfsInstaller(
                 "python3-pil",
             )
 
-        val OPTIONAL_DEVELOPMENT_PACKAGES =
-            listOf(
-                "tree",
-                "file",
-                "less",
-                "nano",
-                "vim",
-                "gh",
-                "openjdk-17-jdk-headless",
-                "gradle",
-                "python3-pip",
-                "nodejs",
-                "npm",
-                "make",
-                "cmake",
-                "gcc",
-                "g++",
-                "libc6-dev",
-                "pkg-config",
-                "patch",
-                "zip",
-                "unzip",
-                "sqlite3",
-                "golang-go",
-                "util-linux",
-            )
+        val OPTIONAL_DEVELOPMENT_PACKAGES = DevelopmentToolGroup.debianPackages(DevelopmentToolGroup.ALL)
 
         /**
          * Guest-side environment for every `proot ... /usr/bin/sh -c` run here.

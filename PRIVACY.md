@@ -262,7 +262,7 @@ of it:
 - **Claude Code:** the `wget` and `apk` tools inside the on-device sandbox download Anthropic's
   signing key, package index and package from `downloads.claude.ai`; the same `apk update` also
   refreshes the Alpine package repositories (`dl-cdn.alpinelinux.org`) the sandbox is set up with.
-- **Gradle (full development tools only):** AndCode's HTTP client downloads the pinned Gradle
+- **Gradle (Android and Java tool group only):** AndCode's HTTP client downloads the pinned Gradle
   distribution from `services.gradle.org`, which redirects to GitHub release assets, and checks it
   against a SHA-256 pinned in the app. The request uses the HTTP library's default `User-Agent`.
 
@@ -279,7 +279,8 @@ When: when you install or update the agent in question, plus — for OpenCode �
 **Settings → Agents → OpenCode** or tap its update check, and when the app automatically restarts
 an out-of-date local runtime (after a crash, a service restore or the watchdog), which can happen
 without you opening the screen and then also updates OpenCode to the release it finds. Gradle is
-downloaded only when you install the full development tools or rebuild an environment that has them.
+downloaded only when you install the Android and Java development tool group (or all development
+tools during first setup), or rebuild an environment that has it.
 There is no periodic job that polls for releases. See
 [Release and update lookups](docs/AUTHENTICATION_AND_DATA_FLOW.md#release-and-update-lookups) for
 the exact destinations and checks, and [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md) for each

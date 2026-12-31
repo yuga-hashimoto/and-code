@@ -1,5 +1,6 @@
 package com.yugahashimoto.andcode.runtime.local
 
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -101,6 +102,54 @@ class LocalRuntimeUpdaterTest {
             assertEquals("1.18.3", updater.rollbackVersion())
             updater.commitActivation()
             assertFalse(runtime.resolve("update-transaction.json").exists())
+        }
+
+    @Test
+    fun `activation keeps tool group choice saved during update download`() =
+        runTest {
+            val initial =
+                metadata("1.18.3")
+                    .copy(components = setOf(LocalAgent.OPEN_CODE.id, LocalAgent.ANTIGRAVITY.id))
+                    .withToolGroups(
+                        alpine = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                        debian = setOf(DevelopmentToolGroup.BASICS),
+                    )
+            metadataFile().writeText(json.encodeToString(initial))
+            val updater =
+                updater(
+                    download = { _, destination, progress ->
+                        // User changes rebuild exclusions and installs a Debian group while the update downloads.
+                        val savedDuringDownload =
+                            initial.withToolGroups(
+                                alpine = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                                debian = setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                                excludedOnRebuild = setOf(DevelopmentToolGroup.NODE_JS),
+                            )
+                        metadataFile().writeText(json.encodeToString(savedDuringDownload))
+                        destination.parentFile?.mkdirs()
+                        destination.writeText("archive")
+                        progress(1f)
+                    },
+                )
+
+            val prepared = updater.prepare(release())
+            updater.activate(prepared)
+            updater.commitActivation()
+
+            val activated = metadata()
+            assertEquals("1.19.0", activated.version)
+            assertEquals(999L, activated.installedAt)
+            assertEquals("arm64-v8a", activated.abi)
+            assertEquals(setOf(LocalAgent.OPEN_CODE.id, LocalAgent.ANTIGRAVITY.id), activated.components)
+            assertEquals(
+                setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                activated.installedAlpineToolGroups(),
+            )
+            assertEquals(
+                setOf(DevelopmentToolGroup.BASICS, DevelopmentToolGroup.NODE_JS),
+                activated.installedDebianToolGroups(),
+            )
+            assertEquals(setOf(DevelopmentToolGroup.NODE_JS), activated.excludedDevelopmentToolGroupsOnRebuild())
         }
 
     @Test
@@ -257,6 +306,28 @@ class LocalRuntimeUpdaterTest {
             assertTrue(runtime.resolve("rollback-transaction.json").isFile)
             updater.commitActivation()
             assertFalse(runtime.resolve("rollback-transaction.json").exists())
+        }
+
+    @Test
+    fun `manual rollback keeps agents and tool groups added since the update`() =
+        runTest {
+            val updater = updater()
+            updater.activate(updater.prepare(release()))
+            updater.commitActivation()
+            val groups = setOf(DevelopmentToolGroup.PYTHON, DevelopmentToolGroup.GO)
+            val changed =
+                metadata()
+                    .copy(components = setOf(LocalAgent.OPEN_CODE.id, LocalAgent.CLAUDE_CODE.id))
+                    .withToolGroups(alpine = groups, debian = emptySet(), excludedOnRebuild = setOf(DevelopmentToolGroup.GO))
+            metadataFile().writeText(json.encodeToString(changed))
+
+            val restored = updater.rollback()
+
+            assertEquals("1.18.3", restored.version)
+            assertEquals(changed.components, restored.components)
+            assertEquals(groups, restored.installedAlpineToolGroups())
+            assertEquals(setOf(DevelopmentToolGroup.GO), restored.excludedDevelopmentToolGroupsOnRebuild())
+            assertEquals(restored, metadata())
         }
 
     @Test
