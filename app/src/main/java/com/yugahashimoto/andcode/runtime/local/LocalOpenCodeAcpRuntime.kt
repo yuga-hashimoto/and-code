@@ -423,11 +423,12 @@ class LocalOpenCodeAcpRuntime(
                         "session ${event.sessionId} retry, attempt ${retry.attempt}" +
                             (retry.message?.takeIf(String::isNotBlank)?.let { ": $it" } ?: ""),
                     )
-                } else if (event.status == STATUS_IDLE) {
+                } else if (event.status == STATUS_IDLE || event.status == STATUS_BUSY) {
                     loggedRetryAttempts.remove(event.sessionId)
                 }
             }
-            is OpenCodeEvent.SessionError ->
+            is OpenCodeEvent.SessionError -> {
+                event.sessionId?.let(loggedRetryAttempts::remove)
                 log.append(
                     if (event.isAbort) {
                         "session ${event.sessionId} stopped by the user"
@@ -436,7 +437,11 @@ class LocalOpenCodeAcpRuntime(
                             (event.message?.takeIf(String::isNotBlank)?.let { ": $it" } ?: "")
                     },
                 )
-            is OpenCodeEvent.SessionIdle -> log.append("session ${event.sessionId} idle")
+            }
+            is OpenCodeEvent.SessionIdle -> {
+                loggedRetryAttempts.remove(event.sessionId)
+                log.append("session ${event.sessionId} idle")
+            }
             else -> Unit
         }
     }
