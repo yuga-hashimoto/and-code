@@ -1,0 +1,1 @@
+- A local Codex chat you rename keeps its new name in the chat list instead of going back to its first message.
