@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -120,6 +121,7 @@ import com.yugahashimoto.andcode.feature.browser.browserStatusFile
 import com.yugahashimoto.andcode.feature.chat.ChatContinuation
 import com.yugahashimoto.andcode.feature.chat.ChatHomeScreen
 import com.yugahashimoto.andcode.feature.chat.ChatViewModel
+import com.yugahashimoto.andcode.feature.chat.LocalToggleBackupModel
 import com.yugahashimoto.andcode.feature.chat.SessionToolsActions
 import com.yugahashimoto.andcode.feature.chat.SessionToolsUiState
 import com.yugahashimoto.andcode.feature.chat.SubagentInfo
@@ -548,6 +550,9 @@ fun AndCodeApp(
     // is alive has to be pushed in rather than waiting for the ViewModel to be recreated.
     LaunchedEffect(chatViewModel, preferences.sendBehavior) {
         chatViewModel.setSendBehavior(preferences.sendBehavior)
+    }
+    LaunchedEffect(chatViewModel, preferences.backupModelKeys) {
+        chatViewModel.setBackupModels(preferences.backupModelKeys)
     }
     val appForeground by app.appForeground.foreground.collectAsState()
 
@@ -1858,367 +1863,373 @@ fun AndCodeApp(
                             // The same directory the Terminal row opens in.
                             val actionsDirectory = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
                             val actionsShown = actionsDirectory != null && projectActionsState.directory == actionsDirectory
-                            ChatHomeScreen(
-                                state = chatState,
-                                providers = settingsState.providers,
-                                agents = settingsState.agents,
-                                agentsLoading = settingsState.agentsLoading,
-                                selectedProviderId = chatState.selectedProviderId ?: fallbackProviderId,
-                                selectedModelId = chatState.selectedModelId ?: fallbackModelId,
-                                selectedAgentId = chatState.selectedAgentId ?: settingsState.agentId,
-                                runtimeTargets = runtimeTargets,
-                                selectedRuntimeId = selectedRuntime?.id,
-                                claudePermissionMode =
-                                    workspaceState.claude
-                                        .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
-                                        ?.permissionMode,
-                                supportsPermissions = selectedRuntime?.capabilities?.permissions != false,
-                                onSelectClaudePermissionMode = { mode ->
-                                    workspaceViewModel.setClaudePermissionMode(mode, chatState.sessionId)
-                                },
-                                // Only Claude Code can carry one: its CLI takes --append-system-prompt,
-                                // while agy has no equivalent flag, so the chip stays off elsewhere
-                                // rather than offering a control that would do nothing.
-                                systemPromptPresets =
-                                    workspaceState.claude
-                                        .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
-                                        ?.systemPromptPresets
-                                        .orEmpty(),
-                                // The open chat's own preset, not the default new chats get: a session
-                                // keeps what it was created with, so naming the default here would show
-                                // a preset the send path is not going to use. Resolved off state rather
-                                // than by asking the backend, so a switch moves the chip on the tap
-                                // instead of on whatever recomposes next. A chat with no session yet
-                                // answers from its own draft, which is where its choice lives until the
-                                // first message creates the session to record it on.
-                                selectedSystemPromptId =
-                                    workspaceState.claude
-                                        .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
-                                        ?.let { claude ->
-                                            // Presence of the draft decides, not its id: choosing None
-                                            // for this chat is a draft whose id is null, and an elvis
-                                            // here would read that as "no draft" and show the default
-                                            // while the first turn sent no prompt at all.
-                                            val draft = chatState.draftSystemPrompt
-                                            if (draft != null) draft.id else claude.systemPromptIdFor(chatState.sessionId)
-                                        },
-                                onSelectSystemPrompt = chatViewModel::selectSystemPrompt,
-                                // The mode settings shows, so the chip is not left naming whatever agent id
-                                // another runtime last remembered - see AntigravityTarget.listAgents.
-                                antigravityPermissionMode =
-                                    antigravityState
-                                        .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.ANTIGRAVITY }
-                                        ?.permissionMode,
-                                onSelectAntigravityPermissionMode = { mode ->
-                                    app.antigravityController.setPermissionMode(mode, chatState.sessionId)
-                                },
-                                onSelectRuntime = { id ->
-                                    if (id != selectedRuntime?.id) {
-                                        if (chatState.messages.isNotEmpty()) {
-                                            if (chatState.isRunning) chatViewModel.abort()
-                                            val sourceLabel =
-                                                selectedRuntime?.let { target ->
-                                                    target.agent?.let { agent -> context.getString(agent.displayNameRes) }
-                                                        ?: target.displayName
-                                                }.orEmpty()
-                                            val target = runtimeTargets.firstOrNull { it.id == id }
-                                            // Local agents share the Android workspace paths, so carrying the
-                                            // folder keeps the same project. A remote runtime may use different
-                                            // paths, so it falls back to its own workspace catalogue.
-                                            val carriedDirectory =
-                                                if (selectedRuntime?.kind == BackendKind.LOCAL && target?.kind == BackendKind.LOCAL) {
-                                                    chatState.sessionDirectory ?: chatState.selectedWorkspacePath
-                                                } else {
-                                                    null
-                                                }
-                                            pendingContinuation =
-                                                PendingContinuation(
-                                                    targetRuntimeId = id,
-                                                    continuation =
-                                                        ChatContinuation(
-                                                            messages = chatState.messages,
-                                                            sourceLabel = sourceLabel,
-                                                            title = chatState.sessionTitle,
-                                                            directory = carriedDirectory,
-                                                        ),
-                                                )
-                                        } else {
-                                            pendingContinuation = null
-                                        }
-                                        app.selectRuntime(id)
-                                    } else if (id == LOCAL_RUNTIME_ID) {
-                                        app.selectRuntime(id)
-                                    }
-                                },
-                                onOpenProviderSettings = {
-                                    // OpenCode's provider list cannot connect Codex: its sign-in lives on
-                                    // Codex's own settings screen.
-                                    val codexSelected = selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CODEX
-                                    navController.navigate(if (codexSelected) ROUTE_SETTINGS_AGENT_CODEX else ROUTE_SETTINGS_PROVIDERS)
-                                },
-                                onSelectModel = { providerId, modelId ->
-                                    configureChatModel(providerId, modelId, fromPreferences = false)
-                                    settingsViewModel.selectModel(providerId, modelId)
-                                },
-                                onSelectAgent = settingsViewModel::selectAgent,
-                                onRefreshAgents = app.catalogRepository::refreshAgents,
-                                selectedVariant = chatState.selectedVariant,
-                                onSelectVariant = { variant ->
-                                    chatViewModel.selectVariant(
-                                        variant,
-                                        chatState.selectedProviderId ?: fallbackProviderId,
-                                        chatState.selectedModelId ?: fallbackModelId,
-                                    )
-                                },
-                                onToggleFastMode = chatViewModel::setFastMode,
-                                onAttach = { attachmentLauncher.launch("*/*") },
-                                onRemoveAttachment = chatViewModel::removeAttachment,
-                                onImageAttachment = { bitmap ->
-                                    voiceScope.launch {
-                                        runCatching {
-                                            withContext(Dispatchers.IO) {
-                                                val importer = AttachmentImporter(context)
-                                                val attachment = importer.import(bitmap)
-                                                // Gallery, camera and pasted images land in the workspace
-                                                // too, like picked files, so the agent can open them by
-                                                // path and a text-only model still gets them (#659).
-                                                val runtimeWorkspaceRoot = java.io.File(context.filesDir, "runtime/workspace")
-                                                val directory =
-                                                    if (selectedRuntime?.kind == BackendKind.LOCAL) {
-                                                        AttachmentSupport.localAttachmentDirectory(
-                                                            chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
-                                                            runtimeWorkspaceRoot,
-                                                        )
+                            val toggleBackupModel: ((String, String) -> Unit)? =
+                                selectedRuntime?.id?.let { runtimeId ->
+                                    { providerId, modelId -> app.preferences.toggleBackupModel(runtimeId, providerId, modelId) }
+                                }
+                            CompositionLocalProvider(LocalToggleBackupModel provides toggleBackupModel) {
+                                ChatHomeScreen(
+                                    state = chatState,
+                                    providers = settingsState.providers,
+                                    agents = settingsState.agents,
+                                    agentsLoading = settingsState.agentsLoading,
+                                    selectedProviderId = chatState.selectedProviderId ?: fallbackProviderId,
+                                    selectedModelId = chatState.selectedModelId ?: fallbackModelId,
+                                    selectedAgentId = chatState.selectedAgentId ?: settingsState.agentId,
+                                    runtimeTargets = runtimeTargets,
+                                    selectedRuntimeId = selectedRuntime?.id,
+                                    claudePermissionMode =
+                                        workspaceState.claude
+                                            .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
+                                            ?.permissionMode,
+                                    supportsPermissions = selectedRuntime?.capabilities?.permissions != false,
+                                    onSelectClaudePermissionMode = { mode ->
+                                        workspaceViewModel.setClaudePermissionMode(mode, chatState.sessionId)
+                                    },
+                                    // Only Claude Code can carry one: its CLI takes --append-system-prompt,
+                                    // while agy has no equivalent flag, so the chip stays off elsewhere
+                                    // rather than offering a control that would do nothing.
+                                    systemPromptPresets =
+                                        workspaceState.claude
+                                            .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
+                                            ?.systemPromptPresets
+                                            .orEmpty(),
+                                    // The open chat's own preset, not the default new chats get: a session
+                                    // keeps what it was created with, so naming the default here would show
+                                    // a preset the send path is not going to use. Resolved off state rather
+                                    // than by asking the backend, so a switch moves the chip on the tap
+                                    // instead of on whatever recomposes next. A chat with no session yet
+                                    // answers from its own draft, which is where its choice lives until the
+                                    // first message creates the session to record it on.
+                                    selectedSystemPromptId =
+                                        workspaceState.claude
+                                            .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CLAUDE_CODE }
+                                            ?.let { claude ->
+                                                // Presence of the draft decides, not its id: choosing None
+                                                // for this chat is a draft whose id is null, and an elvis
+                                                // here would read that as "no draft" and show the default
+                                                // while the first turn sent no prompt at all.
+                                                val draft = chatState.draftSystemPrompt
+                                                if (draft != null) draft.id else claude.systemPromptIdFor(chatState.sessionId)
+                                            },
+                                    onSelectSystemPrompt = chatViewModel::selectSystemPrompt,
+                                    // The mode settings shows, so the chip is not left naming whatever agent id
+                                    // another runtime last remembered - see AntigravityTarget.listAgents.
+                                    antigravityPermissionMode =
+                                        antigravityState
+                                            .takeIf { selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.ANTIGRAVITY }
+                                            ?.permissionMode,
+                                    onSelectAntigravityPermissionMode = { mode ->
+                                        app.antigravityController.setPermissionMode(mode, chatState.sessionId)
+                                    },
+                                    onSelectRuntime = { id ->
+                                        if (id != selectedRuntime?.id) {
+                                            if (chatState.messages.isNotEmpty()) {
+                                                if (chatState.isRunning) chatViewModel.abort()
+                                                val sourceLabel =
+                                                    selectedRuntime?.let { target ->
+                                                        target.agent?.let { agent -> context.getString(agent.displayNameRes) }
+                                                            ?: target.displayName
+                                                    }.orEmpty()
+                                                val target = runtimeTargets.firstOrNull { it.id == id }
+                                                // Local agents share the Android workspace paths, so carrying the
+                                                // folder keeps the same project. A remote runtime may use different
+                                                // paths, so it falls back to its own workspace catalogue.
+                                                val carriedDirectory =
+                                                    if (selectedRuntime?.kind == BackendKind.LOCAL && target?.kind == BackendKind.LOCAL) {
+                                                        chatState.sessionDirectory ?: chatState.selectedWorkspacePath
                                                     } else {
                                                         null
                                                     }
-                                                attachment.copy(
-                                                    workspacePath = importer.guestCopy(attachment, directory, runtimeWorkspaceRoot),
+                                                pendingContinuation =
+                                                    PendingContinuation(
+                                                        targetRuntimeId = id,
+                                                        continuation =
+                                                            ChatContinuation(
+                                                                messages = chatState.messages,
+                                                                sourceLabel = sourceLabel,
+                                                                title = chatState.sessionTitle,
+                                                                directory = carriedDirectory,
+                                                            ),
+                                                    )
+                                            } else {
+                                                pendingContinuation = null
+                                            }
+                                            app.selectRuntime(id)
+                                        } else if (id == LOCAL_RUNTIME_ID) {
+                                            app.selectRuntime(id)
+                                        }
+                                    },
+                                    onOpenProviderSettings = {
+                                        // OpenCode's provider list cannot connect Codex: its sign-in lives on
+                                        // Codex's own settings screen.
+                                        val codexSelected = selectedRuntime?.agent == com.yugahashimoto.andcode.runtime.LocalAgent.CODEX
+                                        navController.navigate(if (codexSelected) ROUTE_SETTINGS_AGENT_CODEX else ROUTE_SETTINGS_PROVIDERS)
+                                    },
+                                    onSelectModel = { providerId, modelId ->
+                                        configureChatModel(providerId, modelId, fromPreferences = false)
+                                        settingsViewModel.selectModel(providerId, modelId)
+                                    },
+                                    onSelectAgent = settingsViewModel::selectAgent,
+                                    onRefreshAgents = app.catalogRepository::refreshAgents,
+                                    selectedVariant = chatState.selectedVariant,
+                                    onSelectVariant = { variant ->
+                                        chatViewModel.selectVariant(
+                                            variant,
+                                            chatState.selectedProviderId ?: fallbackProviderId,
+                                            chatState.selectedModelId ?: fallbackModelId,
+                                        )
+                                    },
+                                    onToggleFastMode = chatViewModel::setFastMode,
+                                    onAttach = { attachmentLauncher.launch("*/*") },
+                                    onRemoveAttachment = chatViewModel::removeAttachment,
+                                    onImageAttachment = { bitmap ->
+                                        voiceScope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    val importer = AttachmentImporter(context)
+                                                    val attachment = importer.import(bitmap)
+                                                    // Gallery, camera and pasted images land in the workspace
+                                                    // too, like picked files, so the agent can open them by
+                                                    // path and a text-only model still gets them (#659).
+                                                    val runtimeWorkspaceRoot = java.io.File(context.filesDir, "runtime/workspace")
+                                                    val directory =
+                                                        if (selectedRuntime?.kind == BackendKind.LOCAL) {
+                                                            AttachmentSupport.localAttachmentDirectory(
+                                                                chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
+                                                                runtimeWorkspaceRoot,
+                                                            )
+                                                        } else {
+                                                            null
+                                                        }
+                                                    attachment.copy(
+                                                        workspacePath = importer.guestCopy(attachment, directory, runtimeWorkspaceRoot),
+                                                    )
+                                                }
+                                            }.onSuccess { attachment ->
+                                                chatViewModel.addImageAttachment(
+                                                    attachment,
+                                                    com.yugahashimoto.andcode.feature.chat.composerPreviewOf(bitmap),
                                                 )
                                             }
-                                        }.onSuccess { attachment ->
-                                            chatViewModel.addImageAttachment(
-                                                attachment,
-                                                com.yugahashimoto.andcode.feature.chat.composerPreviewOf(bitmap),
-                                            )
                                         }
-                                    }
-                                },
-                                favoriteModelKeys = settingsState.favoriteModelKeys,
-                                recentModelKeys = settingsState.recentModelKeys,
-                                hiddenModelKeys =
-                                    settingsState.hiddenModelKeys.takeIf {
-                                        selectedRuntime?.capabilities?.providerModelList == true
-                                    }.orEmpty(),
-                                onToggleFavorite = settingsViewModel::toggleFavoriteModel,
-                                onSelectQuestionAnswer = chatViewModel::selectQuestionAnswer,
-                                onSubmitQuestion = chatViewModel::submitQuestion,
-                                onCancelQuestion = chatViewModel::cancelQuestion,
-                                onDismissQuestion = chatViewModel::dismissQuestion,
-                                onDismissTodoBar = chatViewModel::dismissTodoBar,
-                                onDismissPullRequest = chatViewModel::dismissPullRequest,
-                                autoAcceptPermissions = settingsState.autoAcceptPermissions,
-                                onToggleAutoAccept = settingsViewModel::setAutoAcceptPermissions,
-                                supportsSteering = selectedRuntime?.capabilities?.supportsSteering == true,
-                                onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
-                                onSendAsyncReply = chatViewModel::sendAsyncReply,
-                                onSendWithBehavior = { text, mode ->
-                                    stopVoiceInput()
-                                    chatViewModel.sendWithBehavior(text, mode)
-                                },
-                                forcesQueue = selectedRuntime?.capabilities?.forcesQueue == true,
-                                enterToSend = preferences.enterToSend,
-                                autoExpandReasoning = preferences.autoExpandReasoning,
-                                onSendMessage = { text ->
-                                    stopVoiceInput()
-                                    chatViewModel.sendMessage(text)
-                                },
-                                onCancelQueuedMessage = chatViewModel::cancelQueuedMessage,
-                                canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
-                                onEditLastMessage = {
-                                    // The edit hands the old prompt to the composer, which a running
-                                    // dictation would overwrite.
-                                    stopVoiceInput()
-                                    chatViewModel.editLastUserMessage()
-                                },
-                                onAnswerCompactionQuestion = chatViewModel::answerCompactionQuestion,
-                                onDismissCompactionQuestion = chatViewModel::dismissCompactionQuestion,
-                                onDeleteMessagesFrom = { messageId ->
-                                    stopVoiceInput()
-                                    chatViewModel.deleteMessagesFrom(messageId)
-                                },
-                                canForkSessions = selectedRuntime != null,
-                                onForkSession = { messageId ->
-                                    stopVoiceInput()
-                                    chatViewModel.forkSessionAt(messageId)
-                                },
-                                onEditDraftConsumed = chatViewModel::consumeEditDraft,
-                                onPermission = chatViewModel::respondToPermission,
-                                onAbort = chatViewModel::abort,
-                                onRecheckStall = chatViewModel::checkForStall,
-                                quietDurationMs = chatViewModel::quietDurationMs,
-                                onRetryReconnect = chatViewModel::retryReconnect,
-                                onRetryHistoryLoad = chatViewModel::retryHistoryLoad,
-                                rateLimit = activeRateLimit,
-                                supportsRateLimits = selectedRuntime?.supportsRateLimits == true,
-                                canRefreshRateLimits = selectedRuntime?.canRefreshRateLimits == true,
-                                rateLimitsRefreshing = rateLimitsRefreshing,
-                                onRefreshRateLimits = {
-                                    val target = selectedRuntime
-                                    if (target != null && target.canRefreshRateLimits && !rateLimitsRefreshing) {
-                                        voiceScope.launch {
-                                            rateLimitsRefreshing = true
-                                            try {
-                                                target.refreshRateLimits()
-                                            } finally {
-                                                rateLimitsRefreshing = false
-                                            }
-                                        }
-                                    }
-                                },
-                                workspaces = workspaceState.workspaces,
-                                onSelectWorkspace = chatViewModel::selectWorkspace,
-                                modStatus =
-                                    chatState.sessionId
-                                        ?.takeIf { preferences.claudeModStatusLineEnabled }
-                                        ?.let(modStatusLines::get),
-                                onMic = requestVoiceInput,
-                                onOpenVoiceSettings = { navController.navigate(ROUTE_SETTINGS_VOICE) { launchSingleTop = true } },
-                                readAnswersAloud = preferences.readAnswersAloud,
-                                onReadAnswersAloudChange = { enabled ->
-                                    app.preferences.setReadAnswersAloud(enabled)
-                                    if (!enabled) app.answerReader.stop()
-                                },
-                                readingAloud = readingAloud,
-                                onReadAloud = { text ->
-                                    // Dictation would pick up the reading through the microphone.
-                                    if (voiceJob?.isActive == true) stopVoiceInput()
-                                    app.answerReader.readNow(text)
-                                },
-                                onStopReadingAloud = app.answerReader::stop,
-                                onNewChat = {
-                                    pendingSession = null
-                                    chatViewModel.newSession()
-                                },
-                                onOpenLocalSetup = {
-                                    navController.navigate(ROUTE_ANDROID_SETUP) { launchSingleTop = true }
-                                },
-                                onOpenRemoteSetup = {
-                                    navController.navigate(ROUTE_REMOTE_CONNECTION) { launchSingleTop = true }
-                                },
-                                onRefreshCatalog = app.catalogRepository::refreshProvidersOnly,
-                                onOpenDrawer = {
-                                    app.catalogRepository.refreshSessionsOnly()
-                                    openDrawer()
-                                },
-                                subagents = subagentInfos,
-                                onSubagentClick = { childSessionId ->
-                                    val childSession = activityState.sessions.firstOrNull { it.id == childSessionId }
-                                    app.activityRepository.markSessionRead(childSessionId)
-                                    // The chat this was opened from is the way back, so open the child
-                                    // directly instead of routing through pendingSession, which would drop
-                                    // the parent.
-                                    pendingSession = null
-                                    chatViewModel.openSubagentSession(
-                                        childSessionId,
-                                        childSession?.title ?: childSessionId,
-                                        directory = childSession?.directory,
-                                    )
-                                },
-                                onOpenSubagent = { meta ->
-                                    pendingSession = null
-                                    chatViewModel.openSubagent(meta)
-                                },
-                                onReturnToParentSession = {
-                                    pendingSession = null
-                                    chatViewModel.openParentSession()
-                                },
-                                onOpenUrl = { url ->
-                                    UrlLauncher.openUrl(context, url)
-                                },
-                                previewState = previewState,
-                                previewTargets = runningPreviewTargets,
-                                isForeground = appForeground,
-                                previewWorkspaceDir = previewWorkspaceDir,
-                                agentControlEnabled = preferences.guestBrowserAgentControlEnabled,
-                                onEnableAgentControl = { app.preferences.setGuestBrowserAgentControlEnabled(true) },
-                                onPreviewRequested = { target -> showPreview(target) },
-                                onPreviewMinimize = { collapseActivePreview() },
-                                onPreviewRestore = {
-                                    (previewState as? PreviewUiState.Collapsed)?.let {
-                                        previewState = PreviewUiState.Active(it.target)
-                                    }
-                                },
-                                onExpandPreview = { target ->
-                                    when (target) {
-                                        is PreviewTarget.Url -> {
-                                            if (target.agentControlled) {
-                                                restoreAgentPreviewOnBrowserBack = true
-                                                GuestBrowserLastUrl.create(context).save(target.url)
-                                            } else {
-                                                restoreAgentPreviewOnBrowserBack = false
-                                            }
-                                            collapseActivePreview(target)
-                                            navController.navigate(guestBrowserRoute(target.url)) { launchSingleTop = true }
-                                        }
-                                        is PreviewTarget.Static -> Unit
-                                    }
-                                },
-                                onClosePreview = {
-                                    BrowserHandoff.dismiss()
-                                    restoreAgentPreviewOnBrowserBack = false
-                                    previewState = PreviewUiState.None
-                                },
-                                sessionTools =
-                                    SessionToolsUiState(
-                                        runningPreviewTargets = runningPreviewTargets,
-                                        workspaceLabel = chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
-                                        isLocalRuntime = selectedRuntime?.kind == BackendKind.LOCAL,
-                                        // Only the rows of the project on screen: the list may still be
-                                        // the previous chat's until the panel's refresh has read this one.
-                                        projectActions = projectActionsState.actions.takeIf { actionsShown }.orEmpty(),
-                                        projectActionsMalformed = projectActionsState.projectFileMalformed && actionsShown,
-                                    ),
-                                sessionToolsActions =
-                                    SessionToolsActions(
-                                        onOpenPreview = { target -> showPreview(target) },
-                                        onOpenFiles = {
-                                            val activePath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
-                                            val matched =
-                                                activePath?.let { path ->
-                                                    workspaceState.workspaces.firstOrNull { it.path == path }
-                                                        ?: WorkspaceRef(
-                                                            id = path,
-                                                            name = path.trimEnd('/').substringAfterLast('/').ifBlank { path },
-                                                            path = path,
-                                                        )
+                                    },
+                                    favoriteModelKeys = settingsState.favoriteModelKeys,
+                                    recentModelKeys = settingsState.recentModelKeys,
+                                    hiddenModelKeys =
+                                        settingsState.hiddenModelKeys.takeIf {
+                                            selectedRuntime?.capabilities?.providerModelList == true
+                                        }.orEmpty(),
+                                    onToggleFavorite = settingsViewModel::toggleFavoriteModel,
+                                    onSelectQuestionAnswer = chatViewModel::selectQuestionAnswer,
+                                    onSubmitQuestion = chatViewModel::submitQuestion,
+                                    onCancelQuestion = chatViewModel::cancelQuestion,
+                                    onDismissQuestion = chatViewModel::dismissQuestion,
+                                    onDismissTodoBar = chatViewModel::dismissTodoBar,
+                                    onDismissPullRequest = chatViewModel::dismissPullRequest,
+                                    autoAcceptPermissions = settingsState.autoAcceptPermissions,
+                                    onToggleAutoAccept = settingsViewModel::setAutoAcceptPermissions,
+                                    supportsSteering = selectedRuntime?.capabilities?.supportsSteering == true,
+                                    onResolveSteer = chatViewModel::resolveUnconfirmedSteer,
+                                    onSendAsyncReply = chatViewModel::sendAsyncReply,
+                                    onSendWithBehavior = { text, mode ->
+                                        stopVoiceInput()
+                                        chatViewModel.sendWithBehavior(text, mode)
+                                    },
+                                    forcesQueue = selectedRuntime?.capabilities?.forcesQueue == true,
+                                    enterToSend = preferences.enterToSend,
+                                    autoExpandReasoning = preferences.autoExpandReasoning,
+                                    onSendMessage = { text ->
+                                        stopVoiceInput()
+                                        chatViewModel.sendMessage(text)
+                                    },
+                                    onCancelQueuedMessage = chatViewModel::cancelQueuedMessage,
+                                    canEditMessages = selectedRuntime?.capabilities?.editMessages == true,
+                                    onEditLastMessage = {
+                                        // The edit hands the old prompt to the composer, which a running
+                                        // dictation would overwrite.
+                                        stopVoiceInput()
+                                        chatViewModel.editLastUserMessage()
+                                    },
+                                    onAnswerCompactionQuestion = chatViewModel::answerCompactionQuestion,
+                                    onDismissCompactionQuestion = chatViewModel::dismissCompactionQuestion,
+                                    onDeleteMessagesFrom = { messageId ->
+                                        stopVoiceInput()
+                                        chatViewModel.deleteMessagesFrom(messageId)
+                                    },
+                                    canForkSessions = selectedRuntime != null,
+                                    onForkSession = { messageId ->
+                                        stopVoiceInput()
+                                        chatViewModel.forkSessionAt(messageId)
+                                    },
+                                    onEditDraftConsumed = chatViewModel::consumeEditDraft,
+                                    onPermission = chatViewModel::respondToPermission,
+                                    onAbort = chatViewModel::abort,
+                                    onRecheckStall = chatViewModel::checkForStall,
+                                    quietDurationMs = chatViewModel::quietDurationMs,
+                                    onRetryReconnect = chatViewModel::retryReconnect,
+                                    onRetryHistoryLoad = chatViewModel::retryHistoryLoad,
+                                    rateLimit = activeRateLimit,
+                                    supportsRateLimits = selectedRuntime?.supportsRateLimits == true,
+                                    canRefreshRateLimits = selectedRuntime?.canRefreshRateLimits == true,
+                                    rateLimitsRefreshing = rateLimitsRefreshing,
+                                    onRefreshRateLimits = {
+                                        val target = selectedRuntime
+                                        if (target != null && target.canRefreshRateLimits && !rateLimitsRefreshing) {
+                                            voiceScope.launch {
+                                                rateLimitsRefreshing = true
+                                                try {
+                                                    target.refreshRateLimits()
+                                                } finally {
+                                                    rateLimitsRefreshing = false
                                                 }
-                                            if (matched != null) {
-                                                selectedWorkspace = matched
-                                                navController.navigate(WORKSPACE_DETAIL_ROUTE) { launchSingleTop = true }
-                                            } else {
-                                                navController.navigate(ROUTE_WORKSPACES) { launchSingleTop = true }
                                             }
-                                        },
-                                        onOpenBrowser = {
-                                            collapseActivePreview()
-                                            navController.navigate(guestBrowserRoute("")) { launchSingleTop = true }
-                                        },
-                                        onOpenTerminal = {
-                                            val activePath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
-                                            navController.navigate(terminalRoute(activePath)) { launchSingleTop = true }
-                                        },
-                                        onRefreshPreviewAvailability = { previewProbeNonce += 1 },
-                                        // The same directory the Terminal row opens in.
-                                        onRefreshProjectActions = { projectActionsViewModel.refresh(actionsDirectory) },
-                                        onRunProjectAction = projectActionsViewModel::select,
-                                    ),
-                                onOpenPatchDiff = chatViewModel::openPatchDiff,
-                                onDismissPatchDiff = chatViewModel::dismissPatchDiff,
-                                onLoadDraft = { sessionId -> chatViewModel.loadDraft(sessionId)?.text },
-                                onSaveDraft = { sessionId, text -> chatViewModel.saveDraft(sessionId, text) },
-                                onComposerEdited = chatViewModel::onComposerEdited,
-                            )
+                                        }
+                                    },
+                                    workspaces = workspaceState.workspaces,
+                                    onSelectWorkspace = chatViewModel::selectWorkspace,
+                                    modStatus =
+                                        chatState.sessionId
+                                            ?.takeIf { preferences.claudeModStatusLineEnabled }
+                                            ?.let(modStatusLines::get),
+                                    onMic = requestVoiceInput,
+                                    onOpenVoiceSettings = { navController.navigate(ROUTE_SETTINGS_VOICE) { launchSingleTop = true } },
+                                    readAnswersAloud = preferences.readAnswersAloud,
+                                    onReadAnswersAloudChange = { enabled ->
+                                        app.preferences.setReadAnswersAloud(enabled)
+                                        if (!enabled) app.answerReader.stop()
+                                    },
+                                    readingAloud = readingAloud,
+                                    onReadAloud = { text ->
+                                        // Dictation would pick up the reading through the microphone.
+                                        if (voiceJob?.isActive == true) stopVoiceInput()
+                                        app.answerReader.readNow(text)
+                                    },
+                                    onStopReadingAloud = app.answerReader::stop,
+                                    onNewChat = {
+                                        pendingSession = null
+                                        chatViewModel.newSession()
+                                    },
+                                    onOpenLocalSetup = {
+                                        navController.navigate(ROUTE_ANDROID_SETUP) { launchSingleTop = true }
+                                    },
+                                    onOpenRemoteSetup = {
+                                        navController.navigate(ROUTE_REMOTE_CONNECTION) { launchSingleTop = true }
+                                    },
+                                    onRefreshCatalog = app.catalogRepository::refreshProvidersOnly,
+                                    onOpenDrawer = {
+                                        app.catalogRepository.refreshSessionsOnly()
+                                        openDrawer()
+                                    },
+                                    subagents = subagentInfos,
+                                    onSubagentClick = { childSessionId ->
+                                        val childSession = activityState.sessions.firstOrNull { it.id == childSessionId }
+                                        app.activityRepository.markSessionRead(childSessionId)
+                                        // The chat this was opened from is the way back, so open the child
+                                        // directly instead of routing through pendingSession, which would drop
+                                        // the parent.
+                                        pendingSession = null
+                                        chatViewModel.openSubagentSession(
+                                            childSessionId,
+                                            childSession?.title ?: childSessionId,
+                                            directory = childSession?.directory,
+                                        )
+                                    },
+                                    onOpenSubagent = { meta ->
+                                        pendingSession = null
+                                        chatViewModel.openSubagent(meta)
+                                    },
+                                    onReturnToParentSession = {
+                                        pendingSession = null
+                                        chatViewModel.openParentSession()
+                                    },
+                                    onOpenUrl = { url ->
+                                        UrlLauncher.openUrl(context, url)
+                                    },
+                                    previewState = previewState,
+                                    previewTargets = runningPreviewTargets,
+                                    isForeground = appForeground,
+                                    previewWorkspaceDir = previewWorkspaceDir,
+                                    agentControlEnabled = preferences.guestBrowserAgentControlEnabled,
+                                    onEnableAgentControl = { app.preferences.setGuestBrowserAgentControlEnabled(true) },
+                                    onPreviewRequested = { target -> showPreview(target) },
+                                    onPreviewMinimize = { collapseActivePreview() },
+                                    onPreviewRestore = {
+                                        (previewState as? PreviewUiState.Collapsed)?.let {
+                                            previewState = PreviewUiState.Active(it.target)
+                                        }
+                                    },
+                                    onExpandPreview = { target ->
+                                        when (target) {
+                                            is PreviewTarget.Url -> {
+                                                if (target.agentControlled) {
+                                                    restoreAgentPreviewOnBrowserBack = true
+                                                    GuestBrowserLastUrl.create(context).save(target.url)
+                                                } else {
+                                                    restoreAgentPreviewOnBrowserBack = false
+                                                }
+                                                collapseActivePreview(target)
+                                                navController.navigate(guestBrowserRoute(target.url)) { launchSingleTop = true }
+                                            }
+                                            is PreviewTarget.Static -> Unit
+                                        }
+                                    },
+                                    onClosePreview = {
+                                        BrowserHandoff.dismiss()
+                                        restoreAgentPreviewOnBrowserBack = false
+                                        previewState = PreviewUiState.None
+                                    },
+                                    sessionTools =
+                                        SessionToolsUiState(
+                                            runningPreviewTargets = runningPreviewTargets,
+                                            workspaceLabel = chatState.sessionDirectory ?: chatState.selectedWorkspacePath,
+                                            isLocalRuntime = selectedRuntime?.kind == BackendKind.LOCAL,
+                                            // Only the rows of the project on screen: the list may still be
+                                            // the previous chat's until the panel's refresh has read this one.
+                                            projectActions = projectActionsState.actions.takeIf { actionsShown }.orEmpty(),
+                                            projectActionsMalformed = projectActionsState.projectFileMalformed && actionsShown,
+                                        ),
+                                    sessionToolsActions =
+                                        SessionToolsActions(
+                                            onOpenPreview = { target -> showPreview(target) },
+                                            onOpenFiles = {
+                                                val activePath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                                                val matched =
+                                                    activePath?.let { path ->
+                                                        workspaceState.workspaces.firstOrNull { it.path == path }
+                                                            ?: WorkspaceRef(
+                                                                id = path,
+                                                                name = path.trimEnd('/').substringAfterLast('/').ifBlank { path },
+                                                                path = path,
+                                                            )
+                                                    }
+                                                if (matched != null) {
+                                                    selectedWorkspace = matched
+                                                    navController.navigate(WORKSPACE_DETAIL_ROUTE) { launchSingleTop = true }
+                                                } else {
+                                                    navController.navigate(ROUTE_WORKSPACES) { launchSingleTop = true }
+                                                }
+                                            },
+                                            onOpenBrowser = {
+                                                collapseActivePreview()
+                                                navController.navigate(guestBrowserRoute("")) { launchSingleTop = true }
+                                            },
+                                            onOpenTerminal = {
+                                                val activePath = chatState.sessionDirectory ?: chatState.selectedWorkspacePath
+                                                navController.navigate(terminalRoute(activePath)) { launchSingleTop = true }
+                                            },
+                                            onRefreshPreviewAvailability = { previewProbeNonce += 1 },
+                                            // The same directory the Terminal row opens in.
+                                            onRefreshProjectActions = { projectActionsViewModel.refresh(actionsDirectory) },
+                                            onRunProjectAction = projectActionsViewModel::select,
+                                        ),
+                                    onOpenPatchDiff = chatViewModel::openPatchDiff,
+                                    onDismissPatchDiff = chatViewModel::dismissPatchDiff,
+                                    onLoadDraft = { sessionId -> chatViewModel.loadDraft(sessionId)?.text },
+                                    onSaveDraft = { sessionId, text -> chatViewModel.saveDraft(sessionId, text) },
+                                    onComposerEdited = chatViewModel::onComposerEdited,
+                                )
+                            }
                             ProjectActionsOverlay(state = projectActionsState, viewModel = projectActionsViewModel)
                             LaunchedEffect(projectActionsState.terminalRequest) {
                                 val request = projectActionsState.terminalRequest ?: return@LaunchedEffect

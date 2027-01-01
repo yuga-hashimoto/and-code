@@ -1,7 +1,9 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,8 +46,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeModel
 import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.data.settings.backupModelsFor
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.RuntimeTarget
 import com.yugahashimoto.andcode.ui.runtimeAgentIcon
@@ -124,6 +129,12 @@ internal fun modelRowSubtitle(
 ): String = providerName?.takeIf(String::isNotBlank)?.let { "$it · $modelId" } ?: modelId
 
 /**
+ * Adds or removes a backup model (#1081) for the chat's runtime. Provided around the chat screen
+ * rather than passed through it: that screen's function is at the size the Android verifier accepts.
+ */
+val LocalToggleBackupModel = staticCompositionLocalOf<((providerId: String, modelId: String) -> Unit)?> { null }
+
+/**
  * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
  * the execution target (this Android device or a registered remote runtime) and
  * the model to use from the currently selected provider's catalog.
@@ -147,11 +158,22 @@ fun ModelAndRuntimePickerSheet(
     hiddenModelKeys: Set<String> = emptySet(),
     /** True while a conversation is open, where switching runtime continues it instead of starting over. */
     midConversation: Boolean = false,
+    /** Backup models as stored in settings (#1081); only the selected runtime's are shown. */
+    backupModelKeys: List<String> = emptyList(),
+    /** Adds or removes a backup model for the selected runtime; null where backups do not apply. */
+    onToggleBackupModel: ((String, String) -> Unit)? = LocalToggleBackupModel.current,
     onConnectProvider: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val backupKeys =
+        remember(backupModelKeys, selectedRuntimeId) {
+            selectedRuntimeId?.let { runtimeId -> backupModelsFor(runtimeId, backupModelKeys).map { it.key } }.orEmpty()
+        }
+    val backupPosition: (String, String) -> Int? = { providerId, modelId ->
+        backupKeys.indexOf("$providerId/$modelId").takeIf { it >= 0 }?.plus(1)
+    }
     val sheetState =
         rememberModalBottomSheetState(
             confirmValueChange = { targetValue ->
@@ -311,6 +333,8 @@ fun ModelAndRuntimePickerSheet(
                             isFavorite = true,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
                             onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
+                            backupPosition = backupPosition(entry.provider.id, entry.model.id),
+                            onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(entry.provider.id, entry.model.id) } },
                         )
                     }
                     item {
@@ -335,6 +359,8 @@ fun ModelAndRuntimePickerSheet(
                             isFavorite = "${entry.provider.id}/${entry.model.id}" in favoriteModelKeys,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
                             onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
+                            backupPosition = backupPosition(entry.provider.id, entry.model.id),
+                            onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(entry.provider.id, entry.model.id) } },
                         )
                     }
                     item {
@@ -384,6 +410,8 @@ fun ModelAndRuntimePickerSheet(
                                 isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
                                 onClick = { onSelectModel(provider.id, model.id) },
                                 onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
+                                backupPosition = backupPosition(provider.id, model.id),
+                                onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(provider.id, model.id) } },
                             )
                         }
                     }
@@ -511,14 +539,30 @@ private fun RowScope.RuntimeTab(
  * The selected row is tinted and ticked rather than marked by one filled radio among many: in a
  * list of thirty models the current one should be findable at a glance.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PickerRowSurface(
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val clickModifier =
+        if (onLongClick == null) {
+            Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+        } else {
+            Modifier
+                .semantics { this.selected = selected }
+                .combinedClickable(
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                )
+        }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(AppShapes.md).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(AppShapes.md).then(clickModifier),
         shape = AppShapes.md,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -531,6 +575,17 @@ private fun PickerRowSurface(
             content = content,
         )
     }
+}
+
+/** Marks a model in the runtime's backup list (#1081) with its place in the order they are tried. */
+@Composable
+private fun BackupModelBadge(position: Int) {
+    Text(
+        stringResource(R.string.picker_backup_model_badge, position),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -551,8 +606,14 @@ private fun ModelRow(
     onToggleFavorite: () -> Unit,
     // Outside a provider's own group (Favorites, Recent) the row names its provider (#1014).
     providerName: String? = null,
+    /** Where the model stands in the runtime's backup list (#1081), from 1, or null when it is not in it. */
+    backupPosition: Int? = null,
+    /** Long-press adds the model to the backup list or takes it out; null where backups do not apply. */
+    onToggleBackup: (() -> Unit)? = null,
 ) {
-    PickerRowSurface(selected = selected, onClick = onClick) {
+    val backupLabel =
+        stringResource(if (backupPosition == null) R.string.picker_backup_model_add else R.string.picker_backup_model_remove)
+    PickerRowSurface(selected = selected, onClick = onClick, onLongClick = onToggleBackup, onLongClickLabel = backupLabel) {
         SelectedCheck(selected)
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -567,6 +628,7 @@ private fun ModelRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                backupPosition?.let { BackupModelBadge(it) }
                 // Flags a model whose `variants` map is non-empty, i.e. one that exposes
                 // reasoning-effort variants. The actual control lives in the composer's Run
                 // settings sheet, which offers it under the exact same condition, so this icon is

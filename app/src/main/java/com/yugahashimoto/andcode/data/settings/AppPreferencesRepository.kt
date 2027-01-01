@@ -46,6 +46,8 @@ data class AppPreferences(
     val restoredSessionTimes: Map<String, Long> = emptyMap(),
     val recentModelKeys: List<String> = emptyList(),
     val hiddenModelKeys: Set<String> = emptySet(),
+    /** Backup models in the order they are tried after a rate limit (#1081); see [backupModelKey]. */
+    val backupModelKeys: List<String> = emptyList(),
     val theme: String = "dark",
     val uiFontSize: Int = 16,
     val codeFontSize: Int = 12,
@@ -125,6 +127,7 @@ class AppPreferencesRepository(
                 restoredSessionTimes = settings.restoredSessionTimes,
                 recentModelKeys = settings.recentModelKeys,
                 hiddenModelKeys = settings.hiddenModelKeys,
+                backupModelKeys = settings.backupModelKeys,
                 theme = settings.theme,
                 uiFontSize = settings.uiFontSize,
                 codeFontSize = settings.codeFontSize,
@@ -320,6 +323,17 @@ class AppPreferencesRepository(
         val updated = if (key in current) current - key else current + key
         settings.favoriteModelKeys = updated
         mutableState.update { it.copy(favoriteModelKeys = updated) }
+    }
+
+    /** Adds a model to the end of a runtime's backup list, or takes it out if it is already there (#1081). */
+    fun toggleBackupModel(
+        runtimeId: String,
+        providerId: String,
+        modelId: String,
+    ) {
+        val updated = toggledBackupModels(mutableState.value.backupModelKeys, backupModelKey(runtimeId, providerId, modelId))
+        settings.backupModelKeys = updated
+        mutableState.update { it.copy(backupModelKeys = updated) }
     }
 
     fun setSessionsPinned(

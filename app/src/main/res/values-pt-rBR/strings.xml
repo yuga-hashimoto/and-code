@@ -1873,4 +1873,9 @@
     <string name="privileged_clear_audit_log_confirm">Limpar registro</string>
     <string name="privileged_biometric_subtitle">Confirme com biometria ou o bloqueio de tela do dispositivo para executar este comando.</string>
     <string name="privileged_biometric_not_secure">Configure um bloqueio de tela (PIN, padrão, senha ou biometria) nas configurações do Android antes de executar comandos privilegiados.</string>
+    <string name="picker_backup_model_add">Adicionar como modelo reserva</string>
+    <string name="picker_backup_model_remove">Remover dos modelos reserva</string>
+    <string name="picker_backup_model_badge">reserva %1$d</string>
+    <string name="chat_backup_model_hint">Toque e segure um modelo no seletor para adicioná-lo como reserva. Ao atingir um limite, o pedido continua nele.</string>
+    <string name="chat_backup_model_switched">Limite atingido em %1$s, continuou com o modelo reserva %2$s</string>
 </resources>

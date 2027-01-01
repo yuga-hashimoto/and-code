@@ -36,6 +36,7 @@ import com.yugahashimoto.andcode.core.util.safeMessage
 import com.yugahashimoto.andcode.data.repository.PullRequestStatusRepository
 import com.yugahashimoto.andcode.data.repository.RuntimeActivityRepository
 import com.yugahashimoto.andcode.data.security.InMemorySharedPreferences
+import com.yugahashimoto.andcode.data.settings.BackupModel
 import com.yugahashimoto.andcode.data.settings.ContinuityAttachment
 import com.yugahashimoto.andcode.data.settings.ContinuityMessage
 import com.yugahashimoto.andcode.data.settings.ContinuityRecord
@@ -44,6 +45,8 @@ import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.data.settings.SessionContinuityStore
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
+import com.yugahashimoto.andcode.data.settings.backupModelsFor
+import com.yugahashimoto.andcode.data.settings.nextBackupModel
 import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoChatSnapshot
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
@@ -362,6 +365,12 @@ internal const val MAX_TOOL_OUTPUT_CHARS = 4000
 internal const val RESPONSE_POLL_INTERVAL_MS = 3000L
 private const val CODEX_TURN_PREFIX = "codex-turn-"
 private const val STEER_TIMEOUT_MS = 30_000L
+
+/** How long a backup send waits for the failed turn's idle before it goes anyway (#1081). */
+internal const val BACKUP_RETRY_IDLE_WAIT_MS = 3000L
+
+/** How long a backup send waits after the failed turn's idle, for the further idle signals some runtimes send. */
+internal const val BACKUP_RETRY_SETTLE_MS = 500L
 internal const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 
 /**
@@ -437,12 +446,52 @@ private data class QueuedPrompt(
     /** The user's answer to [CompactionQuestion], or null when they were not asked. */
     val compactFirst: Boolean? = null,
     val preserveComposer: Boolean = false,
+    /** A backup model this send goes to in place of the chat's model (#1081), or null for the chat's own. */
+    val backupModel: BackupModel? = null,
 ) {
     fun belongsTo(
         id: String?,
         generation: Long,
     ) = sessionId == id && (id != null || draftGeneration == generation)
 }
+
+/** A reply sent again to a backup model after [from] stopped on a rate limit or quota error (#1081). */
+data class BackupModelSwitch(
+    val from: String,
+    val to: String,
+)
+
+/** Whether a part shows the reply under way: after it, sending the prompt again could repeat work. */
+private fun ChatPart.isReplyProgress(): Boolean =
+    when (this) {
+        is ChatPart.Text -> text.isNotBlank()
+        is ChatPart.Reasoning -> text.isNotBlank()
+        is ChatPart.Error -> false
+        else -> true
+    }
+
+/**
+ * Whether the transcript shows the reply to the message [bubbleId] under way, including parts
+ * restored from history or polling rather than streamed, which never mark the turn as started.
+ */
+private fun ChatUiState.showsReplyAfter(bubbleId: String?): Boolean {
+    val start = messages.indexOfFirst { it.id == bubbleId }.takeIf { it >= 0 } ?: messages.indexOfLast { it.isUser }
+    return messages.drop(start + 1).any { message -> !message.isUser && message.parts.any { it.isReplyProgress() } }
+}
+
+/**
+ * The prompt the chat's current turn started from, kept so a rate limit or quota error can send it
+ * again to a backup model (#1081). [tried] holds the `providerId/modelId` keys already used for it,
+ * so each model gets one attempt per request. [progressed] turns true once the reply showed text,
+ * reasoning or a tool: sending it again then could run the same tools twice, so it is not retried.
+ */
+private data class BackupModelTurn(
+    val sessionId: String?,
+    val prompt: QueuedPrompt,
+    val bubbleId: String?,
+    val tried: Set<String>,
+    val progressed: Boolean = false,
+)
 
 /**
  * A prompt the runtime accepted but has not written into the transcript yet. OpenCode 2.x holds a
@@ -802,6 +851,15 @@ data class ChatUiState(
      * last, which has no upper bound.
      */
     val retry: RunRetry? = null,
+    /**
+     * The last reply that stopped on a rate limit or quota error and was sent again to a backup
+     * model (#1081). Shown until the next prompt the user sends, so the switch is never silent.
+     */
+    val backupModelSwitch: BackupModelSwitch? = null,
+    /** Backup models from settings (#1081), as `runtimeId|providerId/modelId` keys, for the model picker. */
+    val backupModelKeys: List<String> = emptyList(),
+    /** True when the chat's runtime has no backup model, so a rate-limit card says how to add one. */
+    val showBackupModelHint: Boolean = false,
     /** The part the last stream update changed. It need not be the last one in [messages]. */
     val latestPartId: String? = null,
     val error: String? = null,
@@ -1185,6 +1243,12 @@ class ChatViewModel(
     /** Last failure reported by the event stream, or null while it is healthy. */
     private var streamError: String? = null
     private var stickySessionError: String? = null
+    private var backupModelKeys: List<String> = emptyList()
+    private var backupModelTurn: BackupModelTurn? = null
+
+    /** A backup send waiting for the failed turn's idle, so that idle is not taken for the new turn's end. */
+    private var pendingBackupRetry: QueuedPrompt? = null
+    private var pendingBackupRetryJob: Job? = null
 
     init {
         if (backend is CodexTarget) trackCodexUsage(backend)
@@ -1512,6 +1576,18 @@ class ChatViewModel(
         _sendBehavior.value = behavior
     }
 
+    /** The backup models from settings, as `runtimeId|providerId/modelId` keys in the order they are tried (#1081). */
+    fun setBackupModels(keys: List<String>) {
+        backupModelKeys = keys
+        val target = backend as? RuntimeTarget
+        _uiState.update {
+            it.copy(
+                backupModelKeys = keys,
+                showBackupModelHint = target != null && backupModelsFor(target.id, keys).isEmpty(),
+            )
+        }
+    }
+
     fun setWorkspaceTitleSource(source: String) {
         _workspaceTitleSource.value = source
     }
@@ -1719,6 +1795,7 @@ class ChatViewModel(
 
     private fun leaveChat() {
         withdrawCompactionQuestion()
+        forgetBackupModelTurn()
         rememberRunningChat()
         draftEffort.onLeave = _uiState.value.effort
         draftEffort = DraftEffort()
@@ -3241,9 +3318,13 @@ class ChatViewModel(
         val interrupting = state.isRunning
         dismissedQuestionIds.clear()
         val startedAt = now()
+        // A request of the user's own replaces a backup send still waiting for the failed turn.
+        if (prompt.backupModel == null) dropPendingBackupRetry()
+        rememberBackupModelTurn(prompt, if (prompt.drawn) prompt.messageId else userMessage.id, state)
 
         _uiState.update {
             it.copy(
+                backupModelSwitch = if (prompt.backupModel == null) null else it.backupModelSwitch,
                 messages = if (prompt.drawn) it.messages else it.messages + userMessage,
                 attachments = if (prompt.preserveComposer) it.attachments else emptyList(),
                 imagePreviews = if (prompt.preserveComposer) it.imagePreviews else emptyList(),
@@ -3412,11 +3493,22 @@ class ChatViewModel(
         state: ChatUiState,
         prompt: QueuedPrompt,
         handoffContext: String?,
-    ): PromptRequest =
-        requestSettings(state).copy(
+    ): PromptRequest {
+        val backup = prompt.backupModel
+        val settings =
+            requestSettings(state).let { chosen ->
+                // A backup model has its own reasoning levels and tiers: the chat's do not carry over.
+                if (backup == null) {
+                    chosen
+                } else {
+                    chosen.copy(providerId = backup.providerId, modelId = backup.modelId, variant = null, serviceTier = null)
+                }
+            }
+        return settings.copy(
             text = handoffContext?.let { appendHandoffContext(it, prompt.text) } ?: prompt.text,
-            attachments = requestAttachments(prompt.attachments, state.selectedProviderId, state.selectedModelId),
+            attachments = requestAttachments(prompt.attachments, settings.providerId, settings.modelId),
         )
+    }
 
     /** The chat's current choices as a request without a message. */
     private fun requestSettings(state: ChatUiState): PromptRequest =
@@ -3603,6 +3695,7 @@ class ChatViewModel(
         pendingSteers.filter { it.sessionId == sentSessionId && it.generation == draftGeneration }.forEach(::expireSteer)
         bubbleId?.let(::forgetUndelivered)
         if (_uiState.value.chatGeneration != draftGeneration) return
+        if (retryWithBackupModel(sentSessionId, classifyChatError(error), afterIdle = false)) return
         if (sentSessionId == null || _uiState.value.sessionId == sentSessionId) {
             // A prompt the runtime refused starts no turn, so no turn error will announce it.
             if (classifyChatError(error) != ChatErrorKind.TRANSIENT_CONNECTION) {
@@ -3618,6 +3711,140 @@ class ChatViewModel(
             }
         }
         reportError(error)
+    }
+
+    /**
+     * Keeps the prompt a turn starts from, so a rate limit or quota error can send it again to a
+     * backup model (#1081). A backup send carries on the models already tried for the same request.
+     */
+    private fun rememberBackupModelTurn(
+        prompt: QueuedPrompt,
+        bubbleId: String?,
+        state: ChatUiState,
+    ) {
+        val chosen = state.selectedProviderId?.let { provider -> state.selectedModelId?.let { "$provider/$it" } }
+        val model = prompt.backupModel?.key ?: chosen
+        val carried = backupModelTurn?.takeIf { prompt.backupModel != null }?.tried.orEmpty()
+        backupModelTurn =
+            BackupModelTurn(
+                sessionId = prompt.sessionId ?: state.sessionId,
+                prompt = prompt.copy(backupModel = null),
+                bubbleId = bubbleId,
+                tried = carried + listOfNotNull(model),
+            )
+    }
+
+    private fun markBackupModelTurnProgressed() {
+        val turn = backupModelTurn ?: return
+        if (!turn.progressed) backupModelTurn = turn.copy(progressed = true)
+    }
+
+    /**
+     * Sends the current turn's prompt again to the next backup model when the reply stopped on a
+     * rate limit or quota error before showing anything (#1081). Returns false, leaving the error to
+     * be shown as usual, when no backup model is set or left, the reply had already started (sending
+     * it again could run its tools twice), or the error belongs to another chat.
+     */
+    private fun retryWithBackupModel(
+        sessionId: String?,
+        kind: ChatErrorKind?,
+        afterIdle: Boolean,
+    ): Boolean {
+        val target = backend as? RuntimeTarget
+        val retry = target?.let { backupRetryFor(it, sessionId, kind) }
+        when {
+            retry == null -> Unit
+            !afterIdle -> startPrompt(target, retry, optimisticBubble(retry.previewText, emptyList(), emptyList()))
+            else -> {
+                // A turn error is followed by the runtime's idle for that turn. Sent before it, the new
+                // turn would be taken as finished by that idle, so the send waits for it, with a short
+                // limit in case a runtime sends no idle after an error.
+                pendingBackupRetry = retry
+                scheduleBackupRetry(BACKUP_RETRY_IDLE_WAIT_MS)
+            }
+        }
+        return retry != null
+    }
+
+    /**
+     * The current turn's prompt addressed to the next backup model, with the chat told about the
+     * switch, or null when the error is not a rate limit or quota, the turn belongs to another chat or
+     * already showed something, or no backup model is set or left.
+     */
+    private fun backupRetryFor(
+        target: RuntimeTarget,
+        sessionId: String?,
+        kind: ChatErrorKind?,
+    ): QueuedPrompt? {
+        val turn = backupModelTurn
+        val state = _uiState.value
+        val limited = kind == ChatErrorKind.RATE_LIMITED || kind == ChatErrorKind.ZEN_FREE_QUOTA
+        val sameChat = turn != null && (sessionId == null || turn.sessionId == null || sessionId == turn.sessionId)
+        val usable = limited && sameChat && state.isConnected && !state.isReadOnly
+        val next =
+            turn
+                ?.takeIf { usable && !it.progressed && !state.showsReplyAfter(it.bubbleId) }
+                ?.let { nextBackupModel(target.id, backupModelKeys, it.tried, ::backupModelOffered) }
+        if (turn == null || next == null) return null
+        val from = turn.tried.lastOrNull()?.let(::backupModelLabel) ?: state.selectedModelId.orEmpty()
+        _uiState.update { it.copy(backupModelSwitch = BackupModelSwitch(from = from, to = backupModelLabel(next.key))) }
+        return turn.prompt.copy(
+            messageId = turn.bubbleId,
+            sessionId = state.sessionId ?: turn.sessionId,
+            drawn = true,
+            compactFirst = false,
+            preserveComposer = true,
+            backupModel = next,
+        )
+    }
+
+    private fun sendPendingBackupRetry() {
+        val retry = pendingBackupRetry ?: return
+        dropPendingBackupRetry()
+        val state = _uiState.value
+        val target = backend as? RuntimeTarget ?: return
+        // The user may have opened another chat while the send waited; it belongs to the old one.
+        if (state.isReadOnly || !retry.belongsTo(state.sessionId, state.chatGeneration)) return
+        startPrompt(target, retry, optimisticBubble(retry.previewText, emptyList(), emptyList()))
+    }
+
+    private fun scheduleBackupRetry(waitMs: Long) {
+        pendingBackupRetryJob?.cancel()
+        pendingBackupRetryJob =
+            viewModelScope.launch {
+                delay(waitMs)
+                sendPendingBackupRetry()
+            }
+    }
+
+    /** Leaving a chat ends its backup tracking: its later events are not watched, so a resend could repeat work. */
+    private fun forgetBackupModelTurn() {
+        dropPendingBackupRetry()
+        backupModelTurn = null
+        _uiState.update { it.copy(backupModelSwitch = null) }
+    }
+
+    private fun dropPendingBackupRetry() {
+        pendingBackupRetry = null
+        // Called from the job itself when the wait runs out; cancelling it then is harmless.
+        pendingBackupRetryJob?.cancel()
+        pendingBackupRetryJob = null
+    }
+
+    /**
+     * Whether the runtime still offers a backup model. Only a settled catalogue of this runtime can
+     * say it is gone; without one the model is tried, and a refusal moves on to the next backup.
+     */
+    private fun backupModelOffered(model: BackupModel): Boolean {
+        val catalogue = runtimeCatalogue()?.takeIf { it.runtimeId == backend?.id && !it.isRefreshing } ?: return true
+        return catalogue.providers.all.firstOrNull { it.id == model.providerId }?.models?.containsKey(model.modelId) == true
+    }
+
+    /** A model's name from the runtime's catalogue for a `providerId/modelId` key, or the key itself. */
+    private fun backupModelLabel(key: String): String {
+        val providerId = key.substringBefore('/')
+        val modelId = key.substringAfter('/')
+        return catalogueModel(providerId, modelId)?.name?.takeIf(String::isNotBlank) ?: key
     }
 
     /**
@@ -4357,6 +4584,8 @@ class ChatViewModel(
     }
 
     fun abort() {
+        // Stop also stands for a backup send that is still waiting to go (#1081).
+        dropPendingBackupRetry()
         val state = _uiState.value
         if (state.sessionId == null) {
             pendingSteers.filter { it.sessionId == null && it.generation == state.chatGeneration }.forEach(::expireSteer)
@@ -4715,6 +4944,7 @@ class ChatViewModel(
         if (messageRoles[messageId] == "user") return
         val partId = part.id ?: messageId
         val chatPart = part.toChatPart(messageId) ?: return
+        if (chatPart.isReplyProgress()) markBackupModelTurnProgressed()
         if (activeSession != null) {
             (chatPart as? ChatPart.Tool)?.subagent?.targetThreadId?.let { childId ->
                 rememberSessionParent(childId, activeSession)
@@ -4801,6 +5031,7 @@ class ChatViewModel(
         // bridge uses field="reasoning" for thinking deltas. Anything else carries no
         // displayable text.
         if (event.sessionId != activeSession || (event.field != "text" && event.field != "reasoning")) return
+        if (event.delta.isNotBlank()) markBackupModelTurnProgressed()
         connectionMonitor.recordStreamText(event.delta)
         val messageParts = streamPartsFor(event.messageId)
         val updatedPart =
@@ -4835,6 +5066,8 @@ class ChatViewModel(
         if (event.isAbort) return
         event.sessionId?.let(::closeInterruptWindow)
         val message = event.message ?: "OpenCode session failed"
+        if (retryWithBackupModel(event.sessionId, classifyChatError(message), afterIdle = true)) return
+        backupModelTurn = null
         // Errors the chat recovers from on its own must not outlive the reconnect.
         val transient = isSafeToAutoResume(message)
         stickySessionError = if (transient) null else message
@@ -4865,6 +5098,16 @@ class ChatViewModel(
     }
 
     private fun handleSessionIdle(sessionId: String) {
+        // The failed turn has ended: its backup send can go now, and this idle is not the new turn's.
+        if (pendingBackupRetry != null && sessionId == (backupModelTurn?.sessionId ?: _uiState.value.sessionId)) {
+            // Some runtimes end a turn with more than one idle signal. The send waits until they
+            // have all arrived, so a second one is not taken for the end of the backup reply.
+            scheduleBackupRetry(BACKUP_RETRY_SETTLE_MS)
+            return
+        }
+        if (backupModelTurn?.sessionId == sessionId && sessionId !in pendingInterrupts && sessionId !in compactingBeforePrompt) {
+            backupModelTurn = null
+        }
         // An idle answering an interrupt belongs to the run that was just cancelled, not to the
         // prompt sent in its place; acting on it would park the composer on the send button and
         // drain another queued prompt over a turn that is only starting.

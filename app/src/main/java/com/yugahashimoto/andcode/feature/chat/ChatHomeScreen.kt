@@ -852,6 +852,14 @@ fun ChatHomeScreen(
                                         )
                                     }
                                 }
+                                state.backupModelSwitch?.let { switch ->
+                                    row(key = "backup-model") {
+                                        StatusChip(
+                                            text = stringResource(R.string.chat_backup_model_switched, switch.from, switch.to),
+                                            active = false,
+                                        )
+                                    }
+                                }
                                 rows(state.permissions, key = { "permission-${it.id}" }) { permission ->
                                     PermissionCard(permission) { id, response, always ->
                                         haptics.perform(
@@ -889,6 +897,7 @@ fun ChatHomeScreen(
                                             onOpenProviderSettings = onOpenProviderSettings,
                                             onPickModel = openModelPicker,
                                             modelInUse = modelInUse(providers, selectedProviderId, selectedModelId),
+                                            showBackupModelHint = state.showBackupModelHint,
                                             onSwitchAgent =
                                                 if (errorKind == ChatErrorKind.RATE_LIMITED ||
                                                     errorKind == ChatErrorKind.MODEL_REGION_LOCKED ||
@@ -1207,6 +1216,7 @@ fun ChatHomeScreen(
             hiddenModelKeys = hiddenModelKeys,
             onToggleFavorite = onToggleFavorite,
             midConversation = state.messages.isNotEmpty(),
+            backupModelKeys = state.backupModelKeys,
             onConnectProvider =
                 onOpenProviderSettings?.let { open ->
                     {
@@ -1897,6 +1907,8 @@ private fun ChatErrorCard(
     onPickModel: (() -> Unit)? = null,
     /** The model the chat is on, shown with such an error so it is visible which one hit it. */
     modelInUse: String? = null,
+    /** True on a rate limit with no backup model set, to say how one is added (#1081). */
+    showBackupModelHint: Boolean = false,
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1995,6 +2007,7 @@ private fun ChatErrorCard(
                         Text(stringResource(R.string.chat_error_switch_agent))
                     }
                 }
+                BackupModelHint(show = showBackupModelHint && kind == ChatErrorKind.RATE_LIMITED)
             }
         }
     }

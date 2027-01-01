@@ -1942,4 +1942,9 @@
     <string name="privileged_clear_audit_log_confirm">مسح السجل</string>
     <string name="privileged_biometric_subtitle">تحقق باستخدام القياسات الحيوية أو قفل شاشة الجهاز لتشغيل هذا الأمر.</string>
     <string name="privileged_biometric_not_secure">قم بإعداد قفل الشاشة (رمز PIN أو نمط أو كلمة مرور أو بصمة) في إعدادات Android قبل تشغيل الأوامر المميزة.</string>
+    <string name="picker_backup_model_add">إضافة كنموذج احتياطي</string>
+    <string name="picker_backup_model_remove">إزالة من النماذج الاحتياطية</string>
+    <string name="picker_backup_model_badge">احتياطي %1$d</string>
+    <string name="chat_backup_model_hint">اضغط مطولاً على نموذج في منتقي النماذج لإضافته كنموذج احتياطي. عند بلوغ الحد يتابع الطلب عليه.</string>
+    <string name="chat_backup_model_switched">تم بلوغ الحد في %1$s، وتمت المتابعة بالنموذج الاحتياطي %2$s</string>
 </resources>

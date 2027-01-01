@@ -1898,4 +1898,9 @@
     <string name="privileged_clear_audit_log_confirm">Очистить журнал</string>
     <string name="privileged_biometric_subtitle">Подтвердите выполнение команды с помощью биометрии или блокировки экрана.</string>
     <string name="privileged_biometric_not_secure">Настройте блокировку экрана (PIN, графический ключ, пароль или биометрию) в настройках Android перед выполнением привилегированных команд.</string>
+    <string name="picker_backup_model_add">Добавить как резервную модель</string>
+    <string name="picker_backup_model_remove">Убрать из резервных моделей</string>
+    <string name="picker_backup_model_badge">резерв %1$d</string>
+    <string name="chat_backup_model_hint">Нажмите и удерживайте модель в списке, чтобы добавить её как резервную. При достижении лимита запрос продолжится на ней.</string>
+    <string name="chat_backup_model_switched">Лимит %1$s исчерпан, продолжено на резервной модели %2$s</string>
 </resources>
