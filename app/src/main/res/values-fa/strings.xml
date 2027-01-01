@@ -1877,4 +1877,9 @@
     <string name="privileged_clear_audit_log_confirm">پاک کردن گزارش</string>
     <string name="privileged_biometric_subtitle">برای اجرای این دستور با بیومتریک یا قفل صفحه دستگاه احراز هویت کنید.</string>
     <string name="privileged_biometric_not_secure">پیش از اجرای دستورات سطح بالا، یک قفل صفحه (پین، الگو، رمز عبور یا بیومتریک) در تنظیمات Android تنظیم کنید.</string>
+    <string name="picker_backup_model_add">افزودن به‌عنوان مدل پشتیبان</string>
+    <string name="picker_backup_model_remove">حذف از مدل‌های پشتیبان</string>
+    <string name="picker_backup_model_badge">پشتیبان %1$d</string>
+    <string name="chat_backup_model_hint">برای افزودن مدل پشتیبان، در انتخابگر مدل روی یک مدل لمس طولانی کنید. با رسیدن به محدودیت، درخواست با آن ادامه می‌یابد.</string>
+    <string name="chat_backup_model_switched">محدودیت %1$s تمام شد و با مدل پشتیبان %2$s ادامه یافت</string>
 </resources>

@@ -1852,4 +1852,9 @@
     <string name="privileged_clear_audit_log_confirm">ログを削除</string>
     <string name="privileged_biometric_subtitle">このコマンドを実行するには、生体認証または端末の画面ロックで本人確認してください。</string>
     <string name="privileged_biometric_not_secure">特権コマンドを実行する前に、Android の設定で画面ロック（PIN・パターン・パスワードまたは生体認証）を設定してください。</string>
+    <string name="picker_backup_model_add">予備モデルに追加</string>
+    <string name="picker_backup_model_remove">予備モデルから外す</string>
+    <string name="picker_backup_model_badge">予備 %1$d</string>
+    <string name="chat_backup_model_hint">モデル選択でモデルを長押しすると予備モデルに追加できます。制限にかかったときは予備モデルで続けます。</string>
+    <string name="chat_backup_model_switched">%1$s が制限に達したため、予備モデル %2$s で続けました</string>
 </resources>

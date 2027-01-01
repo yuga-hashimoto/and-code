@@ -212,6 +212,16 @@ class SecureSettingsRepository(context: Context) :
                 .apply()
         }
 
+    /** Backup models in the order they are tried (#1081), as `runtimeId|providerId/modelId` lines. */
+    var backupModelKeys: List<String>
+        get() =
+            preferences.getString(KEY_BACKUP_MODELS, null)
+                ?.split('\n')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+        set(value) = preferences.edit().putString(KEY_BACKUP_MODELS, value.joinToString("\n")).apply()
+
     var hiddenModelKeys: Set<String>
         get() = preferences.getStringSet(KEY_HIDDEN_MODELS, emptySet()).orEmpty()
         set(value) = preferences.edit().putStringSet(KEY_HIDDEN_MODELS, value).apply()
@@ -787,6 +797,7 @@ class SecureSettingsRepository(context: Context) :
         private const val KEY_PINNED_SESSIONS = "pinned_sessions"
         private const val KEY_RESTORED_SESSIONS = "restored_sessions"
         private const val KEY_RECENT_MODELS = "recent_models"
+        private const val KEY_BACKUP_MODELS = "backup_models"
         private const val MAX_RECENT_MODELS = 3
         private const val KEY_HIDDEN_MODELS = "hidden_models"
         private const val KEY_PROVIDER_API_KEYS = "provider_api_keys"

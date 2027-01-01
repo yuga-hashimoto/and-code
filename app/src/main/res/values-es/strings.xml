@@ -1873,4 +1873,9 @@
     <string name="privileged_clear_audit_log_confirm">Borrar registro</string>
     <string name="privileged_biometric_subtitle">Verifica con biometría o el bloqueo de pantalla del dispositivo para ejecutar este comando.</string>
     <string name="privileged_biometric_not_secure">Configura un bloqueo de pantalla (PIN, patrón, contraseña o biometría) en los ajustes de Android antes de ejecutar comandos con privilegios.</string>
+    <string name="picker_backup_model_add">Añadir como modelo de respaldo</string>
+    <string name="picker_backup_model_remove">Quitar de los modelos de respaldo</string>
+    <string name="picker_backup_model_badge">respaldo %1$d</string>
+    <string name="chat_backup_model_hint">Mantén pulsado un modelo en el selector para añadirlo como respaldo. Si se alcanza un límite, la petición continúa con él.</string>
+    <string name="chat_backup_model_switched">Se alcanzó el límite en %1$s; se continuó con el modelo de respaldo %2$s</string>
 </resources>

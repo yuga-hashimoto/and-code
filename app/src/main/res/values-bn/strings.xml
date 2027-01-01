@@ -1784,4 +1784,9 @@
     <string name="privileged_clear_audit_log_confirm">লগ মুছুন</string>
     <string name="privileged_biometric_subtitle">এই কমান্ডটি চালাতে বায়োমেট্রিক বা ডিভাইসের স্ক্রিন লক দিয়ে যাচাই করুন।</string>
     <string name="privileged_biometric_not_secure">বিশেষ সুবিধাপ্রাপ্ত কমান্ড চালানোর আগে Android সেটিংসে একটি স্ক্রিন লক (PIN, প্যাটার্ন, পাসওয়ার্ড বা বায়োমেট্রিক) সেট আপ করুন।</string>
+    <string name="picker_backup_model_add">ব্যাকআপ মডেল হিসেবে যোগ করুন</string>
+    <string name="picker_backup_model_remove">ব্যাকআপ মডেল থেকে সরান</string>
+    <string name="picker_backup_model_badge">ব্যাকআপ %1$d</string>
+    <string name="chat_backup_model_hint">ব্যাকআপ হিসেবে যোগ করতে মডেল পিকারে একটি মডেল দীর্ঘক্ষণ চাপুন। সীমায় পৌঁছালে অনুরোধটি সেখানে চলবে।</string>
+    <string name="chat_backup_model_switched">%1$s সীমায় পৌঁছেছে, ব্যাকআপ মডেল %2$s দিয়ে চালিয়ে যাওয়া হয়েছে</string>
 </resources>

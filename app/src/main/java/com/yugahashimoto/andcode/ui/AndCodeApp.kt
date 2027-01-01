@@ -549,6 +549,9 @@ fun AndCodeApp(
     LaunchedEffect(chatViewModel, preferences.sendBehavior) {
         chatViewModel.setSendBehavior(preferences.sendBehavior)
     }
+    LaunchedEffect(chatViewModel, preferences.backupModelKeys) {
+        chatViewModel.setBackupModels(preferences.backupModelKeys)
+    }
     val appForeground by app.appForeground.foreground.collectAsState()
 
     // Where the live-reload watcher and the static preview read files from. Null on remote runtimes,
@@ -2011,6 +2014,11 @@ fun AndCodeApp(
                                         selectedRuntime?.capabilities?.providerModelList == true
                                     }.orEmpty(),
                                 onToggleFavorite = settingsViewModel::toggleFavoriteModel,
+                                backupModelKeys = preferences.backupModelKeys,
+                                onToggleBackupModel =
+                                    selectedRuntime?.id?.let { runtimeId ->
+                                        { providerId, modelId -> app.preferences.toggleBackupModel(runtimeId, providerId, modelId) }
+                                    },
                                 onSelectQuestionAnswer = chatViewModel::selectQuestionAnswer,
                                 onSubmitQuestion = chatViewModel::submitQuestion,
                                 onCancelQuestion = chatViewModel::cancelQuestion,

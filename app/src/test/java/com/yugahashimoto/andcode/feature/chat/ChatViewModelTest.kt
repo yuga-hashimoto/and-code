@@ -28,6 +28,7 @@ import com.yugahashimoto.andcode.data.settings.Draft
 import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
+import com.yugahashimoto.andcode.data.settings.backupModelKey
 import com.yugahashimoto.andcode.runtime.BackendKind
 import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.OpenCodeBackend
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -5422,6 +5424,161 @@ class ChatViewModelTest {
             runCurrent()
             assertEquals(listOf(firstPromptCall, abortCall), backend.calls)
             assertFalse(vm.uiState.value.isRunning)
+        }
+
+    private val rateLimitMessage = "HTTP 429 Too Many Requests"
+
+    private fun backupKey(modelId: String) = backupModelKey("fake-runtime-target", "zen", modelId)
+
+    /** A chat on a runtime target whose first message "Hello" has been sent, with [keys] as its backup models (#1081). */
+    private fun TestScope.chatWithBackups(
+        keys: List<String>,
+        catalogue: RuntimeModelCatalogue? = null,
+    ): Pair<FakeRuntimeTargetBackend, ChatViewModel> {
+        val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+        val viewModel = ChatViewModel(backend, backend.events, runtimeCatalogue = { catalogue })
+        advanceUntilIdle()
+        viewModel.setBackupModels(keys)
+        viewModel.sendMessage("Hello")
+        advanceUntilIdle()
+        return backend to viewModel
+    }
+
+    @Test
+    fun `a rate limit sends the request again to the next backup model once the failed turn ends`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            runCurrent()
+            // The failed turn's own idle has not come yet: a send now would be ended by it.
+            assertEquals(1, backend.sentPrompts.size)
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(2, backend.sentPrompts.size)
+            val retry = backend.sentPrompts.last().second
+            assertEquals("Hello", retry.text)
+            assertEquals("zen", retry.providerId)
+            assertEquals("backup-a", retry.modelId)
+            assertNull(viewModel.uiState.value.error)
+            assertEquals("zen/backup-a", viewModel.uiState.value.backupModelSwitch?.to)
+            assertEquals(1, viewModel.uiState.value.messages.count { it.isUser })
+        }
+
+    @Test
+    fun `each backup model is tried once for a request and the error shows when they run out`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a"), backupKey("backup-b")))
+
+            repeat(2) {
+                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+                backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+                advanceUntilIdle()
+            }
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(null, "backup-a", "backup-b"), backend.sentPrompts.map { it.second.modelId })
+            assertEquals(rateLimitMessage, viewModel.uiState.value.error)
+        }
+
+    @Test
+    fun `without backup models a rate limit shows its error and nothing is sent again`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(emptyList())
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertEquals(rateLimitMessage, viewModel.uiState.value.error)
+        }
+
+    @Test
+    fun `a backup model listed for another runtime is not used`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupModelKey("other-runtime", "zen", "backup-a")))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertEquals(rateLimitMessage, viewModel.uiState.value.error)
+        }
+
+    /**
+     * Once the reply showed text or ran a tool, sending the same request again could do that work a
+     * second time, so the rate limit is shown instead (#1081).
+     */
+    @Test
+    fun `a reply that already showed text or ran a tool is not sent again`() =
+        runTest(dispatcher) {
+            val progress =
+                listOf(
+                    OpenCodeEvent.MessagePartDelta("s1", "m-assistant", "m-text", "text", "Looking"),
+                    OpenCodeEvent.MessagePartUpdated(
+                        OpenCodePart(id = "t1", sessionId = "s1", messageId = "m-assistant", type = "tool", tool = "bash", callID = "t1"),
+                    ),
+                )
+            progress.forEach { event ->
+                val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+
+                backend.events.emit(event)
+                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+                backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+                advanceUntilIdle()
+
+                assertEquals(event.toString(), 1, backend.sentPrompts.size)
+                assertEquals(event.toString(), rateLimitMessage, viewModel.uiState.value.error)
+            }
+        }
+
+    @Test
+    fun `a backup send still waiting for the failed turn to end is dropped when the user stops`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            runCurrent()
+            viewModel.abort()
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+        }
+
+    @Test
+    fun `a runtime that sends no idle after the error still gets the backup send`() =
+        runTest(dispatcher) {
+            val (backend, _) = chatWithBackups(listOf(backupKey("backup-a")))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(null, "backup-a"), backend.sentPrompts.map { it.second.modelId })
+        }
+
+    @Test
+    fun `a backup model the runtime no longer offers is skipped`() =
+        runTest(dispatcher) {
+            val catalogue =
+                RuntimeModelCatalogue(
+                    runtimeId = "fake-runtime-target",
+                    providers =
+                        ProviderCatalog(
+                            all = listOf(OpenCodeProvider("zen", models = mapOf("backup-b" to OpenCodeModel("backup-b")))),
+                            connected = listOf("zen"),
+                        ),
+                    isRefreshing = false,
+                )
+            val (backend, _) = chatWithBackups(listOf(backupKey("backup-a"), backupKey("backup-b")), catalogue)
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(null, "backup-b"), backend.sentPrompts.map { it.second.modelId })
         }
 
     private class FakeRuntimeTargetBackend(

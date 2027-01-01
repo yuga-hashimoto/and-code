@@ -1832,4 +1832,9 @@
     <string name="privileged_clear_audit_log_confirm">清除日志</string>
     <string name="privileged_biometric_subtitle">请使用生物识别或设备锁屏验证以运行此命令。</string>
     <string name="privileged_biometric_not_secure">运行特权命令前，请先在 Android 设置中配置屏幕锁定（PIN、图案、密码或生物识别）。</string>
+    <string name="picker_backup_model_add">添加为备用模型</string>
+    <string name="picker_backup_model_remove">从备用模型中移除</string>
+    <string name="picker_backup_model_badge">备用 %1$d</string>
+    <string name="chat_backup_model_hint">在模型选择器中长按模型即可添加为备用模型。达到限制时，请求会改用备用模型继续。</string>
+    <string name="chat_backup_model_switched">%1$s 已达到限制，已改用备用模型 %2$s 继续</string>
 </resources>
