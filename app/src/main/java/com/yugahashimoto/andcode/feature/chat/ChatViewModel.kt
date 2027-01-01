@@ -3721,41 +3721,55 @@ class ChatViewModel(
         kind: ChatErrorKind?,
         afterIdle: Boolean,
     ): Boolean {
-        if (kind != ChatErrorKind.RATE_LIMITED && kind != ChatErrorKind.ZEN_FREE_QUOTA) return false
-        val turn = backupModelTurn ?: return false
+        val target = backend as? RuntimeTarget
+        val retry = target?.let { backupRetryFor(it, sessionId, kind) }
+        when {
+            retry == null -> Unit
+            !afterIdle -> startPrompt(target, retry, optimisticBubble(retry.previewText, emptyList(), emptyList()))
+            else -> {
+                // A turn error is followed by the runtime's idle for that turn. Sent before it, the new
+                // turn would be taken as finished by that idle, so the send waits for it, with a short
+                // limit in case a runtime sends no idle after an error.
+                pendingBackupRetry = retry
+                pendingBackupRetryJob?.cancel()
+                pendingBackupRetryJob =
+                    viewModelScope.launch {
+                        delay(BACKUP_RETRY_IDLE_WAIT_MS)
+                        sendPendingBackupRetry()
+                    }
+            }
+        }
+        return retry != null
+    }
+
+    /**
+     * The current turn's prompt addressed to the next backup model, with the chat told about the
+     * switch, or null when the error is not a rate limit or quota, the turn belongs to another chat or
+     * already showed something, or no backup model is set or left.
+     */
+    private fun backupRetryFor(
+        target: RuntimeTarget,
+        sessionId: String?,
+        kind: ChatErrorKind?,
+    ): QueuedPrompt? {
+        val turn = backupModelTurn
         val state = _uiState.value
-        val target = backend as? RuntimeTarget ?: return false
-        val chatSession = state.sessionId
-        val sameChat = sessionId == null || turn.sessionId == null || sessionId == turn.sessionId
-        if (turn.progressed || !sameChat) return false
-        if (state.isReadOnly || !state.isConnected) return false
-        val next = nextBackupModel(target.id, backupModelKeys, turn.tried, ::backupModelOffered) ?: return false
+        val limited = kind == ChatErrorKind.RATE_LIMITED || kind == ChatErrorKind.ZEN_FREE_QUOTA
+        val sameChat = turn != null && (sessionId == null || turn.sessionId == null || sessionId == turn.sessionId)
+        val usable = limited && sameChat && state.isConnected && !state.isReadOnly
+        val next =
+            turn?.takeIf { usable && !it.progressed }?.let { nextBackupModel(target.id, backupModelKeys, it.tried, ::backupModelOffered) }
+        if (turn == null || next == null) return null
         val from = turn.tried.lastOrNull()?.let(::backupModelLabel) ?: state.selectedModelId.orEmpty()
         _uiState.update { it.copy(backupModelSwitch = BackupModelSwitch(from = from, to = backupModelLabel(next.key))) }
-        val retry =
-            turn.prompt.copy(
-                messageId = turn.bubbleId,
-                sessionId = chatSession ?: turn.sessionId,
-                drawn = true,
-                compactFirst = false,
-                preserveComposer = true,
-                backupModel = next,
-            )
-        if (!afterIdle) {
-            startPrompt(target, retry, optimisticBubble(turn.prompt.previewText, emptyList(), emptyList()))
-            return true
-        }
-        // A turn error is followed by the runtime's idle for that turn. Sent before it, the new turn
-        // would be taken as finished by that idle, so the send waits for it, with a short limit in
-        // case a runtime sends no idle after an error.
-        pendingBackupRetry = retry
-        pendingBackupRetryJob?.cancel()
-        pendingBackupRetryJob =
-            viewModelScope.launch {
-                delay(BACKUP_RETRY_IDLE_WAIT_MS)
-                sendPendingBackupRetry()
-            }
-        return true
+        return turn.prompt.copy(
+            messageId = turn.bubbleId,
+            sessionId = state.sessionId ?: turn.sessionId,
+            drawn = true,
+            compactFirst = false,
+            preserveComposer = true,
+            backupModel = next,
+        )
     }
 
     private fun sendPendingBackupRetry() {
