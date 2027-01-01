@@ -103,6 +103,13 @@ data class CommitInfo(
 
 enum class DiffViewMode { UNIFIED, SPLIT }
 
+/**
+ * Whether tapping the branch opens the branch picker: Git can run here, no step is running, and the
+ * folder is a Git repository. [WorkspaceExplorerUiState.vcsInfo] is null outside one; a detached
+ * HEAD has a null branch but still needs the picker, to create a branch from that commit.
+ */
+internal fun WorkspaceExplorerUiState.canOpenBranchPicker(): Boolean = gitActions && gitRunning == null && vcsInfo != null
+
 /** Whether the changed file can be opened in the viewer. Deleted files no longer exist on disk. */
 internal fun OpenCodeFileChange.isOpenable(): Boolean = displayPath.isNotBlank() && !status.equals("deleted", ignoreCase = true)
 
@@ -675,7 +682,13 @@ private fun ChangesTab(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { GitBranchHeader(state, onOpenBranches = { showBranchSheet = true }) }
+        item {
+            GitBranchHeader(
+                state = state,
+                canOpenBranches = state.canOpenBranchPicker(),
+                onOpenBranches = { showBranchSheet = true },
+            )
+        }
 
         if (state.gitActions) item { GitActionsCard(state, gitActions) }
 
@@ -744,6 +757,7 @@ private fun ChangesTab(
 @Composable
 private fun GitBranchHeader(
     state: WorkspaceExplorerUiState,
+    canOpenBranches: Boolean,
     onOpenBranches: () -> Unit,
 ) {
     SectionCard {
@@ -766,7 +780,7 @@ private fun GitBranchHeader(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(enabled = state.gitActions && state.gitRunning == null, onClick = onOpenBranches),
+                    modifier = Modifier.clickable(enabled = canOpenBranches, onClick = onOpenBranches),
                 )
             }
             Text(stringResource(R.string.item_count, state.changes.size), maxLines = 1, softWrap = false)
@@ -820,6 +834,14 @@ private fun GitResultRow(
     result: GitResult,
     onDismiss: () -> Unit,
 ) {
+    val reasonText =
+        when (result.failureReason) {
+            GitFailureReason.TIMED_OUT -> stringResource(R.string.project_actions_timed_out)
+            GitFailureReason.NOT_INSTALLED -> stringResource(R.string.project_actions_not_installed)
+            GitFailureReason.START_FAILED ->
+                result.output.takeIf(String::isNotBlank)?.let { stringResource(R.string.project_actions_start_failed, it) }
+            null -> null
+        }
     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -828,7 +850,16 @@ private fun GitResultRow(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (result.output.isNotBlank()) {
+            if (reasonText != null) {
+                Text(
+                    reasonText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = GIT_RESULT_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (result.output.isNotBlank() && result.failureReason != GitFailureReason.START_FAILED) {
                 Text(
                     result.output,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
