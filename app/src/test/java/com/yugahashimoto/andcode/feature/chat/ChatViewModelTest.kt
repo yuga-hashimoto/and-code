@@ -5470,6 +5470,7 @@ class ChatViewModelTest {
             assertNull(viewModel.uiState.value.error)
             assertEquals("$zenProvider/$backupA", viewModel.uiState.value.backupModelSwitch?.to)
             assertEquals(1, viewModel.uiState.value.messages.count { it.isUser })
+            assertFalse(viewModel.uiState.value.showBackupModelHint)
         }
 
     @Test
@@ -5499,6 +5500,8 @@ class ChatViewModelTest {
 
             assertEquals(1, backend.sentPrompts.size)
             assertEquals(rateLimitMessage, viewModel.uiState.value.error)
+            // The rate-limit card then says how a backup model is added.
+            assertTrue(viewModel.uiState.value.showBackupModelHint)
         }
 
     @Test

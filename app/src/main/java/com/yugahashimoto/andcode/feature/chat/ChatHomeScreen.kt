@@ -164,7 +164,6 @@ import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.core.diagnostics.explain
 import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
 import com.yugahashimoto.andcode.data.settings.SessionEffort
-import com.yugahashimoto.andcode.data.settings.backupModelsFor
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
 import com.yugahashimoto.andcode.feature.browser.PreviewUiState
@@ -246,10 +245,6 @@ fun ChatHomeScreen(
     recentModelKeys: List<String> = emptyList(),
     hiddenModelKeys: Set<String> = emptySet(),
     onToggleFavorite: (String, String) -> Unit = { _, _ -> },
-    /** Backup models from settings (#1081), as `runtimeId|providerId/modelId` keys. */
-    backupModelKeys: List<String> = emptyList(),
-    /** Adds or removes a backup model for the selected runtime from the model picker; null hides it. */
-    onToggleBackupModel: ((String, String) -> Unit)? = null,
     /** Non-null only for runtimes that decide tool permissions per session, i.e. Claude Code. */
     claudePermissionMode: ClaudePermissionMode? = null,
     onSelectClaudePermissionMode: (ClaudePermissionMode) -> Unit = {},
@@ -902,10 +897,7 @@ fun ChatHomeScreen(
                                             onOpenProviderSettings = onOpenProviderSettings,
                                             onPickModel = openModelPicker,
                                             modelInUse = modelInUse(providers, selectedProviderId, selectedModelId),
-                                            showBackupModelHint =
-                                                errorKind == ChatErrorKind.RATE_LIMITED &&
-                                                    onToggleBackupModel != null &&
-                                                    selectedRuntimeId?.let { backupModelsFor(it, backupModelKeys).isEmpty() } == true,
+                                            showBackupModelHint = state.showBackupModelHint,
                                             onSwitchAgent =
                                                 if (errorKind == ChatErrorKind.RATE_LIMITED ||
                                                     errorKind == ChatErrorKind.MODEL_REGION_LOCKED ||
@@ -1224,8 +1216,7 @@ fun ChatHomeScreen(
             hiddenModelKeys = hiddenModelKeys,
             onToggleFavorite = onToggleFavorite,
             midConversation = state.messages.isNotEmpty(),
-            backupModelKeys = backupModelKeys,
-            onToggleBackupModel = onToggleBackupModel,
+            backupModelKeys = state.backupModelKeys,
             onConnectProvider =
                 onOpenProviderSettings?.let { open ->
                     {
@@ -2016,7 +2007,7 @@ private fun ChatErrorCard(
                         Text(stringResource(R.string.chat_error_switch_agent))
                     }
                 }
-                if (showBackupModelHint) {
+                if (showBackupModelHint && kind == ChatErrorKind.RATE_LIMITED) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.chat_backup_model_hint),

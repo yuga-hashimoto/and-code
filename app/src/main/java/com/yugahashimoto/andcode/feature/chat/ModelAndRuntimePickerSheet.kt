@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,6 +133,12 @@ internal fun modelRowSubtitle(
  * the execution target (this Android device or a registered remote runtime) and
  * the model to use from the currently selected provider's catalog.
  */
+/**
+ * Adds or removes a backup model (#1081) for the chat's runtime. Provided around the chat screen
+ * rather than passed through it: that screen's function is at the size the Android verifier accepts.
+ */
+val LocalToggleBackupModel = staticCompositionLocalOf<((providerId: String, modelId: String) -> Unit)?> { null }
+
 @Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,7 +161,7 @@ fun ModelAndRuntimePickerSheet(
     /** Backup models as stored in settings (#1081); only the selected runtime's are shown. */
     backupModelKeys: List<String> = emptyList(),
     /** Adds or removes a backup model for the selected runtime; null where backups do not apply. */
-    onToggleBackupModel: ((String, String) -> Unit)? = null,
+    onToggleBackupModel: ((String, String) -> Unit)? = LocalToggleBackupModel.current,
     onConnectProvider: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {

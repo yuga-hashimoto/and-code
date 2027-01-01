@@ -45,6 +45,7 @@ import com.yugahashimoto.andcode.data.settings.DraftStore
 import com.yugahashimoto.andcode.data.settings.SessionContinuityStore
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.data.settings.SessionEffortRepository
+import com.yugahashimoto.andcode.data.settings.backupModelsFor
 import com.yugahashimoto.andcode.data.settings.nextBackupModel
 import com.yugahashimoto.andcode.feature.todooverlay.FloatingTodoChatSnapshot
 import com.yugahashimoto.andcode.runtime.LocalAgent
@@ -843,6 +844,10 @@ data class ChatUiState(
      * model (#1081). Shown until the next prompt the user sends, so the switch is never silent.
      */
     val backupModelSwitch: BackupModelSwitch? = null,
+    /** Backup models from settings (#1081), as `runtimeId|providerId/modelId` keys, for the model picker. */
+    val backupModelKeys: List<String> = emptyList(),
+    /** True when the chat's runtime has no backup model, so a rate-limit card says how to add one. */
+    val showBackupModelHint: Boolean = false,
     /** The part the last stream update changed. It need not be the last one in [messages]. */
     val latestPartId: String? = null,
     val error: String? = null,
@@ -1562,6 +1567,13 @@ class ChatViewModel(
     /** The backup models from settings, as `runtimeId|providerId/modelId` keys in the order they are tried (#1081). */
     fun setBackupModels(keys: List<String>) {
         backupModelKeys = keys
+        val target = backend as? RuntimeTarget
+        _uiState.update {
+            it.copy(
+                backupModelKeys = keys,
+                showBackupModelHint = target != null && backupModelsFor(target.id, keys).isEmpty(),
+            )
+        }
     }
 
     fun setWorkspaceTitleSource(source: String) {
