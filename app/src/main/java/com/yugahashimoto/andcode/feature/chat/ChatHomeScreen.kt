@@ -2007,17 +2007,22 @@ private fun ChatErrorCard(
                         Text(stringResource(R.string.chat_error_switch_agent))
                     }
                 }
-                if (showBackupModelHint && kind == ChatErrorKind.RATE_LIMITED) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.chat_backup_model_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                BackupModelHint(show = showBackupModelHint && kind == ChatErrorKind.RATE_LIMITED)
             }
         }
     }
+}
+
+/** Says how a backup model is added (#1081), under a rate-limit error when the runtime has none. */
+@Composable
+private fun BackupModelHint(show: Boolean) {
+    if (!show) return
+    Spacer(Modifier.height(8.dp))
+    Text(
+        stringResource(R.string.chat_backup_model_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The Try again button offered when the initial transcript read failed or timed out (#652). */
