@@ -48,6 +48,7 @@ AndCode est une application Android native avec interface graphique qui amène l
 
 ## Sommaire
 
+- [Pourquoi AndCode ?](#pourquoi-andcode-)
 - [Agents pris en charge](#agents-pris-en-charge)
 - [Fonctionnalités](#fonctionnalités)
 - [Antigravity](#antigravity)
@@ -65,6 +66,17 @@ AndCode est une application Android native avec interface graphique qui amène l
 - [Contribuer](#contribuer)
 - [Mentions légales et logiciels tiers](#mentions-légales-et-logiciels-tiers)
 - [Licence](#licence)
+
+## Pourquoi AndCode ?
+
+| Fonction | AndCode | Termux / SSH | Éditeurs de code mobiles (ex. Acode) |
+|------------|:-------:|:------------:|:--------------------------------:|
+| Interface native de l'agent pensée pour le tactile (approbations, diffs, badges de PR) | ✓ | — | — |
+| Installation en un geste de 4 CLI officiels (OpenCode, Claude Code, Codex, Antigravity) | ✓ | Manuel | Manuel |
+| Carte d'aperçu en direct avec rechargement automatique et navigateur piloté par l'agent | ✓ | — | — |
+| Passage de la conversation en cours entre le téléphone et un PC/Mac/Linux | ✓ | — | — |
+| MCP intégré et facultatif de contrôle de l'appareil Android (`and-code-android`) | ✓ | — | — |
+| Prompts planifiés par cron, voix et mot d'activation, widget d'écran d'accueil | ✓ | Manuel | — |
 
 ## Agents pris en charge
 
