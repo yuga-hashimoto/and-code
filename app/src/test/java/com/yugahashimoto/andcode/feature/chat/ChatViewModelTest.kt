@@ -5556,6 +5556,36 @@ class ChatViewModelTest {
             assertEquals(1, backend.sentPrompts.size)
         }
 
+    /** Some runtimes send two idle signals for one ended turn; the second must not end the backup reply. */
+    @Test
+    fun `a second idle from the failed turn does not end the backup reply`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(null, backupA), backend.sentPrompts.map { it.second.modelId })
+            assertTrue(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `leaving the chat drops a waiting backup send and its notice`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            runCurrent()
+            viewModel.newSession()
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertNull(viewModel.uiState.value.backupModelSwitch)
+        }
+
     @Test
     fun `a runtime that sends no idle after the error still gets the backup send`() =
         runTest(dispatcher) {

@@ -368,6 +368,9 @@ private const val STEER_TIMEOUT_MS = 30_000L
 
 /** How long a backup send waits for the failed turn's idle before it goes anyway (#1081). */
 internal const val BACKUP_RETRY_IDLE_WAIT_MS = 3000L
+
+/** How long a backup send waits after the failed turn's idle, for the further idle signals some runtimes send. */
+internal const val BACKUP_RETRY_SETTLE_MS = 500L
 internal const val RESPONSE_POLL_TIMEOUT_MS = 120_000L
 
 /**
@@ -466,6 +469,15 @@ private fun ChatPart.isReplyProgress(): Boolean =
         is ChatPart.Error -> false
         else -> true
     }
+
+/**
+ * Whether the transcript shows the reply to the message [bubbleId] under way, including parts
+ * restored from history or polling rather than streamed, which never mark the turn as started.
+ */
+private fun ChatUiState.showsReplyAfter(bubbleId: String?): Boolean {
+    val start = messages.indexOfFirst { it.id == bubbleId }.takeIf { it >= 0 } ?: messages.indexOfLast { it.isUser }
+    return messages.drop(start + 1).any { message -> !message.isUser && message.parts.any { it.isReplyProgress() } }
+}
 
 /**
  * The prompt the chat's current turn started from, kept so a rate limit or quota error can send it
@@ -1848,6 +1860,7 @@ class ChatViewModel(
         // kills the one-shot process instead of cancelling anything.
         val alreadyRunning = switchingSession && isSessionRunning(sessionId)
         if (switchingSession) pendingInterrupts.clear()
+        forgetBackupModelTurn()
         // The composer is moving to another chat, so a preset chosen for the one it is leaving -
         // which never got a session to record it on - stops applying here.
         _uiState.update {
@@ -2264,6 +2277,7 @@ class ChatViewModel(
 
     fun newSession() {
         leaveChat()
+        forgetBackupModelTurn()
         // A fresh chat has no failed load to retry: forget the last open so a later generic
         // error cannot resurrect its retry button or reopen the session that failed (#652).
         lastOpenedSessionId = null
@@ -2365,6 +2379,7 @@ class ChatViewModel(
         pendingInterrupts.clear()
         isForking = false
         stickySessionError = null
+        forgetBackupModelTurn()
         messageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         offlineMessageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         _uiState.update {
@@ -3305,6 +3320,8 @@ class ChatViewModel(
         val interrupting = state.isRunning
         dismissedQuestionIds.clear()
         val startedAt = now()
+        // A request of the user's own replaces a backup send still waiting for the failed turn.
+        if (prompt.backupModel == null) dropPendingBackupRetry()
         rememberBackupModelTurn(prompt, if (prompt.drawn) prompt.messageId else userMessage.id, state)
 
         _uiState.update {
@@ -3745,12 +3762,7 @@ class ChatViewModel(
                 // turn would be taken as finished by that idle, so the send waits for it, with a short
                 // limit in case a runtime sends no idle after an error.
                 pendingBackupRetry = retry
-                pendingBackupRetryJob?.cancel()
-                pendingBackupRetryJob =
-                    viewModelScope.launch {
-                        delay(BACKUP_RETRY_IDLE_WAIT_MS)
-                        sendPendingBackupRetry()
-                    }
+                scheduleBackupRetry(BACKUP_RETRY_IDLE_WAIT_MS)
             }
         }
         return retry != null
@@ -3772,7 +3784,9 @@ class ChatViewModel(
         val sameChat = turn != null && (sessionId == null || turn.sessionId == null || sessionId == turn.sessionId)
         val usable = limited && sameChat && state.isConnected && !state.isReadOnly
         val next =
-            turn?.takeIf { usable && !it.progressed }?.let { nextBackupModel(target.id, backupModelKeys, it.tried, ::backupModelOffered) }
+            turn
+                ?.takeIf { usable && !it.progressed && !state.showsReplyAfter(it.bubbleId) }
+                ?.let { nextBackupModel(target.id, backupModelKeys, it.tried, ::backupModelOffered) }
         if (turn == null || next == null) return null
         val from = turn.tried.lastOrNull()?.let(::backupModelLabel) ?: state.selectedModelId.orEmpty()
         _uiState.update { it.copy(backupModelSwitch = BackupModelSwitch(from = from, to = backupModelLabel(next.key))) }
@@ -3794,6 +3808,22 @@ class ChatViewModel(
         // The user may have opened another chat while the send waited; it belongs to the old one.
         if (state.isReadOnly || !retry.belongsTo(state.sessionId, state.chatGeneration)) return
         startPrompt(target, retry, optimisticBubble(retry.previewText, emptyList(), emptyList()))
+    }
+
+    private fun scheduleBackupRetry(waitMs: Long) {
+        pendingBackupRetryJob?.cancel()
+        pendingBackupRetryJob =
+            viewModelScope.launch {
+                delay(waitMs)
+                sendPendingBackupRetry()
+            }
+    }
+
+    /** Leaving a chat ends its backup tracking: its later events are not watched, so a resend could repeat work. */
+    private fun forgetBackupModelTurn() {
+        dropPendingBackupRetry()
+        backupModelTurn = null
+        _uiState.update { it.copy(backupModelSwitch = null) }
     }
 
     private fun dropPendingBackupRetry() {
@@ -5072,7 +5102,9 @@ class ChatViewModel(
     private fun handleSessionIdle(sessionId: String) {
         // The failed turn has ended: its backup send can go now, and this idle is not the new turn's.
         if (pendingBackupRetry != null && sessionId == (backupModelTurn?.sessionId ?: _uiState.value.sessionId)) {
-            sendPendingBackupRetry()
+            // Some runtimes end a turn with more than one idle signal. The send waits until they
+            // have all arrived, so a second one is not taken for the end of the backup reply.
+            scheduleBackupRetry(BACKUP_RETRY_SETTLE_MS)
             return
         }
         if (backupModelTurn?.sessionId == sessionId && sessionId !in pendingInterrupts && sessionId !in compactingBeforePrompt) {
