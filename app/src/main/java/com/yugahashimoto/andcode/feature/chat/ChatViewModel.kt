@@ -3750,6 +3750,11 @@ class ChatViewModel(
         kind: ChatErrorKind?,
         afterIdle: Boolean,
     ): Boolean {
+        val limited = kind == ChatErrorKind.RATE_LIMITED || kind == ChatErrorKind.ZEN_FREE_QUOTA
+        val turnSessionId = backupModelTurn?.sessionId ?: _uiState.value.sessionId
+        val sameSession = sessionId == null || sessionId == turnSessionId
+        val alreadyWaiting = afterIdle && limited && pendingBackupRetry != null
+        if (alreadyWaiting && sameSession) return true
         val target = backend as? RuntimeTarget
         val retry = target?.let { backupRetryFor(it, sessionId, kind) }
         when {
@@ -4585,7 +4590,12 @@ class ChatViewModel(
 
     fun abort() {
         // Stop also stands for a backup send that is still waiting to go (#1081).
+        val cancelledBackupRetry = pendingBackupRetry != null
         dropPendingBackupRetry()
+        backupModelTurn = null
+        if (cancelledBackupRetry) {
+            _uiState.update { it.copy(backupModelSwitch = null) }
+        }
         val state = _uiState.value
         if (state.sessionId == null) {
             pendingSteers.filter { it.sessionId == null && it.generation == state.chatGeneration }.forEach(::expireSteer)
@@ -5098,14 +5108,16 @@ class ChatViewModel(
     }
 
     private fun handleSessionIdle(sessionId: String) {
+        val turnSessionId = backupModelTurn?.sessionId ?: _uiState.value.sessionId
         // The failed turn has ended: its backup send can go now, and this idle is not the new turn's.
-        if (pendingBackupRetry != null && sessionId == (backupModelTurn?.sessionId ?: _uiState.value.sessionId)) {
+        if (pendingBackupRetry != null && sessionId == turnSessionId) {
             // Some runtimes end a turn with more than one idle signal. The send waits until they
             // have all arrived, so a second one is not taken for the end of the backup reply.
             scheduleBackupRetry(BACKUP_RETRY_SETTLE_MS)
             return
         }
-        if (backupModelTurn?.sessionId == sessionId && sessionId !in pendingInterrupts && sessionId !in compactingBeforePrompt) {
+        val turnMatches = backupModelTurn != null && sessionId == turnSessionId
+        if (turnMatches && sessionId !in pendingInterrupts && sessionId !in compactingBeforePrompt) {
             backupModelTurn = null
         }
         // An idle answering an interrupt belongs to the run that was just cancelled, not to the
