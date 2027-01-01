@@ -5427,8 +5427,13 @@ class ChatViewModelTest {
         }
 
     private val rateLimitMessage = "HTTP 429 Too Many Requests"
+    private val fakeTargetId = "fake-runtime-target"
+    private val zenProvider = "zen"
+    private val backupA = "backup-a"
+    private val backupB = "backup-b"
+    private val apiErrorName = "APIError"
 
-    private fun backupKey(modelId: String) = backupModelKey("fake-runtime-target", "zen", modelId)
+    private fun backupKey(modelId: String) = backupModelKey(fakeTargetId, zenProvider, modelId)
 
     /** A chat on a runtime target whose first message "Hello" has been sent, with [keys] as its backup models (#1081). */
     private fun TestScope.chatWithBackups(
@@ -5447,9 +5452,9 @@ class ChatViewModelTest {
     @Test
     fun `a rate limit sends the request again to the next backup model once the failed turn ends`() =
         runTest(dispatcher) {
-            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             runCurrent()
             // The failed turn's own idle has not come yet: a send now would be ended by it.
             assertEquals(1, backend.sentPrompts.size)
@@ -5460,27 +5465,27 @@ class ChatViewModelTest {
             assertEquals(2, backend.sentPrompts.size)
             val retry = backend.sentPrompts.last().second
             assertEquals("Hello", retry.text)
-            assertEquals("zen", retry.providerId)
-            assertEquals("backup-a", retry.modelId)
+            assertEquals(zenProvider, retry.providerId)
+            assertEquals(backupA, retry.modelId)
             assertNull(viewModel.uiState.value.error)
-            assertEquals("zen/backup-a", viewModel.uiState.value.backupModelSwitch?.to)
+            assertEquals("$zenProvider/$backupA", viewModel.uiState.value.backupModelSwitch?.to)
             assertEquals(1, viewModel.uiState.value.messages.count { it.isUser })
         }
 
     @Test
     fun `each backup model is tried once for a request and the error shows when they run out`() =
         runTest(dispatcher) {
-            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a"), backupKey("backup-b")))
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA), backupKey(backupB)))
 
             repeat(2) {
-                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
                 backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
                 advanceUntilIdle()
             }
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             advanceUntilIdle()
 
-            assertEquals(listOf(null, "backup-a", "backup-b"), backend.sentPrompts.map { it.second.modelId })
+            assertEquals(listOf(null, backupA, backupB), backend.sentPrompts.map { it.second.modelId })
             assertEquals(rateLimitMessage, viewModel.uiState.value.error)
         }
 
@@ -5489,7 +5494,7 @@ class ChatViewModelTest {
         runTest(dispatcher) {
             val (backend, viewModel) = chatWithBackups(emptyList())
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             advanceUntilIdle()
 
             assertEquals(1, backend.sentPrompts.size)
@@ -5499,9 +5504,9 @@ class ChatViewModelTest {
     @Test
     fun `a backup model listed for another runtime is not used`() =
         runTest(dispatcher) {
-            val (backend, viewModel) = chatWithBackups(listOf(backupModelKey("other-runtime", "zen", "backup-a")))
+            val (backend, viewModel) = chatWithBackups(listOf(backupModelKey("other-runtime", zenProvider, backupA)))
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             advanceUntilIdle()
 
             assertEquals(1, backend.sentPrompts.size)
@@ -5523,10 +5528,10 @@ class ChatViewModelTest {
                     ),
                 )
             progress.forEach { event ->
-                val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+                val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
 
                 backend.events.emit(event)
-                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+                backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
                 backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
                 advanceUntilIdle()
 
@@ -5538,9 +5543,9 @@ class ChatViewModelTest {
     @Test
     fun `a backup send still waiting for the failed turn to end is dropped when the user stops`() =
         runTest(dispatcher) {
-            val (backend, viewModel) = chatWithBackups(listOf(backupKey("backup-a")))
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             runCurrent()
             viewModel.abort()
             advanceUntilIdle()
@@ -5551,12 +5556,12 @@ class ChatViewModelTest {
     @Test
     fun `a runtime that sends no idle after the error still gets the backup send`() =
         runTest(dispatcher) {
-            val (backend, _) = chatWithBackups(listOf(backupKey("backup-a")))
+            val (backend, _) = chatWithBackups(listOf(backupKey(backupA)))
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             advanceUntilIdle()
 
-            assertEquals(listOf(null, "backup-a"), backend.sentPrompts.map { it.second.modelId })
+            assertEquals(listOf(null, backupA), backend.sentPrompts.map { it.second.modelId })
         }
 
     @Test
@@ -5564,21 +5569,21 @@ class ChatViewModelTest {
         runTest(dispatcher) {
             val catalogue =
                 RuntimeModelCatalogue(
-                    runtimeId = "fake-runtime-target",
+                    runtimeId = fakeTargetId,
                     providers =
                         ProviderCatalog(
-                            all = listOf(OpenCodeProvider("zen", models = mapOf("backup-b" to OpenCodeModel("backup-b")))),
-                            connected = listOf("zen"),
+                            all = listOf(OpenCodeProvider(zenProvider, models = mapOf(backupB to OpenCodeModel(backupB)))),
+                            connected = listOf(zenProvider),
                         ),
                     isRefreshing = false,
                 )
-            val (backend, _) = chatWithBackups(listOf(backupKey("backup-a"), backupKey("backup-b")), catalogue)
+            val (backend, _) = chatWithBackups(listOf(backupKey(backupA), backupKey(backupB)), catalogue)
 
-            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = "APIError"))
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
             backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
             advanceUntilIdle()
 
-            assertEquals(listOf(null, "backup-b"), backend.sentPrompts.map { it.second.modelId })
+            assertEquals(listOf(null, backupB), backend.sentPrompts.map { it.second.modelId })
         }
 
     private class FakeRuntimeTargetBackend(

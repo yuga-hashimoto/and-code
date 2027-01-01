@@ -7,6 +7,7 @@ import org.junit.Test
 class BackupModelsTest {
     private val opencode = "opencode"
     private val codex = "codex"
+    private val zen = "zen"
 
     @Test
     fun `a runtime's backups come back in the order they were added and never another runtime's`() {
@@ -14,11 +15,11 @@ class BackupModelsTest {
             listOf(
                 backupModelKey(opencode, "openrouter", "anthropic/claude-sonnet"),
                 backupModelKey(codex, "openai", "gpt-5"),
-                backupModelKey(opencode, "zen", "big-pickle"),
+                backupModelKey(opencode, zen, "big-pickle"),
             )
 
         assertEquals(
-            listOf(BackupModel("openrouter", "anthropic/claude-sonnet"), BackupModel("zen", "big-pickle")),
+            listOf(BackupModel("openrouter", "anthropic/claude-sonnet"), BackupModel(zen, "big-pickle")),
             backupModelsFor(opencode, keys),
         )
         assertEquals(listOf(BackupModel("openai", "gpt-5")), backupModelsFor(codex, keys))
@@ -26,8 +27,8 @@ class BackupModelsTest {
 
     @Test
     fun `toggling adds a model at the end and takes it out again`() {
-        val first = backupModelKey(opencode, "zen", "a")
-        val second = backupModelKey(opencode, "zen", "b")
+        val first = backupModelKey(opencode, zen, "a")
+        val second = backupModelKey(opencode, zen, "b")
 
         val added = toggledBackupModels(toggledBackupModels(emptyList(), first), second)
         assertEquals(listOf(first, second), added)
@@ -36,18 +37,18 @@ class BackupModelsTest {
 
     @Test
     fun `the next backup skips models already tried and ones the runtime no longer offers`() {
-        val keys = listOf("a", "b", "c").map { backupModelKey(opencode, "zen", it) }
+        val keys = listOf("a", "b", "c").map { backupModelKey(opencode, zen, it) }
 
-        val next = nextBackupModel(opencode, keys, tried = setOf("zen/a")) { it.modelId != "b" }
+        val next = nextBackupModel(opencode, keys, tried = setOf("$zen/a")) { it.modelId != "b" }
 
-        assertEquals(BackupModel("zen", "c"), next)
+        assertEquals(BackupModel(zen, "c"), next)
     }
 
     @Test
     fun `no backup is left once every model was tried`() {
-        val keys = listOf("a", "b").map { backupModelKey(opencode, "zen", it) }
+        val keys = listOf("a", "b").map { backupModelKey(opencode, zen, it) }
 
-        assertNull(nextBackupModel(opencode, keys, tried = setOf("zen/a", "zen/b")) { true })
+        assertNull(nextBackupModel(opencode, keys, tried = setOf("$zen/a", "$zen/b")) { true })
         assertNull(nextBackupModel(opencode, emptyList(), tried = emptySet()) { true })
     }
 

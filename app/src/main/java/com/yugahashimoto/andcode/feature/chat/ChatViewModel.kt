@@ -3694,7 +3694,8 @@ class ChatViewModel(
         bubbleId: String?,
         state: ChatUiState,
     ) {
-        val model = prompt.backupModel?.key ?: state.selectedModelId?.let { "${state.selectedProviderId}/$it" }
+        val chosen = state.selectedProviderId?.let { provider -> state.selectedModelId?.let { "$provider/$it" } }
+        val model = prompt.backupModel?.key ?: chosen
         val carried = backupModelTurn?.takeIf { prompt.backupModel != null }?.tried.orEmpty()
         backupModelTurn =
             BackupModelTurn(
