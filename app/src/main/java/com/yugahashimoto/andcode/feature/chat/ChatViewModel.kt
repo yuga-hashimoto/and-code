@@ -1228,6 +1228,7 @@ class ChatViewModel(
     private var stickySessionError: String? = null
     private var backupModelKeys: List<String> = emptyList()
     private var backupModelTurn: BackupModelTurn? = null
+
     /** A backup send waiting for the failed turn's idle, so that idle is not taken for the new turn's end. */
     private var pendingBackupRetry: QueuedPrompt? = null
     private var pendingBackupRetryJob: Job? = null

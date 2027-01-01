@@ -326,9 +326,7 @@ fun ModelAndRuntimePickerSheet(
                             isFavorite = true,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
                             onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
-
                             backupPosition = backupPosition(entry.provider.id, entry.model.id),
-
                             onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(entry.provider.id, entry.model.id) } },
                         )
                     }
@@ -354,9 +352,7 @@ fun ModelAndRuntimePickerSheet(
                             isFavorite = "${entry.provider.id}/${entry.model.id}" in favoriteModelKeys,
                             onClick = { onSelectModel(entry.provider.id, entry.model.id) },
                             onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
-
                             backupPosition = backupPosition(entry.provider.id, entry.model.id),
-
                             onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(entry.provider.id, entry.model.id) } },
                         )
                     }
@@ -407,9 +403,7 @@ fun ModelAndRuntimePickerSheet(
                                 isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
                                 onClick = { onSelectModel(provider.id, model.id) },
                                 onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
-
                                 backupPosition = backupPosition(provider.id, model.id),
-
                                 onToggleBackup = onToggleBackupModel?.let { toggle -> { toggle(provider.id, model.id) } },
                             )
                         }
