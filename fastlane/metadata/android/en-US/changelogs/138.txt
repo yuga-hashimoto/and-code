@@ -1,0 +1,2 @@
+- When a Git step in the Files screen cannot run, for example because it timed out, the card now says why.
+- The branch picker opens only in a Git repository, including one on a detached commit, where it can create a branch.
