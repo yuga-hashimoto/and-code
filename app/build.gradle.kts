@@ -148,8 +148,8 @@ android {
         applicationId = "com.yugahashimoto.andcode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 139
-        versionName = "1.2.108"
+        versionCode = 140
+        versionName = "1.2.109"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$githubClientId\"")
         buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
         // Only the GitHub build looks for a newer release; F-Droid and Play update the app themselves (#928).
