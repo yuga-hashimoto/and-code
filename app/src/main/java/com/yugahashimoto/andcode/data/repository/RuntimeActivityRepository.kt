@@ -660,6 +660,9 @@ class RuntimeActivityRepository(
         persistUnread()
     }
 
+    /** The provider retry [sessionId]'s run is waiting out, or null when it is not retrying. */
+    fun retryOf(sessionId: String): RunRetry? = synchronized(activityLock) { sessionRetries[sessionId] }
+
     fun markSessionAborted(sessionId: String) {
         if (sessionId.isBlank()) return
         mutableState.update { current ->

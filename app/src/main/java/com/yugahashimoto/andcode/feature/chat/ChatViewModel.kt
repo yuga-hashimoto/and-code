@@ -1056,6 +1056,11 @@ class ChatViewModel(
      * kills the process), so that send silently discarded the run the user was watching.
      */
     private val isSessionRunning: (String) -> Boolean = { false },
+    /**
+     * The provider retry the runtime last reported for a session, so a chat opened while its run is
+     * waiting one out shows why at once instead of only after the next attempt (#1084).
+     */
+    private val sessionRetry: (String) -> RunRetry? = { null },
     private val shouldAutoAccept: () -> Boolean = { false },
     private val pendingPermissions: (String) -> List<PermissionRequest> = { emptyList() },
     /** Prior conversation carried here by an in-session agent switch. */
@@ -1898,7 +1903,7 @@ class ChatViewModel(
                 ranModel = it.ranModel.takeUnless { switchingSession },
                 isReadOnly = readOnly,
                 inlineSubagentCallId = null,
-                retry = if (switchingSession) null else it.retry,
+                retry = if (switchingSession) sessionRetry(sessionId).takeIf { alreadyRunning } else it.retry,
                 latestPartId = null,
                 isLoadingHistory = true,
                 historyLoadFailed = false,
@@ -2904,8 +2909,30 @@ class ChatViewModel(
                 // Kept through the busy that starts each new attempt and only cleared by
                 // output or the end of the run, so the card does not flicker back to
                 // "Thinking" between failures.
-                event.retry?.let { retry -> _uiState.update { it.copy(retry = retry) } }
+                event.retry?.let { retry ->
+                    _uiState.update { it.copy(retry = retry) }
+                    leaveProviderRetryForBackup(event.sessionId, retry)
+                }
             }
+        }
+    }
+
+    /**
+     * OpenCode waits out a rate limit or an exhausted free allowance by retrying the same model on
+     * its own, so the turn never fails and no error reaches the chat (#1084). When a backup model is
+     * set and the reply has not started, that wait is given up: the run is stopped and the request
+     * goes to the next backup once the stop has settled, as after a turn error (#1081).
+     */
+    private fun leaveProviderRetryForBackup(
+        sessionId: String,
+        retry: RunRetry,
+    ) {
+        if (pendingBackupRetry != null) return
+        val currentBackend = backend ?: return
+        if (!retryWithBackupModel(sessionId, classifyChatError(retry.message), afterIdle = true)) return
+        viewModelScope.launch {
+            onSessionAborted(sessionId)
+            runCatching { currentBackend.abortSession(sessionId) }
         }
     }
 

@@ -5586,6 +5586,74 @@ class ChatViewModelTest {
             assertNull(viewModel.uiState.value.backupModelSwitch)
         }
 
+    private val freeQuotaRetry = RunRetry(attempt = 1, message = "AI.Error: Free usage limit reached")
+
+    /** OpenCode retries an exhausted free allowance itself, so no turn error ever comes (#1084). */
+    @Test
+    fun `a provider retry on the free allowance moves the request to the backup model`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "retry", freeQuotaRetry))
+            runCurrent()
+            assertTrue(backend.calls.contains(abortCall))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(null, backupA), backend.sentPrompts.map { it.second.modelId })
+            assertEquals("$zenProvider/$backupA", viewModel.uiState.value.backupModelSwitch?.to)
+        }
+
+    @Test
+    fun `further provider retries while the backup send waits do not skip a backup`() =
+        runTest(dispatcher) {
+            val (backend, _) = chatWithBackups(listOf(backupKey(backupA), backupKey(backupB)))
+
+            repeat(3) { attempt ->
+                backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "retry", freeQuotaRetry.copy(attempt = attempt + 1)))
+            }
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.calls.count { it == abortCall })
+            assertEquals(listOf(null, backupA), backend.sentPrompts.map { it.second.modelId })
+        }
+
+    @Test
+    fun `without backup models a provider retry keeps the run and shows why it waits`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(emptyList())
+
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "retry", freeQuotaRetry))
+            advanceUntilIdle()
+
+            assertFalse(backend.calls.contains(abortCall))
+            assertEquals(1, backend.sentPrompts.size)
+            assertEquals(freeQuotaRetry, viewModel.uiState.value.retry)
+            assertTrue(viewModel.uiState.value.isRunning)
+        }
+
+    /** Returning to a chat mid-retry showed plain thinking until the next attempt, which can be minutes away. */
+    @Test
+    fun `opening a chat whose run is waiting out a provider retry shows that retry at once`() =
+        runTest(dispatcher) {
+            val backend = FakeRuntimeTargetBackend(RuntimeCapabilities())
+            val viewModel =
+                ChatViewModel(
+                    backend,
+                    backend.events,
+                    isSessionRunning = { it == "s1" },
+                    sessionRetry = { id -> freeQuotaRetry.takeIf { id == "s1" } },
+                )
+            advanceUntilIdle()
+
+            viewModel.openSession("s1")
+            advanceUntilIdle()
+
+            assertEquals(freeQuotaRetry, viewModel.uiState.value.retry)
+        }
+
     @Test
     fun `a runtime that sends no idle after the error still gets the backup send`() =
         runTest(dispatcher) {
