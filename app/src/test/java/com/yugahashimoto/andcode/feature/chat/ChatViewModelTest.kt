@@ -5687,6 +5687,55 @@ class ChatViewModelTest {
             assertEquals(listOf(null, backupB), backend.sentPrompts.map { it.second.modelId })
         }
 
+    @Test
+    fun `stopping while a backup send is waiting clears the switch notice and does not retry`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            runCurrent()
+            assertEquals("$zenProvider/$backupA", viewModel.uiState.value.backupModelSwitch?.to)
+
+            viewModel.abort()
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertNull(viewModel.uiState.value.backupModelSwitch)
+            assertFalse(viewModel.uiState.value.isRunning)
+        }
+
+    @Test
+    fun `a rate limit arriving after a new chat has already gone idle does not resend the finished prompt`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertEquals(rateLimitMessage, viewModel.uiState.value.error)
+            assertNull(viewModel.uiState.value.backupModelSwitch)
+        }
+
+    @Test
+    fun `a duplicate rate limit while waiting for settle does not reset the settle timer`() =
+        runTest(dispatcher) {
+            val (backend, _) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            runCurrent()
+            // A duplicate error for the same failed turn arrives before the 500ms settle finishes.
+            backend.events.emit(OpenCodeEvent.SessionError("s1", rateLimitMessage, name = apiErrorName))
+            advanceTimeBy(BACKUP_RETRY_SETTLE_MS + 1)
+            runCurrent()
+
+            assertEquals(listOf(null, backupA), backend.sentPrompts.map { it.second.modelId })
+        }
+
     private class FakeRuntimeTargetBackend(
         override val capabilities: RuntimeCapabilities,
         private val healthy: Boolean = true,
