@@ -129,16 +129,16 @@ internal fun modelRowSubtitle(
 ): String = providerName?.takeIf(String::isNotBlank)?.let { "$it · $modelId" } ?: modelId
 
 /**
- * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
- * the execution target (this Android device or a registered remote runtime) and
- * the model to use from the currently selected provider's catalog.
- */
-/**
  * Adds or removes a backup model (#1081) for the chat's runtime. Provided around the chat screen
  * rather than passed through it: that screen's function is at the size the Android verifier accepts.
  */
 val LocalToggleBackupModel = staticCompositionLocalOf<((providerId: String, modelId: String) -> Unit)?> { null }
 
+/**
+ * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
+ * the execution target (this Android device or a registered remote runtime) and
+ * the model to use from the currently selected provider's catalog.
+ */
 @Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
