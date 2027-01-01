@@ -1,0 +1,4 @@
+- When OpenCode keeps retrying because its free models reached their limit, the retry card now says so and how to go on, instead of only saying it is trying again.
+- With backup models set, such a retry moves the request to the next backup model, as a failed reply already did.
+- A chat opened while its reply is waiting out a retry shows that retry at once.
+- Stopping while a backup send waits now also clears the switch notice.
