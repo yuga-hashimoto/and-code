@@ -1,0 +1,2 @@
+- Backup models: long-press a model in the model picker to add it as a backup for the current runtime. When a reply stops on a rate limit or quota before it started, the same request moves to the next backup model, each model once, and the chat says which one it moved to.
+- A reply that already showed text or ran a tool is never sent again, so nothing runs twice.
