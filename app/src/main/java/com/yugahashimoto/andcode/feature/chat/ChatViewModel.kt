@@ -1795,6 +1795,7 @@ class ChatViewModel(
 
     private fun leaveChat() {
         withdrawCompactionQuestion()
+        forgetBackupModelTurn()
         rememberRunningChat()
         draftEffort.onLeave = _uiState.value.effort
         draftEffort = DraftEffort()
@@ -1860,7 +1861,6 @@ class ChatViewModel(
         // kills the one-shot process instead of cancelling anything.
         val alreadyRunning = switchingSession && isSessionRunning(sessionId)
         if (switchingSession) pendingInterrupts.clear()
-        forgetBackupModelTurn()
         // The composer is moving to another chat, so a preset chosen for the one it is leaving -
         // which never got a session to record it on - stops applying here.
         _uiState.update {
@@ -2277,7 +2277,6 @@ class ChatViewModel(
 
     fun newSession() {
         leaveChat()
-        forgetBackupModelTurn()
         // A fresh chat has no failed load to retry: forget the last open so a later generic
         // error cannot resurrect its retry button or reopen the session that failed (#652).
         lastOpenedSessionId = null
@@ -2379,7 +2378,6 @@ class ChatViewModel(
         pendingInterrupts.clear()
         isForking = false
         stickySessionError = null
-        forgetBackupModelTurn()
         messageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         offlineMessageQueue.update { queue -> queue.filterNot { it.sessionId == null } }
         _uiState.update {
