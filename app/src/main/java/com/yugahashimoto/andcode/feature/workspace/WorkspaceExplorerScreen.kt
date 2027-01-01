@@ -103,6 +103,13 @@ data class CommitInfo(
 
 enum class DiffViewMode { UNIFIED, SPLIT }
 
+/**
+ * Whether tapping the branch opens the branch picker: Git can run here, no step is running, and the
+ * folder is a Git repository. [WorkspaceExplorerUiState.vcsInfo] is null outside one; a detached
+ * HEAD has a null branch but still needs the picker, to create a branch from that commit.
+ */
+internal fun WorkspaceExplorerUiState.canOpenBranchPicker(): Boolean = gitActions && gitRunning == null && vcsInfo != null
+
 /** Whether the changed file can be opened in the viewer. Deleted files no longer exist on disk. */
 internal fun OpenCodeFileChange.isOpenable(): Boolean = displayPath.isNotBlank() && !status.equals("deleted", ignoreCase = true)
 
@@ -678,10 +685,7 @@ private fun ChangesTab(
         item {
             GitBranchHeader(
                 state = state,
-                canOpenBranches =
-                    state.gitActions &&
-                        state.gitRunning == null &&
-                        (state.vcsInfo?.branch != null || branches.isNotEmpty()),
+                canOpenBranches = state.canOpenBranchPicker(),
                 onOpenBranches = { showBranchSheet = true },
             )
         }
