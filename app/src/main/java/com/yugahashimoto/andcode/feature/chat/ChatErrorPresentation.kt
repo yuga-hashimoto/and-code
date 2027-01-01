@@ -2,6 +2,7 @@ package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
+import com.yugahashimoto.andcode.core.api.RunRetry
 
 internal enum class ChatErrorKind {
     RUNTIME_NOT_READY,
@@ -233,3 +234,6 @@ data class ErrorCardActions(
     val onSendReply: ((sessionId: String, text: String) -> Boolean)? = null,
     val sessionId: String? = null,
 )
+
+/** Whether a provider retry is waiting on an exhausted free allowance, which only clears after a while (#1084). */
+internal fun RunRetry.waitsOnFreeQuota(): Boolean = classifyChatError(message) == ChatErrorKind.ZEN_FREE_QUOTA

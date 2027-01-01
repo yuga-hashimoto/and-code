@@ -1,6 +1,7 @@
 package com.yugahashimoto.andcode.feature.chat
 
 import com.yugahashimoto.andcode.core.api.OpenCodeApiException
+import com.yugahashimoto.andcode.core.api.RunRetry
 import com.yugahashimoto.andcode.runtime.local.INTERRUPTED_TURN_MESSAGE
 import com.yugahashimoto.andcode.runtime.local.RUNTIME_STOPPED_TURN_MESSAGE
 import org.junit.Assert.assertEquals
@@ -11,6 +12,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatErrorPresentationTest {
+    @Test
+    fun `a provider retry on the free allowance is told apart from an ordinary retry`() {
+        assertTrue(RunRetry(attempt = 2, message = "AI.Error: Free usage limit reached").waitsOnFreeQuota())
+        assertFalse(RunRetry(attempt = 2, message = "HTTP 429 Too Many Requests").waitsOnFreeQuota())
+        assertFalse(RunRetry(attempt = 1, message = null).waitsOnFreeQuota())
+    }
+
     @Test
     fun `classifies missing local runtime as setup required`() {
         assertEquals(

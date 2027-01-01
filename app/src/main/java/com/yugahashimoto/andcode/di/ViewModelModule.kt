@@ -39,6 +39,7 @@ val viewModelModule =
                 initialSendBehavior = preferences.state.value.sendBehavior,
                 compactionPolicy = preferences::compactionPolicy,
                 isSessionRunning = { id -> id in app.activityRepository.state.value.activeSessionIds },
+                sessionRetry = app.activityRepository.retryOf,
                 // Kept in step with ui/AndCodeApp.kt: finished answers go to the reader (#873).
                 onTurnAnswered = { _, answer -> app.answerReader.read(answer) },
                 onTurnProgress = { _, text -> app.answerReader.readProgress(text) },

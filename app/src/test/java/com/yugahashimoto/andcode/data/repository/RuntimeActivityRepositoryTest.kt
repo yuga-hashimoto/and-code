@@ -1836,6 +1836,36 @@ class RuntimeActivityRepositoryTest {
             }
         }
 
+    /** Opening a chat whose run is already going is not progress of that run (#1084). */
+    @Test
+    fun `opening a retrying chat again keeps the retry it is waiting out`() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val scope = TestScope(dispatcher)
+            val target = FakeTarget(requireConnected = false)
+            val registry =
+                RuntimeRegistry(
+                    store = FakeStore(selectedRuntimeId = target.id),
+                    localTarget = target,
+                    remoteFactory = { error("unused") },
+                )
+            val repository = RuntimeActivityRepository(registry = registry, scope = scope)
+            val retry = RunRetry(attempt = 2, message = "Free usage limit reached")
+            try {
+                advanceTimeBy(200L)
+                runCurrent()
+                repository.markSessionRunning("ses_retry")
+                target.eventFlow.emit(OpenCodeEvent.SessionStatusChanged("ses_retry", "retry", retry))
+                runCurrent()
+
+                repository.markSessionRunning("ses_retry")
+
+                assertEquals(retry, repository.retryOf("ses_retry"))
+            } finally {
+                scope.cancel()
+            }
+        }
+
     @Test
     fun `a retry from a background runtime is kept for the watchdog once that runtime is selected again`() =
         runTest {

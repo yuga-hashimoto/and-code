@@ -465,6 +465,7 @@ fun AndCodeApp(
                         // A chat opened while its run is still in flight must look running, or the
                         // next send is treated as idle and interrupts (kills) that run.
                         isSessionRunning = { id -> id in app.activityRepository.state.value.activeSessionIds },
+                        sessionRetry = app.activityRepository.retryOf,
                         onSessionAborted = { sessionId ->
                             app.activityRepository.markSessionAborted(sessionId)
                             // Stopping the run answers the "this run has gone quiet" notice.

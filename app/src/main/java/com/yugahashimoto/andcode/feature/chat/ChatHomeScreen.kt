@@ -2113,6 +2113,9 @@ private fun ChatStallCard(
  */
 @Composable
 private fun ChatRetryCard(retry: RunRetry) {
+    // OpenCode also retries an exhausted free allowance, which only clears after a while, so the
+    // card says so and how to go on rather than only that it is trying again (#1084).
+    val freeQuota = retry.waitsOnFreeQuota()
     Surface(
         modifier = Modifier.testTag("chat-retry-card"),
         shape = RoundedCornerShape(16.dp),
@@ -2131,7 +2134,7 @@ private fun ChatRetryCard(retry: RunRetry) {
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = stringResource(R.string.chat_retry_title),
+                    text = stringResource(if (freeQuota) R.string.chat_error_zen_free_quota_title else R.string.chat_retry_title),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -2148,7 +2151,7 @@ private fun ChatRetryCard(retry: RunRetry) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.chat_retry_hint),
+                text = stringResource(if (freeQuota) R.string.chat_error_zen_free_quota_body else R.string.chat_retry_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
