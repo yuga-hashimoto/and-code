@@ -5634,6 +5634,21 @@ class ChatViewModelTest {
             assertTrue(viewModel.uiState.value.isRunning)
         }
 
+    @Test
+    fun `text that the stopped run still shows before its stop lands cancels the backup send`() =
+        runTest(dispatcher) {
+            val (backend, viewModel) = chatWithBackups(listOf(backupKey(backupA)))
+
+            backend.events.emit(OpenCodeEvent.SessionStatusChanged("s1", "retry", freeQuotaRetry))
+            runCurrent()
+            backend.events.emit(OpenCodeEvent.MessagePartDelta("s1", "m-assistant", "m-text", "text", "Looking"))
+            backend.events.emit(OpenCodeEvent.SessionIdle("s1"))
+            advanceUntilIdle()
+
+            assertEquals(1, backend.sentPrompts.size)
+            assertNull(viewModel.uiState.value.backupModelSwitch)
+        }
+
     /** Returning to a chat mid-retry showed plain thinking until the next attempt, which can be minutes away. */
     @Test
     fun `opening a chat whose run is waiting out a provider retry shows that retry at once`() =

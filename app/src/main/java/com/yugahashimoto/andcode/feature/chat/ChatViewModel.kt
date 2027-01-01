@@ -3837,6 +3837,13 @@ class ChatViewModel(
         val target = backend as? RuntimeTarget ?: return
         // The user may have opened another chat while the send waited; it belongs to the old one.
         if (state.isReadOnly || !retry.belongsTo(state.sessionId, state.chatGeneration)) return
+        // A run stopped for a provider retry (#1084) can still show text or run a tool before its
+        // stop lands, and sending then would repeat that work on the backup.
+        val turn = backupModelTurn
+        if (turn != null && (turn.progressed || state.showsReplyAfter(turn.bubbleId))) {
+            _uiState.update { it.copy(backupModelSwitch = null) }
+            return
+        }
         startPrompt(target, retry, optimisticBubble(retry.previewText, emptyList(), emptyList()))
     }
 

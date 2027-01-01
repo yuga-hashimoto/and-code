@@ -648,7 +648,11 @@ class RuntimeActivityRepository(
         runtimeId?.let { targetId ->
             synchronized(activityLock) { sessionTargets[sessionId] = targetId }
         }
+        // Opening a chat whose run is already going reports it running too. That is not progress
+        // of the run, so the provider retry it is waiting out stays known for the next visit (#1084).
+        val retry = synchronized(activityLock) { sessionRetries[sessionId] }.takeIf { sessionId in state.value.activeSessionIds }
         recordActivity(sessionId)
+        retry?.let { synchronized(activityLock) { sessionRetries[sessionId] = it } }
         mutableState.update { current ->
             current.copy(
                 activeSessionIds = current.activeSessionIds + sessionId,
