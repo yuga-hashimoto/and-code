@@ -2013,18 +2013,6 @@ private fun ChatErrorCard(
     }
 }
 
-/** Says how a backup model is added (#1081), under a rate-limit error when the runtime has none. */
-@Composable
-private fun BackupModelHint(show: Boolean) {
-    if (!show) return
-    Spacer(Modifier.height(8.dp))
-    Text(
-        stringResource(R.string.chat_backup_model_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
 /** The Try again button offered when the initial transcript read failed or timed out (#652). */
 @Composable
 private fun HistoryLoadRetryButton(onRetry: () -> Unit) {
