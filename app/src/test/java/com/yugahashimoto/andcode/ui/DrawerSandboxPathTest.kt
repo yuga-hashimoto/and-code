@@ -9,12 +9,12 @@ class DrawerSandboxPathTest {
     @Test
     fun `system directories do not create drawer project groups`() {
         assertEquals("", projectKeyOf("/workspace/.andcode"))
-        assertEquals("", projectKeyOf("/workspace/.andcode/terminal"))
-        assertEquals("", projectKeyOf("/root/.config/opencode"))
+        assertEquals("", projectKeyOf(TERMINAL_DIR))
+        assertEquals("", projectKeyOf(OPENCODE_CONFIG_DIR))
         assertEquals("/workspace/opencode", projectKeyOf("/workspace/opencode"))
         assertEquals(
             DEFAULT_LABEL,
-            session(id = "s1", title = "T", directory = "/workspace/.andcode/terminal").projectLabel(DEFAULT_LABEL),
+            session(id = "s1", title = "T", directory = TERMINAL_DIR).projectLabel(DEFAULT_LABEL),
         )
     }
 
@@ -24,16 +24,16 @@ class DrawerSandboxPathTest {
             session(
                 id = "sys-dir",
                 title = "Terminal",
-                directory = "/workspace/.andcode/terminal",
+                directory = TERMINAL_DIR,
                 projectId = "p-terminal",
             )
         val sysWithProjectPath =
             session(
                 id = "sys-project",
                 title = "OpenCode config",
-                directory = "/root/.config/opencode",
+                directory = OPENCODE_CONFIG_DIR,
                 projectId = "p-opencode",
-                projectPath = "/root/.config/opencode",
+                projectPath = OPENCODE_CONFIG_DIR,
                 projectName = "opencode",
             )
         val ungrouped = session(id = "plain", title = "Plain", directory = null)
@@ -56,7 +56,7 @@ class DrawerSandboxPathTest {
             session(
                 id = "sys-root",
                 title = "Terminal",
-                directory = "/workspace/.andcode/terminal",
+                directory = TERMINAL_DIR,
                 projectId = "p-workspace",
                 projectPath = "/workspace",
             )
@@ -107,5 +107,7 @@ class DrawerSandboxPathTest {
 
     private companion object {
         const val DEFAULT_LABEL = "project"
+        const val TERMINAL_DIR = "/workspace/.andcode/terminal"
+        const val OPENCODE_CONFIG_DIR = "/root/.config/opencode"
     }
 }
