@@ -6,6 +6,7 @@ import com.yugahashimoto.andcode.core.api.PullRequestRef
 import com.yugahashimoto.andcode.core.api.PullRequestState
 import com.yugahashimoto.andcode.core.api.PullRequestStatus
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
+import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -676,6 +677,27 @@ class DrawerModelTest {
         assertEquals(DEFAULT_LABEL, chat.projectLabel(DEFAULT_LABEL))
     }
 
+    /** The app's sandbox folders exist only on the device; a remote machine's project there is a real one. */
+    @Test
+    fun `a remote chat in a folder that is sandbox state on the device keeps its project group`() {
+        val remote =
+            session(
+                id = "remote-dotfiles",
+                title = "Dotfiles",
+                directory = "/tmp/dotfiles-fix",
+                projectId = "p-dotfiles",
+                projectPath = "/root/.config/dotfiles",
+                projectName = "dotfiles",
+                agent = null,
+            )
+        val remoteNoProject = session(id = "remote-dir", title = "Local", directory = "/root/.local/tool", agent = null)
+
+        assertEquals("/root/.config/dotfiles", remote.projectKey())
+        assertEquals("dotfiles", remote.projectLabel(DEFAULT_LABEL))
+        assertEquals("/root/.local/tool", remoteNoProject.projectKey())
+        assertEquals("tool", remoteNoProject.projectLabel(DEFAULT_LABEL))
+    }
+
     private fun workspace(name: String) =
         WorkspaceRef(
             id = name,
@@ -692,11 +714,13 @@ class DrawerModelTest {
         projectId: String? = null,
         projectPath: String? = null,
         projectName: String? = null,
+        agent: LocalAgent? = LocalAgent.OPEN_CODE,
     ) = DrawerRecentSession(
         id = id,
         title = title,
         relativeTime = "now",
         directory = directory,
+        agent = agent,
         isPinned = isPinned,
         hasAttention = hasAttention,
         projectId = projectId,
