@@ -1,0 +1,3 @@
+- Opening the camera, gallery, file picker, image save or folder import on a device with no app for it now shows a message instead of closing the app.
+- Reading the on-device skill list no longer freezes the screen while the runtime is being installed.
+- Turning the wake word off right after turning it on no longer closes the app.
