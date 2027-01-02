@@ -1,0 +1,1 @@
+- Remote chats whose project lives in a folder such as ~/.config on the remote machine now stay in their project group in the drawer, instead of moving to the ungrouped section.
