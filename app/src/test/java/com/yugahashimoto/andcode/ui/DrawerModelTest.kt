@@ -6,7 +6,6 @@ import com.yugahashimoto.andcode.core.api.PullRequestRef
 import com.yugahashimoto.andcode.core.api.PullRequestState
 import com.yugahashimoto.andcode.core.api.PullRequestStatus
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
-import com.yugahashimoto.andcode.runtime.LocalAgent
 import com.yugahashimoto.andcode.runtime.WorkspaceRef
 import com.yugahashimoto.andcode.ui.components.SessionStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -618,86 +617,6 @@ class DrawerModelTest {
         assertEquals("AndCode", projectGroupLabel(chats, DEFAULT_LABEL))
     }
 
-    @Test
-    fun `system directories do not create drawer project groups`() {
-        assertEquals("", projectKeyOf("/workspace/.andcode"))
-        assertEquals("", projectKeyOf("/workspace/.andcode/terminal"))
-        assertEquals("", projectKeyOf("/root/.config/opencode"))
-        assertEquals("/workspace/opencode", projectKeyOf("/workspace/opencode"))
-        assertEquals(
-            DEFAULT_LABEL,
-            session(id = "s1", title = "T", directory = "/workspace/.andcode/terminal").projectLabel(DEFAULT_LABEL),
-        )
-    }
-
-    @Test
-    fun `system directory sessions with a project id stay ungrouped without leaking project names`() {
-        val sysDirOnly =
-            session(
-                id = "sys-dir",
-                title = "Terminal",
-                directory = "/workspace/.andcode/terminal",
-                projectId = "p-terminal",
-            )
-        val sysWithProjectPath =
-            session(
-                id = "sys-project",
-                title = "OpenCode config",
-                directory = "/root/.config/opencode",
-                projectId = "p-opencode",
-                projectPath = "/root/.config/opencode",
-                projectName = "opencode",
-            )
-        val ungrouped = session(id = "plain", title = "Plain", directory = null)
-
-        assertEquals("", sysDirOnly.projectKey())
-        assertEquals(DEFAULT_LABEL, sysDirOnly.projectLabel(DEFAULT_LABEL))
-        assertEquals("", sysWithProjectPath.projectKey())
-        assertEquals(DEFAULT_LABEL, sysWithProjectPath.projectLabel(DEFAULT_LABEL))
-
-        val groups = groupedByProject(listOf(sysWithProjectPath, sysDirOnly, ungrouped))
-        assertEquals(1, groups.size)
-        assertEquals("", groups.single().first)
-        assertEquals(listOf("sys-project", "sys-dir", "plain"), groups.single().second.map { it.id })
-        assertEquals(DEFAULT_LABEL, projectGroupLabel(groups.single().second, DEFAULT_LABEL))
-    }
-
-    @Test
-    fun `a system directory chat whose project is a broad root stays ungrouped`() {
-        val chat =
-            session(
-                id = "sys-root",
-                title = "Terminal",
-                directory = "/workspace/.andcode/terminal",
-                projectId = "p-workspace",
-                projectPath = "/workspace",
-            )
-
-        assertEquals("", chat.projectKey())
-        assertEquals(DEFAULT_LABEL, chat.projectLabel(DEFAULT_LABEL))
-    }
-
-    /** The app's sandbox folders exist only on the device; a remote machine's project there is a real one. */
-    @Test
-    fun `a remote chat in a folder that is sandbox state on the device keeps its project group`() {
-        val remote =
-            session(
-                id = "remote-dotfiles",
-                title = "Dotfiles",
-                directory = "/tmp/dotfiles-fix",
-                projectId = "p-dotfiles",
-                projectPath = "/root/.config/dotfiles",
-                projectName = "dotfiles",
-                agent = null,
-            )
-        val remoteNoProject = session(id = "remote-dir", title = "Local", directory = "/root/.local/tool", agent = null)
-
-        assertEquals("/root/.config/dotfiles", remote.projectKey())
-        assertEquals("dotfiles", remote.projectLabel(DEFAULT_LABEL))
-        assertEquals("/root/.local/tool", remoteNoProject.projectKey())
-        assertEquals("tool", remoteNoProject.projectLabel(DEFAULT_LABEL))
-    }
-
     private fun workspace(name: String) =
         WorkspaceRef(
             id = name,
@@ -714,13 +633,11 @@ class DrawerModelTest {
         projectId: String? = null,
         projectPath: String? = null,
         projectName: String? = null,
-        agent: LocalAgent? = LocalAgent.OPEN_CODE,
     ) = DrawerRecentSession(
         id = id,
         title = title,
         relativeTime = "now",
         directory = directory,
-        agent = agent,
         isPinned = isPinned,
         hasAttention = hasAttention,
         projectId = projectId,
