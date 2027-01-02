@@ -95,6 +95,7 @@ class WakeWordService : Service() {
                 .onFailure { error ->
                     Log.e(TAG, "Unable to start wake-word foreground service", error)
                 }.isSuccess
+        pendingStart.promoted()
     }
 
     override fun onStartCommand(
@@ -102,6 +103,12 @@ class WakeWordService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
+        if (pendingStart.promoted()) {
+            // A stop arrived while startForegroundService() was pending. stopSelf has the same
+            // effect as stopService, without changing the preference.
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!inForeground) {
             persistEnabled(false)
             stopSelf()
@@ -510,6 +517,7 @@ class WakeWordService : Service() {
         private const val ASSISTANT_SHOW_TIMEOUT_MS = 5_000L
 
         @Volatile private var activeInstance: WakeWordService? = null
+        private val pendingStart = PendingServiceStart()
 
         /**
          * Called on the voice session when the wake word lands mid-playback.
@@ -568,17 +576,23 @@ class WakeWordService : Service() {
             }
             val intent = Intent(context, WakeWordService::class.java)
             intent.putExtra(EXTRA_LANGUAGE, language.id)
-            return runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
-            }.isSuccess
+            pendingStart.requestStart()
+            val started =
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(intent)
+                    } else {
+                        context.startService(intent)
+                    }
+                }.isSuccess
+            if (!started) pendingStart.startFailed()
+            return started
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, WakeWordService::class.java))
+            if (pendingStart.requestStop()) {
+                context.stopService(Intent(context, WakeWordService::class.java))
+            }
         }
     }
 }

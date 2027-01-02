@@ -1085,6 +1085,7 @@
     <string name="attach_camera">Câmera</string>
     <string name="attach_gallery">Galeria</string>
     <string name="attachment_load_failed">Não foi possível anexar o arquivo</string>
+    <string name="no_app_for_action">Nenhum aplicativo neste dispositivo pode fazer isso</string>
     <string name="error_video_not_supported">Arquivos de vídeo não podem ser enviados diretamente. Remova o vídeo e anexe imagens em vez disso.</string>
     <string name="attachment_binary_not_readable">O modelo não consegue ler estes arquivos binários, então eles não foram anexados: %1$s</string>
     <string name="queued_messages_header">Na fila (%1$d)</string>

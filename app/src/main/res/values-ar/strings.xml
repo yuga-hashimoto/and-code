@@ -1112,6 +1112,7 @@
     <string name="attach_camera">الكاميرا</string>
     <string name="attach_gallery">المعرض</string>
     <string name="attachment_load_failed">تعذر إرفاق الملف</string>
+    <string name="no_app_for_action">لا يوجد تطبيق على هذا الجهاز يمكنه القيام بذلك</string>
     <string name="error_video_not_supported">لا يمكن إرسال ملفات الفيديو مباشرة. أزل الفيديو وأرفق صورًا بدلاً من ذلك.</string>
     <string name="attachment_binary_not_readable">لا يمكن للنموذج قراءة هذه الملفات الثنائية، لذلك لم يتم إرفاقها: %1$s</string>
     <string name="queued_messages_header">في قائمة الانتظار (%1$d)</string>

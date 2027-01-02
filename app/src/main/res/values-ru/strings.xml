@@ -1094,6 +1094,7 @@
     <string name="attach_camera">Камера</string>
     <string name="attach_gallery">Галерея</string>
     <string name="attachment_load_failed">Не удалось прикрепить файл</string>
+    <string name="no_app_for_action">На этом устройстве нет приложения, которое может это сделать</string>
     <string name="error_video_not_supported">Видеофайлы нельзя отправлять напрямую. Удалите видео и прикрепите изображения.</string>
     <string name="attachment_binary_not_readable">Модель не может читать эти двоичные файлы, поэтому они не были прикреплены: %1$s</string>
     <string name="queued_messages_header">В очереди (%1$d)</string>

@@ -1078,6 +1078,7 @@
     <string name="attach_camera">Kamera</string>
     <string name="attach_gallery">Galeri</string>
     <string name="attachment_load_failed">Dosya eklenemedi</string>
+    <string name="no_app_for_action">Bu cihazda bunu yapabilecek bir uygulama yok</string>
     <string name="error_video_not_supported">Video dosyaları doğrudan gönderilemez. Videoyu kaldırın ve bunun yerine görseller ekleyin.</string>
     <string name="attachment_binary_not_readable">Model bu ikili dosyaları okuyamıyor, dolayısıyla eklenmemişler: %1$s</string>
     <string name="queued_messages_header">Sırada (%1$d)</string>
