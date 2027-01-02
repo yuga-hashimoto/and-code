@@ -74,9 +74,13 @@ private fun String?.normalizedProjectId(): String? = this?.takeIf { it.isNotBlan
 /** Mount points that are not a project folder a chat can belong to. */
 private val NON_PROJECT_PATHS = setOf("/", "/root", "/workspace")
 
-private fun String?.usableProjectPath(): String? =
+/**
+ * [keepSystemPaths] is for a remote runtime: the app's sandbox folders (`/root/.config` and the
+ * like) exist only on the device, so on a remote machine such a folder is an ordinary project.
+ */
+private fun String?.usableProjectPath(keepSystemPaths: Boolean = false): String? =
     this?.trim()?.trimEnd('/')?.takeIf {
-        it.isNotBlank() && it !in NON_PROJECT_PATHS && !isSystemWorkspacePath(it)
+        it.isNotBlank() && it !in NON_PROJECT_PATHS && (keepSystemPaths || !isSystemWorkspacePath(it))
     }
 
 private fun drawerSessionStatus(
@@ -203,11 +207,19 @@ internal fun filterDrawerProjects(
     return matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, WorkspaceRef::name).thenBy(WorkspaceRef::path))
 }
 
+/** A chat of a remote runtime, which is not one of the local agents. */
+private val DrawerRecentSession.isRemote: Boolean get() = agent == null
+
+// Only the device has the app's sandbox folders, so a remote chat in such a folder is an ordinary
+// project chat and keeps its group.
 private fun DrawerRecentSession.isSystemDirectorySession(): Boolean =
-    projectPath?.let(::isSystemWorkspacePath) == true ||
-        // A broad root such as /workspace is not a project folder either, so the chat's own
-        // directory decides there too.
-        (projectPath.usableProjectPath() == null && directory?.let(::isSystemWorkspacePath) == true)
+    !isRemote &&
+        (
+            projectPath?.let(::isSystemWorkspacePath) == true ||
+                // A broad root such as /workspace is not a project folder either, so the chat's own
+                // directory decides there too.
+                (projectPath.usableProjectPath() == null && directory?.let(::isSystemWorkspacePath) == true)
+        )
 
 /**
  * The project a chat belongs to, or an empty key for chats without a usable project. The
@@ -218,12 +230,12 @@ private fun DrawerRecentSession.isSystemDirectorySession(): Boolean =
  */
 internal fun DrawerRecentSession.projectKey(): String {
     val resolvedProjectId = projectId.normalizedProjectId()
-    val resolvedPath = if (resolvedProjectId == null) null else projectPath.usableProjectPath()
+    val resolvedPath = if (resolvedProjectId == null) null else projectPath.usableProjectPath(keepSystemPaths = isRemote)
     return when {
         resolvedPath != null -> resolvedPath
         isSystemDirectorySession() -> ""
         resolvedProjectId != null -> "project:${runtimeId.orEmpty()}:$resolvedProjectId"
-        else -> projectKeyOf(directory)
+        else -> projectKeyOf(directory, keepSystemPaths = isRemote)
     }
 }
 
@@ -232,8 +244,11 @@ internal fun DrawerRecentSession.projectKey(): String {
  * one. A `.worktree/<branch>` leaf folds back to the repository root it was cut from, which
  * is also where chats of runtimes without a project ID (Claude/Codex) are started.
  */
-internal fun projectKeyOf(directory: String?): String {
-    val usable = directory.usableProjectPath().orEmpty()
+internal fun projectKeyOf(
+    directory: String?,
+    keepSystemPaths: Boolean = false,
+): String {
+    val usable = directory.usableProjectPath(keepSystemPaths).orEmpty()
     val marker = "/.worktree/"
     val index = usable.indexOf(marker)
     return if (index > 0) usable.substring(0, index) else usable
@@ -246,9 +261,9 @@ internal fun DrawerRecentSession.projectLabel(defaultLabel: String): String {
     val named = if (hasProject) projectName?.trim()?.takeIf { it.isNotEmpty() } else null
     val keyPath =
         if (hasProject) {
-            projectPath.usableProjectPath() ?: projectKeyOf(directory)
+            projectPath.usableProjectPath(keepSystemPaths = isRemote) ?: projectKeyOf(directory, keepSystemPaths = isRemote)
         } else {
-            projectKeyOf(directory)
+            projectKeyOf(directory, keepSystemPaths = isRemote)
         }
     return named ?: keyPath.substringAfterLast('/').takeIf { it.isNotBlank() } ?: defaultLabel
 }
