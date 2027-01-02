@@ -1085,6 +1085,7 @@
     <string name="attach_camera">Appareil photo</string>
     <string name="attach_gallery">Galerie</string>
     <string name="attachment_load_failed">Impossible de joindre le fichier</string>
+    <string name="no_app_for_action">Aucune application sur cet appareil ne peut faire cela</string>
     <string name="error_video_not_supported">Les fichiers vidéo ne peuvent pas être envoyés directement. Supprimez la vidéo et joignez des images à la place.</string>
     <string name="attachment_binary_not_readable">Le modèle ne peut pas lire ces fichiers binaires, ils n’ont donc pas été joints : %1$s</string>
     <string name="queued_messages_header">En file (%1$d)</string>

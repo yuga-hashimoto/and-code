@@ -163,6 +163,7 @@ import com.yugahashimoto.andcode.core.diagnostics.StallDiagnosis
 import com.yugahashimoto.andcode.core.diagnostics.StallReason
 import com.yugahashimoto.andcode.core.diagnostics.explain
 import com.yugahashimoto.andcode.core.diagnostics.supportingDetail
+import com.yugahashimoto.andcode.core.launchSafely
 import com.yugahashimoto.andcode.data.settings.SessionEffort
 import com.yugahashimoto.andcode.feature.assistant.SpeechTranscriptAccumulator
 import com.yugahashimoto.andcode.feature.browser.PreviewTarget
@@ -459,6 +460,13 @@ fun ChatHomeScreen(
             android.widget.Toast.LENGTH_SHORT,
         ).show()
     }
+    val showNoAppForAction = {
+        android.widget.Toast.makeText(
+            context,
+            R.string.no_app_for_action,
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
     val attachImageUris: suspend (List<Uri>) -> Unit = { uris ->
         uris.forEach { uri ->
             val bitmap = decodeImageUri(context, uri)
@@ -485,7 +493,11 @@ fun ChatHomeScreen(
         runCatching { newCameraCapture(context) }
             .onSuccess { (file, uri) ->
                 pendingCameraPath = file.absolutePath
-                cameraLauncher.launch(uri)
+                if (!cameraLauncher.launchSafely(uri)) {
+                    pendingCameraPath = null
+                    file.delete()
+                    showNoAppForAction()
+                }
             }.onFailure { showAttachFailure() }
     }
     val cameraPermissionLauncher =
@@ -1125,11 +1137,13 @@ fun ChatHomeScreen(
                         }
                     },
                     onGalleryLaunch = {
-                        galleryLauncher.launch(
-                            androidx.activity.result.PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly,
-                            ),
-                        )
+                        val launched =
+                            galleryLauncher.launchSafely(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        if (!launched) showNoAppForAction()
                     },
                     onPasteImage = {
                         val clip = context.primaryClipOrNull()
@@ -1374,7 +1388,10 @@ fun ChatHomeScreen(
                     }
                 } else {
                     legacyDownload = it
-                    imageSaveLauncher.launch(safeImageFilename(it))
+                    if (!imageSaveLauncher.launchSafely(safeImageFilename(it))) {
+                        legacyDownload = null
+                        showNoAppForAction()
+                    }
                 }
             },
         )

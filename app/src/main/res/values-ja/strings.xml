@@ -1079,6 +1079,7 @@
     <string name="attach_camera">カメラ</string>
     <string name="attach_gallery">ギャラリー</string>
     <string name="attachment_load_failed">ファイルを添付できませんでした</string>
+    <string name="no_app_for_action">このデバイスには、この操作を行えるアプリがありません</string>
     <string name="error_video_not_supported">動画ファイルはそのまま送信できません。動画を外して画像を添付してください。</string>
     <string name="attachment_binary_not_readable">モデルはこれらのバイナリファイルを読めないため、添付されませんでした: %1$s</string>
     <string name="queued_messages_header">送信待ち (%1$d)</string>

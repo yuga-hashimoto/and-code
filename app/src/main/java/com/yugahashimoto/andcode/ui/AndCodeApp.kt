@@ -89,6 +89,7 @@ import com.yugahashimoto.andcode.R
 import com.yugahashimoto.andcode.core.UrlLauncher
 import com.yugahashimoto.andcode.core.api.PromptAttachment
 import com.yugahashimoto.andcode.core.diagnostics.CrashLog
+import com.yugahashimoto.andcode.core.launchSafely
 import com.yugahashimoto.andcode.core.storage.DeviceStorage
 import com.yugahashimoto.andcode.data.browser.GuestBrowserLastUrl
 import com.yugahashimoto.andcode.data.repository.RuntimeSessionRef
@@ -1982,7 +1983,15 @@ fun AndCodeApp(
                                         )
                                     },
                                     onToggleFastMode = chatViewModel::setFastMode,
-                                    onAttach = { attachmentLauncher.launch("*/*") },
+                                    onAttach = {
+                                        if (!attachmentLauncher.launchSafely("*/*")) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                R.string.no_app_for_action,
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
                                     onRemoveAttachment = chatViewModel::removeAttachment,
                                     onImageAttachment = { bitmap ->
                                         voiceScope.launch {
@@ -2507,7 +2516,15 @@ fun AndCodeApp(
                             onSelectWorkspace = { selectedWorkspace = it },
                             selectedRuntime = { selectedRuntime },
                             app = app,
-                            onImportFolder = { workspaceImportLauncher.launch(null) },
+                            onImportFolder = {
+                                if (!workspaceImportLauncher.launchSafely(null)) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        R.string.no_app_for_action,
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
                             onShowCloneDialog = { showCloneDialog = true },
                             completeOnboardingAndGoToChat = completeOnboardingAndGoToChat,
                         )

@@ -972,6 +972,7 @@
     <string name="attach_camera">ক্যামেরা</string>
     <string name="attach_gallery">গ্যালারি</string>
     <string name="attachment_load_failed">ফাইল সংযুক্ত করা যায়নি</string>
+    <string name="no_app_for_action">এই ডিভাইসে এমন কোনো অ্যাপ নেই যা এটি করতে পারে</string>
     <string name="error_video_not_supported">ভিডিও ফাইল সরাসরি পাঠানো যায় না। ভিডিওটি সরিয়ে তার বদলে ছবি সংযুক্ত করুন।</string>
     <string name="attachment_binary_not_readable">মডেল এই বাইনারি ফাইলগুলো পড়তে পারে না, তাই সেগুলো সংযুক্ত করা হয়নি: %1$s</string>
     <string name="queued_messages_header">সারিতে (%1$d)</string>

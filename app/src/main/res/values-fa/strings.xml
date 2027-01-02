@@ -1078,6 +1078,7 @@
     <string name="attach_camera">دوربین</string>
     <string name="attach_gallery">گالری</string>
     <string name="attachment_load_failed">پیوست فایل نشد</string>
+    <string name="no_app_for_action">هیچ برنامه‌ای در این دستگاه نمی‌تواند این کار را انجام دهد</string>
     <string name="error_video_not_supported">فایل‌های ویدیویی مستقیم فرستاده نمی‌شوند. ویدیو را بردارید و به‌جایش تصویر پیوست کنید.</string>
     <string name="attachment_binary_not_readable">مدل نمی‌تواند این فایل‌های باینری را بخواند، برای همین پیوست نشدند: %1$s</string>
     <string name="queued_messages_header">در صف (%1$d)</string>

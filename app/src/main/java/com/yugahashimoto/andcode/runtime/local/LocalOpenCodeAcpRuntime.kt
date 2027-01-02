@@ -1487,21 +1487,22 @@ class LocalOpenCodeAcpRuntime(
             OpenCodeCommand(name = cmd.name, description = cmd.description)
         }
 
-    fun skills(): List<OpenCodeSkill> {
-        val roots =
-            buildList {
-                installedRuntimeProvider()?.rootfs?.let { rootfs ->
-                    add(File(rootfs, "root/.config/opencode"))
-                    add(File(rootfs, "root/.agents"))
-                    add(File(rootfs, "root/.claude"))
+    suspend fun skills(): List<OpenCodeSkill> =
+        withContext(Dispatchers.IO) {
+            val roots =
+                buildList {
+                    installedRuntimeProvider()?.rootfs?.let { rootfs ->
+                        add(File(rootfs, "root/.config/opencode"))
+                        add(File(rootfs, "root/.agents"))
+                        add(File(rootfs, "root/.claude"))
+                    }
+                    val workspaceHost = File(runtimeDirectory, "workspace")
+                    add(File(workspaceHost, ".opencode"))
+                    add(File(workspaceHost, ".agents"))
+                    add(File(workspaceHost, ".claude"))
                 }
-                val workspaceHost = File(runtimeDirectory, "workspace")
-                add(File(workspaceHost, ".opencode"))
-                add(File(workspaceHost, ".agents"))
-                add(File(workspaceHost, ".claude"))
-            }
-        return ClaudeCommandCatalog.skills(roots)
-    }
+            ClaudeCommandCatalog.skills(roots)
+        }
 
     fun todos(sessionId: String): List<OpenCodeTodo> {
         todosBySession[sessionId]?.let { return it }

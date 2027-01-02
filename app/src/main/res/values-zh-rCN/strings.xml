@@ -1067,6 +1067,7 @@
     <string name="attach_camera">相机</string>
     <string name="attach_gallery">图库</string>
     <string name="attachment_load_failed">无法附加文件</string>
+    <string name="no_app_for_action">此设备上没有可以执行该操作的应用</string>
     <string name="error_video_not_supported">无法直接发送视频文件。请移除视频并改为附加图片。</string>
     <string name="attachment_binary_not_readable">模型无法读取这些二进制文件，因此未附加：%1$s</string>
     <string name="queued_messages_header">待发送 (%1$d)</string>
